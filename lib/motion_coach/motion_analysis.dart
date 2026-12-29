@@ -284,30 +284,30 @@ class MotionAnalysisResult {
     final List<String> observations = <String>[];
     if (repCount != null) {
       observations.add(
-        '$repCount complete ${repCount == 1 ? 'movement was' : 'movements were'} detected',
+        '$repCount complete ${repCount == 1 ? 'repetition was' : 'repetitions were'} measured',
       );
     }
     if (rangeDegrees != null && rangePercentOfReference != null) {
       observations.add(
-        'the median observed movement range was ${rangeDegrees!.round()}° '
-        '(${rangePercentOfReference!.round()}% of the guide size)',
+        'the median range of motion was ${rangeDegrees!.round()}° '
+        '(${rangePercentOfReference!.round()}% of the reference range)',
       );
     }
     if (tempoSeconds != null) {
       observations.add(
-        'the median complete cycle took ${tempoSeconds!.toStringAsFixed(1)} '
+        'the median repetition took ${tempoSeconds!.toStringAsFixed(1)} '
         'seconds, compared with ${referenceTempoSeconds.toStringAsFixed(1)} '
-        'seconds in the guide',
+        'seconds in the reference movement',
       );
     }
     if (sideRangeRatio != null) {
       observations.add(
-        'the smaller-to-larger observed side range ratio was '
-        '${(sideRangeRatio! * 100).round()}%',
+        'the side with the smaller range reached '
+        '${(sideRangeRatio! * 100).round()}% of the other side',
       );
     }
     if (observations.isEmpty) {
-      return 'The camera did not produce enough reliable movement evidence for a summary.';
+      return 'There wasn’t enough movement data for a summary.';
     }
     return '${_joinObservations(observations)}.';
   }
@@ -324,9 +324,9 @@ class MotionAnalysisResult {
   }
 
   String get measurementLimits =>
-      'These are camera measurements, not a diagnosis or a measure of how the '
-      'movement felt. Use the demonstration as a guide, stay within a '
-      'comfortable range, and stop if you feel pain, dizzy, or unwell.';
+      'These camera measurements are not a diagnosis. Move within a '
+      'comfortable range, and stop if you feel pain, dizziness, or '
+      'discomfort.';
 }
 
 class MotionRepObservation {

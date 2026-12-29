@@ -20,15 +20,17 @@ enum MotionVideoSource {
 }
 
 enum MotionVideoFailure {
-  unreadableFile('This video could not be opened. Choose another video.'),
-  noVideoTrack('This file has no video. Choose another video.'),
-  tooShort('This video is too short. Choose one that is 3 seconds or longer.'),
+  unreadableFile('Couldn’t open this video. Choose another video.'),
+  noVideoTrack('This file has no video. Choose another file.'),
+  tooShort('This video is too short. Choose one that is at least 3 seconds.'),
   noPersonFound(
-    'No person was found in this video. Choose one that shows your whole '
-    'body in good light.',
+    'No person was found in the video. Choose one that shows your whole body '
+    'in good light.',
   ),
-  cancelled('The video check was cancelled.'),
-  modelFailed('The video check stopped. Close the app, then try again.');
+  cancelled('The video analysis was canceled.'),
+  modelFailed(
+    'The video analysis did not finish. Close other apps, then try again.',
+  );
 
   const MotionVideoFailure(this.message);
 

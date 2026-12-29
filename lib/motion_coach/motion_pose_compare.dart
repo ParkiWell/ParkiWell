@@ -40,12 +40,16 @@ class MotionPoseCompare extends StatelessWidget {
     required this.you,
     required this.guide,
     required this.exercise,
+    this.guideLabel = 'Guide',
   });
 
   /// 33 landmarks in picture units that are equal in both directions.
   final List<Offset> you;
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
+
+  /// The live session calls it the guide, and a report the reference.
+  final String guideLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -76,12 +80,36 @@ class MotionPoseCompare extends StatelessWidget {
           children: <Widget>[
             const _Key(label: 'You', color: motionAttention),
             const SizedBox(width: 28),
-            _Key(label: 'Guide', color: tones.highlight),
+            _Key(label: guideLabel, color: tones.highlight),
           ],
         ),
       ],
     );
   }
+}
+
+/// A gap shorter than this share of the torso needs no arrow.
+const double _smallGap = 0.22;
+
+/// The hands and feet that lead the exercise.
+const List<int> _arrowJoints = <int>[15, 16, 27, 28];
+
+/// Whether the picture of [you] over [guide] has an arrow.
+bool posesDiffer({
+  required List<Offset> you,
+  required List<Offset> guide,
+  required MotionExerciseDefinition exercise,
+}) {
+  final (List<Offset> person, List<Offset> target) = alignedPoses(
+    you: you,
+    guide: guide,
+    exercise: exercise,
+  );
+  return _arrowJoints.any(
+    (int joint) =>
+        exercise.activeLandmarks.contains(joint) &&
+        (person[joint] - target[joint]).distance >= _smallGap,
+  );
 }
 
 /// [you] and [guide] around the same hips, with the same torso length, facing
@@ -154,6 +182,7 @@ class _Key extends StatelessWidget {
       const SizedBox(width: 8),
       Text(
         label,
+        // The key shares a drawing of a fixed height with the two bodies.
         textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
         style: Theme.of(context).textTheme.titleLarge,
       ),
@@ -173,9 +202,6 @@ class _ComparePainter extends CustomPainter {
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
   final GuideFigureTones tones;
-
-  /// A gap shorter than this share of the torso needs no arrow.
-  static const double _smallGap = 0.22;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -221,7 +247,7 @@ class _ComparePainter extends CustomPainter {
       seated: exercise.posture == MotionExercisePosture.seated,
       stool: tones.stool,
     );
-    for (final int joint in const <int>[15, 16, 27, 28]) {
+    for (final int joint in _arrowJoints) {
       if (!active.contains(joint)) continue;
       if ((you[joint] - guide[joint]).distance < _smallGap) continue;
       _arrow(canvas, person[joint], target[joint], scale);

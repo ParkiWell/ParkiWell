@@ -34,7 +34,7 @@ void main() {
       expect(result.repCount, greaterThanOrEqualTo(3));
       expect(result.report!.hasMeasurements, isTrue);
       expect(result.report!.repetitions, hasLength(result.repCount!));
-      expect(result.report!.plainText.split(' ').length, greaterThan(150));
+      expect(result.report!.plainText.split(' ').length, greaterThan(120));
       expect(result.comparison!.match, ExerciseMatch.match);
       final Map<String, Object?> template = await library.templateFor(
         exercise.exerciseId,

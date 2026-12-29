@@ -92,15 +92,15 @@ final Map<String, (List<PoseFrame>, String)> _sessions =
 };
 
 void main() {
-  test('a normal session gets a long, specific report', () {
+  test('a normal session gets a specific report', () {
     final SessionReport report = _report(armRaises(_mediocre), armRaise);
     final int words = report.plainText.split(RegExp(r'\s+')).length;
-    expect(words, inInclusiveRange(200, 360));
+    expect(words, inInclusiveRange(120, 260));
     expect(
       report.sections.map((ReportSection section) => section.kind),
       <ReportSectionKind>[
-        ReportSectionKind.strengths,
-        ReportSectionKind.range,
+        // Range and pace are the two focus points, so the pace section holds
+        // only the phases.
         ReportSectionKind.timing,
         ReportSectionKind.steadiness,
         ReportSectionKind.sides,
@@ -127,7 +127,7 @@ void main() {
         .singleWhere((ReportSection section) => section.kind == kind);
 
     expect(
-      report.overview.evidence['range_percent'],
+      report.focusPoints.first.evidence['range_percent'],
       (100 * comparison.rangeRatio!).round(),
     );
     final (double left, double right) = comparison.sideRangesDeg!;
@@ -233,14 +233,56 @@ void main() {
         _report(_sessions[name]!.$1, _sessions[name]!.$2);
 
     expect(session('nobody there').confidence, ConfidenceLevel.insufficient);
-    expect(session('nobody there').plainText, contains('stay in the picture'));
-    expect(session('slow camera').plainText, contains('too few pictures'));
+    expect(session('nobody there').plainText, contains('Keep your shoulders'));
+    expect(session('slow camera').plainText, contains('too few images'));
     expect(session('one arm').plainText, contains('Mostly one side'));
-    expect(session('too quick').plainText, contains('too quickly'));
+    expect(session('too quick').plainText, contains('too quick to follow'));
     final SessionReport wrong = session('elbow bends instead of raises');
     expect(wrong.match, ExerciseMatch.different);
     expect(wrong.likelyExerciseId, elbowBend);
     expect(wrong.plainText, contains('closer to elbow bends'));
+  });
+
+  test('each observation is stated once', () {
+    for (final (List<PoseFrame>, String) session in _sessions.values) {
+      final SessionReport report = _report(session.$1, session.$2);
+      final List<String> subjects = <String>[
+        for (final ReportFocus focus in report.focusPoints) focus.title,
+        for (final ReportSection section in report.sections) section.title,
+      ];
+      expect(subjects.toSet(), hasLength(subjects.length));
+      final List<String> sentences = report.plainText
+          .split(RegExp(r'(?<=\.)\s+'))
+          .where((String sentence) => sentence.isNotEmpty)
+          .toList();
+      expect(sentences.toSet(), hasLength(sentences.length));
+    }
+  });
+
+  test('counts and units agree', () {
+    final SessionReport one =
+        _report(armRaises(const <ArmRep>[ArmRep()]), armRaise);
+    expect(one.overview.text,
+        startsWith('You completed 1 repetition of the arm raises in '));
+    expect(one.headline, startsWith('Your repetition '));
+    expect(one.plainText, isNot(contains('typical')));
+    expect(one.repetitions.single.isBest, isFalse);
+    for (final (List<PoseFrame>, String) session in _sessions.values) {
+      final String text = _report(session.$1, session.$2).plainText;
+      expect(
+          text,
+          isNot(contains(
+              RegExp(r'(?<![\d.])1 (movements|repetitions|seconds)\b'))));
+    }
+  });
+
+  test('suggestions stay optional', () {
+    for (final String id in exerciseRegistry.keys) {
+      final ExerciseWording wording = wordingFor(id);
+      expect(wording.largerTip.toLowerCase(), contains('if comfortable'));
+      expect(wording.slowerTip,
+          matches('^(Try|Hold your support|Rest your hands)'));
+    }
   });
 
   test('left-out movements are counted with their reason', () {
@@ -269,7 +311,8 @@ void main() {
         reason: id,
       );
       expect(report.plainText.contains('drawn guide'), !measured, reason: id);
-      expect(report.plainText.contains('exercise video'), measured, reason: id);
+      expect(report.plainText.contains('reference video'), measured,
+          reason: id);
     }
   });
 

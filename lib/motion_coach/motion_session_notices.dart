@@ -1,16 +1,27 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/modern_button.dart';
 import 'motion_coach_layout.dart';
 import 'motion_session_panel.dart';
 import 'motion_session_stage.dart' show MotionCloseButton;
 
 /// One answer in a session question.
 class MotionChoice<T> {
-  const MotionChoice(this.label, this.value, {this.isPrimary = false});
+  const MotionChoice(
+    this.label,
+    this.value, {
+    this.isPrimary = false,
+    this.isDestructive = false,
+  });
 
   final String label;
   final T value;
   final bool isPrimary;
+
+  /// Loses something. It comes last, in red and apart from the others.
+  final bool isDestructive;
 }
 
 /// Asks a question over a session with full-width buttons.
@@ -40,13 +51,23 @@ Future<T?> showMotionChoice<T>(
           MotionButtonStack(
             buttons: <Widget>[
               for (final MotionChoice<T> choice in choices)
-                MotionCapsuleButton(
-                  label: choice.label,
-                  isPrimary: choice.isPrimary,
-                  onPressed: () => Navigator.of(context).pop(choice.value),
-                ),
+                if (!choice.isDestructive)
+                  MotionCapsuleButton(
+                    label: choice.label,
+                    isPrimary: choice.isPrimary,
+                    onPressed: () => Navigator.of(context).pop(choice.value),
+                  ),
             ],
           ),
+          for (final MotionChoice<T> choice in choices)
+            if (choice.isDestructive) ...<Widget>[
+              const SizedBox(height: AppSpace.s6),
+              TextActionButton(
+                text: choice.label,
+                color: motionDanger,
+                onPressed: () => Navigator.of(context).pop(choice.value),
+              ),
+            ],
         ],
       ),
     ),
@@ -63,7 +84,6 @@ class MotionNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme theme = Theme.of(context).textTheme;
-    final TextScaler scaler = MediaQuery.textScalerOf(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,14 +93,12 @@ class MotionNotice extends StatelessWidget {
           liveRegion: true,
           child: Text(
             title,
-            textScaler: scaler.clamp(maxScaleFactor: 1.4),
-            style: theme.headlineLarge!.copyWith(color: Colors.white),
+            style: theme.headlineMedium!.copyWith(color: Colors.white),
           ),
         ),
         const SizedBox(height: 12),
         Text(
           body,
-          textScaler: scaler.clamp(maxScaleFactor: 1.7),
           style: theme.bodyLarge!.copyWith(
             color: Colors.white.withValues(alpha: 0.9),
           ),
@@ -132,9 +150,11 @@ class MotionNoticePage extends StatelessWidget {
                       child: ConstrainedBox(
                         constraints: BoxConstraints(minHeight: box.maxHeight),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                          mainAxisAlignment: usesLargeText(context)
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.end,
                           children: <Widget>[
-                            if (box.maxHeight > 380)
+                            if (box.maxHeight > 380 && !usesLargeText(context))
                               SizedBox(
                                 height: box.maxHeight * 0.58,
                                 width: double.infinity,
@@ -167,8 +187,10 @@ class MotionButtonStack extends StatelessWidget {
   final List<Widget> buttons;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: 1.5,
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: buttonTextScaler(context)),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,11 +205,11 @@ class MotionButtonStack extends StatelessWidget {
 }
 
 /// How the person wants to leave a session that has started.
-enum MotionExit { keepGoing, finish, discard }
+enum MotionExit { resume, finish, discard }
 
 /// Asks before a started session is left.
 ///
-/// [canFinish] is true when at least one movement was counted, and
+/// [canFinish] is true when at least one repetition was counted, and
 /// [isRecorded] when leaving would delete a recording.
 Future<MotionExit?> askHowToLeave(
   BuildContext context, {
@@ -195,34 +217,36 @@ Future<MotionExit?> askHowToLeave(
   required bool isRecorded,
 }) => showMotionChoice<MotionExit>(
   context,
-  title: 'Stop here?',
+  title: 'End this session?',
   body: switch ((canFinish, isRecorded)) {
     (true, true) =>
-      'You can see your report on the movements so far. If you leave without '
-          'it, the recording is deleted.',
+      'You can view the results of your completed repetitions. If you discard '
+          'the session, its results and recording are deleted.',
     (true, false) =>
-      'You can save the movements you did, or leave without saving.',
+      'You can save the results of your completed repetitions, or discard the '
+          'session.',
     (false, true) =>
-      'No movement has been counted yet. If you leave, the recording is '
-          'deleted.',
+      'No repetitions have been counted yet. If you end the session, the '
+          'recording is deleted.',
     (false, false) =>
-      'No movement has been counted yet, so there is nothing to save.',
+      'No repetitions have been counted yet, so there is nothing to save.',
   },
   choices: <MotionChoice<MotionExit>>[
     if (canFinish)
       MotionChoice<MotionExit>(
-        isRecorded ? 'See my report' : 'Save and finish',
+        isRecorded ? 'End and view results' : 'End and save results',
         MotionExit.finish,
         isPrimary: true,
       ),
     MotionChoice<MotionExit>(
-      'Keep going',
-      MotionExit.keepGoing,
+      'Resume session',
+      MotionExit.resume,
       isPrimary: !canFinish,
     ),
     MotionChoice<MotionExit>(
-      isRecorded ? 'Delete and leave' : 'Leave without saving',
+      canFinish ? 'Discard session' : 'End session',
       MotionExit.discard,
+      isDestructive: true,
     ),
   ],
 );

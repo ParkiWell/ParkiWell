@@ -84,7 +84,7 @@ void main() {
     });
   });
 
-  testWidgets('the home leads with one seated exercise and a Start button', (
+  testWidgets('the home leads with one seated exercise and its button', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -92,7 +92,10 @@ void main() {
       tester,
       MotionCoachHomeScreen(library: library, history: MotionSessionHistory()),
     );
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Suggested exercise'), findsOneWidget);
+    expect(find.text('Start exercise'), findsOneWidget);
+    expect(find.text('3–5 repetitions · Seated'), findsOneWidget);
+    expect(find.text('Movement progress'), findsNothing);
     expect(find.text('Arm raise'), findsWidgets);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
@@ -142,7 +145,7 @@ void main() {
       expect(tester.takeException(), isNull);
       for (var i = 0; i < 12; i++) {
         await tester.drag(
-          find.byType(CustomScrollView),
+          find.byType(SingleChildScrollView),
           const Offset(0, -500),
           warnIfMissed: false,
         );

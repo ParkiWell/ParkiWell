@@ -7,6 +7,7 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import 'motion_body_painter.dart';
 import 'motion_demonstration_view.dart';
 import 'motion_exercise_catalog.dart';
@@ -23,23 +24,17 @@ const Color _panel = Color(0xFF111B31);
 const Color _button = Color(0xFF2866EE);
 const Color _quiet = Color(0xFFB8C4DA);
 
-/// The person's video and the guide side by side, with one timeline.
+/// The person's video and the reference side by side, with one timeline.
 ///
 /// Only the two pictures, their joints, and the playhead repaint while the
 /// videos play.
 class MotionReportCompare extends StatelessWidget {
-  const MotionReportCompare({
-    super.key,
-    required this.playback,
-    required this.provenanceLabel,
-  });
+  const MotionReportCompare({super.key, required this.playback});
 
   final MotionReportPlayback playback;
-  final String provenanceLabel;
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: reportVideoGround,
@@ -63,14 +58,18 @@ class MotionReportCompare extends StatelessWidget {
                   MotionReportTimeline(playback: playback),
                   const SizedBox(height: 18),
                   _Controls(playback: playback),
-                  const SizedBox(height: 18),
                   ValueListenableBuilder<MotionReportGuide?>(
                     valueListenable: playback.guide,
-                    builder: (_, MotionReportGuide? guide, _) => Text(
-                      '$provenanceLabel.'
-                      '${guide?.clip == null ? '' : '\n$motionClipCredit'}',
-                      style: text.bodySmall?.copyWith(color: _quiet),
-                    ),
+                    builder: (_, MotionReportGuide? guide, _) =>
+                        guide?.clip == null
+                        ? const SizedBox.shrink()
+                        : const Padding(
+                            padding: EdgeInsets.only(top: AppSpace.s4),
+                            child: SourceCredit(
+                              motionClipSource,
+                              color: _quiet,
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -109,7 +108,8 @@ class _Pictures extends StatelessWidget {
                 child: _Picture(
                   key: const ValueKey<String>('report-person'),
                   label: 'You',
-                  description: 'Your video, with the joints the coach followed',
+                  description:
+                      'Your recording, with the measured body positions marked',
                   child: _PersonPicture(playback: playback, moving: moving),
                 ),
               ),
@@ -119,8 +119,11 @@ class _Pictures extends StatelessWidget {
                   valueListenable: playback.guide,
                   builder: (_, MotionReportGuide? guide, _) => _Picture(
                     key: const ValueKey<String>('report-guide'),
-                    label: guide?.clip == null ? 'Guide' : 'Exercise video',
-                    description: 'How to do ${playback.exercise.shortTitle}',
+                    label: guide?.clip == null
+                        ? 'Reference'
+                        : 'Reference video',
+                    description:
+                        'Reference for ${playback.exercise.shortTitle}',
                     child: guide == null
                         ? const SizedBox.expand()
                         : _GuidePicture(
@@ -187,6 +190,7 @@ class _Picture extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           label,
+                          // The name lies over a small picture.
                           textScaler: MediaQuery.textScalerOf(
                             context,
                           ).clamp(maxScaleFactor: 1.3),
@@ -412,7 +416,7 @@ class _FigurePainter extends CustomPainter {
       oldDelegate.loop != loop || oldDelegate.position != position;
 }
 
-/// Names the repetition on screen and what the coach noticed about it.
+/// Names the repetition on screen and how it compared.
 class _NowShowing extends StatelessWidget {
   const _NowShowing({required this.playback});
 
@@ -438,7 +442,7 @@ class _NowShowing extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              rep?.note ?? 'Tap a mark to watch it.',
+              rep?.note ?? 'Select a repetition to watch it.',
               style: text.bodyMedium?.copyWith(color: _quiet),
             ),
           ],
@@ -455,21 +459,18 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      runSpacing: 12,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             _RoundButton(
               icon: AppIcons.back,
               label: 'Previous repetition',
               onPressed: () => unawaited(playback.step(-1)),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.s6),
             ValueListenableBuilder<bool>(
               valueListenable: playback.playing,
               builder: (_, bool playing, _) => _RoundButton(
@@ -480,7 +481,7 @@ class _Controls extends StatelessWidget {
                 onPressed: () => unawaited(playback.toggle()),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.s6),
             _RoundButton(
               icon: AppIcons.forward,
               label: 'Next repetition',
@@ -488,6 +489,7 @@ class _Controls extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: AppSpace.s4),
         ValueListenableBuilder<bool>(
           valueListenable: playback.halfSpeed,
           builder: (_, bool slow, _) => _SlowToggle(
@@ -586,7 +588,7 @@ class _SlowToggle extends StatelessWidget {
                   ],
                   Flexible(
                     child: Text(
-                      'Slow',
+                      'Half speed',
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: selected ? reportVideoGround : Colors.white,
                       ),

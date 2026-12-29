@@ -6,7 +6,7 @@ import 'motion_session_history.dart';
 
 /// Saves a finished routine once in each place that keeps it.
 ///
-/// Returns whether it is in the coach's own history. The recovery log and
+/// Returns whether it is in Motion Coach's own history. The recovery log and
 /// the account backup are best effort, because a failure there must not keep
 /// the person from their results. [onLogged] replaces the recovery log and
 /// the backup in tests.

@@ -9,7 +9,7 @@ import 'motion_reference_library.dart';
 ///
 /// The engine ships a deterministic reference motion for every exercise, so
 /// the app can show what to do without depending on a licensed video for
-/// each one. This is a guide only — it is never compared against and never
+/// each one. This is a guide only. It is never compared against and never
 /// scored.
 class MotionDemonstrationView extends StatefulWidget {
   const MotionDemonstrationView({

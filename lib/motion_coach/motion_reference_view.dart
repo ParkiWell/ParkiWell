@@ -13,9 +13,9 @@ import 'motion_demonstration_view.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 
-/// The credit the National Institute on Aging asks for wherever its clips
-/// play.
-const String motionClipCredit = 'Source: National Institute on Aging, NIH';
+/// The owner of the clips, who asks for credit wherever they play.
+const String motionClipSource = 'National Institute on Aging, NIH';
+const String motionClipCredit = 'Source: $motionClipSource';
 
 /// How to do an exercise: a real clip with tracked joints when one exists,
 /// and the animated figure otherwise.

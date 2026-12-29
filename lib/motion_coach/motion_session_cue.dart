@@ -32,7 +32,7 @@ class MotionMessage {
 
   /// The on-screen form of an engine cue.
   ///
-  /// The engine writes full sentences for speech. A person two metres away
+  /// The engine writes full sentences for speech. A person 2 meters away
   /// can take in about seven words, so a longer sentence has a short form
   /// here, chosen by the cue's kind. The full sentence is still spoken.
   factory MotionMessage.fromCue(LiveExerciseCue cue) => MotionMessage(
@@ -47,8 +47,8 @@ class MotionMessage {
     text: shortCueText(cue),
     icon: _iconFor(cue),
     detail: switch (cue.kind) {
-      ExerciseCueKind.differentMovement => 'That one was not counted.',
-      ExerciseCueKind.amplitude => 'Only as far as feels comfortable.',
+      ExerciseCueKind.differentMovement => 'That repetition wasn’t counted.',
+      ExerciseCueKind.amplitude => 'Only if comfortable.',
       _ => null,
     },
     spoken: cue.text,
@@ -94,17 +94,18 @@ String shortCueText(LiveExerciseCue cue) {
   return switch (cue.kind) {
     // The instruction stays, and the comfort reminder is on its own line.
     ExerciseCueKind.amplitude => cue.text.replaceFirst(', if comfortable.', ''),
-    ExerciseCueKind.tempo => 'A steady, comfortable pace',
-    ExerciseCueKind.slowerPace => 'A little slower next time',
-    ExerciseCueKind.smoothness => 'One smooth, easy movement',
+    ExerciseCueKind.tempo => 'Keep a steady, comfortable pace',
+    ExerciseCueKind.slowerPace => 'Try a slower pace',
+    ExerciseCueKind.smoothness => 'Try one smooth, easy movement',
     ExerciseCueKind.symmetry => 'Match both sides, if comfortable',
     ExerciseCueKind.alternation => 'Now try the other side',
-    ExerciseCueKind.returnToStart => 'Go back when you’re ready',
+    ExerciseCueKind.returnToStart => 'Return to the starting position',
     ExerciseCueKind.bothSides => 'Move both sides together',
     ExerciseCueKind.sideLean => 'Stay tall as you move',
-    ExerciseCueKind.straighterElbows => 'Long arms, if comfortable',
-    ExerciseCueKind.straighterKnee => 'Lifted leg long, if comfortable',
-    ExerciseCueKind.smallerRange => 'Keep it small and easy',
+    ExerciseCueKind.straighterElbows => 'Straighten your arms, if comfortable',
+    ExerciseCueKind.straighterKnee =>
+      'Straighten the lifted leg, if comfortable',
+    ExerciseCueKind.smallerRange => 'Keep the movement small and easy',
     ExerciseCueKind.differentMovement => _withoutLets(cue.text),
     ExerciseCueKind.readyToStart => 'Start gently when you’re ready',
     ExerciseCueKind.positive => 'Nice movement.',
@@ -186,6 +187,8 @@ class MotionMessageBand extends StatelessWidget {
                     if (detail != null)
                       Text(
                         detail,
+                        // The band has a fixed height, so that nothing moves
+                        // when a message comes or goes.
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textScaler: MediaQuery.textScalerOf(

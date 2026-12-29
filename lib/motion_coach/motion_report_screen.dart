@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
-import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
@@ -24,9 +24,9 @@ import 'motion_video_analyzer.dart';
 /// What the person asked for when the report closed.
 enum MotionReportExit { chooseAnother }
 
-/// Checks one video and shows the report on it.
+/// Analyzes one video and shows the report on it.
 ///
-/// Leaving the screen stops the check and deletes a recording that belongs
+/// Leaving the screen stops the analysis and deletes a recording that belongs
 /// to the app.
 class MotionReportScreen extends StatefulWidget {
   const MotionReportScreen({
@@ -162,13 +162,13 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     try {
       await player.seek(read * _controller.progress.value);
     } on Object {
-      // The picture only illustrates the progress, so the check goes on.
+      // The picture only illustrates the progress, so the analysis goes on.
     } finally {
       _seeking = false;
     }
   }
 
-  /// Leaving a check loses a recording that exists nowhere else, so that
+  /// Leaving the analysis loses a recording that exists nowhere else, so that
   /// case asks first.
   bool get _asksBeforeLeaving =>
       widget.request.deleteWhenDone &&
@@ -177,27 +177,18 @@ class _MotionReportScreenState extends State<MotionReportScreen>
 
   Future<void> _cancel() async {
     if (_asksBeforeLeaving) {
-      final bool? leave = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('Stop checking?'),
-          content: const Text(
-            'Your recording will be deleted, and there will be no report.',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Keep checking'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: context.colors.error,
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Stop and delete'),
-            ),
-          ],
+      final bool? leave = await showChoiceDialog<bool>(
+        context,
+        title: 'Cancel movement analysis?',
+        message:
+            'Your recording will be deleted, and the report will not be '
+            'created.',
+        primary: const DialogChoice<bool>(
+          'Cancel and delete',
+          true,
+          isDestructive: true,
         ),
+        cancelLabel: 'Continue analysis',
       );
       if (leave != true || !mounted) return;
     }
@@ -211,11 +202,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Video could not be shared', error, stackTrace);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The video could not be shared. Try again.'),
-        ),
-      );
+      showAppMessage(context, 'Couldn’t share the video. Try again.');
     }
   }
 
@@ -233,12 +220,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   Future<void> _saveAgain() async {
     final bool saved = await _controller.retrySave();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          saved ? 'Report saved.' : 'It still could not be saved. Try again.',
-        ),
-      ),
+    showAppMessage(
+      context,
+      saved ? 'Report saved' : 'Couldn’t save the report. Try again.',
     );
   }
 
@@ -369,10 +353,10 @@ class _MotionReportScreenState extends State<MotionReportScreen>
             ? () => unawaited(_saveAgain())
             : null,
         onDelete: _controller.isSaved ? () => unawaited(_delete()) : null,
-        caption: canShare
-            ? 'The video is deleted when you leave this page. Your report '
-                  'stays in Movement progress.'
-            : 'Your report stays in Movement progress.',
+        caption: <String>[
+          if (canShare) 'The video will be deleted when you leave this page.',
+          if (_controller.isSaved) 'Your report is saved in Movement progress.',
+        ].join(' '),
       ),
     );
   }
@@ -380,17 +364,16 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   List<String> _notes(MotionReportReady state, {required bool framing}) =>
       <String>[
         if (state.video == null)
-          'There is no video for this session. The report uses what the '
-              'camera measured while you moved.'
+          'This session has no video. The report uses the measurements from '
+              'the live session.'
         else if (_playerFailed)
-          'This phone cannot play the video, so the report has no pictures.',
+          'This device can’t play the video, so there is no video comparison.',
         if (state.video?.otherPeopleVisible ?? false)
-          'Someone else was in the picture. The coach followed the person who '
-              'was largest and in view the longest.',
+          'Another person was in the picture. Motion Coach analyzed the person '
+              'who was largest and in view the longest.',
         if (state.video?.trimmed ?? false)
-          'The video is long, so only the first '
-              '${MotionVideoAnalyzer.maximumDuration.inMinutes} minutes were '
-              'checked.',
+          'Only the first ${MotionVideoAnalyzer.maximumDuration.inMinutes} '
+              'minutes of the video were analyzed.',
         if (framing) ?framingAdvice(state.framingProblem),
       ];
 }
@@ -420,7 +403,7 @@ class StoredMotionReportScreen extends StatelessWidget {
         onPractice: exercise == null
             ? null
             : () => practiceAgain(context, exercise, history: history),
-        caption: 'Videos are never kept, so an earlier report has only text.',
+        caption: 'Videos are not kept, so this report has no video comparison.',
         onDelete: () async {
           final bool deleted = await confirmDeleteReport(
             context,

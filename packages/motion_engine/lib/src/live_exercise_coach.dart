@@ -996,11 +996,11 @@ final class LiveExerciseCoach {
       final String? improvement = switch (_pendingCorrection) {
         ExerciseCueKind.amplitude
             when repetition.romDeg >= 1.1 * corrected.romDeg =>
-          'Yes, that was bigger.',
+          'Good, you moved farther that time.',
         ExerciseCueKind.slowerPace => 'Good, that pace is steadier.',
         ExerciseCueKind.smoothness => 'Good, that was smoother.',
         ExerciseCueKind.sideLean => 'Good, nice and upright.',
-        ExerciseCueKind.straighterElbows => 'Good, nice long arms.',
+        ExerciseCueKind.straighterElbows => 'Good, your arms were straighter.',
         ExerciseCueKind.bothSides ||
         ExerciseCueKind.symmetry =>
           'Good, both sides together.',
@@ -1016,11 +1016,11 @@ final class LiveExerciseCoach {
     if (earlier.length >= 2 &&
         repetition.romDeg >= 1.05 * earlier.reduce(math.max) &&
         repetition.romPctOfReference <= 150) {
-      return 'That one was your biggest yet.';
+      return 'Your largest range of motion yet.';
     }
     if (!_praisedFullRange && repetition.score.rangeScore >= 100) {
       _praisedFullRange = true;
-      return 'Great, that was a full movement.';
+      return 'Good, that was the full range.';
     }
     return spec.cues.positive;
   }
@@ -1070,19 +1070,19 @@ final class LiveExerciseCoach {
     if (_repeatedSameSide(repetition)) {
       return cue(
         ExerciseCueKind.alternation,
-        'Try the other side for the next movement.',
+        'Use your other side for the next repetition.',
       );
     }
     if (form.contains(FormIssue.bentElbow)) {
       return cue(
         ExerciseCueKind.straighterElbows,
-        'Let your arms stay long, if comfortable.',
+        'Keep your arms a little straighter, if comfortable.',
       );
     }
     if (form.contains(FormIssue.bentKnee)) {
       return cue(
         ExerciseCueKind.straighterKnee,
-        'Keep the lifted leg long, if comfortable.',
+        'Keep the lifted leg a little straighter, if comfortable.',
       );
     }
     if ((score.symmetryScore ?? 100) < correctionThreshold) {

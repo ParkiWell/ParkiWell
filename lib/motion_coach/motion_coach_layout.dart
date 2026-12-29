@@ -19,16 +19,19 @@ const Color motionRaised = Color(0xFF1C2842);
 /// Ground of a demonstration on a light page.
 const Color motionStageBlue = Color(0xFF0D2A6B);
 
-/// Marks what the coach is following: the joints, the ring, and praise.
+/// Marks what is being measured: the joints, the ring, and praise.
 const Color motionFollow = Color(0xFF5CE1E6);
+
+/// An action on [motionNight] that loses something.
+const Color motionDanger = Color(0xFFFF8A8A);
 
 /// The main button on [motionNight].
 const Color motionAction = Color(0xFF2866EE);
 
-/// Widest a column of motion coach content grows on a tablet.
+/// Widest a column of Motion Coach content grows on a tablet.
 const double motionContentMaxWidth = 680;
 
-/// The scroll view of a motion coach page inside [AppPage].
+/// The scroll view of a Motion Coach page inside [AppPage].
 ///
 /// The viewport sits between the edge fade and the dock and does not clip,
 /// so content still passes under both. Because the bars are outside the
@@ -71,9 +74,9 @@ class MotionScreenScroll extends StatelessWidget {
 /// Fits the camera preview into the space above the session panel so that
 /// almost all of it shows.
 ///
-/// The coach measures the whole camera picture. A preview cropped to cover a
+/// The whole camera picture is measured. A preview cropped to cover a
 /// tall phone would hide a third of it, and a person would see their hands
-/// leave the screen while the coach still counts them. The preview therefore
+/// leave the screen while they are still counted. The preview therefore
 /// grows until it covers the space or until a tenth of it would be hidden.
 /// A wide space keeps a dark margin, and the picture gets round corners.
 class MotionPictureFrame extends StatelessWidget {
@@ -225,12 +228,14 @@ class MotionRoundButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.color = motionRaised,
+    this.dimension = size,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
   final Color color;
+  final double dimension;
 
   static const double size = 60;
 
@@ -249,8 +254,8 @@ class MotionRoundButton extends StatelessWidget {
                 onPressed!();
               },
         child: SizedBox.square(
-          dimension: size,
-          child: Icon(icon, color: Colors.white, size: 26),
+          dimension: dimension,
+          child: Icon(icon, color: Colors.white, size: dimension * 0.44),
         ),
       ),
     ),

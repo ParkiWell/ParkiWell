@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
@@ -11,7 +13,7 @@ import 'motion_session_history.dart';
 import 'motion_session_stage.dart' show guideSource;
 import '../widgets/smooth_size.dart';
 
-/// How often the coach gave each kind of guidance, most frequent first.
+/// How often Motion Coach gave each kind of guidance, most frequent first.
 /// Praise and the invitation to start are not guidance.
 List<MapEntry<String, int>> guidanceCounts(Iterable<MotionSessionStep> steps) {
   final Map<String, int> counts = <String, int>{};
@@ -67,13 +69,13 @@ class _MotionRoutineExerciseResultState
         ? _Measurements(step: step, library: widget.library)
         : const SizedBox.shrink();
     // Large text leaves no room for the score beside the name.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final bool stacked = usesLargeText(context);
     final Widget? number = score == null
         ? null
         : Semantics(
             label: '${score.round()} out of 100',
             excludeSemantics: true,
-            child: Text('${score.round()}', style: text.headlineMedium),
+            child: Text('${score.round()}/100', style: text.titleMedium),
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,7 +86,7 @@ class _MotionRoutineExerciseResultState
           child: InkWell(
             onTap: step.assessed ? () => setState(() => _open = !_open) : null,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 20, 18),
+              padding: const EdgeInsets.all(AppSpace.card),
               child: Row(
                 children: <Widget>[
                   Expanded(
@@ -95,7 +97,8 @@ class _MotionRoutineExerciseResultState
                         const SizedBox(height: 2),
                         Text(
                           '${step.completedRepetitions} of '
-                          '${step.targetRepetitions} movements',
+                          '${step.targetRepetitions} '
+                          '${step.targetRepetitions == 1 ? 'repetition' : 'repetitions'}',
                           style: text.bodyMedium,
                         ),
                         if (number != null && stacked) number,
@@ -114,7 +117,7 @@ class _MotionRoutineExerciseResultState
                       duration: Duration(milliseconds: still ? 0 : 200),
                       child: Icon(
                         AppIcons.down,
-                        size: 20,
+                        size: scaledIconSize(context, 20),
                         color: context.colors.textSecondary,
                       ),
                     ),
@@ -145,12 +148,12 @@ class _MotionRoutineExerciseResultState
     } on ArgumentError {
       // A history entry written by a newer build may name an exercise this
       // one does not ship; the id is still better than an empty row.
-      return exerciseId;
+      return exerciseId.replaceAll('_', ' ');
     }
   }
 }
 
-/// The measurements behind one score, movement by movement.
+/// The measurements behind one score, and each repetition.
 class _Measurements extends StatelessWidget {
   const _Measurements({required this.step, required this.library});
 
@@ -160,30 +163,32 @@ class _Measurements extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final MapEntry<String, int>? top = guidanceCounts(<MotionSessionStep>[
-      step,
-    ]).firstOrNull;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 22),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.card,
+        0,
+        AppSpace.card,
+        AppSpace.card,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _ComponentBar(label: 'Movement size', value: step.rangeScore),
+          _ComponentBar(label: 'Range of motion', value: step.rangeScore),
           _ComponentBar(label: 'Pace', value: step.tempoScore),
           _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),
-          _ComponentBar(label: 'Evenness', value: step.symmetryScore),
-          // Repeated guidance is evidence about the session. Its kind and
-          // its count both come from the engine.
-          if (top != null && top.value > 1)
+          _ComponentBar(
+            label: 'Left and right symmetry',
+            value: step.symmetryScore,
+          ),
+          if (step.repetitions.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text('Repetitions', style: text.titleSmall),
+            const SizedBox(height: AppSpace.s1),
             Text(
-              'The coach asked you to ${top.key} '
-              '${top.value == 2 ? 'twice' : '${top.value} times'}.',
+              'Range of motion as a percentage of the reference range.',
               style: text.bodyMedium,
             ),
-          if (step.repetitions.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 14),
-            Text('Movement by movement', style: text.titleSmall),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpace.s2),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -191,11 +196,6 @@ class _Measurements extends StatelessWidget {
                 for (final MotionSessionRep rep in step.repetitions)
                   MotionEvidenceChip(label: _repetition(rep)),
               ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Each one shows its size as a percentage of the guide.',
-              style: text.bodyMedium,
             ),
             for (final String statement in step.evidenceStatements)
               Padding(
@@ -211,15 +211,15 @@ class _Measurements extends StatelessWidget {
 
   static String _repetition(MotionSessionRep rep) {
     final String side = switch (rep.side) {
-      'left' => ' left',
-      'right' => ' right',
+      'left' => ', left',
+      'right' => ', right',
       _ => '',
     };
-    return '${rep.index}$side: ${rep.romPctOfReference.round()}%';
+    return 'Rep ${rep.index}$side: ${rep.romPctOfReference.round()}%';
   }
 }
 
-/// Says whether the guide was measured from a person or modeled.
+/// Says whether the reference was measured from a person or modeled.
 class _GuideSource extends StatefulWidget {
   const _GuideSource({required this.exerciseId, required this.library});
 
@@ -288,12 +288,10 @@ class _ComponentBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(child: Text(label, style: text.bodyMedium)),
-                const SizedBox(width: 10),
-                Text('${value.round()}', style: text.titleSmall),
-              ],
+            AdaptiveRow(
+              stackedGap: 0,
+              trailing: Text('${value.round()}/100', style: text.titleSmall),
+              child: Text(label, style: text.bodyMedium),
             ),
             const SizedBox(height: 6),
             LinearProgressIndicator(

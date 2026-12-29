@@ -697,18 +697,18 @@ class MotionSessionStep {
   /// or diagnoses, matching the engine's allowlisted-copy policy.
   List<String> get evidenceStatements {
     final List<String> statements = <String>[];
+    final String typical = repetitions.length == 1 ? '' : 'typical ';
     final double? rom = medianRomPctOfReference;
     if (rom != null) {
       statements.add(
-        'Across ${repetitions.length} complete '
-        '${repetitions.length == 1 ? 'movement' : 'movements'}, the median '
-        'movement size measured ${rom.round()}% of the guide size.',
+        'Your ${typical}range of motion was ${rom.round()}% of the reference '
+        'range.',
       );
     }
     final double? tempo = medianTempoSeconds;
     if (tempo != null) {
       statements.add(
-        'A complete movement took a median of '
+        '${typical.isEmpty ? 'The' : 'A typical'} repetition took '
         '${tempo.toStringAsFixed(1)} seconds.',
       );
     }
@@ -717,18 +717,16 @@ class MotionSessionStep {
     // no movement story to qualify.
     if (tracked != null && repetitions.isNotEmpty) {
       statements.add(
-        'The camera could measure '
-        '${(tracked * 100).round()}% of the frames in this step.',
+        'You were clearly in view for ${(tracked * 100).round()}% of the time.',
       );
     }
     final double? ratio = amplitudeLastFirstRatio;
     if (ratio != null) {
       statements.add(
-        'The first movement measured '
-        '${repetitions.first.romPctOfReference.round()}% of the guide size '
-        'and the last measured '
-        '${repetitions.last.romPctOfReference.round()}% '
-        '(${(ratio * 100).round()}% of the first).',
+        'The first repetition reached '
+        '${repetitions.first.romPctOfReference.round()}% of the reference '
+        'range, and the last reached '
+        '${repetitions.last.romPctOfReference.round()}%.',
       );
     }
     return statements;

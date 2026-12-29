@@ -31,17 +31,17 @@ Set<String> coachVoiceLines() => <String>{
 /// Said by `motion_session_screen.dart`.
 const List<String> _sessionLines = <String>[
   'Three. Two. One.',
-  'Go on when you’re ready.',
+  'Continue when you’re ready.',
   'Thirty seconds left. The exercise will finish on its own.',
   'All done.',
 ];
 
 /// Written in `motion_session_framing.dart`.
 const List<String> _framingLines = <String>[
-  'Move back into the picture',
-  'Sit where you see yourself',
-  'Stand where you see yourself',
-  'Only you in the picture, please',
+  'Come back into view',
+  'Sit where the camera can see you',
+  'Stand where the camera can see you',
+  'Make sure only you are in view',
   'Come a little closer',
   'Good. Stay right there',
 ];
@@ -62,20 +62,20 @@ const List<String> _coachLines = <String>[
   'Whenever you’re ready, start gently.',
   'When you’re ready, return to the starting position.',
   'Try that again, a little slower.',
-  'Yes, that was bigger.',
+  'Good, you moved farther that time.',
   'Good, that pace is steadier.',
   'Good, that was smoother.',
   'Good, nice and upright.',
-  'Good, nice long arms.',
+  'Good, your arms were straighter.',
   'Good, both sides together.',
-  'That one was your biggest yet.',
-  'Great, that was a full movement.',
+  'Your largest range of motion yet.',
+  'Good, that was the full range.',
   'Sit tall as you move.',
   'Hold your support and stay tall.',
   'Keep the bend small and easy.',
-  'Try the other side for the next movement.',
-  'Let your arms stay long, if comfortable.',
-  'Keep the lifted leg long, if comfortable.',
+  'Use your other side for the next repetition.',
+  'Keep your arms a little straighter, if comfortable.',
+  'Keep the lifted leg a little straighter, if comfortable.',
   'Match both sides, if comfortable.',
   'A little slower on the next one.',
 ];

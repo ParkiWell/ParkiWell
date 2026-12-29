@@ -47,7 +47,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows the demonstration of the tapped movement only', (
+  testWidgets('shows the demonstration of the tapped exercise only', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -96,7 +96,7 @@ void main() {
       onClosed: (bool answer) => begin = answer,
     );
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Open the camera'));
+    await tester.tap(find.text('Start routine'));
     await tester.pumpAndSettle();
     expect(begin, isTrue);
   });

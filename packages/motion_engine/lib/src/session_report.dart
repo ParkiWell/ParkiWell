@@ -3,6 +3,9 @@
 /// The report is deterministic and built on the device. Every sentence is a
 /// fixed template chosen by the measurements, and every number in a sentence
 /// is taken from the evidence map stored next to it.
+///
+/// Each observation appears once. A difference that becomes a focus point is
+/// described there, and the section on the same subject leaves it out.
 library;
 
 import 'dart:math' as math;
@@ -19,6 +22,8 @@ import 'segmentation.dart';
 
 enum ReportSectionKind {
   overview,
+
+  /// Only in reports that an earlier version stored.
   strengths,
   range,
   timing,
@@ -61,7 +66,7 @@ final class ReportSection {
       };
 }
 
-/// One thing to work on, with one practical suggestion.
+/// One difference from the reference, with one practical suggestion.
 final class ReportFocus {
   const ReportFocus({
     required this.code,
@@ -78,7 +83,11 @@ final class ReportFocus {
       );
 
   final String code;
+
+  /// The subject, such as "Range of motion".
   final String title;
+
+  /// What was observed, then what to try.
   final String suggestion;
   final Map<String, num> evidence;
 
@@ -202,7 +211,11 @@ final class SessionReport {
   }
 
   final String exerciseId;
+
+  /// One sentence on how the session compared with the reference.
   final String headline;
+
+  /// What the person completed.
   final ReportSection overview;
 
   /// Sections in reading order. A section without evidence is left out.
@@ -282,13 +295,16 @@ SessionReport buildSessionReport(MovementComparison comparison) =>
 const double _fullRange = 0.9;
 const double _shortRange = 0.8;
 const double _farPastRange = 1.5;
+
+/// Above this a repetition is no longer described as similar in range. It
+/// still earns full marks up to [_farPastRange].
+const double _largerRange = 1.15;
 const double _quickTempo = 0.75;
 const double _slowTempo = 1.5;
 const double _unevenSides = 0.8;
 const double _evenSides = 0.88;
 const double _declining = 0.88;
 const double _growing = 1.1;
-const double _steady = 0.15;
 const double _unsteady = 0.25;
 
 /// Collects text and the values it mentions.
@@ -327,11 +343,8 @@ final class _Prose {
 }
 
 String _provenanceLabel(ReferenceMotion reference) => reference.isMeasured
-    ? 'Compared with measurements from the exercise video'
-    : 'Compared with a draft movement guide';
-
-String _guideName(ReferenceMotion reference) =>
-    reference.isMeasured ? 'the exercise video' : 'the movement guide';
+    ? 'Compared with measurements from the reference video'
+    : 'Compared with a draft reference movement';
 
 /// Report for a session that supports no measurements. It explains what
 /// happened and how to fix it, and it contains no numbers.
@@ -342,34 +355,34 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
   final String headline;
   final String confidenceReason;
   if (comparison.confidence == ConfidenceLevel.insufficient) {
-    headline = 'We could not see enough to give you fair feedback';
+    headline = 'The movement could not be measured';
     confidenceReason = 'The recording did not show the movement clearly '
         'enough to measure.';
     overview.add(
-      'Thank you for recording your ${wording.plural}. This time the picture '
-      'was not clear enough to measure them, so we have left out every score '
-      'and comparison.',
+      'The recording did not show your ${wording.plural} clearly enough, so '
+      'there is no score.',
     );
     if (comparison.reasons.contains(ReasonCode.lowSamplingRate)) {
       limits.add(
-        'The phone processed too few pictures each second to follow the '
-        'movement. Closing other apps and letting the phone cool down usually '
-        'helps.',
+        'The phone processed too few images each second to follow the '
+        'movement. Close other apps and let the phone cool down before you '
+        'try again.',
       );
     }
     if (comparison.reasons.contains(ReasonCode.noFrames) ||
         comparison.reasons.contains(ReasonCode.lowRequiredLandmarkCoverage)) {
       limits.add(
-        '${wording.limbs == 'arms' ? 'Your shoulders, hands, and hips' : 'Your hips, knees, and feet'} '
-        'need to stay in the picture for the whole recording. Try standing '
-        'the phone a little further away, at about chest height, with light '
-        'in front of you.',
+        'Keep your '
+        '${wording.limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
+        'in the picture for the whole recording. It may help to place the '
+        'phone farther away, at about chest height, with light in front of '
+        'you.',
       );
     }
     if (comparison.reasons.contains(ReasonCode.poseDiscontinuity)) {
       limits.add(
-        'The tracking also jumped, which can happen when another person is in '
-        'view. It helps to be alone in the picture.',
+        'Body tracking was interrupted, which can happen when another person '
+        'is in view. Record with only you in the picture.',
       );
     }
   } else if (comparison.match == ExerciseMatch.different) {
@@ -378,47 +391,45 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     confidenceReason = 'The movement did not follow the pattern of '
         '${wording.plural}.';
     overview.add(
-      'We were looking for ${wording.plural}, and the movement in this '
-      'recording followed a different pattern.',
+      'The movement in this recording did not follow the pattern of '
+      '${wording.plural}, so there is no score.',
     );
     if (likely != null) {
-      overview.add('It came closer to ${wordingFor(likely).plural}.');
+      overview.add('It was closer to ${wordingFor(likely).plural}.');
     }
-    overview.add(
-      'We have left out the scores, because comparing it with '
-      '${wording.plural} would not be fair to you.',
-    );
     limits.add(
-      'If you did mean to do ${wording.plural}, watch the demonstration once '
-      'more and check that your whole body is in the picture before you '
-      'start.',
+      'If you were doing ${wording.plural}, watch the demonstration again and '
+      'check that your whole body is in the picture before you start.',
     );
   } else {
     final Set<DiscardReason> seen = <DiscardReason>{
       for (final DiscardedMovement movement in comparison.discarded)
         movement.reason,
     };
-    headline = 'No complete ${wording.plural} to measure yet';
-    confidenceReason = 'You were in view, and no complete movement was found.';
+    headline = 'No complete repetitions were found';
+    confidenceReason = 'You were in view, but no complete repetition was '
+        'found.';
     overview.add(
-      'We could see you, and we did not find a complete movement from start '
-      'to finish and back.',
+      'You were in view, but none of the movements could be counted as '
+      'complete ${wording.plural}.',
     );
     if (seen.contains(DiscardReason.oneSideOnly)) {
-      overview.add(
-        'Mostly one side was moving. This exercise uses both ${wording.limbs} '
-        'together.',
+      overview.add('Mostly one side was moving.');
+      limits.add(
+        'This exercise uses both ${wording.limbs} together.',
       );
     } else if (seen.contains(DiscardReason.tooQuick)) {
-      overview.add('Some movements went by too quickly to follow.');
+      overview.add('Some movements were too quick to follow.');
+      limits.add(wording.slowerTip);
     } else if (seen.contains(DiscardReason.tooSmall)) {
-      overview.add('Some smaller movements were there, which is a good start.');
+      overview.add('Some movements were too small to count.');
+      limits.add(wording.largerTip);
+    } else {
+      limits.add(
+        'Follow the demonstration from the starting position to the end of '
+        'the movement and back.',
+      );
     }
-    limits.add(
-      seen.contains(DiscardReason.tooQuick)
-          ? wording.slowerTip
-          : wording.largerTip,
-    );
   }
   limits.add(_safetySentence);
   return SessionReport(
@@ -426,7 +437,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     headline: headline,
     overview: overview.section(ReportSectionKind.overview, 'Overview'),
     sections: <ReportSection>[
-      limits.section(ReportSectionKind.limits, 'For next time'),
+      limits.section(ReportSectionKind.limits, 'Before you try again'),
     ],
     focusPoints: const <ReportFocus>[],
     repetitions: const <ReportRepetition>[],
@@ -442,8 +453,8 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
   );
 }
 
-const String _safetySentence = 'Move only as far as feels comfortable, and '
-    'stop if you feel pain, dizzy, or unwell.';
+const String _safetySentence = 'Move within a comfortable range, and stop if '
+    'you feel pain, dizziness, or discomfort.';
 
 final class _ReportBuilder {
   _ReportBuilder(this.comparison)
@@ -461,7 +472,14 @@ final class _ReportBuilder {
   late final double? sideRatio = sides == null
       ? null
       : math.min(sides!.$1, sides!.$2) / math.max(sides!.$1, sides!.$2);
-  late final String guide = _guideName(comparison.reference);
+
+  /// What the person was compared with. Only footage may be called a video.
+  late final String reference = comparison.reference.isMeasured
+      ? 'the reference video'
+      : 'the reference movement';
+  late final String referenceRange = comparison.reference.isMeasured
+      ? 'the range in the reference video'
+      : 'the reference range';
 
   /// Number of repetitions in the first and last groups that are compared.
   late final int groupSize = reps.length ~/ 2;
@@ -471,16 +489,6 @@ final class _ReportBuilder {
   /// Late range as a share of early range. Three repetitions are the fewest
   /// that can show a direction.
   late final double? sequence = reps.length < 3 ? null : lastRange / firstRange;
-
-  /// Steady choice between equivalent phrasings, so that two different
-  /// sessions rarely read the same.
-  late final int _seed = reps.length * 7 +
-      (100 * range).round() * 3 +
-      (100 * tempo).round() +
-      comparison.durationS.round();
-
-  String _vary(List<String> options, [int offset = 0]) =>
-      options[(_seed + offset) % options.length];
 
   static double _meanRange(Iterable<RepetitionComparison> group) {
     double total = 0;
@@ -503,18 +511,21 @@ final class _ReportBuilder {
         seen.single != 'both';
   }
 
+  /// Codes of the differences that the focus points describe.
+  late final Set<String> _inFocus;
+
   SessionReport build() {
     final List<ReportFocus> focus = _focusPoints();
+    _inFocus = <String>{for (final ReportFocus point in focus) point.code};
     final int best = _bestIndex();
     final int? attention = _attentionIndex(best);
     return SessionReport(
       exerciseId: comparison.reference.exerciseId,
-      headline: _headline(focus),
+      headline: _headline(),
       overview: _overview(),
       sections: <ReportSection>[
         for (final ReportSection? section in <ReportSection?>[
-          _strengths(best),
-          _range(attention),
+          _range(),
           _timing(),
           _steadiness(),
           _sides(),
@@ -539,29 +550,17 @@ final class _ReportBuilder {
     );
   }
 
-  String _headline(List<ReportFocus> focus) {
+  String _headline() {
     if (comparison.match == ExerciseMatch.unsure) {
-      return 'A first look at your ${wording.plural}';
+      return 'Some repetitions may have been a different exercise.';
     }
-    if (focus.isEmpty) {
-      return _vary(<String>[
-        'Full, steady ${wording.plural}',
-        'A strong set of ${wording.plural}',
-        'Your ${wording.plural} looked great',
-      ]);
-    }
-    return switch (focus.first.code) {
-      'range' => _vary(<String>[
-          'A good set, with room to move bigger',
-          'Nice work, and there is room to grow each movement',
-        ]),
-      'pace' => 'Good movements, ready for a calmer pace',
-      'side_lean' => 'Good effort, with one thing to watch in your posture',
-      'sequence' => 'A strong start that eased off toward the end',
-      'sides' => 'Good work, with one side doing a little less',
-      'steadiness' => 'Good size, and smoother is the next step',
-      'smaller' => 'Plenty of movement, and smaller is fine here',
-      _ => 'Good work, with one detail to refine',
+    final String subject =
+        reps.length == 1 ? 'Your repetition' : 'Your ${wording.plural}';
+    return switch (comparison.score!) {
+      >= 88 => '$subject closely matched the reference movement.',
+      >= 75 => '$subject came close to the reference movement.',
+      >= 50 => '$subject partly matched the reference movement.',
+      _ => '$subject differed from the reference movement.',
     };
   }
 
@@ -569,26 +568,10 @@ final class _ReportBuilder {
     final _Prose prose = _Prose();
     prose.add(
       'You completed ${_repCount(prose)} in '
-      '${prose.number('duration_s', comparison.durationS)} seconds.',
-    );
-    prose.add(
-      range >= _fullRange
-          ? 'Your typical movement reached '
-              '${prose.percent('range_percent', range)} of the size shown in '
-              '$guide, so you are working through the full movement.'
-          : range >= _shortRange
-              ? 'Your typical movement reached '
-                  '${prose.percent('range_percent', range)} of the size shown '
-                  'in $guide, which is close.'
-              : 'Your typical movement reached '
-                  '${prose.percent('range_percent', range)} of the size shown '
-                  'in $guide.',
+      '${prose.count('duration_s', comparison.durationS.round(), 'second')}.',
     );
     if (comparison.match == ExerciseMatch.unsure) {
-      prose.add(
-        'We are not certain that every movement was one of the '
-        '${wording.plural}, so please read this as a rough guide.',
-      );
+      prose.add('Treat these results as approximate.');
     }
     return prose.section(ReportSectionKind.overview, 'Overview');
   }
@@ -600,142 +583,85 @@ final class _ReportBuilder {
         : '$count ${wording.plural}';
   }
 
-  ReportSection? _strengths(int best) {
+  ReportSection? _range() {
+    if (_inFocus.contains('range') || _inFocus.contains('smaller')) {
+      return null;
+    }
     final _Prose prose = _Prose();
-    if (range >= _fullRange && range <= _farPastRange) {
-      prose.add(
-        _vary(<String>[
-          'You used the full range of the movement, and that matters most '
-              'here.',
-          'The size of your movement was excellent.',
-          'Your movements were big and complete.',
-        ]),
-      );
-    }
-    if (tempo >= _quickTempo && tempo <= _slowTempo) {
-      prose.add(
-        tempo >= 0.8 && tempo <= 1.25
-            ? _vary(<String>[
-                'Your pace was calm and close to $guide.',
-                'You kept a comfortable pace throughout.',
-              ], 1)
-            : 'Your pace was comfortable.',
-      );
-    }
-    if ((hesitation ?? 1) <= _steady) {
-      prose.add(
-        _vary(<String>[
-          'Each movement flowed without stops.',
-          'The movement looked smooth from start to finish.',
-        ], 2),
-      );
-    }
-    if ((sideRatio ?? 0) >= _evenSides) {
-      prose.add('Your left and right sides worked evenly.');
-    }
-    if ((sequence ?? 0) >= 0.95) {
-      prose.add('You kept the size up to the last repetition.');
-    }
-    if (reps.length >= 2) {
-      final RepetitionComparison top = reps[best];
-      prose.add(
-        'Your best one was number '
-        '${prose.number('best_repetition', top.index)}, about '
-        '${prose.count('best_at_s', (top.peakMs / 1000).round(), 'second')} '
-        'into the recording, and it reached '
-        '${prose.percent('best_range_percent', top.rangeRatio)} of the '
-        'guide size.',
-      );
-    }
-    if (prose.isEmpty) {
-      prose.add(
-        'You completed a whole movement from start to finish, and that is '
-        'the foundation for everything else.',
-      );
-    }
-    return prose.section(ReportSectionKind.strengths, 'What went well');
-  }
-
-  ReportSection _range(int? attention) {
-    final _Prose prose = _Prose();
-    final double romDeg = range * comparison.reference.romDeg;
-    prose.add(
-      'A typical repetition moved through '
-      '${prose.number('range_deg', romDeg)} degrees, and $guide shows '
-      '${prose.number('reference_deg', comparison.reference.romDeg)}.',
-    );
+    _describeRange(prose);
     final List<double> ratios = <double>[
       for (final RepetitionComparison rep in reps) rep.rangeRatio,
     ];
-    final double low = ratios.reduce(math.min);
-    final double high = ratios.reduce(math.max);
+    final int low = (100 * ratios.reduce(math.min)).round();
+    final int high = (100 * ratios.reduce(math.max)).round();
     if (reps.length >= 3) {
       prose.add(
-        (100 * high).round() == (100 * low).round()
-            ? 'Every repetition was the same size.'
-            : high - low <= 0.12
-                ? 'The size stayed very consistent, between '
-                    '${prose.percent('smallest_percent', low)} and '
-                    '${prose.percent('largest_percent', high)}.'
-                : 'Individual repetitions ranged from '
-                    '${prose.percent('smallest_percent', low)} to '
-                    '${prose.percent('largest_percent', high)}.',
+        low == high
+            ? 'It was the same in every repetition.'
+            : 'Individual repetitions ranged from '
+                '${prose.number('smallest_percent', low)}% to '
+                '${prose.number('largest_percent', high)}%.',
       );
     }
-    if (range < _shortRange && attention != null) {
-      final RepetitionComparison rep = reps[attention];
-      prose.add(
-        'Number ${prose.number('attention_repetition', rep.index)}, about '
-        '${prose.count('attention_at_s', (rep.peakMs / 1000).round(), 'second')} '
-        'in, has the most room to grow.',
-      );
-    } else if (range > _farPastRange) {
-      prose.add(
-        'That is well past the guide. A smaller movement is enough for this '
-        'exercise.',
-      );
-    }
-    return prose.section(ReportSectionKind.range, 'Size of the movement');
+    return prose.section(ReportSectionKind.range, 'Range of motion');
   }
+
+  void _describeRange(_Prose prose) => prose.add(
+        'When ${wording.outward}, your '
+        '${reps.length == 1 ? '' : 'typical '}range of motion was '
+        '${prose.percent('range_percent', range)} of $referenceRange.',
+      );
 
   ReportSection? _timing() {
     final double? out = comparison.outS;
     final double? hold = comparison.holdS;
     final double? back = comparison.backS;
     final _Prose prose = _Prose();
-    prose.add(
-      'The moving part of each repetition took about '
-      '${prose.number('repetition_s', comparison.durationPerRepetitionS!, digits: 1)} '
-      'seconds, and $guide takes '
-      '${prose.number('reference_s', comparison.reference.tempoS, digits: 1)}.',
-    );
-    if (tempo < _quickTempo) {
-      prose.add('That is a quicker pace than the guide.');
-    } else if (tempo > _slowTempo) {
-      prose.add('That is slower than the guide, and there is no need to rush.');
+    if (!_inFocus.contains('pace')) {
+      _describePace(prose);
     }
     if (out != null && hold != null && back != null) {
-      prose.add(
-        'You spent ${prose.number('out_s', out, digits: 1)} seconds '
-        '${wording.outward} and '
-        '${prose.number('back_s', back, digits: 1)} seconds ${wording.back}.',
-      );
-      if (_returnsQuickly) {
-        prose.add('The way back was noticeably faster than the way out.');
-      } else if (back > 1.4 * out) {
-        prose.add('Taking your time on the way back shows good control.');
-      } else {
-        prose.add('Going out and coming back took a similar time.');
+      if (!_inFocus.contains('return_pace')) {
+        _describePhases(prose, out, back);
       }
       if (hold >= 0.8) {
         prose.add(
-          'You also stayed near the top for '
+          'You stayed near the farthest point for about '
           '${prose.number('hold_s', hold, digits: 1)} seconds.',
         );
       }
     }
-    return prose.section(ReportSectionKind.timing, 'Timing');
+    return prose.isEmpty
+        ? null
+        : prose.section(
+            ReportSectionKind.timing,
+            _inFocus.contains('pace') ? 'Pace of each phase' : 'Pace',
+          );
   }
+
+  void _describePace(_Prose prose) {
+    // The bounds of a full tempo score.
+    final String comparisonWord = tempo < 0.8
+        ? 'faster than'
+        : tempo > 1.25
+            ? 'slower than'
+            : 'similar to';
+    prose.add(
+      '${reps.length == 1 ? 'The repetition' : 'A typical repetition'} took '
+      'about '
+      '${prose.number('repetition_s', comparison.durationPerRepetitionS!, digits: 1)} '
+      'seconds, $comparisonWord the '
+      '${prose.number('reference_s', comparison.reference.tempoS, digits: 1)} '
+      'seconds in $reference.',
+    );
+  }
+
+  void _describePhases(_Prose prose, double out, double back) => prose.add(
+        '${_capitalized(wording.outward)} took about '
+        '${prose.number('out_s', out, digits: 1)} seconds, and '
+        '${wording.back} took about '
+        '${prose.number('back_s', back, digits: 1)} seconds.',
+      );
 
   bool get _returnsQuickly {
     final double? out = comparison.outS;
@@ -744,135 +670,107 @@ final class _ReportBuilder {
   }
 
   ReportSection? _steadiness() {
-    final double? value = hesitation;
-    if (value == null) {
+    if (hesitation == null || _inFocus.contains('steadiness')) {
       return null;
     }
     final _Prose prose = _Prose();
-    prose.add(
-      value <= 0.05
-          ? 'The movement kept going the whole way, with no real pauses on '
-              'the way out or back.'
-          : 'The movement slowed almost to a stop, or reversed, for '
-              '${prose.percent('paused_percent', value)} of the time you were '
-              'moving.',
-    );
-    if (value > 0.05 && value <= _steady) {
-      prose.add('Pauses that short are part of any natural movement.');
-    } else if (value > _steady && value <= _unsteady) {
-      prose.add('A few small pauses like that are normal.');
-    } else if (value > _unsteady) {
-      prose.add('Joining those parts into one sweep is a good next step.');
-    }
-    return prose.section(ReportSectionKind.steadiness, 'Steadiness');
+    _describeSteadiness(prose);
+    return prose.section(ReportSectionKind.steadiness, 'Smoothness');
   }
 
-  ReportSection? _sides() {
-    final _Prose prose = _Prose();
-    if (_onlyOneDirection) {
-      prose.add(
-        'All ${prose.number('repetitions', reps.length)} repetitions went to '
-        'your ${reps.first.side} side. This exercise is meant to use both '
-        'sides in turn.',
+  void _describeSteadiness(_Prose prose) => prose.add(
+        hesitation! <= 0.05
+            ? 'Your movement was smooth, without noticeable pauses.'
+            : 'Your movement nearly stopped or changed direction for '
+                '${prose.percent('paused_percent', hesitation!)} of the time '
+                'you were moving.',
       );
-      return prose.section(ReportSectionKind.sides, 'Left and right');
-    }
-    if (sides == null) {
+
+  ReportSection? _sides() {
+    if (_inFocus.contains('sides') || _inFocus.contains('switch_sides')) {
       return null;
     }
-    final (double left, double right) = sides!;
-    prose.add(
-      'Your left ${wording.limb} moved through '
-      '${prose.number('left_deg', left)} degrees and your right through '
-      '${prose.number('right_deg', right)}.',
-    );
-    final double ratio = sideRatio!;
-    final String smaller = left < right ? 'left' : 'right';
-    if (ratio >= _evenSides) {
-      prose.add('That is nicely balanced.');
+    final _Prose prose = _Prose();
+    if (_onlyOneDirection) {
+      _describeOneDirection(prose);
+    } else if (sides != null) {
+      _describeSides(prose);
     } else {
-      prose.add(
-        'Your $smaller side covered '
-        '${prose.percent('side_percent', ratio)} of what the other side did.',
-      );
-      prose.add(
-        ratio >= _unevenSides
-            ? 'A small difference like this is common.'
-            : 'Many people have one side that does less, and practice is a '
-                'good time to give it a little attention.',
-      );
+      return null;
     }
-    return prose.section(ReportSectionKind.sides, 'Left and right');
+    return prose.section(ReportSectionKind.sides, 'Left and right sides');
+  }
+
+  void _describeOneDirection(_Prose prose) => prose.add(
+        'All ${prose.number('repetitions', reps.length)} repetitions were on '
+        'your ${reps.first.side} side. This exercise uses both sides in turn.',
+      );
+
+  void _describeSides(_Prose prose) {
+    final (double left, double right) = sides!;
+    final String leftDeg = prose.number('left_deg', left);
+    final String rightDeg = prose.number('right_deg', right);
+    if (sideRatio! >= _evenSides) {
+      prose.add(
+        'Your range of motion was similar on both sides: about $leftDeg '
+        'degrees on the left and $rightDeg degrees on the right.',
+      );
+      return;
+    }
+    final bool isLeft = left < right;
+    final String smaller = isLeft ? 'left' : 'right';
+    final String larger = isLeft ? 'right' : 'left';
+    // An exercise that goes to each side in turn has directions, not limbs.
+    final String subject = wording.limb == 'side'
+        ? 'You moved less far to your $smaller than to your $larger'
+        : 'Your $smaller ${wording.limb} moved through a smaller range than '
+            'your $larger ${wording.limb}';
+    prose.add(
+      '$subject: about ${isLeft ? leftDeg : rightDeg} degrees compared with '
+      '${isLeft ? rightDeg : leftDeg} degrees.',
+    );
   }
 
   ReportSection? _sequence() {
-    final double? ratio = sequence;
-    if (ratio == null) {
+    if (sequence == null || _inFocus.contains('sequence')) {
       return null;
     }
     final _Prose prose = _Prose();
-    if (groupSize == 1) {
-      prose.add(
-        'Your first repetition reached '
-        '${prose.percent('first_percent', firstRange)} of the guide size and '
-        'your last reached ${prose.percent('last_percent', lastRange)}.',
-      );
-    } else {
-      prose.add(
-        'Your first ${prose.number('group_size', groupSize)} repetitions '
-        'averaged ${prose.percent('first_percent', firstRange)} of the guide '
-        'size and your last $groupSize averaged '
-        '${prose.percent('last_percent', lastRange)}.',
-      );
-    }
-    if (ratio < _declining) {
-      prose.add(
-        'The movements became smaller as the set went on. That happens to '
-        'many people, and a short rest often helps.',
-      );
-    } else if (ratio > _growing) {
-      prose.add('You grew into the movement as you went, which is great.');
-    } else {
-      prose.add('You held your size well from start to finish.');
-    }
+    _describeSequence(prose);
     return prose.section(
-      ReportSectionKind.sequence,
-      'From first to last',
+        ReportSectionKind.sequence, 'First to last repetition');
+  }
+
+  void _describeSequence(_Prose prose) {
+    if (sequence! >= _declining && sequence! <= _growing) {
+      prose.add(
+        'Your range of motion stayed consistent from the first repetition to '
+        'the last.',
+      );
+      return;
+    }
+    final String change = sequence! < _declining ? 'decreased' : 'increased';
+    final String first = prose.percent('first_percent', firstRange);
+    final String last = prose.percent('last_percent', lastRange);
+    prose.add(
+      groupSize == 1
+          ? 'Your range of motion $change during the set, from $first of the '
+              'reference in the first repetition to $last in the last.'
+          : 'Your range of motion $change during the set, from an average of '
+              '$first of the reference in the first '
+              '${prose.number('group_size', groupSize)} repetitions to $last '
+              'in the last $groupSize.',
     );
   }
 
   ReportSection? _form() {
     final _Prose prose = _Prose();
     for (final FormSummary form in comparison.form) {
-      final String where = form.repetitions == reps.length
-          ? 'throughout'
-          : 'in ${prose.number('${form.issue.code}_repetitions', form.repetitions)} '
-              'of ${prose.number('repetitions', reps.length)} repetitions';
-      switch (form.issue) {
-        case FormIssue.sideLean:
-          prose.add(
-            'Your upper body tilted '
-            '${form.side == 'both' ? 'sideways' : 'toward your ${form.side}'} '
-            'by about ${prose.number('side_lean_deg', form.observedDeg)} '
-            'degrees $where.',
-          );
-        case FormIssue.bentElbow:
-          prose.add(
-            '${form.side == 'both' ? 'Your elbows' : 'Your ${form.side} elbow'} '
-            'stayed more bent than in $guide $where. The angle was about '
-            '${prose.number('elbow_deg', form.observedDeg)} degrees, and the '
-            'guide shows '
-            '${prose.number('elbow_reference_deg', form.expectedDeg)}.',
-          );
-        case FormIssue.bentKnee:
-          prose.add(
-            '${form.side == 'both' ? 'Your knee' : 'Your ${form.side} knee'} '
-            'bent by about ${prose.number('knee_bend_deg', form.observedDeg)} '
-            'degrees as the leg lifted, $where.',
-          );
+      if (!_inFocus.contains(form.issue.code)) {
+        _describeForm(prose, form);
       }
     }
-    if (prose.isEmpty) {
+    if (comparison.form.isEmpty) {
       final bool elbows = comparison.reference.series.keys.any(
             (String name) => name.startsWith('elbow_angle'),
           ) &&
@@ -882,12 +780,45 @@ final class _ReportBuilder {
       }
       prose.add(
         elbows
-            ? 'Your arms kept the shape shown in $guide, and we saw no extra '
-                'lean to either side.'
-            : 'We saw no extra lean to either side.',
+            ? 'Your elbow position was similar to that in $reference, and your '
+                'upper body did not lean noticeably to either side.'
+            : 'Your upper body did not lean noticeably to either side.',
       );
     }
-    return prose.section(ReportSectionKind.form, 'Form');
+    return prose.isEmpty
+        ? null
+        : prose.section(ReportSectionKind.form, 'Body position');
+  }
+
+  void _describeForm(_Prose prose, FormSummary form) {
+    final String where = form.repetitions == reps.length
+        ? reps.length == 1
+            ? ''
+            : ' in every repetition'
+        : ' in ${prose.number('${form.issue.code}_repetitions', form.repetitions)} '
+            'of ${prose.number('repetitions', reps.length)} repetitions';
+    switch (form.issue) {
+      case FormIssue.sideLean:
+        prose.add(
+          'Your upper body leaned '
+          '${form.side == 'both' ? 'to the side' : 'to your ${form.side}'} by '
+          'about ${prose.number('side_lean_deg', form.observedDeg)} '
+          'degrees$where.',
+        );
+      case FormIssue.bentElbow:
+        prose.add(
+          '${form.side == 'both' ? 'Your elbows were' : 'Your ${form.side} elbow was'} '
+          'about '
+          '${prose.number('elbow_difference_deg', (form.expectedDeg - form.observedDeg).abs())} '
+          'degrees more bent than in $reference$where.',
+        );
+      case FormIssue.bentKnee:
+        prose.add(
+          '${form.side == 'both' ? 'Your knee' : 'Your ${form.side} knee'} '
+          'bent by about ${prose.number('knee_bend_deg', form.observedDeg)} '
+          'degrees as you lifted the leg$where.',
+        );
+    }
   }
 
   /// Rank the possible focus points and keep the most useful ones.
@@ -899,40 +830,44 @@ final class _ReportBuilder {
     void add(
       String code,
       String title,
+      void Function(_Prose prose) describe,
       String suggestion,
-      Map<String, num> evidence,
-    ) =>
-        points.add(
-          ReportFocus(
-            code: code,
-            title: title,
-            suggestion: suggestion,
-            evidence: evidence,
-          ),
-        );
+    ) {
+      final _Prose prose = _Prose();
+      describe(prose);
+      prose.add(suggestion);
+      points.add(
+        ReportFocus(
+          code: code,
+          title: title,
+          suggestion: prose._text.toString(),
+          evidence: Map<String, num>.unmodifiable(prose.evidence),
+        ),
+      );
+    }
 
     // Posture leads for standing exercises, where a lean affects balance.
-    // For seated exercises the size of the movement comes first.
+    // For seated exercises the range of motion comes first.
     void posture() {
       if (form[FormIssue.sideLean] case final FormSummary summary) {
-        add('side_lean', 'Stay tall', wording.uprightTip, <String, num>{
-          'side_lean_deg': summary.observedDeg.round(),
-        });
+        add(
+          'side_lean',
+          'Upper body position',
+          (_Prose prose) => _describeForm(prose, summary),
+          wording.uprightTip,
+        );
       }
     }
 
     void size() {
       if (range < _shortRange + 0.05) {
-        add('range', 'Move a little bigger', wording.largerTip, <String, num>{
-          'range_percent': (100 * range).round(),
-        });
+        add('range', 'Range of motion', _describeRange, wording.largerTip);
       } else if (range > _farPastRange) {
         add(
           'smaller',
-          'Keep it comfortable',
-          'Try a slightly smaller movement and keep it easy from start to '
-              'finish.',
-          <String, num>{'range_percent': (100 * range).round()},
+          'Range of motion',
+          _describeRange,
+          'A smaller range is enough for this exercise.',
         );
       }
     }
@@ -947,76 +882,73 @@ final class _ReportBuilder {
     if (_onlyOneDirection) {
       add(
         'switch_sides',
-        'Use both sides',
-        'Start your next set with your '
-            '${reps.first.side == 'left' ? 'right' : 'left'} side, then '
-            'switch after every repetition.',
-        <String, num>{'repetitions': reps.length},
+        'Left and right sides',
+        _describeOneDirection,
+        'Try starting the next set on your '
+            '${reps.first.side == 'left' ? 'right' : 'left'} side, and switch '
+            'after every repetition.',
       );
     }
     if (tempo < _quickTempo) {
-      add('pace', 'Slow it down', wording.slowerTip, <String, num>{
-        'tempo_percent': (100 * tempo).round(),
-      });
+      add('pace', 'Pace', _describePace, wording.slowerTip);
     }
     if ((sequence ?? 1) < _declining) {
       add(
         'sequence',
-        'Keep the last ones big',
-        'Rest for a few breaths halfway through the set, then make the next '
-            'repetition as big as your first.',
-        <String, num>{'last_first_percent': (100 * sequence!).round()},
+        'First to last repetition',
+        _describeSequence,
+        'A short rest halfway through the set may help.',
       );
     }
     if (sideRatio != null && sideRatio! < _unevenSides) {
       final String smaller = sides!.$1 < sides!.$2 ? 'left' : 'right';
       add(
         'sides',
-        'Invite your $smaller side in',
+        'Left and right sides',
+        _describeSides,
         comparison.laterality == ExerciseLaterality.bilateralSync
-            ? 'Start both ${wording.limbs} at the same moment, and let your '
-                '$smaller side set the pace.'
-            : 'Give your $smaller side an extra moment to finish its '
-                'movement before you switch.',
-        <String, num>{'side_percent': (100 * sideRatio!).round()},
+            ? 'Try starting both ${wording.limbs} at the same moment, at a '
+                'pace that suits your $smaller side.'
+            : 'Give your $smaller side a little more time to finish before '
+                'you switch.',
       );
     }
     if (form[FormIssue.bentElbow] case final FormSummary summary) {
       add(
         'bent_elbow',
-        'Reach long',
-        'Imagine reaching out through your fingertips as your arms rise, and '
-            'let your elbows stay soft and long.',
-        <String, num>{'elbow_deg': summary.observedDeg.round()},
+        'Elbow position',
+        (_Prose prose) => _describeForm(prose, summary),
+        'If comfortable, straighten your arms slightly more as you raise '
+            'them.',
       );
     }
     if (form[FormIssue.bentKnee] case final FormSummary summary) {
       add(
         'bent_knee',
-        'Keep the leg long',
-        'Hold your support, and lift the leg a little less if that helps you '
-            'keep the knee long.',
-        <String, num>{'knee_bend_deg': summary.observedDeg.round()},
+        'Knee position',
+        (_Prose prose) => _describeForm(prose, summary),
+        'Hold your support. If comfortable, keep the lifted leg straighter, '
+            'even if you lift it less.',
       );
     }
     if (tempo >= _quickTempo && _returnsQuickly) {
       add(
         'return_pace',
-        'Slow the way back',
-        'Take as long ${wording.back} as you do ${wording.outward}.',
-        <String, num>{
-          'out_s': double.parse(comparison.outS!.toStringAsFixed(1)),
-          'back_s': double.parse(comparison.backS!.toStringAsFixed(1)),
-        },
+        'Pace of the return',
+        (_Prose prose) => _describePhases(
+          prose,
+          comparison.outS!,
+          comparison.backS!,
+        ),
+        'Try taking the same time for both.',
       );
     }
     if ((hesitation ?? 0) > _unsteady) {
       add(
         'steadiness',
-        'One smooth sweep',
-        'Breathe out slowly as you move, and let the whole movement ride on '
-            'that one breath.',
-        <String, num>{'paused_percent': (100 * hesitation!).round()},
+        'Smoothness',
+        _describeSteadiness,
+        'Try one continuous movement at a comfortable pace.',
       );
     }
     return points
@@ -1030,13 +962,13 @@ final class _ReportBuilder {
     for (final DiscardedMovement movement in comparison.discarded) {
       counts.update(movement.reason, (int n) => n + 1, ifAbsent: () => 1);
     }
-    void left(DiscardReason reason, String because) {
+    void left(DiscardReason reason, String because, [String? plural]) {
       final int? count = counts[reason];
       if (count != null) {
         prose.add(
           '${prose.count('${reason.code}_count', count, 'movement')} '
-          '${count == 1 ? 'was' : 'were'} left out of these results because '
-          '$because.',
+          '${count == 1 ? 'was' : 'were'} not included because '
+          '${count == 1 ? because : plural ?? because}.',
         );
       }
     }
@@ -1047,14 +979,23 @@ final class _ReportBuilder {
     );
     left(
       DiscardReason.recordingEdge,
-      'the recording started or stopped during it',
+      'the recording started or stopped partway through',
     );
     left(DiscardReason.oneSideOnly, 'mostly one side was moving');
-    left(DiscardReason.tooQuick, 'it went by too quickly to measure fairly');
-    left(DiscardReason.tooSlow, 'it took much longer than the others');
+    left(
+      DiscardReason.tooQuick,
+      'it was too quick to measure',
+      'they were too quick to measure',
+    );
+    left(
+      DiscardReason.tooSlow,
+      'it took much longer than the others',
+      'they took much longer than the others',
+    );
     left(
       DiscardReason.differentMovement,
-      'it did not look like the others',
+      'it did not match the other repetitions',
+      'they did not match the other repetitions',
     );
     if (comparison.coverage < 0.95) {
       prose.add(
@@ -1066,45 +1007,47 @@ final class _ReportBuilder {
     if (!comparison.sidesComparable &&
         comparison.laterality != ExerciseLaterality.none) {
       prose.add(
-        'You were turned partly away from the camera, so left and right were '
-        'not compared.',
+        'Your left and right sides were not compared because you were turned '
+        'partly away from the camera.',
       );
     }
     if (!comparison.elbowsVisible) {
-      prose.add('Your elbows were hidden too often to comment on them.');
+      prose.add(
+        'Your elbow position was not measured because your elbows were often '
+        'out of view.',
+      );
     }
     prose.add(
       comparison.reference.isMeasured
-          ? 'A camera in front of you cannot judge forward and backward '
-              'leaning well, so we leave that out.'
-          : 'This exercise is compared with a drawn guide that has not been '
-              'measured on a person yet, so treat the comparisons as '
-              'approximate.',
+          ? 'Leaning forward or backward is not measured, because a camera in '
+              'front of you cannot judge it well.'
+          : 'The reference for this exercise is a drawn guide that has not '
+              'been measured on a person, so the comparisons are approximate.',
     );
-    prose.add('The camera also cannot tell how the movement felt.');
     prose.add(_safetySentence);
     return prose.section(
       ReportSectionKind.limits,
-      'What the camera could not see',
+      'What was not measured',
     );
   }
 
   String _confidenceReason() {
     final List<ReasonCode> reasons = comparison.reasons;
     if (reasons.contains(ReasonCode.uncertainExercise)) {
-      return 'Some movements did not clearly follow the pattern of '
+      return 'Some repetitions did not clearly follow the pattern of '
           '${wording.plural}.';
     }
     if (reasons.contains(ReasonCode.poseDiscontinuity)) {
-      return 'The tracking jumped during the recording, so the affected '
-          'moments were left out.';
+      return 'Body tracking was interrupted during the recording, and the '
+          'affected moments were not included.';
     }
     if (reasons.contains(ReasonCode.incompleteSessionTracking)) {
       return 'Part of the recording could not be tracked.';
     }
     if (reasons.contains(ReasonCode.singleRep) ||
         reasons.contains(ReasonCode.insufficientRepsForSequence)) {
-      return 'There were only a few repetitions to compare.';
+      return 'There were only a few repetitions to compare, so the results are '
+          'approximate.';
     }
     return 'You were clearly in view, and every repetition was measured.';
   }
@@ -1165,33 +1108,41 @@ final class _ReportBuilder {
     };
     final ExerciseRepScore score = rep.score;
     if (issues.contains(FormIssue.sideLean)) {
-      return 'Your upper body tilted to the side.';
+      return 'Your upper body leaned to the side.';
     }
     if (score.rangeScore < correctionThreshold) {
-      return 'Smaller than the guide.';
+      return 'Smaller range than the reference.';
     }
     if (rep.tempoRatio < _quickTempo) {
-      return 'A little quick.';
+      return 'Faster than the reference.';
     }
     if (issues.contains(FormIssue.bentElbow)) {
-      return 'Your elbows stayed bent.';
+      return 'Elbows more bent than in the reference.';
     }
     if (issues.contains(FormIssue.bentKnee)) {
-      return 'The lifted knee bent.';
+      return 'The knee of the lifted leg was bent.';
     }
     if ((rep.sideRatio ?? 1) < 0.7) {
       return rep.leftDeg! < rep.rightDeg!
-          ? 'Your left side did less.'
-          : 'Your right side did less.';
+          ? 'Smaller range on your left side.'
+          : 'Smaller range on your right side.';
     }
     if ((rep.hesitation ?? 0) > _unsteady) {
-      return 'Paused along the way.';
+      return 'The movement paused partway through.';
     }
-    if (rep.rangeRatio >= _fullRange) {
-      return rep.tempoRatio > _slowTempo
-          ? 'Full size, and nicely unhurried.'
-          : 'Full size and well paced.';
+    if (rep.rangeRatio > _largerRange) {
+      return 'Larger range than the reference.';
     }
-    return 'Close to full size.';
+    if (rep.tempoRatio > _slowTempo) {
+      return 'Slower than the reference.';
+    }
+    return rep.rangeRatio >= _fullRange
+        ? 'Range and pace similar to the reference.'
+        : rep.rangeRatio >= _shortRange
+            ? 'Slightly smaller range than the reference.'
+            : 'Smaller range than the reference.';
   }
 }
+
+String _capitalized(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';

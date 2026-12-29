@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('a finger completes the first two lessons', (tester) async {
     await open(tester);
-    expect(find.textContaining('Drag down to step back'), findsOneWidget);
+    expect(find.text('Fit the figure inside the outline'), findsOneWidget);
     expect(find.text('Next'), findsNothing);
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
@@ -55,9 +55,43 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pump();
 
-    await tester.dragFrom(const Offset(200, 420), const Offset(0, -330));
+    await tester.dragFrom(const Offset(200, 260), const Offset(0, -200));
     await run(tester, 1600);
-    expect(find.text('That counts as one'), findsOneWidget);
+    expect(find.text('1 repetition counted'), findsOneWidget);
+  });
+
+  testWidgets('buttons complete every lesson without a drag', (tester) async {
+    await open(tester);
+    expect(find.text('Step 1 of 4'), findsOneWidget);
+    for (int step = 0; step < 3; step += 1) {
+      await tester.tap(find.text('Move figure back'));
+      await run(tester, 700);
+    }
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+
+    Future<void> raiseAndLower() async {
+      await tester.tap(find.text('Raise arms'));
+      await run(tester, 2700);
+      await tester.tap(find.text('Lower arms'));
+      await run(tester, 2700);
+    }
+
+    await raiseAndLower();
+    expect(find.text('1 repetition counted'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+
+    await raiseAndLower();
+    expect(find.text('Close to the guide’s pace'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+
+    await run(tester, 3400);
+    await tester.tap(find.text('Raise arms'));
+    await run(tester, 2700);
+    expect(find.text('Good, you moved farther'), findsOneWidget);
+    expect(find.text('Open the camera'), findsOneWidget);
   });
 
   testWidgets('each lesson can be watched, and a small movement is explained', (
@@ -77,7 +111,7 @@ void main() {
     await tester.tap(find.text('Show me'));
     await run(tester, 4500);
     expect(find.byType(MotionPoseCompare), findsNothing);
-    expect(find.text('Yes, that was bigger.'), findsOneWidget);
+    expect(find.text('Good, you moved farther'), findsOneWidget);
     await tester.tap(find.text('Open the camera'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
@@ -97,7 +131,7 @@ void main() {
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await open(tester, still: true);
-    final slider = find.semantics.byLabel('Distance from the phone');
+    final slider = find.semantics.byLabel('Distance from the camera');
     for (int i = 0; i < 4; i += 1) {
       tester.semantics.increase(slider);
       await tester.pump();

@@ -6,7 +6,7 @@ import 'motion_session_cue.dart';
 
 /// What to do next so that the coach can see enough, one step at a time.
 ///
-/// The words are read from two metres away and spoken as well.
+/// The words are read from 2 meters away and spoken as well.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
@@ -17,11 +17,11 @@ MotionMessage framingMessage(
   final String text = switch (controller.framingStatus) {
     MotionFramingStatus.lookingForPerson =>
       midMovement
-          ? 'Move back into the picture'
+          ? 'Come back into view'
           : seated
-          ? 'Sit where you see yourself'
-          : 'Stand where you see yourself',
-    MotionFramingStatus.multiplePeople => 'Only you in the picture, please',
+          ? 'Sit where the camera can see you'
+          : 'Stand where the camera can see you',
+    MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       'Move back to show your ${_name(hidden)}',
     MotionFramingStatus.moveCloser => 'Come a little closer',
@@ -31,7 +31,7 @@ MotionMessage framingMessage(
     tone: MotionMessageTone.lost,
     icon: AppIcons.hide,
     text: text,
-    detail: midMovement ? 'Counting waits until I can see you.' : null,
+    detail: midMovement ? 'Counting is paused.' : null,
   );
 }
 
@@ -42,12 +42,11 @@ String? framingHelp(MotionRoutineController controller) =>
     ? null
     : switch (controller.framingStatus) {
         MotionFramingStatus.lookingForPerson =>
-          'More light in front of you helps, and so does a phone that stands '
-              'still.',
+          'Use a well-lit room, and place the phone on a stable surface.',
         MotionFramingStatus.showLowerBody =>
-          'You can also tilt the phone down a little.',
+          'You can also tilt the phone down slightly.',
         MotionFramingStatus.showMoreBody =>
-          'You can also move the phone further away.',
+          'You can also move the phone farther away.',
         _ => null,
       };
 

@@ -7,14 +7,18 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
+import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_report_launcher.dart';
 import 'motion_report_trend.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
@@ -85,33 +89,21 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       );
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to export your history right now.'),
-        ),
-      );
+      showAppMessage(context, 'Couldn’t export your history. Try again.');
     }
   }
 
   Future<void> _confirmClear() async {
-    final bool? clear = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Delete movement history?'),
-        content: const Text(
-          'Every saved score and report will be removed from this phone, and '
-          'from your account if you back up results. You cannot undo this.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
+    final bool? clear = await showChoiceDialog<bool>(
+      context,
+      title: 'Delete movement history?',
+      message:
+          'All Motion Coach scores and reports will be permanently deleted '
+          'from this device, and from your account if they were backed up.',
+      primary: const DialogChoice<bool>(
+        'Delete history',
+        true,
+        isDestructive: true,
       ),
     );
     if (clear != true || !mounted) return;
@@ -121,9 +113,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       await Singleton().deleteAllMotionSessions(history: widget.history);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not delete history. Try again.')),
-        );
+        showAppMessage(context, 'Couldn’t delete your history. Try again.');
       }
     } finally {
       if (mounted) setState(() => _clearing = false);
@@ -168,7 +158,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
         if (!_loading && !_loadFailed && hasEntries)
           PopupMenuButton<bool>(
             key: _actionsKey,
-            tooltip: 'Manage movement history',
+            tooltip: 'Movement history options',
             enabled: !_clearing,
             borderRadius: BorderRadius.circular(24),
             onSelected: (bool export) =>
@@ -228,21 +218,29 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
                         : () => unawaited(_practice(leadExercise)),
                   ),
                 ),
-                const SizedBox(height: 30),
+                const SizedBox(height: AppSpace.section),
               ],
+              const SectionHeading(title: 'All exercises'),
+              const SizedBox(height: AppSpace.heading),
               _Totals(history: history),
               if (practiced.length > 1) ...<Widget>[
                 const SizedBox(height: AppSpace.section),
-                const SectionHeading(title: 'Other exercises'),
-                const SizedBox(height: 14),
+                const SectionHeading(
+                  title: 'Other exercises',
+                  description: 'Your latest movement score for each one.',
+                ),
+                const SizedBox(height: AppSpace.heading),
                 GroupedSection(
                   children: <Widget>[
                     for (final String id in practiced)
                       if (id != lead)
                         GroupedRow(
                           title: exerciseName(id),
-                          subtitle: _times(history.resultsFor(id).length),
-                          value: '${history.lastResultFor(id)!.score.round()}',
+                          subtitle: _scoredSessions(
+                            history.resultsFor(id).length,
+                          ),
+                          value:
+                              '${history.lastResultFor(id)!.score.round()}/100',
                           onTap: () => _lead(id),
                         ),
                   ],
@@ -250,7 +248,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
               ],
               const SizedBox(height: AppSpace.section),
               const SectionHeading(title: 'Past sessions'),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpace.s1),
             ],
           ),
         ),
@@ -270,8 +268,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
     );
   }
 
-  static String _times(int count) =>
-      count == 1 ? 'Scored once' : 'Scored $count times';
+  static String _scoredSessions(int count) =>
+      count == 1 ? '1 scored session' : '$count scored sessions';
 }
 
 MotionExerciseDefinition? _exerciseById(String? id) {
@@ -295,12 +293,13 @@ class _LoadFailed extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: pagePadding(context),
     children: <Widget>[
-      const SectionHeading(
-        title: 'History could not be loaded',
-        description: 'Your sessions are still on this phone.',
+      StatusCard(
+        title: 'Couldn’t load your movement history',
+        lines: const <String>['Your sessions are still stored on this device.'],
+        tone: StatusTone.attention,
+        isLive: true,
+        actions: <Widget>[ModernButton(text: 'Try again', onPressed: onRetry)],
       ),
-      const SizedBox(height: 20),
-      ModernButton(text: 'Try again', isOutlined: true, onPressed: onRetry),
     ],
   );
 }
@@ -309,42 +308,19 @@ class _Empty extends StatelessWidget {
   const _Empty();
 
   @override
-  Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return ListView(
-      padding: pagePadding(context),
-      children: <Widget>[
-        Reveal(
-          child: HeroSurface(
-            seed: 0.85,
-            padding: const EdgeInsets.fromLTRB(26, 34, 26, 26),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  'Your first session starts this page',
-                  style: text.headlineLarge?.copyWith(color: Colors.white),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Every score and written report is kept here, so you can see '
-                  'how your movement changes.',
-                  style: text.bodyLarge?.copyWith(color: Colors.white),
-                ),
-                const SizedBox(height: 28),
-                ModernButton(
-                  text: 'Choose an exercise',
-                  backgroundColor: Colors.white,
-                  textColor: AppTheme.lightColors.primaryDark,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ListView(
+    padding: pagePadding(context),
+    children: <Widget>[
+      EmptyState(
+        title: 'No movement results yet',
+        body:
+            'After you complete an exercise with Motion Coach, your score and '
+            'report will appear here.',
+        actionLabel: 'Choose an exercise',
+        onAction: () => Navigator.of(context).maybePop(),
+      ),
+    ],
+  );
 }
 
 /// The glass circle of the history menu, sized like a [GlassIconButton].
@@ -371,33 +347,49 @@ class _MenuGlyph extends StatelessWidget {
   }
 }
 
-/// Four counts on the canvas, without a card.
+/// Counts over every exercise, without a card.
 class _Totals extends StatelessWidget {
   const _Totals({required this.history});
 
   final MotionSessionHistory history;
 
+  static const int _averaged = 5;
+
+  static String _count(int count, String unit) =>
+      '$count $unit${count == 1 ? '' : 's'}';
+
   @override
   Widget build(BuildContext context) {
-    final double? average = history.recentAverageScore();
+    final double? average = history.recentAverageScore(count: _averaged);
+    final int scored = history.entries
+        .where((MotionSessionRecord entry) => entry.overallScore != null)
+        .length;
+    final int streak = history.currentStreakDays();
     final List<(String, String)> totals = <(String, String)>[
-      ('${history.entries.length}', 'Sessions'),
-      ('${history.sessionsInLastWeek()}', 'This week'),
-      ('${history.currentStreakDays()}', 'Day streak'),
-      if (average != null) ('${average.round()}', 'Recent average'),
+      (_count(history.sessionsInLastWeek(), 'session'), 'In the last 7 days'),
+      (_count(history.entries.length, 'session'), 'In your history'),
+      // One score is its own average.
+      if (average != null && scored > 1)
+        (
+          '${average.round()}/100',
+          'Average of your last ${scored < _averaged ? scored : _averaged} '
+              'scores',
+        ),
+      if (streak > 0) (_count(streak, 'day'), 'Current streak'),
     ];
     final TextTheme text = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
-        final bool wide =
-            box.maxWidth >= 520 &&
-            MediaQuery.textScalerOf(context).scale(10) <= 14;
-        final int columns = wide ? totals.length : 2;
-        const double gap = 20;
+        final int columns = usesLargeText(context)
+            ? 1
+            : box.maxWidth >= 520
+            ? totals.length
+            : 2;
+        const double gap = AppSpace.s4;
         final double width = (box.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
-          runSpacing: 18,
+          runSpacing: AppSpace.s4,
           children: <Widget>[
             for (final (String value, String label) in totals)
               SizedBox(
@@ -406,7 +398,7 @@ class _Totals extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(value, style: text.headlineLarge),
+                      Text(value, style: text.titleLarge),
                       Text(label, style: text.bodyMedium),
                     ],
                   ),
@@ -430,13 +422,11 @@ class _SessionRow extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
     final int count = record.completedRepetitions;
-    final String detail = <String>[
-      MaterialLocalizations.of(
-        context,
-      ).formatMediumDate(record.completedAt.toLocal()),
-      '$count ${count == 1 ? 'repetition' : 'repetitions'}'
-          '${record.endedEarly ? ', ended early' : ''}',
-    ].join('\n');
+    final String when = sessionTimeLabel(context, record.completedAt);
+    final List<String> facts = <String>[
+      '$count ${count == 1 ? 'repetition' : 'repetitions'}',
+      if (record.endedEarly) 'Ended early',
+    ];
     final String title = record.report == null
         ? record.routineName
         : exerciseName(record.report!.exerciseId);
@@ -445,8 +435,8 @@ class _SessionRow extends StatelessWidget {
       container: true,
       button: true,
       label:
-          '$title. ${detail.replaceAll('\n', '. ')}. '
-          '${score == null ? 'No score' : 'Score ${score.round()}'}',
+          '$title. $when. ${facts.join('. ')}. '
+          '${score == null ? 'No score' : 'Score ${score.round()} out of 100'}',
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -455,23 +445,27 @@ class _SessionRow extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.chip),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(title, style: text.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(detail, style: text.bodyMedium),
-                    ],
+                  child: AdaptiveRow(
+                    trailing: Text(
+                      score == null ? 'No score' : '${score.round()}/100',
+                      style: score == null ? text.bodyMedium : text.titleMedium,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(title, style: text.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(when, style: text.bodyMedium),
+                        MetadataLine(facts),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                if (score != null)
-                  Text('${score.round()}', style: text.headlineSmall),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.s2),
                 Icon(
                   AppIcons.forward,
                   size: scaledIconSize(context, 18),

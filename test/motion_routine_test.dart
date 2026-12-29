@@ -461,7 +461,7 @@ void main() {
       await tester.pump();
       const String adjustment =
           'When you’re ready, return to the starting position.';
-      expect(find.text('Go back when you’re ready'), findsOneWidget);
+      expect(find.text('Return to the starting position'), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
       expect(find.text('0'), findsOneWidget);
 
@@ -471,16 +471,18 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Close session'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save and finish'));
+      await tester.tap(find.text('End and save results'));
       await tester.pumpAndSettle();
       expect(
         history.entries.single.steps.single.cueCounts['return_to_start'],
         1,
       );
-      expect(find.text('What the coach said'), findsOneWidget);
+      expect(find.text('Guidance during the session'), findsOneWidget);
       expect(
-        find.text('Return to the starting position, once'),
-        findsOneWidget,
+        find.textContaining(
+          RegExp('return to the starting position', caseSensitive: false),
+        ),
+        findsWidgets,
       );
     });
 
@@ -498,16 +500,16 @@ void main() {
       expect(drivers.single.isInitialized, isFalse);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Session paused'), findsOneWidget);
       expect(drivers, hasLength(1));
 
-      await tester.tap(find.text('Keep going'));
+      await tester.tap(find.text('Resume session'));
       await tester.pump();
       await tester.pump();
       expect(drivers, hasLength(2));
       body = ArmRaises(drivers.last)..wait(8);
       await tester.pump();
-      await tester.tap(find.text('Go on now'));
+      await tester.tap(find.text('Resume now'));
       await tester.pump();
       await tester.pump();
 
@@ -516,7 +518,7 @@ void main() {
       await tester.pumpAndSettle();
       body.raise();
       await tester.pump();
-      await tester.tap(find.text('Save and finish'));
+      await tester.tap(find.text('End and save results'));
       await tester.pumpAndSettle();
       expect(history.entries.single.endedEarly, isTrue);
       expect(history.entries.single.completedRepetitions, 1);
@@ -546,7 +548,7 @@ void main() {
     ) async {
       await open(tester, _routine(<_Step>[(_armRaise, 2, 0)]));
       await startByHand(tester, body);
-      expect(find.text('Recording on this phone'), findsNothing);
+      expect(find.text('Recording'), findsNothing);
       body
         ..raise()
         ..raise();
@@ -554,7 +556,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Test routine'), findsOneWidget);
-      expect(find.text('You did 2 movements'), findsOneWidget);
+      expect(find.textContaining('2 repetitions'), findsWidgets);
       expect(logged, hasLength(1));
       expect(history.entries, hasLength(1));
       expect(history.entries.single.steps.single.repetitions, isNotEmpty);
@@ -569,7 +571,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Close session'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Leave without saving'));
+      await tester.tap(find.text('Discard session'));
       await tester.pumpAndSettle();
       expect(history.entries, isEmpty);
       expect(logged, isEmpty);
@@ -620,7 +622,7 @@ void main() {
       await tester.pump();
 
       // Confirming now must not skip the newly active step.
-      await tester.tap(find.text('Skip it'));
+      await tester.tap(find.text('Skip exercise'));
       await tester.pumpAndSettle();
       expect(history.entries, isEmpty);
       expect(find.text('of 5'), findsOneWidget);
