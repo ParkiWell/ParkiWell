@@ -12,7 +12,7 @@ import 'motion_exercise_catalog.dart';
 
 /// Color of the limb to change. It differs from the guide's blue in
 /// brightness as well as hue, and a label always goes with it.
-const Color motionAttention = Color(0xFFF59E0B);
+const Color motionAttention = Color(0xFFD9660A);
 
 /// Whether a still picture of the furthest point shows what [kind] asks for.
 /// Pace and smoothness only exist in motion.
