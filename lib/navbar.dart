@@ -316,6 +316,17 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         onStepStarted: () => showTab(3),
         tooltipPosition: TutorialTooltipPosition.above,
       ),
+      if (singleton.isCloudConfigured && singleton.isGuest)
+        TutorialStep(
+          targetKey: _navItemKeys[4],
+          title: 'Sign in when you want to',
+          description:
+              'ParkiWell works without an account. To back up your records or '
+              'post in Community, open Profile and choose Apple, Google, or '
+              'email. You come back to the app when you finish.',
+          onStepStarted: () => showTab(4),
+          tooltipPosition: TutorialTooltipPosition.above,
+        ),
       TutorialStep(
         targetKey: _settingsKey,
         title: 'Settings',

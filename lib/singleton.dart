@@ -2339,6 +2339,8 @@ class Singleton extends ChangeNotifier {
     return _cloud.signInWithGoogle();
   }
 
+  void cancelGoogleSignIn() => _cloud.cancelGoogleSignIn();
+
   Future<CloudAuthProfile?> signInWithApple() async {
     return _cloud.signInWithApple();
   }
@@ -3300,7 +3302,7 @@ class Singleton extends ChangeNotifier {
       // to the next account: inheriting someone else's opt-in would send
       // the new person's scores to the backup or the AI service without
       // their consent.
-      await prefs.remove('motion_coach_mediapipe_consent_v2');
+      await prefs.remove('motion_coach_mediapipe_consent_v3');
       await prefs.remove(MotionCoachPreferences.syncResultsKey);
       await prefs.remove(MotionCoachPreferences.aiSummaryKey);
       await MotionCoachPreferences.shared.load();

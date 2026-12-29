@@ -4,8 +4,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config/backend_config.dart';
 import 'app_logger.dart';
@@ -54,6 +56,7 @@ class CloudBackendService {
   bool _enabled = false;
   String? _cloudUserId;
   String? _lastInitializationError;
+  Completer<CloudAuthProfile?>? _pendingGoogleSignIn;
 
   final StreamController<CloudAuthProfile> _verifiedSignIns =
       StreamController<CloudAuthProfile>.broadcast();
@@ -325,22 +328,35 @@ class CloudBackendService {
       late final StreamSubscription<AuthState> subscription;
       final completer = Completer<CloudAuthProfile?>();
 
-      subscription = authStream.listen((event) {
-        final user = event.session?.user;
-        if (user == null) return;
-        if (user.id == initialUserId && !_isGoogleUser(user)) return;
-        if (!_isGoogleUser(user)) return;
+      subscription = authStream.listen(
+        (event) {
+          final user = event.session?.user;
+          if (user == null) return;
+          if (user.id == initialUserId && !_isGoogleUser(user)) return;
+          if (!_isGoogleUser(user)) return;
 
-        if (!completer.isCompleted) {
-          completer.complete(_profileFromUser(user));
-        }
-      });
+          if (!completer.isCompleted) {
+            completer.complete(_profileFromUser(user));
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          // The return link carries an error when Google or the person refuses.
+          if (completer.isCompleted) return;
+          completer.completeError(error, stackTrace);
+        },
+      );
+      _lastInitializationError = null;
+      _pendingGoogleSignIn = completer;
 
       final CloudAuthProfile? profile;
       try {
         final launched = await _client!.auth.signInWithOAuth(
           OAuthProvider.google,
           redirectTo: BackendConfig.supabaseAuthRedirectUrl,
+          // Android opens a full browser for Google in every mode.
+          authScreenLaunchMode: kIsWeb
+              ? LaunchMode.platformDefault
+              : LaunchMode.inAppBrowserView,
         );
 
         if (!launched) return null;
@@ -358,7 +374,9 @@ class CloudBackendService {
           },
         );
       } finally {
+        _pendingGoogleSignIn = null;
         await subscription.cancel();
+        await _closeSignInWindow();
       }
 
       if (profile != null) {
@@ -372,6 +390,27 @@ class CloudBackendService {
       _lastInitializationError = e.toString();
       _logger.error('Google sign-in failed', e, stackTrace);
       return null;
+    }
+  }
+
+  /// Stop waiting for a Google sign-in that the person has given up on.
+  /// The waiting call returns null and leaves no error.
+  void cancelGoogleSignIn() {
+    final pending = _pendingGoogleSignIn;
+    if (pending != null && !pending.isCompleted) pending.complete(null);
+  }
+
+  /// Close the in-app browser that shows the Google page. iOS keeps it on
+  /// screen after the return link has reached the app.
+  Future<void> _closeSignInWindow() async {
+    if (kIsWeb) return;
+    try {
+      if (await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
+        await closeInAppWebView();
+      }
+    } catch (e, stackTrace) {
+      // The sign-in result stands even if the window has to be closed by hand.
+      _logger.error('Could not close the sign-in window', e, stackTrace);
     }
   }
 
