@@ -297,7 +297,7 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(find.textContaining('Another person was in'), findsOneWidget);
+      expect(find.textContaining('Another person appeared in'), findsOneWidget);
       expect(find.textContaining('first 3 minutes'), findsOneWidget);
     });
 
@@ -309,7 +309,7 @@ void main() {
       platform.complete(analysisOf(replaySamples(_reach)));
       await settle(tester);
       expect(find.byType(MotionReportCompare), findsNothing);
-      expect(find.textContaining('can’t play the video'), findsOneWidget);
+      expect(find.textContaining("can't play the video"), findsOneWidget);
       expect(find.text('Measurements'), findsOneWidget);
       expect(find.textContaining('Review rep'), findsNothing);
     });

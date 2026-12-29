@@ -202,7 +202,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Video could not be shared', error, stackTrace);
       if (!mounted) return;
-      showAppMessage(context, 'Couldn’t share the video. Try again.');
+      showAppMessage(context, "Couldn't share the video. Try again.");
     }
   }
 
@@ -222,7 +222,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     if (!mounted) return;
     showAppMessage(
       context,
-      saved ? 'Report saved' : 'Couldn’t save the report. Try again.',
+      saved ? 'Report saved' : "Couldn't save the report. Try again.",
     );
   }
 
@@ -367,10 +367,10 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           'This session has no video. The report uses the measurements from '
               'the live session.'
         else if (_playerFailed)
-          'This device can’t play the video, so there is no video comparison.',
+          "This device can't play the video, so there is no video comparison.",
         if (state.video?.otherPeopleVisible ?? false)
-          'Another person was in the picture. Motion Coach analyzed the person '
-              'who was largest and in view the longest.',
+          'Another person appeared in the video. Motion Coach analyzed the '
+              'person who was most prominent and in view the longest.',
         if (state.video?.trimmed ?? false)
           'Only the first ${MotionVideoAnalyzer.maximumDuration.inMinutes} '
               'minutes of the video were analyzed.',

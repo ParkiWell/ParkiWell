@@ -221,7 +221,7 @@ void main() {
     );
 
     test('plays the recording and leaves the system voice alone', () async {
-      await speaker.speak('All done.');
+      await speaker.speak('Your session has ended.');
       expect(player.played.single, endsWith('.m4a'));
       expect(calls(), isNot(contains('speak')));
     });
@@ -236,25 +236,28 @@ void main() {
 
     test('uses the system voice when a recording does not play', () async {
       player.error = PlatformException(code: 'VideoError');
-      await speaker.speak('All done.');
+      await speaker.speak('Your session has ended.');
       expect(engineCalls.last.method, 'speak');
     });
 
     test('says only the newest of two sentences', () async {
       await Future.wait(<Future<void>>[
-        speaker.speak('All done.'),
-        speaker.speak('Nice movement.'),
+        speaker.speak('Your session has ended.'),
+        speaker.speak('Repetition counted.'),
       ]);
       expect(player.played, hasLength(1));
-      expect(player.played.single, (await loadVoiceClips())['Nice movement.']);
+      expect(
+        player.played.single,
+        (await loadVoiceClips())['Repetition counted.'],
+      );
     });
 
     test('says nothing after a stop or once it is disposed', () async {
-      final Future<void> pending = speaker.speak('All done.');
+      final Future<void> pending = speaker.speak('Your session has ended.');
       await speaker.stop();
       await pending;
       await speaker.dispose();
-      await speaker.speak('Nice movement.');
+      await speaker.speak('Repetition counted.');
       expect(player.played, isEmpty);
       expect(calls(), isNot(contains('speak')));
       expect(player.stops, greaterThanOrEqualTo(2));

@@ -3584,19 +3584,19 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, then try once more.";
+            "Couldn't confirm your account. Sign in again, and then retry.";
         return false;
       }
 
       if (!await _underPostRateLimit()) {
         _lastCommunityError =
-            'You have reached the posting limit for now. Try again later.';
+            "You've reached the posting limit for now. Try again later.";
         return false;
       }
 
@@ -3681,7 +3681,7 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
 
@@ -3779,13 +3779,13 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, then try once more.";
+            "Couldn't confirm your account. Sign in again, and then retry.";
         return false;
       }
 
@@ -3959,7 +3959,7 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
       final reported = await _cloud.reportCommunityPost(
@@ -3993,7 +3993,7 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
       final reported = await _cloud.reportCommunityComment(
@@ -4025,7 +4025,7 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
 
@@ -4136,13 +4136,13 @@ class Singleton extends ChangeNotifier {
       final uid = await _resolveUserId();
       if (uid == null) {
         _lastCommunityError =
-            'Create an account or sign in to participate in Community.';
+            'Create an account or sign in to participate in the community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, then try once more.";
+            "Couldn't confirm your account. Sign in again, and then retry.";
         return false;
       }
 
@@ -4163,7 +4163,7 @@ class Singleton extends ChangeNotifier {
 
       final safeContent = (moderation.sanitizedContent ?? content).trim();
       if (safeContent.isEmpty) {
-        _lastCommunityError = 'Enter a comment before you send it.';
+        _lastCommunityError = 'Enter a comment before you post it.';
         return false;
       }
 
@@ -4181,7 +4181,7 @@ class Singleton extends ChangeNotifier {
       );
       if (!saved) {
         _lastCommunityError =
-            "Couldn't add your comment. Check your connection and try again.";
+            "Couldn't post your comment. Check your connection and try again.";
         return false;
       }
 
@@ -4214,7 +4214,7 @@ class Singleton extends ChangeNotifier {
       _logger.error('Error creating comment', e, stackTrace);
       _lastCommunityError =
           CloudBackendService.communityRejectionMessage(e) ??
-          "Couldn't add your comment. Check your connection and try again.";
+          "Couldn't post your comment. Check your connection and try again.";
       return false;
     }
   }

@@ -47,7 +47,7 @@ class MotionMessage {
     text: shortCueText(cue),
     icon: _iconFor(cue),
     detail: switch (cue.kind) {
-      ExerciseCueKind.differentMovement => 'That repetition wasn’t counted.',
+      ExerciseCueKind.differentMovement => "That repetition wasn't counted.",
       ExerciseCueKind.amplitude => 'Only if comfortable.',
       _ => null,
     },
@@ -97,7 +97,7 @@ String shortCueText(LiveExerciseCue cue) {
     ExerciseCueKind.tempo => 'Keep a steady, comfortable pace',
     ExerciseCueKind.slowerPace => 'Try a slower pace',
     ExerciseCueKind.smoothness => 'Try one smooth, easy movement',
-    ExerciseCueKind.symmetry => 'Match both sides, if comfortable',
+    ExerciseCueKind.symmetry => 'Move both sides evenly, if comfortable',
     ExerciseCueKind.alternation => 'Now try the other side',
     ExerciseCueKind.returnToStart => 'Return to the starting position',
     ExerciseCueKind.bothSides => 'Move both sides together',
@@ -106,21 +106,13 @@ String shortCueText(LiveExerciseCue cue) {
     ExerciseCueKind.straighterKnee =>
       'Straighten the lifted leg, if comfortable',
     ExerciseCueKind.smallerRange => 'Keep the movement small and easy',
-    ExerciseCueKind.differentMovement => _withoutLets(cue.text),
-    ExerciseCueKind.readyToStart => 'Start gently when you’re ready',
-    ExerciseCueKind.positive => 'Nice movement.',
+    ExerciseCueKind.differentMovement => cue.text,
+    ExerciseCueKind.readyToStart => "Start gently when you're ready",
+    ExerciseCueKind.positive => 'Repetition counted',
   };
 }
 
 int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).length;
-
-/// "Let’s lift one leg to the side." becomes "Lift one leg to the side."
-String _withoutLets(String text) {
-  const String opening = 'Let’s ';
-  if (!text.startsWith(opening)) return text;
-  final String rest = text.substring(opening.length);
-  return '${rest[0].toUpperCase()}${rest.substring(1)}';
-}
 
 /// Shows one [MotionMessage] in a band across the panel.
 class MotionMessageBand extends StatelessWidget {

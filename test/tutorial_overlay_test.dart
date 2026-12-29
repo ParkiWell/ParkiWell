@@ -247,7 +247,7 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: tallTarget,
-              title: 'Your day',
+              title: "Today's activities",
               description:
                   'Home shows the medications scheduled today, the symptoms '
                   'you logged, and your practice this week.',
@@ -289,7 +289,7 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: target,
-              title: 'Practice movement and speech',
+              title: 'Movement and speech exercises',
               description:
                   'Find guided exercises, try Motion Coach, set weekly goals, '
                   'and review your practice history.',
@@ -346,7 +346,7 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: target,
-              title: 'Practice movement and speech',
+              title: 'Movement and speech exercises',
               description:
                   'Find guided exercises, try Motion Coach, set weekly goals, '
                   'and review your practice history.',

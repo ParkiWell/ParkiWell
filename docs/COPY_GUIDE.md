@@ -45,6 +45,7 @@ contractions.
 - Dates: "Today, 7:29 PM", "Yesterday, 11:30 AM", "Sat, Dec 26, 6:45 PM", and
   "Monday, December 28" as a heading. Add the year for another year.
 - Do not use em dashes, exclamation marks, or "please".
+- Use straight apostrophes and quotation marks in every string.
 
 ## Vocabulary
 
@@ -76,6 +77,7 @@ Use one word for one thing, and repeat it.
 | backup file | A file exported by the person | your own copy |
 | create an account, sign in (verb), sign-in (noun) | | add an account, log in |
 | display name, alias | The name shown in Community | private name |
+| in view | Visible to the camera | in the picture |
 | device | Where data is stored | this phone |
 | phone | The object someone positions | |
 
@@ -127,6 +129,10 @@ medication or exercise name.
 - When there is not enough data, say so plainly.
 
 ## Spoken lines
+
+Live feedback names what changed ("Your range of motion increased."). When
+nothing specific was measured, it states the fact ("Repetition counted.")
+instead of praising. An instruction starts with its verb, without "Let's".
 
 The coach has a recording for each sentence in
 `lib/motion_coach/motion_voice_lines.dart`. After you change one, run

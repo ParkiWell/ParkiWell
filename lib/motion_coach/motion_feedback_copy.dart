@@ -17,8 +17,8 @@ String? reasonCodeLabel(String code) => switch (code) {
   'low_required_landmark_coverage' =>
     'Not enough of your body was in view to measure this exercise.',
   'low_sampling_rate' =>
-    'The phone processed too few images to measure this exercise. Closing '
-        'other apps may help.',
+    "The phone couldn't process the video quickly enough to measure this "
+        'exercise. Closing other apps may help.',
   'pose_discontinuity' =>
     'Body tracking was interrupted, so these repetitions were not scored.',
   'bilateral_movement_required' =>
@@ -60,7 +60,6 @@ String? cueLabel(String code) => switch (code) {
   'smaller_range' => 'use a slightly smaller range of motion',
   'different_movement' => 'follow the guide',
   'ready_to_start' => 'start when you are ready',
-  'positive' => 'nice movement',
   _ => null,
 };
 
@@ -83,8 +82,8 @@ String scoreMeaning(double score) => switch (score) {
 }) => switch (failure) {
   MotionVideoFailure.unreadableFile => (
     title: recorded
-        ? 'Couldn’t open the recording'
-        : 'Couldn’t open this video',
+        ? "Couldn't open the recording"
+        : "Couldn't open this video",
     body: recorded
         ? 'The recording may not have been saved completely. Check that your '
               'device has free storage, then practice again.'
@@ -94,8 +93,7 @@ String scoreMeaning(double score) => switch (score) {
   MotionVideoFailure.noVideoTrack => (
     title: recorded ? 'The recording has no video' : 'This file has no video',
     body: recorded
-        ? 'The camera did not save any video. Practice again to make a new '
-              'recording.'
+        ? 'No video was saved. Practice again to make a new recording.'
         : 'Choose a video that shows you doing the exercise.',
   ),
   MotionVideoFailure.tooShort => (
@@ -121,7 +119,7 @@ String scoreMeaning(double score) => switch (score) {
 String? framingAdvice(MotionFramingStatus? status) => switch (status) {
   MotionFramingStatus.showMoreBody =>
     'Part of your body was out of view. Move the phone farther away until '
-        'your head, hands, and hips are in the picture.',
+        'your head, hands, and hips are in view.',
   MotionFramingStatus.showLowerBody =>
     'Your legs and feet were out of view. Move the phone farther away, or '
         'tilt it down slightly.',
@@ -129,7 +127,8 @@ String? framingAdvice(MotionFramingStatus? status) => switch (status) {
     'You were far from the camera. Move the phone closer, and keep your whole '
         'body in view.',
   MotionFramingStatus.multiplePeople =>
-    'Another person was in the picture. Record with only you in view.',
+    "Another person appeared in the video. Make sure you're the only person "
+        'in view.',
   MotionFramingStatus.lookingForPerson =>
     'You were difficult to see for much of the video. Try again with more '
         'light in front of you.',

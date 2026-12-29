@@ -717,7 +717,7 @@ class MotionSessionStep {
     // no movement story to qualify.
     if (tracked != null && repetitions.isNotEmpty) {
       statements.add(
-        'You were clearly in view for ${(tracked * 100).round()}% of the time.',
+        'You were clearly in view for ${(tracked * 100).round()}% of the exercise.',
       );
     }
     final double? ratio = amplitudeLastFirstRatio;

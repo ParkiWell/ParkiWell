@@ -17,16 +17,19 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
     fix(ExerciseCueKind.amplitude, spec.cues.amplitude),
     fix(ExerciseCueKind.tempo, spec.cues.tempo),
     fix(ExerciseCueKind.smoothness, spec.cues.smoothness),
-    fix(ExerciseCueKind.slowerPace, 'A little slower on the next one.'),
+    fix(
+      ExerciseCueKind.slowerPace,
+      'Move a little slower on the next repetition.',
+    ),
     fix(ExerciseCueKind.slowerPace, 'Try that again, a little slower.'),
-    fix(ExerciseCueKind.symmetry, 'Match both sides, if comfortable.'),
+    fix(ExerciseCueKind.symmetry, 'Move both sides evenly, if comfortable.'),
     fix(
       ExerciseCueKind.alternation,
       'Use your other side for the next repetition.',
     ),
     fix(
       ExerciseCueKind.returnToStart,
-      'When you’re ready, return to the starting position.',
+      "When you're ready, return to the starting position.",
     ),
     fix(ExerciseCueKind.bothSides, wording.bothSidesCue),
     fix(ExerciseCueKind.sideLean, 'Sit tall as you move.'),
@@ -41,7 +44,7 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
     ),
     fix(ExerciseCueKind.smallerRange, 'Keep the bend small and easy.'),
     fix(ExerciseCueKind.differentMovement, wording.expectedCue),
-    say(ExerciseCueKind.readyToStart, 'Whenever you’re ready, start gently.'),
+    say(ExerciseCueKind.readyToStart, "Whenever you're ready, start gently."),
     say(ExerciseCueKind.positive, spec.cues.positive),
     say(ExerciseCueKind.positive, 'Your largest range of motion yet.'),
     say(ExerciseCueKind.positive, neutralEncouragement),
@@ -72,7 +75,7 @@ void main() {
     }
   });
 
-  test('keeps the engine’s sentence when it is short, and always says it', () {
+  test("keeps the engine's sentence when it is short, and always says it", () {
     final MotionMessage short = MotionMessage.fromCue(
       const LiveExerciseCue(
         kind: ExerciseCueKind.sideLean,
@@ -96,12 +99,12 @@ void main() {
     final MotionMessage message = MotionMessage.fromCue(
       const LiveExerciseCue(
         kind: ExerciseCueKind.differentMovement,
-        text: 'Let’s raise both arms to the side.',
+        text: 'Raise both arms to the side.',
         isCorrective: true,
       ),
     );
     expect(message.text, 'Raise both arms to the side.');
-    expect(message.detail, 'That repetition wasn’t counted.');
+    expect(message.detail, "That repetition wasn't counted.");
     expect(message.tone, MotionMessageTone.adjust);
   });
 
@@ -145,8 +148,8 @@ void main() {
                 tone: MotionMessageTone.adjust,
                 icon: AppIcons.refresh,
                 text: 'Raise both arms to the side.',
-                detail: 'That repetition wasn’t counted.',
-                spoken: 'Let’s raise both arms to the side.',
+                detail: "That repetition wasn't counted.",
+                spoken: 'Raise both arms to the side.',
               ),
             ),
           ),
@@ -155,7 +158,7 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(
-        'Let’s raise both arms to the side. That repetition wasn’t counted.',
+        "Raise both arms to the side. That repetition wasn't counted.",
       ),
       findsOneWidget,
     );

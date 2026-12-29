@@ -46,7 +46,7 @@ class MotionReportActions extends StatelessWidget {
           StatusCard(
             title: 'Report not saved',
             lines: const <String>[
-              'This report couldn’t be saved on this device. It will be lost '
+              "This report couldn't be saved on this device. It will be lost "
                   'when you leave this page.',
             ],
             tone: StatusTone.attention,
@@ -140,7 +140,7 @@ Future<bool> confirmDeleteReport(
   } on Object catch (error, stackTrace) {
     AppLogger().warning('Report could not be deleted', error, stackTrace);
     if (context.mounted) {
-      showAppMessage(context, 'Couldn’t delete the result. Try again.');
+      showAppMessage(context, "Couldn't delete the result. Try again.");
     }
     return false;
   }

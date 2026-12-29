@@ -102,7 +102,7 @@ class _FeedHeader extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final filters = [
-      if (feed.query.trim().isNotEmpty) '“${feed.query.trim()}”',
+      if (feed.query.trim().isNotEmpty) '"${feed.query.trim()}"',
       if (feed.topic case final topic?) topicLabel(topic),
       if (feed.onlyMine) 'My posts',
       if (feed.sort != FeedSort.newest) feed.sort.label,

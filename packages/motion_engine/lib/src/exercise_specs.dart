@@ -56,7 +56,7 @@ final class ExerciseCueTexts {
     required this.amplitude,
     this.tempo = 'Keep a steady, comfortable pace.',
     this.smoothness = 'Try one smooth, easy movement.',
-    this.positive = 'Nice movement.',
+    this.positive = 'Repetition counted.',
   });
 
   final String amplitude;

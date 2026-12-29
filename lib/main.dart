@@ -59,7 +59,7 @@ void main() async {
       'Nunito Sans',
     ], await rootBundle.loadString('assets/fonts/NunitoSans-OFL.txt'));
     yield LicenseEntryWithLineBreaks(const [
-      'Kokoro-82M (motion coach voice)',
+      'Kokoro-82M (Motion Coach voice)',
     ], await rootBundle.loadString('assets/motion/voice/Kokoro-LICENSE.txt'));
   });
   await AppShaders.load();

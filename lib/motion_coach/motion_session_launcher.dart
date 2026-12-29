@@ -102,7 +102,7 @@ Future<void> _guard(
       context,
     );
     if (messenger == null) return;
-    showAppMessageOn(messenger, 'Couldn’t open the session. Try again.');
+    showAppMessageOn(messenger, "Couldn't open the session. Try again.");
   }
 }
 

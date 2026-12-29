@@ -344,7 +344,7 @@ final class _Prose {
 
 String _provenanceLabel(ReferenceMotion reference) => reference.isMeasured
     ? 'Compared with measurements from the reference video'
-    : 'Compared with a draft reference movement';
+    : 'Compared with an estimated reference movement';
 
 /// Report for a session that supports no measurements. It explains what
 /// happened and how to fix it, and it contains no numbers.
@@ -359,13 +359,13 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     confidenceReason = 'The recording did not show the movement clearly '
         'enough to measure.';
     overview.add(
-      'The recording did not show your ${wording.plural} clearly enough, so '
+      'Your ${wording.plural} were not clearly visible in the recording, so '
       'there is no score.',
     );
     if (comparison.reasons.contains(ReasonCode.lowSamplingRate)) {
       limits.add(
-        'The phone processed too few images each second to follow the '
-        'movement. Close other apps and let the phone cool down before you '
+        'The phone could not process the video quickly enough to measure your '
+        'movement. Close other apps, and let the phone cool down before you '
         'try again.',
       );
     }
@@ -374,7 +374,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
       limits.add(
         'Keep your '
         '${wording.limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
-        'in the picture for the whole recording. It may help to place the '
+        'in view for the whole recording. It may help to place the '
         'phone farther away, at about chest height, with light in front of '
         'you.',
       );
@@ -382,7 +382,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     if (comparison.reasons.contains(ReasonCode.poseDiscontinuity)) {
       limits.add(
         'Body tracking was interrupted, which can happen when another person '
-        'is in view. Record with only you in the picture.',
+        'is in view. Make sure you are the only person in view.',
       );
     }
   } else if (comparison.match == ExerciseMatch.different) {
@@ -399,7 +399,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     }
     limits.add(
       'If you were doing ${wording.plural}, watch the demonstration again and '
-      'check that your whole body is in the picture before you start.',
+      'check that your whole body is in view before you start.',
     );
   } else {
     final Set<DiscardReason> seen = <DiscardReason>{
@@ -414,12 +414,12 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
       'complete ${wording.plural}.',
     );
     if (seen.contains(DiscardReason.oneSideOnly)) {
-      overview.add('Mostly one side was moving.');
+      overview.add('Most of the movement was on one side.');
       limits.add(
         'This exercise uses both ${wording.limbs} together.',
       );
     } else if (seen.contains(DiscardReason.tooQuick)) {
-      overview.add('Some movements were too quick to follow.');
+      overview.add('Some movements were too fast to measure.');
       limits.add(wording.slowerTip);
     } else if (seen.contains(DiscardReason.tooSmall)) {
       overview.add('Some movements were too small to count.');
@@ -578,9 +578,7 @@ final class _ReportBuilder {
 
   String _repCount(_Prose prose) {
     final String count = prose.number('repetitions', reps.length);
-    return reps.length == 1
-        ? '$count repetition of the ${wording.plural}'
-        : '$count ${wording.plural}';
+    return reps.length == 1 ? '$count repetition' : '$count ${wording.plural}';
   }
 
   ReportSection? _range() {
@@ -607,9 +605,9 @@ final class _ReportBuilder {
   }
 
   void _describeRange(_Prose prose) => prose.add(
-        'When ${wording.outward}, your '
-        '${reps.length == 1 ? '' : 'typical '}range of motion was '
-        '${prose.percent('range_percent', range)} of $referenceRange.',
+        'Your ${reps.length == 1 ? '' : 'typical '}range of motion when '
+        '${wording.outward} was ${prose.percent('range_percent', range)} of '
+        '$referenceRange.',
       );
 
   ReportSection? _timing() {
@@ -626,7 +624,7 @@ final class _ReportBuilder {
       }
       if (hold >= 0.8) {
         prose.add(
-          'You stayed near the farthest point for about '
+          'You held the farthest position for about '
           '${prose.number('hold_s', hold, digits: 1)} seconds.',
         );
       }
@@ -722,7 +720,8 @@ final class _ReportBuilder {
     final String larger = isLeft ? 'right' : 'left';
     // An exercise that goes to each side in turn has directions, not limbs.
     final String subject = wording.limb == 'side'
-        ? 'You moved less far to your $smaller than to your $larger'
+        ? 'Your range of motion was smaller to your $smaller than to your '
+            '$larger'
         : 'Your $smaller ${wording.limb} moved through a smaller range than '
             'your $larger ${wording.limb}';
     prose.add(
@@ -975,17 +974,17 @@ final class _ReportBuilder {
 
     left(
       DiscardReason.trackingGap,
-      'the camera lost sight of you partway through',
+      'tracking was interrupted partway through',
     );
     left(
       DiscardReason.recordingEdge,
       'the recording started or stopped partway through',
     );
-    left(DiscardReason.oneSideOnly, 'mostly one side was moving');
+    left(DiscardReason.oneSideOnly, 'most of the movement was on one side');
     left(
       DiscardReason.tooQuick,
-      'it was too quick to measure',
-      'they were too quick to measure',
+      'it was too fast to measure',
+      'they were too fast to measure',
     );
     left(
       DiscardReason.tooSlow,
@@ -1019,10 +1018,10 @@ final class _ReportBuilder {
     }
     prose.add(
       comparison.reference.isMeasured
-          ? 'Leaning forward or backward is not measured, because a camera in '
-              'front of you cannot judge it well.'
-          : 'The reference for this exercise is a drawn guide that has not '
-              'been measured on a person, so the comparisons are approximate.',
+          ? 'Leaning forward or backward is not measured, because it cannot be '
+              'judged accurately from the front.'
+          : 'The reference movement for this exercise was not measured from a '
+              'person, so the comparisons are approximate.',
     );
     prose.add(_safetySentence);
     return prose.section(

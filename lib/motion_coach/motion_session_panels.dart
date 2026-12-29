@@ -209,7 +209,7 @@ class MotionFinishingPanel extends StatelessWidget {
       message: MotionMessage(
         tone: count > 0 ? MotionMessageTone.praise : MotionMessageTone.notice,
         icon: count > 0 ? AppIcons.check : null,
-        text: completed ? 'All done' : 'Finished',
+        text: completed ? 'Session complete' : 'Session ended',
       ),
     ),
     status: Text(

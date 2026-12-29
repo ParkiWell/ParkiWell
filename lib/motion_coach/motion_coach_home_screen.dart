@@ -246,7 +246,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             const SizedBox(height: AppSpace.section),
             const SectionHeading(
               title: 'Routines',
-              description: 'Several exercises in sequence, with rests.',
+              description: 'Several exercises in sequence, with rest periods.',
             ),
             const SizedBox(height: AppSpace.heading),
             GroupedSection(
@@ -425,7 +425,7 @@ class _HowItWorks extends StatelessWidget {
           ),
         const SizedBox(height: AppSpace.s1),
         ModernButton(
-          text: 'Practice without the camera',
+          text: 'View the tutorial',
           isOutlined: true,
           onPressed: () => unawaited(openMotionPractice(context)),
         ),

@@ -108,7 +108,10 @@ void main() {
       expect(step.medianTempoSeconds, closeTo(3.1, 1e-9));
       final List<String> statements = step.evidenceStatements;
       expect(statements, hasLength(4));
-      expect(statements[2], 'You were clearly in view for 97% of the time.');
+      expect(
+        statements[2],
+        'You were clearly in view for 97% of the exercise.',
+      );
       expect(
         statements[0],
         'Your typical range of motion was 88% of the reference range.',

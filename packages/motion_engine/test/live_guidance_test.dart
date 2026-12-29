@@ -151,7 +151,7 @@ void main() {
       armRaise,
     );
     expect(longer.texts, contains('Keep going at your own pace.'));
-    expect(longer.texts, isNot(contains('Nice movement.')));
+    expect(longer.texts, isNot(contains('Repetition counted.')));
   });
 
   test('improvement is praised for what changed', () {
@@ -163,7 +163,7 @@ void main() {
       ]),
       armRaise,
     );
-    expect(run.texts.last, 'Good, you moved farther that time.');
+    expect(run.texts.last, 'Your range of motion increased.');
   });
 
   test('the biggest repetition so far is recognized', () {

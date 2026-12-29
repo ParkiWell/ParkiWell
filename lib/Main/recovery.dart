@@ -162,7 +162,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       context,
       title: 'Remove this session?',
       message: [
-        '“${entry.title}” will be removed from your history and will no longer '
+        '"${entry.title}" will be removed from your history and will no longer '
             'count toward your weekly goals.',
         if (hasResult) 'Its Motion Coach results will be kept.',
       ].join(' '),
