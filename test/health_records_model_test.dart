@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/day_words.dart';
+import 'package:parkiwell/Manage/medication_day.dart';
+import 'package:parkiwell/Manage/saved_symptom.dart';
+import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('symptoms', () {
+    test('a chosen symptom and a note survive the trip through one text', () {
+      expect(composeSymptom('Tremor', ''), 'Tremor');
+      expect(composeSymptom('Tremor', ' left hand '), 'Tremor: left hand');
+      expect(composeSymptom(null, 'Felt dizzy'), 'Felt dizzy');
+      expect(splitSymptom('Tremor: left: hand'), (
+        symptom: 'Tremor',
+        note: 'left: hand',
+      ));
+      expect(splitSymptom('Tremors at night'), (
+        symptom: null,
+        note: 'Tremors at night',
+      ));
+    });
+
+    test('the five stored severities keep their exact spelling', () {
+      expect(
+        [for (final item in Severity.values) item.stored],
+        ['Very Mild', 'Mild', 'Moderate', 'Severe', 'Very Severe'],
+      );
+      expect(Severity.parse('very severe'), Severity.verySevere);
+      expect(Severity.parse('3'), Severity.moderate);
+      expect(Severity.parse('unbearable'), isNull);
+    });
+
+    test('entries group by day and a streak ends today or yesterday', () {
+      SavedSymptom entry(DateTime? at) => SavedSymptom(
+        id: '$at',
+        storedTime: '',
+        at: at,
+        text: 'Tremor',
+        storedSeverity: 'Mild',
+      );
+      final entries = [
+        entry(DateTime(2026, 3, 9, 20)),
+        entry(DateTime(2026, 3, 9, 8)),
+        // The clocks change on March 8 in the United States.
+        entry(DateTime(2026, 3, 8, 8)),
+        entry(DateTime(2026, 3, 7, 8)),
+        entry(DateTime(2026, 3, 1, 8)),
+        entry(null),
+      ];
+      final days = groupByDay(entries);
+      expect([for (final day in days) day.entries.length], [2, 1, 1, 1, 1]);
+      expect(days.last.day, isNull);
+      expect(loggingStreak(entries, DateTime(2026, 3, 10, 9)), 3);
+      expect(loggingStreak(entries, DateTime(2026, 3, 11, 9)), 0);
+    });
+  });
+
+  test('days are named the way a person says them', () {
+    final now = DateTime(2026, 3, 9, 12);
+    expect(dayLabel(DateTime(2026, 3, 9, 1), now), 'Today');
+    expect(dayLabel(DateTime(2026, 3, 8, 23), now), 'Yesterday');
+    expect(dayLabel(DateTime(2026, 3, 4), now), 'Wednesday');
+    expect(dayLabel(DateTime(2026, 2, 1), now), 'Sunday, February 1');
+    expect(dayLabel(DateTime(2025, 2, 1), now), 'February 1, 2025');
+    expect(dayLabel(null, now), 'Date unknown');
+  });
+
+  group('medications', () {
+    test('days and times are stored in week and clock order', () {
+      expect(storedDays({5, 1, 3}), 'Every Monday, Wednesday, Friday');
+      expect(storedDays({7, 6, 5, 4, 3, 2, 1}), 'Everyday');
+      expect(
+        storedTimes(const [
+          TimeOfDay(hour: 18, minute: 5),
+          TimeOfDay(hour: 8, minute: 0),
+        ]),
+        '08:00,18:05',
+      );
+    });
+
+    MedicationDay dayOf(List<PlannedDose> doses) => MedicationDay(doses);
+    PlannedDose dose(String id, int? hour, {bool? taken}) {
+      final slot = hour == null ? null : DateTime(2026, 3, 9, hour);
+      return PlannedDose(
+        scheduleId: id,
+        name: id,
+        slot: slot,
+        record: taken == null
+            ? null
+            : DoseRecord(
+                taken: taken,
+                scheduledAt: slot ?? DateTime(2026, 3, 9, 7),
+              ),
+      );
+    }
+
+    test('the next moment groups doses that share a time', () {
+      final day = dayOf([
+        dose('a', 8, taken: true),
+        dose('b', 13),
+        dose('c', 13),
+        dose('d', 20),
+      ]);
+      final due = day.nextMoment(DateTime(2026, 3, 9, 13))!;
+      expect(due.phase, DosePhase.due);
+      expect([for (final item in due.doses) item.scheduleId], ['b', 'c']);
+      expect(day.nextMoment(DateTime(2026, 3, 9, 9))!.phase, DosePhase.later);
+    });
+
+    test('an unrecorded dose is never passed over', () {
+      final day = dayOf([dose('a', 8), dose('b', 13)]);
+      final next = day.nextMoment(DateTime(2026, 3, 9, 13))!;
+      expect(next.doses.single.scheduleId, 'a');
+      expect(next.phase, DosePhase.overdue);
+    });
+
+    test('a dose without a set time comes before a wait', () {
+      final day = dayOf([dose('a', 20), dose('b', null)]);
+      final next = day.nextMoment(DateTime(2026, 3, 9, 9))!;
+      expect(next.phase, DosePhase.anytime);
+      expect(next.doses.single.scheduleId, 'b');
+    });
+
+    test('nothing is next once every dose has an answer', () {
+      final day = dayOf([
+        dose('a', 8, taken: true),
+        dose('b', 9, taken: false),
+      ]);
+      expect(day.nextMoment(DateTime(2026, 3, 9, 13)), isNull);
+      expect(day.isComplete, isTrue);
+      expect(day.takenCount, 1);
+    });
+
+    test('the history leaves out cleared answers and older duplicates', () {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final singleton = Singleton();
+      addTearDown(singleton.medicationEvents.clear);
+      Map<String, dynamic> event(String at, String status, String stamp) => {
+        'schedule_id': 'a',
+        'scheduled_at': at,
+        'taken_at': status == 'taken' ? at : null,
+        'status': status,
+        'client_updated_at': stamp,
+      };
+      singleton.medicationEvents
+        ..clear()
+        ..addAll([
+          event('2026-03-08T13:00:00.000Z', 'skipped', '2'),
+          // The server returns the same moment in another format.
+          event('2026-03-08T13:00:00+00:00', 'taken', '1'),
+          event('2026-03-09T13:00:00.000Z', 'taken', '1'),
+          event('2026-03-07T13:00:00.000Z', 'scheduled', '1'),
+        ]);
+      final history = doseHistory(singleton, 'a');
+      expect([for (final record in history) record.taken], [true, false]);
+    });
+  });
+}

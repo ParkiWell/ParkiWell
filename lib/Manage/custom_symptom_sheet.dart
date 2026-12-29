@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/custom_symptoms.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart';
+import 'choice_tile.dart' show FieldError;
+import 'saved_symptom.dart';
+
+/// Asks for the name of a new symptom and lists the ones added before, which
+/// can be removed here. Returns the name to select, or null.
+Future<String?> showCustomSymptomSheet(BuildContext context) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 620),
+      builder: (_) => const _CustomSymptomSheet(),
+    );
+
+class _CustomSymptomSheet extends StatefulWidget {
+  const _CustomSymptomSheet();
+
+  @override
+  State<_CustomSymptomSheet> createState() => _CustomSymptomSheetState();
+}
+
+class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
+  final _store = CustomSymptomStore.shared;
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    final name = CustomSymptomStore.clean(_name.text);
+    if (name == null) {
+      _fail('Type a name for the symptom.');
+      return;
+    }
+    // A name that exists already is selected instead of added twice.
+    final existing = [
+      ...commonSymptoms,
+      ..._store.names,
+    ].where((other) => other.toLowerCase() == name.toLowerCase()).firstOrNull;
+    if (existing == null) {
+      if (_store.isFull) {
+        _fail('Remove a symptom below before you add another.');
+        return;
+      }
+      await _store.add(name);
+    }
+    if (!mounted) return;
+    HapticUtils.mediumImpact();
+    Navigator.of(context).pop(existing ?? name);
+  }
+
+  void _fail(String message) {
+    HapticUtils.error();
+    setState(() => _error = message);
+  }
+
+  Future<void> _remove(String name) async {
+    HapticUtils.selectionClick();
+    await _store.remove(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final error = _error;
+    return SheetFrame(
+      title: 'Add your own symptom',
+      action: ModernButton(text: 'Add symptom', onPressed: _add),
+      child: ListenableBuilder(
+        listenable: _store,
+        builder: (context, _) => ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            const SizedBox(height: 6),
+            TextField(
+              controller: _name,
+              autofocus: true,
+              style: text.bodyLarge,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(
+                  CustomSymptomStore.maximumLength,
+                ),
+              ],
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onSubmitted: (_) => _add(),
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'For example, hand cramps',
+              ),
+            ),
+            if (error != null) FieldError(error),
+            if (_store.names.isNotEmpty) ...[
+              const SizedBox(height: 26),
+              Semantics(
+                header: true,
+                child: Text('Your symptoms', style: text.titleMedium),
+              ),
+              for (final name in _store.names)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(name, style: text.bodyLarge)),
+                      IconButton(
+                        onPressed: () => _remove(name),
+                        tooltip: 'Remove $name',
+                        icon: Icon(AppIcons.delete, color: colors.error),
+                      ),
+                    ],
+                  ),
+                ),
+              Text(
+                'Removing one keeps everything you already logged.',
+                style: text.bodySmall?.copyWith(color: colors.textSecondary),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
