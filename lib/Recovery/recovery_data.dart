@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' show Color, DateUtils, IconData;
 
+import '../motion_coach/motion_exercise_catalog.dart' show motionSessionTitle;
 import '../services/care_focus.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -280,12 +281,6 @@ class RecoverySnapshot {
     return plan;
   }
 
-  /// Saved titles of Motion Coach sessions start with the feature name.
-  static final _motionTitlePrefix = RegExp(
-    '^Motion coach: ',
-    caseSensitive: false,
-  );
-
   static HistoryEntry _entryOf(Map<String, dynamic> session) {
     final isMotion =
         session['video_id']?.toString().startsWith(
@@ -304,7 +299,7 @@ class RecoverySnapshot {
       title: title.isEmpty
           ? '${kind.label} session'
           : isMotion
-          ? title.replaceFirst(_motionTitlePrefix, '')
+          ? motionSessionTitle(title)
           : title,
       completedAt: DateTime.tryParse(
         session['completed_at']?.toString() ?? '',
