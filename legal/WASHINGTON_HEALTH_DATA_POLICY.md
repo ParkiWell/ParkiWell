@@ -1,6 +1,6 @@
 # Washington Consumer Health Data Privacy Policy
 
-Effective and last updated: December 28, 2026
+Effective and last updated: December 29, 2026
 
 ## 1. Who this policy covers
 
@@ -11,9 +11,9 @@ This policy applies to consumer health data under the Washington My Health My Da
 We collect the following when you use ParkiWell with an account:
 
 - **Symptoms:** names, severity, times, and notes. We use them to back up your symptom history and show it on your devices.
-- **Medications:** names, dose details, schedules, and doses marked as taken or skipped. We use them to back up your medication records and show them on your devices.
+- **Medications:** names, dose details, schedules, and doses marked as taken or skipped with their times, including the scheduled time on your local clock. We use them to back up your medication records and show them on your devices.
 - **Exercise and speech practice:** completed sessions and times. We use them to back up your practice history.
-- **Motion Coach results:** movement scores, repetition counts, joint angles, timing, and feedback. We use them to back up your results and, if you ask for it, to write an AI summary.
+- **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and feedback. We use them to back up your results and, if you ask for it, to write an AI summary.
 - **Health information in community posts and comments.** We use it to show your posts to other members.
 - **Use of an app for people with Parkinson's disease,** which can suggest a health condition. We use account information to provide the app.
 

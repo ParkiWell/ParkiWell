@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective and last updated: December 28, 2026
+Effective and last updated: December 29, 2026
 
 ## 1. About this policy
 
@@ -21,11 +21,12 @@ If you live in Washington or Nevada, or your health data is collected there, a s
 
 ParkiWell stores the following on your device, whether or not you have an account:
 
-- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped, practice sessions, and weekly goals.
-- **Motion Coach results:** movement scores, repetition counts, joint angles, timing, and written feedback. The app keeps up to 60 sessions.
+- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions, and weekly goals.
+- **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
+- **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
 
-Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name and are not encrypted by ParkiWell either.
+Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Settings, and are not encrypted by ParkiWell either.
 
 **Camera and recordings.** Motion Coach estimates body positions from camera images as you move, and then discards the images and positions. A single exercise is also recorded on your device so that you can review it with your report. ParkiWell deletes the recording when you close the report. Routines are not recorded. If you record yourself during a practice session, ParkiWell deletes the video when you leave the page. ParkiWell never deletes a video that you choose from your photo library. If you share or save a video yourself, the copy is outside our control.
 
@@ -38,7 +39,7 @@ ParkiWell does not use images or body positions to identify you, and it does not
 If you create an account, we collect and store:
 
 - **Account information:** your email address, your name, and an account identifier. Our authentication provider stores a protected form of your password. If you use Apple or Google to sign in, that company gives us your email address and, depending on your settings, your name. Google may also provide a link to your profile picture, which the app does not use.
-- **Health records:** the symptoms, medications, doses, and practice sessions listed in section 3. When you create an account or sign in, records already on the device are added to it.
+- **Health records:** the symptoms, medications, doses, and practice sessions listed in section 3. A dose record contains the scheduled time on your local clock, which shows your time zone. When you create an account or sign in, records already on the device are added to it.
 - **Motion Coach results:** scores, repetition counts, joint angles, timing, and short feedback sentences, if result backup is on. It is on by default, and you can turn it off in Settings. The name and time of a completed exercise are stored as a practice session either way.
 - **AI summaries,** if you turn them on.
 - **Community activity:** posts, comments, likes, reports, the members you block, and your alias.
@@ -101,7 +102,7 @@ You can delete your posts and comments in the app. Automated filters check for c
 
 ## 9. How long we keep information
 
-- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 60 Motion Coach results and removes older ones automatically. Export a backup file if you want to keep them.
+- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. Movement progress tells you before this happens. Export a backup file if you want to keep them.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
 - **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, choose "Stop storing health data online" under Settings, then "Backup and data" instead. That also deletes the account.
@@ -139,7 +140,7 @@ You do not need an account to make a request, and we will not treat you differen
 
 We use encryption when data is sent and when it is stored, access rules in the database that limit health records to the account that owns them, and limited administrative access. ParkiWell's operator can access the database to maintain it, answer requests, and review reports. No system is completely secure.
 
-A backup file that you export is not encrypted. Anyone who has the file can read it.
+A backup file that you export is not encrypted, and neither is a health summary that you share. Anyone who has the file can read it.
 
 If a breach affects your unsecured personal or health information, we will notify you without unreasonable delay and no later than 30 days after we discover it, unless the law allows or requires a delay. We will also notify regulators and others when the law requires it.
 
