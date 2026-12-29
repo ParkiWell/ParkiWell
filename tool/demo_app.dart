@@ -30,6 +30,11 @@ Future<void> main() async {
   if (kReleaseMode) throw StateError('Sample records are for debug builds.');
   final Singleton singleton = Singleton();
   await singleton.initialize();
+  if (singleton.isCloudConfigured &&
+      !const bool.fromEnvironment('DEMO_WITH_BACKEND')) {
+    // Signing in uploads what a guest recorded, and these records are made up.
+    throw StateError('Run the sample records without backend settings.');
+  }
   final bool fill = !singleton.hasProfile;
   if (fill) await _addRecords(singleton);
   app.main();
