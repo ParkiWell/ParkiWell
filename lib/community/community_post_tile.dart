@@ -74,9 +74,7 @@ class CommunityPostTile extends StatelessWidget {
               spacing: 12,
               children: [
                 _PostAction(
-                  icon: post.isLiked
-                      ? AppIcons.recoveryFill
-                      : AppIcons.recovery,
+                  icon: post.isLiked ? AppIcons.likeFill : AppIcons.like,
                   label: post.likes == 0 ? 'Like' : '${post.likes}',
                   semanticLabel:
                       '${post.isLiked ? 'Unlike' : 'Like'}, '

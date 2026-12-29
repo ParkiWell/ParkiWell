@@ -37,7 +37,15 @@ class LiquidTabBar extends StatefulWidget {
   /// Keys for the tab items, used as targets by the guided tour.
   final List<GlobalKey>? itemKeys;
 
-  static const double height = 72;
+  /// Height of the bar. It grows with the text size, because its labels do.
+  static double heightOf(BuildContext context) =>
+      72 + 26 * (_growthOf(context) - 1) / (_maxGrowth - 1);
+
+  /// Five labels share the width of the bar, so they and the icons grow up to
+  /// this factor. A screen reader and the large title carry the name beyond it.
+  static const double _maxGrowth = 1.5;
+  static double _growthOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1).clamp(1.0, _maxGrowth);
 
   /// Widest the bar grows, so each tab stays a short reach from the next on
   /// an iPad.
@@ -87,6 +95,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
 
   int? _pointer;
   int? _hovered;
+  double get _height => LiquidTabBar.heightOf(context);
   bool get _still => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -159,8 +168,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
     _pointer = null;
     _hovered = null;
     final dy = event.localPosition.dy;
-    final inside =
-        dy > -_strayDistance && dy < LiquidTabBar.height + _strayDistance;
+    final inside = dy > -_strayDistance && dy < _height + _strayDistance;
     if (hovered == null || !inside) {
       _settle(widget.currentIndex);
       return;
@@ -192,7 +200,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: LiquidTabBar.maxWidth),
         child: SizedBox(
-          height: LiquidTabBar.height,
+          height: _height,
           child: LayoutBuilder(
             builder: (context, box) {
               final width = box.maxWidth;
@@ -214,7 +222,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
 
   Widget _bar(bool isDark, double itemWidth, bool lens) {
     final colors = context.colors;
-    final radius = BorderRadius.circular(LiquidTabBar.height / 2);
+    final radius = BorderRadius.circular(_height / 2);
     final items = Padding(
       padding: const EdgeInsets.symmetric(horizontal: _inset),
       child: Row(
@@ -229,7 +237,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
       return GlassShadow(
         borderRadius: radius,
         child: LiquidLens(
-          radius: LiquidTabBar.height / 2,
+          radius: _height / 2,
           style: LensStyle.bar(dark: isDark),
           drop: () => _drop(colors, isDark, itemWidth),
           dropMotion: _motion,
@@ -264,7 +272,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: (isDark ? Colors.white : colors.primary).withValues(
-              alpha: isDark ? 0.13 : 0.11,
+              alpha: isDark ? 0.2 : 0.15,
             ),
             shape: const StadiumBorder(),
           ),
@@ -277,20 +285,19 @@ class _LiquidTabBarState extends State<LiquidTabBar>
     // looks constant.
     final stretch = math.min(_position.velocity.abs() * 0.018, 0.26);
     final width = itemWidth * (1 + 0.24 * lift + stretch);
-    final height =
-        (LiquidTabBar.height - _inset * 2) * (1 + 0.26 * lift - stretch * 0.4);
+    final height = (_height - _inset * 2) * (1 + 0.26 * lift - stretch * 0.4);
     return LensDrop(
       rect: Rect.fromCenter(
         center: Offset(
           _inset + itemWidth * (_position.value + 0.5),
-          LiquidTabBar.height / 2,
+          _height / 2,
         ),
         width: width,
         height: height,
       ),
       lift: lift,
       tint: (isDark ? const Color(0xFF9CC0FF) : colors.primary).withValues(
-        alpha: (isDark ? 0.16 : 0.12) * (1 - 0.7 * lift),
+        alpha: (isDark ? 0.3 : 0.17) * (1 - 0.7 * lift),
       ),
     );
   }
@@ -358,22 +365,24 @@ class _LiquidTabBarState extends State<LiquidTabBar>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(active ? tab.activeIcon : tab.icon, color: color, size: 25),
-          const SizedBox(height: 4),
+          Icon(
+            active ? tab.activeIcon : tab.icon,
+            color: color,
+            size: 25 * LiquidTabBar._growthOf(context),
+          ),
+          const SizedBox(height: 3),
           // The longest label shrinks to fit on narrow phones.
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               tab.label,
               maxLines: 1,
-              // The bar has a fixed height, so labels stop growing at 1.3x.
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.3),
+              textScaler: TextScaler.linear(LiquidTabBar._growthOf(context)),
               style: TextStyle(
                 color: color,
-                fontSize: 11.5,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                fontSize: 13,
+                height: 1.2,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
           ),

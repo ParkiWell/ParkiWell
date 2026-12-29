@@ -12,10 +12,12 @@ class AppIcons {
   // Tabs.
   static const home = CupertinoIcons.house;
   static const homeFill = CupertinoIcons.house_fill;
-  static const manage = CupertinoIcons.square_list;
-  static const manageFill = CupertinoIcons.square_list_fill;
-  static const recovery = CupertinoIcons.heart_circle;
-  static const recoveryFill = CupertinoIcons.heart_circle_fill;
+  static const health = CupertinoIcons.heart_circle;
+  static const healthFill = CupertinoIcons.heart_circle_fill;
+  static const practice = CupertinoIcons.play_circle;
+  static const practiceFill = CupertinoIcons.play_circle_fill;
+  static const like = CupertinoIcons.heart;
+  static const likeFill = CupertinoIcons.heart_fill;
   static const community = CupertinoIcons.bubble_left_bubble_right;
   static const communityFill = CupertinoIcons.bubble_left_bubble_right_fill;
   static const profile = CupertinoIcons.person;

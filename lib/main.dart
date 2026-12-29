@@ -13,9 +13,9 @@ import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/splash_screen.dart';
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/config/environment.dart';
+import 'package:parkiwell/widgets/accessibility_scope.dart';
 import 'package:parkiwell/widgets/app_shaders.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
-import 'package:parkiwell/widgets/reduce_motion_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:terminate_restart/terminate_restart.dart';
 
@@ -276,7 +276,7 @@ class _MyAppState extends State<MyApp> {
       title: 'ParkiWell',
       routes: namedRoutes,
       onGenerateRoute: onGenerateAppRoute,
-      builder: (context, child) => ReduceMotionScope(child: child!),
+      builder: (context, child) => AccessibilityScope(child: child!),
       home: Builder(
         builder: (context) => AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)

@@ -77,7 +77,7 @@ void main() {
     expect(homeNode.flagsCollection.isSelected, Tristate.isTrue);
 
     final manageNode = tester.getSemantics(
-      find.bySemanticsLabel('Manage').first,
+      find.bySemanticsLabel('Health').first,
     );
     expect(manageNode.flagsCollection.isButton, isTrue);
     expect(manageNode.flagsCollection.isSelected, Tristate.isFalse);

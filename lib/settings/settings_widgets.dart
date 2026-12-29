@@ -5,17 +5,14 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 
+export '../widgets/canvas_rows.dart' show CanvasRow;
+
 /// Widest a settings column grows on an iPad.
 const double kSettingsMaxWidth = 640;
 
 /// Above this text scale a value moves below its label.
 bool _stacksValues(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(10) > 13;
-
-/// The text scale of a page lead. It is large already, and past 1.5x a long
-/// name breaks inside a word.
-TextScaler leadScaler(BuildContext context) =>
-    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
 
 /// The scroll view of a settings page.
 class SettingsScroll extends StatelessWidget {
@@ -123,85 +120,6 @@ class SwitchRow extends StatelessWidget {
   }
 }
 
-/// A plain row on the page canvas, for reference and account actions.
-class CanvasRow extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final bool destructive;
-  final bool chevron;
-  final VoidCallback onTap;
-
-  const CanvasRow({
-    super.key,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.destructive = false,
-    this.chevron = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            onTap: () {
-              HapticUtils.lightImpact();
-              onTap();
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            style: textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: destructive ? colors.error : null,
-                            ),
-                          ),
-                          if (subtitle != null) ...[
-                            const SizedBox(height: 3),
-                            Text(subtitle!, style: textTheme.bodyMedium),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (chevron) ...[
-                      const SizedBox(width: 12),
-                      Icon(
-                        AppIcons.forward,
-                        size: scaledIconSize(context, 18),
-                        color: colors.textTertiary,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A problem with its remedy. It sits on a tinted panel so it stands out
 /// from the white surfaces, and it announces itself when it appears.
 class SettingsNotice extends StatelessWidget {
@@ -298,11 +216,7 @@ class SettingsLead extends StatelessWidget {
           Semantics(
             header: true,
             liveRegion: live,
-            child: Text(
-              title,
-              textScaler: leadScaler(context),
-              style: textTheme.headlineMedium,
-            ),
+            child: Text(title, style: textTheme.headlineMedium),
           ),
           if (body != null) ...[
             const SizedBox(height: 10),

@@ -249,8 +249,8 @@ void main() {
     await pumpTestApp(tester, home: const Navbar());
 
     expect(find.text('Home'), findsWidgets);
-    expect(find.text('Manage'), findsWidgets);
-    expect(find.text('Recovery'), findsWidgets);
+    expect(find.text('Health'), findsWidgets);
+    expect(find.text('Practice'), findsWidgets);
     expect(find.text('Community'), findsWidgets);
     expect(find.text('Profile'), findsWidgets);
   });

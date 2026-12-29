@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -42,7 +41,6 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   late final List<TutorialStep> _tutorialSteps;
 
   final GlobalKey _titleKey = GlobalKey();
-  final GlobalKey _avatarKey = GlobalKey();
   final GlobalKey _settingsKey = GlobalKey();
   final GlobalKey _nextStepKey = GlobalKey();
   final GlobalKey _logSymptomKey = GlobalKey();
@@ -63,14 +61,14 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       label: 'Home',
     ),
     LiquidTab(
-      icon: AppIcons.manage,
-      activeIcon: AppIcons.manageFill,
-      label: 'Manage',
+      icon: AppIcons.health,
+      activeIcon: AppIcons.healthFill,
+      label: 'Health',
     ),
     LiquidTab(
-      icon: AppIcons.recovery,
-      activeIcon: AppIcons.recoveryFill,
-      label: 'Recovery',
+      icon: AppIcons.practice,
+      activeIcon: AppIcons.practiceFill,
+      label: 'Practice',
     ),
     LiquidTab(
       icon: AppIcons.community,
@@ -88,7 +86,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   /// so its scroll position and loaded content survive a tab change.
   late final Set<int> _openedTabs = {currentIndex};
 
-  /// Manage and Recovery are large, and building one takes long enough to
+  /// Health and Practice are large, and building one takes long enough to
   /// see. They are built early, one at a time, while nothing moves.
   /// Community waits for a visit because it reads from the network.
   static const List<int> _earlyTabs = [1, 2];
@@ -181,48 +179,12 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     return _timeGreeting();
   }
 
-  /// The Home title. It holds no name so it fits the bar at large text
-  /// sizes; the avatar beside it carries the identity.
-  String _timeGreeting() {
-    final now = DateTime.now();
-    final hour = now.hour;
-
-    final List<String> pool;
-    if (hour >= 5 && hour < 12) {
-      pool = const [
-        'Good morning',
-        'Morning',
-        'Welcome back',
-        'Have a great day',
-      ];
-    } else if (hour >= 12 && hour < 17) {
-      pool = const [
-        'Good afternoon',
-        'Welcome back',
-        'Great to see you',
-        'Hope you\'re well',
-      ];
-    } else if (hour >= 17 && hour < 21) {
-      pool = const [
-        'Good evening',
-        'Welcome back',
-        'Great to see you',
-        'Evening',
-      ];
-    } else {
-      pool = const [
-        'Good evening',
-        'Welcome back',
-        'Winding down',
-        'Rest well',
-      ];
-    }
-
-    // Stable for the whole day so the header doesn't flicker between
-    // rebuilds, but rotates day to day.
-    final seed = now.year * 400 + now.month * 31 + now.day;
-    return pool[seed % pool.length];
-  }
+  /// The Home title. It holds no name, so it fits the bar at large text sizes.
+  String _timeGreeting() => switch (DateTime.now().hour) {
+    >= 5 && < 12 => 'Good morning',
+    >= 12 && < 17 => 'Good afternoon',
+    _ => 'Good evening',
+  };
 
   void _setCurrentIndex(int index, {required bool syncSingleton}) {
     if (index == currentIndex) return;
@@ -258,147 +220,49 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
 
     return <TutorialStep>[
       TutorialStep(
-        title: 'Welcome to ParkiWell',
-        description:
-            'This short tour shows where things are. It takes about a '
-            'minute, and you can replay it from Settings.',
-        actionLabel: 'Start tour',
-        onStepStarted: () => showTab(0),
-      ),
-      TutorialStep(
         targetKey: _nextStepKey,
-        title: 'Your next step',
+        title: 'Your day',
         description:
-            'Home opens with the next thing to do. When a dose is due, you '
-            'can record it here with one tap. Your whole day is below.',
+            'Home shows your medication schedule and activities for today. '
+            'You can record a dose from here.',
         onStepStarted: () => showTab(0),
       ),
       TutorialStep(
         targetKey: _logSymptomKey,
-        title: 'Record a symptom',
+        title: 'Log a symptom',
         description:
-            'Use this when you notice a change. Choose what it is and how '
-            'strong it feels, then save.',
+            'Record a symptom, how severe it was, and when it happened. '
+            'Your entries build a history you can review.',
         onStepStarted: () => showTab(0),
-      ),
-      TutorialStep(
-        targetKey: _motionCoachKey,
-        title: 'Motion coach',
-        description:
-            'Your camera follows an exercise, counts each movement, and '
-            'tells you how to improve the next one. Video stays on this '
-            'phone.',
-        onStepStarted: () => showTab(0),
-        optional: true,
       ),
       TutorialStep(
         targetKey: _addMedicationQuickActionKey,
         title: 'Add your medications',
         description:
-            'Manage keeps your records. Add each medication with its days '
-            'and dose times, and ParkiWell can remind you.',
+            'Add your medications and their schedules here. You can also turn '
+            'on reminders for scheduled doses.',
         onStepStarted: () => showTab(1),
       ),
       TutorialStep(
         targetKey: _planCardKey,
-        title: 'Practice with a plan',
+        title: 'Practice movement and speech',
         description:
-            'Recovery holds guided speech and movement sessions. Tap Edit '
-            'goal to choose how many you want each week.',
+            'Find guided exercises, try Motion Coach, set weekly goals, and '
+            'review your practice history.',
         onStepStarted: () => showTab(2),
       ),
       TutorialStep(
-        targetKey: _navItemKeys[3],
-        title: 'Community',
-        description:
-            'Read and share with other people who live with Parkinson\'s. '
-            'Your posts use a private alias unless you choose your name.',
-        onStepStarted: () => showTab(3),
-        tooltipPosition: TutorialTooltipPosition.above,
-      ),
-      if (singleton.isCloudConfigured && singleton.isGuest)
-        TutorialStep(
-          targetKey: _navItemKeys[4],
-          title: 'Sign in when you want to',
-          description:
-              'ParkiWell works without an account. To back up your records or '
-              'post in Community, open Profile and choose Apple, Google, or '
-              'email. You come back to the app when you finish.',
-          onStepStarted: () => showTab(4),
-          tooltipPosition: TutorialTooltipPosition.above,
-        ),
-      TutorialStep(
         targetKey: _settingsKey,
-        title: 'Settings',
-        description:
-            'Change the theme, set medication reminders, and export your '
-            'data here.',
-        onStepStarted: () => showTab(4),
-      ),
-      TutorialStep(
-        title: 'You are ready',
-        description:
-            'A good first step is to add a medication or log how you feel '
-            'today.',
+        title: 'Settings and more',
+        description: singleton.isCloudConfigured && singleton.isGuest
+            ? 'Set up reminders, back up your data, or replay this tour. You '
+                  'can also sign in here with Apple, Google, or email. An '
+                  'account is optional.'
+            : 'Set up reminders, back up your data, or replay this tour.',
         actionLabel: 'Done',
         onStepStarted: () => showTab(0),
       ),
     ];
-  }
-
-  bool _hasCustomImage() {
-    return singleton.image.isNotEmpty &&
-        singleton.image != 'images/711128.png' &&
-        !singleton.image.contains('711128');
-  }
-
-  Widget _buildNavbarAvatar(AppColors colors) {
-    if (_hasCustomImage()) {
-      if (singleton.image.startsWith('images/')) {
-        return Image.asset(
-          singleton.image,
-          fit: BoxFit.cover,
-          width: 48,
-          height: 48,
-          errorBuilder: (_, _, _) => _buildInitialsAvatar(colors),
-        );
-      }
-      return Image.file(
-        // Decode at display size, not photo size.
-        cacheWidth: 144,
-        File(singleton.image),
-        fit: BoxFit.cover,
-        width: 48,
-        height: 48,
-        errorBuilder: (_, _, _) => _buildInitialsAvatar(colors),
-      );
-    }
-    return _buildInitialsAvatar(colors);
-  }
-
-  Widget _buildInitialsAvatar(AppColors colors) {
-    final displayName = singleton.name != '[Name]' && singleton.name.isNotEmpty
-        ? singleton.name
-        : 'User';
-    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
-
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: Center(
-        child: Text(
-          initial,
-          // The circle has a fixed size, so the initial stops growing at
-          // 1.3x.
-          textScaler: MediaQuery.textScalerOf(
-            context,
-          ).clamp(maxScaleFactor: 1.3),
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(color: colors.textPrimary),
-        ),
-      ),
-    );
   }
 
   /// The tab bar sits a little into the home indicator zone, as the system
@@ -429,13 +293,28 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           // Content dissolves under the title and runs behind the tab bar,
           // where the glass refracts it.
           body: BelowTopBar(child: _buildBody()),
-          bottomNavigationBar: Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, _tabBarBottomGap(media)),
-            child: LiquidTabBar(
-              tabs: _tabs,
-              currentIndex: currentIndex,
-              onSelected: _onTabTapped,
-              itemKeys: _navItemKeys,
+          bottomNavigationBar: DecoratedBox(
+            // Content fades into the canvas before it reaches the labels.
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  colors.background.withValues(alpha: 0),
+                  colors.background.withValues(alpha: 0.86),
+                  colors.background,
+                ],
+                stops: const [0, 0.36, 1],
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 14, 12, _tabBarBottomGap(media)),
+              child: LiquidTabBar(
+                tabs: _tabs,
+                currentIndex: currentIndex,
+                onSelected: _onTabTapped,
+                itemKeys: _navItemKeys,
+              ),
             ),
           ),
         ),
@@ -463,9 +342,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: const Text(
-              'Your data is not being saved on this device right '
-              'now. Restart the app; if this keeps happening, '
-              'contact support.',
+              'ParkiWell cannot save to this device right now. Restart the '
+              'app. If this message returns, contact support.',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 15,
@@ -487,7 +365,6 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   }
 
   Widget _buildTopBar(AppColors colors) {
-    final onProfile = currentIndex == 4;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return AnimatedSwitcher(
@@ -511,38 +388,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             tooltip: 'Settings',
             onPressed: () => Navigator.pushNamed(context, '/settingsScreen'),
           ),
-          // Profile has its own edit button, and a shortcut to the open tab
-          // would do nothing.
-          if (!onProfile) _buildAvatarButton(colors),
         ],
-      ),
-    );
-  }
-
-  /// The profile shortcut: a 48 pixel glass circle with the photo or the
-  /// initial.
-  Widget _buildAvatarButton(AppColors colors) {
-    return Semantics(
-      button: true,
-      label: 'Profile',
-      onTap: () => _onTabTapped(4),
-      child: ExcludeSemantics(
-        child: GestureDetector(
-          onTap: () => _onTabTapped(4),
-          behavior: HitTestBehavior.opaque,
-          child: Glass(
-            key: _avatarKey,
-            borderRadius: BorderRadius.circular(24),
-            shadow: false,
-            child: ClipOval(
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: _buildNavbarAvatar(colors),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
