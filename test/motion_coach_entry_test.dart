@@ -50,6 +50,14 @@ void main() {
   ]) {
     testWidgets('$name opens Motion coach directly', (tester) async {
       await showApp(tester, screen);
+      // Motion coach follows the day's primary content, so it can sit
+      // below the fold.
+      await tester.scrollUntilVisible(
+        find.text('Motion coach'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Motion coach'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -65,6 +73,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await showApp(tester, const HomeScreen(), textScale: 2);
+    await tester.scrollUntilVisible(
+      find.text('Motion coach'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Motion coach').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -81,7 +95,8 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      expect(find.text('Motion coach').hitTestable(), findsOneWidget);
+      // The plan's primary action comes first, then the session library,
+      // where Motion coach is the last row.
       await tester.scrollUntilVisible(
         find.text('Log a completed session'),
         160,
@@ -92,6 +107,13 @@ void main() {
         find.text('Log a completed session').hitTestable(),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.text('Motion coach'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Motion coach').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

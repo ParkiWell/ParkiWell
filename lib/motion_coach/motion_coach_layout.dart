@@ -1,8 +1,39 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart';
 
-/// Keeps reading and touch targets comfortably within reach on wider devices.
+/// Screens with a camera or a video are dark whatever the theme, so the
+/// picture is the brightest thing on them.
+const Color motionNight = Color(0xFF070D1C);
+
+/// A sheet over [motionNight].
+const Color motionSheet = Color(0xFF111A2E);
+
+/// A control or a quiet band on [motionNight].
+const Color motionRaised = Color(0xFF1C2842);
+
+/// Ground of a demonstration on a light page.
+const Color motionStageBlue = Color(0xFF0D2A6B);
+
+/// Marks what the coach is following: the joints, the ring, and praise.
+const Color motionFollow = Color(0xFF5CE1E6);
+
+/// The main button on [motionNight].
+const Color motionAction = Color(0xFF2866EE);
+
+/// Widest a column of motion coach content grows on a tablet.
+const double motionContentMaxWidth = 680;
+
+/// The scroll view of a motion coach page inside [AppPage].
+///
+/// The viewport sits between the edge fade and the dock and does not clip,
+/// so content still passes under both. Because the bars are outside the
+/// viewport, Scrollable.ensureVisible and screen reader focus bring a row
+/// to rest clear of them. Content stays within [motionContentMaxWidth].
 class MotionScreenScroll extends StatelessWidget {
   const MotionScreenScroll({super.key, required this.child});
 
@@ -10,14 +41,26 @@ class MotionScreenScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: SizedBox(width: double.infinity, child: child),
+    final EdgeInsets bars = MediaQuery.paddingOf(context);
+    final EdgeInsets padding = pagePadding(context);
+    // The clip is at the edge of the page body. Content that passed it would
+    // show around the title, above the canvas color that covers the edge.
+    return ClipRect(
+      child: Padding(
+        padding: EdgeInsets.only(top: bars.top, bottom: bars.bottom),
+        child: SingleChildScrollView(
+          clipBehavior: Clip.none,
+          padding: padding.copyWith(
+            top: padding.top - bars.top,
+            bottom: padding.bottom - bars.bottom,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: motionContentMaxWidth,
+              ),
+              child: SizedBox(width: double.infinity, child: child),
+            ),
           ),
         ),
       ),
@@ -25,66 +68,216 @@ class MotionScreenScroll extends StatelessWidget {
   }
 }
 
-class MotionSectionTitle extends StatelessWidget {
-  const MotionSectionTitle({super.key, required this.title, this.description});
+/// Fits the camera preview into the space above the session panel so that
+/// almost all of it shows.
+///
+/// The coach measures the whole camera picture. A preview cropped to cover a
+/// tall phone would hide a third of it, and a person would see their hands
+/// leave the screen while the coach still counts them. The preview therefore
+/// grows until it covers the space or until a tenth of it would be hidden.
+/// A wide space keeps a dark margin, and the picture gets round corners.
+class MotionPictureFrame extends StatelessWidget {
+  const MotionPictureFrame({
+    super.key,
+    required this.aspectRatio,
+    required this.child,
+  });
 
-  final String title;
-  final String? description;
+  /// The sensor ratio the capture driver reports, long side over short
+  /// side. The portrait preview is its inverse.
+  final double aspectRatio;
+  final Widget child;
+
+  static const double _maximumCrop = 1.12;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (BuildContext context, BoxConstraints box) {
+      final double widest = box.maxHeight * _maximumCrop / aspectRatio;
+      if (aspectRatio <= 0 || widest >= box.maxWidth) return child;
+      return Center(
+        child: SizedBox(
+          width: widest,
+          height: box.maxHeight,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.sheet),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// The camera preview cropped to cover its box.
+///
+/// [child] gets a box with the proportions of the preview, so an overlay
+/// stacked on the preview inside [child] shares its coordinates.
+class MotionCameraBackdrop extends StatelessWidget {
+  const MotionCameraBackdrop({
+    super.key,
+    required this.aspectRatio,
+    required this.child,
+  });
+
+  /// See [MotionPictureFrame.aspectRatio].
+  final double aspectRatio;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: text.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.45,
-            ),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Size box = constraints.biggest;
+        if (box.isEmpty || aspectRatio <= 0) return const SizedBox.shrink();
+        final double height = math.max(box.width * aspectRatio, box.height);
+        final double width = height / aspectRatio;
+        return ClipRect(
+          child: OverflowBox(
+            minWidth: width,
+            maxWidth: width,
+            minHeight: height,
+            maxHeight: height,
+            child: child,
           ),
-        ),
-        if (description != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            description!,
-            style: text.bodyMedium?.copyWith(
-              color: context.colors.textSecondary,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ],
+        );
+      },
     );
   }
 }
 
-class MotionActionBar extends StatelessWidget {
-  const MotionActionBar({super.key, required this.child});
+/// Size of the words a person reads from across the room.
+///
+/// It starts far above body text, so the text size setting adds at most a
+/// fifth. Growing further would cut a six-word sentence short.
+double motionHeadlineSize(BuildContext context) {
+  final Size screen = MediaQuery.sizeOf(context);
+  final double base = screen.shortestSide >= 600
+      ? 46
+      : screen.width < 360
+      ? 30
+      : 34;
+  return MediaQuery.textScalerOf(context).scale(base).clamp(base, base * 1.2);
+}
 
-  final Widget child;
+/// Shows [text] whole in the space it gets, at [maximumSize] or smaller.
+///
+/// The size includes the text size setting, so the setting is not applied a
+/// second time.
+class MotionFittedText extends StatelessWidget {
+  const MotionFittedText(
+    this.text, {
+    super.key,
+    required this.maximumSize,
+    required this.style,
+    this.textAlign,
+  });
+
+  final String text;
+  final double maximumSize;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  static const double _minimumSize = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle base = DefaultTextStyle.of(context).style.merge(style);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        TextStyle sized = base.copyWith(
+          fontSize: maximumSize,
+          height: 1.12,
+          letterSpacing: -0.4,
+        );
+        final TextPainter painter = TextPainter(
+          textDirection: Directionality.of(context),
+        );
+        double size = maximumSize;
+        while (true) {
+          painter
+            ..text = TextSpan(text: text, style: sized)
+            ..layout(maxWidth: constraints.maxWidth);
+          final bool fits =
+              painter.height <= constraints.maxHeight &&
+              painter.minIntrinsicWidth <= constraints.maxWidth;
+          if (fits || size <= _minimumSize) break;
+          size -= 2;
+          sized = sized.copyWith(fontSize: size);
+        }
+        painter.dispose();
+        return Text(
+          text,
+          style: sized,
+          textAlign: textAlign,
+          textScaler: TextScaler.noScaling,
+        );
+      },
+    );
+  }
+}
+
+/// A round button on [motionNight], large enough for an unsteady hand.
+class MotionRoundButton extends StatelessWidget {
+  const MotionRoundButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.color = motionRaised,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
+
+  static const double size = 60;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: Material(
+      color: color,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed == null
+            ? null
+            : () {
+                HapticUtils.lightImpact();
+                onPressed!();
+              },
+        child: SizedBox.square(
+          dimension: size,
+          child: Icon(icon, color: Colors.white, size: 26),
+        ),
+      ),
+    ),
+  );
+}
+
+/// One per-movement measurement in a results list.
+class MotionEvidenceChip extends StatelessWidget {
+  const MotionEvidenceChip({super.key, required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.background,
-        border: Border(top: BorderSide(color: colors.surfaceVariant)),
+        color: colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: SizedBox(width: double.infinity, child: child),
-            ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: colors.textPrimary,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           ),
         ),
       ),

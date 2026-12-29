@@ -10,6 +10,7 @@ import 'motion_coach_session.dart';
 import 'motion_pose_bridge.dart';
 
 typedef MotionSampleCallback = void Function(MotionPoseSample sample);
+typedef MotionCaptureDriverFactory = MotionCaptureDriver Function();
 
 abstract interface class MotionCaptureDriver {
   bool get isInitialized;
@@ -24,7 +25,15 @@ abstract interface class MotionCaptureDriver {
     VoidCallback? onPersistentFailure,
   });
   Widget buildPreview();
+
+  /// Start recording while frames keep arriving. When this throws, frames
+  /// still arrive, so coaching can go on without a recording.
   Future<void> startRecording();
+
+  /// Hold the recording while frames keep arriving. The held time is left
+  /// out of the file. Android 6 and older cannot do this and throw.
+  Future<void> pauseRecording();
+  Future<void> resumeRecording();
   Future<String> stopRecording();
   Future<void> cancelRecording();
   Future<void> dispose();
@@ -148,11 +157,24 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
     if (camera.value.isStreamingImages) {
       await camera.stopImageStream();
     }
-    await camera.startVideoRecording(
-      onAvailable: _handleImage,
-      enablePersistentRecording: false,
-    );
+    try {
+      await camera.startVideoRecording(
+        onAvailable: _handleImage,
+        enablePersistentRecording: false,
+      );
+    } on Object {
+      if (!_disposed && !camera.value.isStreamingImages) {
+        await camera.startImageStream(_handleImage);
+      }
+      rethrow;
+    }
   }
+
+  @override
+  Future<void> pauseRecording() => _requireCamera().pauseVideoRecording();
+
+  @override
+  Future<void> resumeRecording() => _requireCamera().resumeVideoRecording();
 
   @override
   Future<String> stopRecording() async {
@@ -221,6 +243,12 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
     return camera;
   }
 
+  /// Whether a frame is wider than the upright picture it holds. The iOS
+  /// plugin delivers upright frames and Android delivers sensor frames.
+  bool _swapsDimensions(CameraDescription? description) =>
+      !Platform.isIOS &&
+      (description?.sensorOrientation ?? 0).abs() % 180 == 90;
+
   Future<void> _handleImage(CameraImage image) async {
     if (_processingFrame || _disposed || _onSample == null) return;
     _processingFrame = true;
@@ -235,8 +263,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       );
       _consecutiveDetectionFailures = 0;
       if (!_disposed) {
-        final bool swapsDimensions =
-            description.sensorOrientation.abs() % 180 == 90;
+        final bool swapsDimensions = _swapsDimensions(description);
         _onSample?.call(
           MotionPoseSample(
             detection: detection,
@@ -266,8 +293,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
         _onPersistentFailure?.call();
       }
       if (!_disposed) {
-        final int orientation = _description?.sensorOrientation ?? 0;
-        final bool swapsDimensions = orientation.abs() % 180 == 90;
+        final bool swapsDimensions = _swapsDimensions(_description);
         _onSample?.call(
           MotionPoseSample(
             detection: MotionPoseDetection.empty(timestampMs: timestampMs),

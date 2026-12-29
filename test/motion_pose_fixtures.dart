@@ -170,3 +170,27 @@ List<MotionPoseLandmark> _framedNormalizedLandmarks() {
   );
   return landmarks;
 }
+
+/// The same pose [offset] picture widths to the side.
+MotionPoseSample shiftSample(MotionPoseSample sample, double offset) {
+  final MotionPoseDetection detection = sample.detection;
+  return MotionPoseSample(
+    detection: MotionPoseDetection(
+      timestampMs: detection.timestampMs,
+      normalizedLandmarks: <MotionPoseLandmark>[
+        for (final MotionPoseLandmark point in detection.normalizedLandmarks!)
+          MotionPoseLandmark(
+            x: point.x + offset,
+            y: point.y,
+            z: point.z,
+            visibility: point.visibility,
+            presence: point.presence,
+          ),
+      ],
+      worldLandmarks: detection.worldLandmarks,
+      inferenceMs: detection.inferenceMs,
+    ),
+    frameWidth: sample.frameWidth,
+    frameHeight: sample.frameHeight,
+  );
+}

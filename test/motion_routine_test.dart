@@ -1,21 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
-import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_capture_driver.dart';
-import 'package:parkiwell/motion_coach/motion_cue_speaker.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
-import 'package:parkiwell/motion_coach/motion_routine_screen.dart';
+import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
-import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_pose_fixtures.dart';
+import 'motion_session_fakes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -344,6 +342,51 @@ void main() {
       expect(controller.phase, MotionRoutinePhase.complete);
     });
 
+    test('keeps the measured samples in order, without the pauses', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 5,
+        keepsSamples: true,
+      );
+      addTearDown(controller.dispose);
+      controller.handleSample(armRaiseSample(10, 0));
+      controller.start();
+      for (final int timestampMs in <int>[100, 200, 150, 300]) {
+        controller.handleSample(armRaiseSample(10, timestampMs));
+      }
+      controller.pause();
+      controller.handleSample(armRaiseSample(10, 400));
+
+      final List<int> kept = <int>[
+        for (final MotionPoseSample sample in controller.takeSamples())
+          sample.detection.timestampMs,
+      ];
+      expect(kept, <int>[100, 200, 300]);
+      expect(controller.takeSamples(), isEmpty);
+    });
+
+    test('keeps no samples unless a report needs them', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 5,
+      );
+      addTearDown(controller.dispose);
+      controller.start();
+      controller.handleSample(armRaiseSample(10, 100));
+      expect(controller.takeSamples(), isEmpty);
+    });
+
+    test('does not notify after it is disposed', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 5,
+      );
+      controller
+        ..start()
+        ..dispose();
+      expect(
+        () => controller.handleSample(armRaiseSample(10, 100)),
+        returnsNormally,
+      );
+    });
+
     test('reset abandons the run without producing an evaluation', () async {
       final MotionRoutineController controller = await _controller(
         targetRepetitions: 4,
@@ -361,149 +404,119 @@ void main() {
     });
   });
 
-  group('MotionRoutineScreen', () {
+  group('a routine session', () {
     // Asset I/O must load outside testWidgets bodies: the widget-test zone
     // controls the clock and a real bundle read awaited there never
     // completes.
-    late MotionReferenceLibrary screenLibrary;
+    late MotionReferenceLibrary library;
     setUpAll(() async {
-      screenLibrary = MotionReferenceLibrary();
-      await screenLibrary.templateFor(seatedArmRaiseExercise.exerciseId);
+      library = MotionReferenceLibrary();
+      await library.templateFor('seated_bilateral_lateral_arm_raise');
+      await library.templateFor('seated_bilateral_forward_reach');
     });
+
+    late List<FakeCaptureDriver> drivers;
+    late FakeCueSpeaker speaker;
+    late MotionSessionHistory history;
+    late List<MotionSessionRecord> logged;
+    late ArmRaises body;
+
+    Future<void> open(WidgetTester tester, RoutineDefinition routine) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      drivers = <FakeCaptureDriver>[];
+      speaker = FakeCueSpeaker();
+      history = MotionSessionHistory();
+      logged = <MotionSessionRecord>[];
+      await pumpSession(
+        tester,
+        MotionSessionScreen.routine(
+          title: 'Test routine',
+          routine: routine,
+          library: library,
+          driverFactory: () {
+            drivers.add(FakeCaptureDriver());
+            return drivers.last;
+          },
+          cueSpeaker: speaker,
+          history: history,
+          onSessionLogged: (MotionSessionRecord record) async {
+            logged.add(record);
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      body = ArmRaises(drivers.single);
+    }
 
     testWidgets('speaks an adjustment during motion and recaps it in results', (
       tester,
     ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final driver = _FakeRoutineDriver();
-      final speaker = _SilentCueSpeaker();
-      final history = MotionSessionHistory();
-      final preferences = MotionCoachPreferences(
-        preferences: await SharedPreferences.getInstance(),
-      );
-      await preferences.load();
-      addTearDown(preferences.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme(),
-          home: MotionRoutineScreen(
-            description: singleExerciseDescription(seatedArmRaiseExercise),
-            routine: singleExerciseRoutine(seatedArmRaiseExercise),
-            library: screenLibrary,
-            driverFactory: () => driver,
-            cueSpeaker: speaker,
-            history: history,
-            preferences: preferences,
-            onSessionLogged: (_) async {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      int timestamp = 0;
-      void emit(double angle) {
-        driver.emit(armRaiseSample(angle, timestamp));
-        timestamp += 80;
-      }
-
-      for (int index = 0; index < 8; index++) {
-        emit(10);
+      await open(tester, _routine(<_Step>[(_armRaise, 3, 0)]));
+      await startByHand(tester, body);
+      body.lift(70);
+      for (int index = 0; index < 100; index += 1) {
+        body.hold(70, 60);
       }
       await tester.pump();
-      await tester.tap(find.text('Start routine'));
-      for (int index = 0; index <= 20; index++) {
-        emit(10 + 3.0 * index);
-      }
-      for (int index = 0; index < 75; index++) {
-        emit(70);
-      }
-      await tester.pump();
-      const adjustment = 'When you’re ready, return to the starting position.';
-      expect(find.text(adjustment), findsOneWidget);
+      const String adjustment =
+          'When you’re ready, return to the starting position.';
+      expect(find.text('Go back when you’re ready'), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
-      expect(find.textContaining('0 of '), findsWidgets);
-      for (int index = 1; index <= 30; index++) {
-        emit(index <= 20 ? 70 - 3.0 * index : 10);
+      expect(find.text('0'), findsOneWidget);
+
+      for (final double angle in const <double>[60, 45, 30, 15, 10, 10, 10]) {
+        body.hold(angle, 200);
       }
       await tester.pump();
       await tester.tap(find.byTooltip('Close session'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save and end'));
+      await tester.tap(find.text('Save and finish'));
       await tester.pumpAndSettle();
       expect(
         history.entries.single.steps.single.cueCounts['return_to_start'],
         1,
       );
-      expect(find.text('Adjustments during practice'), findsOneWidget);
+      expect(find.text('What the coach said'), findsOneWidget);
       expect(
-        find.text('Guidance to return to the starting position · 1 time'),
+        find.text('Return to the starting position, once'),
         findsOneWidget,
       );
     });
 
     testWidgets('reopens a paused session and saves an early finish', (
-      WidgetTester tester,
+      tester,
     ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final List<_FakeRoutineDriver> drivers = [];
-      final List<MotionSessionRecord> logged = [];
-      final MotionSessionHistory history = MotionSessionHistory();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme(),
-          home: MotionRoutineScreen(
-            description: singleExerciseDescription(seatedArmRaiseExercise),
-            routine: singleExerciseRoutine(seatedArmRaiseExercise),
-            library: screenLibrary,
-            driverFactory: () {
-              final driver = _FakeRoutineDriver();
-              drivers.add(driver);
-              return driver;
-            },
-            cueSpeaker: _SilentCueSpeaker(),
-            history: history,
-            onSessionLogged: (record) async => logged.add(record),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      for (int index = 0; index < 6; index++) {
-        drivers.single.emit(armRaiseSample(10, index * 60));
-      }
+      await open(tester, _routine(<_Step>[(_armRaise, 5, 0)]));
+      await startByHand(tester, body);
+      body.raise();
       await tester.pump();
-      await tester.tap(find.text('Start routine'));
-      int timestampMs = 600;
-      for (final double phase in repPhase) {
-        drivers.single.emit(armRaiseSample(10 + 60 * phase, timestampMs));
-        timestampMs += 300;
-      }
-      await tester.pump();
-      expect(find.textContaining('1 of '), findsWidgets);
+      expect(find.text('1'), findsOneWidget);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pumpAndSettle();
       expect(drivers.single.isInitialized, isFalse);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Session paused'), findsOneWidget);
+      expect(find.text('Paused'), findsOneWidget);
       expect(drivers, hasLength(1));
-      await tester.tap(find.text('Open camera'));
-      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Go on'));
+      await tester.pump();
+      await tester.pump();
       expect(drivers, hasLength(2));
-      for (int index = 0; index < 6; index++) {
-        drivers.last.emit(armRaiseSample(10, index * 60));
-      }
+      body = ArmRaises(drivers.last)..wait(8);
       await tester.pump();
-      await tester.tap(find.text('Resume session'));
+      await tester.tap(find.text('Go on now'));
       await tester.pump();
+      await tester.pump();
+
+      // Movements made behind the question do not count.
       await tester.tap(find.byTooltip('Close session'));
       await tester.pumpAndSettle();
-      timestampMs = 600;
-      for (final double phase in repPhase) {
-        drivers.last.emit(armRaiseSample(10 + 60 * phase, timestampMs));
-        timestampMs += 300;
-      }
+      body.raise();
       await tester.pump();
-      await tester.tap(find.text('Save and end'));
+      await tester.tap(find.text('Save and finish'));
       await tester.pumpAndSettle();
       expect(history.entries.single.endedEarly, isTrue);
       expect(history.entries.single.completedRepetitions, 1);
@@ -512,106 +525,105 @@ void main() {
     });
 
     testWidgets('a session without an assessment does not update Recovery', (
-      WidgetTester tester,
+      tester,
     ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final _FakeRoutineDriver driver = _FakeRoutineDriver();
-      final List<MotionSessionRecord> logged = [];
-      final MotionSessionHistory history = MotionSessionHistory();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme(),
-          home: MotionRoutineScreen(
-            description: singleExerciseDescription(seatedArmRaiseExercise),
-            routine: RoutineDefinition(
-              routineId: 'timeout',
-              routineVersion: 1,
-              displayName: 'Timeout',
-              steps: <RoutineStepDefinition>[
-                RoutineStepDefinition(
-                  exerciseId: seatedArmRaiseExercise.exerciseId,
-                  targetRepetitions: 1,
-                  maximumDurationS: 1,
-                  restDurationS: 0,
-                ),
-              ],
-            ),
-            library: screenLibrary,
-            driverFactory: () => driver,
-            cueSpeaker: _SilentCueSpeaker(),
-            history: history,
-            onSessionLogged: (record) async => logged.add(record),
-          ),
-        ),
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 0)], maximumDurationS: 1),
       );
-      await tester.pumpAndSettle();
-      for (int index = 0; index < 6; index++) {
-        driver.emit(armRaiseSample(10, index * 60));
-      }
-      await tester.pump();
-      await tester.tap(find.text('Start routine'));
-      driver.emit(armRaiseSample(10, 1500));
+      await startByHand(tester, body);
+      body
+        ..timestampMs += 1500
+        ..wait(1);
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(history.entries.single.assessedSteps, 0);
       expect(logged, isEmpty);
     });
 
-    testWidgets('completes a session, saves it, and logs it to recovery', (
-      WidgetTester tester,
+    testWidgets('completes, saves once, logs once, and records nothing', (
+      tester,
     ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final MotionReferenceLibrary library = screenLibrary;
-      final _FakeRoutineDriver driver = _FakeRoutineDriver();
-      final List<MotionSessionRecord> logged = <MotionSessionRecord>[];
-      final MotionSessionHistory history = MotionSessionHistory();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme(),
-          home: MotionRoutineScreen(
-            description: singleExerciseDescription(seatedArmRaiseExercise),
-            routine: singleExerciseRoutine(seatedArmRaiseExercise),
-            library: library,
-            driverFactory: () => driver,
-            cueSpeaker: _SilentCueSpeaker(),
-            history: history,
-            onSessionLogged: (MotionSessionRecord record) async {
-              logged.add(record);
-            },
-          ),
-        ),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 2, 0)]));
+      await startByHand(tester, body);
+      expect(find.text('Recording on this phone'), findsNothing);
+      body
+        ..raise()
+        ..raise();
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
 
-      for (int index = 0; index < 6; index += 1) {
-        driver.emit(armRaiseSample(10, index * 60));
-      }
-      await tester.pump();
-      await tester.ensureVisible(find.text('Start routine'));
-      await tester.tap(find.text('Start routine'));
-      await tester.pump();
-
-      int timestampMs = 600;
-      for (
-        int rep = 0;
-        rep < seatedArmRaiseExercise.maximumRecordingRepetitions;
-        rep += 1
-      ) {
-        for (final double phase in repPhase) {
-          driver.emit(armRaiseSample(10 + 60 * phase, timestampMs));
-          timestampMs += 300;
-        }
-      }
-      await tester.pumpAndSettle();
-
-      expect(find.text('Routine summary'), findsOneWidget);
+      expect(find.text('Test routine'), findsOneWidget);
+      expect(find.text('You did 2 movements'), findsOneWidget);
       expect(logged, hasLength(1));
-      expect(
-        logged.single.routineId,
-        'single_${seatedArmRaiseExercise.exerciseId}',
-      );
       expect(history.entries, hasLength(1));
       expect(history.entries.single.steps.single.repetitions, isNotEmpty);
+      expect(drivers.single.startCalls, 0);
+      expect(drivers.single.disposeCalls, 1);
+    });
+
+    testWidgets('leaving without saving keeps nothing', (tester) async {
+      await open(tester, _routine(<_Step>[(_armRaise, 5, 0)]));
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave without saving'));
+      await tester.pumpAndSettle();
+      expect(history.entries, isEmpty);
+      expect(logged, isEmpty);
+      expect(drivers.single.disposeCalls, 1);
+    });
+
+    testWidgets('shows the next exercise while resting and skips the rest', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(find.text('Next: Forward reach'), findsOneWidget);
+      expect(find.text('40'), findsOneWidget);
+      expect(speaker.spoken.last, startsWith('Rest.'));
+
+      body.wait(10);
+      await tester.tap(find.text('Skip rest'));
+      await tester.pump();
+      expect(find.text('Skip rest'), findsNothing);
+      body.wait(3);
+      await tester.pump();
+      expect(find.text('of 3'), findsOneWidget);
+    });
+
+    testWidgets('confirming a skip after the step ended is a no-op', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 1), (_forwardReach, 5, 0)]),
+      );
+      await startByHand(tester, body);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Skip arm raise?'), findsOneWidget);
+
+      // Behind the question the first step completes on its own and, after
+      // the one second rest, the second step becomes active.
+      body
+        ..raise()
+        ..timestampMs += 1200
+        ..wait(8);
+      await tester.pump();
+
+      // Confirming now must not skip the newly active step.
+      await tester.tap(find.text('Skip it'));
+      await tester.pumpAndSettle();
+      expect(history.entries, isEmpty);
+      expect(find.text('of 5'), findsOneWidget);
     });
   });
 
@@ -634,88 +646,6 @@ void main() {
     });
   });
 
-  group('MotionRoutineScreen skip race', () {
-    late MotionReferenceLibrary raceLibrary;
-    setUpAll(() async {
-      raceLibrary = MotionReferenceLibrary();
-      await raceLibrary.templateFor('seated_bilateral_lateral_arm_raise');
-      await raceLibrary.templateFor('seated_bilateral_forward_reach');
-    });
-
-    testWidgets('confirming a skip after the step ended is a no-op', (
-      WidgetTester tester,
-    ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      final _FakeRoutineDriver driver = _FakeRoutineDriver();
-      final MotionSessionHistory history = MotionSessionHistory();
-      final RoutineDefinition routine = RoutineDefinition(
-        routineId: 'race_test',
-        routineVersion: 1,
-        displayName: 'Race test',
-        steps: <RoutineStepDefinition>[
-          RoutineStepDefinition(
-            exerciseId: 'seated_bilateral_lateral_arm_raise',
-            targetRepetitions: 1,
-            maximumDurationS: 600,
-            restDurationS: 1,
-          ),
-          RoutineStepDefinition(
-            exerciseId: 'seated_bilateral_forward_reach',
-            targetRepetitions: 5,
-            maximumDurationS: 600,
-            restDurationS: 0,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme(),
-          home: MotionRoutineScreen(
-            description: fullBodyRoutine,
-            routine: routine,
-            library: raceLibrary,
-            driverFactory: () => driver,
-            cueSpeaker: _SilentCueSpeaker(),
-            history: history,
-            onSessionLogged: (MotionSessionRecord record) async {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      for (int index = 0; index < 6; index += 1) {
-        driver.emit(armRaiseSample(10, index * 60));
-      }
-      await tester.pump();
-      await tester.ensureVisible(find.text('Start routine'));
-      await tester.tap(find.text('Start routine'));
-      await tester.pump();
-
-      // Open the skip dialog for step 0.
-      await tester.ensureVisible(find.text('Skip this exercise'));
-      await tester.tap(find.text('Skip this exercise'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Skip Seated bilateral'), findsOneWidget);
-
-      // Behind the dialog, step 0 completes on its own and, after the one
-      // second rest, step 1 becomes active.
-      int timestampMs = 600;
-      for (final double phase in repPhase) {
-        driver.emit(armRaiseSample(10 + 60 * phase, timestampMs));
-        timestampMs += 300;
-      }
-      driver.emit(armRaiseSample(10, timestampMs + 1200));
-      await tester.pump();
-
-      // Confirming now must not skip the newly active step.
-      await tester.tap(find.text('Skip'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Routine summary'), findsNothing);
-      expect(find.textContaining('Seated forward reach'), findsWidgets);
-    });
-  });
-
   group('single-exercise practice', () {
     test('is a one-step routine over the same engine path', () {
       final RoutineDefinition routine = singleExerciseRoutine(
@@ -731,17 +661,6 @@ void main() {
       expect(routine.steps.single.restDurationS, 0);
     });
 
-    test('marks a standing exercise in its description', () {
-      expect(
-        singleExerciseDescription(sitToStandExercise).requiresStanding,
-        isTrue,
-      );
-      expect(
-        singleExerciseDescription(seatedArmRaiseExercise).requiresStanding,
-        isFalse,
-      );
-    });
-
     test('every catalog exercise builds a valid routine', () {
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         expect(() => singleExerciseRoutine(exercise), returnsNormally);
@@ -753,10 +672,12 @@ void main() {
 Future<MotionRoutineController> _controller({
   required int targetRepetitions,
   double maximumDurationS = 600,
+  bool keepsSamples = false,
 }) async {
   final MotionReferenceLibrary library = MotionReferenceLibrary();
   await library.templateFor(seatedArmRaiseExercise.exerciseId);
   return MotionRoutineController(
+    keepsSamples: keepsSamples,
     routine: RoutineDefinition(
       routineId: 'test_routine',
       routineVersion: 1,
@@ -792,61 +713,25 @@ void _driveRepetitions(
   }
 }
 
-class _FakeRoutineDriver implements MotionCaptureDriver {
-  MotionSampleCallback? _onSample;
-  bool _initialized = false;
+const String _armRaise = 'seated_bilateral_lateral_arm_raise';
+const String _forwardReach = 'seated_bilateral_forward_reach';
 
-  void emit(MotionPoseSample sample) => _onSample?.call(sample);
+/// An exercise, its target count, and the rest after it in seconds.
+typedef _Step = (String, int, double);
 
-  @override
-  bool get isInitialized => _initialized;
-
-  @override
-  bool get isRecording => false;
-
-  @override
-  double get aspectRatio => 3 / 4;
-
-  @override
-  Widget buildPreview() => const ColoredBox(color: Colors.black);
-
-  @override
-  Future<void> initialize(
-    MotionSampleCallback onSample, {
-    VoidCallback? onPersistentFailure,
-  }) async {
-    _onSample = onSample;
-    _initialized = true;
-  }
-
-  @override
-  Future<void> startRecording() async {}
-
-  @override
-  Future<String> stopRecording() async => '';
-
-  @override
-  Future<void> cancelRecording() async {}
-
-  @override
-  Future<void> dispose() async {
-    _onSample = null;
-    _initialized = false;
-  }
-}
-
-class _SilentCueSpeaker implements MotionCueSpeaker {
-  final List<String> spoken = [];
-
-  @override
-  Future<void> initialize() async {}
-
-  @override
-  Future<void> speak(String text) async => spoken.add(text);
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> dispose() async {}
+RoutineDefinition _routine(List<_Step> steps, {double maximumDurationS = 600}) {
+  return RoutineDefinition(
+    routineId: 'test_routine',
+    routineVersion: 1,
+    displayName: 'Test routine',
+    steps: <RoutineStepDefinition>[
+      for (final (String exerciseId, int target, double restS) in steps)
+        RoutineStepDefinition(
+          exerciseId: exerciseId,
+          targetRepetitions: target,
+          maximumDurationS: maximumDurationS,
+          restDurationS: restS,
+        ),
+    ],
+  );
 }

@@ -1,0 +1,552 @@
+import 'dart:async';
+
+import 'package:camera/camera.dart' show CameraException;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/motion_coach_session.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
+import 'package:parkiwell/motion_coach/motion_session_screen.dart';
+import 'package:parkiwell/motion_coach/motion_session_view.dart';
+import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'motion_pose_fixtures.dart';
+import 'motion_session_fakes.dart';
+
+/// The live session of one recorded exercise.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Asset I/O must load outside testWidgets bodies: the widget-test zone
+  // controls the clock, and a real bundle read awaited there never completes.
+  late MotionReferenceLibrary library;
+  setUpAll(() async {
+    library = MotionReferenceLibrary();
+    await library.templateFor(seatedArmRaiseExercise.exerciseId);
+  });
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  late FakeCaptureDriver driver;
+  late FakeCueSpeaker speaker;
+  late ReportCalls reports;
+  late ArmRaises body;
+  Widget session({FakeCaptureDriver? camera}) {
+    driver = camera ?? FakeCaptureDriver();
+    speaker = FakeCueSpeaker();
+    reports = ReportCalls();
+    body = ArmRaises(driver);
+    return MotionSessionScreen.exercise(
+      exercise: seatedArmRaiseExercise,
+      library: library,
+      driverFactory: () => driver,
+      cueSpeaker: speaker,
+      openReport: reports.open,
+    );
+  }
+
+  Future<void> open(WidgetTester tester, {FakeCaptureDriver? camera}) async {
+    await pumpSession(tester, session(camera: camera));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  void background(WidgetTester tester, AppLifecycleState state) =>
+      tester.binding.handleAppLifecycleStateChanged(state);
+
+  group('getting in place', () {
+    testWidgets('counts down and starts without a touch', (tester) async {
+      await open(tester);
+      body.wait(30);
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      expect(speaker.spoken, contains('Good. Starting in three.'));
+      expect(driver.startCalls, 0);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('2'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('1'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(driver.startCalls, 1);
+      expect(find.text('of 5'), findsOneWidget);
+      expect(find.text('Recording on this phone'), findsOneWidget);
+    });
+
+    testWidgets('drops the countdown when the person leaves the picture', (
+      tester,
+    ) async {
+      await open(tester);
+      body.wait(30);
+      await tester.pump(const Duration(seconds: 1));
+      body.wait(4, wellFramed: false);
+      await tester.pump();
+      expect(find.text('Move back to show your face'), findsOneWidget);
+      expect(find.text('2'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(driver.startCalls, 0);
+      expect(speaker.spoken, contains('Move back to show your face'));
+
+      // The countdown begins again from three once the person is back.
+      body.wait(30);
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+    });
+
+    testWidgets('waits for someone who is still walking', (tester) async {
+      await open(tester);
+      for (int index = 0; index < 40; index += 1) {
+        driver.emit(_shifted(index * 60, index.isEven ? 0 : 0.12));
+      }
+      await tester.pump();
+      expect(find.text('3'), findsNothing);
+      expect(find.text('Good. Stay right there'), findsOneWidget);
+    });
+
+    testWidgets('keeps a start button for people who prefer it', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Start now'));
+      await tester.pump();
+      expect(driver.startCalls, 0, reason: 'nobody is in view yet');
+      await startByHand(tester, body);
+      expect(driver.startCalls, 1);
+      expect(find.text('of 5'), findsOneWidget);
+    });
+
+    testWidgets('explains how to recover from denied camera access', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        camera: FakeCaptureDriver(
+          initializeError: CameraException('CameraAccessDenied', ''),
+        ),
+      );
+      expect(find.text('Camera access is needed'), findsOneWidget);
+      expect(find.textContaining('Allow Camera access'), findsOneWidget);
+      // Finding this app in the phone's settings by hand is a real barrier
+      // for someone with a tremor.
+      expect(find.text('Open Settings'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(driver.disposeCalls, 1);
+
+      // Coming back from the settings tries the camera again by itself.
+      driver = FakeCaptureDriver();
+      background(tester, AppLifecycleState.paused);
+      background(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(driver.isInitialized, isTrue);
+      expect(find.text('Camera access is needed'), findsNothing);
+    });
+
+    testWidgets('says when the phone has no front camera', (tester) async {
+      await open(
+        tester,
+        camera: FakeCaptureDriver(
+          initializeError: CameraException('NoCamera', ''),
+        ),
+      );
+      expect(find.textContaining('needs a front camera'), findsOneWidget);
+      expect(find.text('Open Settings'), findsNothing);
+    });
+  });
+
+  group('recording', () {
+    testWidgets('finishes at the target and hands over the recording once', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      for (int index = 0; index < 5; index += 1) {
+        body.raise();
+      }
+      await tester.pump();
+      expect(find.text('All done'), findsOneWidget);
+      // The recording holds the end of the last movement.
+      expect(driver.stopCalls, 0);
+      body.wait(5);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Report'), findsOneWidget);
+      final call = reports.all.single;
+      expect(call.videoPath, FakeCaptureDriver.videoPath);
+      expect(call.source, MotionVideoSource.inAppFrontCamera);
+      expect(call.replaceRoute, isTrue);
+      expect(call.samples.length, greaterThan(5 * repPhase.length));
+      expect(driver.stopCalls, 1);
+      expect(driver.cancelCalls, 0);
+      expect(driver.disposeCalls, 1);
+    });
+
+    testWidgets('finishes early with the large button', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
+      expect(reports.all.single.samples, hasLength(repPhase.length));
+    });
+
+    testWidgets('still coaches when the recording cannot start', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        camera: FakeCaptureDriver(recordingError: StateError('disk full')),
+      );
+      await startByHand(tester, body);
+      expect(find.text('Coaching, not recording'), findsOneWidget);
+      expect(find.text('Recording on this phone'), findsNothing);
+      body.raise();
+      await tester.pump();
+      expect(find.text('1'), findsOneWidget);
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(reports.all.single.videoPath, isEmpty);
+      expect(reports.all.single.samples, hasLength(repPhase.length));
+      expect(driver.stopCalls, 0);
+    });
+
+    testWidgets('a pause holds the recording and goes on with it', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.textContaining('Your 1 movement is kept'), findsOneWidget);
+      expect(driver.holdCalls, 1);
+      expect(driver.disposeCalls, 0);
+
+      // Nothing is measured while the person rests.
+      body.raise();
+      await tester.tap(find.text('Go on'));
+      await tester.pump();
+      body.wait(8);
+      await tester.pump();
+      await tester.tap(find.text('Go on now'));
+      await tester.pump();
+      await tester.pump();
+      expect(driver.resumeCalls, 1);
+      expect(driver.startCalls, 1);
+      expect(find.text('1'), findsOneWidget);
+
+      body.raise();
+      await tester.pump();
+      expect(find.text('2'), findsOneWidget);
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      final List<MotionPoseSample> samples = reports.all.single.samples;
+      expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
+      expect(samples, hasLength(2 * repPhase.length));
+      for (int index = 1; index < samples.length; index += 1) {
+        expect(
+          samples[index].detection.timestampMs,
+          greaterThan(samples[index - 1].detection.timestampMs),
+        );
+      }
+    });
+
+    testWidgets('a pause without a held recording turns the camera off', (
+      tester,
+    ) async {
+      await open(tester);
+      driver.canHold = false;
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pumpAndSettle();
+      expect(driver.cancelCalls, 1);
+      expect(driver.disposeCalls, 1);
+      expect(find.textContaining('no video was kept'), findsOneWidget);
+
+      await tester.tap(find.text('See my report'));
+      await tester.pumpAndSettle();
+      expect(reports.all.single.videoPath, isEmpty);
+      expect(reports.all.single.samples, isNotEmpty);
+    });
+
+    testWidgets('leaving the app deletes the recording and keeps the count', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(driver.isRecording, isTrue);
+      final FakeCaptureDriver first = driver;
+
+      background(tester, AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      expect(first.cancelCalls, 1);
+      expect(first.disposeCalls, 1);
+
+      // The camera waits for the person to turn it back on.
+      driver = FakeCaptureDriver();
+      background(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Paused'), findsOneWidget);
+      expect(driver.isInitialized, isFalse);
+
+      await tester.tap(find.text('Go on'));
+      await tester.pump();
+      await tester.pump();
+      body.driver = driver;
+      body.timestampMs = 0;
+      body.wait(8);
+      await tester.pump();
+      await tester.tap(find.text('Go on now'));
+      await tester.pump();
+      await tester.pump();
+      // A second file would hold only part of the session.
+      expect(driver.startCalls, 0);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Coaching, not recording'), findsOneWidget);
+    });
+
+    testWidgets('leaving the app while finishing keeps the recording', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      driver.stopGate = Completer<void>();
+      await tester.tap(find.text('Finish'));
+      await tester.pump();
+      background(tester, AppLifecycleState.paused);
+      await tester.pump();
+      expect(driver.cancelCalls, 0);
+      expect(driver.disposeCalls, 0);
+
+      driver.stopGate!.complete();
+      background(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
+      expect(driver.disposeCalls, 1);
+    });
+
+    testWidgets('closing asks first, then deletes the recording', (
+      tester,
+    ) async {
+      await pumpSession(tester, const Text('Before'));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(MaterialPageRoute<void>(builder: (_) => session())),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Close session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stop here?'), findsOneWidget);
+      expect(driver.isRecording, isTrue);
+      await tester.tap(find.text('Delete and leave'));
+      await tester.pumpAndSettle();
+      expect(find.text('Before'), findsOneWidget);
+      expect(driver.cancelCalls, 1);
+      expect(driver.disposeCalls, 1);
+      expect(reports.all, isEmpty);
+      expect(speaker.disposed, isTrue);
+    });
+
+    testWidgets('a broken detector stops the session and keeps the count', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      driver.reportPersistentFailure!();
+      await tester.pumpAndSettle();
+      expect(find.text('Movement tracking stopped working'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('See my report'), findsOneWidget);
+      expect(driver.disposeCalls, 1);
+    });
+  });
+
+  group('moving', () {
+    testWidgets('moves the gauge without rebuilding the screen', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body
+        ..wait(6)
+        ..lift(30);
+      await tester.pump();
+
+      final MotionSessionView view = tester.widget(
+        find.byType(MotionSessionView),
+      );
+      final ValueNotifier<MotionGauge> gauge = view.controller.gauge;
+      final List<double> progress = <double>[];
+      gauge.addListener(() => progress.add(gauge.value.progress));
+      final double before = gauge.value.progress;
+      body.lift(60);
+      await tester.pump();
+
+      expect(progress, hasLength(6));
+      expect(progress.last, greaterThan(before + 0.3));
+      expect(gauge.value.guide, greaterThan(0));
+      expect(
+        tester.widget(find.byType(MotionSessionView)),
+        same(view),
+        reason: 'a camera frame must repaint the ring and rebuild nothing',
+      );
+    });
+
+    testWidgets('lights the mark at the full range until the return', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.wait(6);
+      final gauge = tester
+          .widget<MotionSessionView>(find.byType(MotionSessionView))
+          .controller
+          .gauge;
+      body.lift(60);
+      expect(gauge.value.reached, isFalse);
+      body.lift(100);
+      expect(gauge.value.reached, isTrue);
+      body.lift(40);
+      expect(gauge.value.progress, lessThan(1));
+      expect(gauge.value.reached, isTrue);
+      body.lift(10);
+      body.wait(12);
+      expect(gauge.value.reached, isFalse);
+    });
+
+    testWidgets('shows a short correction and says the whole sentence', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise(size: 34, stepMs: 500);
+      await tester.pump();
+      const String sentence =
+          'If comfortable, make the next raise a little larger.';
+      expect(find.text('A little bigger, if comfortable'), findsOneWidget);
+      expect(find.bySemanticsLabel(sentence), findsOneWidget);
+      expect(speaker.spoken.last, sentence);
+      expect(find.text('1'), findsOneWidget);
+    });
+
+    testWidgets('says that tracking was lost and what to do', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body
+        ..raise()
+        ..wait(6, wellFramed: false);
+      await tester.pump();
+      expect(find.text('Move back to show your face'), findsOneWidget);
+      expect(find.text('Counting waits until I can see you.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(speaker.spoken.last, 'Move back to show your face');
+
+      body.wait(8);
+      await tester.pump();
+      expect(find.text('Counting waits until I can see you.'), findsNothing);
+      expect(find.text('1'), findsOneWidget);
+    });
+
+    testWidgets('warns before the time limit ends the recording', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.timestampMs += 151000;
+      body.wait(3);
+      await tester.pump();
+      expect(
+        speaker.spoken.where((String line) => line.startsWith('Thirty')),
+        hasLength(1),
+      );
+      body.timestampMs += 31000;
+      body.wait(2);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(reports.all, hasLength(1));
+    });
+
+    testWidgets('ignores a camera frame that arrives after closing', (
+      tester,
+    ) async {
+      await open(tester);
+      final controller = tester
+          .widget<MotionSessionView>(find.byType(MotionSessionView))
+          .controller;
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.handleSample(armRaiseSample(10, 9000));
+      expect(tester.takeException(), isNull);
+      expect(speaker.disposed, isTrue);
+    });
+
+    testWidgets('fits a small phone and a tablet at the largest text', (
+      tester,
+    ) async {
+      for (final Size size in const <Size>[Size(320, 568), Size(820, 1180)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (BuildContext context, Widget? child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: KeyedSubtree(key: ValueKey<Size>(size), child: session()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await startByHand(tester, body);
+        body.raise(size: 34, stepMs: 500);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Finish').hitTestable(), findsOneWidget);
+      }
+      await tester.binding.setSurfaceSize(null);
+    });
+  });
+
+  test('the engine tells the gauge where the guide would be', () {
+    const LiveMotionState moving = LiveMotionState(
+      phase: LiveExercisePhase.moving,
+      progress: 1.3,
+      referencePhase: 0.25,
+      referenceProgress: 0.6,
+      isTracking: true,
+    );
+    final MotionGauge gauge = MotionGauge.fromMotion(moving, MotionGauge.idle);
+    expect(gauge.progress, 1);
+    expect(gauge.guide, 0.6);
+    expect(gauge.reached, isTrue);
+  });
+}
+
+/// A well-framed sample of someone standing [offset] picture widths aside.
+MotionPoseSample _shifted(int timestampMs, double offset) =>
+    shiftSample(armRaiseSample(10, timestampMs), offset);

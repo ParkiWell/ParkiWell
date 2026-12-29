@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/motion_coach/motion_progress_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -32,8 +31,8 @@ void main() {
       expect(find.text('Both sides moved evenly.'), findsOneWidget);
       // Per-movement evidence chips and deterministic sentences.
       expect(find.text('Movement by movement'), findsOneWidget);
-      expect(find.text('1 · 96%'), findsOneWidget);
-      expect(find.text('3 · 72%'), findsOneWidget);
+      expect(find.text('1: 96%'), findsOneWidget);
+      expect(find.text('3: 72%'), findsOneWidget);
       expect(
         find.textContaining('median movement size measured 88%'),
         findsOneWidget,
@@ -77,7 +76,7 @@ void main() {
         find.text('Not enough was visible to score this session'),
         findsOneWidget,
       );
-      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Movement score out of 100'), findsNothing);
     });
 
     testWidgets('describes an unscored motion check as measured evidence', (
@@ -98,41 +97,6 @@ void main() {
         find.text('Not enough was visible to score this session'),
         findsNothing,
       );
-    });
-  });
-
-  group('MotionProgressScreen', () {
-    testWidgets('shows the empty state before any session', (
-      WidgetTester tester,
-    ) async {
-      final MotionSessionHistory history = MotionSessionHistory();
-      await pump(tester, MotionProgressScreen(history: history));
-      await tester.pumpAndSettle();
-
-      expect(find.text('No sessions yet'), findsOneWidget);
-    });
-
-    testWidgets('summarizes saved sessions with streak and trends', (
-      WidgetTester tester,
-    ) async {
-      final MotionSessionHistory history = MotionSessionHistory();
-      await history.add(_record());
-      await pump(tester, MotionProgressScreen(history: history));
-      await tester.pumpAndSettle();
-
-      // Appears as both the stat label and the list heading.
-      expect(find.text('Sessions'), findsWidgets);
-      expect(find.text('Day streak'), findsOneWidget);
-      expect(find.text('This week'), findsOneWidget);
-      expect(find.text('Seated foundation routine'), findsWidgets);
-      // Drill-down opens the full report for the stored session.
-      await tester.ensureVisible(find.text('Seated foundation routine').last);
-      await tester.tap(
-        find.text('Seated foundation routine').last,
-        warnIfMissed: false,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Movement by movement'), findsOneWidget);
     });
   });
 }

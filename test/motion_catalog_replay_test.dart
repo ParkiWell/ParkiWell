@@ -23,18 +23,20 @@ const Map<String, int> _originalExercises = <String, int>{
   'standing_heel_raise': 4,
 };
 
+// Repetitions that were under way before tracking came back are left out, so
+// the clips with low coverage count fewer movements than the person performed.
 const _niaExpected = <String, ({int reps, double coverage, bool assessed})>{
   'seated_bilateral_lateral_arm_raise': (
-    reps: 3,
+    reps: 2,
     coverage: 0.71,
     assessed: false,
   ),
   'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99, assessed: true),
   'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99, assessed: true),
   'sit_to_stand': (reps: 1, coverage: 1, assessed: true),
-  'standing_hip_flexion': (reps: 2, coverage: 0.62, assessed: false),
+  'standing_hip_flexion': (reps: 1, coverage: 0.62, assessed: false),
   'standing_knee_flexion': (reps: 1, coverage: 0.56, assessed: false),
-  'standing_side_leg_raise': (reps: 3, coverage: 0.68, assessed: false),
+  'standing_side_leg_raise': (reps: 1, coverage: 0.68, assessed: false),
   'standing_heel_raise': (reps: 0, coverage: 0.18, assessed: false),
 };
 
