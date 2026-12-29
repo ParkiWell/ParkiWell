@@ -47,23 +47,29 @@ class WeeklyGoalProgress extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          AdaptiveRow(
-            stackedGap: 2,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_isMet) ...[
-                  Icon(
-                    AppIcons.checkCircle,
-                    size: scaledIconSize(context, 18),
-                    color: colors.success,
-                  ),
-                  const SizedBox(width: 6),
+          // The count moves below the label when the two do not fit on a line.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpace.s3,
+            runSpacing: 2,
+            children: [
+              Text(label, style: textTheme.titleSmall),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isMet) ...[
+                    Icon(
+                      AppIcons.checkCircle,
+                      size: scaledIconSize(context, 18),
+                      color: colors.success,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(child: Text(_count, style: textTheme.bodyMedium)),
                 ],
-                Flexible(child: Text(_count, style: textTheme.bodyMedium)),
-              ],
-            ),
-            child: Text(label, style: textTheme.titleSmall),
+              ),
+            ],
           ),
           if (goal > 0) ...[
             const SizedBox(height: AppSpace.s2),
