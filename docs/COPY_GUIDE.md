@@ -100,7 +100,7 @@ before you change a sentence that depends on them.
 | Topic | Fact |
 |---|---|
 | Without an account | Records are encrypted and stored on the device only. The app contacts the server for feature flags and loads YouTube preview pictures, without an account or records. |
-| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. |
+| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. Motion Coach and AI summaries each ask separately. Every consent can be withdrawn in Settings. |
 | With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
 | Backup file | The person can export one and restore from it, with or without an account. |
@@ -108,9 +108,9 @@ before you change a sentence that depends on them.
 | Motion Coach recording | A single exercise is recorded on the device for its report and deleted when the report closes. A routine is not recorded. |
 | Video chosen from the library | The person's original is never deleted. |
 | Session player recording | Stays on the device and is deleted when the page closes. |
-| Movement scores and rep counts | Stored on the device. Backed up only when someone is signed in and result backup is on. |
-| Google MediaPipe | Runs on the device. Sends software performance and usage data to Google, never images, video, or body positions. |
-| AI session summary | Off by default. Sends the scores and repetition counts of a backed-up session to Anthropic, never a name, image, or video. |
+| Motion Coach results | Scores, repetition counts, joint angles, timing, and feedback are stored on the device. They are backed up only when someone is signed in, has given consent, and result backup is on. |
+| Google MediaPipe | Runs on the device. Sends software performance and usage data to Google and can contact it for updates. Never sends images, video, or body positions. |
+| AI session summary | Off by default. Sends the scores and the number of exercises and repetitions of a backed-up routine to Anthropic, never a name, image, or video. |
 | YouTube | Session videos are embedded from YouTube, which may collect data when a video loads. |
 | Ads, analytics, crash reporting | None. Because of MediaPipe and YouTube, do not write "no tracking" or "nothing leaves your device". |
 

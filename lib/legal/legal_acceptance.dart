@@ -3,36 +3,51 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// What a person agreed to, in which version, and when.
+/// One question that ParkiWell asks before it handles information.
 ///
-/// The Terms and the consent to store health data in an account are separate
-/// answers. State health privacy laws do not accept agreement to general
-/// terms as consent to process health data.
+/// Each has its own answer. State health privacy laws do not accept agreement
+/// to general terms as consent to process health data, or consent to one use
+/// as consent to another.
+enum LegalConsent {
+  terms('terms_version', 'terms_accepted_at'),
+  healthData('health_consent_version', 'health_consent_at'),
+  motionCoach('motion_coach_consent_version', 'motion_coach_consent_at'),
+  aiSummary('ai_summary_consent_version', 'ai_summary_consent_at');
+
+  const LegalConsent(this._versionKey, this._timeKey);
+
+  final String _versionKey;
+  final String _timeKey;
+}
+
+/// What a person agreed to, in which version, and when.
 class LegalAcceptance extends ChangeNotifier {
   LegalAcceptance._();
 
   static final LegalAcceptance shared = LegalAcceptance._();
 
   /// The date of the documents in `legal/`. Change both together when a
-  /// change is material, and everyone is asked again at the next launch.
+  /// change is material, and everyone is asked again.
   static const String version = '2026-12-28';
 
   static const String storageKey = 'parkiwell_legal_acceptance_v1';
 
-  String? _termsVersion;
-  DateTime? _termsAt;
-  String? _healthVersion;
-  DateTime? _healthAt;
+  final Map<LegalConsent, ({String version, DateTime? at})> _answers = {};
 
-  bool get hasAcceptedTerms => _termsVersion == version;
-  bool get hasHealthConsent => _healthVersion == version;
+  bool has(LegalConsent consent) => _answers[consent]?.version == version;
+
+  bool get hasAcceptedTerms => has(LegalConsent.terms);
+  bool get hasHealthConsent => has(LegalConsent.healthData);
+
+  /// Whether health records may be sent to an account.
+  bool get allowsAccountStorage => hasAcceptedTerms && hasHealthConsent;
 
   /// The answers in the form kept on the device and with the account.
   Map<String, String> toRecord() => {
-    'terms_version': ?_termsVersion,
-    'terms_accepted_at': ?_termsAt?.toUtc().toIso8601String(),
-    'health_consent_version': ?_healthVersion,
-    'health_consent_at': ?_healthAt?.toUtc().toIso8601String(),
+    for (final MapEntry(key: consent, value: answer) in _answers.entries) ...{
+      consent._versionKey: answer.version,
+      consent._timeKey: ?answer.at?.toUtc().toIso8601String(),
+    },
   };
 
   Future<void> load() async {
@@ -45,31 +60,37 @@ class LegalAcceptance extends ChangeNotifier {
     }
     // An unreadable record counts as no answer, so the person is asked again.
     final record = stored is Map ? stored : const <String, Object?>{};
-    DateTime? time(String key) => DateTime.tryParse('${record[key]}');
-    _termsVersion = record['terms_version'] as String?;
-    _termsAt = time('terms_accepted_at');
-    _healthVersion = record['health_consent_version'] as String?;
-    _healthAt = time('health_consent_at');
+    _answers.clear();
+    for (final consent in LegalConsent.values) {
+      if (record[consent._versionKey] case final String version) {
+        _answers[consent] = (
+          version: version,
+          at: DateTime.tryParse('${record[consent._timeKey]}'),
+        );
+      }
+    }
     notifyListeners();
   }
 
-  Future<void> acceptTerms() {
-    _termsVersion = version;
-    _termsAt = DateTime.now();
+  /// Records a yes to [consent], given at [at] or now.
+  Future<void> give(LegalConsent consent, {DateTime? at}) {
+    _answers[consent] = (version: version, at: at ?? DateTime.now());
     return _save();
   }
 
-  Future<void> consentToHealthData() {
-    _healthVersion = version;
-    _healthAt = DateTime.now();
-    return _save();
+  Future<void> withdraw(LegalConsent consent) async {
+    if (_answers.remove(consent) != null) await _save();
   }
+
+  Future<void> acceptTerms({DateTime? at}) => give(LegalConsent.terms, at: at);
+
+  Future<void> consentToHealthData({DateTime? at}) =>
+      give(LegalConsent.healthData, at: at);
 
   /// Forgets every answer. The next person on this device answers for
   /// themselves.
   Future<void> clear() {
-    _termsVersion = _healthVersion = null;
-    _termsAt = _healthAt = null;
+    _answers.clear();
     return _save();
   }
 

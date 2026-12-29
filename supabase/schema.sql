@@ -83,6 +83,8 @@ set search_path = ''
 as $$
 begin
   delete from public.users where id = old.id::text;
+  -- This table has no foreign key, so the cascade does not reach it.
+  delete from public.community_write_audit where user_id = old.id::text;
   return old;
 end;
 $$;

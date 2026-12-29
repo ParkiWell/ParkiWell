@@ -93,6 +93,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.8
+  http: ^1.6.0
 
 # App icon configuration
 flutter_launcher_icons:
@@ -208,7 +209,7 @@ flutter_native_splash:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
-    # The only copy of the legal text. The website publishes the same files.
+    # The website keeps its own copy of these. Update both together.
     - legal/
     - images/711128.png
     - images/logo.png

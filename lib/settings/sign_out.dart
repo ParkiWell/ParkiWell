@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../legal/legal_acceptance.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
@@ -29,11 +30,15 @@ Future<void> confirmSignOut(
   if (!context.mounted) return;
   final losesResults =
       !coaching.syncResultsEnabled && history.entries.isNotEmpty;
+  // Nothing is uploaded for someone who has not agreed to new documents.
+  final canBackUp = unsaved > 0 && LegalAcceptance.shared.allowsAccountStorage;
   final message = [
     if (unsaved > 0)
       'Signing out removes all records from this device. '
           '${one ? 'This change is' : 'These changes are'} not in your account '
           'and will be permanently lost.'
+          '${canBackUp ? '' : ' To keep '
+                    '${one ? 'it' : 'them'}, export a backup file first.'}'
     else
       'Signing out removes all records from this device. Records in your '
           'account will be available when you sign in again.',
@@ -49,11 +54,11 @@ Future<void> confirmSignOut(
               'backed up'
         : 'Sign out?',
     message: message,
-    primary: unsaved > 0
+    primary: canBackUp
         ? const DialogChoice('Back up first', _SignOutChoice.backUp)
         : const DialogChoice('Sign out', _SignOutChoice.signOut),
     others: [
-      if (unsaved > 0)
+      if (canBackUp)
         const DialogChoice(
           'Sign out without backing up',
           _SignOutChoice.signOut,

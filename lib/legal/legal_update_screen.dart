@@ -1,6 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../settings/backup_page.dart';
+import '../settings/account_snapshot.dart';
+import '../settings/backup_file.dart';
+import '../settings/erase_page.dart';
+import '../settings/settings_widgets.dart';
+import '../settings/sign_out.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -11,8 +17,8 @@ import 'legal_consent.dart';
 
 /// Asks someone who already uses ParkiWell to agree to new documents.
 ///
-/// The records of a person who does not agree stay within reach: the page
-/// opens the export of a backup file.
+/// Someone who does not agree can still take their records with them, sign
+/// out, and delete everything.
 class LegalUpdateScreen extends StatefulWidget {
   const LegalUpdateScreen({super.key, required this.onComplete});
 
@@ -42,6 +48,16 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
       return;
     }
     await LegalAcceptance.shared.acceptTerms();
+    if (mounted) widget.onComplete();
+  }
+
+  Future<void> _continueWithAccount() async {
+    final acceptance = LegalAcceptance.shared;
+    if (!acceptance.hasAcceptedTerms) await acceptance.acceptTerms();
+    await acceptance.consentToHealthData();
+    final singleton = Singleton()..saveConsentRecord();
+    // Backup waited for this answer.
+    unawaited(singleton.syncNow());
     if (mounted) widget.onComplete();
   }
 
@@ -89,19 +105,35 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                       onPressed: _continue,
                     ),
                   ] else
-                    AccountConsentForm(
-                      onAgreed: () {
-                        Singleton().saveConsentRecord();
-                        widget.onComplete();
-                      },
+                    AccountConsentForm(onAgreed: _continueWithAccount),
+                  const SizedBox(height: AppSpace.section),
+                  Text('If you do not agree', style: textTheme.titleLarge),
+                  const SizedBox(height: AppSpace.s2),
+                  Text(
+                    'You can export your records first, and then '
+                    '${_isGuest ? 'erase them from this device.' : 'sign out or delete your account.'}',
+                    style: textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpace.s2),
+                  // The Builder gives the share sheet the button it belongs to.
+                  Builder(
+                    builder: (context) => TextActionButton(
+                      text: 'Export my records',
+                      onPressed: () => saveBackupFile(context),
                     ),
-                  const SizedBox(height: AppSpace.s3),
+                  ),
+                  if (!_isGuest)
+                    TextActionButton(
+                      text: 'Sign out',
+                      onPressed: () =>
+                          confirmSignOut(context, readAccountSnapshot()),
+                    ),
                   TextActionButton(
-                    text: 'Export my records',
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const BackupPage(),
-                      ),
+                    text: _isGuest ? 'Erase all data' : 'Delete account',
+                    isDestructive: true,
+                    onPressed: () => openSettingsPage<void>(
+                      context,
+                      ErasePage(isGuest: _isGuest),
                     ),
                   ),
                 ],

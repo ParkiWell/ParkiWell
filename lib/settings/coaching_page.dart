@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../legal/legal_acceptance.dart';
 import '../motion_coach/motion_coach_practice.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
@@ -41,11 +42,13 @@ class _CoachingPageState extends State<CoachingPage> {
         context,
         title: 'Send results to Anthropic?',
         message:
-            'Anthropic is an AI company. For each routine, ParkiWell sends it '
-            'the scores and repetition counts, up to 10 earlier scores for '
-            'the same routine, and the fact that ParkiWell is an app for '
-            'people with Parkinson’s disease. Your name, images, and video '
-            'are not sent.\n\n'
+            'Anthropic is an AI company. It writes a short summary when you '
+            'finish a routine or open an earlier result.\n\n'
+            'For each summary, ParkiWell sends the scores, the number of '
+            'exercises and repetitions, up to 10 earlier scores for the same '
+            'routine, and the fact that ParkiWell is an app for people with '
+            'Parkinson’s disease. Your name, images, and video are not '
+            'sent.\n\n'
             'AI can make mistakes, and the summary is not medical advice. You '
             'can turn this off here at any time.',
         primary: const DialogChoice('Allow', true),
@@ -54,6 +57,18 @@ class _CoachingPageState extends State<CoachingPage> {
       if (agreed != true) return;
     }
     await _preferences.setAiSummaryEnabled(isOn);
+    Singleton().saveConsentRecord();
+  }
+
+  Future<void> _withdrawConsent() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await LegalAcceptance.shared.withdraw(LegalConsent.motionCoach);
+    Singleton().saveConsentRecord();
+    showSettingsMessage(
+      messenger,
+      'Consent withdrawn. Motion Coach will ask again before it uses the '
+      'camera. Your earlier results are unchanged.',
+    );
   }
 
   @override
@@ -61,7 +76,7 @@ class _CoachingPageState extends State<CoachingPage> {
     return AppPage(
       title: 'Motion Coach',
       body: ListenableBuilder(
-        listenable: _preferences,
+        listenable: Listenable.merge([_preferences, LegalAcceptance.shared]),
         builder: (context, _) {
           final p = _preferences;
           final loaded = p.isLoaded;
@@ -116,8 +131,8 @@ class _CoachingPageState extends State<CoachingPage> {
                     SwitchRow(
                       title: 'Back up exercise results',
                       subtitle:
-                          'Save movement scores and repetition counts to '
-                          'your account.',
+                          'Save scores, repetition counts, joint angles, '
+                          'timing, and feedback to your account.',
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),
@@ -134,6 +149,21 @@ class _CoachingPageState extends State<CoachingPage> {
                     ),
                   ],
                 ),
+              if (LegalAcceptance.shared.has(LegalConsent.motionCoach)) ...[
+                const SizedBox(height: AppSpace.section),
+                GroupedSection(
+                  header: 'Consent',
+                  children: [
+                    ValueRow(
+                      title: 'Withdraw Motion Coach consent',
+                      subtitle:
+                          'Motion Coach stops using the camera until you '
+                          'agree again.',
+                      onTap: _withdrawConsent,
+                    ),
+                  ],
+                ),
+              ],
             ],
           );
         },

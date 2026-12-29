@@ -42,7 +42,7 @@ If you create an account, we collect and store:
 - **Motion Coach results:** scores, repetition counts, joint angles, timing, and short feedback sentences, if result backup is on. It is on by default, and you can turn it off in Settings. The name and time of a completed exercise are stored as a practice session either way.
 - **AI summaries,** if you turn them on.
 - **Community activity:** posts, comments, likes, reports, the members you block, and your alias.
-- **Consent records:** the version of the documents you accepted, and when.
+- **Consent records:** what you agreed to, in which version, and when.
 
 Your profile photo, weekly goals, and health priorities are not sent to your account.
 
@@ -51,8 +51,9 @@ Your profile photo, weekly goals, and health priorities are not sent to your acc
 When the app or website connects to the internet, the companies that run those services receive your IP address and basic technical information, such as the type and version of your operating system.
 
 - **Without an account,** the app contacts our database provider to check which features are available. This request does not contain your records or an account identifier.
-- **Videos and pictures from YouTube:** the Practice tab loads preview pictures from YouTube shortly after the app opens. A session page loads the YouTube player. See section 7.
+- **Videos and pictures from YouTube:** the Practice tab loads preview pictures from YouTube when you open it. A session page loads the YouTube player. See section 7.
 - **Limits and security:** we keep the times of recent posts, comments, and AI summary requests to prevent abuse.
+- **Logs at our providers:** the companies that run our database and website keep technical logs of requests for a limited time. The logs can contain an IP address and an account identifier.
 - **Logs on your device:** the app writes technical messages to your device's log. They are not sent to us.
 
 We do not collect your location, contacts, or advertising identifier. ParkiWell contains no advertising or analytics software from other companies apart from the Google software described in section 7.
@@ -80,9 +81,9 @@ We do not sell personal information, and we do not share it for targeted adverti
 
 - **Supabase** stores accounts, backed-up records, and community content for us and handles sign-in. [Supabase Privacy Policy](https://supabase.com/privacy)
 - **Apple or Google,** if you use their button to sign in. [Apple privacy](https://www.apple.com/legal/privacy/) and [Google Privacy Policy](https://policies.google.com/privacy)
-- **Google MediaPipe,** the software in Motion Coach that estimates body positions on your device. Google receives technical data about its use, such as session and processing counts, speed, the app's identifier, and your system version. Google does not receive your images, video, or body positions. This happens only after you agree in Motion Coach. [MediaPipe terms](https://ai.google.dev/edge/mediapipe/legal/tos)
+- **Google MediaPipe,** the software in Motion Coach that estimates body positions on your device. Google receives technical data about its use, such as session and processing counts, speed, the app's identifier, and your system version. The software may also contact Google for updates and compatibility information. Google does not receive your images, video, or body positions. This happens only after you agree in Motion Coach. [MediaPipe terms](https://ai.google.dev/edge/mediapipe/legal/tos)
 - **YouTube,** which is part of Google. ParkiWell uses YouTube API Services to show videos. When the app loads a preview picture or a player, YouTube receives your IP address, technical information, the video requested, and the fact that the request came from ParkiWell. YouTube may store or read information on your device, may collect information over time and across services, and may show ads. We do not send YouTube your health records. [Google Privacy Policy](https://policies.google.com/privacy) and [Google security settings](https://security.google.com/settings/security/permissions)
-- **Anthropic,** only if you turn on AI session summaries. For a session that is backed up, we send its scores, its repetition counts, and up to 10 earlier movement scores for the same routine. The request also says that ParkiWell is an app for people with Parkinson's disease. We do not send your name, account identifier, images, video, or body positions. Anthropic's commercial terms do not allow it to train its models on this content. [Anthropic Privacy Policy](https://www.anthropic.com/legal/privacy)
+- **Anthropic,** only if you turn on AI session summaries. When you finish a routine or open an earlier result that is backed up, we send its scores, the number of exercises and repetitions, and up to 10 earlier scores for the same routine. The request also says that ParkiWell is an app for people with Parkinson's disease. The only purpose is to write the summary. We do not send your name, account identifier, images, video, or body positions. Anthropic's commercial terms do not allow it to train its models on this content. It keeps requests for a limited time to operate and secure its service. [Anthropic Privacy Policy](https://www.anthropic.com/legal/privacy)
 - **Vercel** hosts the website.
 - **Other members** can read your posts and comments. See section 8.
 
@@ -103,8 +104,8 @@ You can delete your posts and comments in the app. Automated filters check for c
 - **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
-- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion.
-- **What can remain after deletion:** a random identifier in the block list of a member who blocked you, a short-term record used to limit posting, and information that we must keep by law.
+- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them.
+- **What can remain after deletion:** a random identifier in the block list of a member who blocked you, technical logs until our providers delete them, and information that we must keep by law.
 - **Sign-in details on an iPhone or iPad** can stay in the device's secure storage after you remove the app. Sign out or delete your account before you remove it.
 
 A note that a record was deleted, without its content, stays in your account so that your other devices delete it too. It is removed with your account.
@@ -127,7 +128,9 @@ Wherever you live in the United States, you can also write to jcscen@gmail.com t
 
 You do not need an account to make a request, and we will not treat you differently because of it. We may ask for information that confirms your identity. You can use an authorized agent. We answer within 45 days. If we need up to 45 more days, we will tell you why. We complete a deletion request within 30 days of confirming your identity, except for the backup copies described above.
 
-**Withdrawing consent to health data in your account.** Delete your account, or write to us. We will stop the processing within 15 days. You can keep using ParkiWell without an account.
+**Withdrawing consent to health data in your account.** Delete your account, or write to us. We will stop the processing within 15 days. You can then use ParkiWell without an account.
+
+**Withdrawing consent to Motion Coach or AI summaries.** Open Settings, then Motion Coach. Withdrawing does not delete earlier results. You can delete those in your Motion Coach history.
 
 **Appeals.** If we refuse a request, you can appeal by writing to the same address with the subject "Privacy appeal." We will answer in writing within 45 days. If you are not satisfied, you can contact your state's attorney general, including in [Connecticut](https://portal.ct.gov/ag) and [Washington](https://www.atg.wa.gov/file-complaint).
 
@@ -137,7 +140,7 @@ We use encryption when data is sent and when it is stored, access rules in the d
 
 A backup file that you export is not encrypted. Anyone who has the file can read it.
 
-If a breach affects your unsecured health information, we will notify you without unreasonable delay and no later than 60 days after we discover it. We will also notify regulators and others when the law requires it.
+If a breach affects your unsecured personal or health information, we will notify you without unreasonable delay and no later than 30 days after we discover it, unless the law allows or requires a delay. We will also notify regulators and others when the law requires it.
 
 ## 12. Children
 
@@ -149,7 +152,7 @@ ParkiWell is for adults aged 18 and older. We do not knowingly collect informati
 
 **Connecticut and other states.** Health information is sensitive data. We process it in your account only with your consent. We do not sell personal data, use it for targeted advertising, or use it for profiling that leads to legal or similarly significant decisions.
 
-**HIPAA.** ParkiWell is not a healthcare provider or health plan, and HIPAA generally does not apply to the records you keep in it. Other laws may protect them, including the Federal Trade Commission's Health Breach Notification Rule and state laws.
+**HIPAA.** ParkiWell is not a HIPAA covered entity, and HIPAA generally does not apply to the records you keep in it. Other laws may protect them, including the California Confidentiality of Medical Information Act, the Federal Trade Commission's Health Breach Notification Rule, and state laws.
 
 ## 14. Where information is processed
 

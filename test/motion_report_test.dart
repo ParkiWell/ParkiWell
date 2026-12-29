@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
-import 'package:parkiwell/motion_coach/motion_coach_consent.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
@@ -47,10 +47,9 @@ void main() {
   late List<MotionSessionRecord> logged;
   late Directory folder;
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      motionCoachConsentKey: true,
-    });
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await LegalAcceptance.shared.give(LegalConsent.motionCoach);
     platform = FakeReportPlatform();
     history = MotionSessionHistory();
     logged = <MotionSessionRecord>[];

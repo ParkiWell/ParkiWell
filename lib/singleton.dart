@@ -343,7 +343,12 @@ class Singleton extends ChangeNotifier {
       await _persistLocalCache();
     }
     await _initializeConnectivityMonitoring();
-    await _cloud.initialize();
+    // Only a device where an account was in use may resume a session. A guest,
+    // and the first launch after a reinstall, start without one.
+    await _cloud.initialize(
+      keepSession:
+          _accountMode != _guestMode && (hasProfile || await getUID() != null),
+    );
     // Kill-switch flags: hydrate the cache now, refresh in the background.
     // Neither step may block startup or require connectivity.
     await FeatureFlags.shared.load();
@@ -351,6 +356,8 @@ class Singleton extends ChangeNotifier {
     if (_cloud.hasFullAccount && _accountMode != _memberMode) {
       await _setAccountMode(_memberMode);
     }
+    // Covers a record that could not be saved when the person answered.
+    saveConsentRecord();
     if (hasProfile && isGuest) {
       await _markSyncPending('Saved on this device');
     } else if (_cloud.isEnabled) {
@@ -580,7 +587,7 @@ class Singleton extends ChangeNotifier {
     required MotionSessionRecord record,
     required Map<String, Object?> evaluation,
   }) async {
-    final String? owner = _motionBackupOwner;
+    final String? owner = _backupOwner;
     if (owner == null) return;
     final MotionCoachPreferences preferences = MotionCoachPreferences.shared;
     if (!preferences.isLoaded) await preferences.load();
@@ -619,7 +626,7 @@ class Singleton extends ChangeNotifier {
       return;
     }
     try {
-      if (_motionBackupOwner != owner || !preferences.syncResultsEnabled) {
+      if (_backupOwner != owner || !preferences.syncResultsEnabled) {
         return;
       }
       await _queueHealthMutation(
@@ -643,8 +650,15 @@ class Singleton extends ChangeNotifier {
   static const String _motionBulkDeleteThroughKey =
       'parkiwell_motion_bulk_delete_through_v1';
 
-  String? get _motionBackupOwner =>
-      _cloud.hasFullAccount ? _cloud.cloudUserId : null;
+  /// The account that may receive health records, or null.
+  ///
+  /// Every upload of health records checks this owner. A session alone is not
+  /// enough: the person must also have accepted the current Terms and agreed
+  /// to store health data in the account.
+  String? get _backupOwner =>
+      _cloud.hasFullAccount && LegalAcceptance.shared.allowsAccountStorage
+      ? _cloud.cloudUserId
+      : null;
 
   DateTime? _motionDeletionCutoff(
     SharedPreferences preferences,
@@ -654,7 +668,7 @@ class Singleton extends ChangeNotifier {
   );
 
   bool _hasMotionSweepPending(SharedPreferences preferences) {
-    final String? owner = _motionBackupOwner;
+    final String? owner = _backupOwner;
     return owner != null &&
         preferences.getBool('$_motionBulkDeletePendingKey:$owner') == true;
   }
@@ -669,7 +683,7 @@ class Singleton extends ChangeNotifier {
   Future<void> deleteAllMotionSessions({MotionSessionHistory? history}) async {
     final MotionSessionHistory store = history ?? MotionSessionHistory.shared;
     final DateTime through = DateTime.now().toUtc();
-    final String? owner = _motionBackupOwner;
+    final String? owner = _backupOwner;
     if (owner == null) {
       await store.clear();
       return;
@@ -684,7 +698,7 @@ class Singleton extends ChangeNotifier {
     await prefs.setBool('$_motionBulkDeletePendingKey:$owner', true);
     final List<String> ids = await store.removeThrough(through);
     for (final String id in ids) {
-      if (_motionBackupOwner != owner) return;
+      if (_backupOwner != owner) return;
       try {
         await _queueHealthMutation(
           entityType: SyncEntityType.motionSession,
@@ -706,7 +720,7 @@ class Singleton extends ChangeNotifier {
   /// Run the server-side deletion sweep if one is still owed.
   Future<void> _completeMotionBulkDeleteIfPending() async {
     final prefs = await _prefs;
-    final String? owner = _motionBackupOwner;
+    final String? owner = _backupOwner;
     if (owner == null || !_hasMotionSweepPending(prefs)) return;
     final DateTime? through = _motionDeletionCutoff(prefs, owner);
     if (through != null &&
@@ -718,10 +732,10 @@ class Singleton extends ChangeNotifier {
 
   /// Delete one synced motion session locally and from the account.
   Future<bool> deleteMotionSession(String id) async {
-    final String? owner = _motionBackupOwner;
+    final String? owner = _backupOwner;
     final bool removed = await MotionSessionHistory.shared.removeById(id);
     _motionDeletedLocally.add(id);
-    if (owner == null || _motionBackupOwner != owner) return removed;
+    if (owner == null || _backupOwner != owner) return removed;
     try {
       await _queueHealthMutation(
         entityType: SyncEntityType.motionSession,
@@ -747,7 +761,7 @@ class Singleton extends ChangeNotifier {
     required String owner,
   }) async {
     final MotionSessionHistory history = MotionSessionHistory.shared;
-    if (_motionBackupOwner != owner) return;
+    if (_backupOwner != owner) return;
     try {
       if (!history.isLoaded) await history.load();
     } on Object catch (error, stackTrace) {
@@ -768,7 +782,7 @@ class Singleton extends ChangeNotifier {
       return;
     }
     final prefs = await _prefs;
-    if (_motionBackupOwner != owner) return;
+    if (_backupOwner != owner) return;
     DateTime? cutoff = _motionDeletionCutoff(prefs, owner);
     final DateTime? remoteCutoff = remote.cutoff;
     if (remoteCutoff != null &&
@@ -1919,17 +1933,16 @@ class Singleton extends ChangeNotifier {
   }
 
   Future<int> _replayPendingMutations() async {
-    // Health mutations stay queued locally until a real account exists;
-    // replaying them under the anonymous bootstrap session would upload
-    // unconsented health data to an unrecoverable identity.
-    final String? owner = _motionBackupOwner;
+    // Health records stay queued on the device until there is an account that
+    // may receive them.
+    final String? owner = _backupOwner;
     if (owner == null) return 0;
     await _completeMotionBulkDeleteIfPending();
-    if (_motionBackupOwner != owner || _offlineSyncEngine.pendingCount == 0) {
+    if (_backupOwner != owner || _offlineSyncEngine.pendingCount == 0) {
       return 0;
     }
 
-    if (!await _ensureCloudUserRecord(owner) || _motionBackupOwner != owner) {
+    if (!await _ensureCloudUserRecord(owner) || _backupOwner != owner) {
       await _markSyncPending(
         '${_offlineSyncEngine.pendingCount} changes pending',
       );
@@ -1938,7 +1951,7 @@ class Singleton extends ChangeNotifier {
 
     final preferences = MotionCoachPreferences.shared;
     if (!preferences.isLoaded) await preferences.load();
-    if (_motionBackupOwner != owner) return 0;
+    if (_backupOwner != owner) return 0;
     final acknowledged = await _offlineSyncEngine.replay((mutations) async {
       final Set<String> skipped = <String>{};
       final List<Map<String, dynamic>> batch = [];
@@ -2201,9 +2214,9 @@ class Singleton extends ChangeNotifier {
         return false;
       }
 
-      final String? expectedOwner = _motionBackupOwner;
+      final String? expectedOwner = _backupOwner;
       await _replayPendingMutations();
-      if (_motionBackupOwner != expectedOwner) return false;
+      if (_backupOwner != expectedOwner) return false;
       final snapshot = await _healthSyncCoordinator.loadParallel(
         user: () => _cloud.getUser(uid),
         logs: () => _cloud.getLogs(uid),
@@ -2212,7 +2225,7 @@ class Singleton extends ChangeNotifier {
         medicationEvents: () => _cloud.getMedicationEvents(uid),
         motionSessions: () => _cloud.getMotionSessions(uid),
       );
-      if (_motionBackupOwner != expectedOwner) return false;
+      if (_backupOwner != expectedOwner) return false;
       // A result exactly at the fetch cap almost certainly means older
       // rows were cut off server-side; surface it instead of letting a
       // long-term patient's early history vanish without a trace.
@@ -2387,6 +2400,12 @@ class Singleton extends ChangeNotifier {
     try {
       if (!_cloud.isEnabled) {
         await _markSyncFailure('Cloud unavailable');
+        return false;
+      }
+      if (_backupOwner == null) {
+        await _markSyncPending(
+          '${_offlineSyncEngine.pendingCount} changes pending',
+        );
         return false;
       }
 
@@ -2649,6 +2668,10 @@ class Singleton extends ChangeNotifier {
     String? profileImage,
   }) async {
     try {
+      // A sign-in that did not finish can leave a session behind. Someone who
+      // continues without an account must not upload to it.
+      await _cloud.endSessionOnDevice();
+      await LegalAcceptance.shared.withdraw(LegalConsent.healthData);
       final uid = _uuid.v4();
       await setUID(uid);
       name = _normalizedDisplayName(displayName);
@@ -3227,6 +3250,7 @@ class Singleton extends ChangeNotifier {
       // are permanently unreadable, and drop the keystore-held auth session
       // for the deleted identity.
       await _cacheStore.destroyKey();
+      await _cloud.endSessionOnDevice();
       await SecureSessionStorage().removePersistedSession();
       await MedicationReminderService().cancelAll();
       await _deleteStoredAvatarFiles();
@@ -3301,11 +3325,8 @@ class Singleton extends ChangeNotifier {
       // must not survive into the next sign-in either.
       await MotionSessionHistory.shared.clear();
       _motionDeletedLocally.clear();
-      // Per-person motion consents and cloud-facing toggles must not leak
-      // to the next account: inheriting someone else's opt-in would send
-      // the new person's scores to the backup or the AI service without
-      // their consent.
-      await prefs.remove('motion_coach_mediapipe_consent_v3');
+      // The next person on this device makes these choices for themselves.
+      // LegalAcceptance.clear() above removed the consents.
       await prefs.remove(MotionCoachPreferences.syncResultsKey);
       await prefs.remove(MotionCoachPreferences.aiSummaryKey);
       await MotionCoachPreferences.shared.load();

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -186,7 +186,12 @@ class CloudBackendService {
     throw lastError ?? Exception('Cloud $operationName failed');
   }
 
-  Future<void> initialize() async {
+  /// Connects to the backend.
+  ///
+  /// The iOS keychain outlives the app, so after a reinstall it can still hold
+  /// the session of an earlier account. With [keepSession] false that session
+  /// is dropped, and the person signs in to use the account again.
+  Future<void> initialize({bool keepSession = true}) async {
     if (_initialized) return;
     _initialized = true;
 
@@ -200,7 +205,7 @@ class CloudBackendService {
       // If already initialized by another part of the app, reuse the client.
       _client = Supabase.instance.client;
       _ensureAuthStateListener();
-      await _restoreAccountSession();
+      await _restoreAccountSession(keepSession: keepSession);
       _enabled = _cloudUserId != null;
       _logger.info(
         _enabled
@@ -226,7 +231,7 @@ class CloudBackendService {
 
       _client = Supabase.instance.client;
       _ensureAuthStateListener();
-      await _restoreAccountSession();
+      await _restoreAccountSession(keepSession: keepSession);
       _enabled = _cloudUserId != null;
 
       _logger.info('Cloud backend initialized with Supabase.');
@@ -241,16 +246,32 @@ class CloudBackendService {
   ///
   /// The Privacy Policy says that a guest has no account on the server, so
   /// this never creates one. Feature flags are readable without a session.
-  Future<void> _restoreAccountSession() async {
+  Future<void> _restoreAccountSession({bool keepSession = true}) async {
     _cloudUserId = null;
     _lastInitializationError = null;
     final session = _client?.auth.currentSession;
     if (session == null) return;
-    if (session.user.isAnonymous) {
-      await _client!.auth.signOut(scope: SignOutScope.local);
+    if (!keepSession || session.user.isAnonymous) {
+      await endSessionOnDevice();
       return;
     }
     _cloudUserId = session.user.id;
+  }
+
+  /// Forgets the session on this device. The account and its records on the
+  /// server do not change.
+  Future<void> endSessionOnDevice() async {
+    _cloudUserId = null;
+    _enabled = false;
+    try {
+      await _client?.auth
+          .signOut(scope: SignOutScope.local)
+          .timeout(const Duration(seconds: 5));
+    } catch (e, stackTrace) {
+      // The client removes the stored session before it contacts the server,
+      // so a failed request leaves nothing on the device.
+      _logger.warning('The server did not end the session', e, stackTrace);
+    }
   }
 
   CloudAuthProfile _profileFromUser(User user) {
@@ -584,9 +605,11 @@ class CloudBackendService {
   }
 
   /// Stores [record] with the sign-in identity, which account deletion
-  /// removes.
+  /// removes. A record that is already there is not sent again.
   Future<void> saveConsentRecord(Map<String, String> record) async {
     if (!hasFullAccount || record.isEmpty) return;
+    final saved = _client!.auth.currentUser?.userMetadata?['consent'];
+    if (saved is Map && mapEquals(saved, record)) return;
     try {
       await _client!.auth.updateUser(UserAttributes(data: {'consent': record}));
     } catch (e, stackTrace) {

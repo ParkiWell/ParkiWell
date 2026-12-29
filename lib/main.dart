@@ -219,7 +219,9 @@ class _MyAppState extends State<MyApp> {
         singleton.colorMode != _lastColorMode ||
         singleton.hasExplicitTheme != _lastExplicitTheme;
     final needsOnboarding =
-        singleton.firstTime && _currentScreen == AppScreen.home;
+        singleton.firstTime &&
+        (_currentScreen == AppScreen.home ||
+            _currentScreen == AppScreen.legalUpdate);
     if (!colorModeChanged && !needsOnboarding) return;
     setState(() {
       _lastColorMode = singleton.colorMode;

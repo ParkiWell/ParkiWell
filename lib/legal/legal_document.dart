@@ -6,8 +6,8 @@ const String legalContactEmail = 'jcscen@gmail.com';
 
 /// The legal documents of ParkiWell.
 ///
-/// The Markdown files in `legal/` are the only copy of the text. The app
-/// shows them from its assets, and the website publishes the same files.
+/// The app shows the Markdown files in `legal/` from its assets. The website
+/// keeps its own copy, which must be updated together with these files.
 enum LegalDocumentType {
   termsOfService('Terms of Service', 'TERMS_OF_SERVICE.md'),
   privacyPolicy('Privacy Policy', 'PRIVACY_POLICY.md'),

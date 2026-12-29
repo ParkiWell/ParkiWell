@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../legal/legal_acceptance.dart';
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
@@ -12,15 +13,10 @@ import '../widgets/modern_button.dart';
 /// Every entry point that measures movement must pass this gate: single
 /// exercises, guided routines, and videos the person chooses. All of them
 /// process pictures the same way, so consent given on any one of them covers
-/// the others.
-/// The version in the key goes up when Motion Coach starts to keep or send
-/// or say something new, so people are asked again.
-const String motionCoachConsentKey = 'motion_coach_mediapipe_consent_v4';
-
+/// the others. The Motion Coach settings withdraw it.
 Future<bool> ensureMotionCoachConsent(BuildContext context) async {
-  final SharedPreferences preferences = await SharedPreferences.getInstance();
-  if (preferences.getBool(motionCoachConsentKey) == true) return true;
-  if (!context.mounted) return false;
+  final LegalAcceptance acceptance = LegalAcceptance.shared;
+  if (acceptance.has(LegalConsent.motionCoach)) return true;
 
   final bool? accepted = await showModalBottomSheet<bool>(
     context: context,
@@ -30,7 +26,8 @@ Future<bool> ensureMotionCoachConsent(BuildContext context) async {
     builder: (_) => const _ConsentSheet(),
   );
   if (accepted != true) return false;
-  await preferences.setBool(motionCoachConsentKey, true);
+  await acceptance.give(LegalConsent.motionCoach);
+  Singleton().saveConsentRecord();
   return true;
 }
 
@@ -101,22 +98,22 @@ class _ConsentSheet extends StatelessWidget {
                         'Google MediaPipe estimates your body position on '
                         'your device. Google receives technical data, such as '
                         'how often and how fast it runs, the app’s '
-                        'identifier, and your system version. Google does not '
-                        'receive images, video, or body positions.',
+                        'identifier, and your system version. The software '
+                        'may also contact Google for updates. Google does '
+                        'not receive images, video, or body positions.',
                   ),
                   const _Fact(
                     icon: AppIcons.document,
                     title: 'AI session summary',
                     body:
-                        'This feature is off by default. If you turn it on, '
-                        'the scores and repetition counts of a backed-up '
-                        'session, and up to 10 earlier scores, are sent to '
-                        'Anthropic, which writes a short summary. Your name, '
-                        'images, and video are not sent.',
+                        'This feature is off by default and asks for your '
+                        'permission separately. It sends scores and '
+                        'repetition counts to Anthropic, an AI company, which '
+                        'writes a short summary.',
                   ),
                   Text(
-                    'You can change result backup and AI summaries in Motion '
-                    'Coach settings.',
+                    'You can withdraw this consent, and change result backup '
+                    'and AI summaries, in Settings under Motion Coach.',
                     style: text.bodyMedium,
                   ),
                 ],
