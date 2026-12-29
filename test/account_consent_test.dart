@@ -118,7 +118,9 @@ void main() {
       requests.clear();
       singleton.saveConsentRecord();
       await pumpEventQueue();
-      return requests.where((r) => r.url.path == '/auth/v1/user').length;
+      return requests
+          .where((r) => r.url.path == '/auth/v1/user' && r.method == 'PUT')
+          .length;
     }
 
     expect(await saves(), 1);
@@ -127,7 +129,54 @@ void main() {
     expect(await saves(), 1);
   });
 
+  test('a consent withdrawn on another device ends here too', () async {
+    await acceptance.give(LegalConsent.aiSummary);
+    singleton.saveConsentRecord();
+    await pumpEventQueue();
+    final later = DateTime.now().add(const Duration(minutes: 1));
+    _metadata = {
+      'consent': {
+        ...acceptance.toRecord()
+          ..remove('ai_summary_consent_version')
+          ..remove('ai_summary_consent_at'),
+        'ai_summary_consent_withdrawn_at': later.toUtc().toIso8601String(),
+      },
+    };
+    singleton.saveConsentRecord();
+    await pumpEventQueue();
+    expect(acceptance.has(LegalConsent.aiSummary), isFalse);
+  });
+
+  test('stopping online storage deletes the account and keeps the '
+      'records', () async {
+    final entries = singleton.log.length;
+    expect(entries, greaterThan(0));
+
+    _deletionWorks = false;
+    expect(await singleton.stopOnlineStorage(), isFalse);
+    expect(singleton.hasFullAccount, isTrue);
+
+    _deletionWorks = true;
+    requests.clear();
+    expect(await singleton.stopOnlineStorage(), isTrue);
+    expect(
+      requests.map((request) => request.url.path),
+      contains('/functions/v1/delete_account'),
+    );
+    expect(singleton.isGuest, isTrue);
+    expect(singleton.hasFullAccount, isFalse);
+    expect(acceptance.hasHealthConsent, isFalse);
+    expect(singleton.log, hasLength(entries));
+    // An account created later receives them.
+    expect(singleton.pendingMutationCount, greaterThanOrEqualTo(entries));
+  });
+
   test('continuing without an account leaves no session behind', () async {
+    await acceptance.consentToHealthData();
+    await singleton.signInWithEmailPassword(
+      email: 'ada@example.com',
+      password: 'long enough',
+    );
     expect(singleton.hasFullAccount, isTrue);
     await singleton.createLocalOnlyUser(displayName: 'Grace');
     expect(singleton.hasFullAccount, isFalse);
@@ -140,6 +189,7 @@ void main() {
   });
 }
 
+bool _deletionWorks = true;
 const _userId = '00000000-0000-0000-0000-000000000001';
 Map<String, Object?> _metadata = {};
 
@@ -176,6 +226,24 @@ String _answer(http.Request request) {
   switch (request.url.path) {
     case '/auth/v1/token':
       return _session();
+    case '/functions/v1/delete_account':
+      return jsonEncode({'ok': _deletionWorks});
+    case '/rest/v1/users' when request.method == 'GET':
+      return jsonEncode([
+        {'id': _userId, 'name': 'Ada', 'email': 'ada@example.com'},
+      ]);
+    case '/rest/v1/logs' when request.method == 'GET':
+      return jsonEncode([
+        {
+          'id': 'log-1',
+          'data': '{}',
+          'event_time': '09:00',
+          'symptom': 'Tremor',
+          'severity': '3',
+        },
+      ]);
+    case '/auth/v1/user' when request.method == 'GET':
+      return jsonEncode(_user());
     case '/auth/v1/user':
       _metadata = {
         ..._metadata,

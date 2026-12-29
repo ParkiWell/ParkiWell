@@ -87,6 +87,10 @@ Deno.serve(async (req) => {
     // be able to spend summary quota.
     return json({ error: "full_account_required" }, 403);
   }
+  // Consent withdrawn on one device also stops requests from the others.
+  if (!user.user_metadata?.consent?.ai_summary_consent_version) {
+    return json({ error: "consent_required" }, 403);
+  }
 
   let sessionId = "";
   try {

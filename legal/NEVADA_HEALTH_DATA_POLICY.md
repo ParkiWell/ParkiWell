@@ -4,7 +4,7 @@ Effective and last updated: December 28, 2026
 
 ## 1. Who this policy covers
 
-This policy applies to consumer health data under Nevada law (NRS 603A.400 to 603A.550). It covers Nevada residents and people who request a product or service in Nevada. "We" means Jesse Chen, the operator of ParkiWell.
+This policy applies to consumer health data under Nevada law (NRS 603A.400 to 603A.550). It covers Nevada residents and people who request a product or service in Nevada. "We" means ParkiWell.
 
 ## 2. Health data we collect, and how we use it
 
@@ -21,7 +21,7 @@ Without an account, we do not receive your health records. Google and YouTube st
 
 ## 3. Where the data comes from
 
-You enter the data, or your device calculates it from its camera when you use Motion Coach.
+You provide the data when you enter records, take part in the community, or create an account. Your device calculates Motion Coach results from its camera. Apple or Google confirms your account if you use its sign-in.
 
 ## 4. How the data is processed
 
@@ -31,7 +31,7 @@ Your device sends records to a database that a hosting provider runs for us. The
 
 - **Posts and comments:** other members of the ParkiWell community receive them, so that the community can operate.
 - **AI summary measurements,** if you turn on AI session summaries: Anthropic, an artificial intelligence provider, receives them to write the summary. They are the scores, the number of exercises and repetitions, and up to 10 earlier scores of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease.
-- **Technical requests that show the use of ParkiWell:** Google, including YouTube, receives them to show videos and to run the body position software.
+- **Technical requests that show the use of ParkiWell:** Google, including YouTube, receives them to show videos and to run, measure, and improve the body position software.
 - **All data in your account:** Supabase, a hosting provider, receives it to store it for us.
 
 We have no affiliates, and we do not sell consumer health data.
@@ -51,7 +51,7 @@ You can ask us to:
 
 Write to jcscen@gmail.com with the subject "Nevada health data request." We may ask for information that confirms your identity. We respond within 45 days of confirming it. If we need up to 45 more days, we will tell you why. We delete data within 30 days of confirming your identity and tell the companies that received it to do the same. Copies in backups can take longer, up to six months.
 
-**Review and correct.** You can review, change, and delete your records in the app at any time.
+**Review and correct.** You can review, change, and delete your records in the app at any time. You can also stop storing health data online, withdraw your consent to Motion Coach, and turn off AI session summaries there.
 
 **Appeals.** If we refuse a request, write to the same address with the subject "Privacy appeal." We will answer in writing within 45 days and explain our decision. If we deny the appeal, you can contact the [Nevada Attorney General](https://ag.nv.gov/).
 

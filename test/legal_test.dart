@@ -45,7 +45,7 @@ void main() {
         expect(source, startsWith('# ${type.title}\n'));
         expect(source, contains('December 28, 2026'));
         expect(source, contains(legalContactEmail));
-        expect(source, contains('Jesse Chen'));
+        expect(source, isNot(contains('Jesse')));
         // Text that still waits for a fact must not ship.
         expect(source, isNot(matches(RegExp(r'\[[A-Z ]+\]|TODO|TBD'))));
       });
@@ -130,6 +130,33 @@ void main() {
       await acceptance.load();
       expect(acceptance.has(LegalConsent.motionCoach), isFalse);
       expect(acceptance.hasAcceptedTerms, isTrue);
+      expect(
+        acceptance.toRecord(),
+        contains('motion_coach_consent_withdrawn_at'),
+      );
+    });
+
+    test('the latest answer wins when two devices disagree', () async {
+      final given = DateTime.utc(2026, 12, 28, 9);
+      await acceptance.give(LegalConsent.aiSummary, at: given);
+      await acceptance.give(LegalConsent.terms, at: given);
+      await acceptance.merge({
+        'ai_summary_consent_withdrawn_at': '2026-12-28T10:00:00Z',
+        'terms_version': '2026-07-18',
+        'terms_accepted_at': '2026-07-18T10:00:00Z',
+        'motion_coach_consent_version': LegalAcceptance.version,
+        'motion_coach_consent_at': '2026-12-28T08:00:00Z',
+      });
+      expect(acceptance.has(LegalConsent.aiSummary), isFalse);
+      expect(acceptance.has(LegalConsent.motionCoach), isTrue);
+      expect(acceptance.hasAcceptedTerms, isTrue);
+
+      // The older yes of the other device does not bring it back.
+      await acceptance.merge({
+        'ai_summary_consent_version': LegalAcceptance.version,
+        'ai_summary_consent_at': given.toIso8601String(),
+      });
+      expect(acceptance.has(LegalConsent.aiSummary), isFalse);
     });
 
     test('an older version or a damaged record asks again', () async {

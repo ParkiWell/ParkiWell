@@ -4,7 +4,7 @@ Effective and last updated: December 28, 2026
 
 ## 1. About this policy
 
-This Privacy Policy explains what information the ParkiWell app and the parkiwell.com website handle, why, who receives it, and what you can do about it. Jesse Chen, the individual who develops and operates ParkiWell, is responsible for this information ("ParkiWell," "we," "us," or "our"). For privacy questions and requests, write to jcscen@gmail.com.
+This Privacy Policy explains what information the ParkiWell app and the parkiwell.com website handle, why, who receives it, and what you can do about it. ParkiWell, based in California, is responsible for this information ("ParkiWell," "we," "us," or "our"). For privacy questions and requests, write to jcscen@gmail.com.
 
 If you live in Washington or Nevada, or your health data is collected there, a separate policy describes your rights: the [Washington Consumer Health Data Privacy Policy](WASHINGTON_HEALTH_DATA_POLICY.md) and the [Nevada Consumer Health Data Privacy Policy](NEVADA_HEALTH_DATA_POLICY.md).
 
@@ -25,7 +25,7 @@ ParkiWell stores the following on your device, whether or not you have an accoun
 - **Motion Coach results:** movement scores, repetition counts, joint angles, timing, and written feedback. The app keeps up to 60 sessions.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
 
-Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security.
+Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name and are not encrypted by ParkiWell either.
 
 **Camera and recordings.** Motion Coach estimates body positions from camera images as you move, and then discards the images and positions. A single exercise is also recorded on your device so that you can review it with your report. ParkiWell deletes the recording when you close the report. Routines are not recorded. If you record yourself during a practice session, ParkiWell deletes the video when you leave the page. ParkiWell never deletes a video that you choose from your photo library. If you share or save a video yourself, the copy is outside our control.
 
@@ -58,7 +58,7 @@ When the app or website connects to the internet, the companies that run those s
 
 We do not collect your location, contacts, or advertising identifier. ParkiWell contains no advertising or analytics software from other companies apart from the Google software described in section 7.
 
-**The website.** If you join the launch list, we store your email address, the page you used, and the time. We use it only to tell you about ParkiWell. To leave the list, write to us.
+**The website.** If you join the launch list, we store your email address and the time you joined. We use it only to tell you about ParkiWell, and we delete it when you ask or within 12 months after ParkiWell launches. To leave the list, write to us.
 
 ## 6. How we use information
 
@@ -79,9 +79,9 @@ If we want to use health information for a new purpose, we will ask for your con
 
 We do not sell personal information, and we do not share it for targeted advertising. These companies receive information when you use the features described:
 
-- **Supabase** stores accounts, backed-up records, and community content for us and handles sign-in. [Supabase Privacy Policy](https://supabase.com/privacy)
+- **Supabase** stores accounts, backed-up records, community content, and the website's launch list for us and handles sign-in. [Supabase Privacy Policy](https://supabase.com/privacy)
 - **Apple or Google,** if you use their button to sign in. [Apple privacy](https://www.apple.com/legal/privacy/) and [Google Privacy Policy](https://policies.google.com/privacy)
-- **Google MediaPipe,** the software in Motion Coach that estimates body positions on your device. Google receives technical data about its use, such as session and processing counts, speed, the app's identifier, and your system version. The software may also contact Google for updates and compatibility information. Google does not receive your images, video, or body positions. This happens only after you agree in Motion Coach. [MediaPipe terms](https://ai.google.dev/edge/mediapipe/legal/tos)
+- **Google MediaPipe,** the software in Motion Coach that estimates body positions on your device. Google receives technical data about its use, such as session and processing counts, speed, the app's identifier, and your system version. The software may also contact Google for updates and compatibility information. Google uses this data to measure performance and usage, to fix, maintain, and improve its software, and to detect misuse. Google does not receive your images, video, or body positions. This happens only after you agree in Motion Coach. [MediaPipe terms](https://ai.google.dev/edge/mediapipe/legal/tos)
 - **YouTube,** which is part of Google. ParkiWell uses YouTube API Services to show videos. When the app loads a preview picture or a player, YouTube receives your IP address, technical information, the video requested, and the fact that the request came from ParkiWell. YouTube may store or read information on your device, may collect information over time and across services, and may show ads. We do not send YouTube your health records. [Google Privacy Policy](https://policies.google.com/privacy) and [Google security settings](https://security.google.com/settings/security/permissions)
 - **Anthropic,** only if you turn on AI session summaries. When you finish a routine or open an earlier result that is backed up, we send its scores, the number of exercises and repetitions, and up to 10 earlier scores for the same routine. The request also says that ParkiWell is an app for people with Parkinson's disease. The only purpose is to write the summary. We do not send your name, account identifier, images, video, or body positions. Anthropic's commercial terms do not allow it to train its models on this content. It keeps requests for a limited time to operate and secure its service. [Anthropic Privacy Policy](https://www.anthropic.com/legal/privacy)
 - **Vercel** hosts the website.
@@ -101,10 +101,10 @@ You can delete your posts and comments in the app. Automated filters check for c
 
 ## 9. How long we keep information
 
-- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app.
+- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 60 Motion Coach results and removes older ones automatically. Export a backup file if you want to keep them.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
-- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them.
+- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, choose "Stop storing health data online" under Settings, then "Backup and data" instead. That also deletes the account.
 - **What can remain after deletion:** a random identifier in the block list of a member who blocked you, technical logs until our providers delete them, and information that we must keep by law.
 - **Sign-in details on an iPhone or iPad** can stay in the device's secure storage after you remove the app. Sign out or delete your account before you remove it.
 
@@ -116,6 +116,7 @@ In the app, you can:
 
 - view, correct, and delete records, and export them to a file
 - turn off result backup and AI summaries
+- stop storing health data online and keep your records on your device
 - change or refuse camera, microphone, photo, and notification access in your device settings
 - delete your account under Settings, then "Delete account"
 
@@ -128,7 +129,7 @@ Wherever you live in the United States, you can also write to jcscen@gmail.com t
 
 You do not need an account to make a request, and we will not treat you differently because of it. We may ask for information that confirms your identity. You can use an authorized agent. We answer within 45 days. If we need up to 45 more days, we will tell you why. We complete a deletion request within 30 days of confirming your identity, except for the backup copies described above.
 
-**Withdrawing consent to health data in your account.** Delete your account, or write to us. We will stop the processing within 15 days. You can then use ParkiWell without an account.
+**Withdrawing consent to health data in your account.** In the app, choose "Stop storing health data online" under Settings, then "Backup and data". This deletes your account with its online records and posts. The records on your device stay, and you can keep using ParkiWell without an account. You can also write to us, and we will stop the processing within 15 days.
 
 **Withdrawing consent to Motion Coach or AI summaries.** Open Settings, then Motion Coach. Withdrawing does not delete earlier results. You can delete those in your Motion Coach history.
 
@@ -136,7 +137,7 @@ You do not need an account to make a request, and we will not treat you differen
 
 ## 11. Security
 
-We use encryption when data is sent and when it is stored, access rules in the database that limit health records to the account that owns them, and limited administrative access. The person who operates ParkiWell can access the database to maintain it, answer requests, and review reports. No system is completely secure.
+We use encryption when data is sent and when it is stored, access rules in the database that limit health records to the account that owns them, and limited administrative access. ParkiWell's operator can access the database to maintain it, answer requests, and review reports. No system is completely secure.
 
 A backup file that you export is not encrypted. Anyone who has the file can read it.
 
@@ -164,5 +165,5 @@ We will change the date at the top when we update this policy. If a change is ma
 
 ## 16. Contact
 
-Jesse Chen, operator of ParkiWell
+ParkiWell, California, United States
 Email: jcscen@gmail.com

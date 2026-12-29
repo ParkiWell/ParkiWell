@@ -4,7 +4,7 @@ Effective and last updated: December 28, 2026
 
 ## 1. Who this policy covers
 
-This policy applies to consumer health data under the Washington My Health My Data Act. It covers Washington residents and people whose consumer health data is collected in Washington. "We" means Jesse Chen, the operator of ParkiWell.
+This policy applies to consumer health data under the Washington My Health My Data Act. It covers Washington residents and people whose consumer health data is collected in Washington. "We" means ParkiWell.
 
 ## 2. Health data we collect, and why
 
@@ -29,7 +29,7 @@ Without an account, we do not receive your health records. YouTube and Google st
 
 - posts and comments, which you ask us to publish
 - the scores, the number of exercises and repetitions, and up to 10 earlier scores of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease, if you turn on AI session summaries
-- technical requests that show the use of ParkiWell, when Motion Coach runs or YouTube content loads
+- technical requests that show the use of ParkiWell, when Motion Coach runs or YouTube content loads. Google uses them to provide, measure, and improve its services.
 
 We do not sell consumer health data.
 
@@ -51,7 +51,7 @@ You have the right to:
 - withdraw your consent to its collection and sharing
 - have it deleted, including by the companies that received it from us
 
-To use a right, write to jcscen@gmail.com with the subject "Washington health data request." You can also delete records or your whole account in the app, and turn off AI session summaries in Settings. We may ask for information that confirms your identity. You do not need to create an account.
+To use a right, write to jcscen@gmail.com with the subject "Washington health data request." In the app, you can delete records or your whole account, stop storing health data online, withdraw your consent to Motion Coach, and turn off AI session summaries. We may ask for information that confirms your identity. You do not need to create an account.
 
 We respond within 45 days. If we need up to 45 more days, we will tell you why within the first 45 days. Deletion from backups can take up to six months. There is no charge for up to two requests a year.
 

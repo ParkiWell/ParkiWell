@@ -105,7 +105,10 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                       onPressed: _continue,
                     ),
                   ] else
-                    AccountConsentForm(onAgreed: _continueWithAccount),
+                    AccountConsentForm(
+                      isMember: true,
+                      onAgreed: _continueWithAccount,
+                    ),
                   const SizedBox(height: AppSpace.section),
                   Text('If you do not agree', style: textTheme.titleLarge),
                   const SizedBox(height: AppSpace.s2),

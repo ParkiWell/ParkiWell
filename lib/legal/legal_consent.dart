@@ -172,9 +172,16 @@ void showLegalDocuments(BuildContext context) {
 /// The form stores nothing. [onAgreed] saves the answers, once it is certain
 /// whose they are.
 class AccountConsentForm extends StatefulWidget {
-  const AccountConsentForm({super.key, required this.onAgreed});
+  const AccountConsentForm({
+    super.key,
+    required this.onAgreed,
+    this.isMember = false,
+  });
 
   final VoidCallback onAgreed;
+
+  /// Whether the account already exists and holds records.
+  final bool isMember;
 
   @override
   State<AccountConsentForm> createState() => _AccountConsentFormState();
@@ -227,8 +234,10 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'Why',
-          'To back up your records and show them on your devices. Nothing is '
-              'stored until you create an account or sign in.',
+          'To back up your records and show them on your devices. '
+              '${widget.isMember ? 'Records already in your account stay '
+                        'there. New records are not uploaded until you agree.' : 'Nothing is stored until you create an account or sign '
+                        'in.'}',
         ),
         fact(
           'Who receives it',
@@ -237,9 +246,9 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'Delete your account in Settings at any time. This also erases the '
-              'records on this device, so export a backup file first if you '
-              'want to keep them. You can use ParkiWell without an account.',
+          'In Settings, open Backup and data and choose Stop storing health '
+              'data online. This deletes your account and its online records. '
+              'The records on this device stay.',
         ),
         AgreementBox(
           text:

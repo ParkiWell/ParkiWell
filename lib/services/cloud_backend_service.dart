@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -604,12 +604,25 @@ class CloudBackendService {
     return user.emailConfirmedAt != null;
   }
 
+  /// The consent record kept with the sign-in identity. It is empty for an
+  /// account that has none, and null when the server did not answer.
+  Future<Map<Object?, Object?>?> readConsentRecord() async {
+    if (!hasFullAccount) return null;
+    try {
+      // The stored session can hold an older copy than the server.
+      final answer = await _client!.auth.getUser();
+      final record = answer.user?.userMetadata?['consent'];
+      return record is Map ? record : const {};
+    } catch (e, stackTrace) {
+      _logger.warning('Consent record was not read', e, stackTrace);
+      return null;
+    }
+  }
+
   /// Stores [record] with the sign-in identity, which account deletion
-  /// removes. A record that is already there is not sent again.
+  /// removes.
   Future<void> saveConsentRecord(Map<String, String> record) async {
-    if (!hasFullAccount || record.isEmpty) return;
-    final saved = _client!.auth.currentUser?.userMetadata?['consent'];
-    if (saved is Map && mapEquals(saved, record)) return;
+    if (!hasFullAccount) return;
     try {
       await _client!.auth.updateUser(UserAttributes(data: {'consent': record}));
     } catch (e, stackTrace) {

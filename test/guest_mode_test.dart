@@ -58,6 +58,27 @@ void main() {
     expect(singleton.healthDataVersion, greaterThan(afterSave));
   });
 
+  test('a guest never loses old doses, because no copy exists', () async {
+    await singleton.createLocalOnlyUser();
+    await singleton.saveSchedule('Levodopa', '1 tablet', 'Everyday');
+    final id = singleton.scheduleIDs.single;
+    singleton.medicationEvents.addAll([
+      for (var day = 1; day <= 2100; day++)
+        {
+          'id': 'dose-$day',
+          'schedule_id': id,
+          'medication_name': 'Levodopa',
+          'scheduled_at': DateTime.now()
+              .subtract(Duration(days: day))
+              .toUtc()
+              .toIso8601String(),
+          'status': 'taken',
+        },
+    ]);
+    expect(await singleton.recordMedicationTakenById(id), isTrue);
+    expect(singleton.medicationEvents, hasLength(2101));
+  });
+
   test('a guest can erase everything on the device', () async {
     await singleton.createLocalOnlyUser(displayName: 'Ada');
     await singleton.saveSchedule('Levodopa', '1 tablet', 'Everyday');

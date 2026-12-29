@@ -70,6 +70,7 @@ void main() {
       'processed on your device and discarded',
       'Routines are not recorded',
       'if you’re signed in and result backup is on',
+      'to detect misuse',
       'does not receive images, video, or body positions',
       'off by default',
     ]) {
@@ -87,8 +88,16 @@ void main() {
     expect(acceptance.has(LegalConsent.motionCoach), isFalse);
   });
 
-  testWidgets('opens the session once the person continues', (tester) async {
+  testWidgets('opens the session once the person agrees', (tester) async {
     await tapStart(tester);
+    // What Google receives needs an answer of its own.
+    await tester.tap(find.text('Agree and continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check the box to continue.'), findsOneWidget);
+    expect(acceptance.has(LegalConsent.motionCoach), isFalse);
+
+    await tester.tap(find.textContaining('I agree that Google'));
+    await tester.pump();
     await tester.tap(find.text('Agree and continue'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
