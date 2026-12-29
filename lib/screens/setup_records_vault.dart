@@ -72,13 +72,15 @@ class _SetupRecordsVaultState extends State<SetupRecordsVault>
     final records = [
       (AppIcons.medication, colors.primary, 'Levodopa', 'Taken'),
       (AppIcons.symptom, colors.speech, 'Tremor', 'Mild'),
-      (AppIcons.motionCoach, colors.movement, 'Arm raises', '8'),
+      (AppIcons.motionCoach, colors.movement, 'Arm raises', '8 reps'),
     ];
     final still = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
       image: true,
-      label: 'Medication, symptom, and movement records locked on a phone.',
+      label:
+          'Medication, symptom, and exercise records stored securely on a '
+          'phone.',
       child: ExcludeSemantics(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

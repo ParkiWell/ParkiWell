@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// What a person said they want help with during setup. Home leads with
-/// the first focus that has something to do.
+/// An area that a person wants to see first on Home, called a health priority
+/// in the app. Home leads with the first one that has something to do.
 enum CareFocus { medications, symptoms, movement, speech }
 
 /// The saved care focus of this device.

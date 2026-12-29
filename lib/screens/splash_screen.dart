@@ -33,6 +33,7 @@ class SplashScreen extends StatelessWidget {
                 rise: 8,
                 child: Text(
                   'Loading your records',
+                  textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: context.colors.textSecondary,
                   ),

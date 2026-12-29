@@ -5,13 +5,17 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../legal/legal_consent.dart';
+import '../services/auth_message.dart';
 import '../services/cloud_backend_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 
 /// Creates an account or signs in to one.
 ///
@@ -69,8 +73,8 @@ class _AccountScreenState extends State<AccountScreen> {
   bool _passwordVisible = false;
   String? _emailError;
   String? _passwordError;
-  String? _stageErrorMessage;
-  final GlobalKey _errorKey = GlobalKey();
+  AuthMessage? _notice;
+  final GlobalKey _noticeKey = GlobalKey();
   StreamSubscription<CloudAuthProfile>? _verifiedSignInSubscription;
 
   bool get _isSignUp => _mode == _AuthMode.signUp;
@@ -109,12 +113,12 @@ class _AccountScreenState extends State<AccountScreen> {
     setState(() {
       _isLoading = true;
       _withProvider = withProvider;
-      _stageErrorMessage = null;
+      _notice = null;
     });
     try {
       await request();
     } catch (error) {
-      _showError(_friendlyAuthMessage(error));
+      _showNotice(AuthMessage.from(error, isSignUp: _isSignUp));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -152,9 +156,20 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _signInWithApple() => _run(() async {
+    final earlierError = singleton.lastCloudError;
     final profile = await singleton.signInWithApple();
-    // Null also covers a person who closes the Apple sheet.
-    if (profile != null) await _finish(profile);
+    if (profile != null) {
+      await _finish(profile);
+      return;
+    }
+    // Closing the Apple sheet returns null and leaves the last error in
+    // place. A failure stores a new string, even when it reads the same.
+    final error = singleton.lastCloudError;
+    if (error == null || identical(error, earlierError)) {
+      _showNotice(AuthMessage.cancelled);
+      return;
+    }
+    throw Exception(error);
   }, withProvider: true);
 
   Future<void> _signInWithGoogle() => _run(() async {
@@ -172,20 +187,27 @@ class _AccountScreenState extends State<AccountScreen> {
     // Null with no error means that the person cancelled.
     final error = singleton.lastCloudError;
     if (error != null) throw Exception(error);
+    _showNotice(AuthMessage.cancelled);
   }, withProvider: true);
 
   bool _validateFields() {
-    // New accounts guard health data and need 8 characters. Sign-in accepts
-    // the older 6 character passwords.
-    final minimum = _isSignUp ? 8 : 6;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
     setState(() {
-      _emailError = _emailPattern.hasMatch(_emailController.text.trim())
-          ? null
-          : 'Enter a valid email address.';
-      _passwordError = _passwordController.text.length >= minimum
-          ? null
-          : 'Use at least $minimum characters.';
-      _stageErrorMessage = null;
+      _emailError = switch (email) {
+        '' => 'Enter your email address.',
+        _ when _emailPattern.hasMatch(email) => null,
+        _ => 'Enter a complete email address, such as name@example.com.',
+      };
+      // New accounts guard health data and need 8 characters. Sign-in accepts
+      // the older 6 character passwords.
+      _passwordError = switch (password.length) {
+        0 => _isSignUp ? 'Enter a password.' : 'Enter your password.',
+        < 8 when _isSignUp => 'This password has fewer than 8 characters.',
+        < 6 => 'This password is too short. Check it and try again.',
+        _ => null,
+      };
+      _notice = null;
     });
     final valid = _emailError == null && _passwordError == null;
     if (!valid) HapticUtils.error();
@@ -195,7 +217,7 @@ class _AccountScreenState extends State<AccountScreen> {
   Future<void> _continueWithEmail() async {
     if (_isLoading || !_validateFields()) return;
     if (!singleton.isCloudConfigured) {
-      _showError('Accounts are not available right now. Try again later.');
+      _showNotice(AuthMessage.notAvailable);
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -215,7 +237,7 @@ class _AccountScreenState extends State<AccountScreen> {
         await _finish(profile);
         return;
       }
-      final error = singleton.lastCloudError ?? 'Sign in failed.';
+      final error = singleton.lastCloudError ?? 'Unknown error';
       if (_isSignUp && error.toLowerCase().contains('verification link')) {
         setState(() => _awaitingEmailVerification = true);
         return;
@@ -230,82 +252,30 @@ class _AccountScreenState extends State<AccountScreen> {
       _mode = _isSignUp ? _AuthMode.signIn : _AuthMode.signUp;
       _emailError = null;
       _passwordError = null;
-      _stageErrorMessage = null;
+      _notice = null;
       _awaitingEmailVerification = false;
     });
   }
 
-  String _friendlyAuthMessage(Object error) {
-    final text = error.toString().toLowerCase();
-    if (text.contains('cancelled') ||
-        text.contains('canceled') ||
-        text.contains('denied')) {
-      return 'Sign in was cancelled.';
-    }
-    if (text.contains('invalid login') ||
-        text.contains('invalid credentials') ||
-        text.contains('wrong password')) {
-      return 'Email or password is incorrect.';
-    }
-    if (text.contains('already registered') ||
-        text.contains('already exists')) {
-      return 'This email is already registered. Try signing in.';
-    }
-    if (text.contains('verification link') ||
-        text.contains('check your email') ||
-        text.contains('email confirmation')) {
-      return 'Check your email for a verification link, then sign in.';
-    }
-    if (text.contains('network') || text.contains('connection')) {
-      return 'No internet connection. Please try again.';
-    }
-    if (text.contains('cloud') && text.contains('config')) {
-      return 'Sign in is not available right now. Please try again later.';
-    }
-    return 'That did not work. Please try again.';
-  }
-
-  /// Shows [message] in the theme snack bar. Every snack bar has the same
-  /// colors, so [icon] is what tells an error from a notice.
-  void _showSnackBar(IconData icon, String message) {
-    final foreground = Theme.of(context).snackBarTheme.contentTextStyle?.color;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            children: <Widget>[
-              Icon(icon, size: 22, color: foreground),
-              const SizedBox(width: 12),
-              Expanded(child: Text(message)),
-            ],
-          ),
-        ),
-      );
-  }
-
-  void _showError(String message) {
+  /// Shows [notice] above the form. The email and the password stay in their
+  /// fields.
+  void _showNotice(AuthMessage notice) {
     if (!mounted) return;
-    setState(() => _stageErrorMessage = message);
-    HapticUtils.error();
-    // The notice is above the form and may be scrolled out of view.
+    setState(() => _notice = notice);
+    if (!notice.isCancellation) HapticUtils.error();
+    // The notice may be scrolled out of view.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final notice = _errorKey.currentContext;
-      if (notice == null) return;
+      final context = _noticeKey.currentContext;
+      if (context == null) return;
       Scrollable.ensureVisible(
-        notice,
+        context,
         alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        duration: MediaQuery.disableAnimationsOf(notice)
+        duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
       );
     });
-  }
-
-  void _showNotice(String message) {
-    if (!mounted) return;
-    _showSnackBar(AppIcons.info, message);
   }
 
   Future<void> _resendVerification() async {
@@ -314,48 +284,59 @@ class _AccountScreenState extends State<AccountScreen> {
     if (email.isEmpty) return;
     setState(() {
       _isLoading = true;
-      _stageErrorMessage = null;
+      _notice = null;
     });
     final sent = await singleton.resendEmailVerification(email);
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (sent) {
-      _showNotice('A new verification link was sent to $email.');
+      showAppMessage(context, 'Verification email sent to $email.');
     } else {
-      _showError(
-        'We could not resend the link. Check your connection and try again.',
+      showAppMessage(
+        context,
+        "Couldn't send the email. Check your internet connection and try "
+        'again.',
       );
+      HapticUtils.error();
     }
   }
 
   Future<void> _requestPasswordReset() async {
     if (_isLoading) return;
     final email = _emailController.text.trim();
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(() => _emailError = 'Enter your email to reset your password.');
+    if (!_emailPattern.hasMatch(email)) {
+      setState(
+        () => _emailError =
+            'Enter your email address, then tap Forgot password again.',
+      );
       HapticUtils.error();
       return;
     }
     if (!singleton.isCloudConfigured) {
-      _showError('Password recovery is not available right now.');
+      _showNotice(AuthMessage.notAvailable);
       return;
     }
 
     setState(() {
       _isLoading = true;
-      _stageErrorMessage = null;
+      _notice = null;
       _emailError = null;
     });
     final sent = await singleton.requestPasswordReset(email);
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (sent) {
-      _showNotice(
-        'If an account exists for $email, a password recovery link is on its way.',
+      showAppMessage(
+        context,
+        'If $email has an account, you will receive a link to reset your '
+        'password.',
       );
     } else {
-      _showError(
-        'We could not send a recovery link. Check your connection and try again.',
+      _showNotice(
+        const AuthMessage(
+          "Couldn't send the password reset email",
+          'Check your internet connection and try again.',
+        ),
       );
     }
   }
@@ -412,38 +393,47 @@ class _AccountScreenState extends State<AccountScreen> {
             onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpace.s6),
         Semantics(
           header: true,
           child: Text(
-            _isSignUp ? 'Create your account' : 'Welcome back',
+            _isSignUp ? 'Create an account' : 'Welcome back',
             style: textTheme.headlineLarge,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'An account backs up your records and opens the community. '
-                    'Everything already on this phone comes with you.'
-              : 'Sign in to bring your records to this phone.',
+              ? 'An optional account backs up your health records and gives '
+                    'you access to the community. Any records already on this '
+                    'device will be transferred to it.'
+              : 'Sign in to access your account and backed-up records.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: AppSpace.s6),
         if (_awaitingEmailVerification)
           _buildVerificationPanel()
         else if (!cloudReady)
-          _buildUnavailable()
+          const StatusCard(
+            icon: AppIcons.cloudOff,
+            title: "Accounts aren't available",
+            lines: [
+              'This version of ParkiWell does not support accounts. You can '
+                  'use everything except the community, and your records are '
+                  'stored on this device.',
+            ],
+          )
         else ...[
-          if (_stageErrorMessage != null) ...[
-            Semantics(
-              key: _errorKey,
-              liveRegion: true,
-              container: true,
-              child: _Notice(
-                icon: AppIcons.warning,
-                iconColor: colors.error,
-                message: _stageErrorMessage!,
-              ),
+          if (_notice case final notice?) ...[
+            StatusCard(
+              key: _noticeKey,
+              tone: notice.isCancellation
+                  ? StatusTone.neutral
+                  : StatusTone.attention,
+              icon: notice.isCancellation ? AppIcons.info : null,
+              title: notice.title,
+              lines: [notice.detail],
+              isLive: true,
             ),
             const SizedBox(height: AppSpace.tight),
           ],
@@ -451,30 +441,26 @@ class _AccountScreenState extends State<AccountScreen> {
           // with a tremor.
           if (_supportsAppleSignIn) ...[
             _buildAppleButton(),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.s3),
           ],
           _buildGoogleButton(),
           if (_isLoading && _withProvider) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.s4),
             _buildProviderWait(),
           ],
-          const SizedBox(height: 28),
-          _OrDivider(color: colors.divider, textColor: colors.textTertiary),
-          const SizedBox(height: 28),
+          const SizedBox(height: AppSpace.s6),
+          const _OrDivider(),
+          const SizedBox(height: AppSpace.s6),
           _buildEmailForm(),
         ],
-        const SizedBox(height: 20),
-        Center(
-          child: TextButton(
-            onPressed: _isLoading ? null : _switchMode,
-            child: Text(
-              _isSignUp
-                  ? 'I already have an account'
-                  : 'Create an account instead',
-            ),
-          ),
+        const SizedBox(height: AppSpace.s4),
+        TextActionButton(
+          text: _isSignUp
+              ? 'I already have an account'
+              : 'Create an account instead',
+          onPressed: _isLoading ? null : _switchMode,
         ),
-        if (cloudReady) ...[const SizedBox(height: 12), const LegalConsent()],
+        if (cloudReady) const LegalConsent(),
       ],
     );
   }
@@ -484,63 +470,72 @@ class _AccountScreenState extends State<AccountScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            textInputAction: TextInputAction.next,
-            autocorrect: false,
-            enableSuggestions: false,
-            scrollPadding: _fieldScrollPadding(),
-            onChanged: (_) {
-              if (_emailError == null && _stageErrorMessage == null) return;
-              setState(() => _emailError = _stageErrorMessage = null);
-            },
-            decoration: InputDecoration(
-              labelText: 'Email',
-              hintText: 'you@example.com',
-              errorText: _emailError,
-              errorMaxLines: 3,
+          LabeledField(
+            label: 'Email',
+            child: TextField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              enableSuggestions: false,
+              scrollPadding: _fieldScrollPadding(),
+              onChanged: (_) {
+                if (_emailError == null && _notice == null) return;
+                setState(() {
+                  _emailError = null;
+                  _notice = null;
+                });
+              },
+              decoration: InputDecoration(
+                errorText: _emailError,
+                errorMaxLines: 8,
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.tight),
-          TextField(
-            controller: _passwordController,
-            obscureText: !_passwordVisible,
-            autofillHints: [
-              _isSignUp ? AutofillHints.newPassword : AutofillHints.password,
-            ],
-            textInputAction: TextInputAction.done,
-            autocorrect: false,
-            enableSuggestions: false,
-            scrollPadding: _fieldScrollPadding(),
-            onChanged: (_) {
-              if (_passwordError == null && _stageErrorMessage == null) return;
-              setState(() => _passwordError = _stageErrorMessage = null);
-            },
-            onSubmitted: (_) => _continueWithEmail(),
-            decoration: InputDecoration(
-              labelText: 'Password',
-              helperText: _isSignUp ? 'At least 8 characters' : null,
-              errorText: _passwordError,
-              errorMaxLines: 3,
-              suffixIcon: IconButton(
-                tooltip: _passwordVisible ? 'Hide password' : 'Show password',
-                onPressed: () =>
-                    setState(() => _passwordVisible = !_passwordVisible),
-                icon: Icon(_passwordVisible ? AppIcons.hide : AppIcons.show),
+          LabeledField(
+            label: 'Password',
+            help: _isSignUp ? 'Use at least 8 characters.' : null,
+            child: TextField(
+              controller: _passwordController,
+              obscureText: !_passwordVisible,
+              autofillHints: [
+                _isSignUp ? AutofillHints.newPassword : AutofillHints.password,
+              ],
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              scrollPadding: _fieldScrollPadding(),
+              onChanged: (_) {
+                if (_passwordError == null && _notice == null) return;
+                setState(() {
+                  _passwordError = null;
+                  _notice = null;
+                });
+              },
+              onSubmitted: (_) => _continueWithEmail(),
+              decoration: InputDecoration(
+                errorText: _passwordError,
+                errorMaxLines: 8,
+                suffixIcon: IconButton(
+                  tooltip: _passwordVisible ? 'Hide password' : 'Show password',
+                  onPressed: () =>
+                      setState(() => _passwordVisible = !_passwordVisible),
+                  icon: Icon(_passwordVisible ? AppIcons.hide : AppIcons.show),
+                ),
               ),
             ),
           ),
           if (!_isSignUp)
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
+              child: TextActionButton(
+                text: 'Forgot password?',
                 onPressed: _isLoading ? null : _requestPasswordReset,
-                child: const Text('Forgot password?'),
               ),
             ),
-          SizedBox(height: _isSignUp ? 24 : 8),
+          SizedBox(height: _isSignUp ? AppSpace.s6 : AppSpace.s2),
           ModernButton(
             text: _isSignUp ? 'Create account' : 'Sign in',
             isLoading: _isLoading && !_withProvider,
@@ -551,38 +546,23 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  Widget _buildUnavailable() {
-    return _Notice(
-      icon: AppIcons.cloudOff,
-      iconColor: context.colors.info,
-      title: 'Accounts are not available',
-      message:
-          'This version of ParkiWell has no account service. Everything '
-          'except the community works without one, and your records stay on '
-          'this phone.',
-    );
-  }
-
-  Widget _buildVerificationPanel() {
-    final email = _emailController.text.trim();
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      label: 'Verification email sent to $email',
-      child: _Notice(
-        icon: AppIcons.mail,
-        iconColor: context.colors.info,
-        title: 'Check your inbox',
-        message:
-            'Open the link sent to $email. ParkiWell finishes setup when you '
-            'return.',
-        action: TextButton(
-          onPressed: _isLoading ? null : _resendVerification,
-          child: const Text('Send the email again'),
-        ),
+  Widget _buildVerificationPanel() => StatusCard(
+    icon: AppIcons.mail,
+    title: 'Check your email',
+    lines: [
+      'Open the link we sent to ${_emailController.text.trim()} on this '
+          'device to verify your address and finish signing in.',
+    ],
+    actions: [
+      ModernButton(
+        text: 'Send the email again',
+        isOutlined: true,
+        isLoading: _isLoading,
+        onPressed: _resendVerification,
       ),
-    );
-  }
+    ],
+    isLive: true,
+  );
 
   /// The space the scroll view keeps clear around the caret of a focused
   /// field.
@@ -627,6 +607,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   ? 'Sign up with Apple'
                   : 'Sign in with Apple',
               textAlign: TextAlign.center,
+              textScaler: buttonTextScaler(context),
             ),
           ),
         ],
@@ -643,8 +624,9 @@ class _AccountScreenState extends State<AccountScreen> {
           liveRegion: true,
           child: Text(
             _waitingForGoogle
-                ? 'Waiting for Google. You come back here when you finish.'
-                : 'Signing you in.',
+                ? 'Finish signing in with Google. You will return to ParkiWell '
+                      'automatically.'
+                : 'Signing in…',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: context.colors.textSecondary,
@@ -652,9 +634,9 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         if (_waitingForGoogle)
-          TextButton(
+          TextActionButton(
+            text: 'Cancel',
             onPressed: singleton.cancelGoogleSignIn,
-            child: const Text('Cancel'),
           ),
       ],
     );
@@ -677,6 +659,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   ? 'Sign up with Google'
                   : 'Sign in with Google',
               textAlign: TextAlign.center,
+              textScaler: buttonTextScaler(context),
             ),
           ),
         ],
@@ -686,93 +669,20 @@ class _AccountScreenState extends State<AccountScreen> {
 }
 
 class _OrDivider extends StatelessWidget {
-  final Color color;
-  final Color textColor;
-
-  const _OrDivider({required this.color, required this.textColor});
+  const _OrDivider();
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Divider(color: color)),
+        const Expanded(child: Divider()),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'or use email',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: textColor),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+          child: Text('or', style: Theme.of(context).textTheme.bodyMedium),
         ),
-        Expanded(child: Divider(color: color)),
+        const Expanded(child: Divider()),
       ],
     );
-  }
-}
-
-/// A short status message: an icon, the text, and an optional [action]
-/// below the text.
-class _Notice extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String? title;
-  final String message;
-
-  /// A text button. The left inset lines its label up with [message].
-  final Widget? action;
-
-  const _Notice({
-    required this.icon,
-    required this.iconColor,
-    required this.message,
-    this.title,
-    this.action,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Icon(icon, size: 24, color: iconColor),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (title != null) ...<Widget>[
-                    Text(title!, style: textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                  ],
-                  Text(
-                    message,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: title == null
-                          ? colors.textPrimary
-                          : colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (action != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 20, top: 8),
-            child: action,
-          ),
-      ],
-    );
-
-    return GlassSurface(padding: const EdgeInsets.all(24), child: content);
   }
 }
 

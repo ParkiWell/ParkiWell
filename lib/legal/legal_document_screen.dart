@@ -35,13 +35,13 @@ class LegalDocumentScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               if (index == 0) {
                 return Text(
-                  'In effect since ${document.effectiveDate}',
+                  'Effective ${document.effectiveDate}',
                   style: textTheme.bodyMedium,
                 );
               }
               final section = document.sections[index - 1];
               return Padding(
-                padding: const EdgeInsets.only(top: 34),
+                padding: const EdgeInsets.only(top: AppSpace.section),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -49,11 +49,10 @@ class LegalDocumentScreen extends StatelessWidget {
                       header: true,
                       child: Text(section.title, style: textTheme.titleLarge),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpace.heading),
                     Text(
                       section.body,
                       style: textTheme.bodyLarge?.copyWith(
-                        height: 1.55,
                         color: colors.textSecondary,
                       ),
                     ),

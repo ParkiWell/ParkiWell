@@ -79,11 +79,16 @@ Future<void> main() async {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 400));
     }
+    await binding.takeScreenshot('auth-home-cloud');
+
+    await tester.tap(find.text('Profile'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
     expect(
       find.textContaining('Alex'),
       findsWidgets,
-      reason: 'Cloud profile name should appear on Home',
+      reason: 'Cloud profile name should appear on Profile',
     );
-    await binding.takeScreenshot('auth-home-cloud');
   });
 }

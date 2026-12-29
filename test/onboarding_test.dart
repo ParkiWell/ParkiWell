@@ -4,10 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const legalLine = 'By continuing, you accept the Terms and Privacy';
+const legalLine =
+    'By continuing, you agree to the Terms of Service and Privacy Policy.';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +44,7 @@ void main() {
         theme: AppTheme.lightTheme(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(textScale),
+            textScaler: AppTextScaler(TextScaler.linear(textScale)),
             disableAnimations: reduceMotion,
           ),
           child: child!,
@@ -58,7 +61,7 @@ void main() {
     await tester.ensureVisible(target);
     await tester.pump(const Duration(milliseconds: 50));
     if (text == 'Finish setup' ||
-        text.endsWith('first') ||
+        text == 'Take a quick tour' ||
         text == 'Go to Home') {
       // These actions write to storage, which completes on the real clock.
       await tester.runAsync(() async {
@@ -78,21 +81,21 @@ void main() {
     await pumpSetup(tester, onComplete: () => completed = true);
 
     await tapText(tester, 'Get started');
-    expect(find.textContaining('A coach that sees'), findsOneWidget);
+    expect(find.text('Meet Motion Coach'), findsOneWidget);
     await tapText(tester, 'Continue');
     expect(find.text('What should we call you?'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Ada');
     await tester.pump();
     await tapText(tester, 'Continue');
 
-    expect(find.text('What would help you most, Ada?'), findsOneWidget);
-    await tapText(tester, 'Moving with more confidence');
+    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    await tapText(tester, 'Movement exercises');
     await tapText(tester, 'Continue');
 
-    expect(find.text('Set a weekly rhythm'), findsOneWidget);
-    await tester.tap(find.byTooltip('More Speech sessions'));
+    expect(find.text('Set your weekly goals'), findsOneWidget);
+    await tester.tap(find.byTooltip('More speech sessions'));
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('5 times a week'), findsOneWidget);
+    expect(find.text('5 per week'), findsOneWidget);
     await tapText(tester, 'Continue');
 
     await tapText(tester, legalLine);
@@ -103,7 +106,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tapText(tester, 'Finish setup');
 
-    expect(find.text('You are ready, Ada.'), findsOneWidget);
+    expect(find.text("You're all set, Ada."), findsOneWidget);
     await tapText(tester, 'Go to Home');
 
     expect(completed, isTrue);
@@ -122,12 +125,12 @@ void main() {
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
-    expect(find.text('What would help you most?'), findsOneWidget);
+    expect(find.text('What would you like to focus on?'), findsOneWidget);
     await tapText(tester, 'Continue');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Finish setup');
 
-    expect(find.text('You are ready.'), findsOneWidget);
+    expect(find.text("You're all set."), findsOneWidget);
     expect(singleton.hasProfile, isTrue);
     expect(singleton.firstName, isNull);
   });
@@ -143,10 +146,49 @@ void main() {
     await tapText(tester, 'Continue');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Finish setup');
-    await tapText(tester, 'Show me around first');
+    await tapText(tester, 'Take a quick tour');
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('parkiwell_main_tutorial_completed_v1'), isNull);
+  });
+
+  testWidgets('skipping the name question drops a name typed before', (
+    tester,
+  ) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Continue');
+    expect(find.text('First name (optional)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Ada');
+    await tester.pump();
+    await tapText(tester, 'Skip for now');
+    await tester.tap(find.byTooltip('Go back'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('Ada'), findsNothing);
+  });
+
+  testWidgets('a goal of zero reads as no goal and cannot go lower', (
+    tester,
+  ) async {
+    singleton.weeklyPhysicalExerciseGoal = 1;
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Continue');
+    await tester.tap(find.byTooltip('Fewer movement sessions'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('No goal'), findsOneWidget);
+    final fewer = tester.widget<IconButton>(
+      find.ancestor(
+        of: find.byTooltip('Fewer movement sessions'),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(fewer.onPressed, isNull);
   });
 
   testWidgets('back returns to the previous question with its answer', (
@@ -212,16 +254,24 @@ void main() {
       await pumpSetup(tester, size: size, textScale: scale, reduceMotion: true);
       expect(tester.takeException(), isNull, reason: 'welcome');
       for (final (action, next) in <(String, String)>[
-        ('Get started', 'A coach that sees\nyou move'),
+        ('Get started', 'Meet Motion Coach'),
         ('Continue', 'What should we call you?'),
-        ('Skip for now', 'What would help you most?'),
-        ('Continue', 'Set a weekly rhythm'),
-        ('Continue', 'Your records stay\non this phone'),
-        ('Finish setup', 'You are ready.'),
+        ('Skip for now', 'What would you like to focus on?'),
+        ('Continue', 'Set your weekly goals'),
+        ('Continue', 'Your records stay on this device'),
+        ('Finish setup', "You're all set."),
       ]) {
         await tapText(tester, action);
         expect(tester.takeException(), isNull, reason: next);
         expect(find.text(next), findsOneWidget);
+        // The heading is in view when the stage opens, and so is the button.
+        final heading = tester.getRect(find.text(next));
+        expect(heading.top, inInclusiveRange(0, size.height), reason: next);
+        expect(
+          find.byType(ModernButton).hitTestable(),
+          findsWidgets,
+          reason: next,
+        );
       }
     });
   }

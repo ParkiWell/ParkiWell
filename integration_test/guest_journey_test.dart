@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:parkiwell/legal/legal_consent.dart';
 import 'package:parkiwell/main.dart' as app;
+import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
+import 'package:parkiwell/singleton.dart';
 
 /// Goes through the first day of someone who has no account: setup, the tour,
-/// a symptom, a medication and its dose, and the motion coach practice.
+/// a symptom, a medication, and Motion Coach.
 ///
 /// Uninstall the app first, because the journey starts at setup:
 ///
@@ -43,19 +46,25 @@ void main() {
 
     await see(find.text('Get started'), seconds: 20);
     await tap('Get started');
-    await see(find.text('A coach that sees\nyou move'));
+    await see(find.text('Meet Motion Coach'));
     await tap('Continue');
     await tester.enterText(await see(find.byType(TextField)), 'Janet');
     await tap('Continue');
-    await see(find.text('What would help you most, Janet?'));
-    await tap('Moving with more confidence');
+    await see(find.text('What would you like to focus on?'));
+    await tap('Movement exercises');
     await tap('Continue');
-    await see(find.text('Set a weekly rhythm'));
+    await see(find.text('Set your weekly goals'));
     await tap('Continue');
-    await tap('Finish setup');
-    await tap('Show me around first');
+    // A build with an account service offers both ways to finish.
+    await see(find.byType(LegalConsent));
+    await tap(
+      Singleton().isCloudConfigured
+          ? 'Continue without an account'
+          : 'Finish setup',
+    );
+    await tap('Take a quick tour');
 
-    await tap('Start tour');
+    await see(find.text('Your day'));
     while (find.text('Done').hitTestable().evaluate().isEmpty) {
       await tap('Next');
       await tester.pump(const Duration(seconds: 1));
@@ -64,8 +73,9 @@ void main() {
 
     await tap('Log a symptom');
     await tap('Tremor');
+    await tap('Mild');
     await tap('Save symptom');
-    await see(find.text('Tremor saved'));
+    await see(find.text('Tremor logged'));
 
     await tap('Health');
     await tap('Add a medication');
@@ -76,18 +86,17 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await tap('Morning');
     await tap('Save medication');
-    await see(find.text('Carbidopa-Levodopa is saved'));
-    await tap('Done');
+    await see(find.text('Carbidopa-Levodopa added'));
     await see(find.text('Carbidopa-Levodopa'));
 
     await tap('Home');
 
-    await tap('Motion coach');
-    await see(find.text('Arm raise'));
+    await tap('Motion Coach');
+    await see(find.byType(MotionCoachHomeScreen));
     await back();
 
     await tap('Profile');
-    await see(find.text('Your goals this week'));
+    await see(find.textContaining('Janet'));
     expect(tester.takeException(), isNull);
   });
 }

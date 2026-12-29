@@ -4,28 +4,33 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../legal/legal_consent.dart';
+import '../profile/care_focus_view.dart' show careFocusWords;
 import '../services/care_focus.dart';
 import '../services/tutorial_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
+import '../widgets/app_page.dart' show GroupedSection, scaledIconSize;
+import '../widgets/labeled_field.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/logo_3d.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
+import '../widgets/weekly_goal.dart';
 import 'account_screen.dart';
 import 'setup_coach_preview.dart';
 import 'setup_records_vault.dart';
 
 /// The stages of setup, in order. [account] is a side path from [welcome]
 /// and [records].
-enum SetupStage { welcome, coach, name, focus, rhythm, records, account, ready }
+enum SetupStage { welcome, coach, name, focus, goals, records, account, ready }
 
-/// First launch: a welcome, a look at the motion coach, three short
-/// questions, and a choice about where records are kept. No account is
-/// needed.
+/// First launch: a welcome, an introduction to Motion Coach, three short
+/// questions, and a choice between an account and none.
 ///
 /// The opening is one sequence. The mark draws itself, the silk spreads out
 /// from it, and the words arrive. The same cloth and mark then stay on screen
@@ -47,7 +52,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     SetupStage.coach,
     SetupStage.name,
     SetupStage.focus,
-    SetupStage.rhythm,
+    SetupStage.goals,
     SetupStage.records,
   ];
 
@@ -87,8 +92,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool _leaving = false;
 
   final Set<CareFocus> _focus = {};
-  late int _speechGoal = _singleton.weeklySpeechExerciseGoal.clamp(0, 7);
-  late int _movementGoal = _singleton.weeklyPhysicalExerciseGoal.clamp(0, 7);
+  late int _speechGoal = _singleton.weeklySpeechExerciseGoal.clamp(0, 14);
+  late int _movementGoal = _singleton.weeklyPhysicalExerciseGoal.clamp(0, 14);
 
   bool get _still => MediaQuery.disableAnimationsOf(context);
 
@@ -184,11 +189,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     setState(() => _saving = false);
     if (!saved) {
       HapticUtils.error();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Setup could not be saved. Please try again.'),
-        ),
-      );
+      showAppMessage(context, "Couldn't save your setup. Try again.");
       return;
     }
     _goTo(SetupStage.ready);
@@ -221,19 +222,18 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (mounted) widget.onComplete();
   }
 
-  /// The fraction of the screen the cloth covers on each stage. Large text
-  /// needs the room, so the cloth draws back to a strip.
-  double _horizon(bool largeText, bool keyboardOpen) {
+  /// The fraction of the screen the cloth covers on each stage. A question
+  /// starts right under the header, so the cloth stays behind the header
+  /// there. Large text needs the same room on every stage.
+  double _horizon(MediaQueryData media, bool largeText, bool keyboardOpen) {
     if (_leaving || !_arrived) return 1.4;
-    if (_stage == SetupStage.ready) return largeText ? 0.45 : 0.74;
-    if (largeText || keyboardOpen) return 0.20;
+    if (largeText || keyboardOpen) return 0.16;
     return switch (_stage) {
-      SetupStage.welcome => 0.56,
+      // A little past the mark, so the cloth ends above the words.
+      SetupStage.welcome => _markRoom(media) / media.size.height + 0.17,
       SetupStage.coach => 0.66,
-      SetupStage.name => 0.52,
-      SetupStage.focus => 0.30,
-      SetupStage.rhythm => 0.38,
-      SetupStage.records => 0.62,
+      SetupStage.name || SetupStage.focus || SetupStage.goals => 0.18,
+      SetupStage.records => 0.54,
       SetupStage.account => 0.10,
       SetupStage.ready => 0.74,
     };
@@ -242,7 +242,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final largeText = media.textScaler.scale(10) > 13.5;
+    final largeText = usesLargeText(context);
     final keyboardOpen = media.viewInsets.bottom > 0;
 
     return PopScope(
@@ -257,7 +257,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           fit: StackFit.expand,
           children: [
             SilkBackdrop(
-              horizon: _horizon(largeText, keyboardOpen),
+              horizon: _horizon(media, largeText, keyboardOpen),
               phase: _stage.index * 0.85,
               calm: _stage == SetupStage.ready ? 0.7 : 0.2,
               duration: Duration(
@@ -279,29 +279,33 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                   child: _buildStageSwitcher(),
                 ),
               ),
-            _buildMark(media, largeText, keyboardOpen),
+            _buildMark(media, largeText),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMark(MediaQueryData media, bool largeText, bool keyboardOpen) {
+  /// The height above the words of the welcome stage, which need about 510
+  /// pixels with the buttons.
+  double _markRoom(MediaQueryData media) =>
+      math.max(media.size.height - media.padding.top - 510, 90);
+
+  Widget _buildMark(MediaQueryData media, bool largeText) {
     final height = media.size.height;
     final top = media.padding.top;
-    final compact = largeText || keyboardOpen;
-    // The words and buttons of the opening stage need about 440 pixels. The
-    // mark takes the middle of what is left.
-    final room = height - top - 440;
-    final hero = (room * 0.80).clamp(84.0, 250.0);
-    // Between questions the mark waits at the upper right, level with the
-    // back button.
+    final room = _markRoom(media);
+    final hero = (room * 0.80).clamp(76.0, 250.0);
+    // The questions are the main thing on their stages, so the mark is small
+    // there and sits at the upper right, level with the back button.
     final (double size, double x, double y) = switch (_stage) {
       _ when !_arrived => (250, 0, height * 0.46),
       SetupStage.welcome when !largeText => (hero, 0, top + room * 0.52),
       SetupStage.ready when !largeText => (270, 0, height * 0.32),
-      SetupStage.name when !compact => (190, 0, height * 0.27),
-      SetupStage.account => (0, 1, top + 38),
+      // The words start at the top of these stages with large text.
+      SetupStage.account ||
+      SetupStage.welcome ||
+      SetupStage.ready => (0, 1, top + 38),
       _ => (76, 0.94, top + 38),
     };
     final shown = !_leaving && size > 0;
@@ -363,7 +367,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           SetupStage.coach => _buildCoach(),
           SetupStage.name => _buildName(),
           SetupStage.focus => _buildFocus(),
-          SetupStage.rhythm => _buildRhythm(),
+          SetupStage.goals => _buildGoals(),
           SetupStage.records => _buildRecords(),
           SetupStage.account => AccountScreen(
             startInSignIn: _accountSignIn,
@@ -380,10 +384,18 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildWelcome() {
     final colors = context.colors;
-    final promises = [
-      (AppIcons.motionCoach, colors.movement, 'A coach that sees you move'),
-      (AppIcons.medication, colors.primary, 'Every dose, right on time'),
-      (AppIcons.trend, colors.speech, 'Symptoms you can see and share'),
+    final features = [
+      (
+        AppIcons.medication,
+        colors.medication,
+        'Medication tracking and reminders',
+      ),
+      (AppIcons.symptom, colors.symptom, 'Symptom tracking and history'),
+      (
+        AppIcons.motionCoach,
+        colors.movement,
+        'Guided movement and speech exercises',
+      ),
     ];
     return _StageFrame(
       maxWidth: _maxWidth,
@@ -398,21 +410,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             child: Semantics(
               header: true,
               child: Text(
-                'Keep moving with\nParkinson\'s.',
-                style: _heroStyle(),
+                'Welcome to ParkiWell',
+                style: Theme.of(context).textTheme.displayMedium,
               ),
             ),
           ),
-          const SizedBox(height: 26),
-          for (var i = 0; i < promises.length; i++) ...[
-            if (i > 0) const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.s2),
+          Reveal(
+            delay: const Duration(milliseconds: 420),
+            child: Text(
+              "Support for everyday life with Parkinson's. You don't need an "
+              'account to use it.',
+              style: _descriptionStyle(),
+            ),
+          ),
+          const SizedBox(height: AppSpace.s6),
+          for (final (index, (icon, color, text)) in features.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpace.s4),
             Reveal(
-              delay: Duration(milliseconds: 520 + i * 120),
-              child: _PromiseRow(
-                icon: promises[i].$1,
-                color: promises[i].$2,
-                text: promises[i].$3,
-              ),
+              delay: Duration(milliseconds: 560 + index * 120),
+              child: _IconLine(icon: icon, color: color, text: text),
             ),
           ],
         ],
@@ -427,53 +444,63 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ),
         Reveal(
           delay: const Duration(milliseconds: 1060),
-          child: TextButton(
+          child: ModernButton(
+            text: 'I already have an account',
+            isOutlined: true,
             onPressed: () => _openAccount(signIn: true),
-            child: const Text('I already have an account'),
           ),
         ),
       ],
     );
   }
 
-  /// The room a picture may take above a title. Large text gets it all.
-  double _pictureHeight() {
-    final media = MediaQuery.of(context);
-    if (media.textScaler.scale(10) > 13.5) return 0;
-    return ((media.size.height - 480) * 0.92).clamp(0.0, 440.0);
+  TextStyle? _descriptionStyle() => Theme.of(
+    context,
+  ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary);
+
+  /// The room for a picture above words and buttons that need [reserved]
+  /// pixels. It is 0 when a picture would be too small to read, and with
+  /// large text, which needs the room.
+  double _pictureHeight({required double reserved}) {
+    if (usesLargeText(context)) return 0;
+    final room = (MediaQuery.sizeOf(context).height - reserved) * 0.94;
+    return room < 130 ? 0 : math.min(room, 440);
   }
 
   Widget _buildCoach() {
-    final height = _pictureHeight();
+    final height = _pictureHeight(reserved: 505);
     return _buildQuestion(
-      picture: height < 130 ? null : SetupCoachPreview(height: height),
-      title: 'A coach that sees\nyou move',
+      picture: height == 0 ? null : SetupCoachPreview(height: height),
+      title: 'Meet Motion Coach',
       detail:
-          'It counts each movement and tells you how to improve the next '
-          'one. Your video stays on this phone.',
+          "Motion Coach uses your phone's camera to count repetitions and "
+          'give feedback as you exercise.',
+      child: _IconLine(
+        icon: AppIcons.lock,
+        color: context.colors.primary,
+        text: 'Video is processed on your device and is never uploaded.',
+        isQuiet: true,
+      ),
+      childGap: AppSpace.s4,
       actions: [
         ModernButton(text: 'Continue', onPressed: () => _goTo(SetupStage.name)),
       ],
     );
   }
 
-  TextStyle _heroStyle() => Theme.of(context).textTheme.displayMedium!.copyWith(
-    fontSize: 42,
-    height: 1.05,
-    letterSpacing: -1.4,
-    fontWeight: FontWeight.w700,
-  );
-
   Widget _buildQuestion({
     required String title,
-    String? detail,
+    required String detail,
     Widget? picture,
     Widget? child,
+    double childGap = AppSpace.s6,
     required List<Widget> actions,
+    Widget? footnote,
   }) {
     final step = _steps.indexOf(_stage);
     return _StageFrame(
       maxWidth: _maxWidth,
+      restsOnActions: picture != null,
       header: _SetupHeader(
         step: step,
         count: _steps.length,
@@ -483,7 +510,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (picture != null) ...[picture, const SizedBox(height: 30)],
+          if (picture != null) ...[
+            picture,
+            const SizedBox(height: AppSpace.s6),
+          ],
           Reveal(
             delay: const Duration(milliseconds: 80),
             blur: 6,
@@ -495,84 +525,56 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               ),
             ),
           ),
-          if (detail != null) ...[
-            const SizedBox(height: 10),
-            Reveal(
-              delay: const Duration(milliseconds: 140),
-              child: Text(
-                detail,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: context.colors.textSecondary,
-                ),
-              ),
-            ),
+          const SizedBox(height: AppSpace.s2),
+          Reveal(
+            delay: const Duration(milliseconds: 140),
+            child: Text(detail, style: _descriptionStyle()),
+          ),
+          if (child != null) ...[
+            SizedBox(height: childGap),
+            Reveal(delay: const Duration(milliseconds: 200), child: child),
           ],
-          if (child != null) ...[const SizedBox(height: 26), child],
         ],
       ),
       actions: actions,
+      footnote: footnote,
     );
   }
 
   Widget _buildName() {
-    final colors = context.colors;
-    final style = Theme.of(context).textTheme.headlineLarge!;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return _buildQuestion(
       title: 'What should we call you?',
-      child: Reveal(
-        delay: const Duration(milliseconds: 200),
+      detail: 'Enter your first name to personalize ParkiWell.',
+      child: LabeledField(
+        label: 'First name (optional)',
         child: TextField(
           controller: _nameController,
           focusNode: _nameFocus,
-          style: style.copyWith(color: colors.primary),
-          cursorWidth: 3,
-          cursorRadius: const Radius.circular(2),
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.givenName],
           onSubmitted: (_) => _goTo(SetupStage.focus),
-          decoration: InputDecoration(
-            hintText: 'First name',
-            hintStyle: style.copyWith(color: colors.textTertiary),
-            filled: false,
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: colors.border, width: 1.5),
-            ),
-            focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: colors.primary, width: 2.5),
-            ),
-          ),
         ),
       ),
       actions: [
         ModernButton(
-          text: _name.isEmpty ? 'Skip for now' : 'Continue',
-          isOutlined: _name.isEmpty,
+          text: 'Continue',
           onPressed: () => _goTo(SetupStage.focus),
         ),
+        // Someone who is typing has decided to give a name, and the field
+        // needs the room above the keyboard.
+        if (!keyboardOpen)
+          TextActionButton(
+            text: 'Skip for now',
+            onPressed: () {
+              _nameController.clear();
+              _goTo(SetupStage.focus);
+            },
+          ),
       ],
     );
   }
-
-  static const List<_FocusOption> _focusOptions = [
-    _FocusOption(
-      CareFocus.medications,
-      AppIcons.medication,
-      'Taking medications on time',
-    ),
-    _FocusOption(
-      CareFocus.symptoms,
-      AppIcons.symptom,
-      'Understanding my symptoms',
-    ),
-    _FocusOption(
-      CareFocus.movement,
-      AppIcons.motionCoach,
-      'Moving with more confidence',
-    ),
-    _FocusOption(CareFocus.speech, AppIcons.speech, 'Keeping my voice strong'),
-  ];
 
   void _toggleFocus(CareFocus focus) {
     HapticUtils.selectionClick();
@@ -583,22 +585,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildFocus() {
     return _buildQuestion(
-      title: _name.isEmpty
-          ? 'What would help you most?'
-          : 'What would help you most, $_name?',
-      detail: 'Home puts these first. Choose as many as you like.',
+      title: 'What would you like to focus on?',
+      detail:
+          'Choose one or more areas to show first on Home. You can change '
+          'them later in Profile.',
       child: Column(
         children: [
-          for (var i = 0; i < _focusOptions.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            Reveal(
-              delay: Duration(milliseconds: 200 + i * 70),
-              child: _ChoiceTile(
-                icon: _focusOptions[i].icon,
-                label: _focusOptions[i].label,
-                selected: _focus.contains(_focusOptions[i].focus),
-                onTap: () => _toggleFocus(_focusOptions[i].focus),
-              ),
+          for (final focus in CareFocus.values) ...[
+            if (focus.index > 0) const SizedBox(height: AppSpace.s3),
+            _ChoiceTile(
+              icon: careFocusWords(focus).icon,
+              label: careFocusWords(focus).label,
+              selected: _focus.contains(focus),
+              onTap: () => _toggleFocus(focus),
             ),
           ],
         ],
@@ -606,37 +605,32 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       actions: [
         ModernButton(
           text: 'Continue',
-          onPressed: () => _goTo(SetupStage.rhythm),
+          onPressed: () => _goTo(SetupStage.goals),
         ),
       ],
     );
   }
 
-  Widget _buildRhythm() {
+  Widget _buildGoals() {
+    Widget row(Widget child) =>
+        Padding(padding: const EdgeInsets.all(AppSpace.card), child: child);
     return _buildQuestion(
-      title: 'Set a weekly rhythm',
+      title: 'Set your weekly goals',
       detail:
-          'Pick a pace that feels comfortable. You can change it at any '
-          'time.',
-      child: Column(
+          "Choose how often you'd like to practice. Your goals are a personal "
+          'choice, and you can change them at any time.',
+      child: GroupedSection(
         children: [
-          Reveal(
-            delay: const Duration(milliseconds: 200),
-            child: _RhythmControl(
-              icon: AppIcons.motionCoach,
-              label: 'Movement',
-              color: context.colors.movement,
+          row(
+            WeeklyGoalStepper(
+              label: 'Movement sessions',
               value: _movementGoal,
               onChanged: (value) => setState(() => _movementGoal = value),
             ),
           ),
-          const SizedBox(height: 14),
-          Reveal(
-            delay: const Duration(milliseconds: 280),
-            child: _RhythmControl(
-              icon: AppIcons.speech,
-              label: 'Speech',
-              color: context.colors.speech,
+          row(
+            WeeklyGoalStepper(
+              label: 'Speech sessions',
               value: _speechGoal,
               onChanged: (value) => setState(() => _speechGoal = value),
             ),
@@ -654,27 +648,35 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildRecords() {
     final canCreateAccount = _singleton.isCloudConfigured;
-    final height = _pictureHeight();
+    final height = _pictureHeight(reserved: canCreateAccount ? 585 : 530);
     return _buildQuestion(
-      picture: height < 130 ? null : SetupRecordsVault(height: height),
-      title: 'Your records stay\non this phone',
+      picture: height == 0 ? null : SetupRecordsVault(height: height),
+      title: canCreateAccount
+          ? 'Use ParkiWell without an account'
+          : 'Your records stay on this device',
       detail: canCreateAccount
-          ? 'No account, no ads, no tracking. Add an account whenever you '
-                'want a backup.'
-          : 'No account, no ads, no tracking.',
+          ? 'Your records are encrypted and stored on this device. You can '
+                'create an account now or later to back them up.'
+          : 'Your records are encrypted and stored only on this device. You '
+                'can export a backup file from Settings.',
       actions: [
         ModernButton(
-          text: 'Finish setup',
+          text: canCreateAccount
+              ? 'Continue without an account'
+              : 'Finish setup',
           isLoading: _saving,
           onPressed: _continueWithoutAccount,
         ),
         if (canCreateAccount)
-          TextButton(
-            onPressed: _saving ? null : () => _openAccount(signIn: false),
-            child: const Text('Create an account'),
+          ModernButton(
+            text: 'Create an account',
+            isOutlined: true,
+            onPressed: () {
+              if (!_saving) _openAccount(signIn: false);
+            },
           ),
-        const LegalConsent(),
       ],
+      footnote: const LegalConsent(),
     );
   }
 
@@ -692,19 +694,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               header: true,
               liveRegion: true,
               child: Text(
-                _name.isEmpty ? 'You are ready.' : 'You are ready, $_name.',
-                style: _heroStyle().copyWith(fontSize: 40),
+                _name.isEmpty ? "You're all set." : "You're all set, $_name.",
+                style: Theme.of(context).textTheme.displaySmall,
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.s2),
           Reveal(
             delay: const Duration(milliseconds: 420),
             child: Text(
-              'Home shows the next thing to do each day.',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: context.colors.textSecondary,
-              ),
+              'Home shows your medication schedule and activities for today.',
+              style: _descriptionStyle(),
             ),
           ),
         ],
@@ -719,9 +719,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ),
         Reveal(
           delay: const Duration(milliseconds: 660),
-          child: TextButton(
+          child: ModernButton(
+            text: 'Take a quick tour',
+            isOutlined: true,
             onPressed: () => unawaited(_finish(showTour: true)),
-            child: const Text('Show me around first'),
           ),
         ),
       ],
@@ -729,24 +730,34 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 }
 
-/// The layout of one stage: an optional header, a body that rests just
-/// above the actions, and actions pinned in reach of a thumb. The body
-/// scrolls when large text needs more room.
+/// The layout of one stage: an optional header, a body that scrolls when it
+/// needs more room, and actions pinned in reach of a thumb.
 class _StageFrame extends StatelessWidget {
   final double maxWidth;
   final Widget? header;
   final Widget body;
   final List<Widget> actions;
 
+  /// Small print that belongs to [actions]. With large text it follows the
+  /// body, because the pinned actions would otherwise fill the screen.
+  final Widget? footnote;
+
+  /// Places the body just above the actions, for a stage with a picture or
+  /// the mark in the space above. A question starts under the header.
+  final bool restsOnActions;
+
   const _StageFrame({
     required this.maxWidth,
     required this.body,
     required this.actions,
     this.header,
+    this.footnote,
+    this.restsOnActions = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final largeText = usesLargeText(context);
     return SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -757,17 +768,27 @@ class _StageFrame extends StatelessWidget {
               ?header,
               Expanded(
                 child: LayoutBuilder(
-                  builder: (context, box) => SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.gutter,
-                    ),
-                    reverse: true,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: box.maxHeight),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [body, const SizedBox(height: 28)],
+                  builder: (context, box) => _BottomFade(
+                    enabled: largeText,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.gutter,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: box.maxHeight),
+                        child: Column(
+                          mainAxisAlignment: restsOnActions && !largeText
+                              ? MainAxisAlignment.end
+                              : MainAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!restsOnActions)
+                              const SizedBox(height: AppSpace.s6),
+                            body,
+                            const SizedBox(height: AppSpace.s6),
+                            if (largeText) ?footnote,
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -776,18 +797,19 @@ class _StageFrame extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpace.gutter,
-                  0,
+                  AppSpace.s2,
                   AppSpace.gutter,
-                  12,
+                  AppSpace.s3,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 0; i < actions.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 6),
-                      actions[i],
+                    for (final (index, action) in actions.indexed) ...[
+                      if (index > 0) const SizedBox(height: AppSpace.s3),
+                      action,
                     ],
+                    if (!largeText) ?footnote,
                   ],
                 ),
               ),
@@ -795,6 +817,30 @@ class _StageFrame extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Fades out the lower edge of [child], which shows that a page goes on under
+/// the buttons.
+class _BottomFade extends StatelessWidget {
+  final bool enabled;
+  final Widget child;
+
+  const _BottomFade({required this.enabled, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Colors.black, Colors.black, Colors.transparent],
+        stops: [0, math.max(0, 1 - AppSpace.s6 / bounds.height), 1],
+      ).createShader(bounds),
+      child: child,
     );
   }
 }
@@ -843,11 +889,11 @@ class _SetupHeader extends StatelessWidget {
                           height: 5,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(3),
-                            // Navy and white keep the count readable over
-                            // any fold of the cloth.
+                            // Two strengths of the text color stay apart over
+                            // the cloth and over the page.
                             color: i <= step
                                 ? colors.textPrimary
-                                : colors.surface.withValues(alpha: 0.62),
+                                : colors.textPrimary.withValues(alpha: 0.24),
                           ),
                         ),
                       ),
@@ -863,15 +909,6 @@ class _SetupHeader extends StatelessWidget {
       ),
     );
   }
-}
-
-@immutable
-class _FocusOption {
-  final CareFocus focus;
-  final IconData icon;
-  final String label;
-
-  const _FocusOption(this.focus, this.icon, this.label);
 }
 
 /// A large choice that fills with blue when selected.
@@ -904,6 +941,8 @@ class _ChoiceTileState extends State<_ChoiceTile> {
         ? colors.textOnPrimary
         : colors.textPrimary;
 
+    final largeText = usesLargeText(context);
+
     return Semantics(
       button: true,
       checked: widget.selected,
@@ -919,13 +958,13 @@ class _ChoiceTileState extends State<_ChoiceTile> {
             curve: Curves.easeOut,
             decoration: BoxDecoration(
               color: widget.selected ? colors.primary : colors.surface,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               boxShadow: surfaceShadow(context),
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 onTap: widget.onTap,
                 onHighlightChanged: (value) => setState(() => _pressed = value),
                 child: ConstrainedBox(
@@ -937,12 +976,17 @@ class _ChoiceTileState extends State<_ChoiceTile> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          widget.icon,
-                          size: 24,
-                          color: widget.selected ? foreground : colors.primary,
-                        ),
-                        const SizedBox(width: 16),
+                        // Large text needs the width of the icon.
+                        if (!largeText) ...[
+                          Icon(
+                            widget.icon,
+                            size: 24,
+                            color: widget.selected
+                                ? foreground
+                                : colors.primary,
+                          ),
+                          const SizedBox(width: AppSpace.s4),
+                        ],
                         Expanded(
                           child: Text(
                             widget.label,
@@ -980,146 +1024,36 @@ class _ChoiceTileState extends State<_ChoiceTile> {
   }
 }
 
-/// Sets how many days a week to practice. Seven bars show the week, and
-/// each step of the count lights one more.
-class _RhythmControl extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final int value;
-  final ValueChanged<int> onChanged;
-
-  const _RhythmControl({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.value,
-    required this.onChanged,
-  });
-
-  void _change(int delta) {
-    final next = (value + delta).clamp(0, 7);
-    if (next == value) {
-      HapticUtils.error();
-      return;
-    }
-    HapticUtils.selectionClick();
-    onChanged(next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final times = switch (value) {
-      0 => 'No goal',
-      1 => 'Once a week',
-      2 => 'Twice a week',
-      7 => 'Every day',
-      _ => '$value times a week',
-    };
-
-    Widget step(IconData icon, String tooltip, int delta) => IconButton(
-      onPressed: () => _change(delta),
-      tooltip: tooltip,
-      icon: Icon(icon, size: 22),
-      style: IconButton.styleFrom(
-        fixedSize: const Size.square(AppSpace.control),
-        backgroundColor: colors.surfaceVariant,
-        foregroundColor: colors.textPrimary,
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 14, 20),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: surfaceShadow(context),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  label: '$label, $times',
-                  child: ExcludeSemantics(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(label, style: textTheme.titleLarge),
-                        const SizedBox(height: 3),
-                        Text(
-                          times,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              step(AppIcons.remove, 'Fewer $label sessions', -1),
-              const SizedBox(width: 10),
-              step(AppIcons.add, 'More $label sessions', 1),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ExcludeSemantics(
-            child: Row(
-              children: [
-                for (var day = 0; day < 7; day++) ...[
-                  if (day > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: AnimatedContainer(
-                      duration: still
-                          ? Duration.zero
-                          : Duration(milliseconds: 260 + day * 30),
-                      curve: Curves.easeOutBack,
-                      height: day < value ? 12 : 8,
-                      decoration: BoxDecoration(
-                        color: day < value ? color : colors.divider,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PromiseRow extends StatelessWidget {
+/// A short line of text after an icon.
+class _IconLine extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String text;
 
-  const _PromiseRow({
+  /// True for supporting text.
+  final bool isQuiet;
+
+  const _IconLine({
     required this.icon,
     required this.color,
     required this.text,
+    this.isQuiet = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Row(
+      crossAxisAlignment: usesLargeText(context)
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 24, color: color),
-        const SizedBox(width: 16),
+        Icon(icon, size: scaledIconSize(context, 24), color: color),
+        const SizedBox(width: AppSpace.s3),
         Expanded(
           child: Text(
             text,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+            style: isQuiet ? textTheme.bodyMedium : textTheme.titleSmall,
           ),
         ),
       ],

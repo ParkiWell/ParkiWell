@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
 import 'liquid_glass.dart' show surfaceShadow;
 import 'modern_button.dart';
 
@@ -47,7 +48,10 @@ Future<void> showGuideDialog(
             ),
             clipBehavior: Clip.antiAlias,
             child: Padding(
-              padding: const EdgeInsets.all(26),
+              // Long words need the width at the largest text sizes.
+              padding: EdgeInsets.all(
+                usesLargeText(ctx) ? AppSpace.s4 : AppSpace.s6,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,19 +68,12 @@ Future<void> showGuideDialog(
                           const SizedBox(height: 14),
                           Semantics(
                             header: true,
-                            child: Text(
-                              title,
-                              textScaler: MediaQuery.textScalerOf(
-                                ctx,
-                              ).clamp(maxScaleFactor: 1.5),
-                              style: textTheme.headlineMedium,
-                            ),
+                            child: Text(title, style: textTheme.headlineMedium),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             body,
                             style: textTheme.bodyLarge?.copyWith(
-                              height: 1.5,
                               color: colors.textSecondary,
                             ),
                           ),
@@ -105,7 +102,9 @@ Future<void> showGuideDialog(
           ctx,
         ).colorScheme.scrim.withValues(alpha: solid ? 0.6 : 0.25),
         child: SafeArea(
-          minimum: const EdgeInsets.all(24),
+          minimum: EdgeInsets.all(
+            usesLargeText(ctx) ? AppSpace.s3 : AppSpace.s6,
+          ),
           child: Center(
             // This detector absorbs taps on the guide, so only a tap
             // outside closes it.
