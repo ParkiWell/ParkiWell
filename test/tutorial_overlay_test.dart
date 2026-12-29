@@ -247,7 +247,7 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: tallTarget,
-              title: 'Your day at a glance',
+              title: 'Your day',
               description:
                   'Home shows the medications scheduled today, the symptoms '
                   'you logged, and your practice this week.',
@@ -289,10 +289,10 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: target,
-              title: 'Practice with a plan',
+              title: 'Practice movement and speech',
               description:
-                  'Recovery holds guided speech and movement sessions. Set '
-                  'a weekly goal here and watch it fill as you practice.',
+                  'Find guided exercises, try Motion Coach, set weekly goals, '
+                  'and review your practice history.',
             ),
           ],
           child: Scaffold(
@@ -346,10 +346,10 @@ void main() {
           steps: <TutorialStep>[
             TutorialStep(
               targetKey: target,
-              title: 'Practice with a plan',
+              title: 'Practice movement and speech',
               description:
-                  'Recovery holds guided speech and movement sessions. Tap '
-                  'Edit goal to choose how many you want each week.',
+                  'Find guided exercises, try Motion Coach, set weekly goals, '
+                  'and review your practice history.',
             ),
           ],
           child: Scaffold(

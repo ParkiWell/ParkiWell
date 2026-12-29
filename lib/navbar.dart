@@ -121,7 +121,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     _tutorialSteps = _buildTutorialSteps();
   }
 
-  /// Counts finished tours. Home and Recovery are keyed by it, so a scroll
+  /// Counts finished tours. Home and Practice are keyed by it, so a scroll
   /// that the tour made does not stay afterwards.
   int _tourRuns = 0;
   bool _tourWasActive = false;
@@ -256,7 +256,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         title: 'Settings and more',
         description: singleton.isCloudConfigured && singleton.isGuest
             ? 'Set up reminders, back up your data, or replay this tour. You '
-                  'can also sign in here with Apple, Google, or email. An '
+                  'can also create an account or sign in here with Apple, Google, or email. An '
                   'account is optional.'
             : 'Set up reminders, back up your data, or replay this tour.',
         actionLabel: 'Done',

@@ -68,29 +68,29 @@ void main() {
 
     await tester.tap(find.text('Open password update'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'New password'),
-      'short',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Confirm new password'),
-      'short',
-    );
+    await tester.enterText(find.byType(TextField).first, 'short');
+    await tester.enterText(find.byType(TextField).last, 'short');
     await tester.tap(find.text('Update password'));
     // The error vibration is two taps a moment apart.
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Use at least 8 characters.'), findsOneWidget);
-
-    await tester.enterText(
-      find.widgetWithText(TextField, 'New password'),
-      'long enough',
+    expect(
+      find.text('This password has fewer than 8 characters.'),
+      findsOneWidget,
     );
+
+    await tester.enterText(find.byType(TextField).first, 'long enough');
     await tester.tap(find.text('Update password'));
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
-    expect(find.text('Use at least 8 characters.'), findsNothing);
-    expect(find.text('The passwords do not match.'), findsOneWidget);
+    expect(
+      find.text('This password has fewer than 8 characters.'),
+      findsNothing,
+    );
+    expect(
+      find.text('The passwords do not match. Type the new password again.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Medication action exposes and records an adherence event', (

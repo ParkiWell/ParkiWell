@@ -49,13 +49,13 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>ParkiWell uses your camera to take profile photos, record exercise videos, and check your movement on this device.</string>
+	<string>ParkiWell uses the camera to count your repetitions, give feedback on your movement, and record practice videos. Video is processed on this device, and ParkiWell does not upload it.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ParkiWell uses your microphone to record sound with your practice videos.</string>
+	<string>ParkiWell uses the microphone to record sound in your practice videos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>ParkiWell saves an exercise video to your photos when you ask it to.</string>
+	<string>ParkiWell adds an exercise video to your photo library only when you choose to save it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ParkiWell uses your photo library so you can choose a profile picture or an exercise video to check on this device.</string>
+	<string>ParkiWell opens your photo library so you can choose a profile photo or an exercise video to analyze on this device.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

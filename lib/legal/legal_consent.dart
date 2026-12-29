@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart' show GroupedRow, GroupedSection;
+import '../widgets/sheet_frame.dart';
 import 'legal_document_screen.dart';
 
 /// The agreement line under an action that starts using ParkiWell.
@@ -18,28 +20,34 @@ class LegalConsent extends StatelessWidget {
     final style = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(color: colors.textSecondary);
+    final document = TextStyle(
+      color: colors.textPrimary,
+      fontWeight: FontWeight.w600,
+    );
     return Semantics(
       button: true,
+      hint: 'Opens both documents',
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: () {
           HapticUtils.lightImpact();
           _open(context);
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Center(
+          constraints: const BoxConstraints(
+            minHeight: 48,
+            minWidth: double.infinity,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
             child: Text.rich(
               TextSpan(
-                text: 'By continuing, you accept the ',
+                text: 'By continuing, you agree to the ',
                 children: [
-                  TextSpan(
-                    text: 'Terms and Privacy',
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  TextSpan(text: 'Terms of Service', style: document),
+                  const TextSpan(text: ' and '),
+                  TextSpan(text: 'Privacy Policy', style: document),
+                  const TextSpan(text: '.'),
                 ],
               ),
               textAlign: TextAlign.center,
@@ -54,27 +62,24 @@ class LegalConsent extends StatelessWidget {
   void _open(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 560),
-      builder: (sheet) => SafeArea(
+      builder: (sheet) => SheetFrame(
+        title: 'Terms and privacy',
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: GroupedSection(
             children: [
-              _DocumentRow(
+              GroupedRow(
                 icon: AppIcons.document,
                 title: 'Terms of Service',
-                detail: 'What you agree to when you use ParkiWell',
+                subtitle: 'What you agree to when you use ParkiWell',
                 onTap: () => _read(sheet, LegalDocumentType.termsOfService),
               ),
-              const SizedBox(height: 12),
-              _DocumentRow(
+              GroupedRow(
                 icon: AppIcons.privacy,
                 title: 'Privacy Policy',
-                detail: 'What is stored, where, and who can see it',
+                subtitle: 'What is stored, where, and who can see it',
                 onTap: () => _read(sheet, LegalDocumentType.privacyPolicy),
               ),
             ],
@@ -88,60 +93,6 @@ class LegalConsent extends StatelessWidget {
     HapticUtils.selectionClick();
     Navigator.of(sheet).push(
       MaterialPageRoute<void>(builder: (_) => LegalDocumentScreen(type: type)),
-    );
-  }
-}
-
-class _DocumentRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String detail;
-  final VoidCallback onTap;
-
-  const _DocumentRow({
-    required this.icon,
-    required this.title,
-    required this.detail,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final text = Theme.of(context).textTheme;
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Icon(icon, size: 26, color: colors.primary),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: text.titleLarge),
-                    const SizedBox(height: 3),
-                    Text(
-                      detail,
-                      style: text.bodyMedium?.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(AppIcons.forward, size: 18, color: colors.textTertiary),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

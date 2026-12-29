@@ -5,32 +5,27 @@ import '../services/care_focus.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
-/// The words and the glyph of each focus, the same as in setup.
+/// The words and the glyph of each health priority. Setup uses them too.
 ({String label, IconData icon}) careFocusWords(CareFocus focus) =>
     switch (focus) {
       CareFocus.medications => (
-        label: 'Taking medications on time',
+        label: 'Medication tracking',
         icon: AppIcons.medication,
       ),
-      CareFocus.symptoms => (
-        label: 'Understanding my symptoms',
-        icon: AppIcons.symptom,
-      ),
+      CareFocus.symptoms => (label: 'Symptom tracking', icon: AppIcons.symptom),
       CareFocus.movement => (
-        label: 'Moving with more confidence',
+        label: 'Movement exercises',
         icon: AppIcons.motionCoach,
       ),
-      CareFocus.speech => (
-        label: 'Keeping my voice strong',
-        icon: AppIcons.speech,
-      ),
+      CareFocus.speech => (label: 'Speech exercises', icon: AppIcons.speech),
     };
 
-/// What the person said they want help with, straight on the canvas.
+/// The areas that Home shows first, straight on the page canvas.
 class CareFocusView extends StatelessWidget {
   const CareFocusView({super.key});
 
@@ -50,38 +45,27 @@ class CareFocusView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        'What matters to you',
-                        textScaler: MediaQuery.textScalerOf(
-                          context,
-                        ).clamp(maxScaleFactor: 1.3),
-                        style: textTheme.titleLarge,
-                      ),
-                    ),
+              AdaptiveRow(
+                stackedGap: 0,
+                trailing: TextButton(
+                  onPressed: () => showCareFocusSheet(context),
+                  child: Text(
+                    chosen.isEmpty ? 'Choose' : 'Change',
+                    semanticsLabel: chosen.isEmpty
+                        ? 'Choose health priorities'
+                        : 'Change health priorities',
+                    textScaler: buttonTextScaler(context),
                   ),
-                  TextButton(
-                    onPressed: () => showCareFocusSheet(context),
-                    child: Text(
-                      chosen.isEmpty ? 'Choose' : 'Change',
-                      semanticsLabel: chosen.isEmpty
-                          ? 'Choose what matters to you'
-                          : 'Change what matters to you',
-                      textScaler: MediaQuery.textScalerOf(
-                        context,
-                      ).clamp(maxScaleFactor: 1.5),
-                    ),
-                  ),
-                ],
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text('Health priorities', style: textTheme.titleLarge),
+                ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpace.s1),
               if (chosen.isEmpty)
                 Text(
-                  'Pick what you want help with, and Home puts it first.',
+                  'Choose the areas you would like to see first on Home.',
                   style: textTheme.bodyLarge?.copyWith(
                     color: colors.textSecondary,
                   ),
@@ -89,7 +73,7 @@ class CareFocusView extends StatelessWidget {
               else
                 for (final focus in chosen)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
                     child: Row(
                       children: [
                         Icon(
@@ -101,9 +85,7 @@ class CareFocusView extends StatelessWidget {
                         Expanded(
                           child: Text(
                             careFocusWords(focus).label,
-                            style: textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: textTheme.bodyLarge,
                           ),
                         ),
                       ],
@@ -117,7 +99,7 @@ class CareFocusView extends StatelessWidget {
   }
 }
 
-/// Opens the focus choices. Each tap is saved at once.
+/// Opens the choice of health priorities. Each tap is saved at once.
 Future<void> showCareFocusSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
@@ -139,8 +121,8 @@ class _CareFocusSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SheetFrame(
-      title: 'What would help you most?',
-      description: 'Home puts these first. Choose as many as you like.',
+      title: 'Health priorities',
+      description: 'Choose one or more areas to show first on Home.',
       action: ModernButton(
         text: 'Done',
         onPressed: () => Navigator.pop(context),
@@ -158,7 +140,7 @@ class _CareFocusSheet extends StatelessWidget {
                   width: double.infinity,
                   child: ChoiceTile(
                     label: careFocusWords(focus).label,
-                    detail: _reasonFor(focus),
+                    detail: _contentsOf(focus),
                     selected: CareFocusStore.shared.includes(focus),
                     exclusive: false,
                     onTap: () => _toggle(focus),
@@ -172,10 +154,10 @@ class _CareFocusSheet extends StatelessWidget {
     );
   }
 
-  static String _reasonFor(CareFocus focus) => switch (focus) {
-    CareFocus.medications => 'Doses, times, and reminders',
-    CareFocus.symptoms => 'What changes, and when',
-    CareFocus.movement => 'Guided sessions and the motion coach',
-    CareFocus.speech => 'Voice and speech practice',
+  static String _contentsOf(CareFocus focus) => switch (focus) {
+    CareFocus.medications => 'Schedules, doses, and reminders',
+    CareFocus.symptoms => 'Symptom entries and trends',
+    CareFocus.movement => 'Guided sessions and Motion Coach',
+    CareFocus.speech => 'Guided speech and voice sessions',
   };
 }

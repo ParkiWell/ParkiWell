@@ -1195,11 +1195,11 @@ class CloudBackendService {
     if (error is! PostgrestException) return null;
     final message = error.message.toLowerCase();
     if (message.contains('rate limit')) {
-      return 'You have reached the hourly sharing limit. '
-          'Please try again a little later.';
+      return "You've reached the hourly limit for sharing. "
+          'Try again later.';
     }
     if (message.contains('length out of bounds')) {
-      return 'This post is too long to share.';
+      return 'This is too long to share. Shorten it and try again.';
     }
     return null;
   }

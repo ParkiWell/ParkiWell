@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'liquid_glass.dart';
+import 'modern_button.dart' show buttonTextScaler;
 
 /// The card that explains one step of the guided tour.
 class TutorialTooltip extends StatefulWidget {
@@ -56,11 +57,6 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
     final safeTotal = totalSteps <= 0 ? 1 : totalSteps;
     final safeStep = currentStep.clamp(1, safeTotal);
     final isLast = safeStep == safeTotal;
-    // The title and step count stop growing at 1.6x, so the body text,
-    // which carries the instruction, keeps the room.
-    final titleScaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 1.6);
 
     return Semantics(
       container: true,
@@ -95,7 +91,6 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                         children: [
                           Text(
                             'Step $safeStep of $safeTotal',
-                            textScaler: titleScaler,
                             style: textTheme.labelMedium?.copyWith(
                               color: colors.textSecondary,
                             ),
@@ -115,18 +110,13 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                           const SizedBox(height: 16),
                           Semantics(
                             header: true,
-                            child: Text(
-                              title,
-                              textScaler: titleScaler,
-                              style: textTheme.headlineSmall,
-                            ),
+                            child: Text(title, style: textTheme.headlineSmall),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             description,
                             style: textTheme.bodyLarge?.copyWith(
                               color: colors.textSecondary,
-                              height: 1.45,
                             ),
                           ),
                         ],
@@ -137,10 +127,10 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                 const SizedBox(height: 18),
                 // OverflowBar stacks the two groups when large text makes
                 // one row too narrow, and Wrap does the same inside a group.
-                // Button labels stop growing at 2x so the body keeps most of
-                // the card at the largest text sizes.
-                MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 2,
+                MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: buttonTextScaler(context)),
                   child: OverflowBar(
                     alignment: MainAxisAlignment.spaceBetween,
                     overflowAlignment: OverflowBarAlignment.end,
@@ -173,7 +163,7 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                           FilledButton(
                             onPressed: onNext,
                             style: FilledButton.styleFrom(
-                              minimumSize: const Size(104, 52),
+                              minimumSize: const Size(104, AppSpace.control),
                             ),
                             child: Text(actionLabel),
                           ),

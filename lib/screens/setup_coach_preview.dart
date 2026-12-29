@@ -5,10 +5,10 @@ import '../motion_coach/motion_reference_view.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 
-/// The motion coach at work, for setup.
+/// Motion Coach at work, for setup.
 ///
-/// A person raises their arms, the coach follows the joints, and each full
-/// raise is counted from those joints. Nothing here is scripted: the joints
+/// A person raises their arms, the joints are marked, and each full raise is
+/// counted from those joints. Nothing here is scripted: the joints
 /// were measured by the same pose model that runs on the phone.
 class SetupCoachPreview extends StatefulWidget {
   final double height;
@@ -56,8 +56,8 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
     return Semantics(
       image: true,
       label:
-          'A person raises both arms. The coach follows their joints and '
-          'counts each raise. $motionClipCredit',
+          'A person raises both arms. Motion Coach marks their joints and '
+          'counts each repetition. $motionClipCredit',
       child: ExcludeSemantics(
         child: SizedBox(
           height: widget.height,
@@ -88,16 +88,31 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
                           exercise: seatedArmRaiseExercise,
                           onPosition: _follow,
                         ),
-                        const Positioned(
-                          left: 18,
-                          top: 14,
-                          child: Text(
-                            motionClipCredit,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(
-                              color: Color(0xCCFFFFFF),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
+                        Positioned(
+                          left: 12,
+                          top: 12,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFF0B1F4D,
+                              ).withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                motionClipCredit,
+                                // Setup leaves the picture out with large
+                                // text, so the credit keeps to one line.
+                                textScaler: TextScaler.noScaling,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: Colors.white),
+                              ),
                             ),
                           ),
                         ),
@@ -174,7 +189,7 @@ class _CountBadge extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                count == 1 ? 'raise counted' : 'raises counted',
+                count == 1 ? 'rep counted' : 'reps counted',
                 textScaler: TextScaler.noScaling,
                 style: const TextStyle(
                   fontSize: 16,
