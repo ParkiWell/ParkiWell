@@ -1,11 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'dart:io';
+
+import '../Recovery/goal_editor_sheet.dart';
+import '../profile/care_focus_view.dart';
+import '../profile/profile_facts.dart';
+import '../profile/profile_sections.dart';
+import '../screens/account_screen.dart';
+import '../settings/settings_widgets.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/profile_image_store.dart';
-import '../widgets/modern_card.dart';
+import '../widgets/app_page.dart';
+import '../widgets/edit_profile_sheet.dart';
+import '../widgets/reveal.dart';
+
+/// Everything about the person that this tab shows. An equal value means a
+/// notification changed nothing here.
+typedef _ProfileVersion = ({
+  String name,
+  String image,
+  String email,
+  bool isGuest,
+  bool isMember,
+  int records,
+  int posts,
+});
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -15,392 +33,181 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final singleton = Singleton();
-  final picker = ImagePicker();
+  /// Width limit that matches the Home tab on tablets.
+  static const double _maxContentWidth = 760;
+
+  static const int _recoveryTab = 2;
+  static const int _communityTab = 3;
+
+  final _singleton = Singleton();
+  late final AppLifecycleListener _lifecycle;
+  late _ProfileVersion _version = _readVersion();
+  late ProfileFacts _facts = ProfileFacts.of(_singleton);
   bool? _emailVerified;
+  bool _sendingEmail = false;
 
-  void _onSingletonUpdate() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  Future<void> updateImage() async {
-    HapticUtils.lightImpact();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      imageQuality: 85,
-    );
-    if (!mounted) return;
-
-    if (pickedFile != null) {
-      final previousImage = singleton.image;
-      final storedPath = await persistPickedImage(pickedFile);
-      if (!mounted) return;
-      singleton.setImage(storedPath);
-
-      final updated = await singleton.updateUser(profileImage: storedPath);
-      if (!mounted) return;
-      if (!updated) {
-        singleton.setImage(previousImage);
-        HapticUtils.error();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Could not save profile image'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-        return;
-      }
-
-      HapticUtils.success();
-    }
-  }
+  _ProfileVersion _readVersion() => (
+    name: _singleton.name,
+    image: _singleton.image,
+    email: _singleton.email,
+    isGuest: _singleton.isGuest,
+    isMember: _singleton.hasFullAccount,
+    records: _singleton.healthDataVersion,
+    posts: _singleton.postNum,
+  );
 
   @override
   void initState() {
     super.initState();
-    singleton.addListener(_onSingletonUpdate);
-    _refreshEmailVerificationStatus();
+    _singleton.addListener(_onChange);
+    // "Today" and the week move on while the app is in the background.
+    _lifecycle = AppLifecycleListener(onResume: _refreshFacts);
+    _checkEmail();
   }
 
   @override
   void dispose() {
-    singleton.removeListener(_onSingletonUpdate);
+    _lifecycle.dispose();
+    _singleton.removeListener(_onChange);
     super.dispose();
   }
 
-  bool _hasCustomImage() {
-    return singleton.image.isNotEmpty &&
-        singleton.image != 'images/711128.png' &&
-        !singleton.image.contains('711128');
+  void _onChange() {
+    if (!mounted) return;
+    final next = _readVersion();
+    if (next == _version) return;
+    final accountChanged =
+        next.isMember != _version.isMember || next.isGuest != _version.isGuest;
+    _version = next;
+    _refreshFacts();
+    if (accountChanged) _checkEmail();
   }
 
-  Future<void> _refreshEmailVerificationStatus() async {
-    final verified = await singleton.isCurrentUserEmailVerified();
-    if (!mounted) return;
+  void _refreshFacts() => setState(() => _facts = ProfileFacts.of(_singleton));
+
+  Future<void> _checkEmail() async {
+    final verified = await _singleton.isCurrentUserEmailVerified();
+    if (!mounted || verified == _emailVerified) return;
     setState(() => _emailVerified = verified);
   }
 
   Future<void> _resendVerificationEmail() async {
-    final currentEmail = singleton.email.trim();
-    if (currentEmail.isEmpty || !currentEmail.contains('@')) return;
-    final sent = await singleton.resendEmailVerification(currentEmail);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          sent
-              ? 'Verification email sent. Please check your inbox.'
-              : 'Could not send verification email right now.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
+    if (_sendingEmail) return;
+    _sendingEmail = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final sent = await _singleton.resendEmailVerification(
+      _singleton.email.trim(),
+    );
+    _sendingEmail = false;
+    sent ? HapticUtils.success() : HapticUtils.error();
+    showSettingsMessage(
+      messenger,
+      sent
+          ? 'Sent. Open the email and tap the link in it.'
+          : 'The email could not be sent. Try again in a few minutes.',
     );
   }
 
-  Widget _buildProfileImage(AppColors colors) {
-    if (!_hasCustomImage()) {
-      return _buildInitialsAvatar(colors);
-    }
-
-    if (singleton.image.startsWith('images/')) {
-      return Image.asset(
-        singleton.image,
-        fit: BoxFit.cover,
-        width: 86,
-        height: 86,
-        errorBuilder: (context, error, stackTrace) {
-          return _buildInitialsAvatar(colors);
-        },
+  Future<void> _changeGoals() => showGoalEditorSheet(
+    context,
+    speechGoal: _singleton.weeklySpeechExerciseGoal,
+    movementGoal: _singleton.weeklyPhysicalExerciseGoal,
+    onSave: (speech, movement) {
+      HapticUtils.success();
+      _singleton.setTherapyGoals(
+        weeklySpeech: speech,
+        weeklyPhysical: movement,
       );
-    } else {
-      return Image.file(
-        // Decode at display size, not photo size.
-        cacheWidth: 384,
-        File(singleton.image),
-        fit: BoxFit.cover,
-        width: 86,
-        height: 86,
-        errorBuilder: (context, error, stackTrace) {
-          return _buildInitialsAvatar(colors);
-        },
-      );
-    }
-  }
+    },
+  );
 
-  Widget _buildInitialsAvatar(AppColors colors) {
-    final displayName = singleton.name != '[Name]' && singleton.name.isNotEmpty
-        ? singleton.name
-        : 'User';
-    final initials = displayName
-        .split(' ')
-        .take(2)
-        .map((s) => s.isNotEmpty ? s[0].toUpperCase() : '')
-        .join();
-
-    return Container(
-      width: 86,
-      height: 86,
-      decoration: BoxDecoration(color: colors.surfaceVariant),
-      child: Center(
-        child: Text(
-          initials.isNotEmpty ? initials : 'U',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w600,
-            color: colors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
+  void _open(String route) => Navigator.pushNamed(context, route);
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final facts = _facts;
+    final guest = _version.isGuest;
+    final email = _version.email.trim();
+    final showVerify = _emailVerified == false && !guest && email.contains('@');
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          if (_emailVerified == false) ...[
-            ModernCard(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: colors.warning,
-                    size: 20,
+    // The transparent Material draws ink for the rows above the canvas.
+    return Material(
+      type: MaterialType.transparency,
+      child: SingleChildScrollView(
+        padding: pagePadding(context),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Reveal(
+                  child: ProfileHero(
+                    image: _version.image,
+                    name: _singleton.hasPersonalName
+                        ? _version.name.trim()
+                        : null,
+                    detail: facts.recordsSince(DateTime.now()),
+                    onEdit: () => showEditProfileSheet(context),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Email not verified',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Please verify your email before posting in community features.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.textSecondary),
-                        ),
-                        const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: _resendVerificationEmail,
-                          child: const Text('Resend verification email'),
-                        ),
-                      ],
-                    ),
+                ),
+                if (showVerify) ...[
+                  const SizedBox(height: 20),
+                  SettingsNotice(
+                    title: 'Confirm your email',
+                    body:
+                        'We sent a link to $email. Open it before you post in '
+                        'the community.',
+                    actionLabel: 'Send it again',
+                    onAction: _resendVerificationEmail,
                   ),
                 ],
-              ),
+                const SizedBox(height: 28),
+                Reveal(
+                  delay: const Duration(milliseconds: 120),
+                  child: facts.isNew
+                      ? FirstRecordsPrompt(
+                          onAddMedication: () => _open('/editScheduleScreen'),
+                          onLogSymptom: () => _open('/editLogScreen'),
+                        )
+                      : WeeklyGoalsCard(
+                          week: facts.week,
+                          onChange: _changeGoals,
+                        ),
+                ),
+                const SizedBox(height: AppSpace.section),
+                const CareFocusView(),
+                const SizedBox(height: AppSpace.section),
+                if (facts.isNew)
+                  WeeklyGoalsCard(week: facts.week, onChange: _changeGoals)
+                else
+                  RecordsSection(
+                    facts: facts,
+                    posts: guest ? null : _version.posts,
+                    onSymptoms: () => _open(
+                      facts.symptoms == 0 ? '/editLogScreen' : '/logScreen',
+                    ),
+                    onMedications: () => _open(
+                      facts.medications.isEmpty
+                          ? '/editScheduleScreen'
+                          : '/scheduleScreen',
+                    ),
+                    onPractice: () => _singleton.setPage(_recoveryTab),
+                    onCommunity: () => _singleton.setPage(_communityTab),
+                  ),
+                if (guest && _singleton.isCloudConfigured) ...[
+                  const SizedBox(height: 24),
+                  CanvasRow(
+                    title: 'Create an account',
+                    subtitle: 'Your records are on this phone only',
+                    onTap: () =>
+                        openSettingsPage<bool>(context, const AccountScreen()),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 16),
-          ],
-          // Profile header
-          _buildProfileHeader(colors),
-          const SizedBox(height: 24),
-
-          // Stats section
-          _buildStatsSection(colors),
-          const SizedBox(height: 24),
-
-          // Activity section
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Activity',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: colors.textSecondary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          _ActivityItem(
-            icon: Icons.favorite_outline,
-            title: 'Symptoms',
-            value: '${singleton.log.length}',
-          ),
-          const SizedBox(height: 8),
-
-          _ActivityItem(
-            icon: Icons.medication_outlined,
-            title: 'Medications Tracked',
-            value: '${singleton.schedule.length}',
-          ),
-          const SizedBox(height: 8),
-
-          _ActivityItem(
-            icon: Icons.fitness_center_outlined,
-            title: 'Therapy Sessions',
-            value: '${singleton.exerNum}',
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfileHeader(AppColors colors) {
-    return Column(
-      children: [
-        // Profile image
-        GestureDetector(
-          onTap: updateImage,
-          child: Stack(
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.border, width: 1),
-                ),
-                child: ClipOval(
-                  child: SizedBox(
-                    width: 86,
-                    height: 86,
-                    child: _buildProfileImage(colors),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.border, width: 1),
-                  ),
-                  child: Icon(
-                    Icons.camera_alt_outlined,
-                    color: colors.textSecondary,
-                    size: 14,
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
-        const SizedBox(height: 16),
-
-        // Name
-        Text(
-          singleton.name == "[Name]" ? "Your Name" : singleton.name,
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 4),
-
-        // Email
-        Text(
-          singleton.email,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatsSection(AppColors colors) {
-    return ModernCard(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _StatItem(value: '${singleton.postNum}', label: 'Posts'),
-          Container(width: 1, height: 32, color: colors.divider),
-          _StatItem(value: '${singleton.exerNum}', label: 'Sessions'),
-          Container(width: 1, height: 32, color: colors.divider),
-          _StatItem(
-            value: '${singleton.log.length + singleton.schedule.length}',
-            label: 'Total Logs',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatItem extends StatelessWidget {
-  final String value;
-  final String label;
-
-  const _StatItem({required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Column(
-      children: [
-        Text(
-          value,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-        ),
-      ],
-    );
-  }
-}
-
-class _ActivityItem extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-
-  const _ActivityItem({
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return ModernCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Icon(icon, color: colors.textSecondary, size: 20),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          Text(
-            value,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ],
       ),
     );
   }
