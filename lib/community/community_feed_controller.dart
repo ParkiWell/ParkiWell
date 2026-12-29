@@ -48,6 +48,7 @@ class CommunityFeedController extends ChangeNotifier {
   (int, String?) _cacheMark = (0, null);
 
   bool get isMember => singleton.hasFullAccount;
+  bool get isOnline => singleton.isOnline;
 
   /// The posts that pass the filters, in the chosen order.
   List<CommunityPost> get visiblePosts => _visible;
@@ -122,7 +123,7 @@ class CommunityFeedController extends ChangeNotifier {
       if (_loadError == null) _loadedAt = _now();
       await _readCache();
     } on Object {
-      _loadError = 'The feed could not load.';
+      _loadError = "Couldn't load posts.";
     } finally {
       _isLoading = false;
       _notify();
@@ -243,7 +244,7 @@ class CommunityFeedController extends ChangeNotifier {
           : await singleton.unlikeCommunityPost(post.id);
       if (saved) return null;
       flip();
-      return _takeError('Your like could not be saved.');
+      return _takeError("Couldn't save your like. Try again.");
     } finally {
       _likesInFlight.remove(post.id);
     }
@@ -268,7 +269,7 @@ class CommunityFeedController extends ChangeNotifier {
       postId: post.id,
       content: content,
     );
-    return saved ? null : _takeError('Your comment could not be added.');
+    return saved ? null : _takeError("Couldn't post your comment. Try again.");
   }
 
   Future<String?> publish({
@@ -281,14 +282,16 @@ class CommunityFeedController extends ChangeNotifier {
         content: content,
         category: topic,
       );
-      return saved ? null : _takeError('Your post could not be shared.');
+      return saved
+          ? null
+          : _takeError("Couldn't publish your post. Try again.");
     }
     final saved = await singleton.updateCommunityPost(
       postId: editing.id,
       content: content,
       category: topic,
     );
-    if (!saved) return _takeError('Your post could not be updated.');
+    if (!saved) return _takeError("Couldn't update your post. Try again.");
     // Moderation can clean the text, so the saved row is the one to show.
     await _readCache();
     return null;
@@ -296,7 +299,7 @@ class CommunityFeedController extends ChangeNotifier {
 
   Future<String?> delete(CommunityPost post) async {
     final deleted = await singleton.deleteCommunityPost(post.id);
-    if (!deleted) return _takeError('Your post could not be deleted.');
+    if (!deleted) return _takeError("Couldn't delete your post. Try again.");
     _posts.removeWhere((other) => other.id == post.id);
     _applyFilters();
     return null;
@@ -304,12 +307,12 @@ class CommunityFeedController extends ChangeNotifier {
 
   Future<String?> reportPost(CommunityPost post) async {
     final reported = await singleton.reportCommunityPost(post.id);
-    return reported ? null : _takeError('The report could not be sent.');
+    return reported ? null : _takeError("Couldn't send the report. Try again.");
   }
 
   Future<String?> reportComment(PostComment comment) async {
     final reported = await singleton.reportCommunityComment(comment.id);
-    return reported ? null : _takeError('The report could not be sent.');
+    return reported ? null : _takeError("Couldn't send the report. Try again.");
   }
 
   Future<void> block(CommunityPost post) async {

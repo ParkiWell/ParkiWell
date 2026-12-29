@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -71,7 +73,7 @@ class CommunityFeedView extends StatelessWidget {
                         ? Padding(
                             padding: const EdgeInsets.only(top: 20),
                             child: ModernButton(
-                              text: 'Show older posts',
+                              text: 'View older posts',
                               isOutlined: true,
                               isLoading: feed.isLoadingOlder,
                               onPressed: feed.loadOlder,
@@ -101,9 +103,9 @@ class _FeedHeader extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final filters = [
       if (feed.query.trim().isNotEmpty) '“${feed.query.trim()}”',
-      ?feed.topic,
-      if (feed.onlyMine) 'my posts',
-      if (feed.sort != FeedSort.newest) feed.sort.label.toLowerCase(),
+      if (feed.topic case final topic?) topicLabel(topic),
+      if (feed.onlyMine) 'My posts',
+      if (feed.sort != FeedSort.newest) feed.sort.label,
     ];
 
     return Column(
@@ -118,7 +120,7 @@ class _FeedHeader extends StatelessWidget {
                 onPressed: () => openPostComposer(context, feed),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.s3),
             GlassIconButton(
               icon: AppIcons.search,
               tooltip: 'Search and filter',
@@ -129,47 +131,46 @@ class _FeedHeader extends StatelessWidget {
         ),
         if (filters.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Showing ${filters.join(', ')}',
-                    style: textTheme.bodyMedium,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    HapticUtils.selectionClick();
-                    feed
-                      ..clearFilters()
-                      ..sortBy(FeedSort.newest);
-                  },
-                  child: const Text('Reset'),
-                ),
-              ],
+            padding: const EdgeInsets.only(top: AppSpace.s4),
+            child: AdaptiveRow(
+              trailing: TextActionButton(
+                text: 'Clear filters',
+                onPressed: () => feed
+                  ..clearFilters()
+                  ..sortBy(FeedSort.newest),
+              ),
+              child: MetadataLine(filters),
             ),
           ),
         if (feed.loadError != null && feed.hasPosts)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  Icon(AppIcons.cloudOff, size: 22, color: colors.warning),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'These are saved posts. The feed could not refresh.',
-                      style: textTheme.bodyMedium,
+            padding: const EdgeInsets.only(top: AppSpace.s4),
+            child: AdaptiveRow(
+              trailing: TextActionButton(
+                text: 'Try again',
+                onPressed: feed.refresh,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      AppIcons.cloudOff,
+                      size: scaledIconSize(context, 22),
+                      color: colors.warning,
                     ),
-                  ),
-                  TextButton(
-                    onPressed: feed.refresh,
-                    child: const Text('Try again'),
-                  ),
-                ],
+                    const SizedBox(width: AppSpace.s2),
+                    Expanded(
+                      child: Text(
+                        feed.isOnline
+                            ? "Couldn't refresh the feed. Showing saved posts."
+                            : "You're offline. Showing saved posts.",
+                        style: textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -192,44 +193,37 @@ class _EmptyFeed extends StatelessWidget {
 
     final (title, message, action) = switch (feed) {
       _ when feed.hasPosts => (
-        'No posts match',
-        'Try another word or topic.',
+        'No matching posts',
+        'Try a different search or topic.',
         ('Show all posts', feed.clearFilters),
       ),
+      _ when feed.loadError != null && !feed.isOnline => (
+        "You're offline",
+        'Connect to the internet to load posts.',
+        ('Try again', feed.refresh),
+      ),
       _ when feed.loadError != null => (
-        'The feed could not load',
+        "Couldn't load posts",
         'Check your connection and try again.',
         ('Try again', feed.refresh),
       ),
       _ => (
-        'Start the conversation',
-        'No one has posted yet. Ask a question, or share what helped you '
-            'today.',
+        'No posts yet',
+        'Ask a question or share an experience with the community.',
         null,
       ),
     };
-    final textTheme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: textTheme.headlineSmall),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            style: textTheme.bodyLarge?.copyWith(
-              color: context.colors.textSecondary,
-            ),
-          ),
-          if (action case (final label, final onPressed)) ...[
-            const SizedBox(height: 24),
-            ModernButton(text: label, isOutlined: true, onPressed: onPressed),
-          ],
-        ],
+      padding: const EdgeInsets.only(top: AppSpace.s6),
+      child: Semantics(
+        liveRegion: true,
+        child: EmptyState(
+          title: title,
+          body: message,
+          actionLabel: action?.$1,
+          onAction: action?.$2,
+          isPrimary: false,
+        ),
       ),
     );
   }

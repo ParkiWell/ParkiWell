@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:terminate_restart/terminate_restart.dart';
 
+import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'backup_file.dart';
 import 'friendly_dates.dart';
 import 'settings_widgets.dart';
@@ -16,9 +19,9 @@ Future<void> _restartApp() => TerminateRestart.instance.restartApp(
   options: const TerminateRestartOptions(terminate: false),
 );
 
-/// Deletes a member's account, or everything a guest keeps on this phone.
+/// Deletes a member's account, or everything a guest stores on this device.
 ///
-/// The page names what goes away and offers a copy first. The button stays
+/// The page names what is deleted and offers a backup file first. The button stays
 /// off until the person types DELETE: an unlocked phone or a tremor tap
 /// must never be enough to destroy a medical history.
 class ErasePage extends StatefulWidget {
@@ -43,6 +46,19 @@ class _ErasePageState extends State<ErasePage> {
   final _singleton = Singleton();
   final _confirmation = TextEditingController();
   bool _erasing = false;
+  int _motionResults = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _countMotionResults();
+  }
+
+  Future<void> _countMotionResults() async {
+    final history = MotionSessionHistory.shared;
+    if (!history.isLoaded) await history.load();
+    if (mounted) setState(() => _motionResults = history.entries.length);
+  }
 
   @override
   void dispose() {
@@ -77,8 +93,8 @@ class _ErasePageState extends State<ErasePage> {
       showSettingsMessage(
         messenger,
         widget.isGuest
-            ? 'Your records could not be erased. They are still on this '
-                  'phone. Try again.'
+            ? "Couldn't erase your data. Your records are still on this "
+                  'device. Try again.'
             : 'Your account was not deleted, and your records are unchanged. '
                   'Check your connection and try again.',
         duration: const Duration(seconds: 8),
@@ -93,8 +109,8 @@ class _ErasePageState extends State<ErasePage> {
       // server removes it.
       showSettingsMessage(
         messenger,
-        'Your health records were deleted. Our team will remove your sign-in '
-        'record shortly.',
+        'Your health records were deleted. The ParkiWell team will remove '
+        'your sign-in record shortly.',
         duration: const Duration(seconds: 8),
       );
       await Future<void>.delayed(const Duration(seconds: 3));
@@ -106,7 +122,7 @@ class _ErasePageState extends State<ErasePage> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final guest = widget.isGuest;
-    final action = guest ? 'Erase everything' : 'Delete my account';
+    final action = guest ? 'Erase all data' : 'Delete account';
     final holdings = [
       if (_singleton.log.isNotEmpty)
         counted(_singleton.log.length, 'symptom entry', 'symptom entries'),
@@ -114,12 +130,13 @@ class _ErasePageState extends State<ErasePage> {
         '${counted(_singleton.schedule.length, 'medication')} and dose history',
       if (_singleton.recoverySessions.isNotEmpty)
         counted(_singleton.recoverySessions.length, 'practice session'),
-      'Your profile and settings',
-      if (!guest) 'Your sign-in and community posts',
+      if (_motionResults > 0) counted(_motionResults, 'Motion Coach result'),
+      'Profile and settings',
+      if (!guest) 'Sign-in details and community posts',
     ];
 
     return AppPage(
-      title: guest ? 'Erase this phone\'s records' : 'Delete account',
+      title: action,
       dock: ListenableBuilder(
         listenable: _confirmation,
         builder: (context, _) {
@@ -131,58 +148,55 @@ class _ErasePageState extends State<ErasePage> {
                 Size.fromHeight(AppSpace.control),
               ),
             ),
-            child: Text(action, textAlign: TextAlign.center),
+            child: Text(
+              action,
+              textAlign: TextAlign.center,
+              textScaler: buttonTextScaler(context),
+            ),
           );
         },
       ),
       body: SettingsScroll(
         children: [
-          SettingsLead(
-            title: guest
-                ? 'This cannot be undone'
-                : 'Delete your account for good?',
-            body: guest
-                ? 'ParkiWell has no other copy. These leave this phone:'
-                : 'It cannot be undone. These leave your account and this '
-                      'phone:',
+          StatusCard(
+            title: 'This cannot be undone',
+            tone: StatusTone.attention,
+            lines: [
+              guest
+                  ? 'All your records will be permanently erased from this '
+                        'device. ParkiWell has no other copy of them.'
+                  : 'Your account and all your records will be permanently '
+                        'deleted, both online and on this device.',
+            ],
           ),
-          const SizedBox(height: 14),
-          for (final holding in holdings)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-              child: Text(
-                holding,
-                style: textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: guest ? 'What will be erased' : 'What will be deleted',
+            children: [
+              for (final holding in holdings) GroupedRow(title: holding),
+            ],
+          ),
+          const SizedBox(height: AppSpace.s4),
           Builder(
             builder: (context) => ModernButton(
-              text: 'Save a copy first',
+              text: 'Export a backup file first',
               isOutlined: true,
               onPressed: () => saveBackupFile(context),
             ),
           ),
           const SizedBox(height: AppSpace.section),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'To continue, type DELETE',
-              style: textTheme.titleMedium,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _confirmation,
-            autocorrect: false,
-            enableSuggestions: false,
-            textCapitalization: TextCapitalization.characters,
-            style: textTheme.bodyLarge,
-            decoration: const InputDecoration(
-              hintText: 'DELETE',
-              constraints: BoxConstraints(minHeight: AppSpace.control),
+          LabeledField(
+            label: 'Type DELETE to confirm',
+            child: TextField(
+              controller: _confirmation,
+              autocorrect: false,
+              enableSuggestions: false,
+              textCapitalization: TextCapitalization.characters,
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: 'DELETE',
+                constraints: BoxConstraints(minHeight: AppSpace.control),
+              ),
             ),
           ),
         ],
@@ -213,7 +227,7 @@ class _ErasingDialog extends StatelessWidget {
               const CircularProgressIndicator(strokeWidth: 3),
               const SizedBox(height: 24),
               Text(
-                isGuest ? 'Erasing your records' : 'Deleting your account',
+                isGuest ? 'Erasing your data…' : 'Deleting your account…',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),

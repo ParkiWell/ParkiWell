@@ -3,11 +3,8 @@ import 'package:flutter/material.dart';
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
-import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
 import 'community_resources.dart';
 
 /// Community for a person without a signed-in account: what an account
@@ -19,7 +16,6 @@ class CommunityGuestView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasAccounts = singleton.isCloudConfigured;
     return SingleChildScrollView(
       key: const PageStorageKey('community-guest-scroll'),
       physics: const BouncingScrollPhysics(),
@@ -27,16 +23,16 @@ class CommunityGuestView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (hasAccounts)
-            Reveal(child: _Invitation(isGuest: singleton.isGuest))
+          if (singleton.isCloudConfigured)
+            _Invitation(isGuest: singleton.isGuest)
           else
             Text(
-              'Member posts are not available in this version of ParkiWell. '
-              'Everything below is open to you.',
+              'Community posts are not available in this version of ParkiWell. '
+              'You can still use the resources below.',
               style: Theme.of(context).textTheme.bodyLarge,
             ),
-          const SizedBox(height: 28),
-          CommunityResources(leads: !hasAccounts),
+          const SizedBox(height: AppSpace.section),
+          const CommunityResources(),
         ],
       ),
     );
@@ -59,56 +55,41 @@ class _Invitation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return HeroSurface(
-      seed: 0.8,
-      padding: const EdgeInsets.fromLTRB(26, 28, 26, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              isGuest ? 'You are not alone in this' : 'Welcome back',
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.6),
-              style: textTheme.headlineLarge?.copyWith(color: Colors.white),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
             isGuest
-                ? "Read and share with people who live with Parkinson's. "
-                      'You start with a private alias.'
-                : 'Sign in to read and share with other members.',
-            style: textTheme.bodyLarge?.copyWith(
-              color: Colors.white.withValues(alpha: 0.92),
-            ),
+                ? "Connect with the Parkinson's community"
+                : 'Sign in to view the community',
+            style: textTheme.headlineSmall,
           ),
-          const SizedBox(height: 24),
-          ModernButton(
-            text: isGuest ? 'Create an account' : 'Sign in',
-            backgroundColor: Colors.white,
-            textColor: SilkPalette.card.deep,
-            onPressed: () => _open(context, signIn: !isGuest),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        Text(
+          isGuest
+              ? 'Ask questions, share experiences, and learn from others living '
+                    "with Parkinson's. You need an account to read and write "
+                    'posts. Your posts show an alias unless you choose to use '
+                    'your name.'
+              : 'You need to be signed in to read and write posts.',
+          style: textTheme.bodyLarge?.copyWith(
+            color: context.colors.textSecondary,
           ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () {
-              HapticUtils.lightImpact();
-              _open(context, signIn: isGuest);
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(AppSpace.control),
-            ),
-            child: Text(
-              isGuest ? 'I already have an account' : 'Create an account',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpace.s6),
+        ModernButton(
+          text: isGuest ? 'Create an account' : 'Sign in',
+          onPressed: () => _open(context, signIn: !isGuest),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        TextActionButton(
+          text: isGuest ? 'Sign in' : 'Create an account',
+          onPressed: () => _open(context, signIn: isGuest),
+        ),
+      ],
     );
   }
 }

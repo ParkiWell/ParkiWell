@@ -8,38 +8,25 @@ import 'package:share_plus/share_plus.dart';
 
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import 'settings_widgets.dart';
 
-/// Shares a file with every record, after a warning about what it holds.
+/// Shares a file with every record, after a warning about what it contains.
 ///
 /// [context] must stay mounted while the share sheet is open.
 Future<void> saveBackupFile(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
   // The confirmation comes first because the file holds the full health
   // record in readable form.
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      scrollable: true,
-      actionsOverflowButtonSpacing: 8,
-      title: const Text('Save a copy of your records?'),
-      content: const Text(
-        'The file holds your symptoms, medications, practice, and profile. '
-        'It is not locked, so anyone who gets it can read it.\n\n'
-        'Keep it somewhere private, and share it only with people you '
-        'trust.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(c, true),
-          child: const Text('Save a copy'),
-        ),
-      ],
-    ),
+  final confirmed = await showChoiceDialog<bool>(
+    context,
+    title: 'Export a backup file?',
+    message:
+        'The file contains your profile, symptom entries, medications, dose '
+        'history, practice sessions, and Motion Coach results. It is not '
+        'encrypted, so anyone who has the file can read it.\n\n'
+        'Keep it somewhere private, and share it only with people you trust.',
+    primary: const DialogChoice('Export file', true),
   );
   if (confirmed != true || !context.mounted) return;
   HapticUtils.lightImpact();
@@ -81,7 +68,8 @@ Future<void> saveBackupFile(BuildContext context) async {
     HapticUtils.error();
     showSettingsMessage(
       messenger,
-      'The copy could not be saved. Your records are unchanged.',
+      "Couldn't export the backup file. Your records are unchanged. Try "
+      'again.',
     );
   }
 }
@@ -94,7 +82,7 @@ Future<void> _deleteQuietly(File file) async {
   }
 }
 
-/// What a copied backup holds, shown before anything is replaced.
+/// What a backup file contains, shown before anything is replaced.
 @immutable
 class BackupSummary {
   final DateTime? savedAt;
@@ -108,8 +96,6 @@ class BackupSummary {
     required this.medications,
     required this.sessions,
   });
-
-  bool get isEmpty => symptoms + medications + sessions == 0;
 
   /// Reads [text], or returns null when it is not a complete backup.
   static BackupSummary? tryParse(String text) {

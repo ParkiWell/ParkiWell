@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../community/community_widgets.dart' show MemberName;
 import '../singleton.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/profile_avatar.dart';
@@ -38,7 +40,6 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
   }
 
   Future<void> _change(bool value) async {
-    setState(() => _realName = value);
     await _singleton.setCommunityUseRealName(value);
     await _load();
   }
@@ -53,34 +54,34 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
           ? const SizedBox.expand()
           : SettingsScroll(
               children: [
-                SettingsLead(
-                  title: realName
-                      ? 'New posts show your name'
-                      : 'New posts use a private name',
-                  body: realName
-                      ? 'Other members can see who you are.'
-                      : 'Members see a made-up name in place of yours.',
-                  live: true,
+                GroupedSection(
+                  footer:
+                      'This applies to new posts and comments. Earlier ones '
+                      'keep the name they were posted with.',
+                  children: [
+                    SwitchRow(
+                      title: 'Show my real name',
+                      subtitle: switch (realName) {
+                        false =>
+                          'Other members see an alias instead of your name.',
+                        true when _shownName != _singleton.name.trim() =>
+                          'Your profile has no name yet, so other members '
+                              'still see your alias.',
+                        true => 'Other members see the name in your profile.',
+                      },
+                      value: realName,
+                      onChanged: _change,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: AppSpace.section),
+                const SettingsHeading('Preview'),
+                const SizedBox(height: AppSpace.heading),
                 _SamplePost(
                   name: _shownName,
                   duration: still
                       ? Duration.zero
                       : const Duration(milliseconds: 240),
-                ),
-                const SizedBox(height: AppSpace.tight),
-                GroupedSection(
-                  footer:
-                      'New posts and comments use this choice. Ones you '
-                      'already shared keep the name they had.',
-                  children: [
-                    SwitchRow(
-                      title: 'Show my real name',
-                      value: realName,
-                      onChanged: _change,
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -100,7 +101,8 @@ class _SamplePost extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       container: true,
-      label: 'Sample post by $name',
+      label: 'Preview of a post by $name',
+      liveRegion: true,
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -110,12 +112,15 @@ class _SamplePost extends StatelessWidget {
             boxShadow: surfaceShadow(context),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpace.card),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ProfileAvatar(image: '', name: name, size: 48),
-                const SizedBox(width: 14),
+                // Large text needs the width of the mark.
+                if (!usesLargeText(context)) ...[
+                  ProfileAvatar(image: '', name: name, size: 48),
+                  const SizedBox(width: AppSpace.s3),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,13 +131,9 @@ class _SamplePost extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           children: [...previous, ?current],
                         ),
-                        child: Text(
-                          name,
-                          key: ValueKey<String>(name),
-                          style: textTheme.titleMedium,
-                        ),
+                        child: MemberName(name, key: ValueKey<String>(name)),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpace.s1),
                       Text(
                         'Good morning, everyone.',
                         style: textTheme.bodyLarge?.copyWith(

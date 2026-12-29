@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 
 /// The three choices of the Appearance page.
 enum AppearanceChoice {
-  automatic('Automatic'),
+  system('System'),
   light('Light'),
   dark('Dark');
 
@@ -15,7 +15,7 @@ enum AppearanceChoice {
 
 /// A small drawing of the app in the look of [choice].
 ///
-/// Automatic shows the light app on one side of a diagonal and the dark
+/// System shows the light app on one side of a diagonal and the dark
 /// app on the other.
 class ThemePreview extends StatelessWidget {
   final AppearanceChoice choice;
@@ -49,7 +49,7 @@ class _ThemePreviewPainter extends CustomPainter {
     }
     if (choice == AppearanceChoice.light) return;
     canvas.save();
-    if (choice == AppearanceChoice.automatic) {
+    if (choice == AppearanceChoice.system) {
       canvas.clipPath(
         Path()
           ..moveTo(size.width * 0.78, 0)

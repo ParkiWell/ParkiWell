@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../motion_coach/motion_coach_preferences.dart';
+import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import 'account_snapshot.dart';
 import 'friendly_dates.dart';
 import 'settings_widgets.dart';
@@ -10,70 +13,53 @@ enum _SignOutChoice { backUp, signOut }
 
 /// Confirms and signs a member out.
 ///
-/// Signing out clears the records on this phone, along with every change
+/// Signing out clears the records on this device, along with every change
 /// that is not in the account yet, so those changes are named first.
 Future<void> confirmSignOut(
   BuildContext context,
   AccountSnapshot account,
 ) async {
   final unsaved = account.waiting + account.refused;
-  final choice = await showDialog<_SignOutChoice>(
-    context: context,
-    builder: (c) => AlertDialog(
-      scrollable: true,
-      actionsOverflowButtonSpacing: 8,
-      title: Text(
-        unsaved > 0
-            ? '${counted(unsaved, 'change')} '
-                  '${unsaved == 1 ? 'is' : 'are'} not backed up'
-            : 'Sign out?',
-      ),
-      content: Text(
-        unsaved > 0
-            ? 'If you sign out now, ${unsaved == 1 ? 'it is' : 'they are'} '
-                  'lost for good.'
-            : 'Your records stay in your account. Sign in again to see them '
-                  'on this phone.',
-      ),
-      actions: unsaved > 0
-          ? [
-              // Three answers of different length do not fit in one row.
-              SizedBox(
-                width: double.maxFinite,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton(
-                      onPressed: () => Navigator.pop(c, _SignOutChoice.backUp),
-                      child: const Text('Back up first'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(c).colorScheme.error,
-                      ),
-                      child: const Text('Sign out anyway'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('Cancel'),
-                    ),
-                  ],
-                ),
-              ),
-            ]
-          : [
-              TextButton(
-                onPressed: () => Navigator.pop(c),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
-                child: const Text('Sign out'),
-              ),
-            ],
-    ),
+  final one = unsaved == 1;
+  // Exercise results exist only on this device while their backup is off.
+  final coaching = MotionCoachPreferences.shared;
+  if (!coaching.isLoaded) await coaching.load();
+  final history = MotionSessionHistory.shared;
+  if (!history.isLoaded) await history.load();
+  if (!context.mounted) return;
+  final losesResults =
+      !coaching.syncResultsEnabled && history.entries.isNotEmpty;
+  final message = [
+    if (unsaved > 0)
+      'Signing out removes all records from this device. '
+          '${one ? 'This change is' : 'These changes are'} not in your account '
+          'and will be permanently lost.'
+    else
+      'Signing out removes all records from this device. Records in your '
+          'account will be available when you sign in again.',
+    if (losesResults)
+      'Backup of Motion Coach results is off. Results that are not in your '
+          'account will also be permanently lost.',
+  ].join('\n\n');
+
+  final choice = await showChoiceDialog<_SignOutChoice>(
+    context,
+    title: unsaved > 0
+        ? '${counted(unsaved, 'change')} ${one ? 'has' : 'have'} not been '
+              'backed up'
+        : 'Sign out?',
+    message: message,
+    primary: unsaved > 0
+        ? const DialogChoice('Back up first', _SignOutChoice.backUp)
+        : const DialogChoice('Sign out', _SignOutChoice.signOut),
+    others: [
+      if (unsaved > 0)
+        const DialogChoice(
+          'Sign out without backing up',
+          _SignOutChoice.signOut,
+          isDestructive: true,
+        ),
+    ],
   );
   if (choice == null || !context.mounted) return;
   HapticUtils.lightImpact();
@@ -88,8 +74,9 @@ Future<void> confirmSignOut(
       showSettingsMessage(
         messenger,
         done
-            ? 'Everything is backed up. You can sign out now.'
-            : 'The backup did not finish, so you are still signed in.',
+            ? 'Backup complete. You can sign out now.'
+            : "Couldn't complete the backup, so you're still signed in. Check "
+                  'your connection and try again.',
       );
     case _SignOutChoice.signOut:
       final navigator = Navigator.of(context);

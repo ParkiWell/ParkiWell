@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
@@ -58,42 +60,68 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
         final count = feed.visiblePosts.length;
         return SheetFrame(
           title: 'Search and filter',
-          action: ModernButton(
-            text: count == 0
-                ? 'No posts match'
-                : 'Show $count ${count == 1 ? 'post' : 'posts'}',
-            onPressed: () => Navigator.pop(context),
+          action: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (count == 0) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    feed.hasPosts
+                        ? 'No posts match these filters.'
+                        : 'There are no posts to filter yet.',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s3),
+              ],
+              ModernButton(
+                text: switch (count) {
+                  0 => 'Close',
+                  1 => 'Show 1 post',
+                  _ => 'Show $count posts',
+                },
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
           ),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: _search,
-                  onChanged: feed.search,
-                  textInputAction: TextInputAction.search,
-                  style: textTheme.bodyLarge,
-                  decoration: InputDecoration(
-                    hintText: 'Search posts',
-                    prefixIcon: const Icon(AppIcons.search),
-                    suffixIcon: feed.query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(AppIcons.close, size: 18),
-                            onPressed: () {
-                              _search.clear();
-                              feed.search('');
-                            },
-                          ),
+                LabeledField(
+                  label: 'Search posts',
+                  child: TextField(
+                    controller: _search,
+                    onChanged: feed.search,
+                    textInputAction: TextInputAction.search,
+                    style: textTheme.bodyLarge,
+                    decoration: InputDecoration(
+                      hintText: usesLargeText(context)
+                          ? null
+                          : 'Words, topics, or members',
+                      prefixIcon: const Icon(AppIcons.search),
+                      suffixIcon: feed.query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(AppIcons.close, size: 20),
+                              onPressed: () {
+                                _search.clear();
+                                feed.search('');
+                              },
+                            ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: AppSpace.s6),
                 ChoiceGroup<String?>(
                   title: 'Topic',
                   options: [
-                    (null, 'All'),
-                    for (final topic in postTopics) (topic, topic),
+                    (null, 'All topics'),
+                    for (final topic in postTopics) (topic, topicLabel(topic)),
                   ],
                   selected: feed.topic,
                   onSelected: (topic) {
@@ -101,9 +129,9 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                     feed.filterByTopic(topic);
                   },
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: AppSpace.s6),
                 ChoiceGroup<FeedSort>(
-                  title: 'Order',
+                  title: 'Sort by',
                   options: [
                     for (final sort in FeedSort.values) (sort, sort.label),
                   ],
@@ -116,7 +144,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                 const SizedBox(height: 16),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('Only my posts', style: textTheme.titleMedium),
+                  title: Text('Show only my posts', style: textTheme.bodyLarge),
                   value: feed.onlyMine,
                   onChanged: (value) {
                     HapticUtils.selectionClick();
@@ -124,11 +152,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                   },
                 ),
                 if (feed.hidesPosts)
-                  TextButton(
-                    onPressed: _clear,
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                    child: const Text('Clear all filters'),
-                  ),
+                  TextActionButton(text: 'Clear filters', onPressed: _clear),
                 if (feed.blockedMembers.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   _BlockedMembers(feed: feed),
@@ -161,21 +185,19 @@ class _BlockedMembers extends StatelessWidget {
             in feed.blockedMembers.entries)
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: AppSpace.control),
-            child: Row(
-              children: [
-                Expanded(child: Text(name, style: textTheme.bodyLarge)),
-                TextButton(
-                  onPressed: () {
-                    HapticUtils.lightImpact();
-                    feed.unblock(id);
-                  },
-                  child: Semantics(
-                    label: 'Unblock $name',
-                    excludeSemantics: true,
-                    child: const Text('Unblock'),
-                  ),
+            child: AdaptiveRow(
+              stackedGap: 0,
+              trailing: Semantics(
+                button: true,
+                label: 'Unblock $name',
+                excludeSemantics: true,
+                onTap: () => feed.unblock(id),
+                child: TextActionButton(
+                  text: 'Unblock',
+                  onPressed: () => feed.unblock(id),
                 ),
-              ],
+              ),
+              child: Text(name, style: textTheme.bodyLarge),
             ),
           ),
       ],

@@ -1,4 +1,5 @@
-/// The topics a post can have, in the order they are offered.
+/// The topics a post can have, in the order they are offered. The server
+/// stores these values. [topicLabel] gives the words to show.
 const List<String> postTopics = [
   'General',
   'Exercise Tips',
@@ -9,12 +10,17 @@ const List<String> postTopics = [
 
 const String defaultTopic = 'General';
 
+/// [topic] in sentence case, as every other label in the app.
+String topicLabel(String topic) => topic.isEmpty
+    ? topic
+    : topic[0].toUpperCase() + topic.substring(1).toLowerCase();
+
 /// Orders of the feed.
 enum FeedSort {
-  newest('Newest'),
-  oldest('Oldest'),
+  newest('Newest first'),
+  oldest('Oldest first'),
   mostLiked('Most liked'),
-  mostDiscussed('Most discussed');
+  mostDiscussed('Most comments');
 
   const FeedSort(this.label);
 

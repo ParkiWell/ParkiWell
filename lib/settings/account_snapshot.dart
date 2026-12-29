@@ -18,13 +18,13 @@ typedef AccountSnapshot = ({
   bool syncing,
   DateTime? lastBackup,
 
-  /// Changes saved on this phone and not in the account yet.
+  /// Changes stored on this device and not in the account yet.
   int waiting,
 
   /// Changes the server refused after repeated attempts.
   int refused,
 
-  /// True when the account holds older records than this phone shows.
+  /// True when the account holds older records than this device shows.
   bool olderHistoryHidden,
 });
 
@@ -48,92 +48,126 @@ AccountSnapshot readAccountSnapshot() {
   );
 }
 
-enum BackupState { onThisPhone, working, upToDate, waiting, attention }
+enum BackupState { onThisDevice, working, upToDate, waiting, attention }
 
 /// The state of the backup in words a person can act on.
 typedef BackupStatus = ({
   BackupState state,
 
-  /// One or two words for a row in a list.
+  /// One to three words for a row in a list.
   String short,
   String title,
 
-  /// A second line that adds a fact. Null when [title] says everything.
-  String? detail,
+  /// What the state means for the records, and what to do about it.
+  String detail,
 });
 
 /// Describes the backup from [account]. The most urgent fact wins, and a
 /// date appears only for a backup that happened.
-BackupStatus describeBackup(AccountSnapshot account, DateTime now) {
+///
+/// [lastAttemptFailed] is true after a backup that the person started did not
+/// finish.
+BackupStatus describeBackup(
+  AccountSnapshot account,
+  DateTime now, {
+  bool lastAttemptFailed = false,
+}) {
   if (account.isGuest) {
     return (
-      state: BackupState.onThisPhone,
-      short: 'This phone',
-      title: 'Saved on this phone',
-      detail: null,
+      state: BackupState.onThisDevice,
+      short: 'On this device',
+      title: 'Records stored on this device',
+      detail:
+          'Your records are not backed up to an account. If this device is '
+          'lost or reset, you may lose them unless you have exported a backup '
+          'file.',
     );
   }
 
   final last = account.lastBackup;
+  // Refused changes count too, because neither kind is in the account.
+  final missing = account.waiting + account.refused;
+  final changes = counted(missing, 'change');
+  final notBackedUp =
+      '$changes ${missing == 1 ? 'has' : 'have'} not been backed up. '
+      '${missing == 1 ? 'It is' : 'They are'} still stored on this device.';
   final lastLine = last == null
       ? null
-      : 'Last backed up ${relativeMoment(last, now)}';
-  final waiting = account.waiting;
+      : 'Your last backup was ${relativeMoment(last, now)}.';
 
   if (account.syncing) {
     return (
       state: BackupState.working,
-      short: 'Backing up',
-      title: 'Backing up now',
-      detail: null,
+      short: 'In progress',
+      title: 'Backup in progress',
+      detail: 'Your records are being copied to your account.',
     );
   }
   if (account.refused > 0) {
     return (
       state: BackupState.attention,
-      short: 'Needs a look',
-      title: '${counted(account.refused, 'change')} could not be backed up',
-      detail: 'Still saved on this phone',
-    );
-  }
-  if (!account.online) {
-    return (
-      state: BackupState.waiting,
-      short: 'Offline',
-      title: 'You are offline',
-      detail: waiting > 0
-          ? '${counted(waiting, 'change')} will back up when you reconnect'
-          : lastLine,
+      short: 'Incomplete',
+      title: 'Backup incomplete',
+      detail: notBackedUp,
     );
   }
   if (!account.signedIn) {
     return (
       state: BackupState.attention,
       short: 'Paused',
-      title: 'Backup is paused',
-      detail: lastLine ?? 'New records stay on this phone for now',
+      title: 'Backup paused',
+      detail: missing > 0
+          ? '$notBackedUp Sign in again to back up.'
+          : 'Sign in again to back up new records.',
     );
   }
-  if (waiting > 0) {
+  if (!account.online) {
     return (
       state: BackupState.waiting,
-      short: '$waiting waiting',
-      title: '${counted(waiting, 'change')} waiting to back up',
-      detail: lastLine,
+      short: 'Offline',
+      title: 'Backup unavailable offline',
+      detail: missing > 0
+          ? '$changes will be backed up when you reconnect to the internet. '
+                '${missing == 1 ? 'It is' : 'They are'} stored on this device '
+                'until then.'
+          : lastLine ?? 'Connect to the internet to back up your records.',
+    );
+  }
+  if (lastAttemptFailed) {
+    return (
+      state: BackupState.attention,
+      short: 'Failed',
+      title: 'Backup failed',
+      detail: missing > 0
+          ? '$notBackedUp Check your connection and try again.'
+          : 'Your records are still stored on this device. Check your '
+                'connection and try again.',
+    );
+  }
+  if (missing > 0) {
+    return (
+      state: BackupState.waiting,
+      short: '$missing waiting',
+      title: '$changes waiting to be backed up',
+      detail:
+          '${missing == 1 ? 'It is' : 'They are'} stored on this device. '
+          'Back up now to add ${missing == 1 ? 'it' : 'them'} to your account.',
     );
   }
   if (last == null) {
     return (
       state: BackupState.waiting,
-      short: 'Not yet',
+      short: 'Not backed up',
       title: 'Not backed up yet',
-      detail: null,
+      detail:
+          'Your records are stored on this device. Back up now to copy them '
+          'to your account.',
     );
   }
   return (
     state: BackupState.upToDate,
-    short: 'Up to date',
-    title: 'Backed up ${relativeMoment(last, now)}',
-    detail: null,
+    short: 'Backed up',
+    title: 'Records backed up',
+    detail: lastLine!,
   );
 }

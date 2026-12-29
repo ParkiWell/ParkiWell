@@ -338,7 +338,7 @@ class ContentModerationService {
       violations.add(
         ModerationViolation(
           type: ViolationType.personalInfo,
-          description: 'Please do not share email addresses',
+          description: 'Content contains an email address',
         ),
       );
     }
@@ -351,7 +351,7 @@ class ContentModerationService {
       violations.add(
         ModerationViolation(
           type: ViolationType.personalInfo,
-          description: 'Please do not share phone numbers',
+          description: 'Content contains a phone number',
         ),
       );
     }
@@ -394,7 +394,7 @@ class ContentModerationService {
     if (ratio > maxCapsRatio) {
       return ModerationViolation(
         type: ViolationType.excessiveCaps,
-        description: 'Please avoid using excessive capital letters',
+        description: 'Content is mostly in capital letters',
       );
     }
     return null;
@@ -436,23 +436,26 @@ class ContentModerationService {
   String _getHumanReadableReason(ModerationViolation violation) {
     switch (violation.type) {
       case ViolationType.profanity:
-        return 'Your post contains language that violates our community guidelines.';
+        return 'This text contains language that violates the community guidelines. '
+            'Edit it and try again.';
       case ViolationType.spam:
-        return 'Your post was flagged as potential spam.';
+        return 'This text looks like spam. Edit it and try again.';
       case ViolationType.personalInfo:
-        return 'For your safety, please do not share personal contact information.';
+        return 'For your safety, remove personal contact information.';
       case ViolationType.excessiveCaps:
-        return 'Please avoid using excessive capital letters.';
+        return 'This text is mostly in capital letters. Edit it and try again.';
       case ViolationType.repetitiveContent:
-        return 'Your post contains too much repetitive content.';
+        return 'This text repeats the same words or characters too often.';
       case ViolationType.tooShort:
-        return 'Your post is too short. Please add more detail.';
+        return 'This text is too short. Add more detail.';
       case ViolationType.tooLong:
-        return 'Your post exceeds the maximum length. Please shorten it.';
+        return 'This text exceeds the maximum length of $maxContentLength '
+            'characters. Shorten it and try again.';
       case ViolationType.emptyContent:
-        return 'Your post cannot be empty.';
+        return 'Enter some text first.';
       case ViolationType.linkSpam:
-        return 'Links are not allowed in posts for safety reasons.';
+        return 'Links are not allowed in the community. Remove the link and try '
+            'again.';
       case ViolationType.harassment:
         return violation.description;
       case ViolationType.crisisSupport:

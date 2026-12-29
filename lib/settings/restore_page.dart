@@ -7,16 +7,16 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
-import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'backup_file.dart';
 import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
-/// Brings records back from a saved copy.
+/// Restores records from a backup file.
 ///
 /// The person copies the contents of the file, and this page reads the
-/// clipboard. It shows what the copy holds before it replaces anything.
+/// clipboard. It shows what the backup contains before it replaces anything.
 class RestorePage extends StatefulWidget {
   const RestorePage({super.key});
 
@@ -39,10 +39,10 @@ class _RestorePageState extends State<RestorePage> {
       HapticUtils.error();
       setState(() {
         _error = text.isEmpty
-            ? 'There is nothing to paste yet. Copy the text of your file, '
-                  'and allow pasting if your phone asks.'
-            : 'That text is not a complete ParkiWell copy. Select all of '
-                  'the text in the file, copy it, then try again.';
+            ? 'There is no text to paste. Copy the text of your backup file, '
+                  'and allow pasting if your device asks.'
+            : 'The pasted text is not a complete ParkiWell backup. Select '
+                  'and copy all of the text in the file, then try again.';
       });
       return;
     }
@@ -70,12 +70,14 @@ class _RestorePageState extends State<RestorePage> {
       HapticUtils.error();
       setState(() {
         _restoring = false;
-        _error = 'These records could not be restored. Copy the file again.';
+        _error =
+            "Couldn't restore these records. Copy the text of the backup "
+            'file again and retry.';
       });
       return;
     }
     HapticUtils.success();
-    showSettingsMessage(messenger, 'Your records are back on this phone.');
+    showSettingsMessage(messenger, 'Records restored');
     Navigator.pop(context);
   }
 
@@ -83,22 +85,20 @@ class _RestorePageState extends State<RestorePage> {
   Widget build(BuildContext context) {
     final summary = _summary;
     return AppPage(
-      title: 'Restore records',
+      title: 'Restore from backup',
       dock: summary == null
-          ? ModernButton(text: 'Paste the copy', onPressed: _paste)
+          ? ModernButton(text: 'Paste backup', onPressed: _paste)
           : ModernButton(
-              text: 'Restore these records',
+              text: 'Restore records',
               isLoading: _restoring,
               onPressed: _restore,
             ),
       body: SettingsScroll(
         children: [
           if (summary == null) ...[
-            const SettingsLead(title: 'Bring back a copy you saved'),
-            const SizedBox(height: 28),
-            const _Step(1, 'Open the file you saved from ParkiWell.'),
-            const _Step(2, 'Select all of its text and copy it.'),
-            const _Step(3, 'Come back here and paste.'),
+            const _Step(1, 'Open the backup file you exported from ParkiWell.'),
+            const _Step(2, 'Select and copy all of its text.'),
+            const _Step(3, 'Return to this page and paste the text.'),
           ] else
             _Found(
               summary: summary,
@@ -111,8 +111,8 @@ class _RestorePageState extends State<RestorePage> {
                     }),
             ),
           if (_error != null) ...[
-            const SizedBox(height: 20),
-            SettingsNotice(title: 'Not restored', body: _error!),
+            const SizedBox(height: AppSpace.s6),
+            SettingsNotice(title: 'Records not restored', body: _error!),
           ],
         ],
       ),
@@ -153,7 +153,7 @@ class _Step extends StatelessWidget {
   }
 }
 
-/// The contents of the pasted copy, and what restoring it replaces.
+/// The contents of the pasted backup, and what restoring it replaces.
 class _Found extends StatelessWidget {
   final BackupSummary summary;
   final VoidCallback? onStartOver;
@@ -163,7 +163,6 @@ class _Found extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
     final singleton = Singleton();
     final now = DateTime.now();
     final savedAt = summary.savedAt;
@@ -176,67 +175,45 @@ class _Found extends StatelessWidget {
         counted(singleton.recoverySessions.length, 'practice session'),
     ];
 
-    Widget line(int count, String singular, String plural) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(
-            AppIcons.check,
-            size: scaledIconSize(context, 20),
-            color: colors.success,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              counted(count, singular, plural),
-              style: textTheme.bodyLarge,
-            ),
-          ),
-        ],
-      ),
+    Widget line(int count, String singular, [String? plural]) => GroupedRow(
+      icon: count == 0 ? AppIcons.remove : AppIcons.check,
+      iconColor: count == 0 ? null : colors.success,
+      title: count == 0
+          ? 'No ${plural ?? '${singular}s'}'
+          : counted(count, singular, plural),
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsLead(
-          title: savedAt == null
-              ? 'Here is what we found'
-              : 'Saved ${relativeMoment(savedAt, now)}',
-          live: true,
-        ),
-        const SizedBox(height: 24),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: colors.hairline),
-            boxShadow: surfaceShadow(context),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              children: [
-                line(summary.symptoms, 'symptom entry', 'symptom entries'),
-                line(summary.medications, 'medication', 'medications'),
-                line(summary.sessions, 'practice session', 'practice sessions'),
-              ],
-            ),
+        Semantics(
+          liveRegion: true,
+          child: GroupedSection(
+            header: savedAt == null
+                ? 'Backup contents'
+                : 'Backup exported ${relativeMoment(savedAt, now)}',
+            children: [
+              line(summary.symptoms, 'symptom entry', 'symptom entries'),
+              line(summary.medications, 'medication'),
+              line(summary.sessions, 'practice session'),
+            ],
           ),
         ),
         if (held.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.tight),
-          SettingsNotice(
-            title: 'This replaces what is here now',
-            body:
-                '${held.join('\n')}\n\nTo keep these, go back and save a '
-                'copy of them first.',
+          const SizedBox(height: AppSpace.s6),
+          StatusCard(
+            title: 'This replaces your current records',
+            tone: StatusTone.attention,
+            lines: [
+              'This device has ${listed(held)}. To keep a copy, go back and '
+                  'export a backup file first.',
+            ],
           ),
         ],
-        const SizedBox(height: 12),
-        TextButton(
+        const SizedBox(height: AppSpace.s3),
+        TextActionButton(
+          text: 'Paste a different backup',
           onPressed: onStartOver,
-          child: const Text('Use a different copy'),
         ),
       ],
     );

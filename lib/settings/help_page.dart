@@ -32,7 +32,7 @@ class _HelpPageState extends State<HelpPage> {
       if (!mounted) return;
       setState(() => _version = '${info.version} (${info.buildNumber})');
     } catch (_) {
-      // Without a version the line stays hidden.
+      // Without a version the line shows the name alone.
     }
   }
 
@@ -58,45 +58,32 @@ class _HelpPageState extends State<HelpPage> {
       title: 'Help and about',
       body: SettingsScroll(
         children: [
-          const SizedBox(height: 8),
-          Center(child: ParkiWellMark(size: 72, color: colors.primary)),
-          const SizedBox(height: 14),
-          Text(
-            'ParkiWell',
-            textAlign: TextAlign.center,
-            style: textTheme.headlineMedium,
-          ),
-          if (_version != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Version $_version',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium,
-            ),
-          ],
-          const SizedBox(height: AppSpace.section),
           GroupedSection(
-            children: [ValueRow(title: 'Replay the tour', onTap: _replayTour)],
+            children: [
+              ValueRow(title: 'Replay the tour', onTap: _replayTour),
+              ValueRow(
+                title: 'Terms of Service',
+                onTap: () => _openDocument(LegalDocumentType.termsOfService),
+              ),
+              ValueRow(
+                title: 'Privacy Policy',
+                onTap: () => _openDocument(LegalDocumentType.privacyPolicy),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
-          CanvasRow(
-            title: 'Terms of Service',
-            onTap: () => _openDocument(LegalDocumentType.termsOfService),
+          const SizedBox(height: AppSpace.s6),
+          const SettingsText(
+            'ParkiWell helps you track your health and practice exercises. It '
+            'does not provide medical advice. Talk with your care team before '
+            'you change your treatment.',
           ),
-          Divider(color: colors.divider),
-          CanvasRow(
-            title: 'Privacy Policy',
-            onTap: () => _openDocument(LegalDocumentType.privacyPolicy),
-          ),
-          const SizedBox(height: 28),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'ParkiWell helps you keep track. It does not give medical '
-              'advice, so talk with your care team before you change any '
-              'treatment.',
-              style: textTheme.bodyMedium,
-            ),
+          const SizedBox(height: AppSpace.s12),
+          Center(child: ParkiWellMark(size: 56, color: colors.primary)),
+          const SizedBox(height: AppSpace.s2),
+          Text(
+            _version == null ? 'ParkiWell' : 'ParkiWell $_version',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium,
           ),
         ],
       ),

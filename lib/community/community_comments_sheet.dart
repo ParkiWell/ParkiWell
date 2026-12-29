@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/modern_button.dart' show buttonTextScaler;
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
@@ -76,6 +78,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     final support = widget.feed.singleton.consumeLastCommunitySupportMessage();
     if (!mounted) return;
     error == null ? HapticUtils.success() : HapticUtils.error();
+    // The keyboard would leave little room for the support message.
+    if (support != null) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _isSending = false;
       _error = error;
@@ -94,20 +98,6 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_support case final support?) ...[
-            Semantics(
-              liveRegion: true,
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: colors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                ),
-                child: Text(support, style: textTheme.bodyLarge),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
           if (_error case final error?) ...[
             Semantics(
               liveRegion: true,
@@ -124,10 +114,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
           TextField(
             controller: _controller,
             minLines: 1,
-            maxLines: 3,
+            // Leaves room for the comments above the keyboard.
+            maxLines: usesLargeText(context) ? 2 : 4,
             textCapitalization: TextCapitalization.sentences,
             style: textTheme.bodyLarge,
-            decoration: const InputDecoration(hintText: 'Add a comment'),
+            decoration: InputDecoration(
+              labelText: usesLargeText(context) ? 'Comment' : 'Add a comment',
+            ),
           ),
           const SizedBox(height: 12),
           // Rebuilds the button alone while the person types.
@@ -141,14 +134,42 @@ class _CommentsSheetState extends State<_CommentsSheet> {
               child: _isSending
                   ? const SizedBox.square(
                       dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        semanticsLabel: 'Posting comment',
+                      ),
                     )
-                  : const Text('Send comment'),
+                  : Text('Post comment', textScaler: buttonTextScaler(context)),
             ),
           ),
         ],
       ),
-      child: _buildComments(context),
+      child: _buildContent(context),
+    );
+  }
+
+  /// Crisis support sits above the comments, where it scrolls and always has
+  /// room at the largest text sizes.
+  Widget _buildContent(BuildContext context) {
+    final support = _support;
+    if (support == null) return _buildComments(context);
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            padding: const EdgeInsets.all(AppSpace.card),
+            decoration: BoxDecoration(
+              color: context.colors.surfaceVariant,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: Text(support, style: Theme.of(context).textTheme.bodyLarge),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s6),
+        _buildComments(context),
+      ],
     );
   }
 
@@ -166,7 +187,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       return Padding(
         padding: const EdgeInsets.only(bottom: 20),
         child: Text(
-          'No comments yet. A kind word goes a long way.',
+          'No comments yet',
           style: Theme.of(
             context,
           ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
@@ -175,6 +196,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     }
     return ListView.separated(
       shrinkWrap: true,
+      // The support message above scrolls together with the comments.
+      primary: false,
+      physics: _support == null ? null : const NeverScrollableScrollPhysics(),
       itemCount: comments.length,
       separatorBuilder: (_, _) => const SizedBox(height: 20),
       itemBuilder: (context, index) =>
@@ -192,7 +216,7 @@ class _CommentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final showMark = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+    final showMark = !usesLargeText(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -203,13 +227,13 @@ class _CommentRow extends StatelessWidget {
             ownImagePath: feed.singleton.image,
             size: 32,
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpace.s3),
         ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(comment.authorName, style: textTheme.titleMedium),
+              MemberName(comment.authorName),
               Text(
                 formatPostTime(comment.createdAt),
                 style: textTheme.bodySmall,
@@ -221,7 +245,7 @@ class _CommentRow extends StatelessWidget {
         ),
         PopupMenuButton<VoidCallback>(
           tooltip: 'Comment options',
-          icon: Icon(AppIcons.more, color: context.colors.textTertiary),
+          icon: Icon(AppIcons.more, color: context.colors.textSecondary),
           constraints: const BoxConstraints(minWidth: 220),
           onSelected: (action) => action(),
           itemBuilder: (_) => [

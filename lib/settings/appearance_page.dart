@@ -4,6 +4,7 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import 'settings_widgets.dart';
 import 'theme_preview.dart';
@@ -11,7 +12,7 @@ import 'theme_preview.dart';
 /// The saved choice.
 AppearanceChoice currentAppearance() {
   final singleton = Singleton();
-  if (!singleton.hasExplicitTheme) return AppearanceChoice.automatic;
+  if (!singleton.hasExplicitTheme) return AppearanceChoice.system;
   return singleton.colorMode == 1
       ? AppearanceChoice.dark
       : AppearanceChoice.light;
@@ -34,7 +35,7 @@ class _AppearancePageState extends State<AppearancePage> {
     HapticUtils.selectionClick();
     final singleton = Singleton();
     switch (choice) {
-      case AppearanceChoice.automatic:
+      case AppearanceChoice.system:
         singleton.useSystemTheme();
       case AppearanceChoice.light:
         singleton.switchColorTheme(false);
@@ -46,9 +47,8 @@ class _AppearancePageState extends State<AppearancePage> {
 
   @override
   Widget build(BuildContext context) {
-    // Three tiles side by side hold their labels up to this text size.
-    // Beyond it each choice takes the full width.
-    final stacked = MediaQuery.textScalerOf(context).scale(10) > 13;
+    // Beyond this text size three labels no longer fit side by side.
+    final stacked = usesLargeText(context);
     final tiles = [
       for (final choice in AppearanceChoice.values)
         _AppearanceTile(
@@ -63,31 +63,20 @@ class _AppearancePageState extends State<AppearancePage> {
       title: 'Appearance',
       body: SettingsScroll(
         children: [
-          SettingsLead(
-            title: switch (_choice) {
-              AppearanceChoice.automatic => 'Matches your phone',
-              AppearanceChoice.light => 'Always light',
-              AppearanceChoice.dark => 'Always dark',
-            },
-            live: true,
-            body: switch (_choice) {
-              AppearanceChoice.automatic =>
-                'Light or dark, whichever your phone is using.',
-              AppearanceChoice.light => 'Bright and clear at any hour.',
-              AppearanceChoice.dark => 'Gentle on your eyes in a dim room.',
-            },
+          const SettingsText(
+            "Choose a theme, or match your device's appearance setting.",
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: AppSpace.s6),
           if (stacked)
             for (var i = 0; i < tiles.length; i++) ...[
-              if (i > 0) const SizedBox(height: 14),
+              if (i > 0) const SizedBox(height: AppSpace.tight),
               tiles[i],
             ]
           else
             Row(
               children: [
                 for (var i = 0; i < tiles.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 14),
+                  if (i > 0) const SizedBox(width: AppSpace.s3),
                   Expanded(child: tiles[i]),
                 ],
               ],
@@ -151,7 +140,6 @@ class _AppearanceTile extends StatelessWidget {
     );
     final label = Text(
       choice.label,
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2),
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
