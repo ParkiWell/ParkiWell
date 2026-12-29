@@ -1,278 +1,181 @@
 import 'package:flutter/material.dart';
-import 'package:parkiwell/singleton.dart';
 
+import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart';
+import '../widgets/canvas_rows.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/liquid_glass.dart';
-import '../widgets/recovery_log_sheet.dart';
 import '../widgets/recovery_lesson_card.dart';
-import '../widgets/tutorial_overlay.dart';
+import 'recovery_data.dart';
 
-/// Static configuration for a recovery session library (physical exercise or
-/// speech practice). The two screens share every behavior; only copy, icons,
-/// accent, catalog, and recording callbacks differ.
-class RecoveryLibraryConfig {
-  const RecoveryLibraryConfig({
-    required this.appBarTitle,
-    required this.headline,
-    required this.intro,
-    required this.sectionDescription,
-    required this.guideIcon,
-    required this.guideTitle,
-    required this.guideBody,
-    required this.typeLabel,
-    required this.typeIcon,
-    required this.logTypeLabel,
-    required this.logIcon,
-    required this.startRoute,
-  });
+/// The sessions of one library that take about the same time.
+class SessionGroup {
+  final String title;
+  final List<GuidedSession> sessions;
 
-  final String appBarTitle;
-  final String headline;
-  final String intro;
-  final String sectionDescription;
-  final IconData guideIcon;
-  final String guideTitle;
-  final String guideBody;
-  final String typeLabel;
-  final IconData typeIcon;
-  final String logTypeLabel;
-  final IconData logIcon;
-  final String startRoute;
+  const SessionGroup(this.title, this.sessions);
+
+  /// Groups [sessions] by length, shortest first, because the time a person
+  /// has is what decides between them. Empty groups are left out.
+  static List<SessionGroup> byLength(Iterable<GuidedSession> sessions) {
+    final sorted = sessions.toList()
+      ..sort((a, b) => (a.minutes ?? 999).compareTo(b.minutes ?? 999));
+    List<GuidedSession> between(int from, int to) => [
+      for (final session in sorted)
+        if (session.minutes case final minutes?
+            when minutes >= from && minutes < to)
+          session,
+    ];
+    return [
+      SessionGroup('Under 15 minutes', between(0, 15)),
+      SessionGroup('15 to 30 minutes', between(15, 31)),
+      SessionGroup('Over 30 minutes', between(31, 1 << 30)),
+      SessionGroup('Length not listed', [
+        for (final session in sorted)
+          if (session.minutes == null) session,
+      ]),
+    ].where((group) => group.sessions.isNotEmpty).toList(growable: false);
+  }
 }
 
+/// A library of guided sessions, shared by speech and movement.
 class RecoveryLibraryScreen extends StatefulWidget {
+  final PracticeKind kind;
+  final String title;
+
+  /// What the sessions practice, in one line.
+  final String description;
+  final String guideTitle;
+  final String guideBody;
+  final Map<String, List<String>> catalog;
+  final int Function(String videoId) sessionCountForVideo;
+  final String? Function(String videoId)? badgeLabelForVideo;
+
+  /// Tour target on the first session.
+  final GlobalKey? firstCardKey;
+
   const RecoveryLibraryScreen({
     super.key,
-    required this.config,
+    required this.kind,
+    required this.title,
+    required this.description,
+    required this.guideTitle,
+    required this.guideBody,
     required this.catalog,
-    required this.accentOf,
     required this.sessionCountForVideo,
-    required this.recordSession,
     this.badgeLabelForVideo,
     this.firstCardKey,
   });
-
-  final RecoveryLibraryConfig config;
-  final Map<String, List<String>> catalog;
-  final Color Function(AppColors colors) accentOf;
-  final int Function(String videoId) sessionCountForVideo;
-  final Future<int> Function(String videoId, DateTime? completedAt)
-  recordSession;
-  final String? Function(String videoId)? badgeLabelForVideo;
-  final GlobalKey? firstCardKey;
 
   @override
   State<RecoveryLibraryScreen> createState() => _RecoveryLibraryScreenState();
 }
 
-class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen>
-    with SingleTickerProviderStateMixin {
+class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
   final singleton = Singleton();
-  late final List<String> _videoIds;
-  late final AnimationController _introController;
-  late final Animation<double> _fade;
-  late final Animation<Offset> _slide;
+
+  /// The headings and sessions in the order shown.
+  late final List<Object> _items = [
+    for (final group in SessionGroup.byLength([
+      for (final MapEntry(:key, :value) in widget.catalog.entries)
+        GuidedSession.fromCatalog(key, widget.kind, value),
+    ])) ...[group.title, ...group.sessions],
+  ];
+  late Map<String, int> _counts = _readCounts();
+  late int _version = singleton.healthDataVersion;
 
   @override
   void initState() {
     super.initState();
-    _videoIds = widget.catalog.keys.toList(growable: false);
     singleton.addListener(_onSingletonUpdate);
-
-    final reduceMotion = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
-    _introController = AnimationController(
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      vsync: this,
-    )..forward();
-    _fade = CurvedAnimation(
-      parent: _introController,
-      curve: Curves.easeOutCubic,
-    );
-    _slide = Tween<Offset>(
-      begin: const Offset(0, 0.018),
-      end: Offset.zero,
-    ).animate(_fade);
   }
 
   @override
   void dispose() {
     singleton.removeListener(_onSingletonUpdate);
-    _introController.dispose();
     super.dispose();
   }
 
+  Map<String, int> _readCounts() => {
+    for (final videoId in widget.catalog.keys)
+      videoId: widget.sessionCountForVideo(videoId),
+  };
+
   void _onSingletonUpdate() {
-    if (mounted) setState(() {});
+    if (!mounted || singleton.healthDataVersion == _version) return;
+    setState(() {
+      _version = singleton.healthDataVersion;
+      _counts = _readCounts();
+    });
   }
 
-  void _showGuide() {
-    showGuideDialog(
-      context,
-      icon: widget.config.guideIcon,
-      title: widget.config.guideTitle,
-      body: widget.config.guideBody,
-      footnote: 'Sources are shown on each session card.',
-    );
-  }
+  void _showGuide() => showGuideDialog(
+    context,
+    icon: widget.kind.icon,
+    title: widget.guideTitle,
+    body: widget.guideBody,
+    footnote: 'Each session screen names its source.',
+  );
 
-  void _showLoggedSnack(String title, int count) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            '$title added to your log · $count ${count == 1 ? 'session' : 'sessions'} total',
-          ),
-        ),
-      );
+  void _open(GuidedSession session) {
+    singleton.setCurrentUrl(session.videoId);
+    Navigator.pushNamed(context, session.playerRoute);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final accent = widget.accentOf(colors);
-    final config = widget.config;
-
-    return TutorialOverlay(
-      steps: const [],
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: 'Back',
-            onPressed: () {
-              HapticUtils.lightImpact();
-              Navigator.of(context).maybePop();
-            },
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: Text(config.appBarTitle),
-          actions: [
-            IconButton(
-              tooltip: config.guideTitle,
-              onPressed: _showGuide,
-              icon: const Icon(Icons.info_outline_rounded),
-            ),
-            const SizedBox(width: 4),
-          ],
+    return AppPage(
+      title: widget.title,
+      actions: [
+        GlassIconButton(
+          icon: AppIcons.info,
+          tooltip: widget.guideTitle,
+          onPressed: _showGuide,
         ),
-        body: LiquidBackground(
-          child: FadeTransition(
-            opacity: _fade,
-            child: SlideTransition(
-              position: _slide,
-              child: CustomScrollView(
-                physics: const BouncingScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            config.headline,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  color: colors.textPrimary,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            config.intro,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: colors.textSecondary,
-                                  height: 1.45,
-                                ),
-                          ),
-                          const SizedBox(height: 22),
-                          SectionHeading(
-                            title: 'Session library',
-                            description: config.sectionDescription,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final videoId = _videoIds[index];
-                          final data = widget.catalog[videoId]!;
-                          return Padding(
-                            padding: EdgeInsets.only(
-                              bottom: index == _videoIds.length - 1 ? 0 : 16,
-                            ),
-                            child: Container(
-                              key: index == 0 ? widget.firstCardKey : null,
-                              child: RecoveryLessonCard(
-                                title: data[0],
-                                description: data[1],
-                                duration: data.length > 2 ? data[2] : '',
-                                source: data.length > 3 ? data[3] : '',
-                                thumbnailUrl:
-                                    'https://img.youtube.com/vi/$videoId/hqdefault.jpg',
-                                typeLabel: config.typeLabel,
-                                badgeLabel: widget.badgeLabelForVideo?.call(
-                                  videoId,
-                                ),
-                                typeIcon: config.typeIcon,
-                                accent: accent,
-                                sessionCount: widget.sessionCountForVideo(
-                                  videoId,
-                                ),
-                                onStart: () {
-                                  HapticUtils.cardTap();
-                                  singleton.setCurrentUrl(videoId);
-                                  Navigator.pushNamed(
-                                    context,
-                                    config.startRoute,
-                                  );
-                                },
-                                onLog: () async {
-                                  final count = await showRecoveryLogSheet(
-                                    context: context,
-                                    title: data[0],
-                                    typeLabel: config.logTypeLabel,
-                                    duration: data.length > 2 ? data[2] : '',
-                                    icon: config.logIcon,
-                                    accent: accent,
-                                    onSave: (completedAt) => widget
-                                        .recordSession(videoId, completedAt),
-                                  );
-                                  if (count == null) return;
-                                  if (!mounted) return;
-                                  _showLoggedSnack(data[0], count);
-                                },
-                              ),
-                            ),
-                          );
-                        },
-                        childCount: _videoIds.length,
-                        addAutomaticKeepAlives: false,
-                        addRepaintBoundaries: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+      ],
+      // AppPage reports the extent of its bar through MediaQuery, so the
+      // padding needs a context below the page.
+      body: Builder(
+        builder: (context) => ListView.builder(
+          physics: const BouncingScrollPhysics(),
+          padding: pagePadding(context),
+          itemCount: _items.length + 1,
+          itemBuilder: _buildItem,
         ),
       ),
     );
+  }
+
+  Widget _buildItem(BuildContext context, int index) {
+    final textTheme = Theme.of(context).textTheme;
+    if (index == 0) {
+      return Text(
+        widget.description,
+        style: textTheme.bodyLarge?.copyWith(
+          color: context.colors.textSecondary,
+        ),
+      );
+    }
+    return switch (_items[index - 1]) {
+      final GuidedSession session => KeyedSubtree(
+        // The first item is a heading, and the first session follows it.
+        key: index == 2 ? widget.firstCardKey : null,
+        child: RecoveryLessonCard(
+          session: session,
+          sessionCount: _counts[session.videoId] ?? 0,
+          badgeLabel: widget.badgeLabelForVideo?.call(session.videoId),
+          onStart: () => _open(session),
+        ),
+      ),
+      final heading => Padding(
+        padding: EdgeInsets.only(
+          top: index == 1 ? 28 : AppSpace.section,
+          bottom: 8,
+        ),
+        child: CanvasHeading(title: '$heading'),
+      ),
+    };
   }
 }
