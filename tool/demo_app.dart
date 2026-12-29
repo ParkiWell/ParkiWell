@@ -85,6 +85,7 @@ Future<void> _addRecords(Singleton singleton) async {
       (levodopa, 7, 0),
       (rasagiline, 8, 0),
       (levodopa, 11, 30),
+      if (day > 0) (levodopa, due.hour, due.minute),
     ]) {
       final DateTime slot = DateTime(
         date.year,
