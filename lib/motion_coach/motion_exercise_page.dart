@@ -9,6 +9,7 @@ import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show kAppTopBarHeight;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
@@ -97,12 +98,11 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         body: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _hero(heroHeight, media.padding.top),
-                    Center(
+              child: CustomScrollView(
+                slivers: [
+                  _hero(heroHeight, media.padding.top),
+                  SliverToBoxAdapter(
+                    child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           maxWidth: motionContentMaxWidth,
@@ -118,8 +118,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -142,42 +142,46 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     );
   }
 
-  Widget _hero(double height, double topInset) => SizedBox(
-    height: height,
-    child: ClipRRect(
-      borderRadius: const BorderRadius.vertical(
+  /// The picture, which scrolls down to a bar that keeps the way back in
+  /// reach and the text clear of the clock.
+  Widget _hero(double height, double topInset) => SliverAppBar(
+    pinned: true,
+    automaticallyImplyLeading: false,
+    expandedHeight: height - topInset,
+    toolbarHeight: kAppTopBarHeight,
+    backgroundColor: motionStageBlue,
+    surfaceTintColor: Colors.transparent,
+    scrolledUnderElevation: 0,
+    systemOverlayStyle: SystemUiOverlayStyle.light,
+    clipBehavior: Clip.antiAlias,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
         bottom: Radius.circular(AppRadius.hero),
       ),
-      child: ColoredBox(
-        color: motionStageBlue,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Semantics(
-              image: true,
-              label: 'Demonstration of ${_exercise.shortTitle}',
-              child: Padding(
-                // A figure needs space around it. A clip fills the picture.
-                padding: _exercise.demoVideoAsset == null
-                    ? EdgeInsets.only(top: topInset + 8, bottom: 8)
-                    : EdgeInsets.zero,
-                child: MotionReferenceView(
-                  exercise: _exercise,
-                  library: _library,
-                  playing: !_busy,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              top: topInset + 8,
-              child: GlassIconButton(
-                icon: AppIcons.back,
-                tooltip: 'Back',
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ),
-          ],
+    ),
+    titleSpacing: AppSpace.s4,
+    title: Align(
+      alignment: Alignment.centerLeft,
+      child: GlassIconButton(
+        icon: AppIcons.back,
+        tooltip: 'Back',
+        onPressed: () => Navigator.of(context).maybePop(),
+      ),
+    ),
+    flexibleSpace: FlexibleSpaceBar(
+      background: Semantics(
+        image: true,
+        label: 'Demonstration of ${_exercise.shortTitle}',
+        child: Padding(
+          // A figure needs space around it. A clip fills the picture.
+          padding: _exercise.demoVideoAsset == null
+              ? EdgeInsets.only(top: topInset + 8, bottom: 8)
+              : EdgeInsets.zero,
+          child: MotionReferenceView(
+            exercise: _exercise,
+            library: _library,
+            playing: !_busy,
+          ),
         ),
       ),
     ),
