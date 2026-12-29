@@ -11,16 +11,20 @@ import 'dart:math' as math;
 import 'exercise_specs.dart';
 import 'live_exercise_coach.dart';
 import 'models.dart';
+import 'scoring.dart';
 
 const String reasonNoCompleteReps = 'no_complete_reps';
 const String reasonLowCoverage = 'low_coverage';
 const String reasonNoAssessedSteps = 'no_assessed_steps';
 
+/// Movements were seen, and none of them looked like the coached exercise.
+const String reasonDifferentMovement = 'different_movement';
+
 /// The complete allowlist of summary sentences. The evaluation never
 /// contains user-visible text from any other source.
 const Map<String, String> strengthTexts = <String, String>{
-  'range': 'Movement size stayed close to the reference.',
-  'tempo': 'Pacing stayed close to the reference tempo.',
+  'range': 'Movement size stayed close to the guide.',
+  'tempo': 'Pacing stayed close to the guide.',
   'smoothness': 'Movements were smooth and controlled.',
   'symmetry': 'Both sides moved evenly.',
 };
@@ -31,7 +35,7 @@ const Map<String, String> focusTexts = <String, String>{
   'symmetry': 'Focus on moving both sides evenly.',
 };
 const String focusVisibility =
-    'Some steps could not be assessed; keep your whole body visible to the '
+    'Some steps could not be assessed. Keep your whole body visible to the '
     'camera.';
 const List<String> _componentOrder = <String>[
   'range',
@@ -395,6 +399,9 @@ final class RoutineSession {
     final List<String> reasonCodes = <String>[];
     if (repetitions.isEmpty) {
       reasonCodes.add(reasonNoCompleteReps);
+      if (coach.withheldRepetitions > 0) {
+        reasonCodes.add(reasonDifferentMovement);
+      }
     }
     if (coverage < minimumCoverage) {
       reasonCodes.add(reasonLowCoverage);

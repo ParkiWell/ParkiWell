@@ -24,7 +24,8 @@ enum ReasonCode {
   incompleteSessionTracking('incomplete_session_tracking'),
   bilateralMovementRequired('bilateral_movement_required'),
   poseDiscontinuity('pose_discontinuity'),
-  symmetryNotApplicable('symmetry_not_applicable');
+  symmetryNotApplicable('symmetry_not_applicable'),
+  uncertainExercise('uncertain_exercise');
 
   const ReasonCode(this.serialized);
 
@@ -124,7 +125,7 @@ CoverageAssessment assessTrackingCoverage(
 PoseDiscontinuityAssessment assessPoseDiscontinuities(
   PoseStream stream,
   List<int> requiredLandmarks, {
-  double maximumNormalizedSpeed = 8,
+  double maximumNormalizedSpeed = maximumPlausiblePoseSpeed,
   double maximumIntervalRatio = 2.5,
 }) {
   if (requiredLandmarks.isEmpty) {
@@ -174,6 +175,31 @@ PoseDiscontinuityAssessment assessPoseDiscontinuities(
     maximumNormalizedSpeed: observedMaximum,
   );
 }
+
+/// Median landmark speed between two poses in torso lengths per second, or
+/// null when either pose cannot be normalized.
+double? normalizedPoseSpeed(
+  PoseFrame previous,
+  PoseFrame current,
+  List<int> requiredLandmarks,
+) {
+  final int interval = current.timestampMs - previous.timestampMs;
+  final List<Vector3>? before =
+      _normalizeRequired(previous.landmarks, requiredLandmarks);
+  final List<Vector3>? after =
+      _normalizeRequired(current.landmarks, requiredLandmarks);
+  if (interval <= 0 || before == null || after == null) {
+    return null;
+  }
+  return median(<double>[
+        for (int index = 0; index < before.length; index += 1)
+          _norm(after[index] - before[index]),
+      ]) /
+      (interval / 1000);
+}
+
+/// Speed above which consecutive poses cannot belong to one moving person.
+const double maximumPlausiblePoseSpeed = 8;
 
 List<Vector3>? _normalizeRequired(
   List<PoseLandmark>? landmarks,

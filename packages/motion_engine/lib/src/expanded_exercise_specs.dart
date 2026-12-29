@@ -121,7 +121,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     landmarks: const ['hip', 'knee', 'ankle'],
     posture: ExercisePosture.standing,
     invert: true,
-    amplitude: 'Keep the bend shallow and return to standing smoothly.',
+    amplitude: 'If comfortable, bend your knees a little more.',
   ),
 };
 
