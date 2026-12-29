@@ -63,7 +63,7 @@ class MotionSessionScreen extends StatefulWidget {
     this.onHandOff,
     this.openReport = openRecordingReport,
   }) : recordedExercise = exercise,
-       title = exercise.title,
+       title = exercise.shortTitle,
        routine = singleExerciseRoutine(exercise),
        onSessionLogged = null;
 
