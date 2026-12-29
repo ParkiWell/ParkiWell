@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Main/editProfile.dart';
 import 'package:parkiwell/routes.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,53 +17,43 @@ void main() {
     singleton.email = '[Email]';
   });
 
-  Future<void> pumpAuth(WidgetTester tester, {bool signIn = false}) async {
+  Future<void> pumpAccount(WidgetTester tester, {bool signIn = false}) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme(),
         routes: namedRoutes,
-        home: EditProfileScreen(startInSignIn: signIn, onBack: () {}),
+        home: AccountScreen(startInSignIn: signIn, onBack: () {}),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
   }
 
-  testWidgets('sign in enforces the legacy 6 character floor', (tester) async {
-    await pumpAuth(tester, signIn: true);
-
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Enter your password').first,
-      'short',
-    );
-    await tester.tap(find.text('Sign In with Email'));
-    await tester.pump();
-
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
-  });
-
-  testWidgets('sign in flags an invalid email next to the field', (
+  // The test build has no account service, which is also how a public
+  // checkout runs. The screen must say so and must not offer a form that
+  // cannot work.
+  testWidgets('without an account service the screen explains itself', (
     tester,
   ) async {
-    await pumpAuth(tester, signIn: true);
+    await pumpAccount(tester);
 
-    await tester.enterText(find.byType(TextField).first, 'not-an-email');
-    await tester.tap(find.text('Sign In with Email'));
-    await tester.pump();
-
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text('Accounts are not available'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Sign up with Google'), findsNothing);
   });
 
-  testWidgets('password visibility toggle reveals input', (tester) async {
-    await pumpAuth(tester, signIn: true);
+  testWidgets('a person can switch between creating and signing in', (
+    tester,
+  ) async {
+    await pumpAccount(tester, signIn: true);
+    expect(find.text('Welcome back'), findsOneWidget);
 
-    final passwordField = find.widgetWithText(TextField, 'Enter your password');
-    expect(passwordField, findsOneWidget);
-    expect(tester.widget<TextField>(passwordField.first).obscureText, isTrue);
-
-    final visibilityToggle = find.byIcon(Icons.visibility_outlined).first;
-    await tester.tap(visibilityToggle);
+    await tester.tap(find.text('Create an account instead'));
     await tester.pump();
+    expect(find.text('Create your account'), findsOneWidget);
 
-    expect(tester.widget<TextField>(passwordField.first).obscureText, isFalse);
+    await tester.tap(find.text('I already have an account'));
+    await tester.pump();
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 }
