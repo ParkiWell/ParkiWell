@@ -7,6 +7,8 @@
 /// to. Cross-language behavior is pinned by the golden parity fixtures.
 library;
 
+import 'dart:math' as math;
+
 import 'confidence.dart';
 import 'exercise_specs.dart';
 import 'filtering.dart';
@@ -102,11 +104,12 @@ Map<String, Object?> analyzeSession({
     referenceRomDeg: referenceRomDeg,
     referenceTempoS: referenceTempoS,
   );
-  final List<RepBoundary> candidates = segmentReps(
+  final Segmentation segmentation = segmentMovements(
     primary,
     timestampsMs,
     config,
   );
+  final List<RepBoundary> candidates = segmentation.repetitions;
   final List<RepBoundary> repetitions;
   if (spec.laterality == ExerciseLaterality.bilateralSync) {
     final List<String> sideFeatures = spec.sideFeatures!;
@@ -131,6 +134,22 @@ Map<String, Object?> analyzeSession({
     referenceRomDeg: referenceRomDeg,
     sessionCoverage: coverage.coverage,
   );
+  final double originMs = timestampsMs.first.toDouble();
+  (base['metrics']! as Map<String, Object?>)['discarded_repetitions'] =
+      <Map<String, Object?>>[
+    for (final DiscardedMovement movement in <DiscardedMovement>[
+      ...segmentation.discarded,
+      ...oneSidedMovements(candidates, repetitions),
+    ]..sort(
+        (DiscardedMovement a, DiscardedMovement b) =>
+            a.startTimestampMs.compareTo(b.startTimestampMs),
+      ))
+      <String, Object?>{
+        'start_s': (movement.startTimestampMs - originMs) / 1000,
+        'end_s': (movement.endTimestampMs - originMs) / 1000,
+        'reason': movement.reason.code,
+      },
+  ];
   if (repetitions.isEmpty) {
     base['flags'] = <String>[
       candidates.isEmpty
@@ -144,6 +163,22 @@ Map<String, Object?> analyzeSession({
   }
   return base;
 }
+
+/// Candidates that [selectBilateralReps] rejected, as discarded movements.
+List<DiscardedMovement> oneSidedMovements(
+  List<RepBoundary> candidates,
+  List<RepBoundary> accepted,
+) =>
+    <DiscardedMovement>[
+      for (final RepBoundary rep in candidates)
+        if (!accepted.contains(rep))
+          DiscardedMovement(
+            startTimestampMs: rep.startTimestampMs,
+            endTimestampMs: rep.endTimestampMs,
+            reason: DiscardReason.oneSideOnly,
+            amplitudeDeg: rep.amplitudeDeg,
+          ),
+    ];
 
 List<RepBoundary> selectBilateralReps({
   required List<double> left,
@@ -173,11 +208,14 @@ List<RepBoundary> selectBilateralReps({
     if ((leftRom < rightRom ? leftRom : rightRom) < minimumSideRom) {
       continue;
     }
-    final int leftPeak = rep.startIndex + _argMax(leftSegment);
-    final int rightPeak = rep.startIndex + _argMax(rightSegment);
-    if ((timestampsMs[leftPeak].toDouble() - timestampsMs[rightPeak].toDouble())
-            .abs() >
-        maximumPeakOffsetMs) {
+    final (int, int) leftTop = _topInterval(leftSegment, leftRom);
+    final (int, int) rightTop = _topInterval(rightSegment, rightRom);
+    final bool together =
+        leftTop.$1 <= rightTop.$2 && rightTop.$1 <= leftTop.$2;
+    final double offsetMs = (_middleMs(leftTop, rep, timestampsMs) -
+            _middleMs(rightTop, rep, timestampsMs))
+        .abs();
+    if (!together && offsetMs > maximumPeakOffsetMs) {
       continue;
     }
     accepted.add(rep);
@@ -509,6 +547,7 @@ Map<String, Object?> _abstainedMetrics(List<String> reasons) =>
         'reason_codes': reasons,
       },
       'repetitions': <Map<String, Object?>>[],
+      'discarded_repetitions': <Map<String, Object?>>[],
     };
 
 Map<String, Object?> _emptyAggregate(List<String> reasons) => <String, Object?>{
@@ -574,12 +613,17 @@ double? _finiteRange(List<double> values) {
   return _range(values);
 }
 
-int _argMax(List<double> values) {
-  int result = 0;
-  for (int index = 1; index < values.length; index += 1) {
-    if (values[index] > values[result]) {
-      result = index;
-    }
-  }
-  return result;
+/// First and last sample within the top 15 percent of [range].
+///
+/// A held position is a plateau, where noise decides which single sample is
+/// the highest. Comparing intervals keeps a hold from looking unsynchronized.
+(int, int) _topInterval(List<double> values, double range) {
+  final double limit = values.reduce(math.max) - 0.15 * range;
+  bool atTop(double value) => value >= limit;
+  return (values.indexWhere(atTop), values.lastIndexWhere(atTop));
 }
+
+double _middleMs((int, int) interval, RepBoundary rep, List<num> timestamps) =>
+    (timestamps[rep.startIndex + interval.$1].toDouble() +
+        timestamps[rep.startIndex + interval.$2].toDouble()) /
+    2;

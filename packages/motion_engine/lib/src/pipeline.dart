@@ -1,16 +1,10 @@
-import 'dart:math' as math;
-
-import 'confidence.dart';
 import 'exercise_specs.dart';
-import 'features.dart';
-import 'filtering.dart';
 import 'metrics.dart';
 import 'models.dart';
+import 'session_signals.dart';
 
 const String filterName = 'butterworth_sosfiltfilt_segmented';
 const String filterVersion = '1';
-const double filterCutoffHz = 6;
-const int filterOrder = 4;
 
 AnalysisDocument analyzePoseDocuments(
   Map<String, Object?> poseStreamJson,
@@ -44,65 +38,11 @@ AnalysisDocument analyzePoseStream(
       'for ${exerciseTemplate.exerciseId}',
     );
   }
-  final List<int> requiredLandmarks =
-      exerciseTemplate.requiredLandmarks.map((String name) {
-    final int? index = landmarkIndex[name];
-    if (index == null) {
-      throw UnsupportedError('unsupported required landmark: $name');
-    }
-    return index;
-  }).toList(growable: false);
-  final ConfidencePolicy policy = exerciseTemplate.confidencePolicy;
-  CoverageAssessment coverage = assessTrackingCoverage(
+  final SessionSignals signals = conditionSession(
     poseStream,
-    requiredLandmarks,
-    visibilityThreshold: policy.visibilityThreshold,
-    minimumCoverage: policy.minimumSessionCoverage,
+    exerciseTemplate,
+    spec,
   );
-  final PoseDiscontinuityAssessment discontinuities =
-      assessPoseDiscontinuities(poseStream, requiredLandmarks);
-  if (discontinuities.frameIndices.isNotEmpty) {
-    final List<ReasonCode> reasons = List<ReasonCode>.of(coverage.reasons);
-    if (!reasons.contains(ReasonCode.poseDiscontinuity)) {
-      reasons.add(ReasonCode.poseDiscontinuity);
-    }
-    coverage = coverage.copyWith(
-      level: ConfidenceLevel.insufficient,
-      reasons: reasons,
-    );
-  }
-  final List<int> timestampsMs =
-      poseStream.frames.map((PoseFrame frame) => frame.timestampMs).toList();
-  final double samplingHz = estimateSamplingHz(timestampsMs);
-  if (coverage.totalFrames > 0 && samplingHz < policy.minimumSamplingHz) {
-    final List<ReasonCode> reasons = List<ReasonCode>.of(coverage.reasons);
-    if (!reasons.contains(ReasonCode.lowSamplingRate)) {
-      reasons.add(ReasonCode.lowSamplingRate);
-    }
-    coverage = coverage.copyWith(
-      level: ConfidenceLevel.insufficient,
-      reasons: reasons,
-    );
-  }
-
-  final Map<String, List<double>> rawFeatures =
-      computeFeatures(poseStream, spec);
-  final double effectiveCutoffHz =
-      samplingHz > 0 ? math.min(filterCutoffHz, 0.4 * samplingHz) : 0.1;
-  final Map<String, List<double>> features = timestampsMs.length > 1
-      ? rawFeatures.map(
-          (String name, List<double> values) => MapEntry<String, List<double>>(
-            name,
-            lowpassTimestamped(
-              values,
-              timestampsMs,
-              cutoffHz: effectiveCutoffHz,
-              order: filterOrder,
-              maxGapFrames: policy.maximumInterpolatedGapFrames,
-            ),
-          ),
-        )
-      : rawFeatures;
   final Map<String, Object?> provenance = <String, Object?>{
     'pose_model': <String, Object?>{
       'runtime': poseStream.poseModel.runtime,
@@ -119,15 +59,15 @@ AnalysisDocument analyzePoseStream(
     'filter': <String, Object?>{
       'name': filterName,
       'version': filterVersion,
-      'cutoff_hz': effectiveCutoffHz,
+      'cutoff_hz': signals.cutoffHz,
       'order': filterOrder,
-      'maximum_interpolated_gap_frames': policy.maximumInterpolatedGapFrames,
+      'maximum_interpolated_gap_frames': signals.maximumInterpolatedGapFrames,
     },
   };
   return analyzeSession(
-    features: features,
-    timestampsMs: timestampsMs,
-    coverage: coverage,
+    features: signals.features,
+    timestampsMs: signals.timestampsMs,
+    coverage: signals.coverage,
     spec: spec,
     templateVersion: exerciseTemplate.templateVersion,
     referenceRomDeg: exerciseTemplate.referenceRomDeg,
