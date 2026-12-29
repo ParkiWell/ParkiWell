@@ -92,12 +92,15 @@ The app knows what was recorded, and nothing more.
   should move more or further.
 - A weekly goal is a personal choice, not a recommendation.
 
+The legal documents in `legal/` rest on the same facts, so change both together.
+
 These facts were checked in the code on December 28, 2026. Check them again
 before you change a sentence that depends on them.
 
 | Topic | Fact |
 |---|---|
-| Without an account | Records are encrypted and stored on the device only. |
+| Without an account | Records are encrypted and stored on the device only. The app contacts the server for feature flags and loads YouTube preview pictures, without an account or records. |
+| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. |
 | With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
 | Backup file | The person can export one and restore from it, with or without an account. |

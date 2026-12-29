@@ -29,6 +29,7 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
   final List<Map<String, dynamic>> communityPosts = [];
 
+  final List<Map<String, dynamic>> comments = [];
   final Set<String> blocked = {};
   final List<String> calls = [];
   String? error;
@@ -90,6 +91,15 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   Future<bool> deleteCommunityPost(String postId) => _save('delete $postId');
 
   @override
+  Future<bool> deleteCommunityComment({
+    required String postId,
+    required String commentId,
+  }) async {
+    comments.removeWhere((comment) => comment['id'] == commentId);
+    return _save('delete comment $commentId');
+  }
+
+  @override
   Future<bool> createCommunityPost({
     required String content,
     String? category,
@@ -104,7 +114,7 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
   Future<List<Map<String, dynamic>>> loadCommunityComments(
     String postId,
-  ) async => [];
+  ) async => [...comments];
 
   @override
   Future<String> communityDisplayName() async => 'Member-123456';
@@ -298,6 +308,37 @@ void main() {
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete post'));
     expect(singleton.calls.last, 'delete mine');
     expect(find.text('Words of mine'), findsNothing);
+  });
+
+  testWidgets('a member deletes their own comment and reports others', (
+    tester,
+  ) async {
+    singleton.comments.addAll([
+      {'id': 'c1', 'user_id': 'me', 'content': 'My comment'},
+      {'id': 'c2', 'user_id': 'other', 'content': 'Their comment'},
+    ]);
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+
+    await tester.tap(find.byTooltip('Comment options').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Report comment'), findsOneWidget);
+    expect(find.text('Delete comment'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Comment options').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Report comment'), findsNothing);
+    await tester.tap(find.text('Delete comment'));
+    await tester.pumpAndSettle();
+    expect(singleton.calls, isNot(contains('delete comment c1')));
+
+    await tester.tap(find.text('Delete comment'));
+    await tester.pumpAndSettle();
+    expect(singleton.calls, contains('delete comment c1'));
+    expect(find.text('My comment'), findsNothing);
+    expect(find.text('Their comment'), findsOneWidget);
   });
 
   testWidgets('a rejected post stays in the composer with the reason', (

@@ -6,6 +6,7 @@ import '../motion_coach/motion_coach_practice.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import 'settings_widgets.dart';
 
@@ -30,6 +31,29 @@ class _CoachingPageState extends State<CoachingPage> {
   void initState() {
     super.initState();
     if (!_preferences.isLoaded) unawaited(_preferences.load());
+  }
+
+  /// Turning the summary on sends data to an AI company, so it needs a
+  /// clear answer of its own. Turning it off takes one tap.
+  Future<void> _setAiSummary(bool isOn) async {
+    if (isOn) {
+      final agreed = await showChoiceDialog<bool>(
+        context,
+        title: 'Send results to Anthropic?',
+        message:
+            'Anthropic is an AI company. For each routine, ParkiWell sends it '
+            'the scores and repetition counts, up to 10 earlier scores for '
+            'the same routine, and the fact that ParkiWell is an app for '
+            'people with Parkinson’s disease. Your name, images, and video '
+            'are not sent.\n\n'
+            'AI can make mistakes, and the summary is not medical advice. You '
+            'can turn this off here at any time.',
+        primary: const DialogChoice('Allow', true),
+        cancelLabel: 'Don’t allow',
+      );
+      if (agreed != true) return;
+    }
+    await _preferences.setAiSummaryEnabled(isOn);
   }
 
   @override
@@ -100,15 +124,12 @@ class _CoachingPageState extends State<CoachingPage> {
                     SwitchRow(
                       title: 'AI session summaries',
                       subtitle:
-                          'Send the scores and repetition counts of a session '
-                          'to Anthropic, an AI company, to generate a short '
-                          'written summary. Your name, images, and video are '
-                          'never sent.'
+                          'Get a short summary written by AI after a routine.'
                           '${p.syncResultsEnabled ? '' : ' To use this, turn '
                                     'on Back up exercise results.'}',
                       value: p.syncResultsEnabled && p.aiSummaryEnabled,
                       onChanged: loaded && p.syncResultsEnabled
-                          ? p.setAiSummaryEnabled
+                          ? _setAiSummary
                           : null,
                     ),
                   ],

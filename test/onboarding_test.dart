@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_consent.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
@@ -8,9 +10,6 @@ import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-const legalLine =
-    'By continuing, you agree to the Terms of Service and Privacy Policy.';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -98,12 +97,18 @@ void main() {
     expect(find.text('5 per week'), findsOneWidget);
     await tapText(tester, 'Continue');
 
-    await tapText(tester, legalLine);
+    // Setup does not end before the person agrees.
+    await tapText(tester, 'Finish setup');
+    expect(find.text('Check the box to continue.'), findsOneWidget);
+    expect(LegalAcceptance.shared.hasAcceptedTerms, isFalse);
+
+    await tapText(tester, 'Read the Terms and Privacy Policy');
     expect(find.text('Terms of Service'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
     await tester.tapAt(const Offset(200, 60));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
 
     expect(find.text("You're all set, Ada."), findsOneWidget);
@@ -128,6 +133,7 @@ void main() {
     expect(find.text('What would you like to focus on?'), findsOneWidget);
     await tapText(tester, 'Continue');
     await tapText(tester, 'Continue');
+    await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
 
     expect(find.text("You're all set."), findsOneWidget);
@@ -145,6 +151,7 @@ void main() {
     await tapText(tester, 'Skip for now');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Continue');
+    await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
     await tapText(tester, 'Take a quick tour');
 
@@ -261,6 +268,9 @@ void main() {
         ('Continue', 'Your records stay on this device'),
         ('Finish setup', "You're all set."),
       ]) {
+        if (action == 'Finish setup') {
+          await tapText(tester, TermsAgreement.text);
+        }
         await tapText(tester, action);
         expect(tester.takeException(), isNull, reason: next);
         expect(find.text(next), findsOneWidget);

@@ -1,0 +1,58 @@
+# Nevada Consumer Health Data Privacy Policy
+
+Effective and last updated: December 28, 2026
+
+## 1. Who this policy covers
+
+This policy applies to consumer health data under Nevada law (NRS 603A.400 to 603A.550). It covers Nevada residents and people who request a product or service in Nevada. "We" means Jesse Chen, the operator of ParkiWell.
+
+## 2. Health data we collect, and how we use it
+
+We collect the following when you use ParkiWell with an account:
+
+- **Symptoms:** names, severity, times, and notes, to back up your symptom history and show it on your devices
+- **Medications:** names, dose details, schedules, and doses marked as taken or skipped, to back up your medication records and show them on your devices
+- **Exercise and speech practice:** completed sessions and times, to back up your practice history
+- **Motion Coach results:** movement scores, repetition counts, joint angles, timing, and feedback, to back up your results and, if you ask for it, to write an AI summary
+- **Health information in community posts and comments,** to show your posts to other members
+
+If you do not have an account, your health records stay on your device and we do not collect them.
+
+## 3. Where the data comes from
+
+You enter the data, or your device calculates it from its camera when you use Motion Coach.
+
+## 4. How the data is processed
+
+Your device sends records to a database that a hosting provider runs for us. They are encrypted when they are sent and stored. The database limits health records to the account that owns them. If you turn on AI session summaries, our server sends the exercise measurements of a session to the AI provider and stores the text that it returns.
+
+## 5. Health data we share, and who receives it
+
+- posts and comments: other members of the ParkiWell community
+- the scores, repetition counts, and earlier movement scores of a backed-up session, if you turn on AI session summaries: Anthropic, an artificial intelligence provider
+- all data in your account: Supabase, a hosting provider that processes it for us
+
+We have no affiliates, and we do not sell consumer health data.
+
+## 6. Collection by other companies
+
+ParkiWell shows videos from YouTube and uses Google software to estimate body positions. When these run, Google may collect technical information about your use over time and across different websites and online services. We do not send Google your health records.
+
+## 7. Your rights, and how to use them
+
+You can ask us to:
+
+- confirm whether we collect, share, or sell your consumer health data
+- give you a list of all third parties with whom we shared or sold it
+- stop collecting, sharing, or selling it
+- delete it
+
+Write to jcscen@gmail.com with the subject "Nevada health data request." We may ask for information that confirms your identity. We respond within 45 days of confirming it. If we need up to 45 more days, we will tell you why. We delete data within 30 days of confirming your identity and tell the companies that received it to do the same. Copies in backups can take longer, up to six months.
+
+**Review and correct.** You can review, change, and delete your records in the app at any time.
+
+**Appeals.** If we refuse a request, write to the same address with the subject "Privacy appeal." We will answer in writing within 45 days and explain our decision. If we deny the appeal, you can contact the [Nevada Attorney General](https://ag.nv.gov/).
+
+## 8. Changes to this policy
+
+If we make a material change, we will tell you in the app before it takes effect and change the date at the top of this policy.

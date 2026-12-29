@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart' as app;
 import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
@@ -54,6 +55,7 @@ Future<void> _addRecords(Singleton singleton) async {
     'parkiwell_main_tutorial_completed_v1',
     true,
   );
+  await LegalAcceptance.shared.acceptTerms();
   await singleton.createLocalOnlyUser(displayName: 'Jordan');
   singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
 

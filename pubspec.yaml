@@ -208,6 +208,8 @@ flutter_native_splash:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
+    # The only copy of the legal text. The website publishes the same files.
+    - legal/
     - images/711128.png
     - images/logo.png
     - assets/fonts/NunitoSans-OFL.txt

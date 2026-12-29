@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/main.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
@@ -35,8 +38,33 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('a returning person agrees to new documents before Home', (
+    tester,
+  ) async {
+    Singleton().firstTime = false;
+    await LegalAcceptance.shared.clear();
+    await tester.pumpWidget(MyApp(bootstrap: Future<void>.value()));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(LegalUpdateScreen), findsOneWidget);
+    expect(find.byType(Navbar), findsNothing);
+
+    await tester.tap(find.text('Agree and continue'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(LegalUpdateScreen), findsOneWidget);
+
+    await tester.tap(find.text(TermsAgreement.text));
+    await tester.pump();
+    await tester.tap(find.text('Agree and continue'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(Navbar), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('a returning person goes straight to Home', (tester) async {
     Singleton().firstTime = false;
+    await LegalAcceptance.shared.acceptTerms();
     await tester.pumpWidget(MyApp(bootstrap: Future<void>.value()));
     await tester.pump();
     await tester.pump();

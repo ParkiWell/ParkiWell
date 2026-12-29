@@ -56,7 +56,8 @@ void main() {
     await see(find.text('Set your weekly goals'));
     await tap('Continue');
     // A build with an account service offers both ways to finish.
-    await see(find.byType(LegalConsent));
+    await see(find.byType(TermsAgreement));
+    await tap(TermsAgreement.text);
     await tap(
       Singleton().isCloudConfigured
           ? 'Continue without an account'
