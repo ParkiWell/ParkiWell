@@ -67,7 +67,7 @@ void main() {
     await tap('Save symptom');
     await see(find.text('Tremor saved'));
 
-    await tap('Manage');
+    await tap('Health');
     await tap('Add a medication');
     await tester.enterText(
       (await see(find.byType(TextField))).first,

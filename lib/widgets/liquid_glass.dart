@@ -410,17 +410,17 @@ class GlassSurface extends StatelessWidget {
 }
 
 /// The shadow under a solid surface. One value keeps depth even across the
-/// app.
-List<BoxShadow> surfaceShadow(BuildContext context) {
-  final colors = context.colors;
-  return [
-    BoxShadow(
-      color: colors.shadow.withValues(alpha: context.isDarkMode ? 0.28 : 0.06),
-      blurRadius: 30,
-      offset: const Offset(0, 10),
-    ),
-  ];
-}
+/// app. Dark mode has none, because a shadow does not show there: the lighter
+/// tone and the edge of the surface separate it from the canvas.
+List<BoxShadow> surfaceShadow(BuildContext context) => context.isDarkMode
+    ? const []
+    : [
+        BoxShadow(
+          color: context.colors.shadow.withValues(alpha: 0.045),
+          blurRadius: 16,
+          offset: const Offset(0, 4),
+        ),
+      ];
 
 /// A round glass button for the top bar: back, close, settings.
 ///
@@ -568,18 +568,10 @@ class SectionHeading extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text(
-                  title,
-                  // Stops growing where the page title stops, so a section
-                  // never outranks the page it is on.
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 1.3),
-                  style: textTheme.titleLarge,
-                ),
+                child: Text(title, style: textTheme.titleLarge),
               ),
               if (description != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s1),
                 Text(
                   description!,
                   style: textTheme.bodyMedium?.copyWith(

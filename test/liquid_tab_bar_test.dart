@@ -13,9 +13,9 @@ void main() {
       label: 'Home',
     ),
     LiquidTab(
-      icon: AppIcons.manage,
-      activeIcon: AppIcons.manageFill,
-      label: 'Manage',
+      icon: AppIcons.health,
+      activeIcon: AppIcons.healthFill,
+      label: 'Health',
     ),
     LiquidTab(
       icon: AppIcons.profile,
@@ -54,11 +54,11 @@ void main() {
 
   testWidgets('a tap selects one tab once', (tester) async {
     await pumpBar(tester);
-    await tester.tap(find.text('Manage'));
+    await tester.tap(find.text('Health'));
     await tester.pumpAndSettle();
     expect(selected, [1]);
 
-    await tester.tap(find.text('Manage'));
+    await tester.tap(find.text('Health'));
     await tester.pumpAndSettle();
     expect(selected, [1], reason: 'the open tab does not reload');
   });
@@ -68,7 +68,7 @@ void main() {
   ) async {
     await pumpBar(tester);
     final finger = await tester.startGesture(
-      tester.getCenter(find.text('Manage')),
+      tester.getCenter(find.text('Health')),
     );
     await tester.pump(const Duration(milliseconds: 100));
     await finger.moveTo(tester.getCenter(find.text('Profile')));
@@ -92,7 +92,7 @@ void main() {
   testWidgets('a second finger does not change the choice', (tester) async {
     await pumpBar(tester);
     final first = await tester.startGesture(
-      tester.getCenter(find.text('Manage')),
+      tester.getCenter(find.text('Health')),
       pointer: 1,
     );
     final second = await tester.startGesture(
@@ -127,7 +127,7 @@ void main() {
       tester.getCenter(find.text('Home')),
     );
     haptics.clear();
-    await finger.moveTo(tester.getCenter(find.text('Manage')));
+    await finger.moveTo(tester.getCenter(find.text('Health')));
     await finger.moveTo(tester.getCenter(find.text('Profile')));
     expect(haptics, hasLength(2));
     await finger.up();

@@ -12,23 +12,40 @@ class AppRadius {
   static const double sheet = 32;
 
   /// The one level 1 surface on a screen.
-  static const double hero = 34;
+  static const double hero = 28;
   static const double pill = 999;
 }
 
-/// Layout spacing in logical pixels. The values are generous on purpose:
-/// the primary users need large, well separated targets.
+/// Layout spacing in logical pixels.
+///
+/// Space shows what belongs together: a line and its description are [s2]
+/// apart, two items of one group [tight], and two groups [section]. A heading
+/// sits closer to its own content than to the group above it.
 class AppSpace {
   AppSpace._();
 
+  static const double s1 = 4;
+  static const double s2 = 8;
+  static const double s3 = 12;
+  static const double s4 = 16;
+  static const double s6 = 24;
+  static const double s8 = 32;
+  static const double s12 = 48;
+
   /// Horizontal page margin.
-  static const double gutter = 24;
+  static const double gutter = 20;
+
+  /// Padding inside a card or a sheet section.
+  static const double card = 20;
+
+  /// Gap between a section heading and its content.
+  static const double heading = 12;
 
   /// Gap between two items in one group.
   static const double tight = 16;
 
   /// Gap between two groups on a page.
-  static const double section = 36;
+  static const double section = 32;
 
   /// Minimum height of a primary control. Larger than the 48 pixel
   /// accessibility floor because the primary users have tremor.
@@ -114,14 +131,14 @@ class AppTheme {
     secondaryLight: Color(0xFF74E8E0),
     secondaryDark: Color(0xFF1C9F9A),
     background: Color(0xFF070C17),
-    surface: Color(0xFF111A2C),
-    surfaceVariant: Color(0xFF18243D),
-    // 16.6:1.
+    surface: Color(0xFF141F34),
+    surfaceVariant: Color(0xFF1D2B47),
+    // 15.7:1.
     textPrimary: Color(0xFFF8FAFC),
-    // 11.7:1.
+    // 11.1:1.
     textSecondary: Color(0xFFCBD5E1),
-    // 6.8:1.
-    textTertiary: Color(0xFF94A3B8),
+    // 7.9:1.
+    textTertiary: Color(0xFFA9B6C9),
     textOnPrimary: Color(0xFF0B1B36),
     success: Color(0xFF34D399),
     warning: Color(0xFFFBBF24),
@@ -129,23 +146,23 @@ class AppTheme {
     info: Color(0xFF60A5FA),
     chartLine: Color(0xFF6FA4FF),
     chartBar: Color(0xFF2ED9D1),
-    divider: Color(0xFF1F2B45),
-    // Control boundary: 3.3:1.
-    border: Color(0xFF566D91),
+    divider: Color(0xFF2A3956),
+    // Control boundary: 4.3:1.
+    border: Color(0xFF6C84AA),
     shadow: Color(0x66000000),
-    cardBackground: Color(0xFF111A2C),
+    cardBackground: Color(0xFF141F34),
     navBackground: Color(0xFF070C17),
     navSelected: Color(0xFF96BEFF),
-    navUnselected: Color(0xFF8FA2C0),
-    inputBackground: Color(0xFF17243A),
-    inputBorder: Color(0xFF566D91),
+    navUnselected: Color(0xFFB4C2D8),
+    inputBackground: Color(0xFF1A2740),
+    inputBorder: Color(0xFF6C84AA),
     inputFocusBorder: Color(0xFF6FA4FF),
-    hairline: Color(0x1FFFFFFF),
+    hairline: Color(0x29FFFFFF),
     symptom: Color(0xFF6FA4FF),
     medication: Color(0xFF2ED9D1),
     speech: Color(0xFF6FA4FF),
     movement: Color(0xFF2ED9D1),
-    glassTint: Color(0xE6111A2C),
+    glassTint: Color(0xF2141F34),
     glassRim: Color(0x40FFFFFF),
   );
 
@@ -160,9 +177,8 @@ class AppTheme {
     const buttonShape = StadiumBorder();
     const buttonLabel = TextStyle(
       fontFamily: kAppFontFamily,
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: FontWeight.w700,
-      letterSpacing: -0.1,
     );
     const buttonPadding = EdgeInsets.symmetric(horizontal: 24, vertical: 14);
     const buttonMinimum = Size(64, 52);
@@ -298,7 +314,7 @@ class AppTheme {
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: buttonShape,
-          textStyle: buttonLabel.copyWith(fontSize: 17),
+          textStyle: buttonLabel,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -344,11 +360,11 @@ class AppTheme {
           side: BorderSide(color: colors.hairline),
         ),
         titleTextStyle: _text(
-          22,
+          21,
           FontWeight.w700,
           colors.textPrimary,
-          tracking: -0.4,
-          height: 1.2,
+          tracking: -0.3,
+          height: 1.25,
         ),
         contentTextStyle: _text(
           16,
@@ -459,72 +475,80 @@ class AppTheme {
     );
   }
 
-  /// Titles are bold to extra bold and text is regular. Nunito Sans has a
-  /// smaller lowercase than a system face, so the text sizes are one step
-  /// larger than the platform defaults.
+  /// The type scale. Page titles and numbers are bold, headings of a section
+  /// or a card are semibold, and text is regular. Nunito Sans has a smaller
+  /// lowercase than a system face, so the text sizes are at the upper end of
+  /// the usual range.
   static TextTheme _buildTextTheme(AppColors colors) {
     final ink = colors.textPrimary;
     return TextTheme(
-      // Large numerals.
+      // Numbers that stand alone.
       displayLarge: _text(
-        58,
+        56,
         FontWeight.w800,
         ink,
-        tracking: -1.6,
-        height: 1.05,
-      ),
-      displayMedium: _text(
-        45,
-        FontWeight.w800,
-        ink,
-        tracking: -1.1,
+        tracking: -1.4,
         height: 1.08,
       ),
+      displayMedium: _text(44, FontWeight.w800, ink, tracking: -1, height: 1.1),
       displaySmall: _text(
-        37,
-        FontWeight.w800,
-        ink,
-        tracking: -0.8,
-        height: 1.1,
-      ),
-      // Screen titles.
-      headlineLarge: _text(
         34,
-        FontWeight.w800,
+        FontWeight.w700,
         ink,
-        tracking: -0.7,
+        tracking: -0.6,
         height: 1.14,
       ),
-      headlineMedium: _text(
-        29,
+      // The title of a tab, a screen, and a sheet or a dialog.
+      headlineLarge: _text(
+        30,
         FontWeight.w800,
         ink,
         tracking: -0.5,
-        height: 1.18,
-      ),
-      headlineSmall: _text(
-        25,
-        FontWeight.w800,
-        ink,
-        tracking: -0.4,
         height: 1.2,
       ),
-      // Section and card titles.
-      titleLarge: _text(21, FontWeight.w700, ink, tracking: -0.3, height: 1.25),
-      titleMedium: _text(18, FontWeight.w700, ink, tracking: -0.2, height: 1.3),
-      titleSmall: _text(16, FontWeight.w700, ink, tracking: -0.1, height: 1.3),
-      bodyLarge: _text(18, FontWeight.w400, ink, tracking: -0.1, height: 1.42),
-      bodyMedium: _text(
+      headlineMedium: _text(
+        27,
+        FontWeight.w700,
+        ink,
+        tracking: -0.4,
+        height: 1.22,
+      ),
+      headlineSmall: _text(
+        23,
+        FontWeight.w700,
+        ink,
+        tracking: -0.3,
+        height: 1.26,
+      ),
+      // The heading of a section, a card, and a row.
+      titleLarge: _text(20, FontWeight.w700, ink, tracking: -0.2, height: 1.3),
+      titleMedium: _text(
+        18,
+        FontWeight.w600,
+        ink,
+        tracking: -0.15,
+        height: 1.32,
+      ),
+      titleSmall: _text(
         16.5,
+        FontWeight.w600,
+        ink,
+        tracking: -0.05,
+        height: 1.35,
+      ),
+      // Text, supporting text, and metadata.
+      bodyLarge: _text(17, FontWeight.w400, ink, height: 1.45),
+      bodyMedium: _text(
+        16,
         FontWeight.w400,
         colors.textSecondary,
-        tracking: -0.05,
-        height: 1.42,
+        height: 1.45,
       ),
-      bodySmall: _text(15, FontWeight.w400, colors.textTertiary, height: 1.38),
-      labelLarge: _text(17, FontWeight.w700, ink, tracking: -0.1),
-      labelMedium: _text(15, FontWeight.w700, colors.textSecondary),
-      labelSmall: _text(13.5, FontWeight.w700, colors.textTertiary),
+      bodySmall: _text(14.5, FontWeight.w400, colors.textTertiary, height: 1.4),
+      // Buttons, small labels, and tags.
+      labelLarge: _text(17, FontWeight.w700, ink),
+      labelMedium: _text(15, FontWeight.w600, colors.textSecondary),
+      labelSmall: _text(13.5, FontWeight.w600, colors.textTertiary),
     );
   }
 }

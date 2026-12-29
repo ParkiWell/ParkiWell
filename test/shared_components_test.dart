@@ -1,0 +1,120 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/theme/app_text_scaler.dart';
+import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/adaptive_layout.dart';
+import 'package:parkiwell/widgets/app_feedback.dart';
+import 'package:parkiwell/widgets/empty_state.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/status_card.dart';
+import 'package:parkiwell/widgets/weekly_goal.dart';
+
+void main() {
+  Future<void> pump(
+    WidgetTester tester,
+    Widget child, {
+    double textScale = 1,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        builder: (context, page) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: AppTextScaler(TextScaler.linear(textScale))),
+          child: page!,
+        ),
+        home: Scaffold(body: SingleChildScrollView(child: child)),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Widget goal(int done, int goal) => WeeklyGoalProgress(
+    label: 'Movement',
+    done: done,
+    goal: goal,
+    color: Colors.teal,
+  );
+
+  testWidgets('a weekly goal states the count in words', (tester) async {
+    for (final (int done, int target, String text) in [
+      (0, 0, 'No goal set'),
+      (1, 0, '1 session completed'),
+      (0, 1, '0 of 1 session'),
+      (2, 4, '2 of 4 sessions'),
+      (4, 4, '4 of 4 sessions'),
+      (6, 4, '6 sessions, goal met'),
+    ]) {
+      await pump(tester, goal(done, target));
+      expect(find.text(text), findsOneWidget, reason: '$done of $target');
+    }
+  });
+
+  testWidgets('components fit a small phone at the largest text', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Column(
+        children: [
+          StatusCard(
+            title: 'Backup incomplete',
+            tone: StatusTone.attention,
+            lines: const ['149 changes have not been backed up.'],
+            actions: [ModernButton(text: 'Back up now', onPressed: () {})],
+          ),
+          goal(6, 4),
+          WeeklyGoalStepper(
+            label: 'Movement sessions',
+            value: 4,
+            onChanged: (_) {},
+          ),
+          EmptyState(
+            title: 'No practice sessions yet',
+            body: 'Completed movement and speech sessions will appear here.',
+            actionLabel: 'Browse sessions',
+            onAction: () {},
+          ),
+          const MetadataLine(['3–5 repetitions', 'Seated']),
+        ],
+      ),
+      textScale: 3.1,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('3–5 repetitions\nSeated'), findsOneWidget);
+  });
+
+  testWidgets('a dialog keeps the answer that loses data last', (tester) async {
+    late BuildContext context;
+    await pump(
+      tester,
+      Builder(
+        builder: (inner) {
+          context = inner;
+          return const SizedBox();
+        },
+      ),
+      textScale: 2,
+    );
+    final answer = showChoiceDialog<String>(
+      context,
+      title: 'Sign out?',
+      message: '2 changes have not been backed up.',
+      primary: const DialogChoice('Back up first', 'back up'),
+      others: const [
+        DialogChoice('Sign out without backing up', 'out', isDestructive: true),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Back up first'), lessThan(top('Cancel')));
+    expect(top('Cancel'), lessThan(top('Sign out without backing up')));
+    await tester.tap(find.text('Sign out without backing up'));
+    await tester.pumpAndSettle();
+    expect(await answer, 'out');
+  });
+}

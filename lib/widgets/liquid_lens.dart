@@ -37,11 +37,11 @@ class LensStyle {
     this.adapt = 0.74,
   });
 
-  /// The material of the tab bar: clear enough to show motion behind it,
-  /// with enough tint for an 11 point label.
+  /// The material of the tab bar. The rim still bends what is behind it, and
+  /// the tint is heavy enough for a small label over any content.
   factory LensStyle.bar({required bool dark}) => LensStyle(
     dark: dark,
-    tint: dark ? const Color(0x73101D38) : const Color(0x3DFFFFFF),
+    tint: dark ? const Color(0xC7142038) : const Color(0xB8FFFFFF),
     saturation: dark ? 1.35 : 1.6,
     rim: dark ? 0.55 : 0.95,
   );

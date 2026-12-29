@@ -399,7 +399,7 @@ class HeroSurface extends StatelessWidget {
   const HeroSurface({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(26),
+    this.padding = const EdgeInsets.all(24),
     this.seed = 0,
     this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.hero)),
   });
@@ -413,10 +413,10 @@ class HeroSurface extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: SilkPalette.card.deep.withValues(
-              alpha: context.isDarkMode ? 0.5 : 0.28,
+              alpha: context.isDarkMode ? 0 : 0.16,
             ),
-            blurRadius: 34,
-            offset: const Offset(0, 16),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),

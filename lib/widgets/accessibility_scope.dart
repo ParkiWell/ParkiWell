@@ -1,21 +1,23 @@
 import 'package:flutter/widgets.dart';
 
-/// Makes [MediaQueryData.disableAnimations] true when iOS asks for less
-/// motion.
+import '../theme/app_text_scaler.dart';
+
+/// Applies the accessibility settings of the phone to the whole app.
 ///
-/// Android reports its setting as `disableAnimations`, which [MediaQuery]
-/// passes on. iOS reports Reduce Motion as `reduceMotion`, which it does not.
-/// Below this widget one check covers both.
-class ReduceMotionScope extends StatefulWidget {
-  const ReduceMotionScope({super.key, required this.child});
+/// Text grows by [AppTextScaler]. [MediaQueryData.disableAnimations] is true
+/// when either platform asks for less motion: Android reports its setting as
+/// `disableAnimations`, which [MediaQuery] passes on, and iOS reports Reduce
+/// Motion as `reduceMotion`, which it does not.
+class AccessibilityScope extends StatefulWidget {
+  const AccessibilityScope({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<ReduceMotionScope> createState() => _ReduceMotionScopeState();
+  State<AccessibilityScope> createState() => _AccessibilityScopeState();
 }
 
-class _ReduceMotionScopeState extends State<ReduceMotionScope>
+class _AccessibilityScopeState extends State<AccessibilityScope>
     with WidgetsBindingObserver {
   @override
   void initState() {
@@ -40,6 +42,7 @@ class _ReduceMotionScopeState extends State<ReduceMotionScope>
     return MediaQuery(
       data: data.copyWith(
         disableAnimations: data.disableAnimations || features.reduceMotion,
+        textScaler: AppTextScaler(data.textScaler),
       ),
       child: widget.child,
     );

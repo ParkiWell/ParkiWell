@@ -58,7 +58,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
   }
 
-  const tabs = <String>['Home', 'Manage', 'Recovery', 'Community', 'Profile'];
+  const tabs = <String>['Home', 'Health', 'Practice', 'Community', 'Profile'];
 
   Future<void> visitEveryTab(WidgetTester tester) async {
     for (final tab in tabs) {
@@ -108,8 +108,8 @@ void main() {
     tester,
   ) async {
     for (final (size, expected) in <(Size, double)>[
-      (const Size(402, 874), 402 - 48),
-      (const Size(1032, 1376), 720 - 48),
+      (const Size(402, 874), 402 - 40),
+      (const Size(1032, 1376), 720 - 40),
     ]) {
       await tester.binding.setSurfaceSize(size);
       await tester.pumpWidget(

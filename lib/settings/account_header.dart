@@ -49,7 +49,6 @@ class AccountHeader extends StatelessWidget {
           header: true,
           child: Text(
             account.name ?? 'Your ParkiWell',
-            textScaler: leadScaler(context),
             style: textTheme.headlineMedium,
           ),
         ),

@@ -57,7 +57,7 @@ class ContentColumn extends StatelessWidget {
 /// Height of the band under the top bar where scrolling content fades
 /// out. Pages report it to their body as the top [MediaQuery] padding, so
 /// [pagePadding] starts content below it.
-const double kTopFadeExtent = 20;
+const double kTopFadeExtent = 12;
 
 /// Places [child] below a floating top bar with a soft fade at its top
 /// edge, and reports [kTopFadeExtent] as its top padding.
@@ -134,8 +134,8 @@ class AppTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final topInset = MediaQuery.viewPaddingOf(context).top;
-    // The bar is fixed height, so its title stops growing at 1.3x. Text at
-    // this size is already larger than body text at the largest setting.
+    // The bar has a fixed height, so its title stops growing at 1.3x and the
+    // widest one shrinks to fit. Nothing on the page depends on reading it.
     final titleScaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: 1.3);
@@ -146,11 +146,14 @@ class AppTopBar extends StatelessWidget {
         title,
         key: titleKey,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         textScaler: titleScaler,
-        textAlign: large ? TextAlign.start : TextAlign.center,
         style: large ? textTheme.headlineLarge : textTheme.titleMedium,
       ),
+    );
+    final fittedTitle = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: large ? Alignment.centerLeft : Alignment.center,
+      child: titleText,
     );
 
     return Padding(
@@ -167,7 +170,7 @@ class AppTopBar extends StatelessWidget {
             child: large
                 ? Row(
                     children: [
-                      Expanded(child: titleText),
+                      Expanded(child: fittedTitle),
                       for (final action in actions) ...[
                         const SizedBox(width: 10),
                         action,
@@ -183,7 +186,7 @@ class AppTopBar extends StatelessWidget {
                         padding: EdgeInsets.symmetric(
                           horizontal: 58.0 * (actions.length > 1 ? 2 : 1),
                         ),
-                        child: titleText,
+                        child: fittedTitle,
                       ),
                       Row(
                         children: [
@@ -299,7 +302,7 @@ class _AppPageState extends State<AppPage> {
 
 /// A group of rows on one solid surface, in the manner of an iOS inset
 /// grouped list. Use it for settings, links, and any list of like items.
-/// Rows are 76 pixels high or more.
+/// Rows are 64 pixels high or more.
 class GroupedSection extends StatelessWidget {
   final String? header;
   final String? footer;
@@ -323,18 +326,10 @@ class GroupedSection extends StatelessWidget {
       children: [
         if (header != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, AppSpace.heading),
             child: Semantics(
               header: true,
-              child: Text(
-                header!,
-                // Section headings stop growing where the page title stops,
-                // so a section never outranks the page it is on.
-                textScaler: MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: 1.3),
-                style: textTheme.titleLarge,
-              ),
+              child: Text(header!, style: textTheme.titleLarge),
             ),
           ),
         DecoratedBox(
@@ -355,8 +350,8 @@ class GroupedSection extends StatelessWidget {
                       Divider(
                         height: 1,
                         thickness: 1,
-                        indent: 24,
-                        endIndent: 24,
+                        indent: AppSpace.card,
+                        endIndent: AppSpace.card,
                         color: colors.divider,
                       ),
                     children[i],
@@ -368,7 +363,7 @@ class GroupedSection extends StatelessWidget {
         ),
         if (footer != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
               footer!,
               style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
@@ -426,16 +421,16 @@ class GroupedRow extends StatelessWidget {
         ? null
         : Text(
             value!,
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 2),
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           );
 
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 76),
+      constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.card,
+          vertical: 14,
+        ),
         child: Row(
           children: [
             if (showIcon) ...[
@@ -446,7 +441,7 @@ class GroupedRow extends StatelessWidget {
                     ? colors.error
                     : iconColor ?? colors.textSecondary,
               ),
-              const SizedBox(width: 18),
+              const SizedBox(width: 14),
             ],
             Expanded(
               child: Column(
@@ -455,29 +450,17 @@ class GroupedRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    // Past 2x a single long word ("Medications") no longer
-                    // fits the row and breaks mid-word, so the title stops
-                    // growing there.
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 2),
                     style: textTheme.bodyLarge?.copyWith(
                       color: titleColor,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 4),
                     Text(
                       subtitle!,
-                      // The same cap as the title, so the secondary line
-                      // never reads larger than the title.
-                      textScaler: MediaQuery.textScalerOf(
-                        context,
-                      ).clamp(maxScaleFactor: 2),
                       style: textTheme.bodyMedium?.copyWith(
                         color: colors.textSecondary,
-                        fontSize: 15,
                       ),
                     ),
                   ],
