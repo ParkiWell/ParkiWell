@@ -100,7 +100,7 @@ before you change a sentence that depends on them.
 | Topic | Fact |
 |---|---|
 | Without an account | Records are encrypted and stored on the device only. The app contacts the server for feature flags and loads YouTube preview pictures, without an account or records. |
-| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. Motion Coach and AI summaries each ask separately. Every consent can be withdrawn in Settings. |
+| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. Motion Coach and AI summaries each ask separately. Every consent can be withdrawn in Settings. The documents and the app name ParkiWell, not a person. |
 | With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
 | Backup file | The person can export one and restore from it, with or without an account. |

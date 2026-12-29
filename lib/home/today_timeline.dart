@@ -442,7 +442,7 @@ class _DoseNodeState extends State<_DoseNode> {
     return switch (widget.phase) {
       DosePhase.taken => DrawnCheck(
         size: scaledIconSize(context, 26),
-        fill: colors.primary,
+        fill: colors.medication,
         mark: colors.textOnPrimary,
         animate: _justTaken,
       ),

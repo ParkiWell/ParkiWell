@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../legal/legal_document.dart' show legalContactEmail;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
@@ -31,6 +33,9 @@ class _BackupPageState extends State<BackupPage> {
 
   /// True after a backup started here did not finish.
   bool _lastAttemptFailed = false;
+
+  /// True while the account is being deleted.
+  bool _stopping = false;
 
   @override
   void initState() {
@@ -60,6 +65,44 @@ class _BackupPageState extends State<BackupPage> {
       _lastAttemptFailed = !done;
       _account = widget.readAccount();
     });
+  }
+
+  /// Ends the consent to store health data in an account.
+  Future<void> _stopOnlineStorage() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Stop storing health data online?',
+      message:
+          'This withdraws your consent. Your account, its online records, and '
+          'your community posts will be permanently deleted.\n\n'
+          'The records on this device stay, including your latest 60 Motion '
+          'Coach results, and you can keep using ParkiWell without an '
+          'account.'
+          '${_account.olderHistoryHidden ? ' This device has only your most '
+                    'recent records. Older ones will be deleted.' : ''}',
+      primary: const DialogChoice('Delete account and keep records', true),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _stopping = true);
+    final done = await _singleton.stopOnlineStorage();
+    if (!mounted) return;
+    done ? HapticUtils.success() : HapticUtils.error();
+    setState(() {
+      _stopping = false;
+      _account = widget.readAccount();
+    });
+    showSettingsMessage(
+      messenger,
+      !done
+          ? 'Your account was not deleted. Check your connection and try '
+                'again.'
+          : _singleton.accountDeletionWasPartial
+          ? 'Your online records were deleted, but your sign-in record was '
+                'not. Write to $legalContactEmail to have it removed.'
+          : 'Your account was deleted. Your records are stored on this device.',
+      duration: const Duration(seconds: 8),
+    );
   }
 
   @override
@@ -147,6 +190,22 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ],
           ),
+          if (account.signedIn) ...[
+            const SizedBox(height: AppSpace.section),
+            GroupedSection(
+              header: 'Consent',
+              children: [
+                ValueRow(
+                  title: 'Stop storing health data online',
+                  subtitle: _stopping
+                      ? 'Deleting your account…'
+                      : 'Delete your account and keep your records on this '
+                            'device.',
+                  onTap: _stopping ? () {} : _stopOnlineStorage,
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

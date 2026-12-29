@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/care_focus.dart';
@@ -2131,12 +2132,15 @@ class Singleton extends ChangeNotifier {
   }
 
   /// Local cap on adherence events. Every event is re-serialized and
-  /// re-encrypted on each write, and analytics scan them per access; the
-  /// cloud keeps the full history, so the device holds a rolling window.
+  /// re-encrypted on each write, and analytics scan them per access. An
+  /// account keeps the full history, so a member's device holds a rolling
+  /// window. A guest has no other copy, so nothing is removed.
   static const int _maxLocalMedicationEvents = 2000;
 
   void _pruneLocalMedicationEvents() {
-    if (medicationEvents.length <= _maxLocalMedicationEvents) return;
+    if (isGuest || medicationEvents.length <= _maxLocalMedicationEvents) {
+      return;
+    }
     medicationEvents.sort((a, b) {
       final aTime = DateTime.tryParse(a['scheduled_at']?.toString() ?? '');
       final bTime = DateTime.tryParse(b['scheduled_at']?.toString() ?? '');
@@ -3181,6 +3185,94 @@ class Singleton extends ChangeNotifier {
     }
   }
 
+  /// Deletes the account of [uid] with everything stored in it.
+  Future<bool> _deleteOnlineAccount(String uid) async {
+    // Prefer the delete_account edge function: it removes the auth
+    // identity (email, OAuth linkage) as well as the data rows, which
+    // the client cannot do with the publishable key alone.
+    switch (await _cloud.deleteAccountViaFunction()) {
+      case AccountDeletionResult.failed:
+        _logger.error('Server-side account deletion failed');
+        return false;
+      case AccountDeletionResult.unavailable:
+        // Function not deployed: fall back to row-level deletion. The
+        // auth identity survives in this mode; surface that honestly
+        // instead of claiming full deletion.
+        _logger.warning(
+          'delete_account function unavailable; deleting rows only',
+        );
+        if (!await _cloud.deleteUser(uid)) {
+          _logger.error('Failed to delete user from cloud database');
+          return false;
+        }
+        accountDeletionWasPartial = true;
+      case AccountDeletionResult.partial:
+        accountDeletionWasPartial = true;
+      case AccountDeletionResult.deleted:
+        accountDeletionWasPartial = false;
+    }
+    return true;
+  }
+
+  /// Withdraws the consent to store health data in an account.
+  ///
+  /// The account and everything in it are deleted. The records on this device
+  /// stay, and the person continues as a guest. Returns false when nothing was
+  /// deleted.
+  Future<bool> stopOnlineStorage() async {
+    if (!_cloud.hasFullAccount) return false;
+    // The account can hold records from another device, so they are copied
+    // here before the only other copy is deleted.
+    final uid = await _resolveUserId();
+    if (uid == null || !await loadUser()) return false;
+    if (!await _deleteOnlineAccount(uid)) return false;
+
+    try {
+      await _cloud.endSessionOnDevice();
+      await SecureSessionStorage().removePersistedSession();
+      await LegalAcceptance.shared.withdraw(LegalConsent.healthData);
+      await _forgetCommunityIdentity();
+      communityPosts.clear();
+      communityComments.clear();
+      email = '[Email]';
+      _lastSyncAt = null;
+      _ensuredUserRecordUid = null;
+      historyMayBeTruncated = false;
+      await setUID(_uuid.v4());
+      await _setAccountMode(_guestMode);
+      // An account created later receives the records through the journal.
+      await _offlineSyncEngine.clear();
+      await _enqueueRestoredSnapshotMutations();
+      await _markSyncPending('Saved on this device');
+      await _persistLocalCache();
+    } catch (e, stackTrace) {
+      // The account is gone, so the person must not be told otherwise.
+      _logger.error('Local cleanup after deletion failed', e, stackTrace);
+    }
+    notifyListenersSafe();
+    return true;
+  }
+
+  /// Removes what belongs to one member of the community. Anything left
+  /// behind would leak their feed, likes, identity preference, and block list
+  /// into the next sign-in on a shared device.
+  Future<void> _forgetCommunityIdentity() async {
+    final prefs = await _prefs;
+    for (final key in [
+      'community_alias',
+      _communityCacheKey,
+      _blockedUsersKey,
+      _pendingBlockOpsKey,
+      _postTimesKey,
+      _useRealNameKey,
+    ]) {
+      await prefs.remove(key);
+    }
+    _blockedUserIds = null;
+    _blockedUsersSynced = false;
+    _lastCommunitySupportMessage = null;
+  }
+
   Future<bool> deleteAccount() async {
     try {
       // A guest's records exist only on this device, so there is no server
@@ -3188,31 +3280,7 @@ class Singleton extends ChangeNotifier {
       final uid = isGuest ? null : await _resolveUserId();
       if (uid == null) accountDeletionWasPartial = false;
       if (uid != null) {
-        // Prefer the delete_account edge function: it removes the auth
-        // identity (email, OAuth linkage) as well as the data rows, which
-        // the client cannot do with the publishable key alone.
-        final viaFunction = await _cloud.deleteAccountViaFunction();
-        switch (viaFunction) {
-          case AccountDeletionResult.failed:
-            _logger.error('Server-side account deletion failed');
-            return false;
-          case AccountDeletionResult.unavailable:
-            // Function not deployed: fall back to row-level deletion. The
-            // auth identity survives in this mode; surface that honestly
-            // instead of claiming full deletion.
-            _logger.warning(
-              'delete_account function unavailable; deleting rows only',
-            );
-            if (!await _cloud.deleteUser(uid)) {
-              _logger.error('Failed to delete user from cloud database');
-              return false;
-            }
-            accountDeletionWasPartial = true;
-          case AccountDeletionResult.partial:
-            accountDeletionWasPartial = true;
-          case AccountDeletionResult.deleted:
-            accountDeletionWasPartial = false;
-        }
+        if (!await _deleteOnlineAccount(uid)) return false;
       }
 
       log.clear();
@@ -3303,21 +3371,10 @@ class Singleton extends ChangeNotifier {
       await LegalAcceptance.shared.clear();
       await CustomSymptomStore.shared.clear();
       await prefs.remove('userID');
-      await prefs.remove('community_alias');
       await prefs.remove(_localCacheKey);
-      await prefs.remove(_communityCacheKey);
       await prefs.remove(_syncStatusKey);
       await prefs.remove(_syncTimestampKey);
-      // Account-scoped community state: leaving any of it behind leaks
-      // the previous member's feed, likes, identity preference, and
-      // block list into the next sign-in on a shared device.
-      await prefs.remove(_blockedUsersKey);
-      await prefs.remove(_pendingBlockOpsKey);
-      await prefs.remove(_postTimesKey);
-      await prefs.remove(_useRealNameKey);
-      _blockedUserIds = null;
-      _blockedUsersSynced = false;
-      _lastCommunitySupportMessage = null;
+      await _forgetCommunityIdentity();
       // Health traces beyond the cache: pending reminders would name the
       // signed-out user's medications to the next device user, and the
       // avatar file lives outside prefs entirely. Motion coach scores are
@@ -3999,10 +4056,22 @@ class Singleton extends ChangeNotifier {
     }
   }
 
-  /// Keeps what the person agreed to, and when, with their account. A failure
-  /// changes nothing for them, because the device has the same record.
-  void saveConsentRecord() =>
-      unawaited(_cloud.saveConsentRecord(LegalAcceptance.shared.toRecord()));
+  /// Brings the answers on this device and in the account together. The
+  /// latest one counts, so a consent withdrawn on another device ends here
+  /// too. A failure changes nothing, and the next launch tries again.
+  void saveConsentRecord() => unawaited(_syncConsentRecord());
+
+  Future<void> _syncConsentRecord() async {
+    final owner = _cloud.hasFullAccount ? _cloud.cloudUserId : null;
+    if (owner == null) return;
+    final saved = await _cloud.readConsentRecord();
+    // The person may have signed out in the meantime.
+    if (saved == null || _cloud.cloudUserId != owner) return;
+    final acceptance = LegalAcceptance.shared;
+    await acceptance.merge(saved);
+    final record = acceptance.toRecord();
+    if (!mapEquals(saved, record)) await _cloud.saveConsentRecord(record);
+  }
 
   Future<bool> deleteCommunityComment({
     required String postId,
