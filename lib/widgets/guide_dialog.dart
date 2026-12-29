@@ -3,8 +3,13 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'liquid_glass.dart' show surfaceShadow;
+import 'modern_button.dart';
 
-/// Centered guide popup that blurs the rest of the screen.
+/// Shows a centered guide over a blurred view of the screen behind it.
+///
+/// A tap outside the guide closes it, the same as the button. Increase
+/// Contrast replaces the blur with a plain dark scrim.
 Future<void> showGuideDialog(
   BuildContext context, {
   required IconData icon,
@@ -12,108 +17,112 @@ Future<void> showGuideDialog(
   required String body,
   String? footnote,
 }) {
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 240),
+    transitionDuration: reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
     pageBuilder: (ctx, _, _) {
       final colors = ctx.colors;
-      return GestureDetector(
-        onTap: () => Navigator.of(ctx).pop(),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.25),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 26),
-            child: GestureDetector(
-              onTap: () {},
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Material(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(24),
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [colors.primaryLight, colors.primary],
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(icon, color: Colors.white, size: 24),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: Theme.of(ctx).textTheme.titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          body,
-                          style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                            color: colors.textSecondary,
-                            height: 1.55,
-                          ),
-                        ),
-                        if (footnote != null) ...[
+      final textTheme = Theme.of(ctx).textTheme;
+      final solid = MediaQuery.highContrastOf(ctx);
+      final radius = BorderRadius.circular(AppRadius.sheet);
+
+      final guide = ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: surfaceShadow(ctx),
+          ),
+          child: Material(
+            color: colors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: colors.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The text scrolls when large type makes the guide taller
+                  // than the screen. The button stays in view below it.
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(icon, color: colors.primary, size: 34),
                           const SizedBox(height: 14),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              textScaler: MediaQuery.textScalerOf(
+                                ctx,
+                              ).clamp(maxScaleFactor: 1.5),
+                              style: textTheme.headlineMedium,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
                           Text(
-                            footnote,
-                            style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                              color: colors.textTertiary,
-                              fontWeight: FontWeight.w600,
+                            body,
+                            style: textTheme.bodyLarge?.copyWith(
+                              height: 1.5,
+                              color: colors.textSecondary,
                             ),
                           ),
+                          if (footnote != null) ...[
+                            const SizedBox(height: 12),
+                            Text(footnote, style: textTheme.bodyMedium),
+                          ],
                         ],
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: colors.primary,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            child: const Text(
-                              'Got it',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  ModernButton(
+                    text: 'Got it',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
               ),
             ),
           ),
         ),
+      );
+
+      final scrim = ColoredBox(
+        color: Theme.of(
+          ctx,
+        ).colorScheme.scrim.withValues(alpha: solid ? 0.6 : 0.25),
+        child: SafeArea(
+          minimum: const EdgeInsets.all(24),
+          child: Center(
+            // This detector absorbs taps on the guide, so only a tap
+            // outside closes it.
+            child: GestureDetector(onTap: () {}, child: guide),
+          ),
+        ),
+      );
+
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.of(ctx).pop(),
+        child: solid
+            ? scrim
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                child: scrim,
+              ),
       );
     },
     transitionBuilder: (ctx, animation, _, child) {

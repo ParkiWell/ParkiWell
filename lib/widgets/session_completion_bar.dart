@@ -1,28 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'liquid_glass.dart' show surfaceShadow;
+import 'modern_button.dart';
 import 'recovery_log_sheet.dart';
 
-/// Persistent, single-purpose completion action for recovery video screens.
-/// It prevents accidental duplicate logs during the same visit.
+/// The completion action of a session player. It belongs in the dock of the
+/// page.
+///
+/// One visit logs a session once. After a save the button gives way to a
+/// confirmation, so a second tap cannot add a duplicate entry.
 class SessionCompletionBar extends StatefulWidget {
-  final int sessionCount;
   final String title;
-  final String typeLabel;
-  final String duration;
-  final IconData icon;
-  final Color accent;
   final RecoveryLogSave onLog;
 
   const SessionCompletionBar({
     super.key,
-    required this.sessionCount,
     required this.title,
-    required this.typeLabel,
-    required this.duration,
-    required this.icon,
-    required this.accent,
     required this.onLog,
   });
 
@@ -31,182 +27,157 @@ class SessionCompletionBar extends StatefulWidget {
 }
 
 class _SessionCompletionBarState extends State<SessionCompletionBar> {
-  bool _isSaving = false;
-  bool _isLogged = false;
-  String? _error;
-  late int _count;
+  bool _isOpen = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _count = widget.sessionCount;
-  }
-
-  @override
-  void didUpdateWidget(covariant SessionCompletionBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_isLogged && widget.sessionCount != oldWidget.sessionCount) {
-      _count = widget.sessionCount;
-    }
-  }
+  /// Times this session has been done, known after a save.
+  int? _count;
 
   Future<void> _handleLog() async {
-    if (_isSaving || _isLogged) return;
-    HapticUtils.mediumImpact();
+    if (_isOpen || _count != null) return;
+    setState(() => _isOpen = true);
+    // The sheet reports its own save errors and stays open for another try.
+    final count = await showRecoveryLogSheet(
+      context: context,
+      title: widget.title,
+      onSave: widget.onLog,
+    );
+    if (!mounted) return;
+    if (count != null) HapticUtils.success();
     setState(() {
-      _isSaving = true;
-      _error = null;
+      _isOpen = false;
+      _count = count;
     });
-
-    try {
-      final nextCount = await showRecoveryLogSheet(
-        context: context,
-        title: widget.title,
-        typeLabel: widget.typeLabel,
-        duration: widget.duration,
-        icon: widget.icon,
-        accent: widget.accent,
-        onSave: widget.onLog,
-      );
-      if (!mounted) return;
-      if (nextCount == null) return;
-      if (nextCount <= 0) {
-        throw StateError('Unable to save session');
-      }
-      HapticUtils.success();
-      setState(() {
-        _count = nextCount;
-        _isLogged = true;
-      });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Session added to your recovery log.')),
-        );
-    } catch (_) {
-      if (!mounted) return;
-      HapticUtils.error();
-      setState(() {
-        _error = 'Could not add this session. Try again.';
-      });
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final info = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          _isLogged ? 'Added to History' : 'Finished this session?',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          child: Text(
-            _isLogged
-                ? '$_count ${_count == 1 ? 'completion' : 'completions'} total'
-                : 'Add it once when your practice is complete.',
-            key: ValueKey<int>(_count),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
-          ),
-        ),
-      ],
-    );
-    final action = FilledButton(
-      onPressed: _isSaving || _isLogged ? null : _handleLog,
-      style: FilledButton.styleFrom(
-        backgroundColor: colors.textPrimary,
-        foregroundColor: colors.background,
-        disabledBackgroundColor: _isLogged
-            ? colors.success.withValues(alpha: 0.16)
-            : colors.surfaceVariant,
-        disabledForegroundColor: _isLogged
-            ? colors.success
-            : colors.textTertiary,
-        minimumSize: const Size(158, 50),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      child: _isSaving
-          ? SizedBox(
-              width: 19,
-              height: 19,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colors.background,
-              ),
+    final count = _count;
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      child: count == null
+          ? ModernButton(
+              key: const ValueKey('log'),
+              text: 'I finished this session',
+              icon: AppIcons.check,
+              width: double.infinity,
+              onPressed: _handleLog,
             )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _isLogged ? Icons.check_rounded : Icons.add_rounded,
-                  size: 19,
-                ),
-                const SizedBox(width: 7),
-                Text(_isLogged ? 'Added' : 'Add to History'),
-              ],
-            ),
+          : _DoneSurface(key: const ValueKey('logged'), count: count),
     );
+  }
+}
 
-    return DecoratedBox(
+/// Confirms the save and leads back to where the session was opened.
+class _DoneSurface extends StatelessWidget {
+  final int count;
+
+  const _DoneSurface({super.key, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 68),
+      padding: const EdgeInsets.fromLTRB(20, 10, 8, 10),
       decoration: BoxDecoration(
         color: colors.surface,
-        border: Border(top: BorderSide(color: colors.border)),
+        borderRadius: BorderRadius.circular(AppRadius.hero),
+        border: Border.all(color: colors.hairline),
+        boxShadow: surfaceShadow(context),
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final stack =
-                      constraints.maxWidth < 330 ||
-                      MediaQuery.textScalerOf(context).scale(1) > 1.2;
-                  if (stack) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [info, const SizedBox(height: 10), action],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: info),
-                      const SizedBox(width: 12),
-                      action,
-                    ],
-                  );
-                },
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.error,
-                    fontWeight: FontWeight.w700,
+      child: Row(
+        children: [
+          _DrawnCheck(color: colors.success, size: 30),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Added to History', style: textTheme.titleMedium),
+                  Text(
+                    count == 1 ? 'Your first time' : '$count times so far',
+                    style: textTheme.bodyMedium,
                   ),
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
+          TextButton(
+            onPressed: () {
+              HapticUtils.lightImpact();
+              Navigator.of(context).maybePop();
+            },
+            child: const Text('Done'),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// A check in a ring that draws itself once.
+class _DrawnCheck extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const _DrawnCheck({required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 450),
+      curve: Curves.easeInOutCubic,
+      builder: (context, progress, _) => CustomPaint(
+        size: Size.square(size),
+        painter: _CheckPainter(progress: progress, color: color),
+      ),
+    );
+  }
+}
+
+class _CheckPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _CheckPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.width;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = unit * 0.09
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    // The ring takes the first half of the time, and the check the second.
+    canvas.drawArc(
+      Rect.fromCircle(center: size.center(Offset.zero), radius: unit * 0.45),
+      -1.57,
+      6.2832 * (progress * 2).clamp(0.0, 1.0),
+      false,
+      paint,
+    );
+    final drawn = (progress * 2 - 1).clamp(0.0, 1.0);
+    if (drawn == 0) return;
+    final check = Path()
+      ..moveTo(unit * 0.29, unit * 0.52)
+      ..lineTo(unit * 0.44, unit * 0.67)
+      ..lineTo(unit * 0.72, unit * 0.36);
+    final metric = check.computeMetrics().first;
+    canvas.drawPath(metric.extractPath(0, metric.length * drawn), paint);
+  }
+
+  @override
+  bool shouldRepaint(_CheckPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }

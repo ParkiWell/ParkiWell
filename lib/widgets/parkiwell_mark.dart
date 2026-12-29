@@ -23,6 +23,9 @@ class ParkiWellMark extends StatelessWidget {
             width: size,
             height: size,
             fit: BoxFit.contain,
+            // The asset is 1024 pixels wide. Decoding at display size saves
+            // about 4 MB for a small mark.
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
             color: color,
             filterQuality: FilterQuality.medium,
           ),
