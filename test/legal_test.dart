@@ -123,6 +123,15 @@ void main() {
       expect(record, hasLength(4));
     });
 
+    test('a withdrawn consent leaves the other answers', () async {
+      await acceptance.acceptTerms();
+      await acceptance.give(LegalConsent.motionCoach);
+      await acceptance.withdraw(LegalConsent.motionCoach);
+      await acceptance.load();
+      expect(acceptance.has(LegalConsent.motionCoach), isFalse);
+      expect(acceptance.hasAcceptedTerms, isTrue);
+    });
+
     test('an older version or a damaged record asks again', () async {
       for (final stored in [
         '{"terms_version":"2026-07-18","health_consent_version":"2026-07-18"}',
@@ -173,8 +182,8 @@ void main() {
       await tester.tap(find.text(TermsAgreement.text));
       await submit();
       expect(agreed, 1);
-      expect(acceptance.hasAcceptedTerms, isTrue);
-      expect(acceptance.hasHealthConsent, isTrue);
+      // The caller stores the answers with the sign-in they belong to.
+      expect(acceptance.toRecord(), isEmpty);
     });
 
     testWidgets('asks only for what is missing', (tester) async {

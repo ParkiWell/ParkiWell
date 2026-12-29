@@ -80,10 +80,12 @@ class _AccountScreenState extends State<AccountScreen> {
 
   bool get _isSignUp => _mode == _AuthMode.signUp;
 
-  bool get _hasConsent {
-    final acceptance = LegalAcceptance.shared;
-    return acceptance.hasAcceptedTerms && acceptance.hasHealthConsent;
-  }
+  /// When the person agreed on this page. The answer is saved only with the
+  /// sign-in it belongs to, so going back leaves none for someone else.
+  DateTime? _agreedAt;
+
+  bool get _hasConsent =>
+      _agreedAt != null || LegalAcceptance.shared.allowsAccountStorage;
 
   @override
   void initState() {
@@ -143,6 +145,11 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _finish(CloudAuthProfile profile) async {
+    if (_agreedAt case final at?) {
+      final acceptance = LegalAcceptance.shared;
+      if (!acceptance.hasAcceptedTerms) await acceptance.acceptTerms(at: at);
+      await acceptance.consentToHealthData(at: at);
+    }
     final typedEmail = _emailController.text.trim();
     final saved = await singleton.createOrSyncAuthenticatedUser(
       displayName: _accountName(profile),
@@ -433,7 +440,9 @@ class _AccountScreenState extends State<AccountScreen> {
         else if (!_hasConsent)
           // Every way to sign in uploads the records on this device, so the
           // answers come before the first of them is offered.
-          AccountConsentForm(onAgreed: () => setState(() {}))
+          AccountConsentForm(
+            onAgreed: () => setState(() => _agreedAt = DateTime.now()),
+          )
         else ...[
           if (_notice case final notice?) ...[
             StatusCard(

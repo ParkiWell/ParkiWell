@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../legal/legal_acceptance.dart';
+
 /// User preferences for how live coaching is delivered.
 ///
 /// Spoken cues and haptic taps are delivery channels, not measurements, so
@@ -36,8 +38,10 @@ class MotionCoachPreferences extends ChangeNotifier {
 
   /// Whether the optional cloud AI summary may be requested for a synced
   /// session. Off by default: it is the only motion coach feature that
-  /// sends derived scores to an AI service, so it is strictly opt-in.
-  bool get aiSummaryEnabled => _aiSummaryEnabled;
+  /// sends derived scores to an AI service, so it needs consent to the
+  /// current wording of the request.
+  bool get aiSummaryEnabled =>
+      _aiSummaryEnabled && LegalAcceptance.shared.has(LegalConsent.aiSummary);
 
   Future<void> load() async {
     final SharedPreferences preferences = await _resolve();
@@ -73,9 +77,15 @@ class MotionCoachPreferences extends ChangeNotifier {
     await preferences.setBool(syncResultsKey, enabled);
   }
 
+  /// Turns the summary on, which records the consent, or off, which withdraws
+  /// it.
   Future<void> setAiSummaryEnabled(bool enabled) async {
-    if (_aiSummaryEnabled == enabled) return;
+    if (aiSummaryEnabled == enabled) return;
     _aiSummaryEnabled = enabled;
+    final acceptance = LegalAcceptance.shared;
+    await (enabled
+        ? acceptance.give(LegalConsent.aiSummary)
+        : acceptance.withdraw(LegalConsent.aiSummary));
     notifyListeners();
     final SharedPreferences preferences = await _resolve();
     await preferences.setBool(aiSummaryKey, enabled);

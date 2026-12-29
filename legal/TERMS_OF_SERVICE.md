@@ -96,7 +96,7 @@ We have no tolerance for objectionable content or abusive members.
 
 ## 12. Intimate images shared without consent
 
-If an intimate image of you, real or made with AI, appears in ParkiWell without your consent, write to jcscen@gmail.com with the subject "Intimate image removal." You do not need an account. Include your physical or electronic signature, information that lets us find the image, a short statement that you believe in good faith that it was published without your consent, and how to contact you. We will remove a valid request's image and known identical copies as soon as possible and within 48 hours.
+Members cannot post images in ParkiWell. If an intimate image of you, real or made with AI, or a link to one still appears here without your consent, you or someone you authorize can write to jcscen@gmail.com with the subject "Intimate image removal." You do not need an account. Include your physical or electronic signature, information that lets us find the image, a short statement that you believe in good faith that it was published without your consent, and how to contact you. After we receive a valid request, we will remove the image as soon as possible and within 48 hours, and make reasonable efforts to find and remove known identical copies.
 
 ## 13. Copyright complaints
 
@@ -107,9 +107,17 @@ If you believe that content in ParkiWell infringes your copyright, send a notice
 - the content that you say infringes it, and where it is
 - your address, telephone number, and email address
 - a statement that you believe in good faith that the use is not authorized by the copyright owner, its agent, or the law
-- a statement, under penalty of perjury, that the information in the notice is accurate and that you are the copyright owner or authorized to act for the owner
+- a statement that the information in the notice is accurate and, under penalty of perjury, that you are the copyright owner or authorized to act for the owner
 
-If your content was removed and you believe this was a mistake, you can send a counter-notice to the same address. We close the accounts of members who repeatedly infringe copyrights.
+If your content was removed and you believe this was a mistake, you can send a counter-notice to the same address. Include:
+
+- your physical or electronic signature
+- the content that was removed, and where it was before
+- a statement, under penalty of perjury, that you believe in good faith that the content was removed because of a mistake or misidentification
+- your name, address, and telephone number
+- a statement that you consent to the jurisdiction of the federal district court for the district of your address, and that you will accept service of process from the person who sent the notice or their agent
+
+We close the accounts of members who repeatedly infringe copyrights.
 
 ## 14. Other prohibited uses
 

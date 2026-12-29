@@ -39,13 +39,17 @@ class MotionExerciseVideoSegment {
       '${_formatTimestamp(startSeconds)}–${_formatTimestamp(endSeconds)}';
 
   Uri youtubeEmbedUri({bool demoOnly = false}) {
-    return Uri.https('www.youtube.com', '/embed/$videoId', <String, String>{
-      'playsinline': '1',
-      'controls': '1',
-      'rel': '0',
-      if (demoOnly) 'start': '$startSeconds',
-      if (demoOnly) 'end': '$endSeconds',
-    });
+    return Uri.https(
+      'www.youtube-nocookie.com',
+      '/embed/$videoId',
+      <String, String>{
+        'playsinline': '1',
+        'controls': '1',
+        'rel': '0',
+        if (demoOnly) 'start': '$startSeconds',
+        if (demoOnly) 'end': '$endSeconds',
+      },
+    );
   }
 
   Uri youtubeWatchUri({bool demoOnly = false}) {

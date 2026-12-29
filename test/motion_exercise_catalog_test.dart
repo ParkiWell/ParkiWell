@@ -98,7 +98,7 @@ void main() {
       final Uri uri = sitNFitArmRaiseSegment.youtubeEmbedUri(demoOnly: true);
 
       expect(uri.scheme, 'https');
-      expect(uri.host, 'www.youtube.com');
+      expect(uri.host, 'www.youtube-nocookie.com');
       expect(uri.path, '/embed/AZV3_NfcpVs');
       expect(uri.queryParameters['playsinline'], '1');
       expect(uri.queryParameters['controls'], '1');

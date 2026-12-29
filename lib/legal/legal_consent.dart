@@ -168,6 +168,9 @@ void showLegalDocuments(BuildContext context) {
 /// The consent names the data, the purpose, who receives it, and how to
 /// withdraw, because state health privacy laws require each of them in the
 /// request itself.
+///
+/// The form stores nothing. [onAgreed] saves the answers, once it is certain
+/// whose they are.
 class AccountConsentForm extends StatefulWidget {
   const AccountConsentForm({super.key, required this.onAgreed});
 
@@ -178,21 +181,18 @@ class AccountConsentForm extends StatefulWidget {
 }
 
 class _AccountConsentFormState extends State<AccountConsentForm> {
-  final LegalAcceptance _acceptance = LegalAcceptance.shared;
-  late final bool _asksTerms = !_acceptance.hasAcceptedTerms;
+  final bool _asksTerms = !LegalAcceptance.shared.hasAcceptedTerms;
   bool _terms = false;
   bool _health = false;
   bool _showErrors = false;
 
-  Future<void> _continue() async {
+  void _continue() {
     if (!_health || (_asksTerms && !_terms)) {
       HapticUtils.error();
       setState(() => _showErrors = true);
       return;
     }
-    if (_asksTerms) await _acceptance.acceptTerms();
-    await _acceptance.consentToHealthData();
-    if (mounted) widget.onAgreed();
+    widget.onAgreed();
   }
 
   @override
@@ -225,7 +225,11 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
           'Symptoms, medications, doses, practice sessions, and Motion Coach '
               'results, including records already on this device.',
         ),
-        fact('Why', 'To back up your records and show them on your devices.'),
+        fact(
+          'Why',
+          'To back up your records and show them on your devices. Nothing is '
+              'stored until you create an account or sign in.',
+        ),
         fact(
           'Who receives it',
           'ParkiWell and its database provider, Supabase. Health records are '
@@ -233,8 +237,9 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'Delete your account in Settings at any time. You can keep using '
-              'ParkiWell without one.',
+          'Delete your account in Settings at any time. This also erases the '
+              'records on this device, so export a backup file first if you '
+              'want to keep them. You can use ParkiWell without an account.',
         ),
         AgreementBox(
           text:

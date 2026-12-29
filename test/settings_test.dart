@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/settings.dart';
@@ -52,8 +53,12 @@ void main() {
   final singleton = Singleton();
   final messenger = binding.defaultBinaryMessenger;
 
-  setUp(() {
+  final acceptance = LegalAcceptance.shared;
+
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    await acceptance.acceptTerms();
+    await acceptance.consentToHealthData();
     singleton.name = 'Janet Rivera';
     singleton.log = [
       ['08:00, 1 March 2026', 'Tremor', 'Mild'],
@@ -330,7 +335,43 @@ void main() {
     expect(singleton.hasExplicitTheme, isFalse);
   });
 
+  group('Motion Coach consent', () {
+    testWidgets('can be withdrawn', (tester) async {
+      await acceptance.give(LegalConsent.motionCoach);
+      await pump(tester, const CoachingPage());
+      await tester.tap(find.text('Withdraw Motion Coach consent'));
+      await tester.pumpAndSettle();
+      expect(acceptance.has(LegalConsent.motionCoach), isFalse);
+      expect(find.text('Withdraw Motion Coach consent'), findsNothing);
+      expect(find.textContaining('Consent withdrawn'), findsOneWidget);
+    });
+
+    test('ends with sign-out', () async {
+      await acceptance.give(LegalConsent.motionCoach);
+      await acceptance.give(LegalConsent.aiSummary);
+      await singleton.signOut();
+      expect(acceptance.toRecord(), isEmpty);
+    });
+  });
+
   group('sign out', () {
+    testWidgets('offers no backup to someone who has not agreed', (
+      tester,
+    ) async {
+      await acceptance.clear();
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(waiting: 2)),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Back up first'), findsNothing);
+      expect(
+        find.textContaining('To keep them, export a backup file first.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('names the changes it would destroy', (tester) async {
       await pump(
         tester,

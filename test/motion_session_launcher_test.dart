@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_practice.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
@@ -11,10 +12,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Permission to use the camera comes before every session.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const String consentKey = 'motion_coach_mediapipe_consent_v4';
+  final LegalAcceptance acceptance = LegalAcceptance.shared;
   const Map<String, Object> practiced = <String, Object>{
     motionPracticeDoneKey: true,
   };
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(practiced);
+    await acceptance.clear();
+  });
 
   late MotionReferenceLibrary library;
   setUpAll(() async {
@@ -54,7 +60,6 @@ void main() {
   testWidgets('says what happens to video, results, and data that is sent', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(practiced);
     // Tall enough for every fact to be built.
     await tester.binding.setSurfaceSize(const Size(402, 2000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -79,26 +84,20 @@ void main() {
     await tester.tap(find.byTooltip('Not now'));
     await tester.pumpAndSettle();
     expect(find.byType(MotionSessionScreen), findsNothing);
-    final SharedPreferences saved = await SharedPreferences.getInstance();
-    expect(saved.getBool(consentKey), isNot(true));
+    expect(acceptance.has(LegalConsent.motionCoach), isFalse);
   });
 
   testWidgets('opens the session once the person continues', (tester) async {
-    SharedPreferences.setMockInitialValues(practiced);
     await tapStart(tester);
     await tester.tap(find.text('Agree and continue'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(MotionSessionScreen), findsOneWidget);
-    final SharedPreferences saved = await SharedPreferences.getInstance();
-    expect(saved.getBool(consentKey), isTrue);
+    expect(acceptance.has(LegalConsent.motionCoach), isTrue);
   });
 
   testWidgets('does not ask twice', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      consentKey: true,
-      ...practiced,
-    });
+    await acceptance.give(LegalConsent.motionCoach);
     await tapStart(tester);
     expect(find.text('Agree and continue'), findsNothing);
     expect(find.byType(MotionSessionScreen), findsOneWidget);
@@ -107,7 +106,6 @@ void main() {
   testWidgets('keeps the button in reach on a small phone with large text', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(practiced);
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tapStart(tester, scale: 2);

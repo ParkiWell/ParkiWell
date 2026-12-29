@@ -61,7 +61,7 @@ jobs:
 
       - name: Test cloud config
         run: |
-          flutter test test/cloud_backend_config_test.dart \
+          flutter test test/cloud_backend_config_test.dart test/account_consent_test.dart \
             --dart-define=ENVIRONMENT=testing \
             --dart-define=BACKEND_PROVIDER=supabase \
             --dart-define=SUPABASE_URL=https://example.supabase.co \

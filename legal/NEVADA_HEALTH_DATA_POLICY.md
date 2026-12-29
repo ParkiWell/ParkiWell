@@ -15,8 +15,9 @@ We collect the following when you use ParkiWell with an account:
 - **Exercise and speech practice:** completed sessions and times, to back up your practice history
 - **Motion Coach results:** movement scores, repetition counts, joint angles, timing, and feedback, to back up your results and, if you ask for it, to write an AI summary
 - **Health information in community posts and comments,** to show your posts to other members
+- **Use of an app for people with Parkinson's disease,** which can suggest a health condition, to provide the app
 
-If you do not have an account, your health records stay on your device and we do not collect them.
+Without an account, we do not receive your health records. Google and YouTube still receive the technical requests listed in section 5.
 
 ## 3. Where the data comes from
 
@@ -28,9 +29,10 @@ Your device sends records to a database that a hosting provider runs for us. The
 
 ## 5. Health data we share, and who receives it
 
-- posts and comments: other members of the ParkiWell community
-- the scores, repetition counts, and earlier movement scores of a backed-up session, if you turn on AI session summaries: Anthropic, an artificial intelligence provider
-- all data in your account: Supabase, a hosting provider that processes it for us
+- **Posts and comments:** other members of the ParkiWell community receive them, so that the community can operate.
+- **AI summary measurements,** if you turn on AI session summaries: Anthropic, an artificial intelligence provider, receives them to write the summary. They are the scores, the number of exercises and repetitions, and up to 10 earlier scores of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease.
+- **Technical requests that show the use of ParkiWell:** Google, including YouTube, receives them to show videos and to run the body position software.
+- **All data in your account:** Supabase, a hosting provider, receives it to store it for us.
 
 We have no affiliates, and we do not sell consumer health data.
 

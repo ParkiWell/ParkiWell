@@ -86,10 +86,10 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   /// so its scroll position and loaded content survive a tab change.
   late final Set<int> _openedTabs = {currentIndex};
 
-  /// Health and Practice are large, and building one takes long enough to
-  /// see. They are built early, one at a time, while nothing moves.
-  /// Community waits for a visit because it reads from the network.
-  static const List<int> _earlyTabs = [1, 2];
+  /// Health is large, and building it takes long enough to see, so it is
+  /// built early while nothing moves. Practice and Community wait for a visit
+  /// because they contact YouTube and the community server.
+  static const List<int> _earlyTabs = [1];
   Timer? _earlyBuild;
 
   void _buildNextTabEarly() {

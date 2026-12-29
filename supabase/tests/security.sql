@@ -127,7 +127,8 @@ begin
      or exists (select 1 from public.motion_sessions)
      or exists (select 1 from public.community_posts)
      or exists (select 1 from public.motion_history_deletions)
-     or exists (select 1 from public.motion_summary_attempt_events) then
+     or exists (select 1 from public.motion_summary_attempt_events)
+     or exists (select 1 from public.community_write_audit) then
     raise exception 'Deleting the test auth identity should cascade to account data';
   end if;
 end $$;
