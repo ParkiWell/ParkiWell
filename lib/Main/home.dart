@@ -28,14 +28,14 @@ import '../widgets/reveal.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    this.todayKey,
+    this.nextStepKey,
     this.logSymptomKey,
     this.motionCoachKey,
     @visibleForTesting this.readClock = DateTime.now,
   });
 
   /// Tutorial targets.
-  final GlobalKey? todayKey;
+  final GlobalKey? nextStepKey;
   final GlobalKey? logSymptomKey;
   final GlobalKey? motionCoachKey;
 
@@ -236,6 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     children: [
                       NextStepHero(
+                        key: widget.nextStepKey,
                         step: plan.nextStepAt(now),
                         clock: _clock,
                         recorder: _recorder,
@@ -251,7 +252,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 Reveal(
                   delay: const Duration(milliseconds: 90),
                   child: Column(
-                    key: widget.todayKey,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionHeading(

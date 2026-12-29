@@ -44,7 +44,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   final GlobalKey _titleKey = GlobalKey();
   final GlobalKey _avatarKey = GlobalKey();
   final GlobalKey _settingsKey = GlobalKey();
-  final GlobalKey _todayKey = GlobalKey();
+  final GlobalKey _nextStepKey = GlobalKey();
   final GlobalKey _logSymptomKey = GlobalKey();
   final GlobalKey _motionCoachKey = GlobalKey();
   final GlobalKey _planCardKey = GlobalKey();
@@ -266,11 +266,11 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         onStepStarted: () => showTab(0),
       ),
       TutorialStep(
-        targetKey: _todayKey,
-        title: 'Your day at a glance',
+        targetKey: _nextStepKey,
+        title: 'Your next step',
         description:
             'Home opens with the next thing to do. When a dose is due, you '
-            'can record it here with one tap.',
+            'can record it here with one tap. Your whole day is below.',
         onStepStarted: () => showTab(0),
       ),
       TutorialStep(
@@ -571,7 +571,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       case 0:
         return HomeScreen(
           key: ValueKey<String>('home-tab-$_tourRuns'),
-          todayKey: _todayKey,
+          nextStepKey: _nextStepKey,
           logSymptomKey: _logSymptomKey,
           motionCoachKey: _motionCoachKey,
         );
