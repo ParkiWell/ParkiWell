@@ -140,7 +140,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     outward: 'leaning to the side',
     back: 'coming back upright',
     expectedCue: 'Let’s lean gently to each side.',
-    bothSidesCue: 'Lean to each side in turn.',
+    bothSidesCue: 'Lean to one side, then the other.',
     largerTip: 'If it feels comfortable, let your shoulder drift a little '
         'further to the side while both hips stay on the chair.',
     slowerTip: 'Pause upright for one breath between sides.',
@@ -152,7 +152,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     outward: 'turning your shoulders',
     back: 'coming back to center',
     expectedCue: 'Let’s turn gently to each side.',
-    bothSidesCue: 'Turn to each side in turn.',
+    bothSidesCue: 'Turn to one side, then the other.',
     largerTip: 'If it feels comfortable, let your chest turn a little further '
         'while your hips stay facing forward.',
     slowerTip: 'Pause at the center for one breath between turns.',

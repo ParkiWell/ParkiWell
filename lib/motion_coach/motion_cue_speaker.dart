@@ -76,10 +76,12 @@ class PlatformMotionCueSpeaker implements MotionCueSpeaker {
       if (!await (_engineSetup ??= _setUpEngine()) || !current()) return;
       _engineSpoke = true;
       final Completer<void> replaced = _engineReplaced = Completer<void>();
-      // Not every platform reports the end of a sentence that was stopped.
+      // Not every platform reports the end of a sentence that was stopped or
+      // interrupted, and the coach must go on.
       await Future.any(<Future<void>>[
         Future<void>.value(_engine.speak(text)),
         replaced.future,
+        Future<void>.delayed(const Duration(seconds: 20)),
       ]);
     } catch (_) {
       // Text and haptic cues remain available if speech is unavailable.
