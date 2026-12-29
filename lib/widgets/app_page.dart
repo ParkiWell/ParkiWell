@@ -419,6 +419,18 @@ class GroupedRow extends StatelessWidget {
     // icon only decorates; the title carries the meaning.
     final showIcon =
         icon != null && MediaQuery.textScalerOf(context).scale(10) <= 20;
+    // Large text needs the full width for the title, so the value moves
+    // below it.
+    final stacksValue = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final valueText = value == null
+        ? null
+        : Text(
+            value!,
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 2),
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          );
 
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 76),
@@ -469,17 +481,16 @@ class GroupedRow extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (stacksValue && valueText != null) ...[
+                    const SizedBox(height: 4),
+                    valueText,
+                  ],
                 ],
               ),
             ),
-            if (value != null) ...[
+            if (!stacksValue && valueText != null) ...[
               const SizedBox(width: 12),
-              Text(
-                value!,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colors.textSecondary,
-                ),
-              ),
+              valueText,
             ],
             if (trailing != null) ...[const SizedBox(width: 12), trailing!],
             if (showChevron) ...[
