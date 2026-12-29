@@ -123,8 +123,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     _tutorialSteps = _buildTutorialSteps();
   }
 
-  /// Counts finished tours. Recovery's saved scroll position is keyed by
-  /// it, so a scroll the tour made is not restored afterwards.
+  /// Counts finished tours. Home and Recovery are keyed by it, so a scroll
+  /// that the tour made does not stay afterwards.
   int _tourRuns = 0;
   bool _tourWasActive = false;
 
@@ -570,6 +570,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     switch (index) {
       case 0:
         return HomeScreen(
+          key: ValueKey<String>('home-tab-$_tourRuns'),
           todayKey: _todayKey,
           logSymptomKey: _logSymptomKey,
           motionCoachKey: _motionCoachKey,
