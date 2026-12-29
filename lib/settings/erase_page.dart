@@ -182,6 +182,16 @@ class _ErasePageState extends State<ErasePage> {
             ],
           ),
           const SizedBox(height: AppSpace.s4),
+          if (_singleton.hasUnopenedRecords) ...[
+            SettingsText(
+              "Some earlier records or changes can't be opened right now. They "
+              'are not in a backup file, and '
+              "${guest ? 'erasing your data' : 'deleting your account'} "
+              'permanently deletes them too. To keep them, restart your device '
+              'and open ParkiWell again first.',
+            ),
+            const SizedBox(height: AppSpace.s4),
+          ],
           Builder(
             builder: (context) => ModernButton(
               text: 'Export a backup file first',

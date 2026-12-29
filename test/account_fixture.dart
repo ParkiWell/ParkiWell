@@ -23,6 +23,20 @@ class AccountServer {
   /// The account that signed in last. Each address has its own id.
   String user = adaId;
 
+  /// The id of the account with the address of Ada. It changes when she signs
+  /// up again after a deletion.
+  String adaAccount = adaId;
+
+  /// Records that another device deleted. A later change of one is accepted
+  /// and not kept.
+  final Set<String> tombstones = {};
+
+  /// Until when the account deleted its Motion Coach history.
+  DateTime? resultsDeletedThrough;
+
+  /// Runs before a request is answered.
+  void Function(http.Request request)? onRequest;
+
   /// False once the account has no profile row.
   bool hasProfile = true;
 
@@ -67,6 +81,10 @@ class AccountServer {
     repeatsPages = false;
     rowLimit = null;
     user = adaId;
+    adaAccount = adaId;
+    tombstones.clear();
+    resultsDeletedThrough = null;
+    onRequest = null;
     hasProfile = true;
     losesDeletionAnswer = false;
     hasDeletionFunction = true;
@@ -76,9 +94,17 @@ class AccountServer {
 
   Future<http.Response> answer(http.Request request) async {
     requests.add(request);
+    onRequest?.call(request);
     final table = request.url.pathSegments.last;
     if (failing.contains(table)) {
-      return http.Response('{"message":"down"}', 500, request: request);
+      // The function for deletions names its error when it refuses.
+      final key = table == 'delete_account' ? 'error' : 'message';
+      return http.Response(
+        '{"$key":"down"}',
+        500,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
     }
     if (table == 'delete_account') failing.addAll(failingAfterDeletion);
     if (table == 'delete_account' && !hasDeletionFunction) {
@@ -101,8 +127,21 @@ class AccountServer {
   bool _apply(Map<String, Object?> mutation) {
     final type = mutation['entity_type'];
     final id = mutation['entity_id'];
+    // Each row refers to the profile of its account.
+    if (!hasProfile) return false;
     if (refused.contains(type) || foreignIds.contains(id)) return false;
     final payload = mutation['payload']! as Map<String, Object?>;
+    if (mutation['operation'] == 'upsert' && tombstones.contains(id)) {
+      return true;
+    }
+    if (type == 'motionSession' &&
+        mutation['operation'] == 'upsert' &&
+        resultsDeletedThrough != null &&
+        !DateTime.parse(
+          payload['completed_at']! as String,
+        ).isAfter(resultsDeletedThrough!)) {
+      return true;
+    }
     final table = rows.putIfAbsent(switch (type) {
       'log' => 'logs',
       'schedule' => 'schedules',
@@ -139,10 +178,12 @@ class AccountServer {
     switch (request.url.path) {
       case '/auth/v1/token':
         final email = (jsonDecode(request.body) as Map)['email'];
-        user = email == 'ada@example.com' ? adaId : benId;
+        user = email == 'ada@example.com' ? adaAccount : benId;
+        return accountSession(user);
+      case '/auth/v1/verify':
         return accountSession(user);
       case '/auth/v1/user':
-        return jsonEncode({..._user, 'id': user});
+        return jsonEncode(_userOf(user));
       case '/functions/v1/delete_account':
         rows.clear();
         hasProfile = false;
@@ -153,12 +194,18 @@ class AccountServer {
       case '/rest/v1/users' when request.method == 'POST':
         hasProfile = true;
         return '';
+      case '/rest/v1/users' when request.method == 'PATCH':
+        return jsonEncode([
+          if (hasProfile) {'id': user},
+        ]);
       case '/rest/v1/users' when request.method == 'GET':
         return jsonEncode([
           if (hasProfile)
             {'id': user, 'name': 'Ada', 'email': 'ada@example.com'},
         ]);
       case '/rest/v1/users' when request.method == 'DELETE':
+        // Every other table refers to this one with "on delete cascade".
+        rows.clear();
         hasProfile = false;
         return jsonEncode([
           {'id': user},
@@ -178,7 +225,7 @@ class AccountServer {
         ]);
       case '/rest/v1/rpc/get_my_motion_session_deletions':
         return jsonEncode({
-          'cutoff': null,
+          'cutoff': resultsDeletedThrough?.toIso8601String(),
           'deleted_ids': [...deletedResults],
         });
     }
@@ -233,6 +280,12 @@ const _user = {
   'created_at': '2026-12-01T00:00:00Z',
 };
 
+Map<String, Object?> _userOf(String id) => {
+  ..._user,
+  'id': id,
+  'email': id == benId ? 'ben@example.com' : 'ada@example.com',
+};
+
 /// The stored form of a session of [user].
 String accountSession([String user = adaId]) {
   final expiry =
@@ -248,7 +301,7 @@ String accountSession([String user = adaId]) {
     'token_type': 'bearer',
     'expires_in': 86400,
     'expires_at': expiry,
-    'user': {..._user, 'id': user},
+    'user': _userOf(user),
   });
 }
 

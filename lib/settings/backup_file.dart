@@ -24,6 +24,10 @@ Future<void> saveBackupFile(BuildContext context) async {
         'records, practice sessions, and Motion Coach results. You can restore '
         'them from it later. It does not contain your photo or app '
         'settings.\n\n'
+        '${Singleton().hasUnopenedRecords ? "Some earlier records or changes "
+                  "can't be opened right now and are not in the file. To "
+                  'include them, restart your device and open ParkiWell again '
+                  'before you export.\n\n' : ''}'
         'The file is not encrypted, so anyone who has it can read it. '
         'Keep it somewhere private, and share it only with people you trust.',
     primary: const DialogChoice('Export file', true),

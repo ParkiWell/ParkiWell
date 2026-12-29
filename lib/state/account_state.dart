@@ -1,13 +1,55 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Who uses this device, and which account may receive their records.
+/// A deletion of the account [uid] that was asked for at [askedAt]. It is
+/// confirmed once nothing but this device is left to change.
+typedef AccountDeletion = ({
+  String uid,
+  bool keepsRecords,
+  bool isConfirmed,
+  DateTime askedAt,
+});
+
+/// What a sign-in means for the records on this device.
+enum SignInAdmission {
+  /// They belong to this account.
+  own,
+
+  /// They belong to nobody, and go to this account.
+  guest,
+
+  /// Their account was deleted, and the same person has a new one. The records
+  /// go to it.
+  successor,
+
+  /// They belong to someone else, or that cannot be ruled out.
+  refused,
+}
+
+/// Who uses this device, and what may happen to the records on it.
 ///
-/// It holds the profile, the choice between a guest and a member, and a
-/// deletion of the account that is not complete. Every other part of the
-/// state asks here before it sends anything. [AccountLifecycle] makes the
-/// changes that involve more than these fields.
+/// Every other part of the state asks here, and decides none of this itself:
+///
+/// | Question | Answer |
+/// |---|---|
+/// | Whose records are these? | A member's until they sign out, delete the account, or continue without one, also while no session exists. Otherwise a guest's, and those belong to nobody: [isMember] |
+/// | May an account that signs in have them? | [admit] |
+/// | May they be sent? | Only to [backupOwner] |
+/// | May the rows of an account replace them? | Only those of [loadOwner], and only while its profile row exists |
+/// | Does the account still exist? | Only an answer of the server about its profile row changes what is known: [noteProfileRow] |
+/// | May they keep their ids? | Yes, unless they go to another account than the one that may still have them: [needsNewIds] |
+/// | May work that is still running store them? | Not after they were removed: [removals] |
+/// | May they become a guest's? | [mayContinueAsGuest] |
+/// | May they be removed? | After typed confirmation or sign-out, or when the person asked for that with a deletion that is confirmed |
+///
+/// The contact address of the profile decides nothing, because the person can
+/// change it to any other, for example the one of a carer.
+///
+/// [AccountLifecycle] makes the changes that involve more than these fields.
 class AccountState {
   AccountState({
     required CloudBackendService cloud,
@@ -35,9 +77,11 @@ class AccountState {
   String? userId;
 
   /// True when the records on this device belong to an account, also while no
-  /// session for it exists. An address without a stored mode means the same.
+  /// session for it exists. A profile without a stored mode counts as one,
+  /// because its records could otherwise reach a stranger. Its owner can
+  /// continue as a guest.
   bool get isMember =>
-      mode == memberMode || (mode == null && hasProfile && email != '[Email]');
+      mode == memberMode || (mode == null && hasProfile && _cloud.isConfigured);
 
   /// True while someone is signed in to an account that does not own the
   /// records on this device. Those records must not reach it.
@@ -50,13 +94,101 @@ class AccountState {
   /// True when this person uses ParkiWell without an account. Their records
   /// stay on this device: the mutation journal uploads only under a real
   /// account, and it carries the records over if they create one later.
-  bool get isGuest {
-    if (_cloud.hasFullAccount || mode == memberMode) return false;
-    if (mode == guestMode) return true;
-    // Profiles saved before the mode was stored. An email address with a
-    // backend configured means the person signed up.
-    return !_cloud.isConfigured || email == '[Email]';
+  bool get isGuest => !_cloud.hasFullAccount && !isMember;
+
+  /// A fingerprint of the address with which the owner of the records signs
+  /// in. The address itself is not stored unencrypted.
+  String? _signInMark;
+  static const String signInMarkKey = 'parkiwell_sign_in_mark_v1';
+
+  String _markOf(String address) => sha256
+      .convert(utf8.encode('$userId ${address.trim().toLowerCase()}'))
+      .toString();
+
+  /// Remembers with which address the account in use signs in.
+  Future<void> noteSignInAddress() async {
+    final address = _cloud.signInAddress;
+    if (!isMember || isOtherAccount || address == null) return;
+    final mark = _signInMark = _markOf(address);
+    await (await _prefs).setString(signInMarkKey, mark);
   }
+
+  /// Forgets what is known about the account, when the records stay here
+  /// without it.
+  Future<void> forgetAccount() async {
+    _signInMark = null;
+    _goneAccount = null;
+    ensuredUserRecordUid = null;
+    final prefs = await _prefs;
+    await prefs.remove(signInMarkKey);
+    await prefs.remove(goneAccountKey);
+  }
+
+  /// Decides what a sign-in to the account in use means for the records here.
+  ///
+  /// One address belongs to one account. The address of the owner with a new
+  /// id therefore means that the earlier account was deleted.
+  SignInAdmission admit() {
+    if (!isMember) return SignInAdmission.guest;
+    if (userId == null || userId == _cloud.cloudUserId) {
+      return SignInAdmission.own;
+    }
+    final address = _cloud.signInAddress;
+    return address != null && _markOf(address) == _signInMark
+        ? SignInAdmission.successor
+        : SignInAdmission.refused;
+  }
+
+  /// The account that the server last said has no profile row.
+  String? _goneAccount;
+  static const String goneAccountKey = 'parkiwell_account_gone_v1';
+
+  /// True when the server said that the account of these records has no
+  /// profile anymore. It was then deleted, on another device for example. This
+  /// is stored, because signing out would remove the only copy of the records,
+  /// also when the app was restarted without a connection.
+  bool get isAccountGone =>
+      isMember &&
+      _goneAccount != null &&
+      (userId == null || userId == _goneAccount);
+
+  /// Notes what the server answered about the profile row of [uid]. A request
+  /// that fails is no answer.
+  Future<void> noteProfileRow(String uid, {required bool exists}) async {
+    if (userId != null && userId != uid) return;
+    if (!exists) ensuredUserRecordUid = null;
+    final gone = exists ? null : uid;
+    if (gone == _goneAccount) return;
+    _goneAccount = gone;
+    final prefs = await _prefs;
+    gone == null
+        ? await prefs.remove(goneAccountKey)
+        : await prefs.setString(goneAccountKey, gone);
+  }
+
+  /// The account that the person left while it could still exist. It then has
+  /// records with the same ids as the ones here.
+  String? _leftAccount;
+  static const String leftAccountKey = 'parkiwell_left_account_v1';
+
+  /// True when the records go to the account in use, and another one may have
+  /// their ids. The server gives each id to one account and refuses it from
+  /// every other.
+  bool get needsNewIds =>
+      _leftAccount != null && _leftAccount != _cloud.cloudUserId;
+
+  /// Notes that the ids of the records belong to [uid].
+  Future<void> noteLeftAccount(String uid) async {
+    if (!await (await _prefs).setString(leftAccountKey, uid)) {
+      throw StateError('The account of the ids was not stored');
+    }
+    _leftAccount = uid;
+  }
+
+  /// True when a member may keep the records and go on without the account.
+  /// While the account works, they can delete it instead.
+  bool get mayContinueAsGuest =>
+      isMember && (!_cloud.hasFullAccount || deletion != null || isAccountGone);
 
   /// True once setup has finished on this device, with or without a name.
   bool get hasProfile => mode != null || name != '[Name]';
@@ -97,22 +229,35 @@ class AccountState {
     final prefs = await _prefs;
     mode = prefs.getString(_accountModeKey);
     userId = prefs.getString('userID');
+    _signInMark = prefs.getString(signInMarkKey);
+    _goneAccount = prefs.getString(goneAccountKey);
+    _leftAccount = prefs.getString(leftAccountKey);
     if (prefs.getStringList(deletionKey) case [
       final uid,
       final kind,
       final state,
+      ...final rest,
     ]) {
       deletion = (
         uid: uid,
         keepsRecords: kind == 'keep',
         isConfirmed: state == 'gone',
+        // An earlier version stored no time. Its request ended long ago.
+        askedAt:
+            DateTime.tryParse(rest.firstOrNull ?? '') ?? DateTime.utc(2000),
       );
     }
   }
 
+  /// Counts how often the records were removed from this device, by signing out
+  /// or erasing it. Work that began before must store nothing afterwards, or
+  /// the next person would get the records of this one.
+  int removals = 0;
+
   /// Puts the profile back to what it is before setup. [mode] stays, because
   /// it is stored and its owner removes both together.
   void clearProfile() {
+    removals += 1;
     name = '[Name]';
     email = '[Email]';
     image = 'images/711128.png';
@@ -121,6 +266,9 @@ class AccountState {
     age = 0;
     userId = null;
     deletion = null;
+    _goneAccount = null;
+    _leftAccount = null;
+    _signInMark = null;
   }
 
   /// The account that may receive health records, or null.
@@ -128,11 +276,23 @@ class AccountState {
   /// Every upload of health records checks this owner. A session alone is not
   /// enough: the person must also have accepted the current Terms and agreed
   /// to store health data in the account.
-  /// It must also be the account of the records, and no deletion of it may be
-  /// under way.
+  /// It must also be the account of the records and of their ids, and no
+  /// deletion of it may be under way.
   String? get backupOwner =>
       _cloud.hasFullAccount &&
           LegalAcceptance.shared.allowsAccountStorage &&
+          deletion == null &&
+          !isAccountGone &&
+          !needsNewIds &&
+          !isOtherAccount
+      ? _cloud.cloudUserId
+      : null;
+
+  /// The account whose rows may replace the records here, or null. A guest who
+  /// is signing in has a session already, and their records may not be queued.
+  String? get loadOwner =>
+      _cloud.hasFullAccount &&
+          mode != guestMode &&
           deletion == null &&
           !isOtherAccount
       ? _cloud.cloudUserId
@@ -148,35 +308,22 @@ class AccountState {
     final storedUid = await getUID();
     final cloudUid = _cloud.cloudUserId;
 
-    // A stored account ID must never be displaced by a session that is not a
-    // full account. Adopting such an ID would delete the stored one and send
-    // the person back to setup.
-    if (storedUid != null &&
-        cloudUid != null &&
-        cloudUid != storedUid &&
-        !_cloud.hasFullAccount) {
-      return storedUid;
-    }
-
-    final resolvedUid = cloudUid ?? storedUid;
-    if (resolvedUid != null && storedUid != resolvedUid) {
-      await setUID(resolvedUid);
-    }
-
-    return resolvedUid;
+    // The stored id belongs to the records here, so only a completed sign-in
+    // replaces it.
+    if (storedUid == null && cloudUid != null) await setUID(cloudUid);
+    if (storedUid != null && !_cloud.hasFullAccount) return storedUid;
+    return cloudUid ?? storedUid;
   }
 
   /// A deletion of the account [uid] that was asked for and whose end is not
   /// complete on this device. It is stored before the request, because the
   /// answer can get lost and the app can stop at any moment. While it is here,
   /// nothing is sent to the account, and its rows replace nothing.
-  ({String uid, bool keepsRecords, bool isConfirmed})? deletion;
+  AccountDeletion? deletion;
 
   static const String deletionKey = 'parkiwell_account_deletion_v1';
 
-  Future<void> setDeletion(
-    ({String uid, bool keepsRecords, bool isConfirmed})? deletion,
-  ) async {
+  Future<void> setDeletion(AccountDeletion? deletion) async {
     final prefs = await _prefs;
     final isStored = deletion == null
         ? await prefs.remove(deletionKey)
@@ -184,6 +331,7 @@ class AccountState {
             deletion.uid,
             deletion.keepsRecords ? 'keep' : 'erase',
             deletion.isConfirmed ? 'gone' : 'asked',
+            deletion.askedAt.toUtc().toIso8601String(),
           ]);
     if (!isStored && deletion != null) {
       throw StateError('The account deletion was not stored');
@@ -215,24 +363,24 @@ class AccountState {
 
   String? ensuredUserRecordUid;
 
+  /// Whether the account [uid] still has its profile row.
+  ///
+  /// Only a sign-in creates the row. Creating it here would make an account
+  /// that was deleted look like an empty one, and its missing rows would then
+  /// replace the records on this device.
   Future<bool> ensureCloudUserRecord(String uid) async {
-    // Existence only needs proving once per session per uid; re-upserting
-    // on every like and comment is a wasted round-trip.
+    // Existence only needs proving once per session per uid.
     if (ensuredUserRecordUid == uid) return true;
-    final ensured = await _ensureCloudUserRecordUncached(uid);
-    if (ensured) ensuredUserRecordUid = uid;
-    return ensured;
-  }
-
-  Future<bool> _ensureCloudUserRecordUncached(String uid) async {
-    // A new row would look like an account that still exists.
     if (deletion != null || isOtherAccount) return false;
-    return _cloud.upsertUser(
-      id: uid,
-      name: normalizedDisplayName(name == '[Name]' ? '' : name),
-      age: age,
-      profileImage: cloudSafeProfileImage(image),
-      email: email == '[Email]' ? null : email,
-    );
+    final bool exists;
+    try {
+      exists = await _cloud.getUser(uid) != null;
+    } catch (_) {
+      return false;
+    }
+    if (_cloud.cloudUserId != uid) return false;
+    if (exists) ensuredUserRecordUid = uid;
+    await noteProfileRow(uid, exists: exists);
+    return exists;
   }
 }

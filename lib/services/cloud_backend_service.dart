@@ -23,8 +23,11 @@ enum AccountDeletionResult {
   /// Data rows removed but the auth identity survived.
   partial,
 
-  /// Nothing was deleted.
+  /// The server refused, and nothing was deleted.
   failed,
+
+  /// The answer got lost. The server may still be working on it.
+  unknown,
 
   /// The edge function is not deployed or unreachable; the caller may
   /// fall back to row-level deletion.
@@ -111,7 +114,9 @@ class CloudBackendService {
   int _accountRequests = 0;
   final StreamController<void> _passwordRecoveryEvents =
       StreamController<void>.broadcast();
-  bool _passwordRecoveryPending = false;
+
+  /// The account for which a recovery link signed someone in.
+  String? _recoveryUserId;
   // Lives for the whole app session alongside this singleton.
   // ignore: cancel_subscriptions
   StreamSubscription<AuthState>? _authStateSubscription;
@@ -119,14 +124,18 @@ class CloudBackendService {
   /// The last link from an email that nobody has answered. Null without one.
   ValueListenable<AccountLink?> get accountLink => _accountLink;
   Stream<void> get passwordRecoveryEvents => _passwordRecoveryEvents.stream;
-  bool get isPasswordRecoveryPending => _passwordRecoveryPending;
+  bool get isPasswordRecoveryPending => _recoveryUserId != null;
 
   void _ensureAuthStateListener() {
     if (_authStateSubscription != null || _client == null) return;
     _authStateSubscription = _client!.auth.onAuthStateChange.listen((event) {
       final isRequested = _accountRequests > 0;
       if (event.event == AuthChangeEvent.passwordRecovery) {
-        _passwordRecoveryPending = true;
+        final id = event.session?.user.id;
+        _recoveryUserId = id;
+        // The link has replaced the session, so the account in use has none
+        // anymore.
+        if (id != _cloudUserId) releaseAccount();
         _passwordRecoveryEvents.add(null);
         return;
       }
@@ -159,6 +168,28 @@ class CloudBackendService {
     _lastInitializationError = null;
   }
 
+  /// Stops using the account without ending the session, which belongs to a
+  /// link of another account.
+  void releaseAccount() {
+    _cloudUserId = null;
+    _enabled = false;
+  }
+
+  /// Ends a password recovery, with or without a new password. Returns the
+  /// account that the link signed in to when nothing uses it, or null.
+  CloudAuthProfile? endPasswordRecovery() {
+    _recoveryUserId = null;
+    final user = _client?.auth.currentUser;
+    return user == null || user.id == _cloudUserId
+        ? null
+        : _profileFromUser(user);
+  }
+
+  /// The address with which the account in use signs in. It is not the contact
+  /// address of the profile, which the person can change to any other.
+  String? get signInAddress =>
+      isEnabled ? _client!.auth.currentUser?.email : null;
+
   /// Forgets a link that the person has been told about.
   void clearAccountLink() => _accountLink.value = null;
 
@@ -169,9 +200,14 @@ class CloudBackendService {
   /// unconsented and unrecoverable after reinstall.
   bool get hasFullAccount =>
       isEnabled && (_client?.auth.currentUser?.isAnonymous == false);
-  bool get hasActiveSession => _client?.auth.currentSession != null;
+
+  /// True while the session belongs to the account in use. A link from an
+  /// email can replace the session at any time, and a request under another
+  /// one must never leave this service.
   bool get isEnabled =>
-      _enabled && _client != null && _cloudUserId != null && hasActiveSession;
+      _enabled &&
+      _cloudUserId != null &&
+      _client?.auth.currentSession?.user.id == _cloudUserId;
   String? get cloudUserId => _cloudUserId;
   String? get lastInitializationError => _lastInitializationError;
 
@@ -236,9 +272,13 @@ class CloudBackendService {
     int maxAttempts = 3,
   }) async {
     Object? lastError;
+    final account = _cloudUserId;
 
     for (var attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
+        if (account != null && (_cloudUserId != account || !isEnabled)) {
+          throw StateError('The account changed before $operationName');
+        }
         return await operation();
       } catch (e, stackTrace) {
         lastError = e;
@@ -819,7 +859,8 @@ class CloudBackendService {
 
   Future<bool> updatePassword(String password) async {
     _lastAuthFailure = null;
-    if (_client == null || _client!.auth.currentSession == null) {
+    final id = _client?.auth.currentUser?.id;
+    if (id == null || id != (_recoveryUserId ?? _cloudUserId)) {
       _lastAuthFailure = AuthFailure.expiredLink;
       _lastInitializationError =
           'The password recovery link has expired. Request a new link.';
@@ -835,7 +876,6 @@ class CloudBackendService {
         _lastAuthFailure = AuthFailure.unknown;
         return false;
       }
-      _passwordRecoveryPending = false;
       _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
@@ -880,16 +920,17 @@ class CloudBackendService {
     return session;
   }
 
-  Future<void> _deleteByUserIfExists(String table, String userId) async {
-    try {
-      await _client!.from(table).delete().eq('user_id', userId);
-    } on PostgrestException catch (e) {
-      if (e.code == '42P01') {
-        _logger.warning('Table $table not found; skipping delete.');
-        return;
-      }
-      rethrow;
+  /// The header that binds a request to the account [userId], also when the
+  /// session changes before it is sent. Throws without a session of it.
+  Future<String> _authorizationFor(String userId) async {
+    var session = _sessionForFullAccount(userId);
+    // The client only renews an expired token for requests without a header.
+    if (session != null && session.isExpired) {
+      await _client!.auth.refreshSession();
+      session = _sessionForFullAccount(userId);
     }
+    if (session == null) throw StateError('No session of this account');
+    return 'Bearer ${session.accessToken}';
   }
 
   Future<bool> upsertUser({
@@ -900,17 +941,13 @@ class CloudBackendService {
     String? email,
     bool overwrite = false,
   }) async {
-    if (!isEnabled) return false;
-
     try {
-      final userId = _effectiveUser;
-      if (userId == null) return false;
-
+      final authorization = await _authorizationFor(id);
       await _client!
           .from('users')
           .upsert(
             <String, dynamic>{
-              'id': userId,
+              'id': id,
               'name': name,
               'email': email,
               'age': age,
@@ -922,7 +959,8 @@ class CloudBackendService {
             // guarantee the FK target without overwriting a real profile with
             // whatever happens to be in memory (defaults on a fresh device).
             ignoreDuplicates: !overwrite,
-          );
+          )
+          .setHeader('Authorization', authorization);
       return true;
     } catch (e, stackTrace) {
       _logger.error('Cloud upsert user failed', e, stackTrace);
@@ -930,46 +968,59 @@ class CloudBackendService {
     }
   }
 
+  /// Changes the profile row of the account [id], and returns false when it
+  /// has none. It never creates the row, because an account that was deleted
+  /// would then look like an empty one. Throws without an answer.
+  Future<bool> updateUser({
+    required String id,
+    required String name,
+    required int age,
+    required String profileImage,
+    required String? email,
+  }) async {
+    final changed = await _client!
+        .from('users')
+        .update(<String, dynamic>{
+          'name': name,
+          'email': email,
+          'age': age,
+          'profile_image': profileImage,
+          'updated_at': DateTime.now().toIso8601String(),
+        })
+        .eq('id', id)
+        .select('id')
+        .setHeader('Authorization', await _authorizationFor(id));
+    return changed.isNotEmpty;
+  }
+
+  /// Deletes the profile row of the account [id], and with it everything that
+  /// the account stores. Every table with rows of a person refers to it with
+  /// "on delete cascade", so the server removes all of them or none. Deleting
+  /// the tables one by one would let another device load an account that is
+  /// already empty and still exists.
+  ///
+  /// Two tables stay until the sign-in record is removed, and the app may not
+  /// change them: the time of the last deleted Motion Coach history, and the
+  /// times of community posts for the posting limit.
   Future<bool> deleteUser(String id) async {
-    if (!isEnabled) return false;
     // A degraded session (anonymous bootstrap after a failed token
     // refresh) makes every RLS-guarded delete a silent no-op; reporting
     // success then tells the patient their data was destroyed while all
     // of it survives server-side.
-    if (!hasFullAccount) {
+    final userId = id;
+    if (_sessionForFullAccount(userId) == null) {
       _logger.error('Refusing account data deletion without a full session');
       return false;
     }
 
     try {
-      final userId = _effectiveUser;
-      if (userId == null) return false;
-
-      // Block rows reference the user from both directions.
-      try {
-        await _client!
-            .from('community_user_blocks')
-            .delete()
-            .eq('blocker_id', userId);
-      } on PostgrestException catch (_) {}
-      await _deleteByUserIfExists('community_group_memberships', userId);
-      await _deleteByUserIfExists('community_post_likes', userId);
-      await _deleteByUserIfExists('community_comments', userId);
-      await _deleteByUserIfExists('community_posts', userId);
-      await _deleteByUserIfExists('sync_tombstones', userId);
-      await _deleteByUserIfExists('medication_events', userId);
-      await _deleteByUserIfExists('recovery_sessions', userId);
-      await _deleteByUserIfExists('motion_sessions', userId);
-      await _deleteByUserIfExists('logs', userId);
-      await _deleteByUserIfExists('schedules', userId);
-      // Verify the terminal delete actually removed the profile row; a
-      // zero-row result means RLS filtered us out and nothing above can
-      // be trusted to have run as the right identity either.
+      // A result without a row means that row level security hid it.
       final deletedRows = await _client!
           .from('users')
           .delete()
           .eq('id', userId)
-          .select('id');
+          .select('id')
+          .setHeader('Authorization', await _authorizationFor(userId));
       if (deletedRows.isEmpty) {
         _logger.error(
           'Account deletion removed no profile row; session identity '
@@ -984,18 +1035,18 @@ class CloudBackendService {
     }
   }
 
+  /// The profile row of the account [id], or null when it has none. Throws
+  /// without a session of that account, because the server then shows no rows.
   Future<Map<String, dynamic>?> getUser(String id) async {
-    if (!isEnabled) return null;
-
     try {
-      final userId = _effectiveUser;
-      if (userId == null) return null;
-
       final result = await _withRetry<Map<String, dynamic>?>(
         'get user',
-        () async {
-          return _client!.from('users').select().eq('id', userId).maybeSingle();
-        },
+        () async => _client!
+            .from('users')
+            .select()
+            .eq('id', id)
+            .setHeader('Authorization', await _authorizationFor(id))
+            .maybeSingle(),
       );
       return result;
     } catch (e, stackTrace) {
@@ -1031,7 +1082,11 @@ class CloudBackendService {
     while (true) {
       final after = last;
       final page = await _withRetry<List<dynamic>>('read $table', () async {
-        final query = _client!.from(table).select(columns).eq(owner, userId);
+        final query = _client!
+            .from(table)
+            .select(columns)
+            .eq(owner, userId)
+            .setHeader('Authorization', await _authorizationFor(userId));
         return (after == null ? query : query.gt(key, after))
             .order(key, ascending: true)
             .limit(_pageSize);
@@ -1055,37 +1110,11 @@ class CloudBackendService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getLogs(String userId) async {
-    if (!isEnabled) return <Map<String, dynamic>>[];
+  Future<List<Map<String, dynamic>>> getLogs(String userId) =>
+      _readAll('logs', userId: userId);
 
-    try {
-      final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return <Map<String, dynamic>>[];
-
-      return await _readAll('logs', userId: effectiveUserId);
-    } catch (e, stackTrace) {
-      // Rethrow rather than returning []: a failed load must never render
-      // as an empty health history downstream.
-      _logger.error('Cloud get logs failed', e, stackTrace);
-      rethrow;
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> getSchedules(String userId) async {
-    if (!isEnabled) return <Map<String, dynamic>>[];
-
-    try {
-      final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return <Map<String, dynamic>>[];
-
-      return await _readAll('schedules', userId: effectiveUserId);
-    } catch (e, stackTrace) {
-      // Rethrow rather than returning []: a failed load must never render
-      // as an empty health history downstream.
-      _logger.error('Cloud get schedules failed', e, stackTrace);
-      rethrow;
-    }
-  }
+  Future<List<Map<String, dynamic>>> getSchedules(String userId) =>
+      _readAll('schedules', userId: userId);
 
   /// Remote feature flags, readable by any session including anonymous
   /// bootstrap ones. Returns null on any failure so callers keep their
@@ -1110,21 +1139,8 @@ class CloudBackendService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getRecoverySessions(String userId) async {
-    if (!isEnabled) return <Map<String, dynamic>>[];
-
-    try {
-      final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return <Map<String, dynamic>>[];
-
-      return await _readAll('recovery_sessions', userId: effectiveUserId);
-    } catch (e, stackTrace) {
-      // Rethrow rather than returning []: a failed load must never render
-      // as an empty health history downstream.
-      _logger.error('Cloud get recovery sessions failed', e, stackTrace);
-      rethrow;
-    }
-  }
+  Future<List<Map<String, dynamic>>> getRecoverySessions(String userId) =>
+      _readAll('recovery_sessions', userId: userId);
 
   /// Sweeps the account's motion history through the requested deletion time.
   Future<bool> deleteAllMotionSessionsRemote({DateTime? through}) async {
@@ -1132,10 +1148,6 @@ class CloudBackendService {
     if (!isEnabled || !hasFullAccount || userId == null) return false;
     try {
       return await _withRetry<bool>('delete all motion sessions', () async {
-        final session = _sessionForFullAccount(userId);
-        if (session == null) return false;
-        // Bind the request to this identity even if the auth client changes
-        // accounts while preparing the network request.
         await _client!
             .rpc(
               'delete_my_motion_sessions',
@@ -1145,7 +1157,7 @@ class CloudBackendService {
                       'p_through': through.toUtc().toIso8601String(),
                     },
             )
-            .setHeader('Authorization', 'Bearer ${session.accessToken}');
+            .setHeader('Authorization', await _authorizationFor(userId));
         return _sessionForFullAccount(userId) != null;
       });
     } catch (e, stackTrace) {
@@ -1158,8 +1170,8 @@ class CloudBackendService {
   Future<({DateTime? cutoff, Set<String> deletedIds})>
   getMotionSessionDeletions(List<String> localIds) async {
     const empty = (cutoff: null, deletedIds: <String>{});
-    if (!isEnabled || !hasFullAccount) return empty;
     final userId = _effectiveUser;
+    if (!hasFullAccount || userId == null) return empty;
     // The server function reads this many ids of one request.
     const chunkSize = 60;
     DateTime? cutoff;
@@ -1174,11 +1186,7 @@ class CloudBackendService {
       ) {
         final result = await _withRetry<Map<String, dynamic>>(
           'fetch motion session deletions',
-          () {
-            final session = _sessionForFullAccount(userId);
-            if (session == null) {
-              throw StateError('The syncing account changed');
-            }
+          () async {
             return _client!
                 .rpc<Map<String, dynamic>>(
                   'get_my_motion_session_deletions',
@@ -1189,7 +1197,7 @@ class CloudBackendService {
                         .toList(),
                   },
                 )
-                .setHeader('Authorization', 'Bearer ${session.accessToken}');
+                .setHeader('Authorization', await _authorizationFor(userId));
           },
         );
         // The cutoff only moves forward, so the last answer has the latest.
@@ -1211,6 +1219,7 @@ class CloudBackendService {
     try {
       final response = await _client!.functions.invoke(
         'motion_summary',
+        headers: {'Authorization': await _authorizationFor(_cloudUserId!)},
         body: <String, dynamic>{'session_id': sessionId},
       );
       return (text: checkedMotionSummary(response.data), isFinal: true);
@@ -1224,66 +1233,38 @@ class CloudBackendService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getMotionSessions(String userId) async {
-    if (!isEnabled) return <Map<String, dynamic>>[];
-
-    try {
-      final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return <Map<String, dynamic>>[];
-
-      // The raw evaluation document is excluded: history screens render the
-      // parsed record, and loading the evidence of every session would
-      // multiply the size of a restore.
-      return await _readAll(
+  /// The raw evaluation document is left out: history screens show the parsed
+  /// record, and the evidence of every session would multiply the size of a
+  /// load.
+  Future<List<Map<String, dynamic>>> getMotionSessions(String userId) =>
+      _readAll(
         'motion_sessions',
-        userId: effectiveUserId,
+        userId: userId,
         columns:
             'id, routine_id, routine_name, engine_version, completed_at, '
             'overall_score, record, client_updated_at, last_mutation_id',
       );
-    } catch (e, stackTrace) {
-      // Rethrow rather than returning []: a failed load must never render
-      // as an empty health history downstream.
-      _logger.error('Cloud get motion sessions failed', e, stackTrace);
-      rethrow;
-    }
-  }
 
-  Future<List<Map<String, dynamic>>> getMedicationEvents(String userId) async {
-    if (!isEnabled) return <Map<String, dynamic>>[];
-
-    try {
-      final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return <Map<String, dynamic>>[];
-
-      return await _readAll('medication_events', userId: effectiveUserId);
-    } catch (e, stackTrace) {
-      // Rethrow rather than returning []: a failed load must never render
-      // as an empty health history downstream.
-      _logger.error('Cloud get medication events failed', e, stackTrace);
-      rethrow;
-    }
-  }
+  Future<List<Map<String, dynamic>>> getMedicationEvents(String userId) =>
+      _readAll('medication_events', userId: userId);
 
   Future<Set<String>> applyHealthMutations(
     List<Map<String, dynamic>> mutations, {
     String? expectedUserId,
   }) async {
     if (!isEnabled || mutations.isEmpty) return <String>{};
-    final userId = expectedUserId ?? _effectiveUser;
+    final userId = expectedUserId ?? _effectiveUser!;
 
     try {
       final result = await _withRetry<dynamic>(
         'apply health mutation batch',
-        () {
-          final session = _sessionForFullAccount(userId);
-          if (session == null) throw StateError('The syncing account changed');
+        () async {
           return _client!
               .rpc(
                 'apply_health_mutations',
                 params: <String, dynamic>{'p_mutations': mutations},
               )
-              .setHeader('Authorization', 'Bearer ${session.accessToken}');
+              .setHeader('Authorization', await _authorizationFor(userId));
         },
       );
       if (result is List) {
@@ -1716,11 +1697,21 @@ class CloudBackendService {
   }
 
   /// Deletes the caller's auth identity and data via the delete_account
-  /// edge function.
-  Future<AccountDeletionResult> deleteAccountViaFunction() async {
-    if (!isEnabled) return AccountDeletionResult.unavailable;
+  /// edge function. The function deletes the account of the token it receives,
+  /// so the token is always the one of [uid].
+  Future<AccountDeletionResult> deleteAccountViaFunction(String uid) async {
+    final String authorization;
     try {
-      final response = await _client!.functions.invoke('delete_account');
+      authorization = await _authorizationFor(uid);
+    } catch (e, stackTrace) {
+      _logger.error('No session for the account deletion', e, stackTrace);
+      return AccountDeletionResult.failed;
+    }
+    try {
+      final response = await _client!.functions.invoke(
+        'delete_account',
+        headers: {'Authorization': authorization},
+      );
       final data = response.data;
       if (data is Map && data['ok'] == true) {
         // partial: data rows destroyed but the auth identity survived;
@@ -1734,10 +1725,14 @@ class CloudBackendService {
     } on FunctionException catch (e, stackTrace) {
       if (e.status == 404) return AccountDeletionResult.unavailable;
       _logger.error('Account deletion function failed', e, stackTrace);
-      return AccountDeletionResult.failed;
+      // The function names its error when it has deleted nothing. Any other
+      // answer, such as a timeout, comes from the service in front of it.
+      return e.details is Map && (e.details as Map).containsKey('error')
+          ? AccountDeletionResult.failed
+          : AccountDeletionResult.unknown;
     } catch (e, stackTrace) {
       _logger.error('Account deletion function failed', e, stackTrace);
-      return AccountDeletionResult.failed;
+      return AccountDeletionResult.unknown;
     }
   }
 

@@ -34,6 +34,9 @@ AccountSnapshot account({
   int refused = 0,
   bool saveFailed = false,
   bool resultsNotBackedUp = false,
+  int resultsKeptHere = 0,
+  bool unopened = false,
+  bool mayLeaveAccount = false,
   DeletionState deletion = DeletionState.none,
 }) => (
   isGuest: isGuest,
@@ -49,6 +52,9 @@ AccountSnapshot account({
   olderHistoryHidden: false,
   saveFailed: saveFailed,
   resultsNotBackedUp: resultsNotBackedUp,
+  resultsKeptHere: resultsKeptHere,
+  unopened: unopened,
+  mayLeaveAccount: mayLeaveAccount,
   deletion: deletion,
 );
 
@@ -237,6 +243,22 @@ void main() {
       expect(failed.title, 'Your account was not deleted');
     });
 
+    test('says so when earlier records cannot be opened', () {
+      for (final snapshot in [
+        account(unopened: true, lastBackup: last),
+        account(unopened: true, isGuest: true),
+      ]) {
+        expect(status(snapshot).state, BackupState.attention);
+        expect(status(snapshot).title, "Some records can't be opened");
+      }
+    });
+
+    test('names the results that the account does not take', () {
+      final current = status(account(lastBackup: last, resultsKeptHere: 1));
+      expect(current.title, contains('except some Motion Coach results'));
+      expect(current.detail, contains('1 result from before you signed in is'));
+    });
+
     test('puts refused changes ahead of being offline', () {
       expect(
         status(account(online: false, refused: 3)).title,
@@ -378,6 +400,8 @@ void main() {
     testWidgets('can be withdrawn', (tester) async {
       await acceptance.give(LegalConsent.motionCoach);
       await pump(tester, const CoachingPage());
+      await tester.ensureVisible(find.text('Withdraw Motion Coach consent'));
+      await tester.pump();
       await tester.tap(find.text('Withdraw Motion Coach consent'));
       await tester.pumpAndSettle();
       expect(acceptance.has(LegalConsent.motionCoach), isFalse);
@@ -390,6 +414,47 @@ void main() {
       await acceptance.give(LegalConsent.aiSummary);
       await singleton.signOut();
       expect(acceptance.toRecord(), isEmpty);
+    });
+  });
+
+  group('continuing without an account', () {
+    const action = 'Continue without an account';
+
+    testWidgets('is offered when nobody can sign in, and explained', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () => account(signedIn: false, mayLeaveAccount: true),
+        ),
+      );
+      expect(find.text('Sign in again'), findsOneWidget);
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('This does not delete an account'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is the answer to an account that is gone', (tester) async {
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () =>
+              account(deletion: DeletionState.gone, mayLeaveAccount: true),
+        ),
+      );
+      expect(find.text('Your account no longer exists'), findsOneWidget);
+      expect(find.text(action), findsOneWidget);
+      expect(find.text('Back up now'), findsNothing);
+      expect(find.text('Stop storing health data online'), findsNothing);
+    });
+
+    testWidgets('is not offered while the account works', (tester) async {
+      await pump(tester, const BackupPage(readAccount: account));
+      expect(find.text(action), findsNothing);
     });
   });
 
@@ -428,6 +493,34 @@ void main() {
       );
       expect(find.textContaining('will be available'), findsNothing);
     });
+
+    for (final (description, snapshot, text) in [
+      (
+        'names records that cannot be opened',
+        account(unopened: true),
+        'Signing out permanently deletes them.',
+      ),
+      (
+        'names the way to keep the records of a deleted account',
+        account(deletion: DeletionState.gone, waiting: 2),
+        'continue without an account in Backup and data',
+      ),
+      (
+        'names results that are only here',
+        account(resultsKeptHere: 3),
+        '3 Motion Coach results from before you signed in are only',
+      ),
+    ]) {
+      testWidgets(description, (tester) async {
+        await pump(tester, SettingsScreen(readAccount: () => snapshot));
+        await tester.ensureVisible(find.text('Sign out'));
+        await tester.pump();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(text), findsOneWidget);
+        expect(find.text('Back up first'), findsNothing);
+      });
+    }
 
     testWidgets('names the changes it would destroy', (tester) async {
       await pump(

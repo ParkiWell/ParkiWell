@@ -37,11 +37,34 @@ typedef AccountSnapshot = ({
   /// account, because their backup is off.
   bool resultsNotBackedUp,
 
-  /// What is known about a deletion of the account without an answer.
+  /// Motion Coach results that the account does not take, because its history
+  /// was deleted after they were made.
+  int resultsKeptHere,
+
+  /// True while the device does not let the app open earlier records or
+  /// changes. They are only on this device.
+  bool unopened,
+
+  /// True when the person can keep the records and go on without the account.
+  bool mayLeaveAccount,
+
+  /// What is known about a deletion of the account.
   DeletionState deletion,
 });
 
-enum DeletionState { none, unconfirmed, failed }
+enum DeletionState {
+  none,
+
+  /// It was asked for here, and the answer got lost.
+  unconfirmed,
+
+  /// It was asked for here, and the account still exists.
+  failed,
+
+  /// The account does not exist anymore, for example because it was deleted on
+  /// another device.
+  gone,
+}
 
 typedef AccountReader = AccountSnapshot Function();
 
@@ -65,7 +88,12 @@ AccountSnapshot readAccountSnapshot() {
     resultsNotBackedUp:
         !MotionCoachPreferences.shared.syncResultsEnabled &&
         (!results.isLoaded || results.entries.isNotEmpty),
-    deletion: singleton.isAccountDeletionUnconfirmed
+    resultsKeptHere: singleton.resultsKeptHere,
+    unopened: singleton.hasUnopenedRecords,
+    mayLeaveAccount: singleton.mayContinueAsGuest,
+    deletion: singleton.isAccountGone
+        ? DeletionState.gone
+        : singleton.isAccountDeletionUnconfirmed
         ? DeletionState.unconfirmed
         : singleton.accountDeletionFailed
         ? DeletionState.failed
@@ -108,6 +136,18 @@ BackupStatus describeBackup(
           'now. Restart the app. If the problem continues, contact support.',
     );
   }
+  if (account.unopened) {
+    return (
+      state: BackupState.attention,
+      short: 'Not readable',
+      title: "Some records can't be opened",
+      detail:
+          'Your device is not letting ParkiWell open some earlier records or '
+          'changes right now. They are still stored on this device'
+          '${account.isGuest ? '' : ', and they may not be backed up'}. '
+          'Restart your device, unlock it, and open ParkiWell again.',
+    );
+  }
   if (account.isGuest) {
     return (
       state: BackupState.onThisDevice,
@@ -127,9 +167,22 @@ BackupStatus describeBackup(
       title: 'Account deletion not confirmed',
       detail:
           "ParkiWell couldn't confirm that your account was deleted. Your "
-          'records are still stored on this device. ParkiWell will check again '
-          "when you're connected to the internet${account.signedIn ? '' : ' '
-                    'and signed in'}.",
+          'records are still stored on this device. '
+          '${account.signedIn ? 'ParkiWell will check again when '
+                    "you're connected to the internet." : 'Sign in again so '
+                    'that ParkiWell can check, or continue without an '
+                    'account.'}',
+    );
+  }
+  if (account.deletion == DeletionState.gone) {
+    return (
+      state: BackupState.attention,
+      short: 'No account',
+      title: 'Your account no longer exists',
+      detail:
+          'It was deleted, for example on another device, so nothing can be '
+          'backed up to it. Your records are still stored on this device. '
+          'Continue without an account to keep using them.',
     );
   }
 
@@ -167,7 +220,8 @@ BackupStatus describeBackup(
       title: 'Backup paused',
       detail: missing > 0
           ? '$notBackedUp Sign in again to back up.'
-          : 'Sign in again to back up new records.',
+          : 'Sign in again to back up new records. If you deleted your '
+                'account, you can continue without one.',
     );
   }
   if (!account.online) {
@@ -223,15 +277,23 @@ BackupStatus describeBackup(
           'to your account.',
     );
   }
+  final kept = account.resultsKeptHere;
   return (
     state: BackupState.upToDate,
     short: 'Backed up',
     title: account.resultsNotBackedUp
         ? 'Records backed up, except Motion Coach results'
+        : kept > 0
+        ? 'Records backed up, except some Motion Coach results'
         : 'Records backed up',
     detail: account.resultsNotBackedUp
         ? '$lastLine Backup of Motion Coach results is off, so new results are '
               'stored only on this device.'
+        : kept > 0
+        ? '$lastLine ${counted(kept, 'result')} from before you signed in '
+              '${kept == 1 ? 'is' : 'are'} stored only on this device, because '
+              'the Motion Coach history of your account was deleted after '
+              '${kept == 1 ? 'it was' : 'they were'} made.'
         : lastLine!,
   );
 }

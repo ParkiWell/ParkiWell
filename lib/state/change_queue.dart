@@ -4,6 +4,7 @@ import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/encrypted_mutation_journal_store.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/set_aside.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -12,16 +13,25 @@ import 'package:uuid/uuid.dart';
 /// [OfflineSyncEngine] stores and sends the entries. This class gives each one
 /// its id, its content, and a time that is later than every time seen before.
 class ChangeQueue {
-  ChangeQueue(Future<SharedPreferences> prefs, EncryptedCacheStore cacheStore)
-    : journalStore = EncryptedMutationJournalStore(
-        SharedPreferencesMutationJournalStore(prefs),
-        cacheStore,
-      ) {
-    engine = OfflineSyncEngine(journalStore);
-  }
+  ChangeQueue(
+    Future<SharedPreferences> prefs,
+    EncryptedCacheStore cacheStore,
+    SetAside setAside,
+  ) : this._(
+        setAside,
+        EncryptedMutationJournalStore(
+          SharedPreferencesMutationJournalStore(prefs),
+          cacheStore,
+          setAside: (raw) => setAside.keep(SetAside.journalsKey, raw),
+        ),
+      );
 
-  final EncryptedMutationJournalStore journalStore;
-  late final OfflineSyncEngine engine;
+  ChangeQueue._(this._setAside, this._store)
+    : engine = OfflineSyncEngine(_store);
+
+  final SetAside _setAside;
+  final EncryptedMutationJournalStore _store;
+  final OfflineSyncEngine engine;
   final Uuid _uuid = const Uuid();
   int _lastMutationMicros = 0;
 
@@ -52,6 +62,13 @@ class ChangeQueue {
     }
   }
 
+  /// Removes every change from memory at once. [OfflineSyncEngine.clear] then
+  /// removes the stored ones.
+  void forget() {
+    _store.forgetUnopened();
+    engine.forget();
+  }
+
   /// Stores one change to a health record in the queue.
   Future<void> add({
     required SyncEntityType entityType,
@@ -67,6 +84,9 @@ class ChangeQueue {
       payload: _queuePayload(entityType, payload),
       clientUpdatedAt: nextTimestamp(),
     );
+    if (operation == SyncMutationOperation.delete) {
+      await _setAside.noteDeletion('${entityType.name}:$entityId');
+    }
   }
 
   /// An entry for [OfflineSyncEngine.enqueueAll]. [at] is its time when that is
