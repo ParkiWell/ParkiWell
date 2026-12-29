@@ -68,7 +68,7 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
       child: Glass(
         borderRadius: BorderRadius.circular(28),
         // Close to opaque: the card carries body text over a dimmed screen.
-        tint: colors.surface.withValues(alpha: 0.94),
+        tint: colors.surface,
         child: Material(
           color: Colors.transparent,
           child: Padding(
