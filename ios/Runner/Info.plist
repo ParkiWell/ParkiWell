@@ -47,11 +47,11 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>ParkiWell uses your camera to take profile photos, record exercises, and provide optional on-device motion observations.</string>
+	<string>ParkiWell uses your camera to take profile photos, record exercise videos, and check your movement on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ParkiWell needs access to your microphone to record speech therapy exercises.</string>
+	<string>ParkiWell uses your microphone to record sound with your practice videos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ParkiWell needs access to your photo library to select a profile picture.</string>
+	<string>ParkiWell uses your photo library so you can choose a profile picture or an exercise video to check on this device.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
