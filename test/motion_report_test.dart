@@ -10,6 +10,7 @@ import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
+import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_report_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_controller.dart';
@@ -159,6 +160,8 @@ void main() {
       for (final ReportRepetition rep in report.repetitions) {
         expect(find.text('${(100 * rep.rangeRatio).round()}%'), findsWidgets);
       }
+      // The first thing to work on is also drawn next to the guide.
+      expect(find.byType(MotionPoseCompare), findsOneWidget);
       expect(find.textContaining(report.confidenceReason), findsOneWidget);
       expect(find.textContaining(report.provenanceLabel), findsWidgets);
       expect(find.textContaining('not a diagnosis'), findsOneWidget);
