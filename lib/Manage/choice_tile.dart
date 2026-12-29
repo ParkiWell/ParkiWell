@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 
 /// A large choice that fills with blue when selected.
@@ -52,13 +53,7 @@ class ChoiceTile extends StatelessWidget {
         Text(
           label,
           textAlign: centered ? TextAlign.center : TextAlign.start,
-          // Past this size a one-word label breaks in the middle of the
-          // word, because the tiles sit side by side.
-          textScaler: centered ? _scaler(context) : null,
-          style: textTheme.bodyLarge?.copyWith(
-            color: foreground,
-            fontWeight: FontWeight.w600,
-          ),
+          style: textTheme.titleSmall?.copyWith(color: foreground),
         ),
         if (detail != null)
           Text(
@@ -95,36 +90,31 @@ class ChoiceTile extends StatelessWidget {
               onTap: onTap,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: centered ? 56 : 72),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: centered ? 8 : 18,
-                    vertical: 12,
-                  ),
-                  child: centered
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (icon != null) ...[
-                              Icon(icon, size: 20, color: foreground),
+                child: _Checked(
+                  isShown: centered && selected,
+                  color: foreground,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: centered ? 6 : AppSpace.s4,
+                      vertical: AppSpace.s3,
+                    ),
+                    child: centered
+                        ? Center(child: text)
+                        : Row(
+                            children: [
+                              Expanded(child: text),
                               const SizedBox(width: 8),
+                              Icon(
+                                icon ??
+                                    (selected
+                                        ? AppIcons.checkCircle
+                                        : AppIcons.circle),
+                                size: scaledIconSize(context, 24),
+                                color: selected ? foreground : colors.border,
+                              ),
                             ],
-                            Flexible(child: text),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(child: text),
-                            const SizedBox(width: 8),
-                            Icon(
-                              icon ??
-                                  (selected
-                                      ? AppIcons.checkCircle
-                                      : AppIcons.circle),
-                              size: 24,
-                              color: selected ? foreground : colors.border,
-                            ),
-                          ],
-                        ),
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -135,8 +125,33 @@ class ChoiceTile extends StatelessWidget {
   }
 }
 
-TextScaler _scaler(BuildContext context) =>
-    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.8);
+/// Puts a small check in the corner of a selected tile, so the selection shows
+/// without color and the label keeps its place.
+class _Checked extends StatelessWidget {
+  final bool isShown;
+  final Color color;
+  final Widget child;
+
+  const _Checked({
+    required this.isShown,
+    required this.color,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      if (isShown)
+        PositionedDirectional(
+          top: 6,
+          end: 8,
+          child: Icon(AppIcons.check, size: 14, color: color),
+        ),
+    ],
+  );
+}
 
 /// Lays out [children] in equal columns and rows of equal height.
 ///
@@ -158,7 +173,9 @@ class ChoiceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final needed = _scaler(context).scale(minCellWidth);
+    // Measured at a text size, because larger sizes grow by a smaller share.
+    final needed =
+        MediaQuery.textScalerOf(context).scale(10) / 10 * minCellWidth;
     return LayoutBuilder(
       builder: (context, box) {
         final fit = ((box.maxWidth + gap) / (needed + gap)).floor();
@@ -200,21 +217,24 @@ class FieldError extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+      padding: const EdgeInsets.only(top: AppSpace.s2),
       child: Semantics(
         liveRegion: true,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(AppIcons.warning, size: 22, color: colors.error),
+            Icon(
+              AppIcons.warning,
+              size: scaledIconSize(context, 22),
+              color: colors.error,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.error,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: colors.error),
               ),
             ),
           ],

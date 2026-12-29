@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/canvas_rows.dart' show RowChevron;
 import 'day_words.dart';
 import 'editLog.dart';
 import 'severity_picker.dart';
@@ -19,18 +20,22 @@ class SymptomRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final at = entry.at;
     final when = [
-      if (showDay || at == null) dayLabel(at, DateTime.now()),
+      if (showDay || at == null) shortDayLabel(at, DateTime.now()),
       if (at != null) clockTime(context, at),
     ].join(', ');
     final note = entry.note;
 
     return Semantics(
       button: true,
-      label: [entry.title, entry.severityLabel, when, ?note].join(', '),
+      label: [
+        entry.title,
+        if (entry.severityLabel.isNotEmpty) entry.severityLabel,
+        when,
+        ?note,
+      ].join(', '),
       hint: 'Opens this entry',
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.control),
@@ -49,39 +54,28 @@ class SymptomRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
                 children: [
-                  SeverityMeter(severity: entry.severity),
-                  const SizedBox(width: 18),
+                  // Large text needs the width, and the words give the level.
+                  if (!usesLargeText(context)) ...[
+                    SeverityMeter(severity: entry.severity),
+                    const SizedBox(width: AppSpace.s4),
+                  ],
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          entry.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        Text(entry.title, style: textTheme.titleSmall),
                         const SizedBox(height: 2),
-                        Wrap(
-                          spacing: 14,
-                          children: [
-                            Text(
-                              entry.severityLabel,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                            Text(when, style: textTheme.bodyMedium),
-                          ],
-                        ),
+                        MetadataLine([
+                          if (entry.severityLabel.isNotEmpty)
+                            entry.severityLabel,
+                          when,
+                        ]),
                         if (note != null) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             note,
-                            maxLines: 2,
+                            maxLines: usesLargeText(context) ? 5 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodyMedium,
                           ),
@@ -89,8 +83,8 @@ class SymptomRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Icon(AppIcons.forward, size: 18, color: colors.textTertiary),
+                  const SizedBox(width: AppSpace.s3),
+                  const RowChevron(),
                 ],
               ),
             ),

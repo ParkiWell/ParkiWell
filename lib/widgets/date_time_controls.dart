@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
+import 'modern_button.dart';
 
 /// A row that shows one part of a date and time and opens its picker.
 ///
@@ -37,7 +40,10 @@ class ParkiWellDateTimeField extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.card,
+              vertical: 14,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -63,8 +69,12 @@ class ParkiWellDateTimeField extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Icon(icon, size: 18, color: colors.textTertiary),
+                const SizedBox(width: AppSpace.s3),
+                Icon(
+                  icon,
+                  size: scaledIconSize(context, 18),
+                  color: colors.textTertiary,
+                ),
               ],
             ),
           ),
@@ -84,7 +94,7 @@ Future<TimeOfDay?> showParkiWellTimePicker({
   required BuildContext context,
   required TimeOfDay initialTime,
   DateTime? selectedDate,
-  String title = 'Choose time',
+  String title = 'Select a time',
 }) {
   var pendingTime = initialTime;
   // The wheel has no controller, so a button press builds a new wheel that
@@ -111,29 +121,48 @@ Future<TimeOfDay?> showParkiWellTimePicker({
           final textTheme = Theme.of(context).textTheme;
           final futureSelection = isFuture(pendingTime);
 
-          Widget nudge(String label, int minutes) => Expanded(
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(64, AppSpace.control),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+          Widget nudge(String label, int minutes) => OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(64, AppSpace.control),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.s2,
+                vertical: AppSpace.s2,
               ),
-              onPressed: () {
-                HapticUtils.selectionClick();
-                final total =
-                    (pendingTime.hour * 60 + pendingTime.minute + minutes) %
-                    (24 * 60);
-                setSheetState(() {
-                  pendingTime = TimeOfDay(
-                    hour: total ~/ 60,
-                    minute: total % 60,
-                  );
-                  wheelStart = pendingTime;
-                  wheelBuild += 1;
-                });
-              },
-              child: Text(label, textAlign: TextAlign.center),
+            ),
+            onPressed: () {
+              HapticUtils.selectionClick();
+              final total =
+                  (pendingTime.hour * 60 + pendingTime.minute + minutes) %
+                  (24 * 60);
+              setSheetState(() {
+                pendingTime = TimeOfDay(hour: total ~/ 60, minute: total % 60);
+                wheelStart = pendingTime;
+                wheelBuild += 1;
+              });
+            },
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              textScaler: buttonTextScaler(context),
             ),
           );
+          final large = usesLargeText(context);
+          Widget pair(Widget earlier, Widget later) => large
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    earlier,
+                    const SizedBox(height: AppSpace.s2),
+                    later,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: earlier),
+                    const SizedBox(width: AppSpace.s3),
+                    Expanded(child: later),
+                  ],
+                );
 
           return SafeArea(
             top: false,
@@ -163,48 +192,50 @@ Future<TimeOfDay?> showParkiWellTimePicker({
                     header: true,
                     child: Text(title, style: textTheme.headlineSmall),
                   ),
+                  // The rows of the wheel have a fixed height, so its text
+                  // stops growing at 1.3x. This line gives the time in full
+                  // size.
+                  if (large)
+                    Text(
+                      pendingTime.format(context),
+                      style: textTheme.bodyLarge,
+                    ),
                   const SizedBox(height: AppSpace.tight),
                   SizedBox(
                     height: 190,
-                    child: CupertinoTheme(
-                      data: CupertinoThemeData(
-                        brightness: Theme.of(context).brightness,
-                        textTheme: CupertinoTextThemeData(
-                          dateTimePickerTextStyle: textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w400),
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: CupertinoTheme(
+                        data: CupertinoThemeData(
+                          brightness: Theme.of(context).brightness,
+                          textTheme: CupertinoTextThemeData(
+                            dateTimePickerTextStyle: textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w400),
+                          ),
                         ),
-                      ),
-                      child: CupertinoDatePicker(
-                        key: ValueKey(wheelBuild),
-                        mode: CupertinoDatePickerMode.time,
-                        initialDateTime: candidateFor(wheelStart),
-                        minuteInterval: 1,
-                        use24hFormat: MediaQuery.alwaysUse24HourFormatOf(
-                          context,
+                        child: CupertinoDatePicker(
+                          key: ValueKey(wheelBuild),
+                          mode: CupertinoDatePickerMode.time,
+                          initialDateTime: candidateFor(wheelStart),
+                          minuteInterval: 1,
+                          use24hFormat: MediaQuery.alwaysUse24HourFormatOf(
+                            context,
+                          ),
+                          onDateTimeChanged: (value) {
+                            setSheetState(() {
+                              pendingTime = TimeOfDay.fromDateTime(value);
+                            });
+                          },
                         ),
-                        onDateTimeChanged: (value) {
-                          setSheetState(() {
-                            pendingTime = TimeOfDay.fromDateTime(value);
-                          });
-                        },
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      nudge('1 hour earlier', -60),
-                      const SizedBox(width: 12),
-                      nudge('1 hour later', 60),
-                    ],
-                  ),
+                  pair(nudge('1 hour earlier', -60), nudge('1 hour later', 60)),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      nudge('5 min earlier', -5),
-                      const SizedBox(width: 12),
-                      nudge('5 min later', 5),
-                    ],
+                  pair(
+                    nudge('5 minutes earlier', -5),
+                    nudge('5 minutes later', 5),
                   ),
                   if (futureSelection)
                     Padding(
@@ -222,10 +253,9 @@ Future<TimeOfDay?> showParkiWellTimePicker({
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Choose a time that has already passed.',
-                                style: textTheme.bodySmall?.copyWith(
+                                'This time is in the future. Select an earlier time.',
+                                style: textTheme.bodyMedium?.copyWith(
                                   color: colors.error,
-                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
@@ -241,15 +271,15 @@ Future<TimeOfDay?> showParkiWellTimePicker({
                     onPressed: futureSelection
                         ? null
                         : () => Navigator.pop(sheetContext, pendingTime),
-                    child: const Text('Set time'),
+                    child: Text(
+                      'Set time',
+                      textScaler: buttonTextScaler(context),
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(64, 52),
-                    ),
+                  TextActionButton(
+                    text: 'Cancel',
                     onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('Cancel'),
                   ),
                 ],
               ),

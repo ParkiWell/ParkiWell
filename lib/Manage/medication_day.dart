@@ -39,6 +39,7 @@ class MedicationDay {
   }
 
   int get takenCount => doses.where((dose) => dose.isTaken).length;
+  int get skippedCount => doses.where((dose) => dose.isSkipped).length;
 
   bool get isComplete =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
@@ -197,10 +198,20 @@ class NextDose {
     return first;
   }
 
-  /// "Next dose tomorrow at 8:00 AM".
+  /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
   String describe(BuildContext context) {
-    final day = dayLabel(at, DateTime.now());
-    final when = day == 'Tomorrow' ? 'tomorrow' : day;
+    final now = DateTime.now();
+    final days = DateTime.utc(
+      at.year,
+      at.month,
+      at.day,
+    ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+    final when = switch (days) {
+      1 => 'tomorrow',
+      // A week ahead, the name of the day alone could also mean today.
+      7 => 'on ${dayLabel(at, now)}',
+      _ => 'on ${weekdayNames[at.weekday - 1]}',
+    };
     return hasTime
         ? 'Next dose $when at ${clockTime(context, at)}'
         : 'Next dose $when';
@@ -229,7 +240,7 @@ String storedTimes(Iterable<TimeOfDay> times) {
       .join(',');
 }
 
-/// A schedule in plain words: "Every day at 8:00 AM and 6:00 PM".
+/// A schedule in words: "Every day at 8:00 AM and 6:00 PM".
 ///
 /// [daysText] is shown as it was written when no weekday can be read from
 /// it, because an earlier version accepted free text.
@@ -240,7 +251,7 @@ String describeDaysAndTimes(
   String daysText = '',
 }) {
   final days = switch (weekdays.toList()..sort()) {
-    [] => daysText.isEmpty ? 'No days chosen' : daysText,
+    [] => daysText.isEmpty ? 'No days selected' : daysText,
     [1, 2, 3, 4, 5, 6, 7] => 'Every day',
     [1, 2, 3, 4, 5] => 'Weekdays',
     [6, 7] => 'Weekends',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 
 /// What a person said about a dose.
 enum DoseMark {
@@ -40,6 +41,10 @@ class DoseReceipt {
 
   String get names =>
       doses.length == 1 ? doses.single.name : '${doses.length} medications';
+
+  /// "Levodopa marked as taken".
+  String get message =>
+      '$names marked as ${mark == DoseMark.taken ? 'taken' : 'skipped'}';
 }
 
 /// Records answers about doses, one at a time for each dose.
@@ -139,12 +144,16 @@ class DoseRecorder extends ChangeNotifier {
   }
 }
 
+const String doseNotSaved = "Couldn't record the dose. Try again.";
+
+/// The store keeps two doses of one medication without set times at least ten
+/// minutes apart, so a repeated tap cannot add a second dose.
+const String doseAlreadyRecorded =
+    "This dose wasn't recorded because another dose of this medication was "
+    'recorded in the last 10 minutes.';
+
 /// Says that an answer could not be saved.
-void showDoseNotSaved(BuildContext context) {
+void showDoseNotSaved(BuildContext context, {bool another = false}) {
   HapticUtils.error();
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    const SnackBar(
-      content: Text('This dose could not be saved. Please try again.'),
-    ),
-  );
+  showAppMessage(context, another ? doseAlreadyRecorded : doseNotSaved);
 }

@@ -215,8 +215,8 @@ void main() {
     // The time is now unless the person changes it.
     expect(find.text('Now'), findsOneWidget);
     expect(find.text('Date'), findsNothing);
-    await tester.ensureVisible(find.text('When'));
-    await tester.tap(find.text('When'));
+    await tester.ensureVisible(find.text('Date and time'));
+    await tester.tap(find.text('Date and time'));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
 
@@ -224,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
-    expect(find.text('When did this happen?'), findsOneWidget);
+    expect(find.text('Date of the symptom'), findsOneWidget);
     final picker = tester.widget<DatePickerDialog>(
       find.byType(DatePickerDialog),
     );
@@ -237,7 +237,7 @@ void main() {
     await tester.tap(find.text('Time'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose time'), findsOneWidget);
+    expect(find.text('Select a time'), findsOneWidget);
     expect(find.byType(CupertinoDatePicker), findsOneWidget);
     expect(find.text('Set time'), findsOneWidget);
   });

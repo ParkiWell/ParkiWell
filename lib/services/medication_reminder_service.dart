@@ -255,8 +255,8 @@ class MedicationReminderService {
           // Android private-visibility channel does, so the body stays
           // generic there; naming the drug would disclose the diagnosis.
           body: Platform.isIOS
-              ? 'Time for your scheduled medication'
-              : 'Time to take ${slot.name}',
+              ? 'You have a scheduled dose.'
+              : 'Scheduled dose: ${slot.name}',
           at: _nextInstanceOf(slot.weekday, slot.time),
         );
       }

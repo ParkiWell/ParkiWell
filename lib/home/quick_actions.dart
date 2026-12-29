@@ -2,16 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/feature_flags.dart';
+import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import 'motion_coach_card.dart';
 
-/// The two things a person can start at any time: practice with the motion
-/// coach, and log a symptom.
+/// What Home can open.
+class HomeActions {
+  final VoidCallback addMedication;
+  final VoidCallback logSymptom;
+  final VoidCallback openMovement;
+  final VoidCallback openSpeech;
+
+  const HomeActions({
+    required this.addMedication,
+    required this.logSymptom,
+    required this.openMovement,
+    required this.openSpeech,
+  });
+}
+
+/// The things a person can start at any time: practice with Motion Coach, and
+/// log a symptom. The one that [step] suggests comes first.
 class QuickActions extends StatelessWidget {
-  final VoidCallback onLogSymptom;
+  final HomeActions actions;
+  final NextStep step;
 
   /// Tour targets.
   final GlobalKey? logSymptomKey;
@@ -19,7 +37,8 @@ class QuickActions extends StatelessWidget {
 
   const QuickActions({
     super.key,
-    required this.onLogSymptom,
+    required this.actions,
+    required this.step,
     this.logSymptomKey,
     this.motionCoachKey,
   });
@@ -29,20 +48,40 @@ class QuickActions extends StatelessWidget {
     listenable: FeatureFlags.shared,
     builder: (context, _) {
       final colors = context.colors;
+      final step = this.step;
+      final suggestsSymptom = step is LogSymptomStep;
       final logSymptom = _ActionTile(
         key: logSymptomKey,
         icon: AppIcons.symptom,
         label: 'Log a symptom',
         tint: colors.symptom,
-        onPressed: onLogSymptom,
+        onPressed: actions.logSymptom,
       );
-      if (!motionCoachAvailable) return logSymptom;
-
+      final tiles = <Widget>[
+        if (step is PracticeStep && step.isSpeech)
+          _ActionTile(
+            icon: AppIcons.speech,
+            label: 'Browse speech sessions',
+            tint: colors.speech,
+            onPressed: actions.openSpeech,
+          ),
+        if (step is PracticeStep && !step.isSpeech && !motionCoachAvailable)
+          _ActionTile(
+            icon: AppIcons.movement,
+            label: 'Browse movement sessions',
+            tint: colors.movement,
+            onPressed: actions.openMovement,
+          ),
+        if (suggestsSymptom) logSymptom,
+        if (motionCoachAvailable) MotionCoachCard(key: motionCoachKey),
+        if (!suggestsSymptom) logSymptom,
+      ];
       return Column(
         children: [
-          MotionCoachCard(key: motionCoachKey),
-          const SizedBox(height: 14),
-          logSymptom,
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpace.s3),
+            tile,
+          ],
         ],
       );
     },
@@ -74,15 +113,6 @@ class _ActionTileState extends State<_ActionTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final still = MediaQuery.disableAnimationsOf(context);
-    final icon = Icon(
-      widget.icon,
-      size: scaledIconSize(context, 30),
-      color: widget.tint,
-    );
-    final label = Text(
-      widget.label,
-      style: Theme.of(context).textTheme.titleMedium,
-    );
 
     return AnimatedScale(
       scale: _pressed && !still ? 0.97 : 1,
@@ -92,26 +122,41 @@ class _ActionTileState extends State<_ActionTile> {
         button: true,
         child: Material(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            side: BorderSide(color: colors.hairline),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onHighlightChanged: (value) => setState(() => _pressed = value),
             onTap: widget.onPressed,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                minHeight: 72,
+                minHeight: 64,
                 minWidth: double.infinity,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 20,
+                  horizontal: AppSpace.card,
+                  vertical: AppSpace.s4,
                 ),
                 child: Row(
                   children: [
-                    icon,
-                    const SizedBox(width: 16),
-                    Expanded(child: label),
+                    // Large text needs the width of the icon.
+                    if (!usesLargeText(context)) ...[
+                      Icon(
+                        widget.icon,
+                        size: scaledIconSize(context, 28),
+                        color: widget.tint,
+                      ),
+                      const SizedBox(width: AppSpace.s4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        widget.label,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
                   ],
                 ),
               ),

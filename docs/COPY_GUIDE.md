@@ -68,7 +68,7 @@ Use one word for one thing, and repeat it.
 | Not recorded | No record for that dose | Missed, Not recorded yet |
 | Taken at 8:02 AM, Skipped | What the person recorded | Done |
 | Mark as taken | Records the dose now | Take, Taken (as a button) |
-| Record dose | Opens the recording options | Take |
+| Other recording options | Opens the ways to record a dose | Record dose |
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | health priorities | What Home shows first | what matters to you |

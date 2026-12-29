@@ -81,10 +81,10 @@ void main() {
   }
 
   Future<void> addOwn(WidgetTester tester, String name) async {
-    await tester.ensureVisible(find.text('Add your own symptom'));
-    await tester.tap(find.text('Add your own symptom'));
+    await tester.ensureVisible(find.text('Add a custom symptom'));
+    await tester.tap(find.text('Add a custom symptom'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), name);
+    await tester.enterText(find.byType(TextField).last, name);
     await tester.tap(find.text('Add symptom'));
     await tester.pumpAndSettle();
   }
@@ -95,6 +95,8 @@ void main() {
     await openForm(tester);
     await addOwn(tester, 'hand cramps');
     expect(find.text('Hand cramps'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mild'));
+    await tester.tap(find.text('Mild'));
     await tester.runAsync(() async {
       await tester.tap(find.text('Save symptom'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -116,15 +118,15 @@ void main() {
   testWidgets('an empty name explains what is missing', (tester) async {
     await openForm(tester);
     await addOwn(tester, '  ');
-    expect(find.text('Type a name for the symptom.'), findsOneWidget);
+    expect(find.text('Enter a name for the symptom.'), findsOneWidget);
     expect(store.names, isEmpty);
   });
 
   testWidgets('a symptom can be removed from the choices', (tester) async {
     await store.add('Hand cramps');
     await openForm(tester, textScale: 2);
-    await tester.ensureVisible(find.text('Add your own symptom'));
-    await tester.tap(find.text('Add your own symptom'));
+    await tester.ensureVisible(find.text('Add a custom symptom'));
+    await tester.tap(find.text('Add a custom symptom'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('Remove Hand cramps'));
     await tester.tap(find.byTooltip('Remove Hand cramps'));

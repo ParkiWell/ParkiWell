@@ -2,9 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../Manage/saved_symptom.dart' show Severity, splitSymptom;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/modern_button.dart' show TextActionButton, buttonTextScaler;
+import 'dose_words.dart';
 import 'drawn_check.dart';
 import 'home_clock.dart';
 
@@ -16,6 +21,9 @@ import 'home_clock.dart';
 class TodayTimeline extends StatefulWidget {
   final TodayPlan plan;
   final DateTime now;
+
+  /// Doses that the card above already shows, by [PlannedDose.key].
+  final Set<String> leading;
   final ValueChanged<PlannedDose> onTake;
   final ValueChanged<PlannedDose> onOpenDose;
   final VoidCallback onOpenSymptoms;
@@ -29,6 +37,7 @@ class TodayTimeline extends StatefulWidget {
     required this.onOpenDose,
     required this.onOpenSymptoms,
     required this.onOpenPractice,
+    this.leading = const {},
   });
 
   @override
@@ -49,8 +58,13 @@ class _TodayTimelineState extends State<TodayTimeline> {
     return firstOpen < 0 ? items.length : firstOpen;
   }
 
+  List<TimelineItem> _items() => [
+    for (final item in widget.plan.timelineAt(widget.now))
+      if (!widget.leading.contains(item.dose?.key)) item,
+  ];
+
   int _initialFold() {
-    final finished = _finishedCount(widget.plan.timelineAt(widget.now));
+    final finished = _finishedCount(_items());
     // The last finished line stays visible as the anchor of the present.
     return finished > _maxFinished ? finished - 1 : 0;
   }
@@ -63,7 +77,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.plan.timelineAt(widget.now);
+    final items = _items();
     if (items.isEmpty) return const _EmptyDay();
 
     // An undone dose must not disappear into the fold.
@@ -110,7 +124,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
       return _DoseRow(
         key: ValueKey('dose ${dose.scheduleId} ${dose.slot ?? dose.key}'),
         dose: dose,
-        phase: dose.phaseAt(widget.now),
+        now: widget.now,
         time: time,
         isFirst: isFirst,
         isLast: isLast,
@@ -125,21 +139,20 @@ class _TodayTimelineState extends State<TodayTimeline> {
         isFirst: isFirst,
         isLast: isLast,
         node: _GlyphNode(icon: AppIcons.symptom, color: colors.symptom),
-        title: symptom.symptom,
-        status: symptom.severity.isEmpty
-            ? 'Symptom logged'
-            : 'Symptom, ${symptom.severity.toLowerCase()}',
+        // The note stays in the symptom history.
+        title: splitSymptom(symptom.symptom).symptom ?? symptom.symptom,
+        facts: [
+          'Symptom',
+          if (symptom.severity.isNotEmpty)
+            Severity.parse(symptom.severity)?.label ?? symptom.severity,
+        ],
         onTap: widget.onOpenSymptoms,
       );
     }
     final session = item.practice!;
-    // The stored title of a camera session starts with the feature name,
-    // which the second line gives instead.
-    const coachPrefix = 'Motion coach: ';
-    final withCoach = session.title.startsWith(coachPrefix);
-    final title = withCoach
-        ? session.title.substring(coachPrefix.length)
-        : session.title;
+    final withCoach = session.title.startsWith(_coachPrefix);
+    final title = session.title.replaceFirst(_coachPrefix, '');
+    final kind = session.isSpeech ? 'Speech session' : 'Movement session';
     return _Line(
       time: time,
       isFirst: isFirst,
@@ -148,22 +161,25 @@ class _TodayTimelineState extends State<TodayTimeline> {
         icon: session.isSpeech ? AppIcons.speech : AppIcons.movement,
         color: session.isSpeech ? colors.speech : colors.movement,
       ),
-      title: title.isEmpty
-          ? (session.isSpeech ? 'Speech session' : 'Movement session')
-          : title,
-      status: withCoach
-          ? 'Practice with the motion coach'
-          : session.isSpeech
-          ? 'Speech practice'
-          : 'Movement practice',
+      title: title.isEmpty ? kind : title,
+      facts: [
+        if (withCoach) 'Motion Coach session' else if (title.isNotEmpty) kind,
+      ],
       onTap: widget.onOpenPractice,
     );
   }
+
+  /// The stored title of a camera session starts with the feature name, which
+  /// the second line gives instead.
+  static final RegExp _coachPrefix = RegExp(
+    '^Motion Coach: ',
+    caseSensitive: false,
+  );
 }
 
 class _DoseRow extends StatelessWidget {
   final PlannedDose dose;
-  final DosePhase phase;
+  final DateTime now;
   final String? time;
   final bool isFirst;
   final bool isLast;
@@ -173,7 +189,7 @@ class _DoseRow extends StatelessWidget {
   const _DoseRow({
     super.key,
     required this.dose,
-    required this.phase,
+    required this.now,
     required this.time,
     required this.isFirst,
     required this.isLast,
@@ -181,28 +197,11 @@ class _DoseRow extends StatelessWidget {
     required this.onOpen,
   });
 
-  String? _status(BuildContext context) {
-    switch (phase) {
-      case DosePhase.taken:
-        final takenAt = dose.record?.takenAt;
-        // A dose without a set time already shows when it was taken.
-        if (takenAt == null || dose.slot == null) return 'Taken';
-        return 'Taken at ${clockTime(context, takenAt)}';
-      case DosePhase.skipped:
-        return 'Skipped';
-      case DosePhase.overdue:
-        return 'Not recorded yet';
-      case DosePhase.due:
-        return 'Due';
-      case DosePhase.later:
-        return dose.details.isEmpty ? null : dose.details;
-      case DosePhase.anytime:
-        return 'Any time today';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final phase = dose.phaseAt(now);
+    final slot = dose.slot;
     final canTake =
         phase == DosePhase.due ||
         phase == DosePhase.overdue ||
@@ -213,32 +212,43 @@ class _DoseRow extends StatelessWidget {
       isLast: isLast,
       node: _DoseNode(phase: phase),
       title: dose.name,
-      status: _status(context),
+      facts: [
+        if (slot != null && !DateUtils.isSameDay(slot, now)) 'Yesterday',
+        if (phase == DosePhase.anytime) 'Any time today',
+        doseStatus(context, dose, now),
+        if (dose.isOpen && dose.details.isNotEmpty) dose.details,
+      ],
       quiet: phase == DosePhase.later || phase == DosePhase.skipped,
       onTap: onOpen,
-      trailing: canTake
-          ? Semantics(
+      action: !canTake
+          ? null
+          : Semantics(
               label: 'Mark ${dose.name} as taken',
               button: true,
               onTap: onTake,
               child: ExcludeSemantics(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: context.colors.primary.withValues(
+                    backgroundColor: colors.primary.withValues(
                       alpha: context.isDarkMode ? 0.24 : 0.12,
                     ),
                     foregroundColor: context.isDarkMode
-                        ? context.colors.primaryLight
-                        : context.colors.primaryDark,
-                    minimumSize: const Size(80, 52),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                        ? colors.primaryLight
+                        : colors.primaryDark,
+                    minimumSize: const Size(64, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.card,
+                      vertical: AppSpace.s2,
+                    ),
                   ),
                   onPressed: onTake,
-                  child: const Text('Take'),
+                  child: Text(
+                    'Mark as taken',
+                    textScaler: buttonTextScaler(context),
+                  ),
                 ),
               ),
-            )
-          : null,
+            ),
     );
   }
 }
@@ -247,23 +257,22 @@ class _DoseRow extends StatelessWidget {
 const double _railWidth = 30;
 
 /// Distance from the top of a line to the center of its mark.
-const double _nodeCenter = 31;
+const double _nodeCenter = 24;
 
-/// Width of the time column. A 12-hour time such as "12:30 PM" fits.
-const double _timeWidth = 82;
+/// Width of the time column. A 12-hour time such as "12:30 PM" fits, up to
+/// the text size where the time moves above the title.
+double _timeWidth(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(8.2) * 10;
 
-/// Past this text size the time moves above the title, so the title keeps
-/// the width.
-bool _isStacked(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(10) > 13;
-
-/// One line of the day: the time, the rail with a mark, and the content.
+/// One line of the day: the time, the rail with a mark, and the content. With
+/// large text the mark and the time stand above the content, which then has the
+/// full width.
 class _Line extends StatelessWidget {
   final String? time;
   final Widget node;
   final String title;
-  final String? status;
-  final Widget? trailing;
+  final List<String> facts;
+  final Widget? action;
   final VoidCallback? onTap;
   final bool isFirst;
   final bool isLast;
@@ -273,10 +282,10 @@ class _Line extends StatelessWidget {
     required this.time,
     required this.node,
     required this.title,
+    required this.facts,
     required this.isFirst,
     required this.isLast,
-    this.status,
-    this.trailing,
+    this.action,
     this.onTap,
     this.quiet = false,
   });
@@ -285,13 +294,11 @@ class _Line extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final stacked = _isStacked(context);
     final timeText = time == null
         ? null
         : Text(
             time!,
             style: textTheme.bodyMedium?.copyWith(
-              color: colors.textSecondary,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           );
@@ -299,43 +306,53 @@ class _Line extends StatelessWidget {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (stacked && timeText != null) timeText,
         Text(
           title,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodyLarge?.copyWith(
-            fontWeight: quiet ? FontWeight.w500 : FontWeight.w600,
-            color: quiet ? colors.textSecondary : colors.textPrimary,
+          style: textTheme.titleSmall?.copyWith(
+            color: quiet ? colors.textSecondary : null,
           ),
         ),
-        if (status != null)
-          Text(
-            status!,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodyMedium?.copyWith(
-              color: colors.textSecondary,
-              fontSize: 15,
-            ),
-          ),
-        // At large text the button takes its own line below the words.
-        if (stacked && trailing != null) ...[
-          const SizedBox(height: 10),
-          trailing!,
-        ],
+        if (facts.isNotEmpty) MetadataLine(facts),
+        // The button stands below the words, so a long medication name keeps
+        // the width of the line.
+        if (action != null) ...[const SizedBox(height: AppSpace.s2), action!],
       ],
     );
 
+    if (usesLargeText(context)) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (timeText != null)
+                Row(
+                  children: [
+                    node,
+                    const SizedBox(width: AppSpace.s3),
+                    Expanded(child: timeText),
+                  ],
+                ),
+              body,
+            ],
+          ),
+        ),
+      );
+    }
+
+    final timeWidth = _timeWidth(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.chip),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 68),
+        constraints: const BoxConstraints(minHeight: 64),
         child: Stack(
           children: [
             Positioned(
-              left: stacked ? 0 : _timeWidth,
+              left: timeWidth,
               top: isFirst ? _nodeCenter : 0,
               bottom: isLast ? null : 0,
               height: isLast ? (isFirst ? 0 : _nodeCenter) : null,
@@ -350,37 +367,25 @@ class _Line extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!stacked)
-                  SizedBox(
-                    width: _timeWidth,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 20),
-                      child: timeText,
-                    ),
+                SizedBox(
+                  width: timeWidth,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 13),
+                    child: timeText,
                   ),
+                ),
                 SizedBox(
                   width: _railWidth,
                   height: _nodeCenter * 2,
                   child: Center(child: node),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpace.s3),
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      // One line of text centers on its mark.
-                      top: status == null && !stacked ? 19 : 9,
-                      bottom: 10,
-                    ),
+                    padding: const EdgeInsets.only(top: 13, bottom: 13),
                     child: body,
                   ),
                 ),
-                if (!stacked && trailing != null) ...[
-                  const SizedBox(width: 12),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: trailing,
-                  ),
-                ],
               ],
             ),
           ],
@@ -421,22 +426,27 @@ class _DoseNodeState extends State<_DoseNode> {
     Widget ring(
       Color color,
       double width, {
-      double size = 24,
+      double diameter = 24,
       IconData? icon,
-    }) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colors.background,
-        border: Border.all(color: color, width: width),
-      ),
-      child: icon == null ? null : Icon(icon, size: size * 0.52, color: color),
-    );
+    }) {
+      final size = scaledIconSize(context, diameter);
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: colors.background,
+          border: Border.all(color: color, width: width),
+        ),
+        child: icon == null
+            ? null
+            : Icon(icon, size: size * 0.52, color: color),
+      );
+    }
 
     return switch (widget.phase) {
       DosePhase.taken => DrawnCheck(
-        size: 26,
+        size: scaledIconSize(context, 26),
         fill: colors.primary,
         mark: colors.textOnPrimary,
         animate: _justTaken,
@@ -445,7 +455,7 @@ class _DoseNodeState extends State<_DoseNode> {
       DosePhase.overdue => ring(colors.primary, 6),
       DosePhase.due => ring(colors.primary, 6),
       DosePhase.anytime => ring(colors.primary, 2.4),
-      DosePhase.later => ring(colors.border, 1.8, size: 16),
+      DosePhase.later => ring(colors.border, 1.8, diameter: 16),
     };
   }
 }
@@ -459,13 +469,13 @@ class _GlyphNode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 30,
-    height: 30,
+    width: scaledIconSize(context, _railWidth),
+    height: scaledIconSize(context, _railWidth),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: context.colors.background,
     ),
-    child: Icon(icon, size: 22, color: color),
+    child: Icon(icon, size: scaledIconSize(context, 22), color: color),
   );
 }
 
@@ -476,7 +486,7 @@ class _NowMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final stacked = _isStacked(context);
+    final stacked = usesLargeText(context);
     final label = Text(
       'Now',
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -487,7 +497,7 @@ class _NowMark extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          if (!stacked) SizedBox(width: _timeWidth, child: label),
+          if (!stacked) SizedBox(width: _timeWidth(context), child: label),
           SizedBox(
             width: _railWidth,
             child: Center(
@@ -501,19 +511,12 @@ class _NowMark extends StatelessWidget {
               ),
             ),
           ),
-          if (stacked) ...[const SizedBox(width: 12), label],
-          const SizedBox(width: 12),
+          if (stacked) ...[const SizedBox(width: AppSpace.s3), label],
+          const SizedBox(width: AppSpace.s3),
           Expanded(
-            child: Container(
-              height: 1.5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    colors.primary.withValues(alpha: 0.5),
-                    colors.primary.withValues(alpha: 0),
-                  ],
-                ),
-              ),
+            child: ColoredBox(
+              color: colors.primary.withValues(alpha: 0.35),
+              child: const SizedBox(height: 1.5),
             ),
           ),
         ],
@@ -533,15 +536,13 @@ class _FoldedRow extends StatelessWidget {
     alignment: Alignment.centerLeft,
     child: Padding(
       padding: EdgeInsets.only(
-        left: _isStacked(context) ? _railWidth : _timeWidth + _railWidth,
+        left: usesLargeText(context) ? 0 : _timeWidth(context) + _railWidth,
       ),
-      child: TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(64, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-        ),
+      child: TextActionButton(
+        text: count == 1
+            ? 'View 1 earlier entry'
+            : 'View $count earlier entries',
         onPressed: onPressed,
-        child: Text('Show $count earlier today'),
       ),
     ),
   );
@@ -552,9 +553,7 @@ class _EmptyDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    'Your doses, symptoms, and practice will line up here through the day.',
-    style: Theme.of(
-      context,
-    ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
+    'Recorded doses, symptoms, and practice sessions will appear here.',
+    style: Theme.of(context).textTheme.bodyMedium,
   );
 }

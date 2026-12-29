@@ -10,6 +10,7 @@ import '../home/quick_actions.dart';
 import '../home/symptom_trend_card.dart';
 import '../home/today_timeline.dart';
 import '../home/week_practice_card.dart';
+import '../Manage/saved_symptom.dart' show splitSymptom;
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
 import '../services/symptom_trend.dart';
@@ -19,12 +20,13 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
 import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/motion_coach_entry.dart';
 import '../widgets/reveal.dart';
 
-/// Home answers "what is next": one hero, then the day, two quick actions,
-/// the week, and trends.
+/// Home shows what needs a record now, the quick actions, the day, the week, and
+/// trends.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -79,7 +81,18 @@ class _HomeData {
         focus: CareFocusStore.shared.selected,
         now: now,
       ),
-      SymptomEntry.parse(store.log),
+      // The note after a symptom name would make each entry a symptom of its
+      // own in the counts.
+      SymptomEntry.parse([
+        for (final row in store.log)
+          row.length < 2
+              ? row
+              : [
+                  row[0],
+                  splitSymptom(row[1]).symptom ?? row[1],
+                  ...row.skip(2),
+                ],
+      ]),
       insights.hasMeaningfulData ? insights.summary : null,
       insights.eventCount,
     );
@@ -141,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
     List<PlannedDose> doses,
     DoseMark mark, {
     DateTime? takenAt,
+    bool another = false,
   }) async {
     if (_recorder.isSaving) return;
     final saved = await _recorder.record(
@@ -151,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (!mounted) return;
     if (!saved) {
-      showDoseNotSaved(context);
+      showDoseNotSaved(context, another: another);
     } else if (mark == DoseMark.taken) {
       HapticUtils.success();
     } else {
@@ -176,19 +190,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (answer == null || !mounted) return;
     await _answer(
-      // One more dose is a new record, so it leaves the old one behind.
-      answer.another
-          ? [
-              for (final dose in doses)
-                PlannedDose(
-                  scheduleId: dose.scheduleId,
-                  name: dose.name,
-                  details: dose.details,
-                ),
-            ]
-          : doses,
+      answer.toRecord,
       answer.mark,
       takenAt: answer.takenAt,
+      another: answer.another,
     );
   }
 
@@ -199,8 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pushNamed(context, '/logScreen');
   }
 
-  /// Practice belongs to the Recovery tab.
-  void _openRecovery() {
+  void _openPractice() {
     HapticUtils.selectionClick();
     _store.setPage(2);
   }
@@ -219,6 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final padding = pagePadding(context);
     final plan = _data.plan;
     final now = _clock.now();
+    final step = plan.nextStepAt(now);
     final trends = _trends(plan, now);
 
     return CustomScrollView(
@@ -237,16 +242,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       NextStepHero(
                         key: widget.nextStepKey,
-                        step: plan.nextStepAt(now),
+                        step: step,
                         clock: _clock,
                         recorder: _recorder,
-                        actions: _actions,
+                        onAddMedication: _actions.addMedication,
                         onTake: _take,
                         onMore: _openDoses,
                       ),
                       DoseReceiptRow(recorder: _recorder, onUndo: _undo),
                     ],
                   ),
+                ),
+                const SizedBox(height: AppSpace.s4),
+                QuickActions(
+                  actions: _actions,
+                  step: step,
+                  logSymptomKey: widget.logSymptomKey,
+                  motionCoachKey: widget.motionCoachKey,
                 ),
                 const SizedBox(height: AppSpace.section),
                 Reveal(
@@ -260,31 +272,29 @@ class _HomeScreenState extends State<HomeScreen> {
                             '${logMonthNames[plan.day.month - 1]} '
                             '${plan.day.day}',
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpace.s1),
                       TodayTimeline(
                         plan: plan,
                         now: now,
+                        leading: {
+                          if (step is TakeDoseStep)
+                            for (final dose in step.doses) dose.key,
+                        },
                         onTake: (dose) => _take([dose]),
                         onOpenDose: (dose) => _openDoses([dose]),
                         onOpenSymptoms: _openSymptoms,
-                        onOpenPractice: _openRecovery,
+                        onOpenPractice: _openPractice,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                QuickActions(
-                  onLogSymptom: _actions.logSymptom,
-                  logSymptomKey: widget.logSymptomKey,
-                  motionCoachKey: widget.motionCoachKey,
-                ),
-                const SizedBox(height: AppSpace.section + 8),
-                const SectionHeading(title: 'Practice this week'),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpace.section),
+                const SectionHeading(title: "This week's practice"),
+                const SizedBox(height: AppSpace.heading),
                 WeekPracticeCard(
                   movement: plan.movement,
                   speech: plan.speech,
-                  onOpen: _openRecovery,
+                  onOpen: _openPractice,
                 ),
               ],
             ),
@@ -292,7 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         // Trends are far below the fold, so they are built on approach.
         SliverPadding(
-          padding: padding.copyWith(top: 8),
+          padding: padding.copyWith(top: 0),
           sliver: SliverList.builder(
             itemCount: trends.length,
             itemBuilder: (context, index) => trends[index],
@@ -308,35 +318,33 @@ class _HomeScreenState extends State<HomeScreen> {
     final pattern = hasSymptoms ? _data.pattern : null;
 
     return [
-      if (hasSymptoms)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 14),
-          child: SectionHeading(title: 'Your symptoms'),
+      if (!hasSymptoms)
+        const EmptyState(
+          title: 'No symptom entries yet',
+          body: 'Your symptom history and trends will appear here.',
         )
-      else
-        Text(
-          'Once you log a symptom, its trend will appear here.',
-          style: textTheme.bodyMedium,
-        ),
-      if (hasSymptoms)
+      else ...[
+        const SectionHeading(title: 'Symptom trends'),
+        const SizedBox(height: AppSpace.heading),
         SymptomTrendCard(
           entries: _data.symptoms,
           now: now,
           onOpenLog: _openSymptoms,
         ),
+      ],
       if (pattern != null)
         Padding(
-          padding: const EdgeInsets.only(top: 24),
+          padding: const EdgeInsets.only(top: AppSpace.tight),
           child: MergeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(pattern, style: textTheme.bodyLarge),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.s1),
                 Text(
-                  'Found in ${_data.patternEvents} records. A pattern does '
-                  'not explain a cause.',
-                  style: textTheme.bodySmall?.copyWith(fontSize: 15),
+                  'Based on ${_data.patternEvents} records. A pattern does '
+                  'not show what causes a symptom.',
+                  style: textTheme.bodySmall,
                 ),
               ],
             ),
@@ -344,19 +352,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       if (plan.hasMedications)
         Padding(
-          padding: const EdgeInsets.only(top: AppSpace.section + 8),
+          padding: const EdgeInsets.only(top: AppSpace.section),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionHeading(title: 'Your doses'),
-              const SizedBox(height: 6),
+              const SectionHeading(title: "This week's doses"),
+              const SizedBox(height: AppSpace.s2),
               DoseWeekChart(
                 days: plan.doseWeek,
                 today: plan.day,
-                onOpen: () {
-                  HapticUtils.lightImpact();
-                  _openMedications();
-                },
+                onOpen: _openMedications,
               ),
             ],
           ),

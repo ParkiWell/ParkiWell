@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,15 +10,15 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
 import 'confirm_delete.dart';
 import 'custom_symptom_sheet.dart';
 import 'day_words.dart';
-import 'saved_confirmation.dart';
 import 'severity_picker.dart';
 import 'saved_symptom.dart';
 import '../widgets/smooth_size.dart';
@@ -41,21 +40,24 @@ class _EditLogScreenState extends State<EditLogScreen> {
   final _singleton = Singleton();
   final _note = TextEditingController();
   final _noteFocus = FocusNode();
-  final _scroll = ScrollController();
+  final _symptomKey = GlobalKey();
+  final _severityKey = GlobalKey();
 
   /// The entry as it was when the form opened. A part that the person does
   /// not change is saved back exactly as it was stored.
   SavedSymptom? _original;
   String? _symptom;
-  Severity? _severity = Severity.moderate;
+
+  /// Null until the person selects a level, so no rating is saved that nobody
+  /// chose.
+  Severity? _severity;
 
   /// Null means now for a new entry, and unchanged for a saved one.
   DateTime? _chosenTime;
   bool _whenOpen = false;
   bool _isSaving = false;
-  bool _isSaved = false;
-  String? _error;
-  Timer? _leave;
+  String? _symptomError;
+  String? _severityError;
 
   /// Characters allowed in the note.
   late final int _noteLimit;
@@ -83,10 +85,8 @@ class _EditLogScreenState extends State<EditLogScreen> {
 
   @override
   void dispose() {
-    _leave?.cancel();
     _note.dispose();
     _noteFocus.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -95,18 +95,18 @@ class _EditLogScreenState extends State<EditLogScreen> {
     setState(() {
       // A second tap clears the choice, which leaves the note on its own.
       _symptom = _symptom == symptom ? null : symptom;
-      _error = null;
+      _symptomError = null;
     });
   }
 
-  Future<void> _addOwn() async {
+  Future<void> _addCustom() async {
     HapticUtils.lightImpact();
     final name = await showCustomSymptomSheet(context);
     if (!mounted) return;
     setState(() {
       if (name != null) {
         _symptom = name;
-        _error = null;
+        _symptomError = null;
       }
     });
   }
@@ -138,9 +138,9 @@ class _EditLogScreenState extends State<EditLogScreen> {
           : (shown.isAfter(now) ? now : shown),
       firstDate: first,
       lastDate: now,
-      helpText: 'When did this happen?',
+      helpText: 'Date of the symptom',
       cancelText: 'Cancel',
-      confirmText: 'Choose date',
+      confirmText: 'Set date',
     );
     if (date == null || !mounted) return;
     final chosen = DateTime(
@@ -174,131 +174,122 @@ class _EditLogScreenState extends State<EditLogScreen> {
     });
   }
 
-  /// Shows the error under the choices and scrolls to them.
-  void _showError(String message) {
-    HapticUtils.error();
-    setState(() => _error = message);
-    if (!_scroll.hasClients || _scroll.offset <= 0) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _scroll.jumpTo(0);
-    } else {
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  void _notify(String message) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  void _reveal(GlobalKey key) {
+    final target = key.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOut,
+    );
   }
 
   Future<void> _save() async {
     if (_isSaving) return;
     final text = composeSymptom(_symptom, _note.text);
-    if (text.isEmpty) {
-      _showError('Choose a symptom, or describe it in a note.');
+    final original = _original;
+    // An older entry can hold a level that this version does not know. It
+    // stays as it is unless the person selects another one.
+    final keepsSeverity = original != null && _severity == original.severity;
+    final severity = keepsSeverity
+        ? original.storedSeverity
+        : _severity?.stored;
+    if (text.isEmpty || severity == null) {
+      HapticUtils.error();
+      setState(() {
+        _symptomError = text.isEmpty
+            ? 'Select a symptom, or describe it in the notes.'
+            : null;
+        _severityError = severity == null ? 'Select a severity.' : null;
+      });
+      _reveal(text.isEmpty ? _symptomKey : _severityKey);
       return;
     }
     _noteFocus.unfocus();
     setState(() => _isSaving = true);
 
-    final original = _original;
-    final String time;
-    if (original != null && _chosenTime == null) {
-      time = original.storedTime;
-    } else {
-      time = formatLogTimestamp(_chosenTime ?? DateTime.now());
-    }
-    final severity = _severity == original?.severity && original != null
-        ? original.storedSeverity
-        : (_severity ?? Severity.moderate).stored;
-
+    final time = original != null && _chosenTime == null
+        ? original.storedTime
+        : formatLogTimestamp(_chosenTime ?? DateTime.now());
     final entryId = widget.entryId;
+    final known = {..._singleton.logIDs};
     final saved = entryId == null
         ? await _singleton.saveLog(time, text, severity)
         : await _singleton.updateLogEntryById(entryId, time, text, severity);
     if (!mounted) return;
+    setState(() => _isSaving = false);
     if (!saved) {
       HapticUtils.error();
-      setState(() => _isSaving = false);
-      _notify('This symptom was not saved. Try again.');
+      showAppMessage(context, "Couldn't save the symptom. Try again.");
       return;
     }
 
     HapticUtils.success();
+    final messenger = ScaffoldMessenger.of(context);
     if (_isEditing) {
-      _notify('Changes saved.');
-      Navigator.of(context).pop();
-      return;
+      showAppMessageOn(messenger, 'Changes saved');
+    } else {
+      // The store does not return the id of the new entry. Undo is offered
+      // only when a single new entry can be told apart.
+      final added = _singleton.logIDs.where((id) => !known.contains(id));
+      final id = added.length == 1 ? added.single : null;
+      showAppMessageOn(
+        messenger,
+        '${_symptom ?? 'Symptom'} logged',
+        onUndo: id == null ? null : () => _undo(messenger, id),
+      );
     }
-    setState(() {
-      _isSaving = false;
-      _isSaved = true;
-    });
-    // A screen reader needs longer to read the confirmation out.
-    final reading = MediaQuery.accessibleNavigationOf(context);
-    _leave = Timer(Duration(milliseconds: reading ? 2600 : 1150), _finish);
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
   }
 
-  /// Returns to the screen that opened the form.
-  void _finish() {
-    if (!mounted) return;
-    final navigator = Navigator.of(context);
-    if (navigator.canPop() && (ModalRoute.of(context)?.isCurrent ?? false)) {
-      navigator.pop();
+  static Future<void> _undo(ScaffoldMessengerState messenger, String id) async {
+    if (await Singleton().deleteLogById(id)) {
+      HapticUtils.mediumImpact();
+      return;
     }
+    HapticUtils.error();
+    showAppMessageOn(
+      messenger,
+      "Couldn't undo. You can delete the entry in Symptom history.",
+    );
   }
 
   Future<void> _delete() async {
     HapticUtils.lightImpact();
     final confirmed = await confirmDelete(
       context,
-      title: 'Delete this symptom?',
-      message: 'It is removed from your history for good.',
+      title: 'Delete this symptom entry?',
+      message: 'This permanently removes the entry from your symptom history.',
     );
     if (!confirmed || !mounted) return;
     final deleted = await _singleton.deleteLogById(widget.entryId!);
     if (!mounted) return;
     if (!deleted) {
       HapticUtils.error();
-      _notify('This symptom was not deleted. Try again.');
+      showAppMessage(context, "Couldn't delete the entry. Try again.");
       return;
     }
     HapticUtils.mediumImpact();
-    _notify('Symptom deleted.');
+    showAppMessage(context, 'Symptom entry deleted');
     Navigator.of(context).pop();
   }
 
   String _whenLabel(BuildContext context) {
     final time = _chosenTime ?? _original?.at;
     if (time != null) {
-      return '${dayLabel(time, DateTime.now())}, ${clockTime(context, time)}';
+      return '${shortDayLabel(time, DateTime.now())}, '
+          '${clockTime(context, time)}';
     }
     return _isEditing ? 'Date unknown' : 'Now';
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isSaved) {
-      final severity = _severity ?? Severity.moderate;
-      final time = _chosenTime;
-      return AppPage(
-        title: 'Log a symptom',
-        body: SavedConfirmation(
-          title: '${_symptom ?? 'Symptom'} saved',
-          detail: [
-            severity.label,
-            if (time != null) _whenLabel(context),
-          ].join('\n'),
-        ),
-      );
-    }
     return AppPage(
-      title: _isEditing ? 'Edit symptom' : 'Log a symptom',
+      title: _isEditing ? 'Edit symptom entry' : 'Log a symptom',
       dock: KeyedSubtree(
         key: TutorialTargets.saveSymptomButtonKey,
         child: ModernButton(
@@ -315,76 +306,94 @@ class _EditLogScreenState extends State<EditLogScreen> {
   }
 
   Widget _buildForm(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final error = _error;
+    final symptomError = _symptomError;
+    final severityError = _severityError;
 
     return SingleChildScrollView(
-      controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: pagePadding(context, top: 4, bottom: 24),
+      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading(title: 'What did you notice?'),
-          const SizedBox(height: 14),
-          KeyedSubtree(
-            key: TutorialTargets.symptomInputKey,
-            child: ChoiceGrid(
-              columns: 3,
-              minCellWidth: 84,
+          LabeledField(
+            key: _symptomKey,
+            label: 'Symptom',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final symptom in _choices)
-                  ChoiceTile(
-                    label: symptom,
-                    selected: _symptom == symptom,
-                    onTap: () => _chooseSymptom(symptom),
+                KeyedSubtree(
+                  key: TutorialTargets.symptomInputKey,
+                  child: ChoiceGrid(
+                    columns: 3,
+                    minCellWidth: 100,
+                    children: [
+                      for (final symptom in _choices)
+                        ChoiceTile(
+                          label: symptom,
+                          selected: _symptom == symptom,
+                          onTap: () => _chooseSymptom(symptom),
+                        ),
+                    ],
                   ),
+                ),
+                if (symptomError != null) FieldError(symptomError),
+                const SizedBox(height: ChoiceGrid.gap),
+                ModernButton(
+                  text: 'Add a custom symptom',
+                  icon: AppIcons.add,
+                  isOutlined: true,
+                  onPressed: _addCustom,
+                ),
               ],
             ),
           ),
-          if (error != null) FieldError(error),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _addOwn,
-              icon: const Icon(AppIcons.add, size: 20),
-              label: const Text('Add your own symptom'),
+          const SizedBox(height: AppSpace.s6),
+          LabeledField(
+            key: _severityKey,
+            label: 'Severity',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SeverityPicker(
+                  value: _severity,
+                  onChanged: (value) => setState(() {
+                    _severity = value;
+                    _severityError = null;
+                  }),
+                ),
+                if (severityError != null) FieldError(severityError),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          const SectionHeading(title: 'How strong was it?'),
-          const SizedBox(height: 6),
-          SeverityPicker(
-            value: _severity,
-            onChanged: (value) => setState(() => _severity = value),
-          ),
-          const SizedBox(height: 22),
-          TextField(
-            controller: _note,
-            focusNode: _noteFocus,
-            textCapitalization: TextCapitalization.sentences,
-            minLines: 1,
-            maxLines: 5,
-            style: textTheme.bodyLarge,
-            inputFormatters: [LengthLimitingTextInputFormatter(_noteLimit)],
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            decoration: InputDecoration(
-              labelText: _symptom == null ? 'Or describe it' : 'Add a note',
-              hintText: 'For example, left hand after lunch',
-              hintMaxLines: 3,
+          const SizedBox(height: AppSpace.s6),
+          LabeledField(
+            label: 'Notes (optional)',
+            child: TextField(
+              controller: _note,
+              focusNode: _noteFocus,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 2,
+              maxLines: 5,
+              style: Theme.of(context).textTheme.bodyLarge,
+              inputFormatters: [LengthLimitingTextInputFormatter(_noteLimit)],
+              onChanged: (_) {
+                if (_symptomError != null) {
+                  setState(() => _symptomError = null);
+                }
+              },
+              decoration: const InputDecoration(
+                hintText: 'Add any details you want to remember.',
+                hintMaxLines: 5,
+              ),
             ),
           ),
-          const SizedBox(height: AppSpace.tight),
+          const SizedBox(height: AppSpace.s6),
           SmoothSize(
             duration: const Duration(milliseconds: 240),
             child: GroupedSection(
               children: [
                 ParkiWellDateTimeField(
-                  label: 'When',
+                  label: 'Date and time',
                   value: _whenLabel(context),
                   icon: AppIcons.down,
                   onTap: () {
@@ -395,7 +404,7 @@ class _EditLogScreenState extends State<EditLogScreen> {
                 if (_whenOpen) ...[
                   ParkiWellDateTimeField(
                     label: 'Date',
-                    value: dayLabel(_shownTime, DateTime.now()),
+                    value: shortDayLabel(_shownTime, DateTime.now()),
                     onTap: _pickDate,
                   ),
                   ParkiWellDateTimeField(
@@ -404,33 +413,22 @@ class _EditLogScreenState extends State<EditLogScreen> {
                     onTap: _pickTime,
                   ),
                   if (!_isEditing && _chosenTime != null)
-                    Center(
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(96, 56),
-                        ),
-                        onPressed: () {
-                          HapticUtils.selectionClick();
-                          setState(() => _chosenTime = null);
-                        },
-                        child: const Text('Use the current time'),
-                      ),
+                    TextActionButton(
+                      text: 'Use the current time',
+                      onPressed: () => setState(() => _chosenTime = null),
                     ),
                 ],
               ],
             ),
           ),
           if (_isEditing) ...[
-            const SizedBox(height: 28),
+            const SizedBox(height: AppSpace.section),
             Center(
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: colors.error,
-                  minimumSize: const Size(96, AppSpace.control),
-                ),
+              child: TextActionButton(
+                text: 'Delete entry',
+                icon: AppIcons.delete,
+                isDestructive: true,
                 onPressed: _delete,
-                icon: const Icon(AppIcons.delete),
-                label: const Text('Delete this symptom'),
               ),
             ),
           ],

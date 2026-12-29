@@ -29,7 +29,7 @@ void main() {
     final day = trend.buckets[12];
     expect(day.start, DateTime(2026, 12, 22));
     expect((day.mildest, day.average, day.strongest), (2, 3.0, 4));
-    expect(day.description, '2 logged, mild to severe');
+    expect(day.description, '2 entries, mild to severe');
     expect(trend.buckets.last.average, isNull);
   });
 
@@ -43,7 +43,7 @@ void main() {
     );
     expect(trend.isEmpty, isFalse);
     expect(trend.buckets[12].average, isNull);
-    expect(trend.buckets[12].description, '1 logged');
+    expect(trend.buckets[12].description, '1 entry');
   });
 
   test('weeks start on Monday and months on the first', () {
@@ -68,13 +68,15 @@ void main() {
         SymptomTrend.build(entries(log), range, now).summary;
     expect(
       summary(TrendRange.twoWeeks),
-      'You logged 3 symptoms on 2 of the last 14 days, most often tremor and '
-      'usually moderate.',
+      'You logged 3 symptom entries on 2 of the past 14 days. Tremor was the '
+      'most frequently recorded symptom, and the typical severity was '
+      'moderate.',
     );
     // Tremor and stiffness tie, so neither one is named.
     expect(
       summary(TrendRange.threeMonths),
-      'You logged 4 symptoms in the last 3 months, usually moderate.',
+      'You logged 4 symptom entries in the past 3 months. The typical severity '
+      'was moderate.',
     );
     expect(
       SymptomTrend.build(
@@ -82,11 +84,11 @@ void main() {
         TrendRange.twoWeeks,
         now,
       ).summary,
-      'You logged one symptom in the last 14 days, and it was moderate.',
+      'You logged 1 symptom entry in the past 14 days, rated moderate.',
     );
     expect(
       SymptomTrend.build([], TrendRange.year, now).summary,
-      'Nothing logged in the last 12 months.',
+      'No symptoms logged in the past 12 months.',
     );
   });
 
