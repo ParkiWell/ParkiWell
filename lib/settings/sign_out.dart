@@ -35,29 +35,44 @@ Future<void> confirmSignOut(
             : 'Your records stay in your account. Sign in again to see them '
                   'on this phone.',
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c),
-          child: const Text('Cancel'),
-        ),
-        if (unsaved > 0) ...[
-          TextButton(
-            onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(c).colorScheme.error,
-            ),
-            child: const Text('Sign out anyway'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, _SignOutChoice.backUp),
-            child: const Text('Back up first'),
-          ),
-        ] else
-          FilledButton(
-            onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
-            child: const Text('Sign out'),
-          ),
-      ],
+      actions: unsaved > 0
+          ? [
+              // Three answers of different length do not fit in one row.
+              SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      onPressed: () => Navigator.pop(c, _SignOutChoice.backUp),
+                      child: const Text('Back up first'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(c).colorScheme.error,
+                      ),
+                      child: const Text('Sign out anyway'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
+                ),
+              ),
+            ]
+          : [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, _SignOutChoice.signOut),
+                child: const Text('Sign out'),
+              ),
+            ],
     ),
   );
   if (choice == null || !context.mounted) return;
