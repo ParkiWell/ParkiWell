@@ -212,6 +212,18 @@ void main() {
     expect(driver.disposeCalls, 1);
   });
 
+  testWidgets('the Back button turns the camera off before it leaves', (
+    tester,
+  ) async {
+    await open(tester);
+    await start(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(driver.disposeCalls, 1);
+    await run(tester, 600);
+    expect(find.text('Open'), findsOneWidget);
+  });
+
   testWidgets('a camera that fails leads to the version without one', (
     tester,
   ) async {

@@ -633,27 +633,35 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   // Pictures and words.
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
-    child: Scaffold(
-      backgroundColor: motionNight,
-      body: switch (_page) {
-        _Page.welcome => _buildWelcome(),
-        _Page.finished => _buildFinished(),
-        _Page.practice => MotionCoachPractice(
-          instructor: widget.instructor,
-          loop: widget.loop,
-          guidePose: widget.library.guidePoses?[_exercise.exerciseId],
-          leadsToSession: widget.leadsToSession,
-        ),
-        _Page.cameraOff || _Page.problem => _buildNotice(),
-        _Page.opening || _Page.live => Column(
-          children: <Widget>[
-            Expanded(child: _buildPicture()),
-            _buildPanel(),
-          ],
-        ),
-      },
+  Widget build(BuildContext context) => PopScope<void>(
+    // The next screen may open the camera, so this one lets go of it before it
+    // leaves.
+    canPop: _camera.live == null,
+    onPopInvokedWithResult: (bool didPop, _) {
+      if (!didPop) unawaited(_close());
+    },
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: motionNight,
+        body: switch (_page) {
+          _Page.welcome => _buildWelcome(),
+          _Page.finished => _buildFinished(),
+          _Page.practice => MotionCoachPractice(
+            instructor: widget.instructor,
+            loop: widget.loop,
+            guidePose: widget.library.guidePoses?[_exercise.exerciseId],
+            leadsToSession: widget.leadsToSession,
+          ),
+          _Page.cameraOff || _Page.problem => _buildNotice(),
+          _Page.opening || _Page.live => Column(
+            children: <Widget>[
+              Expanded(child: _buildPicture()),
+              _buildPanel(),
+            ],
+          ),
+        },
+      ),
     ),
   );
 
