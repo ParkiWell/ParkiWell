@@ -61,10 +61,11 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_launcher.dart` | Opens a session after consent, and waits for its results |
 | `motion_session_screen.dart` | Session state: camera, countdown, pause, finish, hand-off |
 | `motion_session_view.dart`, `motion_session_stage.dart`, `motion_session_panels.dart` | Session UI: picture, guide, and the panel under it |
-| `motion_session_gauge.dart` | The ring that shows the movement against the guide |
+| `motion_session_gauge.dart` | The ring that shows the movement against the guide, with "You" and "Guide" labels |
+| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for corrections and reports |
 | `motion_session_cue.dart`, `motion_session_framing.dart` | What a cue or a framing status says on screen |
 | `motion_session_camera.dart` | Camera and recording lifetime |
-| `motion_session_voice.dart`, `motion_session_clock.dart` | Spoken lines, and the ring when it follows time |
+| `motion_session_voice.dart`, `motion_session_clock.dart` | Order of spoken lines, and the ring when it follows time |
 | `motion_routine_save.dart` | Saves a finished routine once in each place that keeps it |
 | `motion_skeleton_overlay.dart` | Live tracking overlay on the camera preview |
 | `motion_demonstration_view.dart` | Stick-figure reference loop; honors reduce-motion |
@@ -73,9 +74,33 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_history.dart` | Encrypted session store, backup reconciliation, trends, streaks |
 | `motion_progress_screen.dart` | History, per-exercise trends, drill-down, delete |
 | `motion_coach_preferences.dart` | Spoken cues, haptics, result backup, and AI summary preferences |
+| `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
+| `motion_coach_practice.dart` | Four lessons without a camera, shown once before the first session |
+| `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
 | `motion_coach_home_screen.dart` | Entry point: routines, practice, progress, preferences |
 | `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
-| `motion_cue_speaker.dart` | Best-effort on-device TTS for cues |
+| `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
+| `motion_voice_lines.dart` | Every sentence that has a recording |
+
+## Voice
+
+The coach speaks with recordings in `assets/motion/voice`, so it sounds the
+same on every phone and needs no network. `scripts/build-coach-voice.py` makes
+them with the Kokoro-82M voice (Apache 2.0). After you add or reword a
+sentence, update `motion_voice_lines.dart` and run the script.
+`test/motion_voice_test.dart` fails while a sentence has no recording.
+
+`MotionSessionVoice.sayNext` waits for the sentence in progress, and it drops
+advice that waited too long. Use `say` only for a line that must replace the
+current one. The three numbers of the countdown are one recording with a second
+between them, which matches the timer on screen.
+
+## Try it without a phone
+
+The iOS Simulator has no camera. A debug build there plays the clip of the
+exercise as the camera picture, sends its real pose measurements through the
+same path, and labels the picture "Simulated camera". The first movements are
+made smaller on purpose, so you can see a correction.
 
 The native pose bridges switch to CPU inference when the GPU delegate fails
 to initialize or process a frame. The replacement still uses the bundled model.

@@ -1,0 +1,69 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/motion_coach/motion_session_voice.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'motion_session_fakes.dart';
+
+void main() {
+  late FakeCueSpeaker speaker;
+  late MotionSessionVoice voice;
+  late int quiet;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    speaker = FakeCueSpeaker()..length = const Duration(seconds: 2);
+    quiet = 0;
+    voice = MotionSessionVoice(
+      speaker: speaker,
+      preferences: MotionCoachPreferences(),
+      onQuiet: () => quiet += 1,
+    );
+  });
+
+  testWidgets('waits for the sentence in progress', (tester) async {
+    voice
+      ..say('Begin.')
+      ..sayNext('Older advice.')
+      ..sayNext('Newer advice.');
+    await tester.pump(const Duration(seconds: 1));
+    expect(speaker.spoken, <String>['Begin.']);
+    expect(voice.isSpeaking, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(speaker.spoken, <String>['Begin.', 'Newer advice.']);
+    expect(quiet, 0);
+    await tester.pump(const Duration(seconds: 2));
+    expect(quiet, 1);
+    expect(voice.isSpeaking, isFalse);
+  });
+
+  testWidgets('drops advice that waited too long', (tester) async {
+    voice
+      ..say('Begin.')
+      ..sayNext('Late.', patience: const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+    expect(speaker.spoken, <String>['Begin.']);
+    expect(quiet, 1);
+  });
+
+  testWidgets('says urgent things at once', (tester) async {
+    voice
+      ..say('Begin.')
+      ..sayNext('Advice.')
+      ..say('All done.');
+    await tester.pump(const Duration(seconds: 4));
+    expect(speaker.spoken, <String>['Begin.', 'All done.']);
+    expect(quiet, 1);
+  });
+
+  testWidgets('forgets what waits when it stops', (tester) async {
+    voice
+      ..say('Begin.')
+      ..sayNext('Advice.')
+      ..stop();
+    expect(voice.isSpeaking, isFalse);
+    await tester.pump(const Duration(seconds: 4));
+    expect(speaker.spoken, <String>['Begin.']);
+    expect(quiet, 0);
+  });
+}

@@ -138,6 +138,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   late final MotionSessionVoice _voice = MotionSessionVoice(
     speaker: widget.cueSpeaker ?? PlatformMotionCueSpeaker(),
     preferences: _preferences,
+    onQuiet: _onQuiet,
   );
 
   late final MotionSessionClock _clock = MotionSessionClock(this);
@@ -271,7 +272,9 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       if (_lastPhase == phase) return;
       _voice
         ..forgetGuidance()
-        ..say('Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}');
+        ..sayNext(
+          'Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}',
+        );
       return;
     }
     if (phase != MotionRoutinePhase.active) return;
@@ -287,11 +290,14 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       // An unannounced end would surprise a slow mover mid-repetition.
       _warnedNearLimit = true;
       _tap(HapticUtils.mediumImpact);
-      _voice.say('Thirty seconds left. The exercise will finish on its own.');
+      _voice.sayNext(
+        'Thirty seconds left. The exercise will finish on its own.',
+        patience: const Duration(seconds: 12),
+      );
       return;
     }
     final LiveExerciseCue? cue = _controller.cue;
-    if (newCue && cue != null) _voice.say(cue.text);
+    if (newCue && cue != null) _voice.sayNext(cue.text);
   }
 
   /// The framing problem to talk about now, or null when there is none.
@@ -426,10 +432,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       if (!_controller.isFramingReady) _cancelCountdown();
       return;
     }
-    if (!_controller.isSettled) return;
+    // The count starts after the sentence in progress, which it would cut off.
+    if (!_controller.isSettled || _voice.isSpeaking) return;
     _countdown = _countdownFrom;
     _tap(HapticUtils.selectionClick);
-    _voice.say('Good. Starting in three.');
+    // One recording says all three numbers, a second apart like the timer.
+    _voice.say('Three. Two. One.');
     _clock.close(const Duration(seconds: _countdownFrom), still: _reduceMotion);
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final int next = _countdown! - 1;
@@ -438,12 +446,19 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         return;
       }
       _tap(HapticUtils.selectionClick);
-      _voice.say(next == 2 ? 'Two.' : 'One.');
       setState(() => _countdown = next);
     });
   }
 
+  /// A countdown that waited for the end of a sentence starts now.
+  void _onQuiet() {
+    if (!mounted || _countdown != null) return;
+    _syncCountdown();
+    if (_countdown != null) setState(() {});
+  }
+
   void _cancelCountdown() {
+    if (_countdown != null) _voice.stop();
     _countdownTimer?.cancel();
     _countdown = null;
     _clock.clear();
