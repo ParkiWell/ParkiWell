@@ -31,13 +31,13 @@ place, designed for real hands and real days.
 
 ### See your day clearly
 
-Log a symptom in seconds with severity from *Very Mild* to *Very Severe*,
-keep medication schedules with dose details in one timeline, and build a
-logging streak that shows your consistency.
+Log a symptom in seconds with severity from *Very mild* to *Very severe*,
+add your own symptoms, and see medication doses, symptoms, and practice
+sessions in one daily timeline.
 
 ### A coach that sees you move
 
-Follow a seated or standing exercise in front of your phone. The motion coach
+Follow a seated or standing exercise in front of your phone. Motion Coach
 counts each movement, compares its size, pace, and smoothness with the
 exercise video, and tells you what to change while you move. Afterwards it
 shows your recording next to the guide with written feedback. The video stays
@@ -48,13 +48,13 @@ on your phone.
 Set an approachable weekly goal for speech and movement sessions, follow
 guided videos from trusted Parkinson's programs, and keep a history of
 everything you complete. You can even record a short practice clip to check
-your form, and it never leaves your device.
+your form. It stays on your device and is deleted when you leave the page.
 
 ### Notice patterns over time
 
 Simple charts and on-device insights connect the dots across weeks and
 months, like how logged severity compares on therapy days, without
-sending your data anywhere for analysis.
+sending your records anywhere for analysis.
 
 ### You're not doing this alone
 
@@ -65,8 +65,11 @@ people who understand.
 
 - **Works offline.** Your records live on your device first and stay
   available with no connection; changes sync safely when you're back online.
-- **Private by design.** No ads, no tracking, no analytics SDKs, no selling
-  data. Cloud sync is optional and protected by row-level security.
+- **Private by design.** ParkiWell shows no ads, contains no advertising or
+  analytics SDKs, and does not sell data. An account is optional, and its
+  records are protected by row-level security. Two features contact Google:
+  practice videos play through YouTube, and Motion Coach's body position
+  software sends usage data, never images or video.
 - **Gentle by design.** Calm colors, large touch targets, reduced-motion
   support, VoiceOver/TalkBack labels, and full dark mode.
 - **Delete anytime.** Remove your account and synced records from inside
