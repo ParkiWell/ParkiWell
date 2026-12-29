@@ -65,7 +65,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       });
     }
     try {
-      await widget.history.load();
+      if (!widget.history.isLoaded) await widget.history.load();
     } on Object {
       if (mounted) setState(() => _loadFailed = true);
     } finally {
@@ -222,6 +222,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
                     key: ValueKey<String>(lead),
                     title: exerciseName(lead),
                     sessions: history.resultsFor(lead),
+                    scoredCount: history.scoredCountFor(lead),
                     onPractice: leadExercise == null
                         ? null
                         : () => unawaited(_practice(leadExercise)),
@@ -236,7 +237,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
                 const SizedBox(height: AppSpace.section),
                 const SectionHeading(
                   title: 'Other exercises',
-                  description: 'Your latest movement score for each one.',
+                  description: 'Your latest movement match score for each one.',
                 ),
                 const SizedBox(height: AppSpace.heading),
                 GroupedSection(
@@ -245,9 +246,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
                       if (id != lead)
                         GroupedRow(
                           title: exerciseName(id),
-                          subtitle: _scoredSessions(
-                            history.resultsFor(id).length,
-                          ),
+                          subtitle: _scoredSessions(history.scoredCountFor(id)),
                           value:
                               '${history.lastResultFor(id)!.score.round()}/100',
                           onTap: () => _lead(id),
@@ -256,7 +255,10 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
                 ),
               ],
               const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'Past sessions'),
+              SectionHeading(
+                title: 'Past sessions',
+                description: _limitNote(entries.length),
+              ),
               const SizedBox(height: AppSpace.s1),
             ],
           ),
@@ -275,6 +277,15 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
         ),
       ],
     );
+  }
+
+  /// Says that old sessions are removed, early enough to export them.
+  static String? _limitNote(int count) {
+    const int limit = MotionSessionHistory.maximumEntries;
+    if (count < limit - 50) return null;
+    return 'This device keeps your latest $limit sessions. When there are '
+        'more, the oldest ones are removed from this device. To keep a copy, '
+        'export your history from the menu at the top.';
   }
 
   static String _scoredSessions(int count) =>
@@ -362,28 +373,15 @@ class _Totals extends StatelessWidget {
 
   final MotionSessionHistory history;
 
-  static const int _averaged = 5;
-
   static String _count(int count, String unit) =>
       '$count $unit${count == 1 ? '' : 's'}';
 
   @override
   Widget build(BuildContext context) {
-    final double? average = history.recentAverageScore(count: _averaged);
-    final int scored = history.entries
-        .where((MotionSessionRecord entry) => entry.overallScore != null)
-        .length;
     final int streak = history.currentStreakDays();
     final List<(String, String)> totals = <(String, String)>[
       (_count(history.sessionsInLastWeek(), 'session'), 'In the last 7 days'),
       (_count(history.entries.length, 'session'), 'In your history'),
-      // One score is its own average.
-      if (average != null && scored > 1)
-        (
-          '${average.round()}/100',
-          'Average of your last ${scored < _averaged ? scored : _averaged} '
-              'scores',
-        ),
       if (streak > 0) (_count(streak, 'day'), 'Current streak'),
     ];
     final TextTheme text = Theme.of(context).textTheme;

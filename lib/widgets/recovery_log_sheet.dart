@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../Recovery/recovery_data.dart' show formatRecoveryDate;
+import '../Recovery/recovery_data.dart' show completionOn, formatRecoveryDate;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -13,17 +13,26 @@ typedef RecoveryLogSave = Future<int> Function(DateTime completedAt);
 
 /// Asks when the session called [title] was done, then saves it.
 ///
+/// [timesRecorded] says how often the history already has the session on a
+/// day. The sheet then says so before it adds another one, because the same
+/// session can be marked as complete on its page and logged by hand.
+///
 /// Returns the new count, or null when the person closed the sheet.
 Future<int?> showRecoveryLogSheet({
   required BuildContext context,
   required String title,
   required RecoveryLogSave onSave,
+  int Function(DateTime day)? timesRecorded,
 }) {
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _RecoveryLogSheet(title: title, onSave: onSave),
+    builder: (_) => _RecoveryLogSheet(
+      title: title,
+      onSave: onSave,
+      timesRecorded: timesRecorded,
+    ),
   );
 }
 
@@ -31,7 +40,13 @@ class _RecoveryLogSheet extends StatefulWidget {
   final String title;
   final RecoveryLogSave onSave;
 
-  const _RecoveryLogSheet({required this.title, required this.onSave});
+  final int Function(DateTime day)? timesRecorded;
+
+  const _RecoveryLogSheet({
+    required this.title,
+    required this.onSave,
+    required this.timesRecorded,
+  });
 
   @override
   State<_RecoveryLogSheet> createState() => _RecoveryLogSheetState();
@@ -79,15 +94,9 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
     });
 
     try {
-      final now = DateTime.now();
-      final completedAt = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        now.hour,
-        now.minute,
+      final count = await widget.onSave(
+        _date == _today ? DateTime.now() : completionOn(_date),
       );
-      final count = await widget.onSave(completedAt);
       if (count <= 0) throw StateError('Session could not be saved');
       if (!mounted) return;
       Navigator.pop(context, count);
@@ -104,11 +113,13 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SheetFrame(
+    // While it saves, the history already has the new session.
+    final earlier = _isSaving ? 0 : widget.timesRecorded?.call(_date) ?? 0;
+    final sheet = SheetFrame(
       title: 'When did you complete it?',
       description: widget.title,
       action: ModernButton(
-        text: 'Add to history',
+        text: earlier == 0 ? 'Add to history' : 'Add another session',
         isLoading: _isSaving,
         onPressed: _save,
       ),
@@ -136,6 +147,17 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
               selected: _isOtherDay,
               onTap: _chooseDate,
             ),
+            if (earlier > 0) ...[
+              const SizedBox(height: AppSpace.s4),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'This session is already in your history for this day. Add '
+                  'it again only if you completed it more than once.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpace.s4),
               Semantics(
@@ -160,6 +182,17 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
             ],
           ],
         ),
+      ),
+    );
+    // Closing it while it saves would hide the result, and the person could
+    // add the session twice. The sheet closes on a drag without asking the
+    // route, so the drag ends here.
+    return PopScope(
+      canPop: !_isSaving,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: _isSaving ? (_) {} : null,
+        child: sheet,
       ),
     );
   }

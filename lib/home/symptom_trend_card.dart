@@ -2,21 +2,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../Manage/record_filter.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/modern_button.dart' show TextActionButton;
 import 'home_clock.dart';
 
-/// How severe the logged symptoms were over time.
+/// What was recorded in a period, and how severe one symptom was over time.
 ///
-/// Every day, week, or month with entries shows a dot at the average
-/// severity, on a bar that runs from the mildest to the most severe entry. A
-/// time without entries stays empty, because no entry does not mean no
-/// symptoms.
+/// Every day, week, or month with entries for the symptom shows a dot at the
+/// average severity, on a bar that runs from the mildest to the most severe
+/// entry. A time without entries stays empty, because no entry does not mean
+/// no symptoms.
 class SymptomTrendCard extends StatefulWidget {
   final List<SymptomEntry> entries;
   final DateTime now;
@@ -41,10 +43,14 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     vsync: this,
     duration: const Duration(milliseconds: 420),
   );
+
+  /// Null until the person selects a symptom. The chart then follows the
+  /// symptom recorded most often in the period.
+  String? _symptom;
   int? _selected;
 
   SymptomTrend _build() =>
-      SymptomTrend.build(widget.entries, _range, widget.now);
+      SymptomTrend.build(widget.entries, _range, widget.now, symptom: _symptom);
 
   @override
   void didChangeDependencies() {
@@ -75,12 +81,30 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     }
   }
 
-  void _setRange(int index) {
-    final range = TrendRange.values[index];
+  void _setRange(TrendRange range) {
     if (range == _range) return;
     HapticUtils.selectionClick();
     setState(() {
       _range = range;
+      _trend = _build();
+      _selected = null;
+    });
+    _replay();
+  }
+
+  Future<void> _chooseSymptom() async {
+    final chosen = await showFilterSheet<String>(
+      context,
+      title: 'Symptom in the chart',
+      selected: _trend.symptom,
+      options: [
+        for (final (:name, :count) in _trend.symptoms)
+          FilterOption(name, name, detail: entryCount(count)),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    setState(() {
+      _symptom = chosen.value;
       _trend = _build();
       _selected = null;
     });
@@ -114,16 +138,20 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     };
   }
 
-  String _semanticsValue() => [
-    for (final bucket in _trend.buckets)
-      if (bucket.count > 0) '${_bucketName(bucket)}: ${bucket.description}.',
-  ].join(' ');
+  String _semanticsValue() {
+    final empty = _trend.buckets.where((bucket) => bucket.count == 0).length;
+    return [
+      for (final bucket in _trend.buckets)
+        if (bucket.count > 0) '${_bucketName(bucket)}: ${bucket.description}.',
+      if (empty > 0)
+        'No entries in $empty other ${_range.unit}${empty == 1 ? '' : 's'}.',
+    ].join(' ');
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final selected = _selected == null ? null : _trend.buckets[_selected!];
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -142,40 +170,25 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_trend.summary, style: textTheme.bodyLarge),
-            const SizedBox(height: AppSpace.s4),
             SegmentedTabs(
               labels: [for (final range in TrendRange.values) range.label],
               index: _range.index,
-              onChanged: _setRange,
+              onChanged: (index) => _setRange(TrendRange.values[index]),
             ),
-            if (!_trend.isEmpty) ...[
-              const SizedBox(height: AppSpace.card),
-              Semantics(
-                label: 'Severity of logged symptoms. ${_trend.summary}',
-                value: _semanticsValue(),
-                excludeSemantics: true,
-                child: _Plot(
-                  trend: _trend,
-                  selected: _selected,
-                  grow: _grow,
-                  onTouch: _select,
-                ),
+            const SizedBox(height: AppSpace.s4),
+            Semantics(
+              header: true,
+              child: Text(_range.title, style: textTheme.titleMedium),
+            ),
+            for (final fact in _trend.facts)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s1),
+                child: Text(fact, style: textTheme.bodyLarge),
               ),
-              const SizedBox(height: AppSpace.s3),
-              ExcludeSemantics(
-                child: Text(
-                  selected == null
-                      ? 'Dots show the average severity. Bars run from the '
-                            'mildest to the most severe entry. Tap the chart '
-                            'for details.'
-                      : '${_bucketName(selected)}\n${selected.description}',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: selected == null ? null : colors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
+            if (_trend.isEmpty)
+              ..._buildEmpty(textTheme)
+            else if (_trend.symptom case final symptom?)
+              ..._buildChart(symptom, textTheme),
             const SizedBox(height: AppSpace.s1),
             TextActionButton(
               text: 'View symptom history',
@@ -185,6 +198,82 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         ),
       ),
     );
+  }
+
+  /// Says when the latest entry was made, and offers the shortest period
+  /// that includes it.
+  List<Widget> _buildEmpty(TextTheme textTheme) {
+    if (widget.entries.isEmpty) return const [];
+    final latest = widget.entries.last.at;
+    final best = SymptomTrend.bestRange(widget.entries, widget.now);
+    return [
+      const SizedBox(height: AppSpace.s1),
+      Text(
+        'The latest entry is from ${logMonthNames[latest.month - 1]} '
+        '${latest.day}, ${latest.year}.',
+        style: textTheme.bodyMedium,
+      ),
+      if (best != _range && !latest.isBefore(best.startAt(widget.now)))
+        TextActionButton(
+          text: 'View the ${best.title.toLowerCase()}',
+          onPressed: () => _setRange(best),
+        ),
+    ];
+  }
+
+  List<Widget> _buildChart(String symptom, TextTheme textTheme) {
+    final colors = context.colors;
+    final selected = _selected == null ? null : _trend.buckets[_selected!];
+    final unit = _range.unit;
+    // A symptom that was selected in another period stays selected here.
+    final hasChoice = _trend.symptoms.any((other) => other.name != symptom);
+    return [
+      const SizedBox(height: AppSpace.card),
+      if (hasChoice)
+        FilterField(
+          label: 'Symptom in the chart',
+          value: symptom,
+          onTap: _chooseSymptom,
+        )
+      else
+        Text('$symptom severity', style: textTheme.titleSmall),
+      const SizedBox(height: AppSpace.s2),
+      if (_trend.symptomFacts.isEmpty)
+        Text(
+          'No entries for this symptom in this period',
+          style: textTheme.bodyMedium,
+        )
+      else
+        MetadataLine(_trend.symptomFacts),
+      if (_trend.hasSeverity) ...[
+        const SizedBox(height: AppSpace.s4),
+        Semantics(
+          label: '$symptom severity, ${_range.title.toLowerCase()}',
+          value: _semanticsValue(),
+          excludeSemantics: true,
+          child: _Plot(
+            trend: _trend,
+            selected: _selected,
+            grow: _grow,
+            onTouch: _select,
+          ),
+        ),
+        const SizedBox(height: AppSpace.s3),
+        ExcludeSemantics(
+          child: Text(
+            selected == null
+                ? 'Each dot is the average severity for one $unit, and each '
+                      'bar runs from the mildest to the most severe entry. A '
+                      '$unit without a dot has no data. Tap the chart for '
+                      'details.'
+                : '${_bucketName(selected)}\n${selected.description}',
+            style: textTheme.bodySmall?.copyWith(
+              color: selected == null ? null : colors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    ];
   }
 }
 

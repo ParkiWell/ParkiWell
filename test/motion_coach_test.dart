@@ -50,6 +50,40 @@ void main() {
       );
     });
 
+    test('tells an unclear part from one outside the picture', () {
+      MotionPoseDetection withHand(double y) {
+        final MotionPoseDetection whole = _detection(timestampMs: 0);
+        return MotionPoseDetection(
+          timestampMs: 0,
+          normalizedLandmarks: <MotionPoseLandmark>[
+            for (final (int index, MotionPoseLandmark mark)
+                in whole.normalizedLandmarks!.indexed)
+              index == 15 ? _landmark(0.24, y, false) : mark,
+          ],
+          worldLandmarks: whole.worldLandmarks,
+          inferenceMs: 8,
+          poseCount: 1,
+        );
+      }
+
+      for (final (double y, bool unclear) in <(double, bool)>[
+        (0.5, true),
+        // Just cut off, which the framing check itself tolerates.
+        (1.03, false),
+        (1.3, false),
+      ]) {
+        expect(
+          hiddenBodyPart(withHand(y), additionalLandmarks: const <int>[15]),
+          MotionBodyPart.hands,
+        );
+        expect(
+          isBodyPartUnclear(withHand(y), additionalLandmarks: const <int>[15]),
+          unclear,
+        );
+      }
+      expect(isBodyPartUnclear(_detection(timestampMs: 0)), isFalse);
+    });
+
     test('distinguishes missing, cropped, and distant framing', () {
       expect(
         assessFraming(MotionPoseDetection.empty(timestampMs: 0)),

@@ -44,6 +44,7 @@ class LensStyle {
     tint: dark ? const Color(0xC7142038) : const Color(0xB8FFFFFF),
     saturation: dark ? 1.35 : 1.6,
     rim: dark ? 0.55 : 0.95,
+    adapt: dark ? 0.9 : 0.74,
   );
 
   @override

@@ -94,8 +94,13 @@ class _ErasePageState extends State<ErasePage> {
       showSettingsMessage(
         messenger,
         widget.isGuest
-            ? "Couldn't erase your data. Your records are still on this "
-                  'device. Try again.'
+            ? "Some of your data couldn't be erased from this device. Try "
+                  'again.'
+            : _singleton.isAccountDeletionUnconfirmed
+            ? "ParkiWell couldn't confirm that your account was deleted. Your "
+                  'records are still on this device. ParkiWell will check '
+                  "again when you're connected to the internet, and erase them "
+                  'once your account is gone.'
             : 'Your account was not deleted, and your records are unchanged. '
                   'Check your connection and try again.',
         duration: const Duration(seconds: 8),
@@ -111,7 +116,7 @@ class _ErasePageState extends State<ErasePage> {
       showSettingsMessage(
         messenger,
         'Your health records were deleted, but your sign-in record was not. '
-        'Write to $legalContactEmail to have it removed.',
+        'Email us at $legalContactEmail to have it removed.',
         duration: const Duration(seconds: 8),
       );
       await Future<void>.delayed(const Duration(seconds: 3));

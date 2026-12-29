@@ -11,7 +11,6 @@ import '../home/symptom_trend_card.dart';
 import '../home/today_timeline.dart';
 import '../home/week_practice_card.dart';
 import '../Manage/saved_symptom.dart' show splitSymptom;
-import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
@@ -22,7 +21,6 @@ import '../utils/log_timestamp.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
-import '../widgets/motion_coach_entry.dart';
 import '../widgets/reveal.dart';
 
 /// Home shows what needs a record now, the quick actions, the day, the week, and
@@ -54,16 +52,19 @@ class _HomeData {
   final TodayPlan plan;
   final List<SymptomEntry> symptoms;
 
-  /// The pattern found across all records. Null until there is enough data.
-  final String? pattern;
-  final int patternEvents;
+  /// What the records say about one symptom beside doses or practice, or that
+  /// there are too few of them. Null when there is nothing to compare.
+  final String? comparison;
+
+  /// Whether [comparison] compares something.
+  final bool hasComparison;
 
   _HomeData._(
     this.version,
     this.plan,
     this.symptoms,
-    this.pattern,
-    this.patternEvents,
+    this.comparison,
+    this.hasComparison,
   );
 
   factory _HomeData.read(Singleton store, DateTime now) {
@@ -93,8 +94,8 @@ class _HomeData {
                   ...row.skip(2),
                 ],
       ]),
-      insights.hasMeaningfulData ? insights.summary : null,
-      insights.eventCount,
+      insights.summary,
+      insights.hasMeaningfulData,
     );
   }
 }
@@ -154,18 +155,18 @@ class _HomeScreenState extends State<HomeScreen> {
     List<PlannedDose> doses,
     DoseMark mark, {
     DateTime? takenAt,
-    bool another = false,
   }) async {
     if (_recorder.isSaving) return;
-    final saved = await _recorder.record(
+    final report = await _recorder.save(
       doses,
       mark,
       now: _clock.now(),
       takenAt: takenAt,
     );
-    if (!mounted) return;
-    if (!saved) {
-      showDoseNotSaved(context, another: another);
+    if (report == null || !mounted) return;
+    if (!report.isComplete) {
+      // The row under the card names the doses that were saved.
+      showDoseRefusal(context, report);
     } else if (mark == DoseMark.taken) {
       HapticUtils.success();
     } else {
@@ -176,9 +177,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _take(List<PlannedDose> doses) => _answer(doses, DoseMark.taken);
 
   Future<void> _undo() async {
-    final saved = await _recorder.undo(now: _clock.now());
-    if (!mounted) return;
-    saved ? HapticUtils.mediumImpact() : showDoseNotSaved(context);
+    final report = await _recorder.undoLast();
+    if (report == null || !mounted) return;
+    report.isComplete
+        ? HapticUtils.mediumImpact()
+        : showDoseRefusal(context, report);
   }
 
   Future<void> _openDoses(List<PlannedDose> doses) async {
@@ -189,12 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenMedications: _openMedications,
     );
     if (answer == null || !mounted) return;
-    await _answer(
-      answer.toRecord,
-      answer.mark,
-      takenAt: answer.takenAt,
-      another: answer.another,
-    );
+    await _answer(answer.doses, answer.mark, takenAt: answer.takenAt);
   }
 
   void _openMedications() => Navigator.pushNamed(context, '/scheduleScreen');
@@ -212,9 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HomeActions _actions = HomeActions(
     addMedication: () => Navigator.pushNamed(context, '/editScheduleScreen'),
     logSymptom: () => openSymptomForm(context),
-    openMovement: () => motionCoachAvailable
-        ? openMotionCoach(context)
-        : Navigator.pushNamed(context, '/exerciseScreen'),
+    openMovement: () => Navigator.pushNamed(context, '/exerciseScreen'),
     openSpeech: () => Navigator.pushNamed(context, '/speechScreen'),
   );
 
@@ -315,7 +311,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _trends(TodayPlan plan, DateTime now) {
     final textTheme = Theme.of(context).textTheme;
     final hasSymptoms = _data.symptoms.isNotEmpty;
-    final pattern = hasSymptoms ? _data.pattern : null;
+    final comparison = hasSymptoms ? _data.comparison : null;
 
     return [
       if (!hasSymptoms)
@@ -332,20 +328,21 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenLog: _openSymptoms,
         ),
       ],
-      if (pattern != null)
+      if (comparison != null)
         Padding(
           padding: const EdgeInsets.only(top: AppSpace.tight),
           child: MergeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(pattern, style: textTheme.bodyLarge),
-                const SizedBox(height: AppSpace.s1),
-                Text(
-                  'Based on ${_data.patternEvents} records. A pattern does '
-                  'not show what causes a symptom.',
-                  style: textTheme.bodySmall,
-                ),
+                Text(comparison, style: textTheme.bodyLarge),
+                if (_data.hasComparison) ...[
+                  const SizedBox(height: AppSpace.s1),
+                  Text(
+                    'A comparison does not show what causes a symptom.',
+                    style: textTheme.bodySmall,
+                  ),
+                ],
               ],
             ),
           ),
@@ -360,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: AppSpace.s2),
               DoseWeekChart(
                 days: plan.doseWeek,
-                today: plan.day,
+                now: now,
                 onOpen: _openMedications,
               ),
             ],

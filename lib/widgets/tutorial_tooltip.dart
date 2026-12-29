@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
 import 'liquid_glass.dart';
 import 'modern_button.dart' show buttonTextScaler;
 
@@ -62,7 +63,7 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
       container: true,
       liveRegion: true,
       child: Glass(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(AppRadius.dialog),
         // Close to opaque: the card carries body text over a dimmed screen.
         tint: colors.surface,
         child: Material(
@@ -98,19 +99,25 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                           const SizedBox(height: 10),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: LinearProgressIndicator(
-                              minHeight: 5,
-                              value: safeStep / safeTotal,
-                              backgroundColor: colors.surfaceVariant,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                colors.primary,
+                            // The line above says the same in words.
+                            child: ExcludeSemantics(
+                              child: LinearProgressIndicator(
+                                minHeight: 5,
+                                value: safeStep / safeTotal,
+                                backgroundColor: colors.surfaceVariant,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  colors.primary,
+                                ),
                               ),
                             ),
                           ),
                           const SizedBox(height: 16),
                           Semantics(
                             header: true,
-                            child: Text(title, style: textTheme.headlineSmall),
+                            child: WholeWordText(
+                              title,
+                              style: textTheme.headlineSmall,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -152,7 +159,7 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                       Wrap(
                         alignment: WrapAlignment.end,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
+                        spacing: 8,
                         runSpacing: 4,
                         children: [
                           if (onBack != null)

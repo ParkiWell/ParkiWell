@@ -53,10 +53,10 @@ class RecoveryHistoryView extends StatelessWidget {
           sliver: SliverToBoxAdapter(
             child: items.isEmpty
                 ? EmptyState(
-                    title: 'No practice sessions yet',
+                    title: 'No completed sessions yet',
                     body:
-                        'Completed movement and speech sessions will appear '
-                        'here.',
+                        'Your movement, speech, and Motion Coach sessions will '
+                        'appear here after you complete them.',
                     actionLabel: 'Browse sessions',
                     onAction: onShowPlan,
                   )

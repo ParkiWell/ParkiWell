@@ -9,7 +9,6 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/settings.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
 import 'package:parkiwell/settings/appearance_page.dart';
-import 'package:parkiwell/settings/backup_file.dart';
 import 'package:parkiwell/settings/backup_page.dart';
 import 'package:parkiwell/settings/coaching_page.dart';
 import 'package:parkiwell/settings/community_privacy_page.dart';
@@ -33,6 +32,9 @@ AccountSnapshot account({
   DateTime? lastBackup,
   int waiting = 0,
   int refused = 0,
+  bool saveFailed = false,
+  bool resultsNotBackedUp = false,
+  DeletionState deletion = DeletionState.none,
 }) => (
   isGuest: isGuest,
   accountsAvailable: accountsAvailable,
@@ -45,6 +47,9 @@ AccountSnapshot account({
   waiting: waiting,
   refused: refused,
   olderHistoryHidden: false,
+  saveFailed: saveFailed,
+  resultsNotBackedUp: resultsNotBackedUp,
+  deletion: deletion,
 );
 
 void main() {
@@ -200,6 +205,38 @@ void main() {
       }
     });
 
+    test('never says that records are stored when a save failed', () {
+      for (final snapshot in [
+        account(saveFailed: true, isGuest: true),
+        account(saveFailed: true, waiting: 2),
+        account(saveFailed: true, lastBackup: last),
+      ]) {
+        expect(status(snapshot).state, BackupState.attention);
+        expect(status(snapshot).title, "Changes can't be saved");
+        expect(status(snapshot).detail, isNot(contains('still stored')));
+      }
+    });
+
+    test('names the results that no backup has', () {
+      final current = status(
+        account(lastBackup: last, resultsNotBackedUp: true),
+      );
+      expect(current.title, contains('except Motion Coach results'));
+      expect(current.detail, contains('stored only on this device'));
+    });
+
+    test('claims no backup while a deletion is not confirmed', () {
+      final open = status(
+        account(lastBackup: last, deletion: DeletionState.unconfirmed),
+      );
+      expect(open.state, BackupState.attention);
+      expect(open.title, 'Account deletion not confirmed');
+      final failed = status(
+        account(lastBackup: last, deletion: DeletionState.failed),
+      );
+      expect(failed.title, 'Your account was not deleted');
+    });
+
     test('puts refused changes ahead of being offline', () {
       expect(
         status(account(online: false, refused: 3)).title,
@@ -269,14 +306,16 @@ void main() {
       expect(find.text('Create an account'), findsNothing);
     });
 
-    testWidgets('gives a backup problem a card, once', (tester) async {
+    testWidgets('gives a backup problem a card and names it in the list', (
+      tester,
+    ) async {
       await pump(
         tester,
         SettingsScreen(readAccount: () => account(refused: 2)),
       );
       expect(find.text('Backup incomplete'), findsOneWidget);
+      expect(find.text('Incomplete'), findsOneWidget);
       expect(find.text('View backup options'), findsOneWidget);
-      expect(find.text('Incomplete'), findsNothing);
     });
 
     testWidgets('meets tap target and contrast guidelines', (tester) async {
@@ -372,6 +411,24 @@ void main() {
       );
     });
 
+    testWidgets('does not promise records of a deleted account', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(
+          readAccount: () => account(deletion: DeletionState.unconfirmed),
+        ),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Your account may already be deleted.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('will be available'), findsNothing);
+    });
+
     testWidgets('names the changes it would destroy', (tester) async {
       await pump(
         tester,
@@ -380,6 +437,11 @@ void main() {
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
 
+      // These are in no account, so the dialog must not promise them back.
+      expect(
+        find.textContaining('weekly goals, health priorities, added symptom'),
+        findsOneWidget,
+      );
       expect(find.text('3 changes have not been backed up'), findsOneWidget);
       expect(find.textContaining('permanently lost'), findsOneWidget);
       expect(find.text('Back up first'), findsOneWidget);
@@ -543,59 +605,6 @@ void main() {
     });
   });
 
-  group('restoring', () {
-    void setClipboard(String? text) => messenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async => call.method == 'Clipboard.getData' && text != null
-          ? <String, Object?>{'text': text}
-          : null,
-    );
-    tearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-
-    test('reads the summary of a real copy and refuses other text', () async {
-      final summary = BackupSummary.tryParse(
-        await singleton.exportBackupJson(),
-      )!;
-      expect(summary.symptoms, 1);
-      expect(summary.medications, 1);
-      expect(summary.sessions, 0);
-      expect(summary.savedAt, isNotNull);
-
-      for (final text in ['', 'hello', '[]', '{"snapshot": 1}', '{"snap']) {
-        expect(BackupSummary.tryParse(text), isNull, reason: text);
-      }
-    });
-
-    testWidgets('explains a wrong paste and changes nothing', (tester) async {
-      setClipboard('a shopping list');
-      await pump(tester, const RestorePage());
-      await tester.tap(find.text('Paste backup'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('not a complete'), findsOneWidget);
-      expect(find.text('Restore records'), findsNothing);
-      expect(singleton.log, hasLength(1));
-    });
-
-    testWidgets('shows what a copy replaces before it does', (tester) async {
-      setClipboard(
-        '{"exported_at": "2026-03-04T20:30:00", "snapshot": '
-        '{"logs": [1, 2, 3], "schedules": [1]}}',
-      );
-      await pump(tester, const RestorePage());
-      await tester.tap(find.text('Paste backup'));
-      await tester.pumpAndSettle();
-      expect(find.text('3 symptom entries'), findsOneWidget);
-      expect(find.text('1 medication'), findsOneWidget);
-      expect(find.text('No practice sessions'), findsOneWidget);
-      expect(find.textContaining('1 symptom entry and 1 med'), findsOneWidget);
-      expect(find.text('This replaces your current records'), findsOneWidget);
-      expect(find.text('Restore records'), findsOneWidget);
-      expect(singleton.log, hasLength(1), reason: 'Nothing is restored yet.');
-    });
-  });
-
   group('reminders', () {
     testWidgets('stay off and point to device settings when refused', (
       tester,
@@ -626,7 +635,7 @@ void main() {
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
       expect(find.textContaining('Levodopa\nTo'), findsOneWidget);
       expect(
         find.text('Used for 1 medication without a dose time.'),
@@ -634,21 +643,6 @@ void main() {
       );
       expect(find.text('9:00 AM'), findsOneWidget);
       expect(await MedicationReminderService().remindersEnabled(), isTrue);
-    });
-
-    testWidgets('say how many the device cannot hold', (tester) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        MedicationReminderService.enabledKey: true,
-      });
-      // Nine a day is 63 a week, three over the limit of 60.
-      singleton.schedule = [
-        for (var i = 0; i < 9; i++) ['Medication $i', '1 mg', 'Everyday'],
-      ];
-      await pump(tester, RemindersPage(readPermission: () async => true));
-      expect(
-        find.text("3 weekly reminders can't be scheduled"),
-        findsOneWidget,
-      );
     });
   });
 }

@@ -123,6 +123,11 @@ class MotionExerciseDefinition {
     postureLabel,
   ];
 
+  /// What the instructions ask the person to sit on or to hold.
+  String get equipment => instructions.contains('stable support')
+      ? 'a stable support'
+      : 'a stable chair';
+
   /// The name without its posture, for places that already say it.
   String get shortTitle {
     final String name = title

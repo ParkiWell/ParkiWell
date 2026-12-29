@@ -22,12 +22,8 @@ class SettlingRecorder extends ChangeNotifier {
 
   bool get isSettling => _settling != null || _recorder.isSaving;
 
-  /// The last answer that was saved.
-  DoseReceipt? get receipt => _recorder.receipt;
-
-  /// Saves [mark] for [doses]. Returns null when the tap was ignored and
-  /// false when a dose could not be saved.
-  Future<bool?> record(
+  /// Saves [mark] for [doses]. Returns null when the tap was ignored.
+  Future<DoseReport?> record(
     List<PlannedDose> doses,
     DoseMark mark, {
     DateTime? takenAt,
@@ -39,7 +35,7 @@ class SettlingRecorder extends ChangeNotifier {
       _settling = null;
       if (!_disposed) notifyListeners();
     });
-    return _recorder.record(doses, mark, now: DateTime.now(), takenAt: takenAt);
+    return _recorder.save(doses, mark, now: DateTime.now(), takenAt: takenAt);
   }
 
   @override
@@ -51,54 +47,47 @@ class SettlingRecorder extends ChangeNotifier {
   }
 }
 
-/// Records [doses], confirms the result, and offers to undo a first answer.
+/// Records [doses], says what was saved and what was not, and offers to undo
+/// the saved part.
 Future<void> recordDoses(
   BuildContext context,
   SettlingRecorder recorder,
   List<PlannedDose> doses,
   DoseMark mark, {
   DateTime? takenAt,
-  String failure = doseNotSaved,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  // Undo opens a dose again. For a corrected answer that would be a third
-  // state and not the one before, so a correction is changed in the sheet.
-  final canUndo = mark != DoseMark.open && doses.every((dose) => dose.isOpen);
-  final saved = await recorder.record(doses, mark, takenAt: takenAt);
-  if (saved == null) return;
-  if (!saved) {
+  final report = await recorder.record(doses, mark, takenAt: takenAt);
+  if (report == null || !messenger.mounted) return;
+  if (!report.isComplete) {
     HapticUtils.error();
-    showAppMessageOn(messenger, failure);
-    return;
+  } else if (mark == DoseMark.taken) {
+    HapticUtils.success();
+  } else {
+    HapticUtils.mediumImpact();
   }
-  mark == DoseMark.taken ? HapticUtils.success() : HapticUtils.mediumImpact();
-  final receipt = recorder.receipt;
-  if (receipt == null || !canUndo) return;
+  _show(messenger, report);
+}
+
+void _show(ScaffoldMessengerState messenger, DoseReport report) {
+  final receipt = report.receipt;
   showAppMessageOn(
     messenger,
-    receipt.message,
-    onUndo: () => _undo(messenger, receipt),
+    report.message(messenger.context),
+    onUndo: receipt == null ? null : () => _undo(messenger, receipt),
   );
 }
 
-/// The screen of the first answer may be closed by now, so this uses a recorder
-/// of its own.
 Future<void> _undo(
   ScaffoldMessengerState messenger,
   DoseReceipt receipt,
 ) async {
-  final recorder = DoseRecorder();
-  final saved = await recorder.record(
-    receipt.doses,
-    DoseMark.open,
-    now: DateTime.now(),
-  );
-  recorder.dispose();
-  if (saved) {
+  final (report, _) = await undoDoses(receipt);
+  if (report.isComplete) {
     HapticUtils.mediumImpact();
   } else {
     HapticUtils.error();
-    showAppMessageOn(messenger, "Couldn't undo the change. Try again.");
+    if (messenger.mounted) showAppMessageOn(messenger, report.refusal);
   }
 }
 
@@ -108,7 +97,7 @@ Future<void> askAboutDoses(
   BuildContext context,
   SettlingRecorder recorder,
   List<PlannedDose> doses, {
-  required VoidCallback onOpenMedications,
+  VoidCallback? onOpenMedications,
 }) async {
   if (!doses.first.canChange) return;
   final answer = await showDoseSheet(
@@ -121,9 +110,8 @@ Future<void> askAboutDoses(
   await recordDoses(
     context,
     recorder,
-    answer.toRecord,
+    answer.doses,
     answer.mark,
     takenAt: answer.takenAt,
-    failure: answer.another ? doseAlreadyRecorded : doseNotSaved,
   );
 }

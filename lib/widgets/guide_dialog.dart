@@ -68,7 +68,10 @@ Future<void> showGuideDialog(
                           const SizedBox(height: 14),
                           Semantics(
                             header: true,
-                            child: Text(title, style: textTheme.headlineMedium),
+                            child: WholeWordText(
+                              title,
+                              style: textTheme.headlineMedium,
+                            ),
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -108,13 +111,26 @@ Future<void> showGuideDialog(
           child: Center(
             // This detector absorbs taps on the guide, so only a tap
             // outside closes it.
-            child: GestureDetector(onTap: () {}, child: guide),
+            child: GestureDetector(
+              onTap: () {},
+              excludeFromSemantics: true,
+              // Names the guide for a screen reader when it opens.
+              child: Semantics(
+                scopesRoute: true,
+                namesRoute: true,
+                explicitChildNodes: true,
+                label: title,
+                child: guide,
+              ),
+            ),
           ),
         ),
       );
 
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // The button closes the guide for a screen reader.
+        excludeFromSemantics: true,
         onTap: () => Navigator.of(ctx).pop(),
         child: solid
             ? scrim

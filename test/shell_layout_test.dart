@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/home/next_step_hero.dart';
+import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -179,5 +182,108 @@ void main() {
     await pumpShell(tester, size: const Size(402, 874));
 
     expect(find.byType(BackdropFilter), findsWidgets);
+  });
+
+  for (final (name, size, scale) in <(String, Size, double)>[
+    ('a current iPhone', const Size(402, 874), 1.0),
+    ('a small phone with the largest text', const Size(375, 667), 3.1),
+  ]) {
+    testWidgets('the end of every tab scrolls clear of the bar on $name', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpShell(tester, size: size, textScale: scale);
+      for (final (index, tab) in tabs.indexed) {
+        singleton.setPage(index);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+        final layer = find.byWidgetPredicate(
+          (widget) => widget is TickerMode && widget.enabled,
+        );
+        final scrollable = find
+            .descendant(of: layer.last, matching: find.byType(Scrollable))
+            .first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        // A lazy list learns its full length as it scrolls.
+        for (var i = 0; i < 40 && position.extentAfter > 0; i++) {
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final bar = tester.getRect(find.byType(LiquidTabBar));
+        var lowest = 0.0;
+        for (final text
+            in find
+                .descendant(of: scrollable, matching: find.byType(RichText))
+                .hitTestable()
+                .evaluate()) {
+          final box = text.renderObject! as RenderBox;
+          lowest = math.max(
+            lowest,
+            box.localToGlobal(Offset(0, box.size.height)).dy,
+          );
+        }
+        expect(lowest, greaterThan(0), reason: '$tab shows text');
+        expect(lowest, lessThanOrEqualTo(bar.top), reason: tab);
+      }
+      handle.dispose();
+    });
+  }
+
+  testWidgets('a focused field rests above the keyboard and the dock', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(375, 667)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: AppPage(
+          title: 'Add a medication',
+          dock: ModernButton(text: 'Save', onPressed: () {}),
+          body: Builder(
+            builder: (context) => SingleChildScrollView(
+              padding: pagePadding(context),
+              child: Column(
+                children: [
+                  for (var i = 0; i < 8; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: TextField(key: ValueKey(i)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const last = ValueKey(7);
+    await tester.ensureVisible(find.byKey(last));
+    await tester.showKeyboard(find.byKey(last));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 291);
+    await tester.pumpAndSettle();
+    final field = tester.getRect(find.byKey(last));
+    final button = tester.getRect(find.byType(ModernButton));
+    expect(button.bottom, lessThanOrEqualTo(667 - 291));
+    expect(field.bottom, lessThanOrEqualTo(button.top));
+    expect(field.top, greaterThanOrEqualTo(kAppTopBarHeight + kTopFadeExtent));
+  });
+
+  testWidgets('the storage warning leaves room for the page', (tester) async {
+    singleton.localPersistenceFailed = true;
+    addTearDown(() => singleton.localPersistenceFailed = false);
+    await pumpShell(tester, size: const Size(375, 667), textScale: 3.1);
+    expect(tester.takeException(), isNull);
+    final warning = tester.getRect(
+      find
+          .ancestor(
+            of: find.textContaining("can't save data"),
+            matching: find.byType(SingleChildScrollView),
+          )
+          .first,
+    );
+    expect(warning.height, lessThan(667 * 0.35));
   });
 }

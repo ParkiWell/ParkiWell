@@ -277,6 +277,15 @@ class _EditLogScreenState extends State<EditLogScreen> {
     Navigator.of(context).pop();
   }
 
+  /// Balance, sleep, and mood are not symptoms by name, so "mild" alone does
+  /// not say what is rated.
+  String? get _severityHelp => switch (_symptom) {
+    'Balance' => 'Rate how much trouble you had with your balance.',
+    'Sleep' => 'Rate how much trouble you had with sleep.',
+    'Mood' => 'Rate how much your mood troubled you.',
+    _ => null,
+  };
+
   String _whenLabel(BuildContext context) {
     final time = _chosenTime ?? _original?.at;
     if (time != null) {
@@ -339,7 +348,10 @@ class _EditLogScreenState extends State<EditLogScreen> {
                 if (symptomError != null) FieldError(symptomError),
                 const SizedBox(height: ChoiceGrid.gap),
                 ModernButton(
-                  text: 'Add a custom symptom',
+                  // The same sheet removes the names added before.
+                  text: CustomSymptomStore.shared.names.isEmpty
+                      ? 'Add a custom symptom'
+                      : 'Add or remove custom symptoms',
                   icon: AppIcons.add,
                   isOutlined: true,
                   onPressed: _addCustom,
@@ -351,6 +363,7 @@ class _EditLogScreenState extends State<EditLogScreen> {
           LabeledField(
             key: _severityKey,
             label: 'Severity',
+            help: _severityHelp,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

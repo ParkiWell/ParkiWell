@@ -73,8 +73,6 @@ class ProfileFacts {
     );
   }
 
-  bool get isNew => symptoms == 0 && medications.isEmpty && sessions == 0;
-
   /// "First record: March 2026", or null while the oldest record is less than a
   /// month old and the line would say nothing.
   ///

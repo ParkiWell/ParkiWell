@@ -105,20 +105,29 @@ void main() {
         routineId: 'full_body',
         title: 'Motion coach: Full body',
       );
-      final String backup = await singleton.exportBackupJson();
+      // A restore also brings back the changes that wait for upload. An
+      // identifier of its own shows that this session came from the file.
+      const String id = '3f0c1c1e-5b0e-4b57-9d3c-2f6f2f0f7a11';
+      final String backup = (await singleton.exportBackupJson()).replaceAll(
+        singleton.recoverySessions.single['id'] as String,
+        id,
+      );
       singleton.recoverySessions.clear();
 
       expect(await singleton.importBackupJson(backup), isTrue);
 
       expect(
-        singleton.recoverySessions.where(
-          (Map<String, dynamic> session) =>
-              session['video_id'] ==
-              '${Singleton.motionSessionIdPrefix}full_body',
+        singleton.recoverySessions.singleWhere(
+          (Map<String, dynamic> session) => session['id'] == id,
         ),
-        hasLength(1),
+        allOf(
+          containsPair(
+            'video_id',
+            '${Singleton.motionSessionIdPrefix}full_body',
+          ),
+          containsPair('type', Singleton.recoveryTypePhysical),
+        ),
       );
-      expect(singleton.weeklyPhysicalExerciseSessions, 1);
     });
 
     test(

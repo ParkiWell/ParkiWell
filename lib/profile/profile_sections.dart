@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../Recovery/recovery_data.dart' show WeekProgress;
+import '../services/care_focus.dart';
 import '../settings/friendly_dates.dart' show counted;
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -7,7 +9,8 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/profile_avatar.dart';
-import '../widgets/weekly_goal.dart' show sessionCount;
+import '../widgets/weekly_goal.dart' show goalStatus, sessionCount;
+import 'care_focus_view.dart';
 import 'profile_facts.dart';
 
 /// The person: their photo, their name, the state of their account, and the
@@ -45,10 +48,7 @@ class ProfileHeader extends StatelessWidget {
             style: textTheme.headlineSmall,
           ),
         ),
-        for (final detail in [
-          if (name == null) 'Add your name and a photo.',
-          ...details,
-        ]) ...[
+        for (final detail in details) ...[
           const SizedBox(height: 2),
           Text(detail, style: textTheme.bodyMedium),
         ],
@@ -81,6 +81,52 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
+/// What Home shows first and the weekly goals, each with its current value.
+class PrioritiesSection extends StatelessWidget {
+  final WeekProgress week;
+  final VoidCallback onEditGoals;
+
+  const PrioritiesSection({
+    super.key,
+    required this.week,
+    required this.onEditGoals,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: CareFocusStore.shared,
+    builder: (context, _) {
+      final chosen = [
+        for (final focus in CareFocus.values)
+          if (CareFocusStore.shared.includes(focus))
+            careFocusWords(focus).label,
+      ];
+      return GroupedSection(
+        header: 'Priorities and goals',
+        children: [
+          RecordRow(
+            title: 'Health priorities',
+            subtitle: chosen.isEmpty
+                ? "Choose what you'd like to see first on Home"
+                : chosen.join('\n'),
+            onTap: () => showCareFocusSheet(context),
+          ),
+          RecordRow(
+            title: 'Weekly goals',
+            subtitle: week.goal == 0 && week.done == 0
+                ? 'No weekly goals set'
+                : [
+                    for (final (kind, done, goal) in week.byKind)
+                      '${kind.label}: ${goalStatus(done, goal)}',
+                  ].join('\n'),
+            onTap: onEditGoals,
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// The records a person keeps. Each row opens the screen that holds them, or
 /// the form for the first one.
 class RecordsSection extends StatelessWidget {
@@ -102,10 +148,6 @@ class RecordsSection extends StatelessWidget {
     final now = DateTime.now();
     return GroupedSection(
       header: 'Health records',
-      footer: facts.isNew
-          ? 'Your medications, symptoms, and completed sessions will appear '
-                'here.'
-          : null,
       children: [
         RecordRow(
           title: 'Medications',

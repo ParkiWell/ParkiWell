@@ -15,13 +15,13 @@ import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
 import 'motion_report_playback.dart';
 import 'motion_report_timeline.dart';
+import 'motion_coach_layout.dart' show motionAction;
 import 'motion_report_track.dart';
 
 /// The dark ground of every screen that shows a person moving.
 const Color reportVideoGround = Color(0xFF070D1C);
 const Color reportTeal = Color(0xFF5CE1E6);
 const Color _panel = Color(0xFF111B31);
-const Color _button = Color(0xFF2866EE);
 const Color _quiet = Color(0xFFB8C4DA);
 
 /// The person's video and the reference side by side, with one timeline.
@@ -477,7 +477,7 @@ class _Controls extends StatelessWidget {
                 icon: playing ? AppIcons.pause : AppIcons.play,
                 label: playing ? 'Pause both videos' : 'Play both videos',
                 size: 68,
-                color: _button,
+                color: motionAction,
                 onPressed: () => unawaited(playback.toggle()),
               ),
             ),

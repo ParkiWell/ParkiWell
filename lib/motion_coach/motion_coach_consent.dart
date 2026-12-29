@@ -122,7 +122,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       icon: AppIcons.trend,
                       title: 'Exercise results',
                       body:
-                          'Movement scores, repetition counts, joint angles, '
+                          'Movement match scores, repetition counts, joint angles, '
                           'and timing are stored on your device. They are also '
                           "backed up to your account if you're signed in and "
                           'result backup is on.',

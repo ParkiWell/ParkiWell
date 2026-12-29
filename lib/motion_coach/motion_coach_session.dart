@@ -121,31 +121,55 @@ MotionFramingStatus assessFraming(
   return MotionFramingStatus.ready;
 }
 
-/// The first required part of the body that is out of view, or null when
+/// Whether [point] is in the picture, which spans 0 to 1. A negative [margin]
+/// accepts points slightly outside it.
+bool _isInPicture(MotionPoseLandmark point, {required double margin}) =>
+    point.x.isFinite &&
+    point.y.isFinite &&
+    point.x >= margin &&
+    point.x <= 1 - margin &&
+    point.y >= margin &&
+    point.y <= 1 - margin;
+
+/// Index of the first required landmark that cannot be used, or null when
+/// all of them can or nobody was found.
+int? _hiddenLandmark(
+  MotionPoseDetection detection,
+  List<int> additionalLandmarks,
+) {
+  final List<MotionPoseLandmark>? landmarks = detection.normalizedLandmarks;
+  if (landmarks == null || landmarks.length != 33) return null;
+  for (final int index in _framingLandmarks.followedBy(additionalLandmarks)) {
+    final MotionPoseLandmark point = landmarks[index];
+    if (!_isInPicture(point, margin: -0.05) ||
+        point.visibility < 0.6 ||
+        point.presence < 0.6) {
+      return index;
+    }
+  }
+  return null;
+}
+
+/// The first required part of the body that the camera misses, or null when
 /// every one is visible or nobody was found.
 MotionBodyPart? hiddenBodyPart(
   MotionPoseDetection detection, {
   List<int> additionalLandmarks = const <int>[],
-}) {
-  final List<MotionPoseLandmark>? landmarks = detection.normalizedLandmarks;
-  if (landmarks == null || landmarks.length != 33) return null;
-  bool visible(int index) {
-    final MotionPoseLandmark point = landmarks[index];
-    return point.x.isFinite &&
-        point.y.isFinite &&
-        point.visibility >= 0.6 &&
-        point.presence >= 0.6 &&
-        point.x >= -0.05 &&
-        point.x <= 1.05 &&
-        point.y >= -0.05 &&
-        point.y <= 1.05;
-  }
+}) => switch (_hiddenLandmark(detection, additionalLandmarks)) {
+  null => null,
+  final int index => MotionBodyPart.ofLandmark(index),
+};
 
-  for (final int index in _framingLandmarks) {
-    if (!visible(index)) return MotionBodyPart.ofLandmark(index);
-  }
-  for (final int index in additionalLandmarks) {
-    if (!visible(index)) return MotionBodyPart.ofLandmark(index);
-  }
-  return null;
-}
+/// Whether the part from [hiddenBodyPart] is inside the picture. The model is
+/// then unsure of it, for example in poor light or behind the other arm, and
+/// moving back does not help. A part at the very edge counts as cut off.
+bool isBodyPartUnclear(
+  MotionPoseDetection detection, {
+  List<int> additionalLandmarks = const <int>[],
+}) => switch (_hiddenLandmark(detection, additionalLandmarks)) {
+  null => false,
+  final int index => _isInPicture(
+    detection.normalizedLandmarks![index],
+    margin: 0.02,
+  ),
+};

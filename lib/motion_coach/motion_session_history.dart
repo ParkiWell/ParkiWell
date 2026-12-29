@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'dart:isolate';
 
 import 'package:motion_engine/motion_engine.dart' show SessionReport;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,10 +28,20 @@ class MotionSessionHistory {
 
   static const String storageKey = 'parkiwell_motion_session_history_v1';
 
-  /// Older entries are dropped once this many are stored. Trend views only
-  /// ever look at recent sessions, and an unbounded list in preferences is a
-  /// startup cost nobody asked for.
-  static const int maximumEntries = 60;
+  /// The oldest session is removed once this many are stored, which is about
+  /// three years of daily practice. Preferences are read into memory as a
+  /// whole when the app starts, and this many sessions take 1 to 3 MB there.
+  /// The progress page says so before the first one is removed.
+  static const int maximumEntries = 1000;
+
+  /// Marks a compressed payload, which takes about a third of the space. A
+  /// payload without it is the plain JSON that earlier versions stored.
+  static const String _compressedPrefix = 'gz1:';
+
+  /// From these sizes on, a payload is written and read on another isolate,
+  /// so the page does not stop for it.
+  static const int _isolateEntries = 50;
+  static const int _isolateLength = 64 * 1024;
 
   SharedPreferences? _preferences;
   final EncryptedCacheStore _store = EncryptedCacheStore();
@@ -83,9 +95,12 @@ class MotionSessionHistory {
     if (opened == null) {
       _entries = const <MotionSessionRecord>[];
     } else {
-      final (List<MotionSessionRecord> entries, bool backfilled) = _decode(
-        opened,
-      );
+      final (
+        List<MotionSessionRecord> entries,
+        bool backfilled,
+      ) = opened.length < _isolateLength
+          ? _decode(opened)
+          : await Isolate.run(() => _decode(opened));
       _entries = _newestFirst(entries);
       backfilledIds = backfilled;
     }
@@ -137,7 +152,8 @@ class MotionSessionHistory {
   ///
   /// Union by id with local-wins on collision: the local copy is the one
   /// the person watched being created, and cloud rows can only ever be
-  /// older uploads of the same session. Returns how many were added.
+  /// older uploads of the same session. Returns how many were added. One that
+  /// is older than everything in a full history is not.
   Future<int> mergeFromCloud(
     List<MotionSessionRecord> cloud, {
     Set<String> deletedIds = const <String>{},
@@ -158,7 +174,7 @@ class MotionSessionHistory {
     if (added.isNotEmpty || local.length != _entries.length) {
       await _replace(<MotionSessionRecord>[...local, ...added]);
     }
-    return added.length;
+    return added.where((entry) => byId(entry.id) != null).length;
   });
 
   /// Persist an already-parsed record.
@@ -276,6 +292,26 @@ class MotionSessionHistory {
     return null;
   }
 
+  /// The latest score of the exercise in [record] from a session before it, or
+  /// null. Only scores of the same engine version are comparable.
+  ({double score, DateTime completedAt})? resultBefore(
+    MotionSessionRecord record,
+  ) {
+    final String exerciseId = record.steps.first.exerciseId;
+    for (final MotionSessionRecord entry in _entries) {
+      if (entry.engineVersion != record.engineVersion ||
+          !entry.completedAt.isBefore(record.completedAt)) {
+        continue;
+      }
+      for (final MotionSessionStep step in entry.steps) {
+        if (step.exerciseId == exerciseId && step.overallScore != null) {
+          return (score: step.overallScore!, completedAt: entry.completedAt);
+        }
+      }
+    }
+    return null;
+  }
+
   /// The exercise with the most scored results, the more recent one on a
   /// tie, or null when nothing has been scored.
   String? get mostPracticedExerciseId {
@@ -293,25 +329,28 @@ class MotionSessionHistory {
     return most;
   }
 
-  /// Every scored result of [exerciseId], oldest first.
-  List<({double score, DateTime completedAt})> resultsFor(String exerciseId) =>
-      <({double score, DateTime completedAt})>[
-        for (final MotionSessionRecord entry in _entries.reversed)
+  /// The scored results of [exerciseId] that can be compared with the newest
+  /// one, oldest first. Only scores of the same engine version are comparable.
+  List<({double score, DateTime completedAt})> resultsFor(String exerciseId) {
+    final List<(MotionSessionRecord, double)> scored = _scored(exerciseId);
+    return <({double score, DateTime completedAt})>[
+      for (final (MotionSessionRecord entry, double score) in scored.reversed)
+        if (entry.engineVersion == scored.first.$1.engineVersion)
+          (score: score, completedAt: entry.completedAt),
+    ];
+  }
+
+  /// How often [exerciseId] was scored, by any engine version.
+  int scoredCountFor(String exerciseId) => _scored(exerciseId).length;
+
+  /// Every score of [exerciseId] with its session, newest first.
+  List<(MotionSessionRecord, double)> _scored(String exerciseId) =>
+      <(MotionSessionRecord, double)>[
+        for (final MotionSessionRecord entry in _entries)
           for (final MotionSessionStep step in entry.steps)
             if (step.exerciseId == exerciseId && step.overallScore != null)
-              (score: step.overallScore!, completedAt: entry.completedAt),
+              (entry, step.overallScore!),
       ];
-
-  /// Mean overall score across the [count] most recent scored sessions.
-  double? recentAverageScore({int count = 5}) {
-    final List<double> scores = <double>[
-      for (final MotionSessionRecord entry in _entries)
-        if (entry.overallScore != null) entry.overallScore!,
-    ];
-    if (scores.isEmpty) return null;
-    final List<double> window = scores.take(count).toList(growable: false);
-    return window.reduce((double a, double b) => a + b) / window.length;
-  }
 
   List<MotionSessionRecord> _newestFirst(List<MotionSessionRecord> values) {
     final List<MotionSessionRecord> sorted = values.toList()
@@ -334,9 +373,9 @@ class MotionSessionHistory {
       }
       return;
     }
-    final String payload = jsonEncode(<Object?>[
-      for (final MotionSessionRecord entry in entries) entry.toLocalJson(),
-    ]);
+    final String payload = entries.length < _isolateEntries
+        ? _encode(entries)
+        : await Isolate.run(() => _encode(entries));
     if (!await preferences.setString(storageKey, await _store.seal(payload))) {
       throw StateError('Motion history could not be saved');
     }
@@ -345,10 +384,25 @@ class MotionSessionHistory {
   Future<SharedPreferences> _resolve() async =>
       _preferences ??= await SharedPreferences.getInstance();
 
+  static String _encode(List<MotionSessionRecord> entries) {
+    final String json = jsonEncode(<Object?>[
+      for (final MotionSessionRecord entry in entries) entry.toLocalJson(),
+    ]);
+    return '$_compressedPrefix${base64Encode(gzip.encode(utf8.encode(json)))}';
+  }
+
   static (List<MotionSessionRecord>, bool) _decode(String raw) {
     final Object? decoded;
     try {
-      decoded = jsonDecode(raw);
+      decoded = jsonDecode(
+        raw.startsWith(_compressedPrefix)
+            ? utf8.decode(
+                gzip.decode(
+                  base64Decode(raw.substring(_compressedPrefix.length)),
+                ),
+              )
+            : raw,
+      );
     } on FormatException {
       return (const <MotionSessionRecord>[], false);
     }

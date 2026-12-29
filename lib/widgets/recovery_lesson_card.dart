@@ -36,6 +36,8 @@ class RecoveryLessonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    // Every video is on YouTube, so a list of them names only who made it.
+    final source = session.source.replaceFirst(' (YouTube)', '');
     final facts = [if (showKind) session.kind.label, ?session.lengthLabel];
 
     return Semantics(
@@ -43,6 +45,7 @@ class RecoveryLessonCard extends StatelessWidget {
       label: [
         'Open ${session.title}',
         session.spokenSummary,
+        if (source.isNotEmpty) 'From $source',
         if (sessionCount > 0) completionLabel(sessionCount),
         ?badgeLabel,
       ].join('. '),
@@ -84,6 +87,8 @@ class RecoveryLessonCard extends StatelessWidget {
                           const SizedBox(height: 2),
                           MetadataLine(facts),
                         ],
+                        if (source.isNotEmpty)
+                          Text(source, style: textTheme.bodySmall),
                         if (sessionCount > 0)
                           _Fact(
                             icon: AppIcons.checkCircle,

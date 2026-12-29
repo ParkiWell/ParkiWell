@@ -173,9 +173,17 @@ void main() {
       singleton.medicationEvents
         ..clear()
         ..addAll([
-          event('2026-03-08T13:00:00.000Z', 'skipped', '2'),
+          event(
+            '2026-03-08T13:00:00.000Z',
+            'skipped',
+            '2026-03-08T13:02:00.000Z',
+          ),
           // The server returns the same moment in another format.
-          event('2026-03-08T13:00:00+00:00', 'taken', '1'),
+          event(
+            '2026-03-08T13:00:00+00:00',
+            'taken',
+            '2026-03-08T13:01:00+00:00',
+          ),
           event('2026-03-09T13:00:00.000Z', 'taken', '1'),
           event('2026-03-07T13:00:00.000Z', 'scheduled', '1'),
         ]);

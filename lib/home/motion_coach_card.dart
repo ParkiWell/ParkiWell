@@ -19,7 +19,7 @@ class MotionCoachCard extends StatefulWidget {
 
 class _MotionCoachCardState extends State<MotionCoachCard> {
   static const String _description =
-      'Get movement feedback as you practice guided exercises.';
+      "Follow an exercise and get feedback through your phone's camera.";
 
   bool _pressed = false;
 

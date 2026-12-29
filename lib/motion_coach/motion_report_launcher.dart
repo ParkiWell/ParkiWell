@@ -168,21 +168,29 @@ Future<void> _explainPickerError(
   Object error,
 ) async {
   final String code = error is PlatformException ? error.code : '';
-  final bool denied = code.contains('access_denied');
+  final bool restricted = code.contains('access_restricted');
+  final bool denied = restricted || code.contains('access_denied');
   final bool camera = from == ImageSource.camera;
+  final bool missing = code == 'no_available_camera';
   if (!denied) {
+    final (String title, String body) = missing
+        ? (
+            'No camera found',
+            "This device doesn't have a camera that ParkiWell can use. You can "
+                'choose a video you already have.',
+          )
+        : camera
+        ? (
+            "Couldn't open the camera",
+            'Try again, or choose a video you already have.',
+          )
+        : ("Couldn't open the video", 'Try again, or choose another video.');
     await showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
         scrollable: true,
-        title: Text(
-          camera ? "Couldn't open the camera" : "Couldn't open the video",
-        ),
-        content: Text(
-          camera
-              ? 'Close other apps that use the camera, then try again.'
-              : 'Try again, or choose another video.',
-        ),
+        title: Text(title),
+        content: Text(body),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -195,10 +203,14 @@ Future<void> _explainPickerError(
   }
   final bool? settings = await showChoiceDialog<bool>(
     context,
-    title: camera ? 'Camera access is off' : 'Photo access is off',
-    message:
-        'Allow ${camera ? 'camera' : 'photo'} access for ParkiWell in '
-        'Settings, then try again.',
+    title: camera
+        ? 'Camera access is turned off'
+        : 'Photo access is turned off',
+    message: restricted
+        ? 'A restriction on this device, such as Screen Time, blocks access. '
+              'Change it in Settings, or ask the person who manages the device.'
+        : 'Allow ${camera ? 'camera' : 'photo'} access for ParkiWell in '
+              'Settings, then try again.',
     primary: const DialogChoice<bool>('Open Settings', true),
     cancelLabel: 'Not now',
   );

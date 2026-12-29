@@ -265,7 +265,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           if (current()) _onSample(sample);
         },
         onPersistentFailure: () {
-          if (current()) _fail(_trackingStopped);
+          if (current()) _fail(MotionProblem.trackingStopped);
         },
       );
       if (!current()) return;
@@ -278,10 +278,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       if (current()) _fail(MotionProblem.fromCamera(error));
     }
   }
-
-  static const MotionProblem _trackingStopped = MotionProblem.trackingStopped(
-    hasRepetitions: false,
-  );
 
   void _fail(MotionProblem problem) {
     _stop();
@@ -410,8 +406,12 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     setState(() => _page = _Page.finished);
     await Future.wait(<Future<void>>[
       off,
-      _say('The tutorial is complete.'),
-      Future<void>.delayed(const Duration(seconds: 3)),
+      _say(
+        'The tutorial is complete. During a session, tap the pause button '
+        'whenever you need a break.',
+      ),
+      // Time to read the page without hurry.
+      Future<void>.delayed(const Duration(seconds: 8)),
     ]);
     if (mounted && run == _run && widget.leadsToSession) {
       Navigator.of(context).pop();
@@ -552,7 +552,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       switch (_step) {
         case _Step.place:
           if (_controller.isSettled) {
-            unawaited(_complete('Good. Stay right there', spoken: _inPlace));
+            unawaited(_complete("You're in view.", spoken: _inPlace));
           }
         case _Step.raise:
           if (_counted >= 1) {
@@ -582,7 +582,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     setState(() {});
   }
 
-  static const String _inPlace = 'Good. Stay right there';
+  static const String _inPlace = "You're in view.";
 
   /// The framing problem to talk about now, or null when there is none.
   MotionMessage? get _guidance =>
@@ -711,10 +711,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
 
   Widget _buildFinished() => _instructorPage(
     title: 'Tutorial complete',
-    body: widget.leadsToSession
-        ? 'Your exercise starts next.'
-        : 'You know how to get in view, follow the ring and the guide, and '
-              'use a suggestion.',
+    body:
+        'During a session, tap the pause button whenever you need a break. You '
+        'can then resume or end the session.'
+        '${widget.leadsToSession ? '\n\nYour exercise starts next.' : ''}',
     actions: <Widget>[
       MotionCapsuleButton(
         label: widget.leadsToSession ? 'Start exercise' : 'Done',
@@ -864,7 +864,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     (_Step.raise, _) => 'Raise both arms, then lower them',
     (_Step.pace, _Moment.watch) => 'Next, move with the instructor',
     (_Step.pace, _) => 'Raise your arms with the instructor',
-    (_Step.suggestion, _Moment.watch) => 'Watch a smaller movement',
+    (_Step.suggestion, _Moment.watch) => 'See how movement feedback works',
     (_Step.suggestion, _) => 'Raise your arms only halfway',
   };
 

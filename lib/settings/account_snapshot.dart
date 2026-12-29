@@ -1,3 +1,5 @@
+import '../motion_coach/motion_coach_preferences.dart';
+import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import 'friendly_dates.dart';
 
@@ -24,15 +26,29 @@ typedef AccountSnapshot = ({
   /// Changes the server refused after repeated attempts.
   int refused,
 
-  /// True when the account holds older records than this device shows.
+  /// True when the account holds Motion Coach results that this device does
+  /// not show.
   bool olderHistoryHidden,
+
+  /// True when the last change could not be stored on this device.
+  bool saveFailed,
+
+  /// True when Motion Coach results on this device may be missing in the
+  /// account, because their backup is off.
+  bool resultsNotBackedUp,
+
+  /// What is known about a deletion of the account without an answer.
+  DeletionState deletion,
 });
+
+enum DeletionState { none, unconfirmed, failed }
 
 typedef AccountReader = AccountSnapshot Function();
 
 AccountSnapshot readAccountSnapshot() {
   final singleton = Singleton();
   final email = singleton.email.trim();
+  final results = MotionSessionHistory.shared;
   return (
     isGuest: singleton.isGuest,
     accountsAvailable: singleton.isCloudConfigured,
@@ -45,6 +61,15 @@ AccountSnapshot readAccountSnapshot() {
     waiting: singleton.pendingMutationCount,
     refused: singleton.deadLetteredMutations.length,
     olderHistoryHidden: singleton.historyMayBeTruncated,
+    saveFailed: singleton.localPersistenceFailed,
+    resultsNotBackedUp:
+        !MotionCoachPreferences.shared.syncResultsEnabled &&
+        (!results.isLoaded || results.entries.isNotEmpty),
+    deletion: singleton.isAccountDeletionUnconfirmed
+        ? DeletionState.unconfirmed
+        : singleton.accountDeletionFailed
+        ? DeletionState.failed
+        : DeletionState.none,
   );
 }
 
@@ -72,6 +97,17 @@ BackupStatus describeBackup(
   DateTime now, {
   bool lastAttemptFailed = false,
 }) {
+  // Every other state says that the records are stored on this device.
+  if (account.saveFailed) {
+    return (
+      state: BackupState.attention,
+      short: 'Not saved',
+      title: "Changes can't be saved",
+      detail:
+          "ParkiWell can't store your latest changes on this device right "
+          'now. Restart the app. If the problem continues, contact support.',
+    );
+  }
   if (account.isGuest) {
     return (
       state: BackupState.onThisDevice,
@@ -81,6 +117,19 @@ BackupStatus describeBackup(
           'Your records are not backed up to an account. If this device is '
           'lost or reset, you may lose them unless you have exported a backup '
           'file.',
+    );
+  }
+
+  if (account.deletion == DeletionState.unconfirmed) {
+    return (
+      state: BackupState.attention,
+      short: 'Paused',
+      title: 'Account deletion not confirmed',
+      detail:
+          "ParkiWell couldn't confirm that your account was deleted. Your "
+          'records are still stored on this device. ParkiWell will check again '
+          "when you're connected to the internet${account.signedIn ? '' : ' '
+                    'and signed in'}.",
     );
   }
 
@@ -154,6 +203,16 @@ BackupStatus describeBackup(
           'Back up now to add ${missing == 1 ? 'it' : 'them'} to your account.',
     );
   }
+  if (account.deletion == DeletionState.failed) {
+    return (
+      state: BackupState.attention,
+      short: 'Account active',
+      title: 'Your account was not deleted',
+      detail:
+          'Your account is still active, and your records are backed up to it. '
+          'If you still want to delete it, try again.',
+    );
+  }
   if (last == null) {
     return (
       state: BackupState.waiting,
@@ -167,7 +226,12 @@ BackupStatus describeBackup(
   return (
     state: BackupState.upToDate,
     short: 'Backed up',
-    title: 'Records backed up',
-    detail: lastLine!,
+    title: account.resultsNotBackedUp
+        ? 'Records backed up, except Motion Coach results'
+        : 'Records backed up',
+    detail: account.resultsNotBackedUp
+        ? '$lastLine Backup of Motion Coach results is off, so new results are '
+              'stored only on this device.'
+        : lastLine!,
   );
 }

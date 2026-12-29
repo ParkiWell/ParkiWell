@@ -10,11 +10,14 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/orientation_policy.dart';
 import 'package:parkiwell/utils/orphaned_recording_sweep.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/splash_screen.dart';
 import 'package:parkiwell/services/app_logger.dart';
+import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/config/environment.dart';
 import 'package:parkiwell/widgets/accessibility_scope.dart';
+import 'package:parkiwell/widgets/app_feedback.dart';
 import 'package:parkiwell/widgets/app_shaders.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -153,6 +156,7 @@ class _MyAppState extends State<MyApp> {
     _passwordRecoverySubscription = singleton.passwordRecoveryEvents.listen(
       (_) => _showPasswordRecovery(),
     );
+    singleton.accountLink.addListener(_onAccountLink);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (singleton.isPasswordRecoveryPending) _showPasswordRecovery();
     });
@@ -180,6 +184,7 @@ class _MyAppState extends State<MyApp> {
   void dispose() {
     singleton.removeListener(_onSingletonChange);
     _passwordRecoverySubscription?.cancel();
+    singleton.accountLink.removeListener(_onAccountLink);
     super.dispose();
   }
 
@@ -205,6 +210,38 @@ class _MyAppState extends State<MyApp> {
       ..showSnackBar(
         const SnackBar(content: Text('Your password has been updated.')),
       );
+  }
+
+  /// Opens the account screen for a link from an email that arrives while no
+  /// account screen is open. Setup does this itself.
+  Future<void> _onAccountLink() async {
+    // The store answers a link for the member of this device in this round.
+    await Future<void>.value();
+    if (!mounted) return;
+    final link = singleton.accountLink.value;
+    final navigator = _navigatorKey.currentState;
+    if (link == null ||
+        navigator == null ||
+        AccountScreen.isOpen ||
+        _currentScreen != AppScreen.home) {
+      return;
+    }
+    if (link is ExpiredLink && singleton.hasFullAccount) {
+      CloudBackendService().clearAccountLink();
+      showAppMessage(
+        navigator.context,
+        'This link has expired. Request a new one.',
+      );
+      return;
+    }
+    final signedIn = await navigator.push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AccountScreen(startInSignIn: link is ExpiredLink),
+      ),
+    );
+    if (signedIn == true && navigator.mounted) {
+      showAppMessage(navigator.context, "You're signed in.");
+    }
   }
 
   int _lastColorMode = 0;
@@ -243,6 +280,7 @@ class _MyAppState extends State<MyApp> {
           ? AppScreen.legalUpdate
           : AppScreen.home;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
   }
 
   void _onOnboardingComplete() {
@@ -250,6 +288,7 @@ class _MyAppState extends State<MyApp> {
       setState(() {
         _currentScreen = AppScreen.home;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
     }
   }
 
@@ -300,6 +339,8 @@ class _MyAppState extends State<MyApp> {
       ),
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
+      highContrastTheme: AppTheme.highContrastLightTheme(),
+      highContrastDarkTheme: AppTheme.highContrastDarkTheme(),
       themeMode: !singleton.hasExplicitTheme
           ? ThemeMode.system
           : (singleton.colorMode == 0 ? ThemeMode.light : ThemeMode.dark),

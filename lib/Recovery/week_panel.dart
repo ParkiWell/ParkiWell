@@ -8,13 +8,13 @@ import '../widgets/weekly_goal.dart';
 import 'recovery_data.dart';
 
 /// This week's sessions against the weekly goals, with the way to change the
-/// goals. Practice and Profile both show it.
+/// goals.
 class WeekPanel extends StatelessWidget {
   final WeekProgress week;
   final VoidCallback onEditGoal;
 
-  /// Records a session done away from the app. Null leaves the button out.
-  final VoidCallback? onLog;
+  /// Records a session done away from the app.
+  final VoidCallback onLog;
 
   /// Tour target on the Edit goals button.
   final GlobalKey? editGoalKey;
@@ -23,7 +23,7 @@ class WeekPanel extends StatelessWidget {
     super.key,
     required this.week,
     required this.onEditGoal,
-    this.onLog,
+    required this.onLog,
     this.editGoalKey,
   });
 
@@ -69,14 +69,12 @@ class WeekPanel extends StatelessWidget {
           const SizedBox(height: AppSpace.s2),
           if (!hasGoal && week.done == 0)
             Text(
-              "Choose how often you'd like to practice each week.",
+              "Weekly goals are optional. Set one if you'd like to plan how "
+              'often you practice.',
               style: textTheme.bodyMedium,
             )
           else
-            for (final (kind, done, goal) in [
-              (PracticeKind.movement, week.movementDone, week.movementGoal),
-              (PracticeKind.speech, week.speechDone, week.speechGoal),
-            ]) ...[
+            for (final (kind, done, goal) in week.byKind) ...[
               if (kind == PracticeKind.speech)
                 const SizedBox(height: AppSpace.tight),
               WeeklyGoalProgress(
@@ -86,18 +84,15 @@ class WeekPanel extends StatelessWidget {
                 color: kind.colorOf(colors),
               ),
             ],
-          if (onLog != null) ...[
-            const SizedBox(height: AppSpace.tight),
-            Divider(height: 1, color: colors.divider),
-            _EdgeAligned(
-              child: TextActionButton(
-                text: 'Log a completed session',
-                icon: AppIcons.add,
-                onPressed: onLog,
-              ),
+          const SizedBox(height: AppSpace.tight),
+          Divider(height: 1, color: colors.divider),
+          _EdgeAligned(
+            child: TextActionButton(
+              text: 'Log a completed session',
+              icon: AppIcons.add,
+              onPressed: onLog,
             ),
-          ] else
-            const SizedBox(height: AppSpace.s3),
+          ),
         ],
       ),
     );

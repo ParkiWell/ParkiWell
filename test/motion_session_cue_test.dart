@@ -46,7 +46,7 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
     fix(ExerciseCueKind.differentMovement, wording.expectedCue),
     say(ExerciseCueKind.readyToStart, "Whenever you're ready, start gently."),
     say(ExerciseCueKind.positive, spec.cues.positive),
-    say(ExerciseCueKind.positive, 'Your largest range of motion yet.'),
+    say(ExerciseCueKind.positive, 'Your largest range of motion this session.'),
     say(ExerciseCueKind.positive, neutralEncouragement),
   ];
 }

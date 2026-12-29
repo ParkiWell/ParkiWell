@@ -1,13 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../home/dose_recorder.dart' show DoseMark, doseAlreadyRecorded;
+import '../home/dose_recorder.dart' show DoseMark;
+import '../home/dose_week_chart.dart' show DoseDaysChart;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
@@ -16,8 +14,9 @@ import 'confirm_delete.dart';
 import 'day_words.dart';
 import 'dose_day_listener.dart';
 import 'dose_hero.dart';
+import 'dose_history_screen.dart';
 import 'dose_thread.dart';
-import 'dose_week.dart';
+import 'earlier_dose_sheet.dart';
 import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
@@ -35,15 +34,15 @@ class MedicationDetailScreen extends StatefulWidget {
 
 class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     with HealthRecordsListener, DoseDayListener {
-  static const int _historyStep = 7;
+  /// Earlier doses on this page. The others are in the dose history.
+  static const int _earlierShown = 5;
 
   /// Null after the medication was deleted, here or on another device.
   MedicationEntry? _entry;
-  List<DoseRecord> _history = const [];
+  List<DoseDay> _week = const [];
 
-  /// The part of the history before today, which has its own section.
-  List<DoseRecord> _earlier = const [];
-  int _historyShown = _historyStep;
+  /// The recorded doses before today, which has its own section.
+  List<PlannedDose> _earlier = const [];
 
   @override
   Iterable<PlannedDose> selectDoses(MedicationDay all) =>
@@ -52,12 +51,34 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   @override
   void readRecords() {
     readDoses();
-    _entry = MedicationEntry.find(singleton, widget.scheduleId);
-    _history = doseHistory(singleton, widget.scheduleId);
-    final today = DateUtils.dateOnly(DateTime.now());
-    _earlier = _history
-        .where((record) => record.scheduledAt.isBefore(today))
-        .toList();
+    final entry = _entry = MedicationEntry.find(singleton, widget.scheduleId);
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+    final history = doseHistory(singleton, widget.scheduleId);
+    _earlier = [
+      if (entry != null)
+        for (final record
+            in history
+                .where((record) => record.scheduledAt.isBefore(today))
+                .take(_earlierShown))
+          PlannedDose(
+            scheduleId: entry.id,
+            name: record.name ?? entry.name,
+            slot: record.slot,
+            record: record,
+          ),
+    ];
+    _week = history.isEmpty
+        ? const []
+        : doseDays(
+            schedule: singleton.schedule,
+            scheduleIds: singleton.scheduleIDs,
+            medicationEvents: singleton.medicationEvents,
+            scheduleId: widget.scheduleId,
+            first: DateTime(today.year, today.month, today.day - 6),
+            count: 7,
+            now: now,
+          );
   }
 
   void _markTaken(List<PlannedDose> doses) =>
@@ -72,19 +93,30 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
 
   /// Records a dose that has no place in today's plan: a further dose of an
   /// unscheduled medication, or one taken on a day off.
-  void _recordExtra(MedicationEntry entry) => recordDoses(
-    context,
-    recorder,
-    [
-      PlannedDose(
-        scheduleId: entry.id,
-        name: entry.name,
-        details: entry.details,
+  void _recordExtra(MedicationEntry entry) => recordDoses(context, recorder, [
+    PlannedDose(scheduleId: entry.id, name: entry.name, details: entry.details),
+  ], DoseMark.taken);
+
+  Future<void> _recordEarlier(MedicationEntry entry) async {
+    final answer = await showEarlierDoseSheet(context, entry);
+    if (answer == null || !mounted) return;
+    await recordDoses(
+      context,
+      recorder,
+      answer.doses,
+      answer.mark,
+      takenAt: answer.takenAt,
+    );
+  }
+
+  void _openHistory() {
+    HapticUtils.lightImpact();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DoseHistoryScreen(scheduleId: widget.scheduleId),
       ),
-    ],
-    DoseMark.taken,
-    failure: doseAlreadyRecorded,
-  );
+    );
+  }
 
   void _edit() {
     HapticUtils.lightImpact();
@@ -100,7 +132,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     final confirmed = await confirmDelete(
       context,
       title: 'Delete $name?',
-      message: 'This permanently deletes its schedule and reminders.',
+      message:
+          'This deletes its schedule and reminders. Doses you recorded stay in '
+          'your dose history, but you can no longer change them.',
     );
     if (!confirmed || !mounted) return;
     final navigator = Navigator.of(context);
@@ -207,30 +241,52 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             ),
             style: textTheme.bodyLarge,
           ),
-          if (_history.isNotEmpty) ...[
+          if (_week.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),
-            const SizedBox(height: AppSpace.s4),
-            DoseWeek(entry: entry, records: _history),
+            const SizedBox(height: AppSpace.s2),
+            DoseDaysChart(days: _week, now: DateTime.now()),
           ],
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Earlier doses'),
+          const SizedBox(height: AppSpace.heading),
+          ModernButton(
+            text: 'Record an earlier dose',
+            icon: AppIcons.add,
+            isOutlined: true,
+            onPressed: () => _recordEarlier(entry),
+          ),
           if (_earlier.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Earlier doses'),
-            const SizedBox(height: AppSpace.s1),
-            for (final record in _earlier.take(_historyShown))
-              _HistoryRow(record, hasTimes: entry.times.isNotEmpty),
-            if (_earlier.length > _historyShown)
-              Center(
-                child: TextActionButton(
-                  text: 'View earlier doses',
-                  onPressed: () => setState(() {
-                    _historyShown = math.min(
-                      _historyShown + _historyStep * 4,
-                      _earlier.length,
-                    );
-                  }),
+            const SizedBox(height: AppSpace.s2),
+            for (final (index, dose) in _earlier.indexed) ...[
+              if (index == 0 ||
+                  !DateUtils.isSameDay(
+                    _earlier[index - 1].record!.scheduledAt,
+                    dose.record!.scheduledAt,
+                  ))
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.s4),
+                  // Each row reads its day aloud.
+                  child: ExcludeSemantics(
+                    child: Text(
+                      shortDayLabel(dose.record!.scheduledAt, DateTime.now()),
+                      style: textTheme.titleSmall,
+                    ),
+                  ),
                 ),
+              DoseHistoryRow(
+                dose,
+                showsName: false,
+                onOpen: () => askAboutDoses(context, recorder, [dose]),
               ),
+            ],
+            const SizedBox(height: AppSpace.s2),
+            Center(
+              child: TextActionButton(
+                text: 'View dose history',
+                onPressed: _openHistory,
+              ),
+            ),
           ],
           const SizedBox(height: AppSpace.section),
           ModernButton(
@@ -247,49 +303,6 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             onPressed: () => _delete(entry.name),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// One recorded dose: when it was scheduled, and what was recorded.
-class _HistoryRow extends StatelessWidget {
-  final DoseRecord record;
-
-  /// False when the medication has no set times. The first time is then the
-  /// moment of the record.
-  final bool hasTimes;
-
-  const _HistoryRow(this.record, {required this.hasTimes});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final at = record.takenAt;
-    final status = !record.taken
-        ? 'Skipped'
-        : at == null || !hasTimes
-        ? 'Taken'
-        : 'Taken at ${clockTime(context, at)}';
-
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-        child: AdaptiveRow(
-          stackedGap: 0,
-          trailing: Text(
-            status,
-            style: textTheme.bodyMedium?.copyWith(
-              color: record.taken ? colors.medication : null,
-            ),
-          ),
-          child: Text(
-            '${shortDayLabel(record.scheduledAt, DateTime.now())}, '
-            '${clockTime(context, record.scheduledAt)}',
-            style: textTheme.bodyMedium?.copyWith(color: colors.textPrimary),
-          ),
-        ),
       ),
     );
   }

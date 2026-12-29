@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
@@ -88,6 +89,7 @@ void main() {
     MotionVideoSource source = MotionVideoSource.inAppFrontCamera,
     List<MotionPoseSample>? live,
     bool deleteWhenDone = true,
+    bool recordedNow = true,
     MotionSessionHistory? into,
   }) async {
     useTallScreen(tester);
@@ -105,6 +107,7 @@ void main() {
                   videoPath: path ?? video(),
                   source: source,
                   deleteWhenDone: deleteWhenDone,
+                  recordedNow: recordedNow,
                   liveSamples: live,
                 ),
                 tools: platform.tools,
@@ -143,10 +146,17 @@ void main() {
       final MotionSessionRecord record = history.entries.single;
       final SessionReport report = record.report!;
       expect(report.focusPoints.first.code, 'range');
-      expect(find.text(report.headline), findsOneWidget);
+      expect(find.text('Movement match score'), findsOneWidget);
+      expect(find.textContaining('Today, '), findsOneWidget);
       expect(find.text('${report.score!.round()}/100'), findsOneWidget);
       // Every sentence of the long report is on the page.
-      expect(find.text(report.overview.text), findsOneWidget);
+      expect(
+        find.text(
+          '${report.repetitions.length} repetitions completed · '
+          '${report.overview.evidence['duration_s']} seconds',
+        ),
+        findsOneWidget,
+      );
       for (final ReportSection section in report.sections) {
         expect(find.text(section.title), findsOneWidget);
         expect(find.text(section.text), findsOneWidget);
@@ -168,6 +178,82 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+
+      // Observations and the focus come before the video and the details.
+      final List<double> tops = <double>[
+        for (final String heading in const <String>[
+          'Key observations',
+          'Suggested focus',
+          'Video comparison',
+          'Repetitions',
+          'Measurements',
+          'About these results',
+        ])
+          tester.getTopLeft(find.text(heading)).dy,
+      ];
+      expect(tops, <double>[...tops]..sort());
+    });
+
+    testWidgets('names the earlier score of the same exercise only', (
+      tester,
+    ) async {
+      MotionSessionRecord earlier(String exercise, int day, double score) =>
+          MotionSessionRecord(
+            id: '$exercise $day',
+            completedAt: DateTime(2025, 3, day, 9),
+            routineId: 'check:$exercise',
+            routineName: exercise,
+            engineVersion: motionCoachEngineVersion,
+            overallScore: score,
+            assessedSteps: 1,
+            totalSteps: 1,
+            strengths: const <String>[],
+            focusAreas: const <String>[],
+            steps: <MotionSessionStep>[
+              MotionSessionStep(
+                exerciseId: exercise,
+                assessed: true,
+                completedRepetitions: 3,
+                targetRepetitions: 3,
+                overallScore: score,
+                rangeScore: null,
+                tempoScore: null,
+                smoothnessScore: null,
+                symmetryScore: null,
+              ),
+            ],
+          );
+      await history.add(earlier(_armRaise, 2, 61));
+      await history.add(earlier(_armRaise, 4, 64));
+      await history.add(earlier(_reach, 6, 90));
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      expect(
+        find.textContaining(
+          'Your previous movement match score for this exercise was 64/100',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('limited data is called approximate, with the reason', (
+      tester,
+    ) async {
+      await openReport(tester);
+      platform.complete(
+        analysisOf(
+          replaySamples(
+            _armRaise,
+            clearView: true,
+          ).where((sample) => sample.detection.timestampMs < 15000).toList(),
+        ),
+      );
+      await settle(tester);
+      final SessionReport report = history.entries.single.report!;
+      expect(report.confidence, ConfidenceLevel.partial);
+      expect(find.text('Approximate movement match score'), findsOneWidget);
+      expect(find.text(report.confidenceReason), findsOneWidget);
     });
 
     testWidgets('jumps both videos to a repetition', (tester) async {
@@ -181,7 +267,7 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('Review rep 3'));
+      await tester.tap(find.textContaining('Review repetition 3'));
       await settle(tester);
       expect(person.seeks.last, Duration(milliseconds: reps[2].startMs - 300));
       expect(guide.seeks.last, guideStart);
@@ -216,7 +302,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('Review rep 3'));
+      await tester.tap(find.textContaining('Review repetition 3'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -311,7 +397,7 @@ void main() {
       expect(find.byType(MotionReportCompare), findsNothing);
       expect(find.textContaining("can't play the video"), findsOneWidget);
       expect(find.text('Measurements'), findsOneWidget);
-      expect(find.textContaining('Review rep'), findsNothing);
+      expect(find.textContaining('Review repetition'), findsNothing);
     });
 
     testWidgets('offers to save again after a failed write', (tester) async {
@@ -384,15 +470,52 @@ void main() {
         await openReport(tester, source: MotionVideoSource.other);
         platform.fail(failure);
         await settle(tester);
-        final copy = videoFailureCopy(failure, recorded: false);
+        final copy = videoFailureCopy(
+          failure,
+          recorded: false,
+          deletesVideo: true,
+        );
         expect(find.text(copy.title), findsOneWidget);
         expect(find.text(copy.body), findsOneWidget);
         expect(find.text('Choose another video'), findsOneWidget);
-        expect(find.text('Movement score'), findsNothing);
+        expect(find.text('Movement match score'), findsNothing);
         expect(history.entries, isEmpty);
         expect(logged, isEmpty);
       });
     }
+
+    testWidgets('a recording can be saved before it is deleted', (
+      tester,
+    ) async {
+      final String path = video();
+      await openReport(tester, path: path, source: MotionVideoSource.other);
+      platform.fail(MotionVideoFailure.modelFailed);
+      await settle(tester);
+      expect(find.textContaining('was not changed'), findsNothing);
+      expect(
+        find.text('The video will be deleted when you leave this page.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Save or share video'));
+      await settle(tester);
+      expect(platform.shared, <String>[path]);
+      expect(File(path).existsSync(), isTrue);
+      await leave(tester);
+      expect(File(path).existsSync(), isFalse);
+    });
+
+    testWidgets('a video from the library stays as it was', (tester) async {
+      await openReport(
+        tester,
+        source: MotionVideoSource.other,
+        recordedNow: false,
+      );
+      platform.fail(MotionVideoFailure.modelFailed);
+      await settle(tester);
+      expect(find.textContaining('was not changed'), findsOneWidget);
+      expect(find.textContaining('will be deleted'), findsNothing);
+      expect(find.text('Save or share video'), findsNothing);
+    });
 
     testWidgets('a stopped model can be tried again', (tester) async {
       await openReport(tester, exercise: _reach);
@@ -425,7 +548,7 @@ void main() {
         find.text('This looked like a different exercise'),
         findsOneWidget,
       );
-      expect(find.text('Movement score'), findsNothing);
+      expect(find.text('Movement match score'), findsNothing);
       expect(history.entries, isEmpty);
 
       await tester.tap(find.text('Compare with elbow bends'));
@@ -473,7 +596,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Practice again'), findsOneWidget);
-      expect(find.text('Movement score'), findsNothing);
+      expect(find.text('Movement match score'), findsNothing);
       expect(history.entries, isEmpty);
     });
   });
@@ -516,6 +639,47 @@ void main() {
       expect(platform.readCancelled, isTrue);
       expect(File(path).existsSync(), isFalse);
       expect(history.entries, isEmpty);
+    });
+
+    testWidgets('an analysis that ends during the question shows its report', (
+      tester,
+    ) async {
+      await openReport(tester);
+      await tester.tap(find.text('Cancel analysis'));
+      await settle(tester);
+      expect(find.text('Cancel and delete'), findsOneWidget);
+      platform.complete(analysisOf(replaySamples(_armRaise, clearView: true)));
+      await settle(tester);
+      expect(find.text('Cancel and delete'), findsNothing);
+      expect(find.text('Session results'), findsOneWidget);
+      expect(history.entries, hasLength(1));
+    });
+
+    testWidgets('leaving while the result is written keeps no result', (
+      tester,
+    ) async {
+      final _SlowHistory slow = _SlowHistory();
+      final MotionReportController controller = MotionReportController(
+        request: MotionReportRequest(
+          exercise: motionExerciseById(_reach),
+          videoPath: video(),
+          source: MotionVideoSource.inAppFrontCamera,
+          deleteWhenDone: true,
+        ),
+        tools: platform.tools,
+        library: library,
+        history: slow,
+        onSessionLogged: (MotionSessionRecord record) async =>
+            logged.add(record),
+      )..start();
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(controller.state, isA<MotionReportWorking>());
+      controller.dispose();
+      slow.gate.complete();
+      await settle(tester);
+      expect(slow.entries, isEmpty);
+      expect(logged, isEmpty);
     });
 
     testWidgets('a video the app does not own is left alone', (tester) async {
@@ -657,7 +821,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Record a video'));
       await settle(tester);
-      expect(find.text('Camera access is off'), findsOneWidget);
+      expect(find.text('Camera access is turned off'), findsOneWidget);
       expect(find.text('Open Settings'), findsOneWidget);
     });
   });
@@ -720,6 +884,17 @@ void main() {
       );
     }
   });
+}
+
+/// A write that waits until the test lets it go on.
+class _SlowHistory extends MotionSessionHistory {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<void> add(MotionSessionRecord entry) async {
+    await gate.future;
+    return super.add(entry);
+  }
 }
 
 class _FlakyHistory extends MotionSessionHistory {

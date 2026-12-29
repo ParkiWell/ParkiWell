@@ -44,13 +44,13 @@ class AuthorMark extends StatelessWidget {
 
   static const String _defaultImage = '711128';
 
-  static const List<(Color, Color)> _blends = [
-    (Color(0xFF2866EE), Color(0xFF8DB8FF)),
-    (Color(0xFF0F7A78), Color(0xFF6FE0DA)),
-    (Color(0xFF1949B8), Color(0xFF2ECFC0)),
-    (Color(0xFF5A8DFF), Color(0xFFDCEBFF)),
-    (Color(0xFF0C8582), Color(0xFF5A8DFF)),
-    (Color(0xFF12388F), Color(0xFF5C97FF)),
+  static List<(Color, Color)> _blendsOf(AppColors colors) => [
+    (colors.primary, colors.primaryLight),
+    (colors.secondary, colors.secondaryLight),
+    (colors.primaryDark, colors.secondaryLight),
+    (colors.primaryLight, colors.surfaceVariant),
+    (colors.secondary, colors.primaryLight),
+    (colors.primaryDark, colors.primary),
   ];
 
   @override
@@ -58,7 +58,8 @@ class AuthorMark extends StatelessWidget {
     // String.hashCode can differ between runs. The sum of the characters
     // keeps one member in one color.
     final sum = authorId.codeUnits.fold<int>(0, (total, unit) => total + unit);
-    final (dark, light) = _blends[sum % _blends.length];
+    final blends = _blendsOf(context.colors);
+    final (dark, light) = blends[sum % blends.length];
     final disc = DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,

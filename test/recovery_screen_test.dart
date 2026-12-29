@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/recovery.dart';
+import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/Recovery/practice_calendar.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/recovery_plan_view.dart';
 import 'package:parkiwell/Recovery/session_player.dart';
+import 'package:parkiwell/Recovery/speech.dart';
+import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/recovery_lesson_card.dart';
 import 'package:parkiwell/widgets/session_completion_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -118,7 +125,7 @@ void main() {
     ]);
 
     expect(groups.first.title, 'Under 15 minutes');
-    expect(groups.last.title, 'Length not listed');
+    expect(groups.last.title, 'Duration unavailable');
     expect(
       groups.expand((group) => group.sessions),
       hasLength(singleton.speeches.length),
@@ -175,16 +182,25 @@ void main() {
       'Today, 7:05 AM',
     );
     expect(
-      formatHistoryTime(DateTime(2026, 12, 27, 0, 30), now),
+      formatHistoryTime(DateTime(2026, 12, 27, 0, 30, 9), now),
       'Yesterday, 12:30 AM',
     );
     expect(
-      formatHistoryTime(DateTime(2026, 12, 26, 18, 45), now),
+      formatHistoryTime(DateTime(2026, 12, 26, 18, 45, 9), now),
       'Sat, Dec 26, 6:45 PM',
     );
     expect(
-      formatHistoryTime(DateTime(2025, 12, 26, 12), now),
-      'Fri, Dec 26, 2025, 12:00 PM',
+      formatHistoryTime(DateTime(2025, 12, 26, 12, 1), now),
+      'Fri, Dec 26, 2025, 12:01 PM',
+    );
+    // A session logged for a day has no time, and none is made up.
+    expect(
+      formatHistoryTime(completionOn(DateTime(2025, 12, 26)), now),
+      'Fri, Dec 26, 2025',
+    );
+    expect(
+      formatHistoryTime(DateTime(2026, 12, 26, 18, 45, 0, 0, 7), now),
+      'Sat, Dec 26, 6:45 PM',
     );
     expect(formatHistoryTime(null, now), 'Date unavailable');
     expect(formatRecoveryDate(DateTime(2026, 3, 4), now), 'March 4');
@@ -235,6 +251,106 @@ void main() {
       singleton.recommendedPhysicalExerciseIds(limit: 1).single,
     );
     expect(routes, ['/exerciseVideoScreen']);
+  });
+
+  test('a suggestion says why it is shown', () {
+    String reason({int completed = 0, int left = 2}) => suggestionReason(
+      kind: PracticeKind.speech,
+      timesCompleted: completed,
+      sessionsLeft: left,
+    );
+    expect(
+      reason(),
+      "It isn't in your history yet, and it counts toward your weekly speech "
+      'goal.',
+    );
+    expect(
+      reason(completed: 1, left: 0),
+      "It's one of the speech sessions you've completed least often.",
+    );
+  });
+
+  testWidgets('every kind of practice comes before the goals', (tester) async {
+    await pumpRecovery(tester);
+    final goals = tester.getTopLeft(find.text("This week's practice")).dy;
+    for (final text in [
+      'Start session',
+      'Motion Coach',
+      'Movement sessions',
+      'Speech sessions',
+    ]) {
+      expect(tester.getTopLeft(find.text(text)).dy, lessThan(goals));
+    }
+  });
+
+  testWidgets('the movement library filters by length and chair', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.lightTheme(), home: const ExerciseScreen()),
+    );
+    await tester.pumpAndSettle();
+    int rows() => find.byType(RecoveryLessonCard).evaluate().length;
+    expect(rows(), singleton.exercises.length);
+
+    await tester.tap(find.text('Seated or chair'));
+    await tester.pumpAndSettle();
+    expect(rows(), 5);
+    expect(find.text('Seated Workout'), findsOneWidget);
+    // It progresses to standing, so the catalog does not call it seated.
+    expect(find.text('Move to Improve'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoicePill, 'Under 15 min'));
+    await tester.pumpAndSettle();
+    expect(rows(), 2);
+
+    // A second tap removes each filter.
+    await tester.tap(find.widgetWithText(ChoicePill, 'Under 15 min'));
+    await tester.tap(find.text('Seated or chair'));
+    await tester.pumpAndSettle();
+    expect(rows(), singleton.exercises.length);
+  });
+
+  testWidgets('a filter with no match offers every session again', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: RecoveryLibraryScreen(
+          kind: PracticeKind.movement,
+          title: 'Movement sessions',
+          description: 'Videos.',
+          guideTitle: 'About',
+          guideBody: 'About.',
+          catalog: const {
+            'a': ['Chair class', '', '40:00'],
+            'b': ['Walk', '', '5:00'],
+          },
+          sessionCountForVideo: (_) => 0,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Seated or chair'));
+    await tester.tap(find.widgetWithText(ChoicePill, 'Under 15 min'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching sessions'), findsOneWidget);
+
+    await tester.tap(find.text('Show all sessions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chair class'), findsOneWidget);
+    expect(find.text('Walk'), findsOneWidget);
+  });
+
+  testWidgets('the speech library offers no chair filter', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.lightTheme(), home: const SpeechScreen()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoicePill), findsNWidgets(3));
+    expect(find.text('Seated or chair'), findsNothing);
   });
 
   testWidgets('another suggestion starts its own session', (tester) async {
@@ -364,8 +480,8 @@ void main() {
     addSession('b', DateTime.now());
     await pumpRecovery(tester);
 
-    expect(find.text('2 sessions, goal met'), findsOneWidget);
-    expect(find.text('0 of 1 session'), findsOneWidget);
+    expect(find.text('2 sessions completed · Goal reached'), findsOneWidget);
+    expect(find.text('0 of 1 session completed'), findsOneWidget);
   });
 
   testWidgets('a missing video offers a retry and leaves completion open', (
@@ -431,6 +547,91 @@ void main() {
     expect(find.text('Added to history'), findsOneWidget);
     expect(find.text('Completed once'), findsOneWidget);
     expect(find.text('Mark as complete'), findsNothing);
+  });
+
+  testWidgets('a session already in the history is not added unnoticed', (
+    tester,
+  ) async {
+    addSession('done', DateTime.now());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: SessionPlayerPage(
+          session: const GuidedSession(
+            videoId: '4wB43bbSdm8',
+            kind: PracticeKind.movement,
+            title: 'Seated Workout',
+          ),
+          controller: null,
+          isLoading: false,
+          youtubeUrl: 'https://www.youtube.com/watch?v=x',
+          onLog: (_) async => 2,
+        ),
+      ),
+    );
+    // Opening the session saved nothing.
+    expect(singleton.recoverySessions, hasLength(1));
+
+    await tester.tap(find.text('Mark as complete'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('already in your history'), findsOneWidget);
+    expect(find.text('Add another session'), findsOneWidget);
+
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('already in your history'), findsNothing);
+    expect(find.text('Add to history'), findsOneWidget);
+  });
+
+  testWidgets('the sheet stays open while it saves, and a past day is saved '
+      'without a time', (tester) async {
+    final saved = Completer<int>();
+    final times = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: Scaffold(
+          bottomNavigationBar: SessionCompletionBar(
+            title: 'Seated Workout',
+            onLog: (time) {
+              times.add(time);
+              return saved.future;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Mark as complete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yesterday'));
+    await tester.tap(find.text('Add to history'));
+    await tester.pump();
+
+    final title = find.text('When did you complete it?');
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pump(const Duration(seconds: 1));
+    expect(title, findsOneWidget);
+    await tester.fling(title, const Offset(0, 500), 3000);
+    await tester.pump(const Duration(seconds: 1));
+    expect(title, findsOneWidget);
+
+    saved.complete(1);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Added to history'), findsOneWidget);
+    final now = DateTime.now();
+    expect(times, [DateTime(now.year, now.month, now.day - 1, 12)]);
+  });
+
+  test('a replaced load does not remove the player', () {
+    WebResourceError error(int code, {bool isMain = true}) => WebResourceError(
+      errorCode: code,
+      description: 'x',
+      isForMainFrame: isMain,
+    );
+    expect(isPlayerFailure(error(-1009)), isTrue);
+    expect(isPlayerFailure(error(-999)), isFalse);
+    expect(isPlayerFailure(error(-1009, isMain: false)), isFalse);
   });
 
   testWidgets('a failed save keeps the sheet open with the reason', (

@@ -7,6 +7,7 @@ import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
 import '../profile/care_focus_view.dart' show careFocusWords;
 import '../services/care_focus.dart';
+import '../services/cloud_backend_service.dart';
 import '../services/tutorial_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -108,6 +109,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     super.initState();
     if (_singleton.hasPersonalName) _nameController.text = _singleton.name;
     _nameController.addListener(() => setState(() {}));
+    _singleton.accountLink.addListener(_onAccountLink);
+    // A link can also start the app.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
   }
 
   @override
@@ -143,6 +147,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   @override
   void dispose() {
+    _singleton.accountLink.removeListener(_onAccountLink);
     _opening.dispose();
     _nameController.dispose();
     _nameFocus.dispose();
@@ -173,6 +178,18 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   void _openAccount({required bool signIn}) {
     _accountReturn = _stage;
     _accountSignIn = signIn;
+    _goTo(SetupStage.account);
+  }
+
+  /// Opens the account stage for a link from an email that arrives on another
+  /// stage. The answers given so far belong to the account.
+  void _onAccountLink() {
+    final link = _singleton.accountLink.value;
+    if (!mounted || link == null || _leaving || AccountScreen.isOpen) return;
+    _accountReturn = _stage == SetupStage.welcome
+        ? SetupStage.welcome
+        : SetupStage.records;
+    _accountSignIn = link is ExpiredLink;
     _goTo(SetupStage.account);
   }
 
@@ -225,6 +242,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       await _saveAnswers();
       if (mounted) _goTo(SetupStage.ready);
     } else {
+      // Weekly goals are not in the account, and nobody has chosen any here.
+      _singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0);
       await _finish(showTour: false);
     }
   }
@@ -565,7 +584,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return _buildQuestion(
       title: 'What should we call you?',
-      detail: 'Enter your first name to personalize ParkiWell.',
+      detail:
+          'Your name appears in your profile. You can add or change it later.',
       child: LabeledField(
         label: 'First name (optional)',
         child: TextField(
@@ -607,8 +627,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return _buildQuestion(
       title: 'What would you like to focus on?',
       detail:
-          'Choose one or more areas to show first on Home. You can change '
-          'them later in Profile.',
+          "Choose what you'd like to see first on Home. You can change this "
+          'later in Profile.',
       child: Column(
         children: [
           for (final focus in CareFocus.values) ...[
@@ -627,6 +647,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           text: 'Continue',
           onPressed: () => _goTo(SetupStage.goals),
         ),
+        TextActionButton(
+          text: 'Skip for now',
+          onPressed: () {
+            _focus.clear();
+            _goTo(SetupStage.goals);
+          },
+        ),
       ],
     );
   }
@@ -637,8 +664,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return _buildQuestion(
       title: 'Set your weekly goals',
       detail:
-          "Choose how often you'd like to practice. Your goals are a personal "
-          'choice, and you can change them at any time.',
+          "Choose how many sessions you'd like to complete each week. You can "
+          'change this at any time.',
       child: GroupedSection(
         children: [
           row(
@@ -661,6 +688,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ModernButton(
           text: 'Continue',
           onPressed: () => _goTo(SetupStage.records),
+        ),
+        TextActionButton(
+          text: 'Skip for now',
+          onPressed: () {
+            _movementGoal = 0;
+            _speechGoal = 0;
+            _goTo(SetupStage.records);
+          },
         ),
       ],
     );
@@ -792,7 +827,8 @@ class _StageFrame extends StatelessWidget {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) => _BottomFade(
-                    enabled: largeText,
+                    // A question can be longer than a small screen.
+                    enabled: largeText || !restsOnActions,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.gutter,

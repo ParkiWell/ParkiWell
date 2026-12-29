@@ -101,6 +101,49 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('separates routines, exercises, analysis, and the tutorial', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final MotionSessionHistory history = MotionSessionHistory();
+    Future<void> show() => pump(
+      tester,
+      MotionCoachHomeScreen(library: library, history: history),
+      size: const Size(402, 3200),
+    );
+    await show();
+    expect(find.text('Exercises and routines'), findsOneWidget);
+    expect(find.text('Seated foundation'), findsNothing);
+    await tester.tap(find.text('Routines'));
+    await tester.pump();
+    expect(find.text('Seated foundation'), findsOneWidget);
+    expect(find.textContaining('no recording'), findsOneWidget);
+    expect(find.text('Toe lifts'), findsNothing);
+    expect(find.text('Analyze a video'), findsOneWidget);
+    // One way into the tutorial before the first session and after it.
+    expect(find.text('How it works'), findsOneWidget);
+    expect(find.text('View the tutorial'), findsOneWidget);
+
+    await history.add(
+      MotionSessionRecord.fromMotionCheck(
+        exerciseId: seatedArmRaiseExercise.exerciseId,
+        exerciseTitle: 'Arm raise',
+        completedAt: DateTime.now(),
+        assessed: true,
+        coverage: 1,
+        targetRepetitions: 3,
+        engineVersion: '0.4.0',
+        repetitions: const <MotionSessionRep>[],
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await show();
+    expect(find.text('Movement progress'), findsOneWidget);
+    expect(find.text('How it works'), findsNothing);
+    expect(find.text('View the tutorial'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('the standing tab shows standing exercises only', (tester) async {
     await pump(
       tester,
@@ -125,6 +168,8 @@ void main() {
       ),
     );
     expect(find.textContaining('something stable'), findsOneWidget);
+    expect(find.textContaining('You need a stable chair'), findsOneWidget);
+    expect(find.text('Without the camera'), findsOneWidget);
   });
 
   for (final (label, size, scale) in <(String, Size, double)>[

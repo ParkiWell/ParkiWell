@@ -33,9 +33,13 @@ class DoseReceiptRow extends StatelessWidget {
                     onPressed: onUndo,
                     child: Text('Undo', textScaler: buttonTextScaler(context)),
                   ),
-                  child: Text(
-                    receipt.message,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  child: Semantics(
+                    // The card above announces a dose marked as taken.
+                    liveRegion: receipt.mark != DoseMark.taken,
+                    child: Text(
+                      receipt.message(context),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                   ),
                 ),
               ),

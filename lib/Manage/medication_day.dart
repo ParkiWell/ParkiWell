@@ -93,35 +93,13 @@ extension DoseOutcome on PlannedDose {
 }
 
 /// Recorded doses of one medication, newest first.
-List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) {
-  // Two events can exist for one dose after a change on two devices. The
-  // newest one is the answer.
-  final newest = <DateTime, ({String stamp, DoseRecord? record})>{};
-  for (final event in singleton.medicationEvents) {
-    if (event['schedule_id']?.toString() != scheduleId) continue;
-    final at = DateTime.tryParse('${event['scheduled_at']}')?.toLocal();
-    if (at == null) continue;
-    final stamp = event['client_updated_at']?.toString() ?? '';
-    final known = newest[at];
-    if (known != null && known.stamp.compareTo(stamp) > 0) continue;
-    final taken = event['status'] == 'taken';
-    newest[at] = (
-      stamp: stamp,
-      // Any other status means that the answer was cleared.
-      record: taken || event['status'] == 'skipped'
-          ? DoseRecord(
-              taken: taken,
-              scheduledAt: at,
-              takenAt: taken
-                  ? DateTime.tryParse('${event['taken_at']}')?.toLocal()
-                  : null,
-            )
-          : null,
-    );
-  }
-  return [for (final item in newest.values) ?item.record]
-    ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
-}
+List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) => [
+  for (final item in readDoseRecords(
+    singleton.medicationEvents,
+    scheduleId: scheduleId,
+  ))
+    item.record,
+]..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
 
 /// One saved medication: `[name, details, days]` and optional dose times.
 class MedicationEntry {

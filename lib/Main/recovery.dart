@@ -120,6 +120,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     final count = await showRecoveryLogSheet(
       context: context,
       title: session.title,
+      timesRecorded: (day) => timesRecordedOn(singleton, session.videoId, day),
       onSave: (completedAt) async {
         final before = _sessionIds();
         final count = await recordGuidedSession(

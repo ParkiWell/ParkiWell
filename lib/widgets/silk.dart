@@ -59,16 +59,16 @@ class SilkPalette {
           gloss: 0.42,
         );
 
-  /// A card that carries white text. Every color keeps white at 4:1 or
+  /// A card that carries white text. Every color keeps white at 4.5:1 or
   /// better, and the gloss is low so no highlight washes out a word.
   static const SilkPalette card = SilkPalette(
     base: Color(0xFF1B4BC0),
     deep: Color(0xFF12388F),
     mid: Color(0xFF1F55D2),
-    light: Color(0xFF3672E8),
-    accent: Color(0xFF0F7F8A),
+    light: Color(0xFF3169D9),
+    accent: Color(0xFF0D7580),
     floor: 0.70,
-    gloss: 0.05,
+    gloss: 0.02,
   );
 }
 

@@ -135,7 +135,13 @@ void main() {
     addRecords();
     await pump(tester, profile());
     expect(find.text('Janet Rivera'), findsOneWidget);
-    expect(find.text('1 of 4 sessions'), findsOneWidget);
+    expect(
+      find.text(
+        'Movement: 1 of 4 sessions completed\n'
+        'Speech: 0 of 3 sessions completed',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Community posts'), findsNothing);
 
     await tester.tap(find.text('Symptoms'));
@@ -157,7 +163,6 @@ void main() {
     expect(find.text('Set up your profile'), findsOneWidget);
     expect(find.text('ParkiWell Member'), findsNothing);
     expect(find.text('0'), findsNothing);
-    expect(find.text('0 of 4 sessions'), findsOneWidget);
 
     await tester.tap(find.text('Log your first symptom'));
     await tester.pumpAndSettle();
@@ -166,7 +171,7 @@ void main() {
 
   testWidgets('focus choices save on each tap', (tester) async {
     await pump(tester, profile());
-    await tester.tap(find.text('Choose'));
+    await tester.tap(find.text('Health priorities'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Speech exercises'));
     await tester.pumpAndSettle();
@@ -175,15 +180,22 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Speech exercises'), findsOneWidget);
-    expect(find.text('Change'), findsOneWidget);
   });
 
   testWidgets('goals change from the profile', (tester) async {
     addRecords();
     await pump(tester, profile());
-    await tester.tap(find.text('Edit goals'));
+    await tester.tap(find.text('Weekly goals'));
     await tester.pumpAndSettle();
-    expect(find.text('Weekly goals'), findsOneWidget);
+    expect(find.text('Save goals'), findsOneWidget);
+  });
+
+  testWidgets('having no weekly goal is a plain fact', (tester) async {
+    // The setter also starts a save, which outlives the test.
+    singleton.weeklySpeechExerciseGoal = 0;
+    singleton.weeklyPhysicalExerciseGoal = 0;
+    await pump(tester, profile());
+    expect(find.text('No weekly goals set'), findsOneWidget);
   });
 
   testWidgets('meets tap target and contrast guidelines', (tester) async {

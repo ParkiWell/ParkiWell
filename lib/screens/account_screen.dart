@@ -6,18 +6,21 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
+import '../services/auth_failure.dart';
 import '../services/auth_message.dart';
 import '../services/cloud_backend_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart' show kTopFadeExtent;
 import '../widgets/labeled_field.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
+import 'password_reset_sheet.dart';
 
 /// Creates an account or signs in to one.
 ///
@@ -47,6 +50,12 @@ class AccountScreen extends StatefulWidget {
     this.paintCanvas = true,
   });
 
+  static int _openCount = 0;
+
+  /// Whether an account screen is open. It answers a link from an email, so
+  /// nothing else has to.
+  static bool get isOpen => _openCount > 0;
+
   @override
   State<AccountScreen> createState() => _AccountScreenState();
 }
@@ -57,9 +66,8 @@ class _AccountScreenState extends State<AccountScreen> {
   /// Widest the form grows on an iPad.
   static const double _maxWidth = 520;
 
-  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
   final singleton = Singleton();
+  final _cloud = CloudBackendService();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -72,12 +80,15 @@ class _AccountScreenState extends State<AccountScreen> {
   /// Whether the current request came from an Apple or Google button.
   bool _withProvider = false;
   bool _awaitingEmailVerification = false;
+  bool _hasLeft = false;
   bool _passwordVisible = false;
   String? _emailError;
   String? _passwordError;
   AuthMessage? _notice;
+
+  /// Whether the person came here with a link that no longer works.
+  bool _linkExpired = false;
   final GlobalKey _noticeKey = GlobalKey();
-  StreamSubscription<CloudAuthProfile>? _verifiedSignInSubscription;
 
   bool get _isSignUp => _mode == _AuthMode.signUp;
 
@@ -91,26 +102,52 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void initState() {
     super.initState();
-    if (singleton.isCloudConfigured) {
-      _verifiedSignInSubscription = singleton.cloudVerifiedSignIns.listen(
-        _onVerifiedSignIn,
-      );
-    }
+    AccountScreen._openCount += 1;
+    singleton.accountLink.addListener(_onAccountLink);
+    // The link can be older than this screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
   }
 
   @override
   void dispose() {
-    _verifiedSignInSubscription?.cancel();
+    AccountScreen._openCount -= 1;
+    singleton.accountLink.removeListener(_onAccountLink);
+    // Without an answer here the account stays unused, and its session must
+    // not stay behind.
+    if (singleton.accountLink.value is VerifiedLink) {
+      unawaited(_cloud.endSessionOnDevice());
+    }
     if (_waitingForGoogle) singleton.cancelGoogleSignIn();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _onVerifiedSignIn(CloudAuthProfile profile) async {
-    if (!mounted || !_awaitingEmailVerification) return;
-    setState(() => _awaitingEmailVerification = false);
-    await _run(() => _finish(profile));
+  /// Answers a link from an email in every state of this screen.
+  void _onAccountLink() {
+    // A running request calls this again when it ends.
+    if (!mounted || _isLoading) return;
+    final link = singleton.accountLink.value;
+    if (link == null) {
+      // The link belonged to the member of this device, whose backup was
+      // paused. The account is in use again, so nothing is left to do here.
+      if (singleton.hasFullAccount) _leave();
+      return;
+    }
+    setState(() {
+      _awaitingEmailVerification = false;
+      _linkExpired = link is ExpiredLink;
+      _notice = null;
+    });
+    switch (link) {
+      case ExpiredLink():
+        _cloud.clearAccountLink();
+        HapticUtils.error();
+      case VerifiedLink(:final profile):
+        // Without the consent the form for it is on screen, and its answer
+        // leads back here.
+        if (_hasConsent) unawaited(_run(() => _finish(profile)));
+    }
   }
 
   /// Runs one account request with the loading state and one error path.
@@ -123,13 +160,17 @@ class _AccountScreenState extends State<AccountScreen> {
       _isLoading = true;
       _withProvider = withProvider;
       _notice = null;
+      _linkExpired = false;
     });
     try {
       await request();
     } catch (error) {
-      _showNotice(AuthMessage.from(error, isSignUp: _isSignUp));
+      _showFailure(AuthFailure.of(error));
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        _onAccountLink();
+      }
     }
   }
 
@@ -146,22 +187,45 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _finish(CloudAuthProfile profile) async {
+    final acceptance = LegalAcceptance.shared;
+    final hadConsent = acceptance.hasHealthConsent;
     if (_agreedAt case final at?) {
-      final acceptance = LegalAcceptance.shared;
       if (!acceptance.hasAcceptedTerms) await acceptance.acceptTerms(at: at);
       await acceptance.consentToHealthData(at: at);
+    }
+    if (singleton.accountLink.value is VerifiedLink) {
+      _cloud.useVerifiedAccount(profile);
     }
     final typedEmail = _emailController.text.trim();
     final saved = await singleton.createOrSyncAuthenticatedUser(
       displayName: _accountName(profile),
       userEmail: profile.email ?? (typedEmail.isEmpty ? null : typedEmail),
-      // An existing account keeps the name it was created with.
-      preferExistingName: !_isSignUp,
+      // An existing account keeps its name. Apple and Google also sign in to
+      // one from the form for a new account.
+      preferExistingName: true,
     );
-    if (!saved) throw Exception('Unable to complete account sync.');
+    if (!saved) {
+      // The session would make a guest look like a member whose records are
+      // backed up, so it ends with the attempt.
+      await _cloud.endSessionOnDevice();
+      if (!hadConsent) await acceptance.withdraw(LegalConsent.healthData);
+      if (mounted) setState(() => _mode = _AuthMode.signIn);
+      _showNotice(
+        singleton.signInFailure == AuthFailure.otherAccount
+            ? AuthMessage.otherAccount
+            : AuthMessage.notFinished,
+      );
+      return;
+    }
     singleton.setFirstTime(false);
+    if (mounted) _leave();
+  }
+
+  /// Closes the screen once, also when the end of the request asks again.
+  void _leave() {
+    if (_hasLeft) return;
+    _hasLeft = true;
     HapticUtils.success();
-    if (!mounted) return;
     if (widget.onComplete != null) {
       widget.onComplete!();
     } else {
@@ -169,22 +233,19 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Future<void> _signInWithApple() => _run(() async {
-    final earlierError = singleton.lastCloudError;
-    final profile = await singleton.signInWithApple();
-    if (profile != null) {
-      await _finish(profile);
-      return;
-    }
-    // Closing the Apple sheet returns null and leaves the last error in
-    // place. A failure stores a new string, even when it reads the same.
-    final error = singleton.lastCloudError;
-    if (error == null || identical(error, earlierError)) {
-      _showNotice(AuthMessage.cancelled);
-      return;
-    }
-    throw Exception(error);
-  }, withProvider: true);
+  /// Completes a sign-in, or explains why there is none.
+  ///
+  /// A sign-in that the person canceled has no failure and shows nothing,
+  /// because the form they return to says enough.
+  Future<void> _conclude(CloudAuthProfile? profile) async {
+    if (profile != null) return _finish(profile);
+    if (_cloud.lastAuthFailure case final failure?) _showFailure(failure);
+  }
+
+  Future<void> _signInWithApple() => _run(
+    () async => _conclude(await singleton.signInWithApple()),
+    withProvider: true,
+  );
 
   Future<void> _signInWithGoogle() => _run(() async {
     setState(() => _waitingForGoogle = true);
@@ -194,31 +255,22 @@ class _AccountScreenState extends State<AccountScreen> {
     } finally {
       if (mounted) setState(() => _waitingForGoogle = false);
     }
-    if (profile != null) {
-      await _finish(profile);
-      return;
-    }
-    // Null with no error means that the person cancelled.
-    final error = singleton.lastCloudError;
-    if (error != null) throw Exception(error);
-    _showNotice(AuthMessage.cancelled);
+    await _conclude(profile);
   }, withProvider: true);
 
   bool _validateFields() {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     setState(() {
-      _emailError = switch (email) {
-        '' => 'Enter your email address.',
-        _ when _emailPattern.hasMatch(email) => null,
-        _ => 'Enter a complete email address, such as name@example.com.',
-      };
+      _emailError = emailFieldError(email);
       // New accounts guard health data and need 8 characters. Sign-in accepts
       // the older 6 character passwords.
       _passwordError = switch (password.length) {
-        0 => _isSignUp ? 'Enter a password.' : 'Enter your password.',
-        < 8 when _isSignUp => 'This password has fewer than 8 characters.',
-        < 6 => 'This password is too short. Check it and try again.',
+        < 8 when _isSignUp => 'Use at least 8 characters.',
+        0 => 'Enter your password.',
+        < 6 =>
+          'Your password is at least 6 characters long. Check it and try '
+              'again.',
         _ => null,
       };
       _notice = null;
@@ -247,20 +299,26 @@ class _AccountScreenState extends State<AccountScreen> {
               email: email,
               password: password,
             );
-      if (profile != null) {
-        await _finish(profile);
-        return;
+      switch (_cloud.lastAuthFailure) {
+        // The service answers a sign-up for an existing account in one of
+        // these two ways. The panel is the same for both and for a new
+        // account, so it does not reveal who uses this app.
+        case AuthFailure.emailNotVerified:
+        case AuthFailure.emailInUse when _isSignUp:
+          if (mounted) setState(() => _awaitingEmailVerification = true);
+        case AuthFailure.emailRefused:
+          const message = AuthMessage.emailRefused;
+          if (!mounted) return;
+          setState(() => _emailError = '${message.title}. ${message.detail}');
+          HapticUtils.error();
+        default:
+          await _conclude(profile);
       }
-      final error = singleton.lastCloudError ?? 'Unknown error';
-      if (_isSignUp && error.toLowerCase().contains('verification link')) {
-        setState(() => _awaitingEmailVerification = true);
-        return;
-      }
-      throw Exception(error);
     });
   }
 
   void _switchMode() {
+    if (_isLoading) return;
     HapticUtils.selectionClick();
     setState(() {
       _mode = _isSignUp ? _AuthMode.signIn : _AuthMode.signUp;
@@ -268,15 +326,19 @@ class _AccountScreenState extends State<AccountScreen> {
       _passwordError = null;
       _notice = null;
       _awaitingEmailVerification = false;
+      _linkExpired = false;
     });
   }
+
+  void _showFailure(AuthFailure failure) =>
+      _showNotice(AuthMessage.of(failure, isSignUp: _isSignUp));
 
   /// Shows [notice] above the form. The email and the password stay in their
   /// fields.
   void _showNotice(AuthMessage notice) {
     if (!mounted) return;
     setState(() => _notice = notice);
-    if (!notice.isCancellation) HapticUtils.error();
+    HapticUtils.error();
     // The notice may be scrolled out of view.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = _noticeKey.currentContext;
@@ -304,55 +366,57 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (sent) {
-      showAppMessage(context, 'Verification email sent to $email.');
-    } else {
+      // The service sends nothing to an address that is verified already, and
+      // it does not say so.
       showAppMessage(
         context,
-        "Couldn't send the email. Check your internet connection and try "
-        'again.',
+        'If $email still needs to be verified, a new email is on its way.',
       );
+    } else {
+      final message = AuthMessage.emailNotSent(_cloud.lastAuthFailure);
+      showAppMessage(context, '${message.title}. ${message.detail}');
       HapticUtils.error();
     }
+    _onAccountLink();
   }
 
-  Future<void> _requestPasswordReset() async {
+  Future<void> _requestVerificationLink() async {
     if (_isLoading) return;
-    final email = _emailController.text.trim();
-    if (!_emailPattern.hasMatch(email)) {
-      setState(
-        () => _emailError =
-            'Enter your email address, then tap Forgot password again.',
-      );
-      HapticUtils.error();
-      return;
-    }
-    if (!singleton.isCloudConfigured) {
-      _showNotice(AuthMessage.notAvailable);
-      return;
-    }
+    final sentTo = await showVerificationLinkSheet(
+      context,
+      initialEmail: _emailController.text.trim(),
+      send: (email) async => await singleton.resendEmailVerification(email)
+          ? null
+          : AuthMessage.emailNotSent(_cloud.lastAuthFailure),
+    );
+    if (sentTo == null || !mounted) return;
+    setState(() => _linkExpired = false);
+    _emailController.text = sentTo;
+  }
 
+  Future<void> _resetPassword() async {
+    if (_isLoading) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _isLoading = true;
-      _notice = null;
       _emailError = null;
+      _passwordError = null;
+      _notice = null;
     });
-    final sent = await singleton.requestPasswordReset(email);
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-    if (sent) {
-      showAppMessage(
-        context,
-        'If $email has an account, you will receive a link to reset your '
-        'password.',
-      );
-    } else {
-      _showNotice(
-        const AuthMessage(
-          "Couldn't send the password reset email",
-          'Check your internet connection and try again.',
-        ),
-      );
-    }
+    final sentTo = await showPasswordResetSheet(
+      context,
+      initialEmail: _emailController.text.trim(),
+      send: (email) async => await singleton.requestPasswordReset(email)
+          ? null
+          : AuthMessage.emailNotSent(_cloud.lastAuthFailure),
+    );
+    if (sentTo == null || !mounted) return;
+    // The person signs in with the same address after the reset.
+    setState(() {
+      _mode = _AuthMode.signIn;
+      _awaitingEmailVerification = false;
+      _linkExpired = false;
+    });
+    _emailController.text = sentTo;
   }
 
   /// Sign in with Apple is shown only on Apple platforms, where App Store
@@ -391,16 +455,19 @@ class _AccountScreenState extends State<AccountScreen> {
                   child: EdgeFade(
                     top: kTopFadeExtent,
                     topLength: kTopFadeExtent,
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        side,
-                        AppSpace.s6,
-                        side,
-                        MediaQuery.paddingOf(context).bottom + AppSpace.section,
+                    child: LayoutBuilder(
+                      builder: (context, view) => SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          side,
+                          AppSpace.s6,
+                          side,
+                          MediaQuery.paddingOf(context).bottom +
+                              AppSpace.section,
+                        ),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: _buildContent(context, view.maxHeight),
                       ),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      child: _buildContent(context),
                     ),
                   ),
                 ),
@@ -413,7 +480,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return widget.paintCanvas ? AmbientCanvas(child: page) : page;
   }
 
-  Widget _buildContent(BuildContext context) {
+  Widget _buildContent(BuildContext context, double viewHeight) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final cloudReady = singleton.isCloudConfigured;
@@ -431,16 +498,20 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'Create an account to back up your health records and '
-                    'participate in the community. Any records already on this '
-                    'device will be transferred to your account.'
-              : 'Sign in to access your account and backed-up records. Any '
-                    'records already on this device will be added to it.',
+              ? 'Back up your health records and participate in the '
+                    'community. Any records already on this device will be '
+                    'transferred to your account.'
+              : 'Sign in to access your backed-up records. Any records already '
+                    'on this device will be added to your account.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpace.s6),
+        if (_linkExpired) ...[
+          _buildExpiredLink(),
+          const SizedBox(height: AppSpace.s6),
+        ],
         if (_awaitingEmailVerification)
-          _buildVerificationPanel()
+          ..._buildVerification()
         else if (!cloudReady)
           const StatusCard(
             icon: AppIcons.cloudOff,
@@ -451,20 +522,29 @@ class _AccountScreenState extends State<AccountScreen> {
                   'stored on this device.',
             ],
           )
-        else if (!_hasConsent)
+        else if (!_hasConsent) ...[
+          if (singleton.accountLink.value is VerifiedLink) ...[
+            const StatusCard(
+              tone: StatusTone.done,
+              title: 'One more step',
+              lines: ['Read this and agree to finish signing in.'],
+              isLive: true,
+            ),
+            const SizedBox(height: AppSpace.s6),
+          ],
           // Every way to sign in uploads the records on this device, so the
           // answers come before the first of them is offered.
           AccountConsentForm(
-            onAgreed: () => setState(() => _agreedAt = DateTime.now()),
-          )
-        else ...[
+            onAgreed: () {
+              setState(() => _agreedAt = DateTime.now());
+              _onAccountLink();
+            },
+          ),
+        ] else ...[
           if (_notice case final notice?) ...[
             StatusCard(
               key: _noticeKey,
-              tone: notice.isCancellation
-                  ? StatusTone.neutral
-                  : StatusTone.attention,
-              icon: notice.isCancellation ? AppIcons.info : null,
+              tone: StatusTone.attention,
               title: notice.title,
               lines: [notice.detail],
               isLive: true,
@@ -485,20 +565,22 @@ class _AccountScreenState extends State<AccountScreen> {
           const SizedBox(height: AppSpace.s6),
           const _OrDivider(),
           const SizedBox(height: AppSpace.s6),
-          _buildEmailForm(),
+          _buildEmailForm(viewHeight),
         ],
-        const SizedBox(height: AppSpace.s4),
-        TextActionButton(
-          text: _isSignUp
-              ? 'I already have an account'
-              : 'Create an account instead',
-          onPressed: _isLoading ? null : _switchMode,
-        ),
+        if (!_awaitingEmailVerification) ...[
+          const SizedBox(height: AppSpace.s4),
+          TextActionButton(
+            text: _isSignUp
+                ? 'I already have an account'
+                : 'Create an account instead',
+            onPressed: _isLoading ? null : _switchMode,
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildEmailForm() {
+  Widget _buildEmailForm(double viewHeight) {
     return AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -508,11 +590,15 @@ class _AccountScreenState extends State<AccountScreen> {
             child: TextField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
+              // A password manager looks for a username.
+              autofillHints: const [
+                AutofillHints.username,
+                AutofillHints.email,
+              ],
               textInputAction: TextInputAction.next,
               autocorrect: false,
               enableSuggestions: false,
-              scrollPadding: _fieldScrollPadding(),
+              scrollPadding: _fieldScrollPadding(viewHeight),
               onChanged: (_) {
                 if (_emailError == null && _notice == null) return;
                 setState(() {
@@ -529,7 +615,10 @@ class _AccountScreenState extends State<AccountScreen> {
           const SizedBox(height: AppSpace.tight),
           LabeledField(
             label: 'Password',
-            help: _isSignUp ? 'Use at least 8 characters.' : null,
+            // The error states the same requirement.
+            help: _isSignUp && _passwordError == null
+                ? 'Use at least 8 characters.'
+                : null,
             child: TextField(
               controller: _passwordController,
               obscureText: !_passwordVisible,
@@ -539,7 +628,7 @@ class _AccountScreenState extends State<AccountScreen> {
               textInputAction: TextInputAction.done,
               autocorrect: false,
               enableSuggestions: false,
-              scrollPadding: _fieldScrollPadding(),
+              scrollPadding: _fieldScrollPadding(viewHeight),
               onChanged: (_) {
                 if (_passwordError == null && _notice == null) return;
                 setState(() {
@@ -565,7 +654,7 @@ class _AccountScreenState extends State<AccountScreen> {
               alignment: Alignment.centerRight,
               child: TextActionButton(
                 text: 'Forgot password?',
-                onPressed: _isLoading ? null : _requestPasswordReset,
+                onPressed: _isLoading ? null : _resetPassword,
               ),
             ),
           SizedBox(height: _isSignUp ? AppSpace.s6 : AppSpace.s2),
@@ -579,40 +668,89 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  Widget _buildVerificationPanel() => StatusCard(
-    icon: AppIcons.mail,
-    title: 'Check your email',
-    lines: [
-      'Open the link we sent to ${_emailController.text.trim()} on this '
-          'device to verify your address and finish signing in.',
-    ],
+  Widget _buildExpiredLink() => StatusCard(
+    tone: StatusTone.attention,
+    title: AuthMessage.linkExpired.title,
+    lines: [AuthMessage.linkExpired.detail],
     actions: [
       ModernButton(
-        text: 'Send the email again',
+        text: 'Send a new verification link',
         isOutlined: true,
-        isLoading: _isLoading,
-        onPressed: _resendVerification,
+        onPressed: _requestVerificationLink,
       ),
+      TextActionButton(text: 'Reset your password', onPressed: _resetPassword),
     ],
     isLive: true,
   );
 
+  /// What to do while the address still needs to be verified.
+  ///
+  /// A sign-up shows the same words for a new address and for one that has an
+  /// account, and both find their way from here.
+  List<Widget> _buildVerification() {
+    final email = _emailController.text.trim();
+    return [
+      StatusCard(
+        icon: AppIcons.mail,
+        title: 'Check your email',
+        lines: [
+          _isSignUp
+              ? 'If $email is new to ParkiWell, we sent a link to it. Open the '
+                    'link on this device to finish creating your account.'
+              : 'Your email address still needs to be verified. Open the link '
+                    'we sent to $email on this device to finish signing in.',
+        ],
+        actions: [
+          ModernButton(
+            text: 'Send the email again',
+            isOutlined: true,
+            isLoading: _isLoading,
+            onPressed: _resendVerification,
+          ),
+        ],
+        isLive: true,
+      ),
+      const SizedBox(height: AppSpace.s6),
+      if (_isSignUp) ...[
+        Text(
+          'If you already have an account with this address, sign in or reset '
+          'your password instead.',
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        const SizedBox(height: AppSpace.s4),
+        ModernButton(text: 'Sign in', isOutlined: true, onPressed: _switchMode),
+        const SizedBox(height: AppSpace.s2),
+        TextActionButton(
+          text: 'Reset your password',
+          onPressed: _isLoading ? null : _resetPassword,
+        ),
+      ] else
+        TextActionButton(
+          text: 'Back to sign-in',
+          onPressed: _isLoading
+              ? null
+              : () => setState(() => _awaitingEmailVerification = false),
+        ),
+    ];
+  }
+
   /// The space the scroll view keeps clear around the caret of a focused
   /// field.
   ///
-  /// The bottom value brings the fields below and the primary button above
-  /// the keyboard when a field takes focus. It shrinks on a short viewport
-  /// so the caret itself always stays in view.
-  EdgeInsets _fieldScrollPadding() {
-    final visibleHeight =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom -
-        MediaQuery.paddingOf(context).top;
+  /// The top value keeps the label and its help in view. What remains of
+  /// [viewHeight] goes below the caret, for the next field and the primary
+  /// button.
+  EdgeInsets _fieldScrollPadding(double viewHeight) {
+    // The label, its help, and the upper half of the field, in units of the
+    // body text. The help takes more lines at large text.
+    final text = MediaQuery.textScalerOf(context).scale(16);
+    final label = text * (usesLargeText(context) ? 5.5 : 3.5) + 32;
+    final caret = text * 1.5;
     return EdgeInsets.fromLTRB(
       20,
+      math.min(label, math.max(20, viewHeight - caret - 20)),
       20,
-      20,
-      (visibleHeight - 120).clamp(20.0, 320.0),
+      (viewHeight - label - caret - 8).clamp(20.0, 320.0),
     );
   }
 

@@ -590,7 +590,10 @@ void main() {
       await tester.pump();
       expect(find.text('Next: Forward reach'), findsOneWidget);
       expect(find.text('40'), findsOneWidget);
-      expect(speaker.spoken.last, startsWith('Rest.'));
+      expect(
+        speaker.spoken.last,
+        startsWith('Take a short rest. Next: forward reaches.'),
+      );
 
       body.wait(10);
       await tester.tap(find.text('Skip rest'));

@@ -20,8 +20,11 @@ import 'session_thumbnail.dart';
 import 'speech.dart';
 import 'week_panel.dart';
 
-/// The Plan view: a suggested session, the week so far, more suggestions, and
-/// the libraries.
+/// The Plan view: a suggested session, the ways to browse, the week so far, and
+/// more sessions.
+///
+/// The browse rows come right after the suggestion, so that every kind of
+/// practice is in reach without scrolling on most phones.
 class RecoveryPlanView extends StatelessWidget {
   final RecoverySnapshot data;
   final ValueChanged<GuidedSession> onStart;
@@ -64,9 +67,19 @@ class RecoveryPlanView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (next != null) ...[
-                  _entrance(_SuggestedSession(session: next, onStart: onStart)),
+                  _entrance(
+                    _SuggestedSession(
+                      session: next,
+                      reason: data.planReason,
+                      onStart: onStart,
+                    ),
+                  ),
                   const SizedBox(height: AppSpace.section),
                 ],
+                const CanvasHeading(title: 'Browse sessions'),
+                const SizedBox(height: AppSpace.s1),
+                const _BrowseRows(),
+                const SizedBox(height: AppSpace.section),
                 _entrance(
                   WeekPanel(
                     week: data.week,
@@ -79,9 +92,10 @@ class RecoveryPlanView extends StatelessWidget {
                 if (later.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.section),
                   const SectionHeading(
-                    title: 'More suggestions',
+                    title: 'More sessions to explore',
                     description:
-                        'Based on your weekly goals and completed sessions.',
+                        "Based on your weekly goals and the sessions you've "
+                        'completed least often.',
                   ),
                   const SizedBox(height: AppSpace.s2),
                   for (final session in later)
@@ -91,10 +105,6 @@ class RecoveryPlanView extends StatelessWidget {
                       onStart: () => onStart(session),
                     ),
                 ],
-                const SizedBox(height: AppSpace.section),
-                const CanvasHeading(title: 'Browse all sessions'),
-                const SizedBox(height: AppSpace.s1),
-                const _BrowseRows(),
               ],
             ),
           ),
@@ -106,26 +116,49 @@ class RecoveryPlanView extends StatelessWidget {
 
 class _SuggestedSession extends StatelessWidget {
   final GuidedSession session;
+  final String reason;
   final ValueChanged<GuidedSession> onStart;
 
-  const _SuggestedSession({required this.session, required this.onStart});
+  const _SuggestedSession({
+    required this.session,
+    required this.reason,
+    required this.onStart,
+  });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodyLarge?.copyWith(
-      color: Colors.white.withValues(alpha: 0.92),
+    final muted = Colors.white.withValues(alpha: 0.92);
+    final largeText = usesLargeText(context);
+    final why = Text(
+      reason,
+      style: textTheme.bodyMedium?.copyWith(color: muted),
     );
-    final facts = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Suggested session',
-          style: textTheme.titleSmall?.copyWith(color: Colors.white),
-        ),
-        const SizedBox(height: AppSpace.s1),
-        MetadataLine([session.kind.label, ?session.lengthLabel], style: muted),
-      ],
+    final words = Semantics(
+      header: true,
+      label:
+          'Suggested session. ${session.title}. '
+          '${session.spokenSummary}',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Suggested session',
+            style: textTheme.bodyMedium?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            session.title,
+            style: textTheme.headlineSmall?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: AppSpace.s1),
+          MetadataLine([
+            session.kind.label,
+            ?session.lengthLabel,
+          ], style: textTheme.bodyMedium?.copyWith(color: Colors.white)),
+        ],
+      ),
     );
 
     return HeroSurface(
@@ -134,38 +167,21 @@ class _SuggestedSession extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            label:
-                'Suggested session. ${session.title}. '
-                '${session.spokenSummary}',
-            excludeSemantics: true,
-            child: Column(
+          // Large text needs the width of the picture and puts the reason
+          // last, so that the title and the button share the first screen.
+          if (largeText)
+            words
+          else
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Large text needs the width of the picture, so that the title
-                // and the button share the first screen.
-                if (usesLargeText(context))
-                  facts
-                else
-                  Row(
-                    children: [
-                      _FramedPicture(session: session),
-                      const SizedBox(width: AppSpace.s4),
-                      Expanded(child: facts),
-                    ],
-                  ),
-                const SizedBox(height: AppSpace.s4),
-                Text(
-                  session.title,
-                  style: textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                  ),
-                ),
+                Expanded(child: words),
+                const SizedBox(width: AppSpace.s4),
+                _FramedPicture(session: session),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpace.card),
+          if (!largeText) ...[const SizedBox(height: AppSpace.s3), why],
+          const SizedBox(height: AppSpace.s4),
           ModernButton(
             text: 'Start session',
             icon: AppIcons.play,
@@ -173,6 +189,7 @@ class _SuggestedSession extends StatelessWidget {
             textColor: SilkPalette.card.deep,
             onPressed: () => onStart(session),
           ),
+          if (largeText) ...[const SizedBox(height: AppSpace.s4), why],
         ],
       ),
     );
@@ -188,7 +205,7 @@ class _FramedPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 132,
+      width: 116,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.92),
@@ -237,19 +254,19 @@ class _BrowseRows extends StatelessWidget {
             CanvasRow(
               leading: _glyph(context, PracticeKind.motionCoach),
               title: 'Motion Coach',
-              subtitle: 'Guided exercises with real-time movement feedback',
+              subtitle: 'Exercises with camera feedback',
               onTap: () => openMotionCoach(context),
             ),
           CanvasRow(
             leading: _glyph(context, PracticeKind.movement),
             title: 'Movement sessions',
-            subtitle: 'Mobility, balance, and strength',
+            subtitle: 'Videos for strength and balance',
             onTap: () => _open(context, const ExerciseScreen()),
           ),
           CanvasRow(
             leading: _glyph(context, PracticeKind.speech),
             title: 'Speech sessions',
-            subtitle: 'Voice, clarity, breathing, and pace',
+            subtitle: 'Videos for voice and clear speech',
             onTap: () => _open(context, const SpeechScreen()),
           ),
         ],

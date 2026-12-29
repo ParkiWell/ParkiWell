@@ -287,7 +287,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           // the tabs as MediaQuery padding.
           extendBody: true,
           appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(kAppTopBarHeight),
+            preferredSize: topBarLimit(context),
             child: _buildTopBar(colors),
           ),
           // Content dissolves under the title and runs behind the tab bar,
@@ -335,20 +335,25 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           child: Container(
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            // Large text scrolls inside the warning, so the page under it stays
+            // in view.
+            constraints: BoxConstraints(maxHeight: media.size.height * 0.35),
             // Fixed pair (not theme tokens): 6.4:1 in both themes.
             decoration: BoxDecoration(
               color: const Color(0xFFB91C1C),
               borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: const Text(
-              "ParkiWell can't save data on this device right now. Restart the "
-              'app. If the problem continues, contact support.',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
+            child: const SingleChildScrollView(
+              child: Text(
+                "ParkiWell can't save data on this device right now. Restart "
+                'the app. If the problem continues, contact support.',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
+                ),
               ),
             ),
           ),

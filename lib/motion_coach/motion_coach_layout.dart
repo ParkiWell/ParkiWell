@@ -26,7 +26,7 @@ const Color motionFollow = Color(0xFF5CE1E6);
 const Color motionDanger = Color(0xFFFF8A8A);
 
 /// The main button on [motionNight].
-const Color motionAction = Color(0xFF2866EE);
+const Color motionAction = Color(0xFF2763E6);
 
 /// Widest a column of Motion Coach content grows on a tablet.
 const double motionContentMaxWidth = 680;

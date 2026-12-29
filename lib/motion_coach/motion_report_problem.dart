@@ -9,6 +9,7 @@ import '../widgets/status_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
+import 'motion_report_actions.dart';
 import 'motion_report_framing.dart';
 import 'motion_report_page.dart';
 
@@ -27,6 +28,7 @@ class MotionReportProblem extends StatelessWidget {
     this.advice = const <String>[],
     this.notes = const <String>[],
     this.secondary,
+    this.onShare,
     this.showFraming = true,
     this.library,
   });
@@ -40,6 +42,9 @@ class MotionReportProblem extends StatelessWidget {
   final List<String> notes;
   final MotionReportAction primary;
   final MotionReportAction? secondary;
+
+  /// Set for a recording that can be played and is deleted with this page.
+  final ValueChanged<Rect?>? onShare;
 
   /// Whether the way the video was filmed can be the cause.
   final bool showFraming;
@@ -57,7 +62,11 @@ class MotionReportProblem extends StatelessWidget {
             Reveal(
               child: StatusCard(
                 title: title,
-                lines: <String>[explanation],
+                lines: <String>[
+                  explanation,
+                  'No result was saved.',
+                  if (onShare != null) motionVideoDeletion,
+                ],
                 tone: StatusTone.attention,
                 isLive: true,
                 actions: <Widget>[
@@ -71,6 +80,8 @@ class MotionReportProblem extends StatelessWidget {
                       isOutlined: true,
                       onPressed: action.onPressed,
                     ),
+                  if (onShare case final ValueChanged<Rect?> onShare)
+                    MotionShareVideoButton(onShare: onShare),
                 ],
               ),
             ),

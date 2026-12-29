@@ -328,7 +328,8 @@ def after_first_pause(samples: np.ndarray) -> np.ndarray | None:
     ended = indices[:-1] - indices[0]
     gaps[(ended < 60) | (ended > 125)] = 0
     longest = int(np.argmax(gaps))
-    if gaps[longest] < 15:
+    # A shorter gap can be a stop consonant inside a word.
+    if gaps[longest] < 12:
         return None
     start = indices[longest + 1]
     lead = min(4, gaps[longest] // 2)

@@ -15,6 +15,9 @@ import 'community_models.dart';
 import 'community_post_actions.dart';
 import 'community_post_tile.dart';
 
+/// The two views of the Community tab for a member.
+const List<String> communityTabs = ['Feed', 'Resources'];
+
 /// The posts of the community, for a member.
 class CommunityFeedView extends StatelessWidget {
   final CommunityFeedController feed;
@@ -35,7 +38,16 @@ class CommunityFeedView extends StatelessWidget {
             return feed.refresh();
           },
           // Starts the indicator below the floating bars.
-          edgeOffset: MediaQuery.paddingOf(context).top + kSegmentedTabsHeight,
+          edgeOffset:
+              MediaQuery.paddingOf(context).top +
+              SegmentedTabs.heightOf(
+                context,
+                labels: communityTabs,
+                width:
+                    MediaQuery.sizeOf(context).width -
+                    MediaQuery.paddingOf(context).horizontal -
+                    AppSpace.gutter * 2,
+              ),
           child: CustomScrollView(
             key: const PageStorageKey('community-feed-scroll'),
             physics: const AlwaysScrollableScrollPhysics(
@@ -49,10 +61,10 @@ class CommunityFeedView extends StatelessWidget {
               ),
               if (posts.isEmpty)
                 SliverPadding(
-                  padding: padding,
+                  padding: gutter,
                   sliver: SliverToBoxAdapter(child: _EmptyFeed(feed: feed)),
                 )
-              else ...[
+              else
                 SliverPadding(
                   padding: gutter,
                   sliver: SliverList.separated(
@@ -66,27 +78,56 @@ class CommunityFeedView extends StatelessWidget {
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: padding,
-                  sliver: SliverToBoxAdapter(
-                    child: feed.hasMore
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 20),
-                            child: ModernButton(
-                              text: 'View older posts',
-                              isOutlined: true,
-                              isLoading: feed.isLoadingOlder,
-                              onPressed: feed.loadOlder,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+              SliverPadding(
+                padding: padding,
+                sliver: SliverToBoxAdapter(
+                  child: feed.hasMore
+                      ? _LoadMore(feed: feed)
+                      : const SizedBox.shrink(),
                 ),
-              ],
+              ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Loads the next page, and says so when that failed.
+class _LoadMore extends StatelessWidget {
+  final CommunityFeedController feed;
+
+  const _LoadMore({required this.feed});
+
+  @override
+  Widget build(BuildContext context) {
+    final error = feed.olderError;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        if (error != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              feed.isOnline ? error : "You're offline. $error",
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          const SizedBox(height: AppSpace.s3),
+        ],
+        ModernButton(
+          text: error != null
+              ? 'Try again'
+              : feed.sort == FeedSort.oldest || feed.hidesPosts
+              ? 'View more posts'
+              : 'View older posts',
+          isOutlined: true,
+          isLoading: feed.isLoadingOlder,
+          onPressed: feed.loadOlder,
+        ),
+      ],
     );
   }
 }
@@ -107,6 +148,20 @@ class _FeedHeader extends StatelessWidget {
       if (feed.onlyMine) 'My posts',
       if (feed.sort != FeedSort.newest) feed.sort.label,
     ];
+
+    // The orders by likes and comments compare only what is loaded.
+    final note = feed.isSearching
+        ? (feed.visiblePosts.isEmpty ? null : 'Searching all posts…')
+        : feed.searchedLoadedOnly && feed.visiblePosts.isNotEmpty
+        ? feed.isOnline
+              ? "Couldn't search all posts. Showing matches from the posts "
+                    'that are already loaded.'
+              : "You're offline. Showing matches from saved posts only."
+        : feed.hasMore &&
+              (feed.sort == FeedSort.mostLiked ||
+                  feed.sort == FeedSort.mostDiscussed)
+        ? 'This order covers the posts loaded so far.'
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,7 +197,15 @@ class _FeedHeader extends StatelessWidget {
               child: MetadataLine(filters),
             ),
           ),
-        if (feed.loadError != null && feed.hasPosts)
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s2),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(note, style: textTheme.bodyMedium),
+            ),
+          ),
+        if (feed.loadError != null && feed.hasPosts && !feed.hidesPosts)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s4),
             child: AdaptiveRow(
@@ -189,13 +252,32 @@ class _EmptyFeed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (feed.isLoading && !feed.hasPosts) return const _FeedSkeleton();
+    if (feed.isSearching || feed.isLoading && !feed.hasPosts) {
+      return const _FeedSkeleton();
+    }
 
     final (title, message, action) = switch (feed) {
-      _ when feed.hasPosts => (
+      _ when feed.searchedLoadedOnly && !feed.isOnline => (
+        "You're offline",
+        'None of the saved posts match. Connect to the internet to search all '
+            'posts.',
+        ('Try again', feed.refresh),
+      ),
+      _ when feed.searchedLoadedOnly => (
+        "Couldn't search posts",
+        'None of the loaded posts match, but others might. Try again.',
+        ('Try again', feed.refresh),
+      ),
+      // Every post of this page is from a blocked member.
+      _ when feed.hasMore => (
+        'No posts to show here',
+        'The posts on this page are from members you blocked.',
+        null,
+      ),
+      _ when feed.hidesPosts => (
         'No matching posts',
         'Try a different search or topic.',
-        ('Show all posts', feed.clearFilters),
+        ('Clear filters', feed.clearFilters),
       ),
       _ when feed.loadError != null && !feed.isOnline => (
         "You're offline",

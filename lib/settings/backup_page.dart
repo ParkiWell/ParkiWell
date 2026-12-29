@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../Manage/record_summary.dart';
 import '../legal/legal_document.dart' show legalContactEmail;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
@@ -51,13 +52,23 @@ class _BackupPageState extends State<BackupPage> {
 
   void _onChange() {
     final next = widget.readAccount();
-    if (mounted && next != _account) setState(() => _account = next);
+    if (!mounted || next == _account) return;
+    setState(() {
+      // A backup that finished in the background settles an earlier failure.
+      if (next.lastBackup != _account.lastBackup) _lastAttemptFailed = false;
+      _account = next;
+    });
   }
 
   Future<void> _backUpNow() async {
-    // Refused changes go back in the queue, or the backup skips them.
-    if (_account.refused > 0) await _singleton.retryDeadLetteredMutations();
-    final done = await _singleton.syncNow();
+    var done = false;
+    try {
+      // Refused changes go back in the queue, or the backup skips them.
+      if (_account.refused > 0) await _singleton.retryDeadLetteredMutations();
+      done = await _singleton.syncNow();
+    } catch (_) {
+      // The queue could not be written, and is what it was before.
+    }
     if (!mounted) return;
     done ? HapticUtils.success() : HapticUtils.error();
     // The status card announces the result.
@@ -76,11 +87,10 @@ class _BackupPageState extends State<BackupPage> {
       message:
           'This withdraws your consent. Your account, its online records, and '
           'your community posts will be permanently deleted.\n\n'
-          'The records on this device stay, including your latest 60 Motion '
-          'Coach results, and you can keep using ParkiWell without an '
-          'account.'
-          '${_account.olderHistoryHidden ? ' This device has only your most '
-                    'recent records. Older ones will be deleted.' : ''}',
+          'Your records on this device are kept, including your Motion Coach '
+          'results, and you can keep using ParkiWell without an account. '
+          'ParkiWell first copies the records in your account to this device, '
+          'and deletes nothing if that fails.',
       primary: const DialogChoice('Delete account and keep records', true),
     );
     if (confirmed != true || !mounted) return;
@@ -94,12 +104,19 @@ class _BackupPageState extends State<BackupPage> {
     });
     showSettingsMessage(
       messenger,
-      !done
+      !done && _singleton.accountCopyFailed
+          ? "Your records couldn't all be copied to this device, so nothing "
+                'was deleted. Check your connection and try again.'
+          : !done && _singleton.isAccountDeletionUnconfirmed
+          ? "ParkiWell couldn't confirm that your account was deleted. Your "
+                'records are still stored on this device. ParkiWell will check '
+                "again when you're connected to the internet."
+          : !done
           ? 'Your account was not deleted. Check your connection and try '
                 'again.'
           : _singleton.accountDeletionWasPartial
           ? 'Your online records were deleted, but your sign-in record was '
-                'not. Write to $legalContactEmail to have it removed.'
+                'not. Email us at $legalContactEmail to have it removed.'
           : 'Your account was deleted. Your records are stored on this device.',
       duration: const Duration(seconds: 8),
     );
@@ -144,7 +161,9 @@ class _BackupPageState extends State<BackupPage> {
                   ),
               ] else if (account.signedIn)
                 ModernButton(
-                  text: 'Back up now',
+                  text: account.deletion == DeletionState.unconfirmed
+                      ? 'Check again'
+                      : 'Back up now',
                   isOutlined: status.state == BackupState.upToDate,
                   isLoading: account.syncing,
                   onPressed: _backUpNow,
@@ -171,9 +190,8 @@ class _BackupPageState extends State<BackupPage> {
           GroupedSection(
             header: 'Backup files',
             footer: account.olderHistoryHidden
-                ? 'This device shows your most recent records. Your full '
-                      'history is in your account, so a file exported here '
-                      'contains only the recent records.'
+                ? 'Some Motion Coach results in your account are not on this '
+                      'device, so a file exported here does not contain them.'
                 : null,
             children: [
               // The Builder gives the share sheet the row it belongs to.
@@ -187,6 +205,20 @@ class _BackupPageState extends State<BackupPage> {
                 title: 'Restore from a backup file',
                 onTap: () =>
                     openSettingsPage<void>(context, const RestorePage()),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Health summary',
+            children: [
+              ValueRow(
+                title: 'Share a summary',
+                subtitle: 'A readable text for you or your care team.',
+                onTap: () => openSettingsPage<void>(
+                  context,
+                  const RecordSummaryScreen(),
+                ),
               ),
             ],
           ),

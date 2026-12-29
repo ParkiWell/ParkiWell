@@ -211,9 +211,9 @@ class MotionReportController extends ChangeNotifier {
         height: measured.height,
         template: await library.templateFor(exercise.exerciseId),
       );
+      await _loadGuidePoses();
       if (_disposed) return;
       await _save(exercise, result);
-      await _loadGuidePoses();
       if (_disposed) return;
       _emit(
         MotionReportReady(
@@ -292,12 +292,18 @@ class MotionReportController extends ChangeNotifier {
           ],
         );
     await _write(record);
-    unawaited(_log(record));
+    if (!_disposed) unawaited(_log(record));
   }
 
   Future<void> _write(MotionSessionRecord record) async {
     try {
       await history.add(record);
+      if (_disposed && _state is MotionReportWorking) {
+        // The person canceled while the result was being written, and was told
+        // that there would be no report.
+        await history.removeById(record.id);
+        return;
+      }
       _saved = true;
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Report could not be saved', error, stackTrace);

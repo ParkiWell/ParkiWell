@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../Manage/choice_tile.dart';
 import '../services/care_focus.dart';
 import '../theme/app_icons.dart';
-import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
@@ -24,80 +21,6 @@ import '../widgets/sheet_frame.dart';
       ),
       CareFocus.speech => (label: 'Speech exercises', icon: AppIcons.speech),
     };
-
-/// The areas that Home shows first, straight on the page canvas.
-class CareFocusView extends StatelessWidget {
-  const CareFocusView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    return ListenableBuilder(
-      listenable: CareFocusStore.shared,
-      builder: (context, _) {
-        final chosen = [
-          for (final focus in CareFocus.values)
-            if (CareFocusStore.shared.includes(focus)) focus,
-        ];
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AdaptiveRow(
-                stackedGap: 0,
-                trailing: TextButton(
-                  onPressed: () => showCareFocusSheet(context),
-                  child: Text(
-                    chosen.isEmpty ? 'Choose' : 'Change',
-                    semanticsLabel: chosen.isEmpty
-                        ? 'Choose health priorities'
-                        : 'Change health priorities',
-                    textScaler: buttonTextScaler(context),
-                  ),
-                ),
-                child: Semantics(
-                  header: true,
-                  child: Text('Health priorities', style: textTheme.titleLarge),
-                ),
-              ),
-              const SizedBox(height: AppSpace.s1),
-              if (chosen.isEmpty)
-                Text(
-                  "Choose the areas you'd like to see first on Home.",
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                )
-              else
-                for (final focus in chosen)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          careFocusWords(focus).icon,
-                          size: scaledIconSize(context, 24),
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            careFocusWords(focus).label,
-                            style: textTheme.bodyLarge,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
 
 /// Opens the choice of health priorities. Each tap is saved at once.
 Future<void> showCareFocusSheet(BuildContext context) =>
@@ -122,7 +45,9 @@ class _CareFocusSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SheetFrame(
       title: 'Health priorities',
-      description: 'Choose one or more areas to show first on Home.',
+      description:
+          "Choose what you'd like to see first on Home. Everything else stays "
+          'available.',
       action: ModernButton(
         text: 'Done',
         onPressed: () => Navigator.pop(context),

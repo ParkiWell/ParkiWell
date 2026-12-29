@@ -161,25 +161,6 @@ void main() {
       expect(history.entries.last.overallScore, 5);
     });
 
-    test('averages only scored sessions', () async {
-      final MotionSessionHistory history = MotionSessionHistory();
-      await history.record(
-        _evaluation(score: 80),
-        completedAt: DateTime.utc(2026, 7, 28),
-      );
-      await history.record(
-        _evaluation(score: null),
-        completedAt: DateTime.utc(2026, 7, 29),
-      );
-      await history.record(
-        _evaluation(score: 60),
-        completedAt: DateTime.utc(2026, 7, 30),
-      );
-
-      expect(history.recentAverageScore(), 70);
-      expect(history.recentAverageScore(count: 1), 60);
-    });
-
     test('builds a per-exercise trend, newest first', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       await history.record(
@@ -286,9 +267,10 @@ void main() {
       // remove a field today's parser requires.
       final SharedPreferences preferences =
           await SharedPreferences.getInstance();
-      final List<Object?> stored =
-          jsonDecode(preferences.getString(MotionSessionHistory.storageKey)!)
-              as List<Object?>;
+      final List<Object?> stored = <Object?>[
+        for (final MotionSessionRecord entry in writer.entries)
+          entry.toLocalJson(),
+      ];
       (stored.first! as Map<String, Object?>).remove('routine_id');
       await preferences.setString(
         MotionSessionHistory.storageKey,
@@ -300,6 +282,44 @@ void main() {
 
       expect(entries, hasLength(1));
       expect(entries.single.overallScore, 80);
+    });
+
+    test('keeps far more than 60 sessions with their reports', () async {
+      const int limit = MotionSessionHistory.maximumEntries;
+      expect(limit, 1000);
+      MotionSessionRecord at(int number) =>
+          MotionSessionRecord.fromJson(<String, Object?>{
+            ..._reported().toLocalJson(),
+            'id': '$number',
+            'completed_at': DateTime.utc(
+              2024,
+            ).add(Duration(days: number)).toIso8601String(),
+          });
+      final MotionSessionHistory history = MotionSessionHistory();
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        for (int number = 0; number < limit; number += 1) at(number),
+      ]);
+      final List<MotionSessionRecord> stored = await MotionSessionHistory()
+          .load();
+      expect(stored, hasLength(limit));
+      expect(stored.last.id, '0');
+      expect(stored.last.report, isNotNull);
+
+      // Only the oldest one makes room.
+      await history.add(at(limit));
+      final List<MotionSessionRecord> next = await MotionSessionHistory()
+          .load();
+      expect(next, hasLength(limit));
+      expect(next.first.id, '$limit');
+      expect(next.last.id, '1');
+      expect(await history.mergeFromCloud(<MotionSessionRecord>[at(0)]), 0);
+    });
+
+    test('treats damaged compressed history as empty', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        MotionSessionHistory.storageKey: 'gz1:AAAA',
+      });
+      expect(await MotionSessionHistory().load(), isEmpty);
     });
 
     test('treats unreadable stored history as empty', () async {
@@ -460,6 +480,27 @@ void main() {
       );
     });
 
+    test('compares only scores of the newest engine version', () async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      for (final (int day, double score, String version)
+          in <(int, double, String)>[
+            (1, 40, '0.3.0'),
+            (2, 42, '0.3.0'),
+            (3, 80, '0.4.0'),
+            (4, 90, '0.4.0'),
+          ]) {
+        await history.add(
+          _reported(day: day, score: score, engineVersion: version),
+        );
+      }
+      expect(
+        history.resultsFor(_exerciseId).map((result) => result.score),
+        <double>[80, 90],
+      );
+      expect(history.scoredCountFor(_exerciseId), 4);
+      expect(history.resultsFor('sit_to_stand'), isEmpty);
+    });
+
     test('merges cloud records by id with local winning collisions', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       final MotionSessionRecord local = await history.record(
@@ -524,6 +565,7 @@ MotionSessionRecord _reported({
   int day = 1,
   double score = 77,
   String exerciseId = _exerciseId,
+  String engineVersion = '0.4.0',
 }) => MotionSessionRecord.fromMotionCheck(
   exerciseId: exerciseId,
   exerciseTitle: 'Seated bilateral arm raise',
@@ -531,7 +573,7 @@ MotionSessionRecord _reported({
   assessed: true,
   coverage: 1,
   targetRepetitions: 3,
-  engineVersion: '0.4.0',
+  engineVersion: engineVersion,
   repetitions: const <MotionSessionRep>[],
   report: SessionReport.fromJson(<String, Object?>{..._report, 'score': score}),
 );

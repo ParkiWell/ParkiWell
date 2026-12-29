@@ -33,6 +33,7 @@ class ParkiWellDateTimeField extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Semantics(
+      container: true,
       button: true,
       label: '$label, $value',
       child: InkWell(
@@ -140,10 +141,15 @@ Future<TimeOfDay?> showParkiWellTimePicker({
                 wheelBuild += 1;
               });
             },
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              textScaler: buttonTextScaler(context),
+            // The value is the time that the wheel now shows. A screen reader
+            // speaks it after each press.
+            child: Semantics(
+              value: pendingTime.format(context),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                textScaler: buttonTextScaler(context),
+              ),
             ),
           );
           final large = usesLargeText(context);

@@ -15,7 +15,7 @@ import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart' show HeroSurface;
+import '../widgets/silk.dart' show HeroSurface, SilkPalette;
 import 'guide_pose_picture.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show MotionScreenScroll;
@@ -27,13 +27,15 @@ import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
 import 'motion_report_launcher.dart';
 import 'motion_routine_catalog.dart';
+import 'motion_score.dart' show sessionDayLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
 /// The front page of Motion Coach.
 ///
 /// It leads with one suggested exercise. Below that are the results so far,
-/// every exercise, the routines, and the analysis of an existing video.
+/// one place to choose an exercise or a routine, the analysis of an existing
+/// video, and the tutorial.
 class MotionCoachHomeScreen extends StatefulWidget {
   const MotionCoachHomeScreen({super.key, this.library, this.history});
 
@@ -49,7 +51,11 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
       widget.library ?? MotionReferenceLibrary.shared;
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
-  MotionExercisePosture _posture = MotionExercisePosture.seated;
+
+  /// The list on screen: one for each [MotionExercisePosture], then the
+  /// routines.
+  int _list = MotionExercisePosture.seated.index;
+  bool get _showsRoutines => _list == MotionExercisePosture.values.length;
 
   /// True while another page covers this one, so the clip does not play
   /// behind it.
@@ -74,7 +80,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
 
   Future<void> _loadHistory() async {
     try {
-      await _history.load();
+      if (!_history.isLoaded) await _history.load();
       if (mounted) setState(() {});
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Could not load motion history', error, stackTrace);
@@ -163,7 +169,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     final hasHistory = _history.entries.isNotEmpty;
     final exercises = [
       for (final exercise in measurableExercises)
-        if (exercise.posture == _posture) exercise,
+        if (exercise.posture.index == _list) exercise,
     ];
     return AppPage(
       title: 'Motion Coach',
@@ -200,8 +206,9 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             if (!available) ...[
               const SizedBox(height: AppSpace.tight),
               Text(
-                'Camera sessions are currently unavailable. You can still '
-                'view each exercise and its instructions.',
+                'Camera sessions and video analysis are currently '
+                'unavailable. You can still view each exercise and its '
+                'instructions.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -215,75 +222,80 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                       unawaited(_push(MotionProgressScreen(history: _history))),
                 ),
               ),
-            ] else ...[
+            ],
+            const SizedBox(height: AppSpace.section),
+            SectionHeading(
+              title: 'Exercises and routines',
+              description: _showsRoutines
+                  ? 'Several exercises in sequence, with rest periods and no '
+                        'recording.'
+                  : 'One exercise at a time. It is recorded on your device '
+                        'for the report, and the recording is deleted '
+                        'afterward.',
+            ),
+            const SizedBox(height: AppSpace.heading),
+            SegmentedTabs(
+              labels: const ['Seated', 'Standing', 'Routines'],
+              index: _list,
+              onChanged: (index) => setState(() => _list = index),
+            ),
+            const SizedBox(height: AppSpace.tight),
+            if (_showsRoutines)
+              GroupedSection(
+                children: [
+                  for (final routine in motionRoutineCatalog)
+                    _HomeRow(
+                      title: routine.title,
+                      facts: routine.facts,
+                      onTap: available
+                          ? () => unawaited(
+                              _visit(
+                                () => startMotionRoutine(
+                                  context,
+                                  routine,
+                                  library: _library,
+                                  history: _history,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                ],
+              )
+            else
+              GroupedSection(
+                children: [
+                  for (final exercise in exercises)
+                    _ExerciseRow(
+                      exercise: exercise,
+                      library: _library,
+                      onTap: () => _openExercise(exercise),
+                    ),
+                ],
+              ),
+            if (!hasHistory) ...[
               const SizedBox(height: AppSpace.section),
               const _HowItWorks(),
             ],
             const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Exercises'),
-            const SizedBox(height: AppSpace.heading),
-            SegmentedTabs(
-              labels: const ['Seated', 'Standing'],
-              index: _posture.index,
-              onChanged: (index) => setState(
-                () => _posture = MotionExercisePosture.values[index],
-              ),
-            ),
-            const SizedBox(height: AppSpace.tight),
             GroupedSection(
               children: [
-                for (final exercise in exercises)
-                  _ExerciseRow(
-                    exercise: exercise,
-                    library: _library,
-                    lastScore: _history
-                        .lastResultFor(exercise.exerciseId)
-                        ?.score,
-                    onTap: () => _openExercise(exercise),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.section),
-            const SectionHeading(
-              title: 'Routines',
-              description: 'Several exercises in sequence, with rest periods.',
-            ),
-            const SizedBox(height: AppSpace.heading),
-            GroupedSection(
-              children: [
-                for (final routine in motionRoutineCatalog)
+                _HomeRow(
+                  title: 'Analyze a video',
+                  facts: const [
+                    'Compare a video of yourself with a reference movement',
+                  ],
+                  onTap: available ? () => unawaited(_analyzeVideo()) : null,
+                ),
+                // The steps have a button for it before the first session.
+                if (hasHistory)
                   _HomeRow(
-                    title: routine.title,
-                    facts: routine.facts,
-                    onTap: available
-                        ? () => unawaited(
-                            _visit(
-                              () => startMotionRoutine(
-                                context,
-                                routine,
-                                library: _library,
-                                history: _history,
-                              ),
-                            ),
-                          )
-                        : null,
+                    title: 'View the tutorial',
+                    facts: const ['Practice with or without the camera'],
+                    onTap: () =>
+                        unawaited(_visit(() => openMotionTutorial(context))),
                   ),
               ],
-            ),
-            const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Video analysis'),
-            const SizedBox(height: AppSpace.s2),
-            Text(
-              'Use a video of yourself doing one of these exercises. The '
-              'report compares your movement with the reference movement.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.tight),
-            ModernButton(
-              text: 'Analyze a video',
-              icon: AppIcons.video,
-              isOutlined: true,
-              onPressed: () => unawaited(_analyzeVideo()),
             ),
             const SizedBox(height: AppSpace.section),
             Text(
@@ -334,7 +346,7 @@ class _SuggestedExercise extends StatelessWidget {
               onTap: onOpen,
               child: SizedBox(
                 // Large text needs the room more than the picture does.
-                height: usesLargeText(context) ? 150 : 210,
+                height: usesLargeText(context) ? 150 : 172,
                 child: MotionReferenceView(
                   key: ValueKey<String>(exercise.exerciseId),
                   exercise: exercise,
@@ -375,7 +387,7 @@ class _SuggestedExercise extends StatelessWidget {
                 ModernButton(
                   text: available ? 'Start exercise' : 'View exercise',
                   backgroundColor: Colors.white,
-                  textColor: const Color(0xFF12388F),
+                  textColor: SilkPalette.card.deep,
                   onPressed: available ? onStart : onOpen,
                 ),
                 const SizedBox(height: AppSpace.s3),
@@ -434,7 +446,8 @@ class _HowItWorks extends StatelessWidget {
   }
 }
 
-/// The number of sessions and the latest score, which open all results.
+/// The number of sessions and the day of the latest one, which open all
+/// results.
 class _ProgressLine extends StatelessWidget {
   const _ProgressLine({required this.history, required this.onTap});
 
@@ -443,7 +456,7 @@ class _ProgressLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final score = history.entries.first.overallScore;
+    final last = history.entries.first.completedAt;
     final count = history.entries.length;
     return GroupedSection(
       children: [
@@ -455,7 +468,7 @@ class _ProgressLine extends StatelessWidget {
               'Last $count sessions'
             else
               count == 1 ? '1 session' : '$count sessions',
-            if (score != null) 'Latest score: ${score.round()}/100',
+            'Last session: ${sessionDayLabel(context, last)}',
           ],
           onTap: onTap,
         ),
@@ -469,24 +482,18 @@ class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({
     required this.exercise,
     required this.library,
-    required this.lastScore,
     required this.onTap,
   });
 
   final MotionExerciseDefinition exercise;
   final MotionReferenceLibrary library;
-  final double? lastScore;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final score = lastScore;
     return _HomeRow(
       title: exercise.shortTitle,
-      facts: [
-        exercise.facts.first,
-        if (score != null) 'Latest score: ${score.round()}/100',
-      ],
+      facts: [exercise.facts.first],
       picture: DecoratedBox(
         decoration: BoxDecoration(
           color: context.colors.surfaceVariant,

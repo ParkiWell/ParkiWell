@@ -73,7 +73,7 @@ void main() {
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
     await tester.pump();
-    expect(find.text('Good. Stay right there'), findsOneWidget);
+    expect(find.text("You're in view."), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
@@ -106,7 +106,7 @@ void main() {
     await tester.pump();
 
     await raiseAndLower();
-    expect(find.text("Close to the guide's pace"), findsOneWidget);
+    expect(find.text("Your pace is close to the guide's"), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
@@ -115,6 +115,7 @@ void main() {
     await run(tester, 2700);
     expect(find.text('Range of motion increased'), findsOneWidget);
     expect(find.text('Start exercise'), findsOneWidget);
+    expect(find.textContaining('the pause button'), findsOneWidget);
   });
 
   testWidgets('each lesson can be watched, and a small movement is explained', (
@@ -141,6 +142,55 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
   });
 
+  testWidgets('the comparison steps aside while a finger raises the arms', (
+    tester,
+  ) async {
+    await open(tester);
+    await practice(tester);
+    for (int lesson = 0; lesson < 3; lesson += 1) {
+      await tester.tap(find.text('Show me'));
+      await run(tester, 9000);
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+    }
+    await run(tester, 3400);
+    expect(find.byType(MotionPoseCompare), findsOneWidget);
+
+    final TestGesture finger = await tester.startGesture(
+      const Offset(200, 400),
+    );
+    for (int step = 0; step < 8; step += 1) {
+      await finger.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.byType(MotionPoseCompare), findsNothing);
+
+    // Halfway is too low, so the comparison returns with the arms down.
+    await finger.up();
+    await run(tester, 1800);
+    expect(find.byType(MotionPoseCompare), findsOneWidget);
+  });
+
+  testWidgets('a screen reader hears how high the arms are', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await open(tester);
+    await practice(tester);
+    await tester.tap(find.text('Show me'));
+    await run(tester, 2200);
+    await tester.tap(find.text('Next'));
+    await run(tester, 600);
+    String height() =>
+        tester.getSemantics(find.bySemanticsLabel('Height of the arms')).value;
+    expect(height(), '0 percent');
+    final slider = find.semantics.byLabel('Height of the arms');
+    for (final String expected in <String>['25 percent', '50 percent']) {
+      tester.semantics.increase(slider);
+      await run(tester, 600);
+      expect(height(), expected);
+    }
+    handle.dispose();
+  });
+
   testWidgets('it is offered once, and Skip counts', (tester) async {
     await open(tester);
     await tester.tap(find.text('Skip tutorial'));
@@ -161,7 +211,7 @@ void main() {
       tester.semantics.increase(slider);
       await tester.pump();
     }
-    expect(find.text('Good. Stay right there'), findsOneWidget);
+    expect(find.text("You're in view."), findsOneWidget);
     // The haptic pattern of a finished lesson runs for a moment.
     await tester.pump(const Duration(seconds: 1));
     handle.dispose();

@@ -110,8 +110,11 @@ class _DoseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final time = doseTimeLabel(context, dose);
+    final at = dose.slot ?? dose.record?.scheduledAt;
+    final time = at == null ? 'Any time today' : clockTime(context, at);
     final facts = [
+      if (at != null && !DateUtils.isSameDay(at, DateTime.now()))
+        shortDayLabel(at, DateTime.now()),
       doseStatus(context, dose, DateTime.now()),
       if (showName && dose.isOpen && dose.details.isNotEmpty) dose.details,
     ];
@@ -332,14 +335,4 @@ class _ThreadPainter extends CustomPainter {
       old.below != below ||
       old.done != done ||
       old.open != open;
-}
-
-/// The planned time of a dose, or when it was recorded if it has no plan.
-String doseTimeLabel(BuildContext context, PlannedDose dose) {
-  final time = dose.slot ?? dose.record?.scheduledAt;
-  if (time == null) return 'Any time today';
-  final clock = clockTime(context, time);
-  return dayLabel(time, DateTime.now()) == 'Yesterday'
-      ? 'Yesterday, $clock'
-      : clock;
 }

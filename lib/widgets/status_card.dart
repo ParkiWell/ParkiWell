@@ -90,7 +90,7 @@ class StatusCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title, style: textTheme.titleLarge),
+                      WholeWordText(title, style: textTheme.titleLarge),
                       for (final line in lines) ...[
                         const SizedBox(height: AppSpace.s1),
                         Text(line, style: textTheme.bodyMedium),

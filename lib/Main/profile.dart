@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/goal_editor_sheet.dart';
-import '../Recovery/week_panel.dart';
-import '../profile/care_focus_view.dart';
 import '../profile/profile_facts.dart';
 import '../profile/profile_sections.dart';
 import '../screens/account_screen.dart';
 import '../settings/settings_widgets.dart';
+import '../services/auth_message.dart';
+import '../services/cloud_backend_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -104,13 +104,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sent = await _singleton.resendEmailVerification(
       _singleton.email.trim(),
     );
+    final failure = AuthMessage.emailNotSent(
+      CloudBackendService().lastAuthFailure,
+    );
     _sendingEmail = false;
     sent ? HapticUtils.success() : HapticUtils.error();
     showAppMessageOn(
       messenger,
       sent
-          ? 'Email sent. Open the link in it to confirm your address.'
-          : "Couldn't send the email. Try again in a few minutes.",
+          ? 'Verification email sent. Open the link to confirm your email '
+                'address.'
+          : '${failure.title}. ${failure.detail}',
     );
   }
 
@@ -168,8 +172,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   StatusCard(
                     title: 'Confirm your email address',
                     lines: [
-                      'Open the link we sent to $email. You need a confirmed '
-                          'address to post in the community.',
+                      'Open the link we sent to $email. You need to confirm '
+                          'your address before you can post in the community.',
                     ],
                     tone: StatusTone.attention,
                     icon: AppIcons.mail,
@@ -183,9 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ],
                 const SizedBox(height: AppSpace.section),
-                const CareFocusView(),
-                const SizedBox(height: AppSpace.section),
-                WeekPanel(week: facts.week, onEditGoal: _changeGoals),
+                PrioritiesSection(week: facts.week, onEditGoals: _changeGoals),
                 const SizedBox(height: AppSpace.section),
                 RecordsSection(
                   facts: facts,

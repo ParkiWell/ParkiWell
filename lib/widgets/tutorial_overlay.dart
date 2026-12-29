@@ -152,7 +152,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
         // leaves each screen scrolled as the user left it.
         final before = _rectOf(key, step);
         if (before == null ||
-            !_inClearView(before) ||
+            !_inClearView(before, targetContext) ||
             !_hasRoomForCard(before)) {
           try {
             await Scrollable.ensureVisible(
@@ -194,10 +194,27 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
   /// True when [rect] sits between the floating top bar and the floating
   /// bottom bar, where the user can see all of it.
-  bool _inClearView(Rect rect) {
+  ///
+  /// Both bars grow with the text size. The scroll view that holds the target
+  /// starts below the top bar and reports the rest as padding, so its measures
+  /// replace the default ones where they leave less room.
+  bool _inClearView(Rect rect, BuildContext target) {
     final media = MediaQuery.of(context);
-    final top = media.viewPadding.top + 72;
-    final bottom = media.size.height - media.viewPadding.bottom - 104;
+    var top = media.viewPadding.top + 72;
+    var bottom = media.size.height - media.viewPadding.bottom - 104;
+    final viewport =
+        Scrollable.maybeOf(target)?.context.findRenderObject() as RenderBox?;
+    final overlay =
+        _overlayStackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewport != null && viewport.hasSize && overlay != null) {
+      final bounds = MatrixUtils.transformRect(
+        viewport.getTransformTo(overlay),
+        Offset.zero & viewport.size,
+      );
+      final inset = MediaQuery.paddingOf(target);
+      top = math.max(top, bounds.top + inset.top);
+      bottom = math.min(bottom, bounds.bottom - inset.bottom);
+    }
     return rect.top >= top && rect.bottom <= bottom;
   }
 

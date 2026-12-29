@@ -13,6 +13,7 @@ class AppRadius {
 
   /// The one level 1 surface on a screen.
   static const double hero = 28;
+  static const double dialog = 28;
   static const double pill = 999;
 }
 
@@ -75,14 +76,15 @@ TextStyle _text(
 class AppTheme {
   // Contrast ratios in the comments are against `surface` unless stated.
   static const lightColors = AppColors(
-    // Interactive tint and filled buttons: 5.0:1, and 4.6:1 on background.
-    primary: Color(0xFF2866EE),
+    // Interactive tint and filled buttons: 5.2:1, and 4.5:1 at the top of
+    // the canvas, its darkest part.
+    primary: Color(0xFF2763E6),
     primaryLight: Color(0xFF5A8DFF),
     primaryDark: Color(0xFF1949B8),
-    // Teal accent: 4.5:1 for large text and glyphs.
-    secondary: Color(0xFF0C8582),
+    // Teal accent: 4.5:1.
+    secondary: Color(0xFF0C8481),
     secondaryLight: Color(0xFF2ECFC0),
-    secondaryDark: Color(0xFF0F7A78),
+    secondaryDark: Color(0xFF0F7876),
     background: Color(0xFFF3F7FF),
     surface: Color(0xFFFFFFFF),
     surfaceVariant: Color(0xFFEBF1FF),
@@ -93,16 +95,16 @@ class AppTheme {
     // 6.0:1, and 5.6:1 on background.
     textTertiary: Color(0xFF556478),
     textOnPrimary: Color(0xFFFFFFFF),
-    // State colors are text-safe: each is at least 4.5:1.
+    // State colors are text-safe: each is at least 4.5:1 on the canvas too.
     success: Color(0xFF047857),
-    warning: Color(0xFFB45309),
-    error: Color(0xFFDC2626),
-    info: Color(0xFF2563EB),
-    chartLine: Color(0xFF2866EE),
-    chartBar: Color(0xFF0FA5A2),
+    warning: Color(0xFFAF5109),
+    error: Color(0xFFD12424),
+    info: Color(0xFF2562EA),
+    chartLine: Color(0xFF2763E6),
     divider: Color(0xFFE2E8F0),
-    // Control boundary: 3.4:1 (WCAG 1.4.11).
-    border: Color(0xFF7A8DAA),
+    // Control boundary: 3.6:1, and 3.1:1 at the top of the canvas
+    // (WCAG 1.4.11).
+    border: Color(0xFF7789A6),
     shadow: Color(0x140F172A),
     cardBackground: Color(0xFFFFFFFF),
     navBackground: Color(0xFFF3F7FF),
@@ -111,13 +113,13 @@ class AppTheme {
     navSelected: Color(0xFF1949B8),
     navUnselected: Color(0xFF475569),
     inputBackground: Color(0xFFFFFFFF),
-    inputBorder: Color(0xFF7A8DAA),
-    inputFocusBorder: Color(0xFF2866EE),
+    inputBorder: Color(0xFF7789A6),
+    inputFocusBorder: Color(0xFF2763E6),
     hairline: Color(0x0F0F172A),
-    symptom: Color(0xFF2866EE),
-    medication: Color(0xFF0F7A78),
-    speech: Color(0xFF2866EE),
-    movement: Color(0xFF0F7A78),
+    symptom: Color(0xFF2763E6),
+    medication: Color(0xFF0F7876),
+    speech: Color(0xFF2763E6),
+    movement: Color(0xFF0F7876),
     glassTint: Color(0xDBFFFFFF),
     glassRim: Color(0xF2FFFFFF),
   );
@@ -145,14 +147,15 @@ class AppTheme {
     error: Color(0xFFF87171),
     info: Color(0xFF60A5FA),
     chartLine: Color(0xFF6FA4FF),
-    chartBar: Color(0xFF2ED9D1),
     divider: Color(0xFF2A3956),
     // Control boundary: 4.3:1.
     border: Color(0xFF6C84AA),
     shadow: Color(0x66000000),
     cardBackground: Color(0xFF141F34),
     navBackground: Color(0xFF070C17),
-    navSelected: Color(0xFF96BEFF),
+    // The selected tab sits on a lit droplet, so its label is lighter than
+    // the other blues.
+    navSelected: Color(0xFFC4DAFF),
     navUnselected: Color(0xFFB4C2D8),
     inputBackground: Color(0xFF1A2740),
     inputBorder: Color(0xFF6C84AA),
@@ -166,9 +169,25 @@ class AppTheme {
     glassRim: Color(0x40FFFFFF),
   );
 
+  /// The colors under Increase Contrast. Secondary text and the edges of
+  /// surfaces, rows, and controls become stronger. The hues stay the same.
+  static final highContrastLightColors = lightColors._withStrongEdges(
+    const Color(0xFF55657F),
+  );
+  static final highContrastDarkColors = darkColors._withStrongEdges(
+    const Color(0xFF9DB1D1),
+  );
+
   static ThemeData lightTheme() => _buildTheme(lightColors, Brightness.light);
 
   static ThemeData darkTheme() => _buildTheme(darkColors, Brightness.dark);
+
+  /// The themes for `highContrastTheme` and `highContrastDarkTheme` of the app.
+  static ThemeData highContrastLightTheme() =>
+      _buildTheme(highContrastLightColors, Brightness.light);
+
+  static ThemeData highContrastDarkTheme() =>
+      _buildTheme(highContrastDarkColors, Brightness.dark);
 
   static ThemeData _buildTheme(AppColors colors, Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -181,7 +200,7 @@ class AppTheme {
       fontWeight: FontWeight.w700,
     );
     const buttonPadding = EdgeInsets.symmetric(horizontal: 24, vertical: 14);
-    const buttonMinimum = Size(64, 52);
+    const buttonMinimum = Size(64, AppSpace.control);
 
     OutlineInputBorder inputBorder(Color color, double width) {
       return OutlineInputBorder(
@@ -356,7 +375,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
           side: BorderSide(color: colors.hairline),
         ),
         titleTextStyle: _text(
@@ -438,11 +457,15 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         headerBackgroundColor: colors.surface,
         headerForegroundColor: colors.textPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: colors.surface,
@@ -569,7 +592,8 @@ class _SwitchAdaptation extends Adaptation<SwitchThemeData> {
           trackColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
                 ? (isDark ? colors.primaryDark : colors.primary)
-                : null,
+                // The gray of the system measures 1.2:1 on white.
+                : colors.border,
           ),
         );
       default:
@@ -608,7 +632,6 @@ class AppColors {
   final Color info;
 
   final Color chartLine;
-  final Color chartBar;
   final Color divider;
 
   /// Boundary of a control. At least 3:1 on [surface].
@@ -660,7 +683,6 @@ class AppColors {
     required this.error,
     required this.info,
     required this.chartLine,
-    required this.chartBar,
     required this.divider,
     required this.border,
     required this.shadow,
@@ -679,14 +701,55 @@ class AppColors {
     required this.glassTint,
     required this.glassRim,
   });
+
+  AppColors _withStrongEdges(Color edge) => AppColors(
+    primary: primary,
+    primaryLight: primaryLight,
+    primaryDark: primaryDark,
+    secondary: secondary,
+    secondaryLight: secondaryLight,
+    secondaryDark: secondaryDark,
+    background: background,
+    surface: surface,
+    surfaceVariant: surfaceVariant,
+    textPrimary: textPrimary,
+    textSecondary: textPrimary,
+    textTertiary: textSecondary,
+    textOnPrimary: textOnPrimary,
+    success: success,
+    warning: warning,
+    error: error,
+    info: info,
+    chartLine: chartLine,
+    divider: edge,
+    border: edge,
+    shadow: shadow,
+    cardBackground: cardBackground,
+    navBackground: navBackground,
+    navSelected: navSelected,
+    navUnselected: textPrimary,
+    inputBackground: inputBackground,
+    inputBorder: edge,
+    inputFocusBorder: inputFocusBorder,
+    hairline: edge,
+    symptom: symptom,
+    medication: medication,
+    speech: speech,
+    movement: movement,
+    glassTint: surface,
+    glassRim: edge,
+  );
 }
 
 extension AppColorsExtension on BuildContext {
   AppColors get colors {
-    final brightness = Theme.of(this).brightness;
-    return brightness == Brightness.dark
-        ? AppTheme.darkColors
-        : AppTheme.lightColors;
+    final dark = Theme.of(this).brightness == Brightness.dark;
+    if (MediaQuery.highContrastOf(this)) {
+      return dark
+          ? AppTheme.highContrastDarkColors
+          : AppTheme.highContrastLightColors;
+    }
+    return dark ? AppTheme.darkColors : AppTheme.lightColors;
   }
 
   bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;

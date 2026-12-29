@@ -40,9 +40,11 @@ Future<bool> notificationsAllowed() async {
 String describeReminders({required bool enabled, required bool allowed}) =>
     !enabled
     ? 'Off'
-    : allowed
+    : !allowed
+    ? 'Blocked'
+    : MedicationReminderService().status.value?.isComplete ?? true
     ? 'On'
-    : 'Blocked';
+    : 'Incomplete';
 
 /// Turns medication reminders on and sets the time for medications that
 /// have none of their own.
@@ -70,6 +72,7 @@ class _RemindersPageState extends State<RemindersPage> {
   bool _enabled = false;
   bool _allowed = true;
   bool _exact = true;
+  bool _hidesNames = false;
   TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
 
   /// True after a request that the device refused. Coming back from system
@@ -80,18 +83,23 @@ class _RemindersPageState extends State<RemindersPage> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _reminders.status.addListener(_showStatus);
     _refresh();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _reminders.status.removeListener(_showStatus);
     super.dispose();
   }
+
+  void _showStatus() => setState(() {});
 
   Future<void> _refresh() async {
     final enabled = await _reminders.remindersEnabled();
     final time = await _reminders.reminderTime();
+    final hidesNames = await _reminders.hidesNames();
     if (!mounted) return;
     // The saved choice shows at once. The device answers the two questions
     // below through a plugin, which can take longer.
@@ -99,6 +107,7 @@ class _RemindersPageState extends State<RemindersPage> {
       _loaded = true;
       _enabled = enabled;
       _time = time;
+      _hidesNames = hidesNames;
     });
     final allowed = await widget.readPermission();
     final exact = await _reminders.exactRemindersAvailable();
@@ -107,7 +116,12 @@ class _RemindersPageState extends State<RemindersPage> {
       _allowed = allowed;
       _exact = exact;
     });
-    if (_wanted && allowed && !_enabled) await _apply(true);
+    if (_wanted && allowed && !_enabled) {
+      await _apply(true);
+    } else {
+      // Reminders made while notifications were off may be missing.
+      await _reminders.refresh(_singleton.schedule);
+    }
   }
 
   Future<void> _toggle(bool value) async {
@@ -149,6 +163,12 @@ class _RemindersPageState extends State<RemindersPage> {
     setState(() => _time = picked);
   }
 
+  Future<void> _changeHidesNames(bool value) async {
+    setState(() => _hidesNames = value);
+    await _reminders.setHidesNames(value);
+    await _reminders.syncFromSchedule(_singleton.schedule);
+  }
+
   void _openNotificationSettings() =>
       AppSettings.openAppSettings(type: AppSettingsType.notification);
 
@@ -159,14 +179,56 @@ class _RemindersPageState extends State<RemindersPage> {
   String _nextReminder(List<_ReminderSlot> slots, DateTime now) {
     if (slots.isEmpty) return 'No doses scheduled';
     final next = slots.first;
+    final names = {
+      for (final slot in slots)
+        if (slot.weekday == next.weekday && slot.time == next.time) slot.name,
+    }.toList()..sort();
     final passedToday =
         next.time.hour * 60 + next.time.minute <= now.hour * 60 + now.minute;
     var days = (next.weekday - now.weekday) % 7;
     if (days == 0 && passedToday) days = 7;
     final day = DateTime(now.year, now.month, now.day + days);
-    return '${next.name}\n${sentence(relativeDay(day, now))} at '
+    return '${names.join(', ')}\n${sentence(relativeDay(day, now))} at '
         '${next.time.format(context)}';
   }
+
+  static const int _maximumListed = 5;
+
+  /// Which reminders the device does not have, and why.
+  Widget _incompleteNotice(ReminderStatus status) {
+    final missing = status.notSet;
+    final rest = missing.length - _maximumListed;
+    return SettingsNotice(
+      title: missing.length == status.planned
+          ? "Your reminders couldn't be set"
+          : "${counted(missing.length, 'reminder')} couldn't be set",
+      body: [
+        status.exceedsLimit
+            ? 'This device can hold up to '
+                  '${MedicationReminderService.maxScheduledReminders} '
+                  'medication reminders. These have none:'
+            : "The device didn't accept "
+                  '${missing.length == 1 ? 'this reminder' : 'these reminders'}:',
+        for (final reminder in missing.take(_maximumListed))
+          '${reminder.names.join(', ')}, '
+              '${reminder.weekday == null ? 'every day' : _weekdays[reminder.weekday! - 1]} '
+              'at ${reminder.time.format(context)}',
+        if (rest > 0) 'And $rest more',
+      ].join('\n'),
+      actionLabel: status.exceedsLimit ? null : 'Try again',
+      onAction: () => _reminders.syncFromSchedule(_singleton.schedule),
+    );
+  }
+
+  static const List<String> _weekdays = [
+    'Mondays',
+    'Tuesdays',
+    'Wednesdays',
+    'Thursdays',
+    'Fridays',
+    'Saturdays',
+    'Sundays',
+  ];
 
   int get _usingDefaultTime => _singleton.schedule
       .where(
@@ -185,8 +247,7 @@ class _RemindersPageState extends State<RemindersPage> {
       _time,
       now,
     );
-    final unset =
-        slots.length - MedicationReminderService.maxScheduledReminders;
+    final status = _enabled && !blocked ? _reminders.status.value : null;
     final hasMedications = _singleton.schedule.isNotEmpty;
 
     return AppPage(
@@ -210,7 +271,9 @@ class _RemindersPageState extends State<RemindersPage> {
                   children: [
                     SwitchRow(
                       title: 'Medication reminders',
-                      subtitle: 'Get a notification at each scheduled dose.',
+                      subtitle:
+                          'Receive notifications at the times in your '
+                          'medication schedule.',
                       value: _enabled,
                       onChanged: _toggle,
                     ),
@@ -219,6 +282,17 @@ class _RemindersPageState extends State<RemindersPage> {
                         child: GroupedRow(
                           title: 'Next reminder',
                           subtitle: _nextReminder(slots, now),
+                        ),
+                      ),
+                    if (status != null &&
+                        status.isComplete &&
+                        status.planned > 0)
+                      const MergeSemantics(
+                        child: GroupedRow(
+                          title: 'All reminders are set',
+                          subtitle:
+                              'Every dose time in your schedule has a '
+                              'reminder.',
                         ),
                       ),
                     if (_enabled)
@@ -241,18 +315,26 @@ class _RemindersPageState extends State<RemindersPage> {
                     onAction: _openAlarmSettings,
                   ),
                 ],
-                if (_enabled && unset > 0) ...[
+                if (status != null && !status.isComplete) ...[
                   const SizedBox(height: AppSpace.tight),
-                  SettingsNotice(
-                    title:
-                        "${counted(unset, 'weekly reminder')} can't be "
-                        'scheduled',
-                    body:
-                        'This device can hold up to '
-                        '${MedicationReminderService.maxScheduledReminders} '
-                        'medication reminders, and the earliest ones are '
-                        'scheduled. Check your medication schedule for later '
-                        'doses.',
+                  _incompleteNotice(status),
+                ],
+                if (_enabled) ...[
+                  const SizedBox(height: AppSpace.section),
+                  GroupedSection(
+                    header: 'Privacy',
+                    children: [
+                      SwitchRow(
+                        title: 'Hide medication names',
+                        subtitle: _hidesNames
+                            ? 'Reminders say "Scheduled medication" instead of '
+                                  'the name.'
+                            : 'Reminders show medication names, which other '
+                                  'people may see on your screen.',
+                        value: _hidesNames,
+                        onChanged: _changeHidesNames,
+                      ),
+                    ],
                   ),
                 ],
                 if (!hasMedications) ...[

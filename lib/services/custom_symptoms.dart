@@ -5,6 +5,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'encrypted_cache_store.dart';
 
+/// Common changes to choose from, in plain words.
+const List<String> commonSymptoms = [
+  'Tremor',
+  'Stiffness',
+  'Slowness',
+  'Balance',
+  'Freezing',
+  'Tiredness',
+  'Sleep',
+  'Mood',
+  'Pain',
+];
+
+/// Splits saved text back into a symptom and a note. Text that does not
+/// start with a common symptom or one the person added is all note.
+({String? symptom, String note}) splitSymptom(String text) {
+  for (final symptom in commonSymptoms.followedBy(
+    CustomSymptomStore.shared.known,
+  )) {
+    if (text == symptom) return (symptom: symptom, note: '');
+    if (text.startsWith('$symptom: ')) {
+      return (symptom: symptom, note: text.substring(symptom.length + 2));
+    }
+  }
+  return (symptom: null, note: text);
+}
+
 /// Symptoms that a person named themselves, in the order they added them.
 ///
 /// A log entry is saved as text such as "Hand cramps: left hand". The names
@@ -100,30 +127,79 @@ class CustomSymptomStore extends ChangeNotifier {
     [..._removed, name],
   );
 
-  /// Adds the names of a restored backup to the ones already here.
-  Future<void> restore(Iterable<Object?> values) {
+  /// Adds the names from a backup or an account to the ones already here.
+  /// [removed] has names that entries use but that are no choice anymore. A
+  /// name for which the choices have no room joins them.
+  Future<void> restore(
+    Iterable<Object?> values, {
+    Iterable<String> removed = const [],
+  }) async {
     final next = [..._names];
-    for (final value in values) {
+    final former = [..._removed];
+    void add(Object? value, {required bool isChoice}) {
       final name = value is String ? clean(value) : null;
-      if (name == null || next.length >= maximumCount) continue;
-      if (!next.any((other) => _same(other, name))) next.add(name);
+      if (name == null || next.any((other) => _same(other, name))) return;
+      if (isChoice && next.length < maximumCount) {
+        next.add(name);
+        former.removeWhere((other) => _same(other, name));
+      } else if (!former.any((other) => _same(other, name))) {
+        former.add(name);
+      }
     }
-    return _save(next, _removed);
+
+    for (final value in values) {
+      add(value, isChoice: true);
+    }
+    for (final value in removed) {
+      add(value, isChoice: false);
+    }
+    await _save(next, former);
   }
 
-  Future<void> clear() => _save(const [], const []);
+  /// Forgets every name. It needs no encryption, so it also works while the
+  /// key cannot be read.
+  Future<void> clear() async {
+    _saves += 1;
+    _names = const [];
+    _removed = const [];
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in const [storageKey, plainKey, plainRemovedKey]) {
+      await prefs.remove(key);
+    }
+  }
+
+  /// Counts the changes, so that a slow one does not store its lists after a
+  /// later one or after [clear].
+  int _saves = 0;
 
   static bool _same(String a, String b) => a.toLowerCase() == b.toLowerCase();
 
+  /// Shows the lists at once and stores them. When they cannot be stored, the
+  /// previous ones come back and the error is thrown.
   Future<void> _save(List<String> names, List<String> removed) async {
-    _names = List.unmodifiable(names);
-    _removed = List.unmodifiable(removed);
-    notifyListeners();
+    final previous = (_names, _removed);
+    final save = ++_saves;
+    void show(List<String> names, List<String> removed) {
+      _names = List.unmodifiable(names);
+      _removed = List.unmodifiable(removed);
+      notifyListeners();
+    }
+
+    show(names, removed);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      storageKey,
-      await _cipher.seal(jsonEncode({'names': names, 'removed': removed})),
-    );
+    try {
+      final sealed = await _cipher.seal(
+        jsonEncode({'names': names, 'removed': removed}),
+      );
+      if (save != _saves) return;
+      if (!await prefs.setString(storageKey, sealed)) {
+        throw StateError('The custom symptoms were not stored');
+      }
+    } catch (_) {
+      if (save == _saves) show(previous.$1, previous.$2);
+      rethrow;
+    }
     await prefs.remove(plainKey);
     await prefs.remove(plainRemovedKey);
   }

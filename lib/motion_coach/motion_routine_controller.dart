@@ -97,7 +97,9 @@ class MotionRoutineController extends ChangeNotifier {
   List<Offset>? _lastRepPose;
   double _restRemainingSeconds = 0;
   Map<String, Object?>? _evaluation;
-  MotionBodyPart? _hiddenPart;
+  (MotionBodyPart?, bool) _hidden = (null, false);
+  (MotionBodyPart?, bool) _hiddenCandidate = (null, false);
+  int _hiddenFrames = 0;
   Offset? _anchor;
   int _anchoredAtMs = 0;
   int? _badFramingSinceMs;
@@ -114,7 +116,10 @@ class MotionRoutineController extends ChangeNotifier {
 
   /// What the camera is missing while [framingStatus] asks for more of the
   /// body.
-  MotionBodyPart? get hiddenPart => _hiddenPart;
+  MotionBodyPart? get hiddenPart => _hidden.$1;
+
+  /// Whether [hiddenPart] is in the picture but too unclear to measure.
+  bool get isHiddenPartUnclear => _hidden.$2;
 
   /// True once the person is well framed and has stopped walking around.
   bool get isSettled =>
@@ -370,7 +375,7 @@ class MotionRoutineController extends ChangeNotifier {
     _cueSerial,
     _cue,
     _restRemainingSeconds.ceil(),
-    _hiddenPart,
+    _hidden,
     isSettled,
     _framingStuck,
     isNearTimeLimit,
@@ -422,7 +427,8 @@ class MotionRoutineController extends ChangeNotifier {
 
   void _resetFraming() {
     skeleton.value = null;
-    _hiddenPart = null;
+    _hidden = _hiddenCandidate = (null, false);
+    _hiddenFrames = 0;
     _anchor = null;
     _badFramingSinceMs = null;
     _framingStuck = false;
@@ -465,11 +471,8 @@ class MotionRoutineController extends ChangeNotifier {
     }
     if (_candidateFramingFrames >= 3) {
       _framingStatus = raw;
-      _hiddenPart = hiddenBodyPart(
-        sample.detection,
-        additionalLandmarks: _framingExtra,
-      );
     }
+    _updateHidden(sample.detection);
     if (raw == MotionFramingStatus.ready) {
       _goodFramingFrames += 1;
       _badFramingFrames = 0;
@@ -486,6 +489,18 @@ class MotionRoutineController extends ChangeNotifier {
       if (_badFramingFrames >= 3) _framingReady = false;
     }
     return raw;
+  }
+
+  /// Debounced like the status, so the named part does not change with every
+  /// frame.
+  void _updateHidden(MotionPoseDetection detection) {
+    final (MotionBodyPart?, bool) now = (
+      hiddenBodyPart(detection, additionalLandmarks: _framingExtra),
+      isBodyPartUnclear(detection, additionalLandmarks: _framingExtra),
+    );
+    _hiddenFrames = now == _hiddenCandidate ? _hiddenFrames + 1 : 1;
+    _hiddenCandidate = now;
+    if (_hiddenFrames >= 3) _hidden = now;
   }
 
   /// Notice when the person stops moving to their place. The middle of the

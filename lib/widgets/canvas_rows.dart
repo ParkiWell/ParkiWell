@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
 /// A section title on the page canvas.
@@ -15,7 +16,10 @@ class CanvasHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       header: true,
-      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      child: WholeWordText(
+        title,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
     );
   }
 }
@@ -57,6 +61,7 @@ class CanvasRow extends StatelessWidget {
     final showLeading = leading != null && scaler.scale(1) <= 1.7;
 
     return Semantics(
+      container: true,
       button: true,
       label: semanticLabel,
       excludeSemantics: semanticLabel != null,
@@ -81,7 +86,7 @@ class CanvasRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        WholeWordText(
                           title,
                           style: textTheme.titleSmall?.copyWith(
                             color: destructive ? context.colors.error : null,

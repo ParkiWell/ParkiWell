@@ -7,18 +7,21 @@ import 'modern_button.dart';
 import 'recovery_log_sheet.dart';
 import 'status_card.dart';
 
-/// The completion action of a session player.
+/// The completion action of a session player. Playing the video saves nothing,
+/// because playback is no proof that the person did the exercises.
 ///
 /// One visit logs a session once. After a save the button gives way to a
 /// confirmation, so a second tap cannot add a duplicate entry.
 class SessionCompletionBar extends StatefulWidget {
   final String title;
   final RecoveryLogSave onLog;
+  final int Function(DateTime day)? timesRecorded;
 
   const SessionCompletionBar({
     super.key,
     required this.title,
     required this.onLog,
+    this.timesRecorded,
   });
 
   @override
@@ -39,6 +42,7 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
       context: context,
       title: widget.title,
       onSave: widget.onLog,
+      timesRecorded: widget.timesRecorded,
     );
     if (!mounted) return;
     if (count != null) HapticUtils.success();
@@ -66,7 +70,10 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
           : StatusCard(
               key: const ValueKey('logged'),
               title: 'Added to history',
-              lines: [completionLabel(count)],
+              lines: [
+                completionLabel(count),
+                'You can review or remove it under History in Practice.',
+              ],
               tone: StatusTone.done,
               isLive: true,
               actions: [

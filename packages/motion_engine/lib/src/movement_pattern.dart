@@ -216,6 +216,11 @@ final class MovementPattern {
     return line.z > 0 ? 'left' : 'right';
   }
 
+  /// Whether both whole arms were visible at the top of the movement.
+  bool get showsElbows => peak.getRange(2, 6).every(
+        (Vector3? direction) => direction != null,
+      );
+
   /// Bend added at one knee between rest and the top, in degrees.
   double? kneeBendChange(String side) {
     final int thigh = side == 'left' ? 6 : 7;

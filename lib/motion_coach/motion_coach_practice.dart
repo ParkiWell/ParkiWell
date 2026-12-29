@@ -182,7 +182,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     if (_isPlacing) {
       _publish();
       setState(() {});
-      if (_lift.value >= 0.97) _complete('Good. Stay right there');
+      if (_lift.value >= 0.97) _complete("You're in view.");
       return;
     }
     final double lift = _lift.value;
@@ -213,7 +213,9 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         (_lift.value - _gauge.value.guide).abs() < _together) {
       _followed += passed;
     }
-    if (_followed >= _togetherSeconds) _complete("Close to the guide's pace");
+    if (_followed >= _togetherSeconds) {
+      _complete("Your pace is close to the guide's");
+    }
   }
 
   void _publish() {
@@ -340,7 +342,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _Lesson.place => 'Fit the instructor inside the outline',
     _Lesson.ring => "Raise and lower the instructor's arms",
     _Lesson.pace => 'Move in time with the guide',
-    _Lesson.correction => 'Watch a repetition with a smaller range',
+    _Lesson.correction => 'See how movement feedback works',
   };
 
   /// What to look for in the picture, and what it means in a session.
@@ -360,8 +362,9 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       "The white marker on the ring shows the guide's pace. Raise and lower "
           'the arms to stay close to it.',
     _Lesson.correction when _done =>
-      'Motion Coach shows one suggestion at a time. Every suggestion is '
-          'optional, so stay within a comfortable range.',
+      'Every suggestion is optional, so stay within a comfortable range. '
+          'During a session, the pause button lets you take a break or end '
+          'early.',
     _Lesson.correction =>
       _smallPose == null
           ? 'After a repetition, Motion Coach may show a suggestion.'
@@ -524,16 +527,27 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   Widget _buildPicture(BuildContext context) => LayoutBuilder(
     builder: (BuildContext context, BoxConstraints box) {
       final double top = MotionGaugeRing.topInset(context);
-      return Semantics(
-        container: true,
-        explicitChildNodes: true,
-        slider: true,
-        label: _isPlacing ? 'Distance from the camera' : 'Height of the arms',
-        value: '${(_lift.value * 100).round()} percent',
-        increasedValue: '${math.min(100, (_lift.value * 100).round() + 25)}',
-        decreasedValue: '${math.max(0, (_lift.value * 100).round() - 25)}',
-        onIncrease: () => _step(0.25),
-        onDecrease: () => _step(-0.25),
+      // Only the value for a screen reader follows every movement. The picture
+      // below has its own listeners.
+      return AnimatedBuilder(
+        animation: _lift,
+        builder: (BuildContext context, Widget? picture) {
+          final int percent = (_lift.value * 100).round();
+          return Semantics(
+            container: true,
+            explicitChildNodes: true,
+            slider: true,
+            label: _isPlacing
+                ? 'Distance from the camera'
+                : 'Height of the arms',
+            value: '$percent percent',
+            increasedValue: '${math.min(100, percent + 25)} percent',
+            decreasedValue: '${math.max(0, percent - 25)} percent',
+            onIncrease: () => _step(0.25),
+            onDecrease: () => _step(-0.25),
+            child: picture,
+          );
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onVerticalDragStart: (_) => _demonstrating ? null : _lift.stop(),
@@ -576,11 +590,15 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
                   MotionGaugeRing.inset + 16,
                   MotionGaugeRing.inset + 16,
                 ),
-                child: MotionCorrectionCard(
-                  // The picture steps aside while the arms are moving.
-                  you: _lift.value > 0.05 ? null : _smallPose,
-                  guide: widget.guidePose,
-                  exercise: seatedArmRaiseExercise,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _arms,
+                  builder: (BuildContext context, double arms, _) =>
+                      MotionCorrectionCard(
+                        // It steps aside while the arms are moving.
+                        you: arms > 0.05 ? null : _smallPose,
+                        guide: widget.guidePose,
+                        exercise: seatedArmRaiseExercise,
+                      ),
                 ),
               ),
               Positioned(

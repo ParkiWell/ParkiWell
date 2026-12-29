@@ -23,9 +23,11 @@ MotionMessage framingMessage(
           : 'Stand where the camera can see you',
     MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
-      'Move back to show your ${_name(hidden)}',
+      controller.isHiddenPartUnclear
+          ? "The camera can't see your ${_name(hidden)} clearly"
+          : 'Move back to show your ${_name(hidden)}',
     MotionFramingStatus.moveCloser => 'Come a little closer',
-    MotionFramingStatus.ready => 'Good. Stay right there',
+    MotionFramingStatus.ready => "You're in view.",
   };
   return MotionMessage(
     tone: MotionMessageTone.lost,
@@ -41,8 +43,11 @@ String? framingHelp(MotionRoutineController controller) =>
     !controller.isFramingStuck
     ? null
     : switch (controller.framingStatus) {
+        MotionFramingStatus.showLowerBody || MotionFramingStatus.showMoreBody
+            when controller.isHiddenPartUnclear =>
+          'Face a light, and move anything in the way.',
         MotionFramingStatus.lookingForPerson =>
-          'Use a well-lit room, and place the phone on a stable surface.',
+          'Use a well-lit room, and keep the phone steady.',
         MotionFramingStatus.showLowerBody =>
           'You can also tilt the phone down slightly.',
         MotionFramingStatus.showMoreBody =>

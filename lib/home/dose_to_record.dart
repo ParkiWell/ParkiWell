@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/silk.dart' show SilkPalette;
+import 'dose_sheet.dart' show markAsTakenLabel;
 
 /// Doses that need a record now, for a `HeroSurface`: what they are, when they
 /// were scheduled, and the buttons that record them. Home and Health share it.
@@ -38,7 +39,8 @@ class DoseToRecord extends StatelessWidget {
     this.isSaving = false,
   });
 
-  /// More names than this share one paragraph, so the button stays in view.
+  /// More names than this get a title with their number and a compact list, so
+  /// the button stays near.
   static const int _maxTitles = 3;
 
   @override
@@ -47,21 +49,35 @@ class DoseToRecord extends StatelessWidget {
     final title = textTheme.headlineMedium?.copyWith(color: Colors.white);
     final line = textTheme.bodyLarge?.copyWith(color: Colors.white);
     final strong = line?.copyWith(fontWeight: FontWeight.w600);
-    final names = [for (final dose in doses) dose.name];
-    final summed = names.length > _maxTitles;
-    final details = doses.length == 1 ? doses.single.details : '';
+    final summed = doses.length > _maxTitles;
+    final hasDetails = doses.any((dose) => dose.details.isNotEmpty);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showName) ...[
-          for (final name in summed ? ['${names.length} medications'] : names)
-            Semantics(header: true, child: Text(name, style: title)),
+          if (summed)
+            Semantics(
+              header: true,
+              child: Text('${doses.length} medications', style: title),
+            )
+          else
+            for (final (index, dose) in doses.indexed) ...[
+              if (index > 0 && hasDetails) const SizedBox(height: AppSpace.s2),
+              Semantics(header: true, child: Text(dose.name, style: title)),
+              if (dose.details.isNotEmpty) Text(dose.details, style: line),
+            ],
           const SizedBox(height: AppSpace.s2),
           timing(strong),
-          if (summed || details.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s1),
-            Text(summed ? names.join(', ') : details, style: line),
+          if (summed) ...[
+            const SizedBox(height: AppSpace.s2),
+            for (final dose in doses)
+              Text(
+                dose.details.isEmpty
+                    ? dose.name
+                    : '${dose.name}, ${dose.details}',
+                style: line,
+              ),
           ],
         ] else
           Semantics(header: true, child: timing(title)),
@@ -77,11 +93,7 @@ class DoseToRecord extends StatelessWidget {
         ],
         const SizedBox(height: AppSpace.s6),
         ModernButton(
-          text: switch (doses.length) {
-            1 => 'Mark as taken',
-            2 => 'Mark both as taken',
-            final count => 'Mark all $count as taken',
-          },
+          text: markAsTakenLabel(doses.length, doses.length),
           isLoading: isSaving,
           backgroundColor: Colors.white,
           textColor: SilkPalette.card.deep,

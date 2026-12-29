@@ -56,8 +56,8 @@ Future<void> _openLink(BuildContext context, String title, String url) async {
   HapticUtils.lightImpact();
   final messenger = ScaffoldMessenger.of(context);
   final uri = Uri.parse(url);
-  if (await canLaunchUrl(uri)) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (await canLaunchUrl(uri) &&
+      await launchUrl(uri, mode: LaunchMode.externalApplication)) {
     return;
   }
   messenger.showSnackBar(
@@ -121,7 +121,7 @@ class CommunityResources extends StatelessWidget {
           ],
         ),
         _ResourceGroup(
-          title: "Parkinson's support",
+          title: 'Helpline and specialists',
           rows: [
             CanvasRow(
               title: "Call the Parkinson's Foundation Helpline",
@@ -137,7 +137,7 @@ class CommunityResources extends StatelessWidget {
           ],
         ),
         _ResourceGroup(
-          title: 'Educational resources',
+          title: 'Daily living, exercise, and research',
           rows: [for (final resource in _education) _LinkRow(resource)],
         ),
         const _ResourceGroup(
@@ -146,7 +146,8 @@ class CommunityResources extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.s4),
         Text(
-          'Links open outside ParkiWell.',
+          'Phone numbers are for people in the United States. Links open '
+          'outside ParkiWell.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

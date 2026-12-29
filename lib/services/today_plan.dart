@@ -9,24 +9,37 @@ library;
 import 'dart:math' as math;
 
 import 'care_focus.dart';
+import 'dose_changes.dart';
 import 'medication_reminder_service.dart';
 import '../utils/log_timestamp.dart';
 
 /// The recorded outcome of one dose.
 class DoseRecord {
+  /// The id of the stored event. Null only for a record that is not saved.
+  final String? id;
   final bool taken;
 
-  /// The time the dose was recorded against. It identifies the record.
+  /// The scheduled time of the dose, or the moment of the record for a dose
+  /// outside the schedule.
   final DateTime scheduledAt;
 
   /// Null for a skipped dose.
   final DateTime? takenAt;
 
+  /// The name of the medication when the dose was recorded.
+  final String? name;
+
   const DoseRecord({
     required this.taken,
     required this.scheduledAt,
+    this.id,
+    this.name,
     this.takenAt,
   });
+
+  /// The time the dose was scheduled for when it was recorded. Null for a dose
+  /// outside the schedule.
+  DateTime? get slot => isScheduledTime(scheduledAt) ? scheduledAt : null;
 }
 
 /// Where a dose stands at a given minute.
@@ -38,8 +51,9 @@ class PlannedDose {
   final String name;
   final String details;
 
-  /// The local time the dose is due. Null when the medication has no set
-  /// times and can be taken at any time of the day.
+  /// The local time the dose is scheduled for. A recorded dose keeps the time
+  /// it was recorded with, also after the schedule changed. Null for a
+  /// medication without set times and for a dose outside the schedule.
   final DateTime? slot;
   final DoseRecord? record;
 
@@ -136,18 +150,52 @@ class WeekPractice {
   bool get reached => goal > 0 && done >= goal;
 }
 
-/// Planned and taken doses on one day of this week.
+/// What the charts tell apart, in the order in which they stack it.
+enum DoseState { taken, skipped, notRecorded, scheduled }
+
+/// The doses of one day in a chart.
 class DoseDay {
   final DateTime day;
-  final int planned;
-  final int taken;
+  final List<PlannedDose> doses;
 
-  const DoseDay({
-    required this.day,
-    required this.planned,
-    required this.taken,
-  });
+  const DoseDay({required this.day, required this.doses});
+
+  /// The state of one of [doses] at [now]. The words agree with the lists of
+  /// doses: a dose without a record is "Scheduled" until it is overdue.
+  DoseState stateOf(PlannedDose dose, DateTime now) =>
+      switch (dose.phaseAt(now)) {
+        DosePhase.taken => DoseState.taken,
+        DosePhase.skipped => DoseState.skipped,
+        DosePhase.overdue => DoseState.notRecorded,
+        DosePhase.due || DosePhase.later => DoseState.scheduled,
+        DosePhase.anytime =>
+          day.isAfter(now) ? DoseState.scheduled : DoseState.notRecorded,
+      };
+
+  /// The states of all [doses], in the order in which a chart stacks them.
+  List<DoseState> statesAt(DateTime now) =>
+      [for (final dose in doses) stateOf(dose, now)]
+        ..sort((a, b) => a.index.compareTo(b.index));
 }
+
+/// The doses of [count] days from [first], for a chart. With [scheduleId],
+/// only those of one medication.
+List<DoseDay> doseDays({
+  required List<List<String>> schedule,
+  required List<String> scheduleIds,
+  required List<Map<String, dynamic>> medicationEvents,
+  required DateTime first,
+  required int count,
+  required DateTime now,
+  String? scheduleId,
+}) => _DoseBook(
+  schedule: schedule,
+  scheduleIds: scheduleIds,
+  events: medicationEvents,
+  from: first,
+  to: _addDays(first, count),
+  only: scheduleId,
+).chart(first, count, now);
 
 /// The one thing Home leads with.
 sealed class NextStep {
@@ -157,7 +205,7 @@ sealed class NextStep {
   String get key;
 }
 
-/// Take the doses in [doses]. They share one time, or it is a single dose
+/// Record the doses in [doses]. They share one time, or it is a single dose
 /// without a set time.
 class TakeDoseStep extends NextStep {
   final List<PlannedDose> doses;
@@ -342,9 +390,7 @@ class TodayPlan {
       practice: practice,
       movement: WeekPractice(goal: movementGoal, finished: movementDone),
       speech: WeekPractice(goal: speechGoal, finished: speechDone),
-      doseWeek: [
-        for (var i = 0; i < 7; i++) book.summaryOf(_addDays(monday, i)),
-      ],
+      doseWeek: book.chart(monday, 7, now),
       firstTomorrow: tomorrowTimes.isEmpty ? null : tomorrowTimes.first,
       hasMedications: schedule.any((entry) => entry.isNotEmpty),
       hasHistory:
@@ -481,24 +527,89 @@ class TodayPlan {
   }
 }
 
+/// The recorded doses in [events] as pairs of a medication id and a record.
+///
+/// Two events can exist for one dose, for example after a change on two
+/// devices. The newest one is the answer, and any status other than taken or
+/// skipped means that the answer was cleared.
+List<({String scheduleId, String name, DoseRecord record})> readDoseRecords(
+  Iterable<Map<String, dynamic>> events, {
+  String? scheduleId,
+}) {
+  final newest =
+      <(String, DateTime), ({DateTime? taken, Map<String, dynamic> event})>{};
+  for (final event in events) {
+    final id = event['schedule_id']?.toString();
+    if (id == null || (scheduleId != null && id != scheduleId)) continue;
+    final times = readDoseTimes(event);
+    if (times == null) continue;
+    final key = (id, times.scheduled);
+    final known = newest[key]?.event['client_updated_at'];
+    if (isNewerVersion(known, event['client_updated_at'])) continue;
+    newest[key] = (taken: times.taken, event: event);
+  }
+  return [
+    for (final MapEntry(key: (id, at), value: (:taken, :event))
+        in newest.entries)
+      if (DoseMark.of(event['status']) case final mark
+          when mark != DoseMark.open)
+        (
+          scheduleId: id,
+          name: event['medication_name']?.toString() ?? 'Medication',
+          record: DoseRecord(
+            id: event['id']?.toString(),
+            name: event['medication_name']?.toString(),
+            taken: mark == DoseMark.taken,
+            scheduledAt: at,
+            takenAt: mark == DoseMark.taken ? taken : null,
+          ),
+        ),
+  ];
+}
+
+/// The doses of one medication on [day], recorded or not.
+List<PlannedDose> dosesOfMedication({
+  required List<List<String>> schedule,
+  required List<String> scheduleIds,
+  required List<Map<String, dynamic>> medicationEvents,
+  required String scheduleId,
+  required DateTime day,
+}) => _DoseBook(
+  schedule: schedule,
+  scheduleIds: scheduleIds,
+  events: medicationEvents,
+  from: day,
+  to: _addDays(day, 1),
+  only: scheduleId,
+).dosesOn(day);
+
 /// Reads doses for any day out of the schedule and the recorded events.
 class _DoseBook {
   final Map<String, List<DoseRecord>> _records = {};
   final Map<String, String> _recordedNames = {};
+
+  /// The day of the first record for each weekday and scheduled time of a
+  /// medication. The time is null for a medication without set times.
+  final Map<(String, int, (int, int)?), DateTime> _firstRecorded = {};
+
+  /// The last day with a record at a time that the current schedule of the
+  /// medication does not have. The schedule is newer than that day.
+  final Map<String, DateTime> _lastOnOldSchedule = {};
   final List<_Medication> _medications = [];
 
-  /// Only events between [from] and [to] are read, so a long history costs
-  /// one date parse for each event and nothing more.
+  /// Keeps the records between [from] and [to], and with [only] those of one
+  /// medication.
   _DoseBook({
     required List<List<String>> schedule,
     required List<String> scheduleIds,
     required List<Map<String, dynamic>> events,
     required DateTime from,
     required DateTime to,
+    String? only,
   }) {
     for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++) {
       final entry = schedule[i];
-      if (entry.isEmpty) continue;
+      if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
       _medications.add(
         _Medication(
           id: scheduleIds[i],
@@ -517,45 +628,40 @@ class _DoseBook {
       );
     }
 
-    // Two events can exist for one dose, for example after a change on two
-    // devices. The newest one is the answer.
-    final newest = <String, ({String stamp, DoseRecord? record})>{};
-    for (final event in events) {
-      final id = event['schedule_id']?.toString();
-      final scheduledAt = DateTime.tryParse(
-        event['scheduled_at']?.toString() ?? '',
-      )?.toLocal();
-      if (id == null || scheduledAt == null) continue;
-      if (scheduledAt.isBefore(from) || !scheduledAt.isBefore(to)) continue;
-      final status = event['status'];
-      final key = '$id@${scheduledAt.toIso8601String()}';
-      final stamp = event['client_updated_at']?.toString() ?? '';
-      final known = newest[key];
-      if (known != null && known.stamp.compareTo(stamp) > 0) continue;
-      newest[key] = (
-        stamp: stamp,
-        // Any other status means the outcome was cleared.
-        record: status == 'taken' || status == 'skipped'
-            ? DoseRecord(
-                taken: status == 'taken',
-                scheduledAt: scheduledAt,
-                takenAt: status == 'taken'
-                    ? DateTime.tryParse(
-                        event['taken_at']?.toString() ?? '',
-                      )?.toLocal()
-                    : null,
-              )
-            : null,
-      );
-      _recordedNames[id] = event['medication_name']?.toString() ?? 'Medication';
-    }
-    for (final MapEntry(:key, :value) in newest.entries) {
-      final record = value.record;
-      if (record == null) continue;
-      final id = key.substring(0, key.lastIndexOf('@'));
-      _records.putIfAbsent(id, () => []).add(record);
+    for (final item in readDoseRecords(events, scheduleId: only)) {
+      final at = item.record.scheduledAt;
+      _noteSchedule(item.scheduleId, item.record);
+      if (at.isBefore(from) || !at.isBefore(to)) continue;
+      _records.putIfAbsent(item.scheduleId, () => []).add(item.record);
+      _recordedNames[item.scheduleId] = item.name;
     }
   }
+
+  /// Learns from [record] since when the current schedule applies. The app does
+  /// not store the date of a change.
+  void _noteSchedule(String id, DoseRecord record) {
+    final medication = _medications
+        .where((medication) => medication.id == id)
+        .firstOrNull;
+    if (medication == null) return;
+    final at = record.scheduledAt;
+    final day = DateTime(at.year, at.month, at.day);
+    final slot = record.slot;
+    final isPlanned = slot == null
+        ? medication.times.isEmpty
+        : medication.slotsOn(day).contains(slot);
+    if (isPlanned) {
+      final key = (id, day.weekday, _clock(slot));
+      final known = _firstRecorded[key];
+      if (known == null || day.isBefore(known)) _firstRecorded[key] = day;
+    } else if (slot != null) {
+      final known = _lastOnOldSchedule[id];
+      if (known == null || day.isAfter(known)) _lastOnOldSchedule[id] = day;
+    }
+  }
+
+  static (int, int)? _clock(DateTime? slot) =>
+      slot == null ? null : (slot.hour, slot.minute);
 
   /// The doses planned on [day], then doses recorded on it outside the
   /// current plan, such as a dose of a medication deleted since.
@@ -567,14 +673,7 @@ class _DoseBook {
     for (final medication in _medications) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
       if (!medication.weekdays.contains(day.weekday)) continue;
-      for (final minute in medication.times) {
-        final slot = DateTime(
-          day.year,
-          day.month,
-          day.day,
-          minute ~/ 60,
-          minute % 60,
-        );
+      for (final slot in medication.slotsOn(day)) {
         DoseRecord? record;
         for (final candidate in records) {
           if (candidate.scheduledAt.isAtSameMomentAs(slot)) record = candidate;
@@ -596,15 +695,17 @@ class _DoseBook {
           if (matched.contains(record) || !_sameDay(record.scheduledAt, day)) {
             continue;
           }
+          final slot = record.slot;
           final dose = medication != null
-              ? medication.dose(record: record)
+              ? medication.dose(slot: slot, record: record)
               : PlannedDose(
                   scheduleId: id,
                   name: _recordedNames[id] ?? 'Medication',
+                  slot: slot,
                   record: record,
                   canChange: false,
                 );
-          untimed.add(dose);
+          (slot == null ? untimed : timed).add(dose);
         }
       }
     }
@@ -612,14 +713,34 @@ class _DoseBook {
     return [...timed, ...untimed];
   }
 
-  DoseDay summaryOf(DateTime day) {
-    final all = dosesOn(day);
-    final planned = dosesOn(day, includeUnplanned: false).length;
-    return DoseDay(
-      day: day,
-      planned: planned,
-      taken: all.where((dose) => dose.record?.taken ?? false).length,
-    );
+  /// The days of a chart.
+  ///
+  /// A day before today shows a dose without a record only when an earlier
+  /// record proves that the dose was on the schedule by then. The person may
+  /// have added the medication, the time, or the weekday since.
+  List<DoseDay> chart(DateTime first, int count, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    bool counts(PlannedDose dose, DateTime day) {
+      if (!dose.isOpen || !day.isBefore(today)) return true;
+      final since =
+          _firstRecorded[(dose.scheduleId, day.weekday, _clock(dose.slot))];
+      final old = _lastOnOldSchedule[dose.scheduleId];
+      return since != null &&
+          !day.isBefore(since) &&
+          (old == null || day.isAfter(old));
+    }
+
+    return [
+      for (var i = 0; i < count; i++)
+        if (_addDays(first, i) case final day)
+          DoseDay(
+            day: day,
+            doses: [
+              for (final dose in dosesOn(day))
+                if (counts(dose, day)) dose,
+            ],
+          ),
+    ];
   }
 }
 
@@ -640,10 +761,22 @@ class _Medication {
     required this.times,
   });
 
+  /// The scheduled times on [day], or none on a day off. When the clocks go
+  /// forward, 2:30 AM and 3:30 AM are one moment, and one record cannot belong
+  /// to two doses, so the set holds it once.
+  Set<DateTime> slotsOn(DateTime day) => !weekdays.contains(day.weekday)
+      ? const {}
+      : {
+          for (final minute in times)
+            DateTime(day.year, day.month, day.day, minute ~/ 60, minute % 60),
+        };
+
+  /// A dose of this medication. A recorded one has the name it was recorded
+  /// with and no details, because they may have changed since.
   PlannedDose dose({DateTime? slot, DoseRecord? record}) => PlannedDose(
     scheduleId: id,
-    name: name,
-    details: details,
+    name: record?.name ?? name,
+    details: record == null ? details : '',
     slot: slot,
     record: record,
   );
