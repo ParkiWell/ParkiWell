@@ -57,10 +57,7 @@ Future<void> openMotionPractice(
   } on Object catch (error, stackTrace) {
     AppLogger().warning('Coach practice failed to load', error, stackTrace);
     if (!leadsToSession && context.mounted) {
-      showAppMessage(
-        context,
-        'Couldn’t open the practice without the camera. Try again.',
-      );
+      showAppMessage(context, "Couldn't open the tutorial. Try again.");
     }
     return;
   }
@@ -242,7 +239,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       _reached = true;
       HapticUtils.mediumImpact();
       if (_lesson == _Lesson.correction && !_demonstrating) {
-        _complete('Good, you moved farther');
+        _complete('Range of motion increased');
       }
     }
     if (lift <= 0.12 && _reached) {
@@ -265,7 +262,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         (_lift.value - _gauge.value.guide).abs() < _together) {
       _followed += passed;
     }
-    if (_followed >= _togetherSeconds) _complete('Close to the guide’s pace');
+    if (_followed >= _togetherSeconds) _complete("Close to the guide's pace");
   }
 
   void _publish() {
@@ -388,7 +385,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
 
   String get _headline => switch (_lesson) {
     _Lesson.place => 'Fit the figure inside the outline',
-    _Lesson.ring => 'Raise and lower the figure’s arms',
+    _Lesson.ring => "Raise and lower the figure's arms",
     _Lesson.pace => 'Move in time with the guide',
     _Lesson.correction => 'Watch a repetition with a smaller range',
   };
@@ -396,15 +393,15 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   /// What to look for in the picture, and what it means in a session.
   String get _explanation => switch (_lesson) {
     _Lesson.place =>
-      'Tap “Move figure back” or drag the figure down. In a session, move '
+      'Tap "Move figure back" or drag the figure down. In a session, move '
           'back until your body fits the outline, so the camera can see the '
           'areas it measures.',
     _Lesson.ring =>
       'The ring shows how far the arms have moved. The check mark at the top '
-          'is the guide’s full range. A repetition counts when the arms come '
+          "is the guide's full range. A repetition counts when the arms come "
           'back down.',
     _Lesson.pace =>
-      'The white marker on the ring shows the guide’s pace. Raise and lower '
+      "The white marker on the ring shows the guide's pace. Raise and lower "
           'the arms to stay close to it.',
     _Lesson.correction when _done =>
       'Motion Coach shows one suggestion at a time. Every suggestion is '

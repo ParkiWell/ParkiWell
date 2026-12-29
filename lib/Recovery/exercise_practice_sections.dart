@@ -43,7 +43,10 @@ class MotionCoachSection extends StatelessWidget {
                 'close the report.',
           ),
           const SizedBox(height: AppSpace.s3),
-          Text(exercise.title, style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            exercise.shortTitle,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           Text(
             '${exercise.recordingRepetitionLabel} repetitions',
             style: Theme.of(context).textTheme.bodyMedium,

@@ -248,8 +248,8 @@ String guideSource(
     ReferenceMotion.fromTemplate(
       library.template(exercise.exerciseId),
     ).isMeasured
-    ? 'The guide’s range and pace were measured from a video of an instructor.'
-    : 'The guide’s range and pace come from a movement model, which is less '
+    ? "The guide's range and pace were measured from a video of an instructor."
+    : "The guide's range and pace come from a movement model, which is less "
           'precise than measurements of an instructor.';
 
 /// Says whether the session is being recorded, in one quiet line.

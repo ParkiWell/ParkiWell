@@ -423,12 +423,12 @@ void main() {
     await tester.tap(find.text('Mark as complete'));
     await tester.pumpAndSettle();
     // A quick second tap lands on the closing sheet.
-    await tester.tap(find.text('Add to History'));
-    await tester.tap(find.text('Add to History'), warnIfMissed: false);
+    await tester.tap(find.text('Add to history'));
+    await tester.tap(find.text('Add to history'), warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(saves, 1);
-    expect(find.text('Added to History'), findsOneWidget);
+    expect(find.text('Added to history'), findsOneWidget);
     expect(find.text('Completed once'), findsOneWidget);
     expect(find.text('Mark as complete'), findsNothing);
   });
@@ -450,7 +450,7 @@ void main() {
     await tester.tap(find.text('Mark as complete'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yesterday'));
-    await tester.tap(find.text('Add to History'));
+    await tester.tap(find.text('Add to history'));
     await tester.pumpAndSettle();
 
     expect(find.text("Couldn't save this session. Try again."), findsOneWidget);

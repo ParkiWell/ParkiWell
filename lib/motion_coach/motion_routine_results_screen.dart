@@ -105,7 +105,7 @@ class MotionRoutineResultsScreen extends StatelessWidget {
               const StatusCard(
                 title: 'Results not saved',
                 lines: <String>[
-                  'These results couldn’t be saved on this device. They will '
+                  "These results couldn't be saved on this device. They will "
                       'be lost when you leave this page.',
                 ],
                 tone: StatusTone.attention,
@@ -257,7 +257,7 @@ class _Score extends StatelessWidget {
       return Text(
         record.assessedSteps > 0
             ? 'This session was measured without a score.'
-            : 'There wasn’t enough movement data to calculate a score.',
+            : "There wasn't enough movement data to calculate a score.",
         style: Theme.of(context).textTheme.bodyLarge,
       );
     }

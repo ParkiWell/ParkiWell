@@ -431,9 +431,9 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'An optional account backs up your health records and gives '
-                    'you access to the community. Any records already on this '
-                    'device will be transferred to it.'
+              ? 'Create an account to back up your health records and '
+                    'participate in the community. Any records already on this '
+                    'device will be transferred to your account.'
               : 'Sign in to access your account and backed-up records. Any '
                     'records already on this device will be added to it.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),

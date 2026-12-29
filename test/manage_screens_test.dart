@@ -308,7 +308,10 @@ void main() {
       }
       await gesture.up();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Prevented activities'), findsOneWidget);
+      expect(
+        find.text('Severe enough to prevent daily activities'),
+        findsOneWidget,
+      );
       expect(ticks, hasLength(3));
     });
   });

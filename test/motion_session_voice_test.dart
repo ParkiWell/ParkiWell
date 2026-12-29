@@ -50,9 +50,9 @@ void main() {
     voice
       ..say('Begin.')
       ..sayNext('Advice.')
-      ..say('All done.');
+      ..say('Your session has ended.');
     await tester.pump(const Duration(seconds: 4));
-    expect(speaker.spoken, <String>['Begin.', 'All done.']);
+    expect(speaker.spoken, <String>['Begin.', 'Your session has ended.']);
     expect(quiet, 1);
   });
 

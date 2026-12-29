@@ -80,7 +80,7 @@ CARRIERS = ["Are you ready?", "That is fine."]
 SHORT_SYLLABLES = 4
 # Sentences that use the second carrier at a pace of their own. Speech
 # recognition does not hear the word "bend" in these otherwise.
-RETAKES = {"Let’s bend both elbows.": 0.75, "Keep the bend small and easy.": 0.75}
+RETAKES = {"Bend both elbows.": 0.75, "Keep the bend small and easy.": 0.75}
 
 # The session screen shows a number each second while this plays, so each word
 # starts one second after the last. The words come from one phrase.
@@ -174,7 +174,7 @@ def file_name(line: str) -> str:
         line, raw_digest(line), MASTER, SOFTEN,
         LOUDNESS, PEAK_LIMIT, PEAK, ENCODERS,
     )
-    slug = re.sub(r"[^a-z0-9]+", "-", line.lower().replace("’", ""))
+    slug = re.sub(r"[^a-z0-9]+", "-", line.lower().replace("'", ""))
     return f"{slug.strip('-')[:40].strip('-')}-{name}.m4a"
 
 

@@ -98,7 +98,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       );
     } on Object {
       if (!mounted) return;
-      showAppMessage(context, 'Couldn’t export your history. Try again.');
+      showAppMessage(context, "Couldn't export your history. Try again.");
     }
   }
 
@@ -122,7 +122,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       await Singleton().deleteAllMotionSessions(history: widget.history);
     } on Object {
       if (mounted) {
-        showAppMessage(context, 'Couldn’t delete your history. Try again.');
+        showAppMessage(context, "Couldn't delete your history. Try again.");
       }
     } finally {
       if (mounted) setState(() => _clearing = false);
@@ -303,7 +303,7 @@ class _LoadFailed extends StatelessWidget {
     padding: pagePadding(context),
     children: <Widget>[
       StatusCard(
-        title: 'Couldn’t load your movement history',
+        title: "Couldn't load your movement history",
         lines: const <String>['Your sessions are still stored on this device.'],
         tone: StatusTone.attention,
         isLive: true,

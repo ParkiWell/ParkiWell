@@ -160,7 +160,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add to History'));
+    await tester.tap(find.text('Add to history'));
     // The save and the removal wait for the encrypted cache.
     Future<void> settle() async {
       for (var i = 0; i < 20; i++) {

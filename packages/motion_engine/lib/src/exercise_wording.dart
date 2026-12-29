@@ -56,7 +56,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'arm raises',
     outward: 'raising your arms',
     back: 'lowering them',
-    expectedCue: 'Let’s raise both arms to the side.',
+    expectedCue: 'Raise both arms to the side.',
     bothSidesCue: 'Raise both arms together.',
     largerTip:
         'If comfortable, raise your arms slightly higher before lowering them.',
@@ -66,7 +66,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'forward reaches',
     outward: 'reaching forward',
     back: 'bringing your arms back',
-    expectedCue: 'Let’s reach both arms forward.',
+    expectedCue: 'Reach both arms forward.',
     bothSidesCue: 'Reach with both arms together.',
     largerTip:
         'If comfortable, reach slightly farther forward and up before bringing your arms back.',
@@ -76,7 +76,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'elbow bends',
     outward: 'bending your elbows',
     back: 'straightening them',
-    expectedCue: 'Let’s bend both elbows.',
+    expectedCue: 'Bend both elbows.',
     bothSidesCue: 'Bend both elbows together.',
     largerTip:
         'If comfortable, bring your hands slightly closer to your shoulders, then straighten your arms fully.',
@@ -87,7 +87,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'marching steps',
     outward: 'lifting your knee',
     back: 'lowering it',
-    expectedCue: 'Let’s march, one knee at a time.',
+    expectedCue: 'March, one knee at a time.',
     bothSidesCue: 'March with both legs in turn.',
     largerTip:
         'If comfortable, lift each knee slightly higher while sitting tall.',
@@ -100,7 +100,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'knee extensions',
     outward: 'straightening your knee',
     back: 'lowering your foot',
-    expectedCue: 'Let’s straighten one knee at a time.',
+    expectedCue: 'Straighten one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'If comfortable, straighten each knee slightly more before lowering your foot.',
@@ -112,7 +112,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'seated heel raises',
     outward: 'lifting your heels',
     back: 'lowering them',
-    expectedCue: 'Let’s lift both heels.',
+    expectedCue: 'Lift both heels.',
     bothSidesCue: 'Lift both heels together.',
     largerTip:
         'If comfortable, press through the balls of your feet and lift your heels slightly higher.',
@@ -124,7 +124,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'toe lifts',
     outward: 'lifting your toes',
     back: 'lowering them',
-    expectedCue: 'Let’s lift the toes of both feet.',
+    expectedCue: 'Lift the toes of both feet.',
     bothSidesCue: 'Lift both feet together.',
     largerTip:
         'If comfortable, bring your toes slightly closer to your shins while keeping your heels down.',
@@ -136,7 +136,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'side leans',
     outward: 'leaning to the side',
     back: 'coming back upright',
-    expectedCue: 'Let’s lean gently to each side.',
+    expectedCue: 'Lean gently to each side.',
     bothSidesCue: 'Lean to one side, then the other.',
     largerTip:
         'If comfortable, lean slightly farther to each side while keeping both hips on the chair.',
@@ -148,7 +148,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'upper-body turns',
     outward: 'turning your shoulders',
     back: 'coming back to center',
-    expectedCue: 'Let’s turn gently to each side.',
+    expectedCue: 'Turn gently to each side.',
     bothSidesCue: 'Turn to one side, then the other.',
     largerTip:
         'If comfortable, turn your chest slightly farther while keeping your hips facing forward.',
@@ -160,7 +160,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'chest presses',
     outward: 'pressing your hands forward',
     back: 'bringing them back',
-    expectedCue: 'Let’s press both hands forward.',
+    expectedCue: 'Press both hands forward.',
     bothSidesCue: 'Press with both hands together.',
     largerTip:
         'If comfortable, straighten your elbows slightly more at the end of each press.',
@@ -170,7 +170,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'sit-to-stands',
     outward: 'standing up',
     back: 'sitting back down',
-    expectedCue: 'Let’s stand up, then sit down.',
+    expectedCue: 'Stand up, then sit down.',
     bothSidesCue: 'Use both legs together.',
     largerTip:
         'If comfortable, straighten your knees fully at the top before sitting back down.',
@@ -184,7 +184,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'knee raises',
     outward: 'lifting your knee',
     back: 'lowering it',
-    expectedCue: 'Let’s lift one knee at a time.',
+    expectedCue: 'Lift one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'Hold your support. If comfortable, lift each knee slightly higher.',
@@ -198,7 +198,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'leg curls',
     outward: 'bringing your heel up',
     back: 'lowering your foot',
-    expectedCue: 'Let’s curl one leg at a time.',
+    expectedCue: 'Curl one leg at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'Hold your support. If comfortable, bring each heel slightly closer to your seat.',
@@ -211,7 +211,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'side leg raises',
     outward: 'lifting your leg',
     back: 'lowering it',
-    expectedCue: 'Let’s lift one leg to the side.',
+    expectedCue: 'Lift one leg to the side.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'Hold your support. If comfortable, lift each leg slightly farther out to the side.',
@@ -225,7 +225,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'heel raises',
     outward: 'rising onto your toes',
     back: 'lowering your heels',
-    expectedCue: 'Let’s lift both heels.',
+    expectedCue: 'Lift both heels.',
     bothSidesCue: 'Lift both heels together.',
     largerTip:
         'Hold your support. If comfortable, lift your heels slightly higher.',
@@ -238,7 +238,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'backward leg reaches',
     outward: 'reaching your leg back',
     back: 'bringing it in',
-    expectedCue: 'Let’s reach one leg behind you.',
+    expectedCue: 'Reach one leg behind you.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'Hold your support and stay upright. If comfortable, reach each foot slightly farther back.',
@@ -251,7 +251,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'shallow knee bends',
     outward: 'bending your knees',
     back: 'straightening them',
-    expectedCue: 'Let’s bend both knees a little.',
+    expectedCue: 'Bend both knees a little.',
     bothSidesCue: 'Bend both knees together.',
     largerTip:
         'Hold your support. If comfortable, bend your knees slightly more.',

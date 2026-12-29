@@ -234,9 +234,10 @@ void main() {
 
     expect(session('nobody there').confidence, ConfidenceLevel.insufficient);
     expect(session('nobody there').plainText, contains('Keep your shoulders'));
-    expect(session('slow camera').plainText, contains('too few images'));
-    expect(session('one arm').plainText, contains('Mostly one side'));
-    expect(session('too quick').plainText, contains('too quick to follow'));
+    expect(session('slow camera').plainText,
+        contains('could not process the video quickly enough'));
+    expect(session('one arm').plainText, contains('was on one side'));
+    expect(session('too quick').plainText, contains('too fast to measure'));
     final SessionReport wrong = session('elbow bends instead of raises');
     expect(wrong.match, ExerciseMatch.different);
     expect(wrong.likelyExerciseId, elbowBend);
@@ -262,8 +263,7 @@ void main() {
   test('counts and units agree', () {
     final SessionReport one =
         _report(armRaises(const <ArmRep>[ArmRep()]), armRaise);
-    expect(one.overview.text,
-        startsWith('You completed 1 repetition of the arm raises in '));
+    expect(one.overview.text, startsWith('You completed 1 repetition in '));
     expect(one.headline, startsWith('Your repetition '));
     expect(one.plainText, isNot(contains('typical')));
     expect(one.repetitions.single.isBest, isFalse);
@@ -290,7 +290,7 @@ void main() {
         _report(_sessions['dropouts']!.$1, _sessions['dropouts']!.$2);
     expect(report.repetitions, hasLength(4));
     expect(report.sections.last.evidence['tracking_gap_count'], 1);
-    expect(report.plainText, contains('lost sight of you'));
+    expect(report.plainText, contains('tracking was interrupted'));
     expect(report.confidence, ConfidenceLevel.partial);
   });
 
@@ -310,7 +310,8 @@ void main() {
         measured,
         reason: id,
       );
-      expect(report.plainText.contains('drawn guide'), !measured, reason: id);
+      expect(report.plainText.contains('not measured from a'), !measured,
+          reason: id);
       expect(report.plainText.contains('reference video'), measured,
           reason: id);
     }

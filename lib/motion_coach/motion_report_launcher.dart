@@ -176,7 +176,7 @@ Future<void> _explainPickerError(
       builder: (BuildContext context) => AlertDialog(
         scrollable: true,
         title: Text(
-          camera ? 'Couldn’t open the camera' : 'Couldn’t open the video',
+          camera ? "Couldn't open the camera" : "Couldn't open the video",
         ),
         content: Text(
           camera

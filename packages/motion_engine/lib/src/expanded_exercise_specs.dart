@@ -54,7 +54,8 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'seated_toe_lift': _seatedAnkleLift(
     id: 'seated_toe_lift',
     title: 'Seated toe lifts',
-    instruction: 'Keep your heels down. Lift both toes, then lower them.',
+    instruction:
+        'Keep your heels down. Lift the toes of both feet, then lower them.',
     toes: true,
     amplitude: 'Lift your toes a little higher, if comfortable.',
   ),

@@ -460,7 +460,7 @@ void main() {
       }
       await tester.pump();
       const String adjustment =
-          'When you’re ready, return to the starting position.';
+          "When you're ready, return to the starting position.";
       expect(find.text('Return to the starting position'), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
       expect(find.text('0'), findsOneWidget);

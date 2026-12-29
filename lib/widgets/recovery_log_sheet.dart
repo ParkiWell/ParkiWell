@@ -108,7 +108,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
       title: 'When did you complete it?',
       description: widget.title,
       action: ModernButton(
-        text: 'Add to History',
+        text: 'Add to history',
         isLoading: _isSaving,
         onPressed: _save,
       ),

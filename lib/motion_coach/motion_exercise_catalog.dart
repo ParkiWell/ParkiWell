@@ -299,7 +299,7 @@ const MotionExerciseDefinition standingSideLegRaiseExercise =
           'knee straight, lower it, then switch legs.',
       setupHint:
           'Stand facing the phone, far enough back that your feet stay in '
-          'view, with space to your sides for the raised leg.',
+          'view, with space on both sides for the raised leg.',
       minimumRecordingRepetitions: 4,
       maximumRecordingRepetitions: 8,
       posture: MotionExercisePosture.standing,
@@ -353,7 +353,7 @@ const seatedToeLiftExercise = MotionExerciseDefinition(
   instructions:
       "Keep your heels down. Lift the toes of both feet, then lower them.",
   setupHint:
-      "Sit with both feet flat and place the phone where it can see your toes and knees.",
+      "Sit with both feet flat and place the phone so your toes and knees stay in view.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -379,7 +379,7 @@ const seatedChestPressExercise = MotionExerciseDefinition(
   instructions:
       "Start with bent elbows. Reach both hands forward, then bring them back.",
   setupHint:
-      "Angle the phone slightly so it can see both elbows and hands as you reach.",
+      "Angle the phone slightly so both elbows and hands stay in view as you reach.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.seated,

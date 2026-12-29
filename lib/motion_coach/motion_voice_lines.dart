@@ -31,9 +31,9 @@ Set<String> coachVoiceLines() => <String>{
 /// Said by `motion_session_screen.dart`.
 const List<String> _sessionLines = <String>[
   'Three. Two. One.',
-  'Continue when you’re ready.',
-  'Thirty seconds left. The exercise will finish on its own.',
-  'All done.',
+  "Continue when you're ready.",
+  'Thirty seconds left. The exercise will end automatically.',
+  'Your session has ended.',
 ];
 
 /// Written in `motion_session_framing.dart`.
@@ -59,23 +59,23 @@ const List<String> _bodyParts = <String>[
 /// Written in the engine's `live_exercise_coach.dart`.
 const List<String> _coachLines = <String>[
   'Keep going at your own pace.',
-  'Whenever you’re ready, start gently.',
-  'When you’re ready, return to the starting position.',
+  "Start gently when you're ready.",
+  "When you're ready, return to the starting position.",
   'Try that again, a little slower.',
-  'Good, you moved farther that time.',
-  'Good, that pace is steadier.',
+  'Your range of motion increased.',
+  'Good, that pace was slower.',
   'Good, that was smoother.',
-  'Good, nice and upright.',
+  'Good, your posture was upright.',
   'Good, your arms were straighter.',
-  'Good, both sides together.',
+  'Good, both sides moved together.',
   'Your largest range of motion yet.',
-  'Good, that was the full range.',
+  "You reached the guide's full range.",
   'Sit tall as you move.',
   'Hold your support and stay tall.',
   'Keep the bend small and easy.',
   'Use your other side for the next repetition.',
   'Keep your arms a little straighter, if comfortable.',
   'Keep the lifted leg a little straighter, if comfortable.',
-  'Match both sides, if comfortable.',
-  'A little slower on the next one.',
+  'Move both sides evenly, if comfortable.',
+  'Move a little slower on the next repetition.',
 ];

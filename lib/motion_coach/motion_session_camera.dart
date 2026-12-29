@@ -38,8 +38,8 @@ class MotionProblem {
   factory MotionProblem.fromCamera(Object error) {
     if (error is! CameraException) {
       return const MotionProblem(
-        'Couldn’t start movement tracking',
-        'The software that estimates your body position didn’t load. Try '
+        "Couldn't start movement tracking",
+        "The software that estimates your body position didn't load. Try "
             'again. If the problem continues, close and reopen ParkiWell.',
       );
     }
@@ -70,13 +70,13 @@ class MotionProblem {
       ),
       'NoCamera' => const MotionProblem(
         'No front camera found',
-        'Motion Coach needs a front camera, and this device doesn’t have one '
+        "Motion Coach needs a front camera, and this device doesn't have one "
             'that ParkiWell can use. You can still view each exercise and its '
             'instructions.',
         remedy: MotionRemedy.none,
       ),
       _ => const MotionProblem(
-        'Couldn’t start the camera',
+        "Couldn't start the camera",
         'Another app may be using it. Close other apps that use the camera, '
             'then try again.',
       ),

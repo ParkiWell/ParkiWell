@@ -124,7 +124,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       body:
                           'Movement scores, repetition counts, joint angles, '
                           'and timing are stored on your device. They are also '
-                          'backed up to your account if you’re signed in and '
+                          "backed up to your account if you're signed in and "
                           'result backup is on.',
                     ),
                     const _Fact(
@@ -133,7 +133,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       body:
                           'Google MediaPipe estimates your body position on '
                           'your device. Google receives technical data, such as '
-                          'how often and how fast it runs, the app’s '
+                          "how often and how fast it runs, the app's "
                           'identifier, and your system version. The software '
                           'may also contact Google for updates.\n\n'
                           'Google uses this data to measure performance and '

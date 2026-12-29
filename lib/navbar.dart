@@ -221,7 +221,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     return <TutorialStep>[
       TutorialStep(
         targetKey: _nextStepKey,
-        title: 'Your day',
+        title: "Today's activities",
         description:
             'Home shows your medication schedule and activities for today. '
             'You can record a dose from here.',
@@ -231,8 +231,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         targetKey: _logSymptomKey,
         title: 'Log a symptom',
         description:
-            'Record a symptom, how severe it was, and when it happened. '
-            'Your entries build a history you can review.',
+            'Record symptoms whenever you notice them. Select the symptom and '
+            "its severity, and add a note if you'd like.",
         onStepStarted: () => showTab(0),
       ),
       TutorialStep(
@@ -245,19 +245,19 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       ),
       TutorialStep(
         targetKey: _planCardKey,
-        title: 'Practice movement and speech',
+        title: 'Movement and speech exercises',
         description:
-            'Find guided exercises, try Motion Coach, set weekly goals, and '
-            'review your practice history.',
+            'Browse guided exercises, try Motion Coach, review completed '
+            'sessions, and set weekly goals.',
         onStepStarted: () => showTab(2),
       ),
       TutorialStep(
         targetKey: _settingsKey,
-        title: 'Settings and more',
+        title: 'Settings',
         description: singleton.isCloudConfigured && singleton.isGuest
-            ? 'Set up reminders, back up your data, or replay this tour. You '
-                  'can also create an account or sign in here with Apple, Google, or email. An '
-                  'account is optional.'
+            ? 'Set up reminders, manage your data, or replay this tour. You can '
+                  'use ParkiWell without an account, or create one with Apple, '
+                  'Google, or email to back up your records.'
             : 'Set up reminders, back up your data, or replay this tour.',
         actionLabel: 'Done',
         onStepStarted: () => showTab(0),
@@ -342,8 +342,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: const Text(
-              'ParkiWell cannot save to this device right now. Restart the '
-              'app. If this message returns, contact support.',
+              "ParkiWell can't save data on this device right now. Restart the "
+              'app. If the problem continues, contact support.',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 15,

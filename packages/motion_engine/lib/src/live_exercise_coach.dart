@@ -624,7 +624,7 @@ final class LiveExerciseCoach {
         timestampMs - _quietSinceMs! >= config.idlePromptMs) {
       _issueOutsideRepetition(
         ExerciseCueKind.readyToStart,
-        'Whenever you’re ready, start gently.',
+        "Start gently when you're ready.",
         timestampMs,
         isCorrective: false,
       );
@@ -711,7 +711,7 @@ final class LiveExerciseCoach {
     _recordCue(kind, timestampMs);
     _inProgressCue = const LiveExerciseCue(
       kind: kind,
-      text: 'When you’re ready, return to the starting position.',
+      text: "When you're ready, return to the starting position.",
       isCorrective: true,
     );
   }
@@ -996,14 +996,14 @@ final class LiveExerciseCoach {
       final String? improvement = switch (_pendingCorrection) {
         ExerciseCueKind.amplitude
             when repetition.romDeg >= 1.1 * corrected.romDeg =>
-          'Good, you moved farther that time.',
-        ExerciseCueKind.slowerPace => 'Good, that pace is steadier.',
+          'Your range of motion increased.',
+        ExerciseCueKind.slowerPace => 'Good, that pace was slower.',
         ExerciseCueKind.smoothness => 'Good, that was smoother.',
-        ExerciseCueKind.sideLean => 'Good, nice and upright.',
+        ExerciseCueKind.sideLean => 'Good, your posture was upright.',
         ExerciseCueKind.straighterElbows => 'Good, your arms were straighter.',
         ExerciseCueKind.bothSides ||
         ExerciseCueKind.symmetry =>
-          'Good, both sides together.',
+          'Good, both sides moved together.',
         _ => null,
       };
       if (improvement != null) {
@@ -1020,7 +1020,7 @@ final class LiveExerciseCoach {
     }
     if (!_praisedFullRange && repetition.score.rangeScore >= 100) {
       _praisedFullRange = true;
-      return 'Good, that was the full range.';
+      return "You reached the guide's full range.";
     }
     return spec.cues.positive;
   }
@@ -1088,13 +1088,14 @@ final class LiveExerciseCoach {
     if ((score.symmetryScore ?? 100) < correctionThreshold) {
       return cue(
         ExerciseCueKind.symmetry,
-        'Match both sides, if comfortable.',
+        'Move both sides evenly, if comfortable.',
       );
     }
     if (score.tempoScore < correctionThreshold) {
       final bool fast = repetition.tempoS < config.referenceTempoS;
       return fast
-          ? cue(ExerciseCueKind.slowerPace, 'A little slower on the next one.')
+          ? cue(ExerciseCueKind.slowerPace,
+              'Move a little slower on the next repetition.')
           : cue(ExerciseCueKind.tempo, spec.cues.tempo);
     }
     // Landmarks jitter around a dropout, so an interrupted movement is not

@@ -65,7 +65,7 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
             )
           : StatusCard(
               key: const ValueKey('logged'),
-              title: 'Added to History',
+              title: 'Added to history',
               lines: [completionLabel(count)],
               tone: StatusTone.done,
               isLive: true,

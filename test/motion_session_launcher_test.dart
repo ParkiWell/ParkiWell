@@ -69,7 +69,7 @@ void main() {
       'not a medical assessment',
       'processed on your device and discarded',
       'Routines are not recorded',
-      'if you’re signed in and result backup is on',
+      "if you're signed in and result backup is on",
       'to detect misuse',
       'does not receive images, video, or body positions',
       'off by default',

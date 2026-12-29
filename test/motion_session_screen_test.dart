@@ -237,7 +237,7 @@ void main() {
         body.raise();
       }
       await tester.pump();
-      expect(find.text('All done'), findsOneWidget);
+      expect(find.text('Session complete'), findsOneWidget);
       // The recording holds the end of the last movement.
       expect(driver.stopCalls, 0);
       body.wait(5);

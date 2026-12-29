@@ -92,7 +92,7 @@ class MotionReportProblem extends StatelessWidget {
                 exercise: exercise,
                 library: library,
                 lines: const <String>[
-                  'Keep your whole body in the picture.',
+                  'Keep your whole body in view.',
                   'Face the camera, with light in front of you.',
                   'Place the phone on a stable surface.',
                 ],

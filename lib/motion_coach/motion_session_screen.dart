@@ -292,7 +292,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _warnedNearLimit = true;
       _tap(HapticUtils.mediumImpact);
       _voice.sayNext(
-        'Thirty seconds left. The exercise will finish on its own.',
+        'Thirty seconds left. The exercise will end automatically.',
         patience: const Duration(seconds: 12),
       );
       return;
@@ -487,7 +487,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _stage = MotionSessionStage.moving;
       _controller.start();
     } else if (_controller.resume()) {
-      _voice.say('Continue when you’re ready.');
+      _voice.say("Continue when you're ready.");
     } else {
       return;
     }
@@ -503,7 +503,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _clock.close(const Duration(milliseconds: 700), still: _reduceMotion);
     _voice
       ..forgetGuidance()
-      ..say('All done.');
+      ..say('Your session has ended.');
     _tap(HapticUtils.success);
     // A session can finish by itself while a question is open, and a route
     // pushed then would replace the question.

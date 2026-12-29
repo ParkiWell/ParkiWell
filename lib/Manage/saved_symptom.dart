@@ -9,8 +9,12 @@ enum Severity {
   veryMild('Very Mild', 'Very mild', 'Barely noticeable'),
   mild('Mild', 'Mild', 'Noticeable but easy to ignore'),
   moderate('Moderate', 'Moderate', 'Hard to ignore'),
-  severe('Severe', 'Severe', 'Interfered with activities'),
-  verySevere('Very Severe', 'Very severe', 'Prevented activities');
+  severe('Severe', 'Severe', 'Disruptive to daily activities'),
+  verySevere(
+    'Very Severe',
+    'Very severe',
+    'Severe enough to prevent daily activities',
+  );
 
   const Severity(this.stored, this.label, this.feeling);
 

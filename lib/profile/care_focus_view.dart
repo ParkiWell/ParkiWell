@@ -65,7 +65,7 @@ class CareFocusView extends StatelessWidget {
               const SizedBox(height: AppSpace.s1),
               if (chosen.isEmpty)
                 Text(
-                  'Choose the areas you would like to see first on Home.',
+                  "Choose the areas you'd like to see first on Home.",
                   style: textTheme.bodyLarge?.copyWith(
                     color: colors.textSecondary,
                   ),

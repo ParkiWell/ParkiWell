@@ -321,7 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!hasSymptoms)
         const EmptyState(
           title: 'No symptom entries yet',
-          body: 'Your symptom history and trends will appear here.',
+          body: 'Log symptoms over time to view your history and trends.',
         )
       else ...[
         const SectionHeading(title: 'Symptom trends'),

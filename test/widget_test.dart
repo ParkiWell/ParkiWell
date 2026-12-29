@@ -182,7 +182,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('When did you complete it?'), findsOneWidget);
-    expect(find.text('Add to History'), findsOneWidget);
+    expect(find.text('Add to history'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
 
     Navigator.of(tester.element(find.text('When did you complete it?'))).pop();

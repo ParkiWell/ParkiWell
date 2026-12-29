@@ -13,10 +13,10 @@ enum LiveCueKind {
   ),
   steadyPace(
     'steady_pace',
-    'Nice work. Keep a steady, comfortable pace.',
+    'Keep a steady, comfortable pace.',
     true,
   ),
-  niceMovement('nice_movement', 'Nice movement.', false);
+  niceMovement('nice_movement', 'Repetition counted.', false);
 
   const LiveCueKind(this.code, this.text, this.isCorrective);
 

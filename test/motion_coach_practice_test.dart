@@ -83,14 +83,14 @@ void main() {
     await tester.pump();
 
     await raiseAndLower();
-    expect(find.text('Close to the guide’s pace'), findsOneWidget);
+    expect(find.text("Close to the guide's pace"), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
     await run(tester, 3400);
     await tester.tap(find.text('Raise arms'));
     await run(tester, 2700);
-    expect(find.text('Good, you moved farther'), findsOneWidget);
+    expect(find.text('Range of motion increased'), findsOneWidget);
     expect(find.text('Open the camera'), findsOneWidget);
   });
 
@@ -111,7 +111,7 @@ void main() {
     await tester.tap(find.text('Show me'));
     await run(tester, 4500);
     expect(find.byType(MotionPoseCompare), findsNothing);
-    expect(find.text('Good, you moved farther'), findsOneWidget);
+    expect(find.text('Range of motion increased'), findsOneWidget);
     await tester.tap(find.text('Open the camera'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);

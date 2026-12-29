@@ -47,12 +47,12 @@ class _CoachingPageState extends State<CoachingPage> {
             'For each summary, ParkiWell sends the scores, the number of '
             'exercises and repetitions, up to 10 earlier scores for the same '
             'routine, and the fact that ParkiWell is an app for people with '
-            'Parkinson’s disease. Your name, images, and video are not '
+            "Parkinson's disease. Your name, images, and video are not "
             'sent.\n\n'
             'AI can make mistakes, and the summary is not medical advice. You '
             'can turn this off here at any time.',
         primary: const DialogChoice('Allow', true),
-        cancelLabel: 'Don’t allow',
+        cancelLabel: "Don't allow",
       );
       if (agreed != true) return;
     }
@@ -105,10 +105,9 @@ class _CoachingPageState extends State<CoachingPage> {
               ),
               const SizedBox(height: AppSpace.section),
               GroupedSection(
-                header: 'Tutorial',
                 children: [
                   ValueRow(
-                    title: 'Practice without the camera',
+                    title: 'Motion Coach tutorial',
                     subtitle:
                         'Learn how to follow the guide and read your feedback.',
                     onTap: () => unawaited(openMotionPractice(context)),

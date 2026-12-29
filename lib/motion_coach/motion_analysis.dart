@@ -307,7 +307,7 @@ class MotionAnalysisResult {
       );
     }
     if (observations.isEmpty) {
-      return 'There wasn’t enough movement data for a summary.';
+      return "There wasn't enough movement data for a summary.";
     }
     return '${_joinObservations(observations)}.';
   }
