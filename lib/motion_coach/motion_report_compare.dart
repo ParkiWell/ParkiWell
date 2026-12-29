@@ -120,7 +120,7 @@ class _Pictures extends StatelessWidget {
                   builder: (_, MotionReportGuide? guide, _) => _Picture(
                     key: const ValueKey<String>('report-guide'),
                     label: guide?.clip == null ? 'Guide' : 'Exercise video',
-                    description: 'How to do ${playback.exercise.title}',
+                    description: 'How to do ${playback.exercise.shortTitle}',
                     child: guide == null
                         ? const SizedBox.expand()
                         : _GuidePicture(

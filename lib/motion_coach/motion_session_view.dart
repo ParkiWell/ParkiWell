@@ -156,7 +156,8 @@ class MotionSessionView extends StatelessWidget {
             ),
           MotionGaugeRing(
             gauge: moving ? controller.gauge : clock,
-            showGuide: moving,
+            // The correction card covers the label that explains the bead.
+            showGuide: moving && !_showsCorrection,
             showGoal: moving,
           ),
           if (moving && !guideIsLarge) _buildCorrection(context),
@@ -180,11 +181,13 @@ class MotionSessionView extends StatelessWidget {
     );
   }
 
+  bool get _showsCorrection {
+    final LiveExerciseCue? cue = guidance == null ? controller.cue : null;
+    return cue != null && cue.isCorrective && poseShowsCue(cue.kind);
+  }
+
   /// The last movement next to the guide, while its correction is on screen.
   Widget _buildCorrection(BuildContext context) {
-    final LiveExerciseCue? cue = guidance == null ? controller.cue : null;
-    final bool shows =
-        cue != null && cue.isCorrective && poseShowsCue(cue.kind);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         MotionGaugeRing.inset + 16,
@@ -193,7 +196,7 @@ class MotionSessionView extends StatelessWidget {
         MotionGaugeRing.inset + 16,
       ),
       child: MotionCorrectionCard(
-        you: shows ? controller.lastRepPose : null,
+        you: _showsCorrection ? controller.lastRepPose : null,
         guide: library.guidePoses?[exercise.exerciseId],
         exercise: exercise,
       ),

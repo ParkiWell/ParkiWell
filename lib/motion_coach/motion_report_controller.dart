@@ -271,7 +271,7 @@ class MotionReportController extends ChangeNotifier {
     final MotionSessionRecord record = _record =
         MotionSessionRecord.fromMotionCheck(
           exerciseId: exercise.exerciseId,
-          exerciseTitle: exercise.title,
+          exerciseTitle: exercise.shortTitle,
           completedAt: DateTime.now(),
           assessed: true,
           coverage: result.coverage,
