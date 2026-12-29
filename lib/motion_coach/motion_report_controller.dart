@@ -213,6 +213,7 @@ class MotionReportController extends ChangeNotifier {
       );
       if (_disposed) return;
       await _save(exercise, result);
+      await _loadGuidePoses();
       if (_disposed) return;
       _emit(
         MotionReportReady(
@@ -229,6 +230,16 @@ class MotionReportController extends ChangeNotifier {
       _emit(const MotionReportFailed(MotionVideoFailure.modelFailed));
     } finally {
       _setAwake(false);
+    }
+  }
+
+  /// The guide poses only add a picture, so the report is complete without
+  /// them.
+  Future<void> _loadGuidePoses() async {
+    try {
+      await library.loadGuidePoses();
+    } on Object catch (error, stackTrace) {
+      AppLogger().error('Guide poses did not load', error, stackTrace);
     }
   }
 

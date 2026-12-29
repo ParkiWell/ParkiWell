@@ -10,7 +10,6 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
-import 'motion_reference_library.dart';
 import 'motion_pose_compare.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_coach_layout.dart';
@@ -33,6 +32,7 @@ class MotionReportPage extends StatefulWidget {
     this.comparison,
     this.playback,
     this.exercise,
+    this.guidePose,
     this.poseAt,
     this.notes = const <String>[],
     this.date,
@@ -46,9 +46,10 @@ class MotionReportPage extends StatefulWidget {
   final MovementComparison? comparison;
   final MotionReportPlayback? playback;
 
-  /// With [poseAt], shows the main focus point as a picture. Both are null
-  /// for a stored report, because poses are never kept.
+  /// With [guidePose] and [poseAt], shows the main focus point as a picture.
+  /// A stored report has none, because poses are never kept.
   final MotionExerciseDefinition? exercise;
+  final List<Offset>? guidePose;
   final List<Offset>? Function(int atMs)? poseAt;
 
   /// Facts about the video that affect how far to trust the result.
@@ -87,8 +88,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
   Widget? _pictureOf(ReportFocus? focus) {
     final MotionExerciseDefinition? exercise = widget.exercise;
     final MovementComparison? comparison = widget.comparison;
-    final List<Offset>? guide =
-        MotionReferenceLibrary.shared.guidePoses?[exercise?.exerciseId];
+    final List<Offset>? guide = widget.guidePose;
     if (focus == null ||
         exercise == null ||
         comparison == null ||
