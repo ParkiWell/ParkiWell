@@ -398,10 +398,11 @@ class TodayPlan {
 
   /// Picks what Home leads with.
   ///
-  /// The order is: the earliest dose that is overdue or due, a dose without
-  /// a set time, the person's focus, then a wait for the next dose. The
-  /// earliest open dose comes before a later one so that no dose is passed
-  /// over without an answer.
+  /// The order is: an open dose that is due or overdue, a dose without a set
+  /// time, the person's focus, then a wait for the next dose. Among open
+  /// doses the one whose time passed last comes first, because a dose that is
+  /// due now must not wait behind one from this morning. The earlier dose
+  /// stays open in the timeline and comes next.
   NextStep nextStepAt(DateTime now) {
     final open = [
       for (final dose in dosesAt(now))
@@ -411,7 +412,7 @@ class TodayPlan {
       ..sort((a, b) => a.slot!.compareTo(b.slot!));
 
     if (timed.isNotEmpty) {
-      final first = timed.first;
+      final first = leadingDose(timed, now);
       if (first.phaseAt(now) != DosePhase.later) {
         return TakeDoseStep(_atSameTime(timed, first));
       }
@@ -431,6 +432,11 @@ class TodayPlan {
       firstTomorrow: firstTomorrow,
     );
   }
+
+  /// The dose to ask about first out of [timed], which are open doses in
+  /// time order: the last one whose time has passed, or else the next one.
+  static PlannedDose leadingDose(List<PlannedDose> timed, DateTime now) => timed
+      .lastWhere((dose) => !dose.slot!.isAfter(now), orElse: () => timed.first);
 
   static List<PlannedDose> _atSameTime(
     List<PlannedDose> doses,
