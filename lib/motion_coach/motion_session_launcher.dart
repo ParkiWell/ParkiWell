@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart';
 import '../services/app_logger.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_consent.dart';
+import 'motion_coach_practice.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_routine_catalog.dart';
@@ -22,6 +23,8 @@ Future<void> startMotionExercise(
   final source = library ?? MotionReferenceLibrary.shared;
   if (!await ensureMotionCoachConsent(context)) return;
   await source.templateFor(exercise.exerciseId);
+  if (!context.mounted) return;
+  await showFirstMotionPractice(context, source);
   if (!context.mounted) return;
   await _present(
     context,
@@ -53,6 +56,8 @@ Future<void> startMotionRoutine(
   );
   if (!begin || !context.mounted) return;
   if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
+  await showFirstMotionPractice(context, source);
+  if (!context.mounted) return;
   await _present(
     context,
     (onHandOff) => MotionSessionScreen.routine(

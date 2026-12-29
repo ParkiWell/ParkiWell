@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show LiveExerciseCue;
 
 import '../theme/app_icons.dart';
 import 'motion_capture_driver.dart';
@@ -17,6 +18,7 @@ import 'motion_session_framing.dart';
 import 'motion_session_gauge.dart';
 import 'motion_session_notices.dart';
 import 'motion_session_outline.dart';
+import 'motion_pose_compare.dart';
 import 'motion_session_panel.dart';
 import 'motion_session_panels.dart';
 import 'motion_session_stage.dart';
@@ -155,7 +157,9 @@ class MotionSessionView extends StatelessWidget {
           MotionGaugeRing(
             gauge: moving ? controller.gauge : clock,
             showGuide: moving,
+            showGoal: moving,
           ),
+          if (moving && !guideIsLarge) _buildCorrection(context),
           if (countdown case final int count)
             MotionCountdownNumber(value: count),
           MotionSessionTopBar(
@@ -172,6 +176,26 @@ class MotionSessionView extends StatelessWidget {
             guideIsLarge: guideIsLarge,
           ),
         ],
+      ),
+    );
+  }
+
+  /// The last movement next to the guide, while its correction is on screen.
+  Widget _buildCorrection(BuildContext context) {
+    final LiveExerciseCue? cue = guidance == null ? controller.cue : null;
+    final bool shows =
+        cue != null && cue.isCorrective && poseShowsCue(cue.kind);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        MotionGaugeRing.inset + 16,
+        MotionGaugeRing.topInset(context) + 40,
+        MotionGaugeRing.inset + 16,
+        MotionGaugeRing.inset + 16,
+      ),
+      child: MotionCorrectionCard(
+        you: shows ? controller.lastRepPose : null,
+        guide: library.guidePoses?[exercise.exerciseId],
+        exercise: exercise,
       ),
     );
   }

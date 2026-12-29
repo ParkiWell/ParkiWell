@@ -18,8 +18,10 @@ import 'motion_video_analyzer.dart';
 ///
 /// It plays the exercise video of the current exercise and delivers the
 /// poses that the bundled model measures in it, so the coach reacts to a real
-/// moving person. A recording is a copy of that video. Exercises without a
-/// video play the arm raise, which the coach does not count.
+/// moving person. The first time through, the measured movement is made
+/// smaller than the picture shows, so the coach has something to correct. A
+/// recording is a copy of the video. Exercises without a video play the arm
+/// raise, which the coach does not count.
 ///
 /// Debug builds on the simulator use it. A phone always uses its camera.
 class SimulatedMotionCamera implements MotionCaptureDriver {
@@ -37,6 +39,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   /// The upright picture is this wide for its height, as a phone's is. The
   /// wide video sits in the middle of it.
   static const double _portrait = 3 / 4;
+  static const double _smallMovement = 0.55;
   static const int _frameWidth = 648;
   static const int _frameHeight = 864;
 
@@ -51,6 +54,8 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   Timer? _frames;
   _Clip? _clip;
   String? _wanted;
+  Duration _lastPosition = Duration.zero;
+  bool _firstPass = true;
   bool _recording = false;
   bool _disposed = false;
 
@@ -92,6 +97,8 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
       return;
     }
     final VideoPlayerController? previous = _picture.value;
+    _firstPass = true;
+    _lastPosition = Duration.zero;
     _clip = clip;
     _picture.value = player;
     await previous?.dispose();
@@ -104,10 +111,14 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
     final VideoPlayerController? player = _picture.value;
     final _Clip? clip = _clip;
     if (player == null || clip == null) return;
+    final Duration position = player.value.position;
+    if (_recording && position < _lastPosition) _firstPass = false;
+    _lastPosition = position;
     _onSample?.call(
       MotionPoseSample(
         detection: clip.at(
-          player.value.position,
+          position,
+          size: _firstPass ? _smallMovement : 1,
           timestampMs: _clock.elapsedMilliseconds,
         ),
         frameWidth: _frameWidth,
@@ -201,8 +212,13 @@ class _Clip {
     return _Clip(file, (last as MotionVideoAnalysisCompleted).analysis.samples);
   }
 
-  /// The pose at [position], placed in the upright picture.
-  MotionPoseDetection at(Duration position, {required int timestampMs}) {
+  /// The pose at [position], placed in the upright picture, with every joint
+  /// at [size] times its distance from the first pose.
+  MotionPoseDetection at(
+    Duration position, {
+    required double size,
+    required int timestampMs,
+  }) {
     final int time = position.inMilliseconds;
     int low = 0;
     int high = samples.length - 1;
@@ -218,14 +234,37 @@ class _Clip {
         sample.frameHeight /
         sample.frameWidth;
     final double top = (1 - height) / 2;
+    final MotionPoseDetection rest = samples.first.detection;
+    List<MotionPoseLandmark>? resized(
+      List<MotionPoseLandmark>? marks,
+      List<MotionPoseLandmark>? from,
+    ) => marks == null || from == null || size == 1
+        ? marks
+        : <MotionPoseLandmark>[
+            for (int i = 0; i < marks.length; i += 1)
+              MotionPoseLandmark(
+                x: lerpDouble(from[i].x, marks[i].x, size)!,
+                y: lerpDouble(from[i].y, marks[i].y, size)!,
+                z: lerpDouble(from[i].z, marks[i].z, size)!,
+                visibility: marks[i].visibility,
+                presence: marks[i].presence,
+              ),
+          ];
     return MotionPoseDetection(
       timestampMs: timestampMs,
       inferenceMs: sample.detection.inferenceMs,
       poseCount: sample.detection.poseCount,
-      worldLandmarks: sample.detection.worldLandmarks,
+      worldLandmarks: resized(
+        sample.detection.worldLandmarks,
+        rest.worldLandmarks,
+      ),
       normalizedLandmarks: <MotionPoseLandmark>[
         for (final MotionPoseLandmark mark
-            in sample.detection.normalizedLandmarks ?? const [])
+            in resized(
+                  sample.detection.normalizedLandmarks,
+                  rest.normalizedLandmarks,
+                ) ??
+                const <MotionPoseLandmark>[])
           MotionPoseLandmark(
             x: mark.x,
             y: lerpDouble(top, top + height, mark.y)!,

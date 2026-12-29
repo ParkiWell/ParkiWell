@@ -34,18 +34,7 @@ class _OutlinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double height = math.min(size.height * 0.76, size.width * 1.5);
-    final Path outline = _body(posture).transform(
-      (Matrix4.identity()
-            ..translateByDouble(
-              size.width / 2,
-              (size.height - height) / 2,
-              0,
-              1,
-            )
-            ..scaleByDouble(height / 1000, height / 1000, 1, 1))
-          .storage,
-    );
+    final Path outline = motionBodyPath(posture, size);
     final Paint line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
@@ -67,6 +56,22 @@ class _OutlinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_OutlinePainter oldDelegate) =>
       oldDelegate.posture != posture;
+}
+
+/// The body of [MotionBodyOutline] in a picture of [size], [zoom] times as
+/// large as someone who stands in the right place.
+Path motionBodyPath(
+  MotionExercisePosture posture,
+  Size size, {
+  double zoom = 1,
+}) {
+  final double height = math.min(size.height * 0.76, size.width * 1.5) * zoom;
+  return _body(posture).transform(
+    (Matrix4.identity()
+          ..translateByDouble(size.width / 2, (size.height - height) / 2, 0, 1)
+          ..scaleByDouble(height / 1000, height / 1000, 1, 1))
+        .storage,
+  );
 }
 
 /// A joint of the right half of the body: x from the middle, y from the top

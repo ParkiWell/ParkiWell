@@ -8,7 +8,7 @@ enum LiveArmRaisePhase { idle, raising, lowering }
 enum LiveCueKind {
   comfortableRange(
     'comfortable_range',
-    'If comfortable, make the next raise a little larger.',
+    'Raise your arms a little higher, if comfortable.',
     true,
   ),
   steadyPace(

@@ -33,7 +33,7 @@ class MotionMessage {
   /// The on-screen form of an engine cue.
   ///
   /// The engine writes full sentences for speech. A person two metres away
-  /// can take in about six words, so a longer sentence has a short form
+  /// can take in about seven words, so a longer sentence has a short form
   /// here, chosen by the cue's kind. The full sentence is still spoken.
   factory MotionMessage.fromCue(LiveExerciseCue cue) => MotionMessage(
     tone: switch (cue) {
@@ -48,6 +48,7 @@ class MotionMessage {
     icon: _iconFor(cue),
     detail: switch (cue.kind) {
       ExerciseCueKind.differentMovement => 'That one was not counted.',
+      ExerciseCueKind.amplitude => 'Only as far as feels comfortable.',
       _ => null,
     },
     spoken: cue.text,
@@ -81,14 +82,18 @@ IconData? _iconFor(LiveExerciseCue cue) => switch (cue.kind) {
 /// The engine's encouragement for a movement that did not earn praise.
 const String neutralEncouragement = 'Keep going at your own pace.';
 
-const int maximumCueWords = 6;
+const int maximumCueWords = 7;
 
 /// At most [maximumCueWords] words for [cue], with the engine's own sentence
-/// kept whenever it is short enough.
+/// kept whenever it is shorter than that.
 String shortCueText(LiveExerciseCue cue) {
-  if (_wordCount(cue.text) <= maximumCueWords) return cue.text;
+  if (cue.kind != ExerciseCueKind.amplitude &&
+      _wordCount(cue.text) < maximumCueWords) {
+    return cue.text;
+  }
   return switch (cue.kind) {
-    ExerciseCueKind.amplitude => 'A little bigger, if comfortable',
+    // The instruction stays, and the comfort reminder is on its own line.
+    ExerciseCueKind.amplitude => cue.text.replaceFirst(', if comfortable.', ''),
     ExerciseCueKind.tempo => 'A steady, comfortable pace',
     ExerciseCueKind.slowerPace => 'A little slower next time',
     ExerciseCueKind.smoothness => 'One smooth, easy movement',
