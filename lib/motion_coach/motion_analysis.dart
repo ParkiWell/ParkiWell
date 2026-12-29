@@ -322,11 +322,6 @@ class MotionAnalysisResult {
         'the last measured ${last.romDegrees.round()}° '
         '(${(amplitudeSequenceLastFirstRatio! * 100).round()}% of the first).';
   }
-
-  String get measurementLimits =>
-      'These camera measurements are not a diagnosis. Move within a '
-      'comfortable range, and stop if you feel pain, dizziness, or '
-      'discomfort.';
 }
 
 class MotionRepObservation {
