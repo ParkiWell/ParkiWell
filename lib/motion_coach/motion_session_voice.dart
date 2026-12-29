@@ -84,8 +84,15 @@ class MotionSessionVoice {
     _guidance = Timer(const Duration(milliseconds: 700), () {
       final String? text = read();
       if (text == null || text == _saidGuidance) return;
+      if (_isSpeaking) {
+        // Counting waits until the problem is solved, so the person has to
+        // hear about it, however long the sentence in progress is.
+        _guidance = null;
+        guide(read);
+        return;
+      }
       _saidGuidance = text;
-      sayNext(text);
+      say(text);
       _guidance = Timer(const Duration(seconds: 3), () => guide(read));
     });
   }

@@ -274,6 +274,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         ..forgetGuidance()
         ..sayNext(
           'Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}',
+          patience: const Duration(seconds: 12),
         );
       return;
     }
@@ -659,6 +660,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         _stage == MotionSessionStage.moving &&
         _controller.stepIndex == stepIndex &&
         _controller.phase == MotionRoutinePhase.active) {
+      // The instructions of the skipped exercise no longer apply.
+      _voice.stop();
       _controller.skipCurrentStep();
     }
   }

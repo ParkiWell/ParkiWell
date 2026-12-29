@@ -66,4 +66,20 @@ void main() {
     expect(speaker.spoken, <String>['Begin.']);
     expect(quiet, 0);
   });
+
+  testWidgets('keeps guidance until the sentence in progress ends', (
+    tester,
+  ) async {
+    speaker.length = const Duration(seconds: 7);
+    voice
+      ..say('Begin.')
+      ..guide(() => 'Move back into the picture');
+    await tester.pump(const Duration(seconds: 6));
+    expect(speaker.spoken, <String>['Begin.']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(speaker.spoken, <String>['Begin.', 'Move back into the picture']);
+    await tester.pump(const Duration(seconds: 12));
+    expect(speaker.spoken, hasLength(2));
+    voice.forgetGuidance();
+  });
 }
