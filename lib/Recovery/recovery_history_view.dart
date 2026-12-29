@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../motion_coach/motion_routine_results_screen.dart';
+import '../motion_coach/motion_report_launcher.dart';
 import '../motion_coach/motion_session_history.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -165,15 +167,8 @@ class _HistoryRow extends StatelessWidget {
   });
 
   void _openResult(BuildContext context, MotionSessionRecord record) {
-    HapticUtils.lightImpact();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MotionRoutineResultsScreen(
-          title: record.routineName,
-          record: record,
-        ),
-      ),
-    );
+    HapticUtils.selectionClick();
+    unawaited(openStoredSession(context, record));
   }
 
   @override

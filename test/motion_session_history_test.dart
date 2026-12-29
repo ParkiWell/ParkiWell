@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -114,7 +115,7 @@ void main() {
       expect(
         statements[0],
         'Across 3 complete movements, the median movement size measured '
-        '88% of the exercise reference.',
+        '88% of the guide size.',
       );
       expect(
         statements[1],
@@ -122,7 +123,7 @@ void main() {
       );
       expect(
         statements[3],
-        'The first movement measured 96% of the reference and the last '
+        'The first movement measured 96% of the guide size and the last '
         'measured 72% (75% of the first).',
       );
       // No reps means no invented evidence.
@@ -407,6 +408,62 @@ void main() {
       expect(step.repetitions.single.romPctOfReference, 95);
     });
 
+    test('keeps the written report on this device only', () async {
+      final MotionSessionRecord record = _reported();
+      final MotionSessionHistory history = MotionSessionHistory();
+      await history.add(record);
+
+      final MotionSessionRecord reloaded =
+          (await MotionSessionHistory().load()).single;
+      expect(reloaded.report!.toJson(), _report);
+      expect(reloaded.overallScore, 77);
+      expect(reloaded.steps.single.overallScore, 77);
+
+      // Account backup uses toJson, and its disclosure names only scores and
+      // repetition data.
+      final String backup = jsonEncode(reloaded.toJson());
+      expect(backup, isNot(contains('report')));
+      expect(backup, isNot(contains('Your typical movement')));
+
+      // A restored copy of the same session does not replace the report.
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        MotionSessionRecord.fromJson(record.toJson()),
+      ]);
+      expect(history.entries.single.report, isNotNull);
+    });
+
+    test('loads records from before reports, and past a bad report', () async {
+      final Map<String, Object?> old = _reported().toJson();
+      final Map<String, Object?> broken = <String, Object?>{
+        ..._reported().toLocalJson(),
+        'id': 'broken',
+        'report': <String, Object?>{'exercise_id': 7},
+      };
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        MotionSessionHistory.storageKey: jsonEncode(<Object?>[old, broken]),
+      });
+      final List<MotionSessionRecord> entries = await MotionSessionHistory()
+          .load();
+      expect(entries, hasLength(2));
+      for (final MotionSessionRecord entry in entries) {
+        expect(entry.report, isNull);
+        expect(entry.overallScore, 77);
+      }
+    });
+
+    test('finds the exercise practiced most, with its results', () async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      expect(history.mostPracticedExerciseId, isNull);
+      await history.add(_reported(day: 3, exerciseId: 'sit_to_stand'));
+      await history.add(_reported(day: 1, score: 60));
+      await history.add(_reported(day: 2, score: 70));
+      expect(history.mostPracticedExerciseId, _exerciseId);
+      expect(
+        history.resultsFor(_exerciseId).map((result) => result.score),
+        <double>[60, 70],
+      );
+    });
+
     test('merges cloud records by id with local winning collisions', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       final MotionSessionRecord local = await history.record(
@@ -442,6 +499,46 @@ void main() {
     });
   });
 }
+
+const String _exerciseId = 'seated_bilateral_lateral_arm_raise';
+
+const Map<String, Object?> _report = <String, Object?>{
+  'schema_version': 'session-report.v1',
+  'exercise_id': _exerciseId,
+  'headline': 'A strong set of arm raises',
+  'overview': <String, Object?>{
+    'kind': 'overview',
+    'title': 'Overview',
+    'text': 'Your typical movement reached 96% of the size shown.',
+    'evidence': <String, Object?>{'range_percent': 96},
+  },
+  'sections': <Object?>[],
+  'focus_points': <Object?>[],
+  'repetitions': <Object?>[],
+  'confidence': 'high',
+  'confidence_reason': 'You were clearly in view.',
+  'match': 'match',
+  'likely_exercise_id': null,
+  'provenance': 'measuredFootage',
+  'provenance_label': 'Compared with measurements from the exercise video',
+  'score': 77.0,
+};
+
+MotionSessionRecord _reported({
+  int day = 1,
+  double score = 77,
+  String exerciseId = _exerciseId,
+}) => MotionSessionRecord.fromMotionCheck(
+  exerciseId: exerciseId,
+  exerciseTitle: 'Seated bilateral arm raise',
+  completedAt: DateTime.utc(2026, 12, day),
+  assessed: true,
+  coverage: 1,
+  targetRepetitions: 3,
+  engineVersion: '0.4.0',
+  repetitions: const <MotionSessionRep>[],
+  report: SessionReport.fromJson(<String, Object?>{..._report, 'score': score}),
+);
 
 /// A `session-evaluation.v1` document with one assessed and one unassessed
 /// step, matching what the engine emits.

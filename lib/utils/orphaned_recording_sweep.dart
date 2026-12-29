@@ -14,11 +14,20 @@ const String _backupFileName = 'parkiwell-backup.json';
 /// Recordings are normally deleted when their screen disposes, but a
 /// mid-session process death leaves an unencrypted video of the patient in
 /// the cache directory. This sweep runs at startup, off the critical path.
+///
+/// The search includes subfolders. The iOS camera records into
+/// `camera/videos`, and on Android the video picker and the share sheet each
+/// copy a file into a folder of their own.
 Future<int> sweepOrphanedRecordings() async {
   var removed = 0;
   for (final dir in await _candidateDirectories()) {
     if (!await dir.exists()) continue;
-    await for (final entity in dir.list()) {
+    final entities = dir.list(recursive: true, followLinks: false).handleError((
+      Object _,
+    ) {
+      // An unreadable folder must not end the sweep of the others.
+    });
+    await for (final entity in entities) {
       if (entity is! File) continue;
       final name = entity.path.toLowerCase();
       final isBackup = name.endsWith(_backupFileName);

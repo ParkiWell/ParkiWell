@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import 'motion_clip_track.dart';
 import 'motion_exercise_catalog.dart';
 
 /// Asset-backed source of the engine's reference documents.
@@ -29,11 +30,17 @@ class MotionReferenceLibrary {
   static const String demonstrationAssetPrefix =
       'assets/motion/demonstrations/';
 
+  static const String guidePosesAsset =
+      'assets/motion/poses/guide-poses.v1.json';
+  static const String clipTrackAssetPrefix = 'assets/motion/tracks/';
+
   final AssetBundle? _bundle;
   final Map<String, Map<String, Object?>> _templates =
       <String, Map<String, Object?>>{};
   final Map<String, MotionDemonstrationLoop> _demonstrations =
       <String, MotionDemonstrationLoop>{};
+  Map<String, List<Offset>>? _guidePoses;
+  final Map<String, MotionClipTrack> _clipTracks = <String, MotionClipTrack>{};
   final Map<String, RoutineDefinition> _routines =
       <String, RoutineDefinition>{};
 
@@ -110,6 +117,43 @@ class MotionReferenceLibrary {
     );
     _demonstrations[exerciseId] = loop;
     return loop;
+  }
+
+  /// The poses from [loadGuidePoses], or null before it completes.
+  Map<String, List<Offset>>? get guidePoses => _guidePoses;
+
+  /// One telling pose of every exercise, keyed by exercise id.
+  Future<Map<String, List<Offset>>> loadGuidePoses() async {
+    final Map<String, List<Offset>>? cached = _guidePoses;
+    if (cached != null) return cached;
+    final Map<String, Object?> document = await _decode(guidePosesAsset);
+    final Map<String, Object?> poses =
+        document['poses']! as Map<String, Object?>;
+    return _guidePoses = poses.map((String id, Object? value) {
+      final List<int> flat = List<int>.from(value! as List<Object?>);
+      if (flat.length != 66) {
+        throw FormatException('guide pose of $id has an unexpected size');
+      }
+      return MapEntry<String, List<Offset>>(id, <Offset>[
+        for (int i = 0; i < 66; i += 2)
+          Offset(flat[i] / 1000, flat[i + 1] / 1000),
+      ]);
+    });
+  }
+
+  /// The tracked joints of the demonstration clip for [exercise], or null
+  /// when the exercise has no clip.
+  Future<MotionClipTrack?> loadClipTrack(
+    MotionExerciseDefinition exercise,
+  ) async {
+    if (exercise.demoVideoAsset == null) return null;
+    final String id = exercise.exerciseId;
+    final MotionClipTrack? cached = _clipTracks[id];
+    if (cached != null) return cached;
+    final MotionClipTrack track = MotionClipTrack.fromJson(
+      await _decode('$clipTrackAssetPrefix$id.clip-track.v1.json'),
+    );
+    return _clipTracks[id] = track;
   }
 
   /// Reference range and tempo the live engine will actually use, derived

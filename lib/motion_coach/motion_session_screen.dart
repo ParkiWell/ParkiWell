@@ -1,0 +1,680 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:motion_engine/motion_engine.dart';
+
+import '../services/app_logger.dart';
+import '../utils/haptic_utils.dart';
+import '../utils/orientation_policy.dart';
+import '../utils/session_wakelock.dart';
+import 'motion_analysis.dart' show motionCoachAvailable;
+import 'motion_capture_driver.dart';
+import 'motion_coach_preferences.dart';
+import 'motion_coach_session.dart';
+import 'motion_cue_speaker.dart';
+import 'motion_exercise_catalog.dart';
+import 'motion_reference_library.dart';
+import 'motion_report_launcher.dart';
+import 'motion_routine_controller.dart';
+import 'motion_routine_results_screen.dart';
+import 'motion_routine_save.dart';
+import 'motion_session_camera.dart';
+import 'motion_session_clock.dart';
+import 'motion_session_cue.dart';
+import 'motion_session_framing.dart';
+import 'motion_session_history.dart';
+import 'motion_session_launcher.dart' show singleExerciseRoutine;
+import 'motion_session_notices.dart';
+import 'motion_session_view.dart';
+import 'motion_session_voice.dart';
+import 'motion_simulated_camera.dart';
+import 'motion_video_analyzer.dart' show MotionVideoSource;
+
+/// Opens the report on a finished recording. Matches [openRecordingReport].
+typedef MotionReportOpener =
+    Future<void> Function(
+      BuildContext context, {
+      required MotionExerciseDefinition exercise,
+      required String videoPath,
+      required MotionVideoSource source,
+      bool replaceRoute,
+      List<MotionPoseSample>? liveSamples,
+      MotionReferenceLibrary? library,
+      MotionSessionHistory? history,
+    });
+
+/// The live session: get in place, move with the guide, see how it went.
+///
+/// A single exercise and a routine look and work the same. An exercise is
+/// also recorded and leads to a report on the recording. A routine has a
+/// rest before each next exercise, records nothing, and leads to its own
+/// results.
+class MotionSessionScreen extends StatefulWidget {
+  /// [library] must already hold the template of [exercise].
+  MotionSessionScreen.exercise({
+    super.key,
+    required MotionExerciseDefinition exercise,
+    required this.library,
+    this.history,
+    this.driverFactory,
+    this.cueSpeaker,
+    this.preferences,
+    this.onHandOff,
+    this.openReport = openRecordingReport,
+  }) : recordedExercise = exercise,
+       title = exercise.title,
+       routine = singleExerciseRoutine(exercise),
+       onSessionLogged = null;
+
+  /// [library] must already hold every template of [routine].
+  const MotionSessionScreen.routine({
+    super.key,
+    required this.title,
+    required this.routine,
+    required this.library,
+    this.history,
+    this.driverFactory,
+    this.cueSpeaker,
+    this.preferences,
+    this.onHandOff,
+    this.onSessionLogged,
+  }) : recordedExercise = null,
+       openReport = openRecordingReport;
+
+  /// The exercise to record, or null for a routine.
+  final MotionExerciseDefinition? recordedExercise;
+  final String title;
+  final RoutineDefinition routine;
+  final MotionReferenceLibrary library;
+  final MotionSessionHistory? history;
+
+  /// Opens the camera. The default is the front camera of the phone.
+  final MotionCaptureDriverFactory? driverFactory;
+  final MotionCueSpeaker? cueSpeaker;
+
+  /// Cue delivery preferences. The default is the shared app-wide instance.
+  final MotionCoachPreferences? preferences;
+
+  /// Receives the future of the page that takes the place of this one.
+  final void Function(Future<void> closed)? onHandOff;
+
+  /// Called once when a routine completes, so it counts in the app's shared
+  /// recovery tracking. The default logs it through the app.
+  final Future<void> Function(MotionSessionRecord record)? onSessionLogged;
+  final MotionReportOpener openReport;
+
+  @override
+  State<MotionSessionScreen> createState() => _MotionSessionScreenState();
+}
+
+class _MotionSessionScreenState extends State<MotionSessionScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  static const int _countdownFrom = 3;
+
+  /// The recording goes on this long after the last movement, so the file
+  /// holds its end.
+  static const Duration _tail = Duration(milliseconds: 900);
+
+  final AppLogger _logger = AppLogger();
+  late final MotionRoutineController _controller = MotionRoutineController(
+    routine: widget.routine,
+    library: widget.library,
+    keepsSamples: _isExercise,
+  );
+  late final MotionSessionCamera _camera = MotionSessionCamera(
+    createDriver: widget.driverFactory ?? _createDriver,
+    wantsRecording: _isExercise,
+  );
+  MotionCaptureDriver _createDriver() => SimulatedMotionCamera.isNeeded
+      ? SimulatedMotionCamera(
+          currentExercise: () =>
+              _controller.upcomingExercise ?? _controller.currentExercise,
+        )
+      : CameraMotionCaptureDriver();
+
+  late final MotionCoachPreferences _preferences =
+      widget.preferences ?? MotionCoachPreferences.shared;
+  late final MotionSessionVoice _voice = MotionSessionVoice(
+    speaker: widget.cueSpeaker ?? PlatformMotionCueSpeaker(),
+    preferences: _preferences,
+  );
+
+  late final MotionSessionClock _clock = MotionSessionClock(this);
+
+  MotionSessionStage _stage = MotionSessionStage.opening;
+
+  /// Changes whenever the camera is opened or turned off, so work that
+  /// waited across the change can tell that it is out of date.
+  int _generation = 0;
+  int? _countdown;
+  Timer? _countdownTimer;
+  bool _launching = false;
+  bool _asking = false;
+  bool _guideIsLarge = false;
+  int _handledReps = 0;
+  int _handledCues = 0;
+  int _announcedStep = -1;
+  bool _warnedNearLimit = false;
+  MotionRoutinePhase _lastPhase = MotionRoutinePhase.framing;
+  MotionProblem? _problem;
+
+  bool get _isExercise => widget.recordedExercise != null;
+  bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+  bool get _isResting => _controller.phase == MotionRoutinePhase.rest;
+
+  /// The exercise the person is doing, or getting ready for during a rest.
+  MotionExerciseDefinition get _exercise =>
+      _controller.upcomingExercise ?? _controller.currentExercise;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep the screen awake: the person stands away from the phone and
+    // cannot wake it in the middle of a movement.
+    unawaited(acquireSessionWakelock());
+    // The pose templates only allow portrait capture. Hold the UI to the
+    // same orientation so the preview, overlay, and landmarks always agree.
+    unawaited(
+      SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+        DeviceOrientation.portraitUp,
+      ]),
+    );
+    WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_onControllerChanged);
+    if (!_preferences.isLoaded) unawaited(_preferences.load());
+    unawaited(_voice.initialize());
+    unawaited(_openCamera());
+  }
+
+  @override
+  void dispose() {
+    unawaited(releaseSessionWakelock());
+    unawaited(SystemChrome.setPreferredOrientations(appPreferredOrientations));
+    WidgetsBinding.instance.removeObserver(this);
+    _countdownTimer?.cancel();
+    _controller
+      ..removeListener(_onControllerChanged)
+      ..dispose();
+    _clock.dispose();
+    _voice.dispose();
+    unawaited(_camera.turnOff());
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Transient inactive (Control Center, a permission dialog, a call
+    // banner) must not tear down the camera pipeline.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      _suspend();
+      return;
+    }
+    if (state != AppLifecycleState.resumed) return;
+    // A session under way waits for the person to turn the camera back on.
+    // Before it has started, or after a trip to the phone's settings, there
+    // is nothing to protect and one tap less is needed.
+    if ((_stage == MotionSessionStage.paused && !_controller.isStarted) ||
+        (_stage == MotionSessionStage.error && _problem!.needsPermission)) {
+      unawaited(_openCamera());
+    }
+  }
+
+  // What the controller reports.
+
+  void _tap(VoidCallback haptic) {
+    if (_preferences.hapticsEnabled) haptic();
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    if (_controller.repSerial > _handledReps) {
+      _handledReps = _controller.repSerial;
+      _tap(HapticUtils.selectionClick);
+    }
+    final bool newCue = _controller.cueSerial > _handledCues;
+    _handledCues = _controller.cueSerial;
+    if (_stage == MotionSessionStage.moving) _announce(newCue: newCue);
+    if (_stage == MotionSessionStage.moving && _isResting) {
+      _clock.drain(
+        _controller.restRemainingSeconds,
+        _controller.currentStep.restDurationS,
+        still: _reduceMotion,
+      );
+    }
+    _lastPhase = _controller.phase;
+    if (_controller.phase == MotionRoutinePhase.complete) {
+      if (_stage == MotionSessionStage.finishing) return;
+      unawaited(_isExercise ? _finishExercise() : _finishRoutine());
+      return;
+    }
+    _syncCountdown();
+    _voice.guide(_readGuidance);
+    setState(() {});
+  }
+
+  void _announce({required bool newCue}) {
+    final MotionRoutinePhase phase = _controller.phase;
+    if (phase == MotionRoutinePhase.rest) {
+      if (_lastPhase == phase) return;
+      _voice
+        ..forgetGuidance()
+        ..say('Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}');
+      return;
+    }
+    if (phase != MotionRoutinePhase.active) return;
+    if (_controller.stepIndex != _announcedStep) {
+      _announcedStep = _controller.stepIndex;
+      _guideIsLarge = false;
+      _voice
+        ..forgetGuidance()
+        ..say('Begin. ${_exercise.instructions}');
+      return;
+    }
+    if (_isExercise && !_warnedNearLimit && _controller.isNearTimeLimit) {
+      // An unannounced end would surprise a slow mover mid-repetition.
+      _warnedNearLimit = true;
+      _tap(HapticUtils.mediumImpact);
+      _voice.say('Thirty seconds left. The exercise will finish on its own.');
+      return;
+    }
+    final LiveExerciseCue? cue = _controller.cue;
+    if (newCue && cue != null) _voice.say(cue.text);
+  }
+
+  /// The framing problem to talk about now, or null when there is none.
+  MotionMessage? get _guidance {
+    final bool needed = switch (_stage) {
+      MotionSessionStage.placing =>
+        _countdown == null && !_launching && !_asking,
+      MotionSessionStage.moving =>
+        !_isResting || _controller.waitingForNextFraming,
+      _ => false,
+    };
+    // Hysteresis can leave isFramingReady false for a few frames after the
+    // status itself recovers, so both have to agree that something is wrong.
+    if (!needed ||
+        _controller.isFramingReady ||
+        _controller.framingStatus == MotionFramingStatus.ready) {
+      return null;
+    }
+    return framingMessage(
+      _controller,
+      _exercise,
+      midMovement: _stage == MotionSessionStage.moving && !_isResting,
+    );
+  }
+
+  String? _readGuidance() => mounted ? _guidance?.text : null;
+
+  // Opening, pausing, and problems.
+
+  Future<void> _openCamera() async {
+    final int generation = ++_generation;
+    bool current() => mounted && generation == _generation;
+    setState(() => _stage = MotionSessionStage.opening);
+    if (!motionCoachAvailable) {
+      _show(MotionProblem.turnedOff);
+      return;
+    }
+    try {
+      await _camera.open(
+        (MotionPoseSample sample) {
+          if (current()) _controller.handleSample(sample);
+        },
+        onPersistentFailure: () {
+          if (current()) _onDetectorFailure();
+        },
+      );
+      if (!current()) return;
+      setState(() => _stage = MotionSessionStage.placing);
+      _voice.guide(_readGuidance);
+    } on Object catch (error, stackTrace) {
+      _logger.warning('Motion camera could not open', error, stackTrace);
+      if (current()) _show(MotionProblem.fromCamera(error));
+    }
+  }
+
+  void _show(MotionProblem problem) => setState(() {
+    _stage = MotionSessionStage.error;
+    _problem = problem;
+  });
+
+  /// Pose detection has failed continuously. Without this the person would
+  /// wait for a coach that can never see them.
+  void _onDetectorFailure() {
+    if (_stage == MotionSessionStage.error ||
+        _stage == MotionSessionStage.finishing) {
+      return;
+    }
+    _stopForNow();
+    unawaited(_camera.turnOff());
+    _show(
+      MotionProblem(
+        'Movement tracking stopped working',
+        _controller.canFinishEarly
+            ? 'The movements you did are kept. Open the camera to try again.'
+            : 'Open the camera to try again.',
+      ),
+    );
+  }
+
+  /// Freezes the session: no countdown, no speech, and no engine time.
+  void _stopForNow() {
+    _cancelCountdown();
+    _launching = false;
+    _controller.pause();
+    _voice
+      ..forgetGuidance()
+      ..stop();
+  }
+
+  /// Turns the camera off when the app leaves the screen.
+  void _suspend() {
+    // A finish already owns the recording it is closing.
+    if (_stage == MotionSessionStage.error ||
+        _stage == MotionSessionStage.finishing ||
+        (_stage == MotionSessionStage.paused && !_camera.isOn)) {
+      return;
+    }
+    ++_generation;
+    unawaited(_camera.turnOff());
+    _stopForNow();
+    setState(() => _stage = MotionSessionStage.paused);
+  }
+
+  /// Pauses at the person's request. A recording is held, which needs the
+  /// camera to stay on. Without a recording the camera turns off.
+  Future<void> _pause() async {
+    if (_stage != MotionSessionStage.moving) return;
+    _stopForNow();
+    setState(() => _stage = MotionSessionStage.paused);
+    final bool held = await _camera.hold();
+    if (held || !mounted || _stage != MotionSessionStage.paused) return;
+    _suspend();
+  }
+
+  void _continue() {
+    if (!_camera.isOn) {
+      unawaited(_openCamera());
+      return;
+    }
+    setState(() => _stage = MotionSessionStage.placing);
+    _syncCountdown();
+    _voice.guide(_readGuidance);
+  }
+
+  // Countdown and start.
+
+  /// Starts the countdown once the person has settled, and drops it when
+  /// they leave the picture.
+  void _syncCountdown() {
+    if (_stage != MotionSessionStage.placing || _asking || _launching) return;
+    if (_countdown != null) {
+      if (!_controller.isFramingReady) _cancelCountdown();
+      return;
+    }
+    if (!_controller.isSettled) return;
+    _countdown = _countdownFrom;
+    _tap(HapticUtils.selectionClick);
+    _voice.say('Good. Starting in three.');
+    _clock.close(const Duration(seconds: _countdownFrom), still: _reduceMotion);
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final int next = _countdown! - 1;
+      if (next == 0) {
+        unawaited(_go());
+        return;
+      }
+      _tap(HapticUtils.selectionClick);
+      _voice.say(next == 2 ? 'Two.' : 'One.');
+      setState(() => _countdown = next);
+    });
+  }
+
+  void _cancelCountdown() {
+    _countdownTimer?.cancel();
+    _countdown = null;
+    _clock.clear();
+  }
+
+  /// Starts the session, or goes on with it.
+  Future<void> _go() async {
+    if (_stage != MotionSessionStage.placing ||
+        _launching ||
+        !_controller.isFramingReady) {
+      return;
+    }
+    _countdownTimer?.cancel();
+    final int generation = _generation;
+    setState(() {
+      _launching = true;
+      _countdown = null;
+    });
+    final bool ready = await _camera.record();
+    // A pause or a question that came up meanwhile has ended the launch.
+    if (!mounted || generation != _generation || !_launching) return;
+    setState(() => _launching = false);
+    _clock.clear();
+    if (!ready) {
+      unawaited(_openCamera());
+      return;
+    }
+    if (!_controller.isPaused) {
+      // The start is reported while the stage is already the moving one.
+      _stage = MotionSessionStage.moving;
+      _controller.start();
+    } else if (_controller.resume()) {
+      _voice.say('Go on when you’re ready.');
+    } else {
+      return;
+    }
+    _tap(HapticUtils.mediumImpact);
+    setState(() => _stage = MotionSessionStage.moving);
+  }
+
+  // The end of a session.
+
+  void _enterFinishing() {
+    setState(() => _stage = MotionSessionStage.finishing);
+    _cancelCountdown();
+    _clock.close(const Duration(milliseconds: 700), still: _reduceMotion);
+    _voice
+      ..forgetGuidance()
+      ..say('All done.');
+    _tap(HapticUtils.success);
+    // A session can finish by itself while a question is open, and a route
+    // pushed then would replace the question.
+    final ModalRoute<Object?>? ownRoute = ModalRoute.of(context);
+    if (ownRoute != null && !ownRoute.isCurrent) {
+      Navigator.of(
+        context,
+      ).popUntil((Route<Object?> route) => route == ownRoute);
+    }
+  }
+
+  Future<void> _finishExercise() async {
+    if (_stage == MotionSessionStage.finishing) return;
+    final bool completed = _controller.phase == MotionRoutinePhase.complete;
+    _enterFinishing();
+    final String videoPath = await _camera.finish(
+      tail: completed ? _tail : Duration.zero,
+    );
+    if (!mounted) {
+      await MotionSessionCamera.deleteRecording(videoPath);
+      return;
+    }
+    final Future<void> closed = widget.openReport(
+      context,
+      exercise: widget.recordedExercise!,
+      videoPath: videoPath,
+      source: MotionVideoSource.inAppFrontCamera,
+      replaceRoute: true,
+      liveSamples: _controller.takeSamples(),
+      library: widget.library,
+      history: widget.history,
+    );
+    widget.onHandOff?.call(closed);
+    await closed;
+  }
+
+  Future<void> _finishRoutine() async {
+    if (_stage == MotionSessionStage.finishing) return;
+    _enterFinishing();
+    final Map<String, Object?>? evaluation = _controller.evaluation;
+    await _camera.turnOff();
+    if (evaluation == null || !mounted) return;
+
+    // The evaluation is parsed exactly once. If the document itself cannot
+    // be parsed there is nothing to show. Anything downstream of a
+    // successful parse (saving) failing must not cost the person their
+    // results.
+    final MotionSessionRecord record;
+    try {
+      record = MotionSessionRecord.fromEvaluation(
+        evaluation,
+        completedAt: DateTime.now(),
+        endedEarly: _controller.endedEarly,
+      );
+    } on Object catch (error, stackTrace) {
+      _logger.error(
+        'Session evaluation could not be parsed',
+        error,
+        stackTrace,
+      );
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final bool saved = await saveMotionRoutine(
+      record,
+      evaluation,
+      history: widget.history ?? MotionSessionHistory.shared,
+      onLogged: widget.onSessionLogged,
+    );
+    if (!mounted) return;
+    final Future<void> closed = Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => MotionRoutineResultsScreen(
+          title: widget.title,
+          record: record,
+          saved: saved,
+          history: widget.history,
+        ),
+      ),
+    );
+    widget.onHandOff?.call(closed);
+    await closed;
+  }
+
+  void _finishEarly() {
+    if (_isExercise) {
+      unawaited(_finishExercise());
+    } else {
+      _controller.finishEarly();
+    }
+  }
+
+  // Questions.
+
+  /// Asks before a started session is left. The session waits meanwhile.
+  Future<void> _confirmExit() async {
+    // Completion navigation is already in flight. A pop here would race it.
+    if (_stage == MotionSessionStage.finishing || _asking) return;
+    if (!_controller.isStarted) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _asking = true;
+    if (_stage == MotionSessionStage.moving ||
+        _stage == MotionSessionStage.placing) {
+      _stopForNow();
+      unawaited(_camera.hold());
+      setState(() => _stage = MotionSessionStage.placing);
+    }
+    final MotionExit? answer = await askHowToLeave(
+      context,
+      canFinish: _controller.canFinishEarly,
+      isRecorded: _isExercise,
+    );
+    _asking = false;
+    if (!mounted || _stage == MotionSessionStage.finishing) return;
+    switch (answer) {
+      case MotionExit.finish:
+        _finishEarly();
+      case MotionExit.discard:
+        Navigator.of(context).pop();
+      case MotionExit.keepGoing || null:
+        _syncCountdown();
+        _voice.guide(_readGuidance);
+        setState(() {});
+    }
+  }
+
+  Future<void> _confirmSkip() async {
+    if (_stage != MotionSessionStage.moving || _asking) return;
+    _asking = true;
+    final int stepIndex = _controller.stepIndex;
+    final bool? skip = await showMotionChoice<bool>(
+      context,
+      title: 'Skip ${_exercise.shortTitle.toLowerCase()}?',
+      body: 'The movements you did in this exercise still count.',
+      choices: const <MotionChoice<bool>>[
+        MotionChoice<bool>('Skip it', true, isPrimary: true),
+        MotionChoice<bool>('Keep going', false),
+      ],
+    );
+    _asking = false;
+    // The routine keeps running behind the question. The step the person
+    // agreed to skip may have finished on its own. Skipping is only honored
+    // while that same step is still the active one, otherwise a confirm
+    // would silently skip the following exercise instead.
+    if (skip == true &&
+        mounted &&
+        _stage == MotionSessionStage.moving &&
+        _controller.stepIndex == stepIndex &&
+        _controller.phase == MotionRoutinePhase.active) {
+      _controller.skipCurrentStep();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !_controller.isStarted && _stage != MotionSessionStage.finishing,
+    onPopInvokedWithResult: (bool didPop, Object? result) {
+      if (!didPop) unawaited(_confirmExit());
+    },
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: MotionSessionView(
+        stage: _stage,
+        controller: _controller,
+        exercise: _exercise,
+        library: widget.library,
+        isExercise: _isExercise,
+        driver: _camera.live,
+        isRecording: _camera.isRecording,
+        clock: _clock.gauge,
+        countdown: _countdown,
+        isLaunching: _launching,
+        guidance: _guidance,
+        problem: _problem,
+        guideIsLarge: _guideIsLarge,
+        onGuide: () {
+          _tap(HapticUtils.selectionClick);
+          setState(() => _guideIsLarge = !_guideIsLarge);
+        },
+        onClose: () => unawaited(_confirmExit()),
+        onStart: () => unawaited(_go()),
+        onPause: () => unawaited(_pause()),
+        onContinue: _continue,
+        onSkip: () => unawaited(_confirmSkip()),
+        onSkipRest: () {
+          _tap(HapticUtils.lightImpact);
+          _controller.skipRest();
+        },
+        onFinish: _finishEarly,
+      ),
+    ),
+  );
+}

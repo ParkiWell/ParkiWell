@@ -1,21 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:motion_engine/motion_engine.dart' show SessionReport;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../services/encrypted_cache_store.dart';
 
-/// On-device history of completed motion routines.
+/// On-device history of guided routines and single-exercise reports.
 ///
-/// Only derived numbers are kept — scores, repetition counts, and the
-/// allowlisted summary sentences the engine already produced. No video and
-/// no pose landmarks, ever. This store is the on-device source of truth;
-/// when the person is signed in and has kept the backup toggle on, the same
-/// derived records sync to their account through the offline mutation
-/// journal. [clear] exists so the record is always removable from inside
-/// the app.
+/// Only derived results are kept: scores, repetition numbers, and the
+/// sentences the engine wrote. Video and pose landmarks are never stored.
+/// This store is the source of truth on the device. When the person is
+/// signed in and has kept the backup toggle on, the scores and repetition
+/// numbers also sync to their account through the offline mutation journal.
+/// The written report stays on the device. [clear] removes every record.
 class MotionSessionHistory {
   /// Shared instance so screens reuse one decoded history instead of
   /// re-reading and re-parsing the store per screen visit.
@@ -170,8 +170,8 @@ class MotionSessionHistory {
 
   /// Versioned export of every stored session, for the person to share or
   /// keep. Contains only what this store holds: derived scores, counts, and
-  /// the engine's allowlisted sentences; never video or pose data. Export is
-  /// always an explicit user action, mirroring the app's backup export.
+  /// the engine's written reports. Export is always an explicit user action,
+  /// mirroring the app's backup export.
   String exportJson() =>
       const JsonEncoder.withIndent('  ').convert(<String, Object?>{
         'format': 'parkiwell-motion-history',
@@ -179,7 +179,7 @@ class MotionSessionHistory {
         'exported_at': DateTime.now().toIso8601String(),
         'session_count': _entries.length,
         'sessions': <Object?>[
-          for (final MotionSessionRecord entry in _entries) entry.toJson(),
+          for (final MotionSessionRecord entry in _entries) entry.toLocalJson(),
         ],
       });
 
@@ -276,6 +276,32 @@ class MotionSessionHistory {
     return null;
   }
 
+  /// The exercise with the most scored results, the more recent one on a
+  /// tie, or null when nothing has been scored.
+  String? get mostPracticedExerciseId {
+    final Map<String, int> counts = <String, int>{};
+    for (final MotionSessionRecord entry in _entries) {
+      for (final MotionSessionStep step in entry.steps) {
+        if (step.overallScore == null) continue;
+        counts.update(step.exerciseId, (int n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    String? most;
+    for (final MapEntry<String, int> entry in counts.entries) {
+      if (most == null || entry.value > counts[most]!) most = entry.key;
+    }
+    return most;
+  }
+
+  /// Every scored result of [exerciseId], oldest first.
+  List<({double score, DateTime completedAt})> resultsFor(String exerciseId) =>
+      <({double score, DateTime completedAt})>[
+        for (final MotionSessionRecord entry in _entries.reversed)
+          for (final MotionSessionStep step in entry.steps)
+            if (step.exerciseId == exerciseId && step.overallScore != null)
+              (score: step.overallScore!, completedAt: entry.completedAt),
+      ];
+
   /// Mean overall score across the [count] most recent scored sessions.
   double? recentAverageScore({int count = 5}) {
     final List<double> scores = <double>[
@@ -309,7 +335,7 @@ class MotionSessionHistory {
       return;
     }
     final String payload = jsonEncode(<Object?>[
-      for (final MotionSessionRecord entry in entries) entry.toJson(),
+      for (final MotionSessionRecord entry in entries) entry.toLocalJson(),
     ]);
     if (!await preferences.setString(storageKey, await _store.seal(payload))) {
       throw StateError('Motion history could not be saved');
@@ -365,6 +391,7 @@ class MotionSessionRecord {
     required this.focusAreas,
     required this.steps,
     this.endedEarly = false,
+    this.report,
   });
 
   factory MotionSessionRecord.fromEvaluation(
@@ -404,11 +431,10 @@ class MotionSessionRecord {
     );
   }
 
-  /// A persisted single-exercise motion check.
+  /// A single exercise that was measured from a recording.
   ///
-  /// Motion checks measure evidence (ranges, tempos, sides) without live
-  /// scores, so the step and its repetitions carry null scores; assessed
-  /// mirrors whether the analysis produced usable measurements.
+  /// [report] supplies the score. Without one the record keeps the measured
+  /// repetitions and carries no score.
   factory MotionSessionRecord.fromMotionCheck({
     required String exerciseId,
     required String exerciseTitle,
@@ -418,18 +444,20 @@ class MotionSessionRecord {
     required int targetRepetitions,
     required List<MotionSessionRep> repetitions,
     required String engineVersion,
+    SessionReport? report,
     String? id,
   }) => MotionSessionRecord(
     id: id ?? const Uuid().v4(),
     completedAt: completedAt,
     routineId: 'check:$exerciseId',
-    routineName: 'Motion check · $exerciseTitle',
+    routineName: exerciseTitle,
     engineVersion: engineVersion,
-    overallScore: null,
+    overallScore: report?.score,
     assessedSteps: assessed ? 1 : 0,
     totalSteps: 1,
     strengths: const <String>[],
     focusAreas: const <String>[],
+    report: report,
     steps: <MotionSessionStep>[
       MotionSessionStep(
         exerciseId: exerciseId,
@@ -437,7 +465,7 @@ class MotionSessionRecord {
         coverage: coverage,
         completedRepetitions: repetitions.length,
         targetRepetitions: targetRepetitions,
-        overallScore: null,
+        overallScore: report?.score,
         rangeScore: null,
         tempoScore: null,
         smoothnessScore: null,
@@ -466,7 +494,24 @@ class MotionSessionRecord {
                   MotionSessionStep.fromJson(value! as Map<String, Object?>),
             )
             .toList(growable: false),
+        report: _reportFromJson(json['report']),
       );
+
+  /// Records written before reports were stored have none, and a report from
+  /// a newer engine must not cost the person the rest of the record.
+  static SessionReport? _reportFromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    try {
+      return SessionReport.fromJson(json);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning(
+        'A stored report could not be read',
+        error,
+        stackTrace,
+      );
+      return null;
+    }
+  }
 
   /// Stable identity for cloud sync and restore dedupe.
   final String id;
@@ -482,11 +527,23 @@ class MotionSessionRecord {
   final List<String> focusAreas;
   final List<MotionSessionStep> steps;
 
+  /// The written feedback for a single recorded exercise. It exists only on
+  /// the device that produced it.
+  final SessionReport? report;
+
   int get completedRepetitions => steps.fold<int>(
     0,
     (int total, MotionSessionStep step) => total + step.completedRepetitions,
   );
 
+  /// The record as this device stores it, with the written report.
+  Map<String, Object?> toLocalJson() => <String, Object?>{
+    ...toJson(),
+    if (report case final SessionReport report) 'report': report.toJson(),
+  };
+
+  /// The record as account backup sends it. The written report is left out,
+  /// because the backup disclosure covers only scores and repetition data.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'completed_at': completedAt.toIso8601String(),
@@ -645,7 +702,7 @@ class MotionSessionStep {
       statements.add(
         'Across ${repetitions.length} complete '
         '${repetitions.length == 1 ? 'movement' : 'movements'}, the median '
-        'movement size measured ${rom.round()}% of the exercise reference.',
+        'movement size measured ${rom.round()}% of the guide size.',
       );
     }
     final double? tempo = medianTempoSeconds;
@@ -668,7 +725,7 @@ class MotionSessionStep {
     if (ratio != null) {
       statements.add(
         'The first movement measured '
-        '${repetitions.first.romPctOfReference.round()}% of the reference '
+        '${repetitions.first.romPctOfReference.round()}% of the guide size '
         'and the last measured '
         '${repetitions.last.romPctOfReference.round()}% '
         '(${(ratio * 100).round()}% of the first).',
@@ -737,8 +794,8 @@ class MotionSessionRep {
   final double romPctOfReference;
   final double tempoSeconds;
 
-  /// Live per-repetition score, or null for movements measured by the
-  /// offline motion check, which reports evidence without scoring.
+  /// Score of this repetition, or null in records of motion checks that
+  /// were stored without scores.
   final double? overallScore;
 
   Map<String, Object?> toJson() => <String, Object?>{

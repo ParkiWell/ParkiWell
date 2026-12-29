@@ -103,6 +103,28 @@ class MotionExerciseDefinition {
   String get recordingRepetitionLabel =>
       '$minimumRecordingRepetitions–$maximumRecordingRepetitions';
 
+  /// The name without its posture, for places that already say it.
+  String get shortTitle {
+    final String name = title
+        .replaceFirst(RegExp('^(Seated|Standing|Supported) '), '')
+        .replaceFirst('bilateral ', '');
+    return name[0].toUpperCase() + name.substring(1);
+  }
+
+  /// The landmarks of the limbs that do the work, for highlighting them.
+  Set<int> get activeLandmarks => switch (exerciseId) {
+    'seated_lateral_trunk_lean' ||
+    'seated_upper_body_turn' => const <int>{11, 12, 23, 24},
+    'seated_heel_raise' ||
+    'seated_toe_lift' ||
+    'standing_heel_raise' => const <int>{25, 26, 27, 28, 31, 32},
+    'seated_bilateral_lateral_arm_raise' ||
+    'seated_bilateral_forward_reach' ||
+    'seated_bilateral_elbow_flexion' ||
+    'seated_chest_press' => const <int>{11, 12, 13, 14, 15, 16},
+    _ => const <int>{23, 24, 25, 26, 27, 28, 31, 32},
+  };
+
   String get postureLabel =>
       posture == MotionExercisePosture.seated ? 'Seated' : 'Standing';
 }
