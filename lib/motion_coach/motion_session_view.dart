@@ -256,7 +256,7 @@ class MotionSessionView extends StatelessWidget {
           label: problem != null
               ? 'Try again'
               : started
-              ? 'Go on'
+              ? 'Keep going'
               : 'Open the camera',
           isPrimary: !needsPermission,
           onPressed: onContinue,

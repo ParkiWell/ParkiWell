@@ -63,9 +63,9 @@ void main() {
         'seated_bilateral_lateral_arm_raise',
       );
 
-      // The measured public-domain reference: 75.4 degrees of arm
-      // elevation at a 4.3-second threshold-crossing tempo.
-      expect(config.referenceRomDeg, closeTo(75.4, 0.5));
+      // The exercise video as the model on the phone measures it, at the
+      // 4.3-second threshold-crossing tempo of the template.
+      expect(config.referenceRomDeg, closeTo(89.1, 0.5));
       expect(config.referenceTempoS, closeTo(4.34, 0.05));
     });
 
@@ -501,7 +501,7 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
       expect(drivers, hasLength(1));
 
-      await tester.tap(find.text('Go on'));
+      await tester.tap(find.text('Keep going'));
       await tester.pump();
       await tester.pump();
       expect(drivers, hasLength(2));

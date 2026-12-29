@@ -9,6 +9,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('motion exercise catalog', () {
+    test('the coach does not offer what the phone cannot measure', () {
+      final Set<String> hidden = <String>{
+        for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+          if (!measurableExercises.contains(exercise)) exercise.exerciseId,
+      };
+      expect(hidden, <String>{
+        'standing_heel_raise',
+        'standing_side_leg_raise',
+      });
+    });
+
     test('covers every exercise the engine implements, exactly once', () {
       final Set<String> catalogIds = <String>{
         for (final MotionExerciseDefinition exercise in motionExerciseCatalog)

@@ -411,7 +411,11 @@ void main() {
     testWidgets('offers the exercise it looked like and saves that one', (
       tester,
     ) async {
-      await openReport(tester, source: MotionVideoSource.other);
+      await openReport(
+        tester,
+        exercise: _reach,
+        source: MotionVideoSource.other,
+      );
       platform.complete(
         analysisOf(replaySamples('seated_bilateral_elbow_flexion')),
       );
