@@ -42,10 +42,11 @@ String get motionPoseRuntime {
 /// landmarks, reference range and tempo, confidence policy) comes from the
 /// asset, which is a generated artifact of the engine repo. Only the pose
 /// contract and orientation are substituted with the app's own runtime
-/// constants: the reference statistics were measured with the engine's
-/// capture model, while this device streams the vendored
-/// `pose_landmarker_lite`, and the engine's exact-equality contract check
-/// would otherwise refuse every real recording.
+/// constants: the templates name the engine's capture model, while this
+/// device streams the vendored `pose_landmarker_lite`, and the engine's
+/// exact-equality contract check would otherwise refuse every recording.
+/// [MotionReferenceLibrary] puts the reference range on the scale of the
+/// device model.
 ExerciseTemplate motionCoachTemplateFromJson(Map<String, Object?> json) {
   final ExerciseTemplate parsed = ExerciseTemplate.fromJson(json);
   if (parsed.poseContract.coordinateSpace != 'mediapipe_world_3d') {

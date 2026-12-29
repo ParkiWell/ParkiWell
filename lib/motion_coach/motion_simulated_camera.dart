@@ -29,7 +29,8 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
       kDebugMode &&
       !kIsWeb &&
       Platform.isIOS &&
-      Platform.environment.containsKey('SIMULATOR_UDID');
+      // The simulator keeps an app's files under this folder on the Mac.
+      Directory.systemTemp.path.contains('/CoreSimulator/');
 
   static const String _fallbackExercise = 'seated_bilateral_lateral_arm_raise';
 

@@ -236,7 +236,7 @@ void main() {
 
       // Nothing is measured while the person rests.
       body.raise();
-      await tester.tap(find.text('Go on'));
+      await tester.tap(find.text('Keep going'));
       await tester.pump();
       body.wait(8);
       await tester.pump();
@@ -305,7 +305,7 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
       expect(driver.isInitialized, isFalse);
 
-      await tester.tap(find.text('Go on'));
+      await tester.tap(find.text('Keep going'));
       await tester.pump();
       await tester.pump();
       body.driver = driver;
@@ -429,7 +429,7 @@ void main() {
           .gauge;
       body.lift(60);
       expect(gauge.value.reached, isFalse);
-      body.lift(100);
+      body.lift(115);
       expect(gauge.value.reached, isTrue);
       body.lift(40);
       expect(gauge.value.progress, lessThan(1));

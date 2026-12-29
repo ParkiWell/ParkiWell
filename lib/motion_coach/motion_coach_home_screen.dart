@@ -159,7 +159,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     final available = motionCoachAvailable;
     final hasHistory = _history.entries.isNotEmpty;
     final exercises = [
-      for (final exercise in motionExerciseCatalog)
+      for (final exercise in measurableExercises)
         if (exercise.posture == _posture) exercise,
     ];
     return AppPage(
@@ -617,7 +617,7 @@ class _ExercisePicker extends StatelessWidget {
                 ? 'Seated'
                 : 'Standing',
             children: [
-              for (final exercise in motionExerciseCatalog)
+              for (final exercise in measurableExercises)
                 if (exercise.posture == posture)
                   GroupedRow(
                     title: exercise.shortTitle,

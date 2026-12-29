@@ -50,13 +50,13 @@ void main() {
 
   test('a different exercise is refused with an explanation', () async {
     final MotionAnalysisResult result = await analyze(
-      _replay('seated_bilateral_elbow_flexion', 'nia'),
-      'seated_bilateral_lateral_arm_raise',
+      _replay('seated_bilateral_lateral_arm_raise', 'nia'),
+      'seated_bilateral_forward_reach',
     );
     expect(result.needsSetupHelp, isTrue);
     expect(result.rangeDegrees, isNull);
     expect(result.reasonCodes, contains('different_movement'));
-    expect(result.report!.plainText, contains('elbow bends'));
+    expect(result.report!.plainText, contains('arm raises'));
   });
 }
 

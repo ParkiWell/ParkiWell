@@ -91,6 +91,16 @@ class MotionExerciseDefinition {
   /// catalog test asserts can never happen.
   ExerciseSpec get engineSpec => exerciseSpecById(exerciseId);
 
+  /// Whether the phone can measure this movement well enough to coach it.
+  ///
+  /// The pose model finds no repetitions in the reference video of the heel
+  /// raise and reads the side leg raise at less than half its size. The coach
+  /// would then ask people on one leg to lift higher than they should. Both
+  /// stay in the catalog, so earlier results keep their names.
+  bool get isMeasurable =>
+      exerciseId != 'standing_heel_raise' &&
+      exerciseId != 'standing_side_leg_raise';
+
   bool get hasVideoDemonstration => videoSegment != null;
 
   /// Bundled public-domain demonstration clip, or null for exercises whose
@@ -442,6 +452,12 @@ MotionExerciseDefinition? motionExerciseForVideo(String? videoId) {
   }
   return null;
 }
+
+/// The exercises that the coach offers.
+final List<MotionExerciseDefinition> measurableExercises =
+    List<MotionExerciseDefinition>.unmodifiable(
+      motionExerciseCatalog.where((exercise) => exercise.isMeasurable),
+    );
 
 MotionExerciseDefinition motionExerciseById(String exerciseId) {
   for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
