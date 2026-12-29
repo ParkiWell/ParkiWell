@@ -65,11 +65,11 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
       requeued = await Singleton().retryDeadLetteredMutations();
     } catch (_) {
       if (mounted) setState(() => _retrying = false);
-      showSettingsMessage(messenger, _failure);
+      showAppMessageOn(messenger, _failure);
       return;
     }
     if (!mounted) return;
-    showSettingsMessage(
+    showAppMessageOn(
       messenger,
       'Trying to back up ${counted(requeued, 'change')} again.',
     );
@@ -97,7 +97,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
     try {
       await Singleton().discardDeadLetteredMutations();
     } catch (_) {
-      showSettingsMessage(messenger, _failure);
+      showAppMessageOn(messenger, _failure);
       return;
     }
     if (mounted) Navigator.pop(context);

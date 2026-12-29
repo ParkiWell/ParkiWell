@@ -105,8 +105,6 @@ class MotionExerciseDefinition {
       exerciseId != 'standing_heel_raise' &&
       exerciseId != 'standing_side_leg_raise';
 
-  bool get hasVideoDemonstration => videoSegment != null;
-
   /// Bundled public-domain demonstration clip, or null for exercises whose
   /// demonstration is the animated guide. The set is compile-time because
   /// the clips ship as assets.
@@ -454,10 +452,6 @@ const Set<String> _bundledDemoVideoIds = <String>{
   'standing_side_leg_raise',
   'standing_heel_raise',
 };
-
-/// Credit line shown wherever a bundled NIA clip plays; the NIA requests
-/// attribution for public-domain reuse.
-const String demoVideoCreditLine = 'Source: National Institute on Aging, NIH';
 
 const String youTubeEmbeddedPlayerReferer = 'https://com.parkiwell.app';
 const Map<String, String> youTubeEmbeddedPlayerHeaders = <String, String>{

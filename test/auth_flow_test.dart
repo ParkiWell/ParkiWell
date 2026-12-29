@@ -40,31 +40,35 @@ void main() {
   // The test build has no account service, which is also how a public
   // checkout runs. The screen must say so and must not offer a form that
   // cannot work.
-  testWidgets('without an account service the screen explains itself', (
-    tester,
-  ) async {
-    await pumpAccount(tester);
+  testWidgets(
+    'without an account service the screen explains itself',
+    (tester) async {
+      await pumpAccount(tester);
 
-    expect(find.text('Create an account'), findsOneWidget);
-    expect(find.text("Accounts aren't available"), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-    expect(find.text('Sign up with Google'), findsNothing);
-  });
+      expect(find.text('Create an account'), findsOneWidget);
+      expect(find.text("Accounts aren't available"), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Sign up with Google'), findsNothing);
+    },
+    skip: BackendConfig.isCloudBackendEnabled,
+  );
 
-  testWidgets('a person can switch between creating and signing in', (
-    tester,
-  ) async {
-    await pumpAccount(tester, signIn: true);
-    expect(find.text('Welcome back'), findsOneWidget);
+  testWidgets(
+    'a person can switch between creating and signing in',
+    (tester) async {
+      await pumpAccount(tester, signIn: true);
+      expect(find.text('Welcome back'), findsOneWidget);
 
-    await tester.tap(find.text('Create an account instead'));
-    await tester.pump();
-    expect(find.text('Create an account'), findsOneWidget);
+      await tester.tap(find.text('Create an account instead'));
+      await tester.pump();
+      expect(find.text('Create an account'), findsOneWidget);
 
-    await tester.tap(find.text('I already have an account'));
-    await tester.pump();
-    expect(find.text('Welcome back'), findsOneWidget);
-  });
+      await tester.tap(find.text('I already have an account'));
+      await tester.pump();
+      expect(find.text('Welcome back'), findsOneWidget);
+    },
+    skip: BackendConfig.isCloudBackendEnabled,
+  );
 
   testWidgets(
     'Forgot password opens the reset with the address already typed',

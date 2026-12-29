@@ -2,6 +2,7 @@
 library;
 
 import '../utils/log_timestamp.dart';
+import 'record_rows.dart';
 
 /// The severity words of the symptom form, weakest first. Severity n of a
 /// [SymptomEntry] is item n - 1.
@@ -28,17 +29,18 @@ class SymptomEntry {
   /// without a readable time are left out.
   static List<SymptomEntry> parse(List<List<String>> log) {
     final entries = <SymptomEntry>[];
-    for (final row in log) {
-      if (row.length < 2) continue;
-      final at = parseLogTimestamp(row[0]);
+    for (final entry in log) {
+      if (entry.length < 2) continue;
+      final row = SymptomRow(entry);
+      final at = parseLogTimestamp(row.time);
       if (at == null) continue;
-      final word = row.length > 2 ? row[2].trim().toLowerCase() : '';
+      final word = row.severity.trim().toLowerCase();
       final number = severityWords.indexOf(word) + 1;
       final value = number > 0 ? number : int.tryParse(word);
       entries.add(
         SymptomEntry(
           at,
-          row[1].trim(),
+          row.symptom.trim(),
           value != null && value >= 1 && value <= 5 ? value : null,
         ),
       );

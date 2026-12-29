@@ -4,6 +4,7 @@ import '../Recovery/recovery_data.dart' show completionOn, formatRecoveryDate;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'app_feedback.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
 
@@ -112,7 +113,6 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     // While it saves, the history already has the new session.
     final earlier = _isSaving ? 0 : widget.timesRecorded?.call(_date) ?? 0;
     final sheet = SheetFrame(
@@ -160,25 +160,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
             ],
             if (_error != null) ...[
               const SizedBox(height: AppSpace.s4),
-              Semantics(
-                liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(AppIcons.warning, color: colors.error, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _error!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SaveErrorLine(_error!, fontWeight: FontWeight.w600),
             ],
           ],
         ),

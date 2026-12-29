@@ -10,6 +10,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'app_logger.dart';
+import 'record_rows.dart';
 
 /// One repeating notification: the medications of one time of day, on one
 /// weekday, or on every day when [weekday] is null.
@@ -297,13 +298,13 @@ class MedicationReminderService {
     final slots = <({String name, int weekday, TimeOfDay time})>[];
     for (final entry in schedule) {
       if (entry.isEmpty) continue;
-      final name = entry[0];
-      final daysText = entry.length > 2 ? entry[2] : 'Everyday';
-      final doseTimes = doseTimesFromText(entry.length > 3 ? entry[3] : '');
+      final row = MedicationRow(entry);
+      final daysText = entry.length > 2 ? row.days : 'Everyday';
+      final doseTimes = doseTimesFromText(row.times);
       final times = doseTimes.isEmpty ? [fallbackTime] : doseTimes;
       for (final weekday in weekdaysFromScheduleText(daysText)) {
         for (final time in times) {
-          slots.add((name: name, weekday: weekday, time: time));
+          slots.add((name: row.name, weekday: weekday, time: time));
         }
       }
     }

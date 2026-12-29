@@ -31,20 +31,4 @@ class HapticUtils {
       HapticFeedback.heavyImpact,
     );
   }
-
-  /// The cloth unfurls at launch: three taps that grow, spread over about
-  /// half a second.
-  static void unfurl() {
-    HapticFeedback.selectionClick();
-    Future.delayed(
-      const Duration(milliseconds: 180),
-      HapticFeedback.lightImpact,
-    );
-    Future.delayed(
-      const Duration(milliseconds: 420),
-      HapticFeedback.mediumImpact,
-    );
-  }
-
-  static void cardTap() => lightImpact();
 }

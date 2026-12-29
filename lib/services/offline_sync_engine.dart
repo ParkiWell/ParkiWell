@@ -197,7 +197,6 @@ class OfflineSyncEngine {
   final Expando<String> _encoded = Expando<String>();
 
   int get pendingCount => _pendingByEntity.length;
-  bool get isReplaying => _isReplaying;
 
   List<SyncMutation> get pendingMutations {
     final mutations = _pendingByEntity.values.toList();

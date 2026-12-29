@@ -205,11 +205,7 @@ class _MyAppState extends State<MyApp> {
 
     final messengerContext = _navigatorKey.currentContext;
     if (messengerContext == null || !messengerContext.mounted) return;
-    ScaffoldMessenger.of(messengerContext)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Your password has been updated.')),
-      );
+    showAppMessage(messengerContext, 'Your password has been updated.');
   }
 
   /// Opens the account screen for a link from an email that arrives while no

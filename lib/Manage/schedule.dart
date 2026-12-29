@@ -128,7 +128,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                 const SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.only(bottom: AppSpace.heading),
-                    child: SectionHeading(title: 'Ready to record'),
+                    child: SectionHeading(title: 'Doses to record'),
                   ),
                 ),
                 SliverList.separated(

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../Recovery/recovery_data.dart' show WeekProgress, formatRecoveryDate;
+import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
 
@@ -42,7 +43,7 @@ class ProfileFacts {
 
     final lastSymptom = newestOf([
       for (final entry in singleton.log)
-        if (entry.isNotEmpty) parseLogTimestamp(entry[0]),
+        if (entry.isNotEmpty) parseLogTimestamp(SymptomRow(entry).time),
     ]);
     final lastSession = newestOf([
       for (final session in singleton.recoverySessions)
@@ -65,7 +66,7 @@ class ProfileFacts {
       lastSymptom: lastSymptom,
       medications: [
         for (final entry in singleton.schedule)
-          if (entry.isNotEmpty) entry[0],
+          if (entry.isNotEmpty) MedicationRow(entry).name,
       ],
       sessions: singleton.totalRecoverySessions,
       lastSession: lastSession,

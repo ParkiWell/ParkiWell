@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../singleton.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'app_feedback.dart';
 import 'labeled_field.dart';
 import 'modern_button.dart';
 import 'profile_avatar.dart';
@@ -248,24 +248,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             ],
             if (_saveError != null) ...[
               const SizedBox(height: AppSpace.tight),
-              Semantics(
-                liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(AppIcons.warning, size: 22, color: colors.error),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _saveError!,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colors.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SaveErrorLine(_saveError!),
             ],
           ],
         ),

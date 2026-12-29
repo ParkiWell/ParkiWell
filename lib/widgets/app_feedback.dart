@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
 import 'modern_button.dart' show buttonTextScaler;
@@ -84,6 +85,38 @@ class _StackedMessageState extends State<_StackedMessage> {
           child: Text('Undo', textScaler: buttonTextScaler(context)),
         ),
       ],
+    );
+  }
+}
+
+/// Says why a sheet or a dialog could not save, and announces it.
+class SaveErrorLine extends StatelessWidget {
+  const SaveErrorLine(this.message, {super.key, this.fontWeight});
+
+  final String message;
+  final FontWeight? fontWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.error;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(AppIcons.warning, size: 22, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: color,
+                fontWeight: fontWeight,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

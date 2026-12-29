@@ -102,7 +102,7 @@ class _BackupPageState extends State<BackupPage> {
       _stopping = false;
       _account = widget.readAccount();
     });
-    showSettingsMessage(
+    showAppMessageOn(
       messenger,
       !done && _singleton.accountCopyFailed
           ? "Your records couldn't all be copied to this device, so nothing "
@@ -118,7 +118,6 @@ class _BackupPageState extends State<BackupPage> {
           ? 'Your online records were deleted, but your sign-in record was '
                 'not. Email us at $legalContactEmail to have it removed.'
           : 'Your account was deleted. Your records are stored on this device.',
-      duration: const Duration(seconds: 8),
     );
   }
 

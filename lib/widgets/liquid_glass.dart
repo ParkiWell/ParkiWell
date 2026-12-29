@@ -386,7 +386,6 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final content = Material(
       color: Colors.transparent,
       child: InkWell(
@@ -401,11 +400,10 @@ class GlassSurface extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tint ?? colors.surface,
+      decoration: surfaceDecoration(
+        context,
+        color: tint,
         borderRadius: borderRadius,
-        border: Border.all(color: colors.hairline),
-        boxShadow: surfaceShadow(context),
       ),
       child: ClipRRect(borderRadius: borderRadius, child: content),
     );
@@ -424,6 +422,21 @@ List<BoxShadow> surfaceShadow(BuildContext context) => context.isDarkMode
           offset: const Offset(0, 4),
         ),
       ];
+
+/// The look of a solid surface: its tone, its edge, and [surfaceShadow].
+BoxDecoration surfaceDecoration(
+  BuildContext context, {
+  Color? color,
+  Color? edge,
+  BorderRadius borderRadius = const BorderRadius.all(
+    Radius.circular(AppRadius.card),
+  ),
+}) => BoxDecoration(
+  color: color ?? context.colors.surface,
+  borderRadius: borderRadius,
+  border: Border.all(color: edge ?? context.colors.hairline),
+  boxShadow: surfaceShadow(context),
+);
 
 /// A round glass button for the top bar: back, close, settings.
 ///
@@ -547,48 +560,37 @@ class GlassDock extends StatelessWidget {
   }
 }
 
+/// A section title on the page, with an optional line that explains it.
 class SectionHeading extends StatelessWidget {
   final String title;
   final String? description;
-  final Widget? trailing;
 
-  const SectionHeading({
-    super.key,
-    required this.title,
-    this.description,
-    this.trailing,
-  });
+  const SectionHeading({super.key, required this.title, this.description});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: WholeWordText(title, style: textTheme.titleLarge),
-              ),
-              if (description != null) ...[
-                const SizedBox(height: AppSpace.s1),
-                Text(
-                  description!,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ],
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: WholeWordText(title, style: textTheme.titleLarge),
           ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-      ],
+          if (description != null) ...[
+            const SizedBox(height: AppSpace.s1),
+            Text(
+              description!,
+              style: textTheme.bodyMedium?.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

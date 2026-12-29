@@ -102,7 +102,6 @@ class ContentModerationService {
   static const int composeMaxLength = 420;
   static const int maxPostsPerHour = 10;
   static const double maxCapsRatio = 0.6;
-  static const int repetitionThreshold = 3;
 
   // Phrases that suggest the author may be in crisis. These are never
   // treated as profanity: a disclosure of distress must not be blocked,
@@ -251,16 +250,6 @@ class ContentModerationService {
   /// Quick check if content contains profanity
   bool hasProfanity(String content) {
     return _profanityFilter.hasProfanity(content);
-  }
-
-  /// Get censored version of content
-  String censorContent(String content) {
-    return _profanityFilter.censor(content);
-  }
-
-  /// Get all profane words found in content
-  List<String> getProfaneWords(String content) {
-    return _profanityFilter.getAllProfanity(content);
   }
 
   // Private helper methods

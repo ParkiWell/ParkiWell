@@ -8,6 +8,7 @@ import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
@@ -91,7 +92,7 @@ class _ErasePageState extends State<ErasePage> {
     if (!erased) {
       navigator.pop();
       HapticUtils.error();
-      showSettingsMessage(
+      showAppMessageOn(
         messenger,
         widget.isGuest
             ? "Some of your data couldn't be erased from this device. Try "
@@ -103,7 +104,6 @@ class _ErasePageState extends State<ErasePage> {
                   'once your account is gone.'
             : 'Your account was not deleted, and your records are unchanged. '
                   'Check your connection and try again.',
-        duration: const Duration(seconds: 8),
       );
       return;
     }
@@ -113,11 +113,10 @@ class _ErasePageState extends State<ErasePage> {
     if (!widget.isGuest && _singleton.accountDeletionWasPartial) {
       // The records are gone, but the sign-in identity remains until the
       // server removes it.
-      showSettingsMessage(
+      showAppMessageOn(
         messenger,
         'Your health records were deleted, but your sign-in record was not. '
         'Email us at $legalContactEmail to have it removed.',
-        duration: const Duration(seconds: 8),
       );
       await Future<void>.delayed(const Duration(seconds: 3));
     }

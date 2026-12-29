@@ -76,7 +76,7 @@ class RecoveryPlanView extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpace.section),
                 ],
-                const CanvasHeading(title: 'Browse sessions'),
+                const SectionHeading(title: 'Browse sessions'),
                 const SizedBox(height: AppSpace.s1),
                 const _BrowseRows(),
                 const SizedBox(height: AppSpace.section),

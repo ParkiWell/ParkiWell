@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../services/custom_symptoms.dart';
+import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
 
@@ -97,13 +98,13 @@ class SavedSymptom {
   }
 
   static SavedSymptom _read(Singleton singleton, int index) {
-    final row = singleton.log[index];
+    final row = SymptomRow(singleton.log[index]);
     return SavedSymptom(
       id: singleton.logIDs[index],
-      storedTime: row.isEmpty ? '' : row[0],
-      at: row.isEmpty ? null : parseLogTimestamp(row[0]),
-      text: row.length > 1 ? row[1] : '',
-      storedSeverity: row.length > 2 ? row[2] : '',
+      storedTime: row.time,
+      at: parseLogTimestamp(row.time),
+      text: row.symptom,
+      storedSeverity: row.severity,
     );
   }
 }
