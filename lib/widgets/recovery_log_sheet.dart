@@ -66,7 +66,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
       initialDate: _date,
       firstDate: DateTime(2000),
       lastDate: _today,
-      helpText: 'When did you complete it?',
+      helpText: 'Completion date',
     );
     if (picked != null && mounted) _select(DateUtils.dateOnly(picked));
   }
@@ -96,7 +96,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
       HapticUtils.error();
       setState(() {
         _isSaving = false;
-        _error = 'This session could not be saved. Try again.';
+        _error = "Couldn't save this session. Try again.";
       });
     }
   }
@@ -105,7 +105,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return SheetFrame(
-      title: 'When did you do it?',
+      title: 'When did you complete it?',
       description: widget.title,
       action: ModernButton(
         text: 'Add to History',
@@ -122,20 +122,22 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
               selected: _date == _today,
               onTap: () => _select(_today),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.s3),
             _DayOption(
               label: 'Yesterday',
               selected: _date == _yesterday,
               onTap: () => _select(_yesterday),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.s3),
             _DayOption(
-              label: _isOtherDay ? formatRecoveryDate(_date) : 'Another day',
+              label: _isOtherDay
+                  ? formatRecoveryDate(_date)
+                  : 'Choose another date',
               selected: _isOtherDay,
               onTap: _chooseDate,
             ),
             if (_error != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpace.s4),
               Semantics(
                 liveRegion: true,
                 child: Row(

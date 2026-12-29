@@ -101,14 +101,14 @@ void main() {
 
     await pumpTestApp(tester, home: const ScheduleScreen());
     // The list offers the due dose without opening the medication.
-    expect(find.widgetWithText(ModernButton, 'Taken'), findsOneWidget);
+    expect(find.widgetWithText(ModernButton, 'Mark as taken'), findsOneWidget);
 
     await tester.tap(find.text('Levodopa').first);
     await tester.pumpAndSettle();
     expect(find.text('Schedule'), findsOneWidget);
     expect(find.text('Every day'), findsOneWidget);
-    expect(find.widgetWithText(ModernButton, 'Taken'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'Skip'), findsOneWidget);
+    expect(find.widgetWithText(ModernButton, 'Mark as taken'), findsOneWidget);
+    expect(find.text('Other recording options'), findsOneWidget);
 
     final saved = await tester.runAsync(
       () => singleton.recordMedicationTakenById(singleton.scheduleIDs.first),
@@ -161,8 +161,8 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
-    expect(find.textContaining('Your goal is 8 sessions'), findsOneWidget);
+    expect(find.text('Start session'), findsOneWidget);
+    expect(find.text('0 of 4 sessions'), findsNWidgets(2));
   });
 
   testWidgets('Recovery logging confirms a date and History reflects saves', (
@@ -176,16 +176,16 @@ void main() {
     await tester.tap(find.text('Log a completed session'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Which session did you finish?'), findsOneWidget);
+    expect(find.text('Which session did you complete?'), findsOneWidget);
     final planned = singleton.recommendedPhysicalExerciseIds(limit: 1).single;
     await tester.tap(find.text(singleton.exercises[planned]!.first).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('When did you do it?'), findsOneWidget);
+    expect(find.text('When did you complete it?'), findsOneWidget);
     expect(find.text('Add to History'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
 
-    Navigator.of(tester.element(find.text('When did you do it?'))).pop();
+    Navigator.of(tester.element(find.text('When did you complete it?'))).pop();
     await tester.pump(const Duration(milliseconds: 240));
 
     final exerciseId = singleton.exercises.keys.first;

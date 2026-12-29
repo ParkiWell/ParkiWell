@@ -94,7 +94,8 @@ class CanvasRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (trailing != null || chevron) ...[
+                  if (trailing != null ||
+                      (chevron && rowsShowChevron(context))) ...[
                     const SizedBox(width: 12),
                     trailing ?? const RowChevron(),
                   ],
@@ -108,14 +109,21 @@ class CanvasRow extends StatelessWidget {
   }
 }
 
+/// Whether rows have room for a chevron. At the largest text sizes a word
+/// such as "Medications" needs the full width of the row.
+bool rowsShowChevron(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) <= 24;
+
 /// The mark of a row that opens another page of the app.
 class RowChevron extends StatelessWidget {
   const RowChevron({super.key});
 
   @override
-  Widget build(BuildContext context) => Icon(
-    AppIcons.forward,
-    size: scaledIconSize(context, 18),
-    color: context.colors.textTertiary,
-  );
+  Widget build(BuildContext context) => rowsShowChevron(context)
+      ? Icon(
+          AppIcons.forward,
+          size: scaledIconSize(context, 18),
+          color: context.colors.textTertiary,
+        )
+      : const SizedBox.shrink();
 }

@@ -4,6 +4,7 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'labeled_field.dart';
 import 'modern_button.dart';
 import 'profile_avatar.dart';
 import 'sheet_frame.dart';
@@ -80,7 +81,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     setState(() {
       _changingPhoto = false;
       if (result == PhotoChange.failed) {
-        _saveError = 'Your photo could not be saved. Try again.';
+        _saveError = "Couldn't save your photo. Try again.";
       }
     });
   }
@@ -95,7 +96,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         : null;
     final emailError =
         _showEmail && email.isNotEmpty && !_emailPattern.hasMatch(email)
-        ? 'Enter an email address like name@example.com.'
+        ? 'Enter a valid email address, such as name@example.com.'
         : null;
     if (nameError != null || emailError != null) {
       HapticUtils.error();
@@ -125,8 +126,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     setState(() {
       _saving = false;
       _saveError =
-          'Your changes could not be saved. Check your connection and try '
-          'again.';
+          "Couldn't save your changes. Check your connection and try again.";
     });
   }
 
@@ -137,15 +137,19 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     final hasPhoto = hasProfilePhoto(_singleton.image);
 
     return SheetFrame(
-      title: 'Your profile',
+      title: 'Edit profile',
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ModernButton(text: 'Save', isLoading: _saving, onPressed: _save),
-          const SizedBox(height: 8),
-          TextButton(
+          ModernButton(
+            text: 'Save changes',
+            isLoading: _saving,
+            onPressed: _save,
+          ),
+          const SizedBox(height: AppSpace.s2),
+          TextActionButton(
+            text: 'Cancel',
             onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
           ),
         ],
       ),
@@ -153,7 +157,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.s2,
+              runSpacing: AppSpace.s2,
               children: [
                 Stack(
                   alignment: Alignment.center,
@@ -170,73 +177,73 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     if (_changingPhoto) const CircularProgressIndicator(),
                   ],
                 ),
-                const SizedBox(width: AppSpace.tight),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextButton(
-                        onPressed: _changingPhoto ? null : _changePhoto,
-                        child: Text(hasPhoto ? 'Change photo' : 'Add a photo'),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextActionButton(
+                      text: hasPhoto ? 'Change photo' : 'Add photo',
+                      onPressed: _changingPhoto ? null : _changePhoto,
+                    ),
+                    if (hasPhoto)
+                      TextActionButton(
+                        text: 'Remove photo',
+                        color: colors.textSecondary,
+                        onPressed: _changingPhoto ? null : _removePhoto,
                       ),
-                      if (hasPhoto)
-                        TextButton(
-                          onPressed: _changingPhoto ? null : _removePhoto,
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.textSecondary,
-                          ),
-                          child: const Text('Remove photo'),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _name,
-              enabled: !_saving,
-              textCapitalization: TextCapitalization.words,
-              autofillHints: const [AutofillHints.name],
-              textInputAction: _showEmail
-                  ? TextInputAction.next
-                  : TextInputAction.done,
-              style: textTheme.bodyLarge,
-              decoration: InputDecoration(
-                labelText: 'Name',
-                errorText: _nameError,
-                constraints: const BoxConstraints(minHeight: AppSpace.control),
-              ),
-              onChanged: (_) {
-                if (_nameError != null) setState(() => _nameError = null);
-              },
-              onSubmitted: _showEmail ? null : (_) => _save(),
-            ),
-            if (_showEmail) ...[
-              const SizedBox(height: AppSpace.tight),
-              TextField(
-                controller: _email,
+            const SizedBox(height: AppSpace.s6),
+            LabeledField(
+              label: 'Name',
+              child: TextField(
+                controller: _name,
                 enabled: !_saving,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.email],
-                textInputAction: TextInputAction.done,
+                textCapitalization: TextCapitalization.words,
+                autofillHints: const [AutofillHints.name],
+                textInputAction: _showEmail
+                    ? TextInputAction.next
+                    : TextInputAction.done,
                 style: textTheme.bodyLarge,
                 decoration: InputDecoration(
-                  labelText: 'Contact email',
-                  helperText:
-                      'You still sign in with the same email as before.',
-                  helperMaxLines: 3,
-                  errorText: _emailError,
-                  errorMaxLines: 3,
+                  errorText: _nameError,
                   constraints: const BoxConstraints(
                     minHeight: AppSpace.control,
                   ),
                 ),
                 onChanged: (_) {
-                  if (_emailError != null) setState(() => _emailError = null);
+                  if (_nameError != null) setState(() => _nameError = null);
                 },
-                onSubmitted: (_) => _save(),
+                onSubmitted: _showEmail ? null : (_) => _save(),
+              ),
+            ),
+            if (_showEmail) ...[
+              const SizedBox(height: AppSpace.tight),
+              LabeledField(
+                label: 'Contact email',
+                help: "Changing it doesn't change the email you sign in with.",
+                child: TextField(
+                  controller: _email,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.done,
+                  style: textTheme.bodyLarge,
+                  decoration: InputDecoration(
+                    errorText: _emailError,
+                    errorMaxLines: 3,
+                    constraints: const BoxConstraints(
+                      minHeight: AppSpace.control,
+                    ),
+                  ),
+                  onChanged: (_) {
+                    if (_emailError != null) setState(() => _emailError = null);
+                  },
+                  onSubmitted: (_) => _save(),
+                ),
               ),
             ],
             if (_saveError != null) ...[

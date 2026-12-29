@@ -14,12 +14,13 @@ class SpeechScreen extends StatelessWidget {
     return RecoveryLibraryScreen(
       kind: PracticeKind.speech,
       title: 'Speech sessions',
-      description: 'Voice strength, articulation, pace, and clarity.',
-      guideTitle: 'Speech practice guide',
+      description:
+          'Guided videos for voice strength, articulation, pace, and clarity.',
+      guideTitle: 'About speech sessions',
       guideBody:
-          'Practice in a comfortable voice, pause when you need to, and '
-          'repeat sections at your own pace. When you finish, mark the '
-          'session as finished once.',
+          'Use a comfortable voice, take breaks when you need them, and replay '
+          'any section. When you finish a session, mark it as complete '
+          'to add it to your history.',
       catalog: singleton.speeches,
       sessionCountForVideo: singleton.speechSessionCountForVideo,
     );

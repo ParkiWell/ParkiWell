@@ -30,7 +30,7 @@ class SessionGroup {
     ];
     return [
       SessionGroup('Under 15 minutes', between(0, 15)),
-      SessionGroup('15 to 30 minutes', between(15, 31)),
+      SessionGroup('15–30 minutes', between(15, 31)),
       SessionGroup('Over 30 minutes', between(31, 1 << 30)),
       SessionGroup('Length not listed', [
         for (final session in sorted)
@@ -45,7 +45,7 @@ class RecoveryLibraryScreen extends StatefulWidget {
   final PracticeKind kind;
   final String title;
 
-  /// What the sessions practice, in one line.
+  /// What the sessions practice, in one sentence.
   final String description;
   final String guideTitle;
   final String guideBody;
@@ -116,7 +116,7 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     icon: widget.kind.icon,
     title: widget.guideTitle,
     body: widget.guideBody,
-    footnote: 'Each session screen names its source.',
+    footnote: 'Each session page lists the source of its video.',
   );
 
   void _open(GuidedSession session) {
@@ -171,8 +171,8 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
       ),
       final heading => Padding(
         padding: EdgeInsets.only(
-          top: index == 1 ? 28 : AppSpace.section,
-          bottom: 8,
+          top: index == 1 ? AppSpace.s6 : AppSpace.section,
+          bottom: AppSpace.s1,
         ),
         child: CanvasHeading(title: '$heading'),
       ),

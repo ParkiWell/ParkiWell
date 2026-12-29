@@ -9,9 +9,9 @@ class GamesScreen extends StatelessWidget {
   const GamesScreen({super.key});
 
   static const List<(String, String)> _planned = [
-    ('Memory match', 'Find the matching pairs of cards.'),
-    ('Number puzzles', 'Work through short number problems.'),
-    ('Pattern recognition', 'Spot what comes next in a sequence.'),
+    ('Memory match', 'Find matching pairs of cards.'),
+    ('Number puzzles', 'Solve short number problems.'),
+    ('Pattern recognition', 'Identify what comes next in a sequence.'),
   ];
 
   @override
@@ -28,22 +28,17 @@ class GamesScreen extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text('Coming soon', style: textTheme.headlineLarge),
+                child: Text('Coming soon', style: textTheme.headlineMedium),
               ),
               for (final (title, description) in _planned)
                 Padding(
-                  padding: const EdgeInsets.only(top: 28),
+                  padding: const EdgeInsets.only(top: AppSpace.s6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title, style: textTheme.titleLarge),
-                      const SizedBox(height: 4),
-                      Text(
-                        description,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
-                      ),
+                      const SizedBox(height: AppSpace.s1),
+                      Text(description, style: textTheme.bodyMedium),
                     ],
                   ),
                 ),

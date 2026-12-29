@@ -7,9 +7,12 @@ import '../motion_coach/motion_session_history.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/weekly_goal.dart' show sessionCount;
 import 'practice_calendar.dart';
 import 'recovery_data.dart';
 
@@ -49,7 +52,14 @@ class RecoveryHistoryView extends StatelessWidget {
           padding: padding.copyWith(bottom: 0),
           sliver: SliverToBoxAdapter(
             child: items.isEmpty
-                ? _EmptyHistory(onShowPlan: onShowPlan)
+                ? EmptyState(
+                    title: 'No practice sessions yet',
+                    body:
+                        'Completed movement and speech sessions will appear '
+                        'here.',
+                    actionLabel: 'Browse sessions',
+                    onAction: onShowPlan,
+                  )
                 : PracticeCalendar(
                     sessionsByDay: data.sessionsByDay,
                     today: data.today,
@@ -79,40 +89,6 @@ class RecoveryHistoryView extends StatelessWidget {
   }
 }
 
-class _EmptyHistory extends StatelessWidget {
-  final VoidCallback onShowPlan;
-
-  const _EmptyHistory({required this.onShowPlan});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 24),
-        Semantics(
-          header: true,
-          child: Text(
-            'Your first session goes here',
-            style: textTheme.headlineMedium,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Finish a session and this page keeps the date, so you can look '
-          'back on your practice.',
-          style: textTheme.bodyLarge?.copyWith(
-            color: context.colors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 28),
-        ModernButton(text: 'Choose a session', onPressed: onShowPlan),
-      ],
-    );
-  }
-}
-
 class _MonthHeading extends StatelessWidget {
   final HistoryMonth month;
 
@@ -129,20 +105,20 @@ class _MonthHeading extends StatelessWidget {
         ? monthNames[date.month - 1]
         : '${monthNames[date.month - 1]} ${date.year}';
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.section, bottom: 6),
+      padding: const EdgeInsets.only(
+        top: AppSpace.section,
+        bottom: AppSpace.s1,
+      ),
       child: MergeSemantics(
         child: Semantics(
           header: true,
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 12,
+            spacing: AppSpace.s3,
             children: [
-              Text(name, style: textTheme.headlineSmall),
-              Text(
-                '$count ${count == 1 ? 'session' : 'sessions'}',
-                style: textTheme.bodyMedium,
-              ),
+              Text(name, style: textTheme.titleLarge),
+              Text(sessionCount(count), style: textTheme.bodyMedium),
             ],
           ),
         ),
@@ -154,7 +130,7 @@ class _MonthHeading extends StatelessWidget {
 class _HistoryRow extends StatelessWidget {
   final HistoryEntry entry;
 
-  /// The saved motion coach result of this session, when the device has it.
+  /// The saved Motion Coach result of this session, when the device has it.
   final MotionSessionRecord? result;
   final bool showDivider;
   final VoidCallback onDelete;
@@ -175,7 +151,7 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.7;
+    final large = usesLargeText(context);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -184,7 +160,7 @@ class _HistoryRow extends StatelessWidget {
             : null,
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 76),
+        constraints: const BoxConstraints(minHeight: 72),
         child: Row(
           children: [
             if (!large) ...[
@@ -194,33 +170,37 @@ class _HistoryRow extends StatelessWidget {
                 color: entry.kind.colorOf(colors),
                 semanticLabel: entry.kind.label,
               ),
-              const SizedBox(width: 18),
+              const SizedBox(width: AppSpace.s4),
             ],
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.title, style: textTheme.titleMedium),
+                    Text(entry.title, style: textTheme.titleSmall),
                     const SizedBox(height: 2),
-                    Text(
+                    MetadataLine([
+                      // Stands in for the icon, which large text replaces.
+                      if (large) entry.kind.label,
                       formatHistoryTime(entry.completedAt),
-                      style: textTheme.bodyMedium,
-                    ),
+                    ]),
+                    if (result case final record?)
+                      _ResultButton(
+                        title: entry.title,
+                        onPressed: () => _openResult(context, record),
+                      ),
                   ],
                 ),
               ),
             ),
-            if (result case final record?)
-              IconButton(
-                tooltip: 'View result for ${entry.title}',
-                onPressed: () => _openResult(context, record),
-                icon: Icon(AppIcons.trend, color: colors.primary),
-              ),
             PopupMenuButton<VoidCallback>(
               tooltip: 'Options for ${entry.title}',
-              icon: Icon(AppIcons.more, color: colors.textTertiary),
+              icon: Icon(
+                AppIcons.more,
+                size: scaledIconSize(context, 24),
+                color: colors.textSecondary,
+              ),
               constraints: const BoxConstraints(minWidth: 220),
               onSelected: (action) => action(),
               itemBuilder: (_) => [
@@ -239,4 +219,26 @@ class _HistoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the saved result of a Motion Coach session. Its label lines up with
+/// the title above it.
+class _ResultButton extends StatelessWidget {
+  final String title;
+  final VoidCallback onPressed;
+
+  const _ResultButton({required this.title, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+    ),
+    child: Text(
+      'View results',
+      semanticsLabel: 'View results for $title',
+      textScaler: buttonTextScaler(context),
+    ),
+  );
 }

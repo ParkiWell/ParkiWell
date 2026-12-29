@@ -9,7 +9,7 @@ import '../theme/app_theme.dart';
 enum PracticeKind {
   movement('Movement', AppIcons.movement),
   speech('Speech', AppIcons.speech),
-  motionCoach('Motion coach', AppIcons.motionCoach);
+  motionCoach('Motion Coach', AppIcons.motionCoach);
 
   const PracticeKind(this.label, this.icon);
 
@@ -18,10 +18,6 @@ enum PracticeKind {
 
   Color colorOf(AppColors colors) =>
       this == PracticeKind.speech ? colors.speech : colors.movement;
-
-  /// The lighter partner of [colorOf], for a sheen and never for text.
-  Color sheenOf(AppColors colors) =>
-      this == PracticeKind.speech ? colors.primaryLight : colors.secondaryLight;
 }
 
 /// The still picture YouTube serves for a video.
@@ -36,6 +32,17 @@ int? sessionMinutes(String length) {
   final minutes = parts.length == 3 ? parts[0]! * 60 + parts[1]! : parts.first!;
   return minutes < 1 ? 1 : minutes;
 }
+
+/// "1 minute" or "35 minutes".
+String minutesLabel(int minutes) =>
+    '$minutes ${minutes == 1 ? 'minute' : 'minutes'}';
+
+/// "Completed once", "Completed twice", or "Completed 5 times".
+String completionLabel(int count) => switch (count) {
+  1 => 'Completed once',
+  2 => 'Completed twice',
+  _ => 'Completed $count times',
+};
 
 /// One guided video of the catalog.
 class GuidedSession {
@@ -69,20 +76,18 @@ class GuidedSession {
       title: field(0).isEmpty ? 'Guided session' : field(0),
       description: field(1),
       minutes: sessionMinutes(field(2)),
-      source: field(3),
+      // The catalog stores the credit with its prefix.
+      source: field(3).replaceFirst('Source: ', ''),
     );
   }
 
   String? get lengthLabel => minutes == null ? null : '$minutes min';
 
-  /// The kind and the length as one phrase.
-  String get summary =>
-      minutes == null ? kind.label : '${kind.label}, $minutes min';
-
-  /// [summary] for a screen reader, which reads "min" as a word.
-  String get spokenSummary => minutes == null
-      ? kind.label
-      : '${kind.label}, $minutes ${minutes == 1 ? 'minute' : 'minutes'}';
+  /// The kind and the length for a screen reader, which reads "min" as a word.
+  String get spokenSummary => [
+    kind.label,
+    if (minutes case final minutes?) minutesLabel(minutes),
+  ].join(', ');
 
   String get playerRoute =>
       kind == PracticeKind.speech ? '/speechAudio' : '/exerciseVideoScreen';
@@ -121,11 +126,6 @@ class WeekProgress {
   int get goal => movementGoal + speechGoal;
   int get movementLeft => _left(movementDone, movementGoal);
   int get speechLeft => _left(speechDone, speechGoal);
-  int get left => movementLeft + speechLeft;
-
-  /// True when each kind reached its own goal. Extra sessions of one kind
-  /// do not stand in for the other.
-  bool get isComplete => goal > 0 && left == 0;
 
   static int _left(int done, int goal) => done >= goal ? 0 : goal - done;
 }
@@ -158,7 +158,7 @@ class HistoryMonth {
 /// snapshots, so a notification that leaves the version alone needs no work.
 typedef RecoveryVersion = (int, int, int, int, DateTime, Set<CareFocus>);
 
-/// Everything the Recovery tab shows, derived once for each change.
+/// Everything the Practice tab shows, derived once for each change.
 class RecoverySnapshot {
   /// Most sessions the plan lists at once.
   static const int planLength = 4;
@@ -280,8 +280,13 @@ class RecoverySnapshot {
     return plan;
   }
 
+  /// Saved titles of Motion Coach sessions start with the feature name.
+  static final _motionTitlePrefix = RegExp(
+    '^Motion coach: ',
+    caseSensitive: false,
+  );
+
   static HistoryEntry _entryOf(Map<String, dynamic> session) {
-    const motionTitlePrefix = 'Motion coach: ';
     final isMotion =
         session['video_id']?.toString().startsWith(
           Singleton.motionSessionIdPrefix,
@@ -298,8 +303,8 @@ class RecoverySnapshot {
       kind: kind,
       title: title.isEmpty
           ? '${kind.label} session'
-          : isMotion && title.startsWith(motionTitlePrefix)
-          ? title.substring(motionTitlePrefix.length)
+          : isMotion
+          ? title.replaceFirst(_motionTitlePrefix, '')
           : title,
       completedAt: DateTime.tryParse(
         session['completed_at']?.toString() ?? '',
@@ -371,25 +376,32 @@ const List<String> weekdayNames = [
   'Sunday',
 ];
 
-String? _nearDayName(DateTime date) {
-  final now = DateTime.now();
-  if (DateUtils.isSameDay(date, now)) return 'Today';
-  final yesterday = DateTime(now.year, now.month, now.day - 1);
-  return DateUtils.isSameDay(date, yesterday) ? 'Yesterday' : null;
+/// A day as "Today", "Yesterday", "December 20", or "December 20, 2025" for
+/// another year.
+String formatRecoveryDate(DateTime date, [DateTime? now]) {
+  final today = now ?? DateTime.now();
+  return _nearDayName(date, today) ??
+      '${monthNames[date.month - 1]} ${date.day}'
+          '${date.year == today.year ? '' : ', ${date.year}'}';
 }
 
-/// A day as "Today", "Yesterday", or its full date.
-String formatRecoveryDate(DateTime date) =>
-    _nearDayName(date) ??
-    '${monthNames[date.month - 1]} ${date.day}, ${date.year}';
-
-/// The day and time of a history row. The month and year are in the heading
-/// above the row.
-String formatHistoryTime(DateTime? date) {
+/// The day and time of a history row, such as "Today, 7:29 PM" or
+/// "Sat, Dec 26, 6:45 PM".
+String formatHistoryTime(DateTime? date, [DateTime? now]) {
   if (date == null) return 'Date unavailable';
+  final today = now ?? DateTime.now();
   final day =
-      _nearDayName(date) ?? '${weekdayNames[date.weekday - 1]} ${date.day}';
+      _nearDayName(date, today) ??
+      '${weekdayNames[date.weekday - 1].substring(0, 3)}, '
+          '${monthNames[date.month - 1].substring(0, 3)} ${date.day}'
+          '${date.year == today.year ? '' : ', ${date.year}'}';
   final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
   final minute = date.minute.toString().padLeft(2, '0');
   return '$day, $hour:$minute ${date.hour >= 12 ? 'PM' : 'AM'}';
+}
+
+String? _nearDayName(DateTime date, DateTime today) {
+  if (DateUtils.isSameDay(date, today)) return 'Today';
+  final yesterday = DateTime(today.year, today.month, today.day - 1);
+  return DateUtils.isSameDay(date, yesterday) ? 'Yesterday' : null;
 }

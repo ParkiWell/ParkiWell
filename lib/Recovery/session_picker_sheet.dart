@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../singleton.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/adaptive_layout.dart';
+import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/sheet_frame.dart';
 import 'recovery_data.dart';
 
@@ -29,7 +29,7 @@ Future<GuidedSession?> showSessionPickerSheet(
     useSafeArea: true,
     builder: (_) => _SessionPickerSheet(
       groups: [
-        if (plan.isNotEmpty) ('In your plan', plan),
+        if (plan.isNotEmpty) ('Suggested', plan),
         ('Movement', rest(singleton.exercises, PracticeKind.movement)),
         ('Speech', rest(singleton.speeches, PracticeKind.speech)),
       ],
@@ -49,14 +49,17 @@ class _SessionPickerSheet extends StatelessWidget {
       for (final (name, sessions) in groups) ...[name, ...sessions],
     ];
     return SheetFrame(
-      title: 'Which session did you finish?',
+      title: 'Which session did you complete?',
       child: ListView.builder(
         shrinkWrap: true,
         itemCount: items.length,
         itemBuilder: (context, index) => switch (items[index]) {
           final GuidedSession session => _PickerRow(session: session),
           final name => Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : 24, bottom: 4),
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : AppSpace.s6,
+              bottom: AppSpace.s1,
+            ),
             child: Semantics(
               header: true,
               child: Text('$name', style: textTheme.titleLarge),
@@ -75,7 +78,6 @@ class _PickerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       button: true,
@@ -90,7 +92,7 @@ class _PickerRow extends StatelessWidget {
             Navigator.pop(context, session);
           },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 72),
+            constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
@@ -99,18 +101,17 @@ class _PickerRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(session.title, style: textTheme.titleMedium),
+                        Text(session.title, style: textTheme.titleSmall),
                         const SizedBox(height: 2),
-                        Text(session.summary, style: textTheme.bodyMedium),
+                        MetadataLine([
+                          session.kind.label,
+                          ?session.lengthLabel,
+                        ]),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Icon(
-                    AppIcons.forward,
-                    size: scaledIconSize(context, 18),
-                    color: colors.textTertiary,
-                  ),
+                  const RowChevron(),
                 ],
               ),
             ),

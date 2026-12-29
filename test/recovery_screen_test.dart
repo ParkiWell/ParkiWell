@@ -5,6 +5,7 @@ import 'package:parkiwell/Recovery/practice_calendar.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/recovery_plan_view.dart';
+import 'package:parkiwell/Recovery/session_player.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/session_completion_bar.dart';
@@ -142,17 +143,6 @@ void main() {
       ]);
     });
 
-    test('extra sessions of one kind do not complete the week', () {
-      singleton.weeklyPhysicalExerciseGoal = 1;
-      singleton.weeklySpeechExerciseGoal = 1;
-      addSession('a', DateTime.now());
-      addSession('b', DateTime.now());
-      expect(RecoverySnapshot.read(singleton).week.isComplete, isFalse);
-
-      addSession('c', DateTime.now(), type: Singleton.recoveryTypeSpeech);
-      expect(RecoverySnapshot.read(singleton).week.isComplete, isTrue);
-    });
-
     test('week counts match the shared totals', () {
       final now = DateTime.now();
       for (var i = 0; i < 12; i++) {
@@ -170,6 +160,62 @@ void main() {
     });
   });
 
+  test('completions and lengths read naturally for every count', () {
+    expect(completionLabel(1), 'Completed once');
+    expect(completionLabel(2), 'Completed twice');
+    expect(completionLabel(11), 'Completed 11 times');
+    expect(minutesLabel(1), '1 minute');
+    expect(minutesLabel(35), '35 minutes');
+  });
+
+  test('history times name the day, and the year only for another year', () {
+    final now = DateTime(2026, 12, 28, 19);
+    expect(
+      formatHistoryTime(DateTime(2026, 12, 28, 7, 5), now),
+      'Today, 7:05 AM',
+    );
+    expect(
+      formatHistoryTime(DateTime(2026, 12, 27, 0, 30), now),
+      'Yesterday, 12:30 AM',
+    );
+    expect(
+      formatHistoryTime(DateTime(2026, 12, 26, 18, 45), now),
+      'Sat, Dec 26, 6:45 PM',
+    );
+    expect(
+      formatHistoryTime(DateTime(2025, 12, 26, 12), now),
+      'Fri, Dec 26, 2025, 12:00 PM',
+    );
+    expect(formatHistoryTime(null, now), 'Date unavailable');
+    expect(formatRecoveryDate(DateTime(2026, 3, 4), now), 'March 4');
+    expect(formatRecoveryDate(DateTime(2025, 3, 4), now), 'March 4, 2025');
+  });
+
+  test('a saved Motion Coach title loses its prefix in either spelling', () {
+    for (final prefix in ['Motion coach', 'Motion Coach']) {
+      singleton.recoverySessions.add(<String, dynamic>{
+        'id': prefix,
+        'type': Singleton.recoveryTypePhysical,
+        'video_id': '${Singleton.motionSessionIdPrefix}seated',
+        'title': '$prefix: Seated foundation',
+        'completed_at': DateTime(2026, 3, 4).toIso8601String(),
+      });
+    }
+    final entries = RecoverySnapshot.read(singleton).months.single.entries;
+    expect(entries.map((entry) => entry.title).toSet(), {'Seated foundation'});
+  });
+
+  test('a session credit carries the source without its prefix', () {
+    final session = GuidedSession.fromCatalog('x', PracticeKind.speech, const [
+      'Title',
+      'Text.',
+      '9:55',
+      'Source: LSVT Global (YouTube)',
+    ]);
+    expect(session.source, 'LSVT Global (YouTube)');
+    expect(session.spokenSummary, 'Speech, 9 minutes');
+  });
+
   test('the calendar shows four full weeks across a month end', () {
     final days = PracticeCalendar.daysEndingOn(DateTime(2026, 3, 4));
 
@@ -179,9 +225,9 @@ void main() {
     expect(days.every((day) => day.hour == 0), isTrue);
   });
 
-  testWidgets('one tap starts the next session', (tester) async {
+  testWidgets('one tap starts the suggested session', (tester) async {
     final routes = await pumpRecovery(tester);
-    await tester.tap(find.text('Start'));
+    await tester.tap(find.text('Start session'));
     await tester.pumpAndSettle();
 
     expect(
@@ -191,7 +237,7 @@ void main() {
     expect(routes, ['/exerciseVideoScreen']);
   });
 
-  testWidgets('a later row starts its own session', (tester) async {
+  testWidgets('another suggestion starts its own session', (tester) async {
     final routes = await pumpRecovery(tester);
     final speechId = singleton.recommendedSpeechExerciseIds(limit: 1).single;
     final row = find.text(singleton.speeches[speechId]!.first);
@@ -252,12 +298,12 @@ void main() {
     }
 
     await openDialog();
-    await tester.tap(find.text('Keep'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(singleton.recoverySessions, hasLength(1));
 
     await openDialog();
-    expect(find.text('Remove from history?'), findsOneWidget);
+    expect(find.text('Remove this session?'), findsOneWidget);
     expect(singleton.recoverySessions, hasLength(1));
   });
 
@@ -265,10 +311,87 @@ void main() {
     await pumpRecovery(tester);
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose a session'));
+    await tester.tap(find.text('Browse sessions'));
     await tester.pumpAndSettle();
 
     expect(find.byType(RecoveryPlanView), findsOneWidget);
+  });
+
+  testWidgets('the calendar gives its totals in words', (tester) async {
+    Future<void> show(Map<DateTime, int> days) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: Scaffold(
+          body: PracticeCalendar(
+            sessionsByDay: days,
+            today: DateTime(2026, 12, 28),
+          ),
+        ),
+      ),
+    );
+
+    await show({DateTime(2026, 11, 2): 3});
+    expect(find.text('No practice days'), findsOneWidget);
+    expect(find.text('No sessions in the last 4 weeks'), findsOneWidget);
+
+    await show({DateTime(2026, 12, 28): 1});
+    expect(find.text('1 practice day'), findsOneWidget);
+    expect(find.text('1 session in the last 4 weeks'), findsOneWidget);
+
+    await show({DateTime(2026, 12, 28): 2, DateTime(2026, 12, 9): 1});
+    expect(find.text('2 practice days'), findsOneWidget);
+    expect(find.text('3 sessions in the last 4 weeks'), findsOneWidget);
+  });
+
+  testWidgets('without goals the week offers to set them', (tester) async {
+    singleton.weeklySpeechExerciseGoal = 0;
+    singleton.weeklyPhysicalExerciseGoal = 0;
+    await pumpRecovery(tester);
+    expect(find.text('Set goals'), findsOneWidget);
+
+    addSession('one', DateTime.now());
+    await pumpRecovery(tester);
+    singleton.notifyListenersSafe();
+    await tester.pumpAndSettle();
+    expect(find.text('1 session completed'), findsOneWidget);
+    expect(find.text('No goal set'), findsOneWidget);
+  });
+
+  testWidgets('extra movement leaves the speech goal open', (tester) async {
+    singleton.weeklySpeechExerciseGoal = 1;
+    singleton.weeklyPhysicalExerciseGoal = 1;
+    addSession('a', DateTime.now());
+    addSession('b', DateTime.now());
+    await pumpRecovery(tester);
+
+    expect(find.text('2 sessions, goal met'), findsOneWidget);
+    expect(find.text('0 of 1 session'), findsOneWidget);
+  });
+
+  testWidgets('a missing video offers a retry and leaves completion open', (
+    tester,
+  ) async {
+    var retries = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: SessionPlayerPage(
+          session: const GuidedSession(
+            videoId: 'x',
+            kind: PracticeKind.movement,
+            title: 'Seated Workout',
+          ),
+          controller: null,
+          isLoading: false,
+          youtubeUrl: 'https://www.youtube.com/watch?v=x',
+          onRetry: () => retries += 1,
+          onLog: (_) async => 1,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Try again'));
+    expect(retries, 1);
+    expect(find.text('Mark as complete'), findsOneWidget);
   });
 
   testWidgets('large text on a small dark phone lays out without overflow', (
@@ -297,7 +420,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('I finished this session'));
+    await tester.tap(find.text('Mark as complete'));
     await tester.pumpAndSettle();
     // A quick second tap lands on the closing sheet.
     await tester.tap(find.text('Add to History'));
@@ -306,7 +429,8 @@ void main() {
 
     expect(saves, 1);
     expect(find.text('Added to History'), findsOneWidget);
-    expect(find.text('I finished this session'), findsNothing);
+    expect(find.text('Completed once'), findsOneWidget);
+    expect(find.text('Mark as complete'), findsNothing);
   });
 
   testWidgets('a failed save keeps the sheet open with the reason', (
@@ -323,15 +447,12 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('I finished this session'));
+    await tester.tap(find.text('Mark as complete'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yesterday'));
     await tester.tap(find.text('Add to History'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('This session could not be saved. Try again.'),
-      findsOneWidget,
-    );
+    expect(find.text("Couldn't save this session. Try again."), findsOneWidget);
   });
 }
