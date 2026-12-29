@@ -5,13 +5,13 @@ import '../services/app_logger.dart';
 import '../widgets/app_feedback.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_consent.dart';
-import 'motion_coach_practice.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_routine_catalog.dart';
 import 'motion_session_history.dart';
 import 'motion_session_intro_sheet.dart';
 import 'motion_session_screen.dart';
+import 'motion_tutorial_launcher.dart';
 
 /// Coach one exercise with the camera while recording it, then show the
 /// report. Returns when the person is back.
@@ -25,7 +25,7 @@ Future<void> startMotionExercise(
   if (!await ensureMotionCoachConsent(context)) return;
   await source.templateFor(exercise.exerciseId);
   if (!context.mounted) return;
-  await showFirstMotionPractice(context, source);
+  await showFirstMotionTutorial(context, source);
   if (!context.mounted) return;
   await _present(
     context,
@@ -57,7 +57,7 @@ Future<void> startMotionRoutine(
   );
   if (!begin || !context.mounted) return;
   if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
-  await showFirstMotionPractice(context, source);
+  await showFirstMotionTutorial(context, source);
   if (!context.mounted) return;
   await _present(
     context,

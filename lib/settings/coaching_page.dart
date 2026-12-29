@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
-import '../motion_coach/motion_coach_practice.dart';
+import '../motion_coach/motion_tutorial_launcher.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -110,7 +110,7 @@ class _CoachingPageState extends State<CoachingPage> {
                     title: 'Motion Coach tutorial',
                     subtitle:
                         'Learn how to follow the guide and read your feedback.',
-                    onTap: () => unawaited(openMotionPractice(context)),
+                    onTap: () => unawaited(openMotionTutorial(context)),
                   ),
                 ],
               ),

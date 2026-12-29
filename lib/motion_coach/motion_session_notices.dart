@@ -114,14 +114,15 @@ class MotionNotice extends StatelessWidget {
 class MotionNoticePage extends StatelessWidget {
   const MotionNoticePage({
     super.key,
-    required this.onClose,
+    this.onClose,
     required this.picture,
     required this.title,
     required this.body,
     required this.actions,
   });
 
-  final VoidCallback onClose;
+  /// Null leaves the close button out, when [actions] has the way on.
+  final VoidCallback? onClose;
 
   /// Fills the space above the text. It gives way to large text.
   final Widget picture;
@@ -130,54 +131,63 @@ class MotionNoticePage extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    minimum: const EdgeInsets.only(bottom: 16),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: MotionCloseButton(onPressed: onClose),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints box) =>
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight),
-                        child: Column(
-                          mainAxisAlignment: usesLargeText(context)
-                              ? MainAxisAlignment.start
-                              : MainAxisAlignment.end,
-                          children: <Widget>[
-                            if (box.maxHeight > 380 && !usesLargeText(context))
-                              SizedBox(
-                                height: box.maxHeight * 0.58,
-                                width: double.infinity,
-                                child: ExcludeSemantics(child: picture),
-                              ),
-                            const SizedBox(height: 24),
-                            MotionNotice(title: title, body: body),
-                            const SizedBox(height: 24),
-                          ],
+  Widget build(BuildContext context) {
+    // Several buttons with large text can be taller than the screen.
+    final bool scrollsActions = usesLargeText(context) && actions.length > 1;
+    return SafeArea(
+      minimum: const EdgeInsets.only(bottom: 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (onClose case final VoidCallback close)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: MotionCloseButton(onPressed: close),
+                ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints box) =>
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: box.maxHeight),
+                          child: Column(
+                            mainAxisAlignment: usesLargeText(context)
+                                ? MainAxisAlignment.start
+                                : MainAxisAlignment.end,
+                            children: <Widget>[
+                              if (box.maxHeight > 380 &&
+                                  !usesLargeText(context))
+                                SizedBox(
+                                  height: box.maxHeight * 0.58,
+                                  width: double.infinity,
+                                  child: ExcludeSemantics(child: picture),
+                                ),
+                              const SizedBox(height: 24),
+                              MotionNotice(title: title, body: body),
+                              const SizedBox(height: 24),
+                              if (scrollsActions)
+                                MotionButtonStack(buttons: actions),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: MotionButtonStack(buttons: actions),
-            ),
-          ],
+              if (!scrollsActions)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: MotionButtonStack(buttons: actions),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Full-width buttons, one under the other.

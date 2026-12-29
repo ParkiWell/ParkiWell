@@ -19,7 +19,7 @@ import '../widgets/silk.dart' show HeroSurface;
 import 'guide_pose_picture.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show MotionScreenScroll;
-import 'motion_coach_practice.dart';
+import 'motion_tutorial_launcher.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_page.dart';
 import 'motion_progress_screen.dart';
@@ -427,7 +427,7 @@ class _HowItWorks extends StatelessWidget {
         ModernButton(
           text: 'View the tutorial',
           isOutlined: true,
-          onPressed: () => unawaited(openMotionPractice(context)),
+          onPressed: () => unawaited(openMotionTutorial(context)),
         ),
       ],
     );

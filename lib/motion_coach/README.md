@@ -80,7 +80,10 @@ Two product modes, per the engine repo's design docs:
 | `motion_score.dart` | The movement score and what it means, shared by reports, results, and progress |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
-| `motion_coach_practice.dart` | Four lessons without a camera, shown once before the first session |
+| `motion_tutorial_launcher.dart` | Loads the tutorial and opens it, once before the first session and on request |
+| `motion_tutorial_screen.dart` | The tutorial with the camera: an instructor shows a step, and it ends when the person has done it |
+| `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
+| `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
 | `motion_coach_home_screen.dart` | Entry point: routines, practice, progress, preferences |
 | `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
@@ -99,6 +102,15 @@ sentence, update `motion_voice_lines.dart` and run the script.
 advice that waited too long. Use `say` only for a line that must replace the
 current one. The three numbers of the countdown are one recording with a second
 between them, which matches the timer on screen.
+
+## Tutorial pictures
+
+The instructor in the tutorial is the one from the arm raise clip.
+`scripts/build-tutorial-frames.py` cuts 30 stills of one repetition into
+`assets/motion/tutorial/arm_raise.webp` and stores the tracked joints of each
+in `arm_raise.json`. The stills let a finger or the guide move the instructor
+in both directions, and no second video is decoded while the camera runs. Run
+the script again if you replace the clip.
 
 ## Try it without a phone
 
