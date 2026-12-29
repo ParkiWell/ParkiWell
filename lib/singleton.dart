@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:parkiwell/services/app_logger.dart';
+import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/services/content_filter.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
@@ -265,6 +267,63 @@ class Singleton extends ChangeNotifier {
   String? _lastCommunitySupportMessage;
 
   /// Initialize singleton services
+  static const String _accountModeKey = 'parkiwell_account_mode_v1';
+  static const String _guestMode = 'guest';
+  static const String _memberMode = 'account';
+  String? _accountMode;
+
+  /// True when this person uses ParkiWell without an account. Their records
+  /// stay on this device: the mutation journal uploads only under a real
+  /// account, and it carries the records over if they create one later.
+  bool get isGuest {
+    if (_cloud.hasFullAccount || _accountMode == _memberMode) return false;
+    if (_accountMode == _guestMode) return true;
+    // Profiles saved before the mode was stored. An email address with a
+    // backend configured means the person signed up.
+    return !isCloudConfigured || email == '[Email]';
+  }
+
+  /// True once setup has finished on this device, with or without a name.
+  bool get hasProfile => _accountMode != null || name != '[Name]';
+
+  /// True when [name] is one the person gave, and not a placeholder.
+  bool get hasPersonalName =>
+      name != '[Name]' && name.trim().isNotEmpty && name != _unnamedMember;
+
+  /// The first name for a greeting, or null without one.
+  String? get firstName =>
+      hasPersonalName ? name.trim().split(RegExp(r'\s+')).first : null;
+
+  static const String _unnamedMember = 'ParkiWell Member';
+
+  Future<void> _setAccountMode(String? mode) async {
+    _accountMode = mode;
+    final prefs = await _prefs;
+    if (mode == null) {
+      await prefs.remove(_accountModeKey);
+    } else {
+      await prefs.setString(_accountModeKey, mode);
+    }
+  }
+
+  final Completer<void> _localReady = Completer<void>();
+
+  /// Completes when the saved profile, records, and theme are in memory.
+  /// Launch waits for this and not for the network.
+  Future<void> get localReady => _localReady.future;
+
+  Future<void> _loadLocalPreferences() async {
+    final prefs = await _prefs;
+    _accountMode = prefs.getString(_accountModeKey);
+    final savedDark = prefs.getBool('theme');
+    if (savedDark != null) {
+      hasExplicitTheme = true;
+      colorMode = savedDark ? 1 : 0;
+    }
+    await CareFocusStore.shared.load();
+    await CustomSymptomStore.shared.load();
+  }
+
   Future<void> initialize({bool isProduction = false}) async {
     if (_initialized) return;
 
@@ -273,9 +332,11 @@ class Singleton extends ChangeNotifier {
     for (final mutation in _offlineSyncEngine.pendingMutations) {
       _observeMutationTimestamp(mutation.clientUpdatedAt);
     }
+    await _loadLocalPreferences();
     await _readSyncMetadata();
     await _hydrateFromLocalCache();
     _applyPendingMutationsToLocalState();
+    if (!_localReady.isCompleted) _localReady.complete();
     if (_offlineSyncEngine.pendingCount > 0) {
       await _persistLocalCache();
     }
@@ -285,7 +346,12 @@ class Singleton extends ChangeNotifier {
     // Neither step may block startup or require connectivity.
     await FeatureFlags.shared.load();
     unawaited(FeatureFlags.shared.refresh(_cloud));
-    if (_cloud.isEnabled) {
+    if (_cloud.hasFullAccount && _accountMode != _memberMode) {
+      await _setAccountMode(_memberMode);
+    }
+    if (hasProfile && isGuest) {
+      await _markSyncPending('Saved on this device');
+    } else if (_cloud.isEnabled) {
       await _replayPendingMutations();
       if (_offlineSyncEngine.pendingCount == 0) {
         await _markSyncSuccess('Cloud connected');
@@ -1116,6 +1182,14 @@ class Singleton extends ChangeNotifier {
   /// sensitivity common in this population.
   bool hasExplicitTheme = false;
 
+  /// Follows the device appearance again and forgets the saved choice.
+  Future<void> useSystemTheme() async {
+    hasExplicitTheme = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('theme');
+    notifyListenersSafe();
+  }
+
   void switchColorTheme(bool isDark) {
     hasExplicitTheme = true;
     colorMode = isDark ? 1 : 0;
@@ -1632,13 +1706,24 @@ class Singleton extends ChangeNotifier {
   /// call) is abandoned after a short grace period rather than blocking all
   /// future persistence. [_writeLocalCacheSnapshot] never throws, keeping
   /// the chain unbroken.
+  ///
+  /// A write that is queued and has not started yet covers every change made
+  /// before it runs, so callers in that window share it.
   Future<void> _persistLocalCache() {
+    final queued = _queuedPersist;
+    if (queued != null) return queued;
     final next = _persistTail
         .timeout(const Duration(seconds: 5), onTimeout: () {})
-        .then((_) => _writeLocalCacheSnapshot());
+        .then((_) {
+          _queuedPersist = null;
+          return _writeLocalCacheSnapshot();
+        });
+    _queuedPersist = next;
     _persistTail = next;
     return next;
   }
+
+  Future<void>? _queuedPersist;
 
   /// True when the last local-cache write failed, meaning changes made in
   /// this session survive only in memory. Surfaced as a warning banner so a
@@ -2054,7 +2139,7 @@ class Singleton extends ChangeNotifier {
 
   String _normalizedDisplayName(String value) {
     final trimmed = value.trim();
-    return trimmed.isEmpty ? 'ParkiWell Member' : trimmed;
+    return trimmed.isEmpty ? _unnamedMember : trimmed;
   }
 
   String _effectiveProfileImage(String? candidate) {
@@ -2100,6 +2185,11 @@ class Singleton extends ChangeNotifier {
   Future<bool> loadUser() async {
     profileConfirmedAbsent = false;
     try {
+      // A guest has no cloud profile to load.
+      if (hasProfile && isGuest) {
+        await _markSyncPending('Saved on this device');
+        return true;
+      }
       if (!_cloud.isEnabled) {
         _logger.warning('Cloud backend is not available for user loading.');
         await _markSyncPending('Cloud unavailable - showing local cache');
@@ -2342,6 +2432,7 @@ class Singleton extends ChangeNotifier {
         'last_sync_status': _lastSyncStatus,
       },
       'snapshot': _buildLocalCacheSnapshot(),
+      'custom_symptoms': CustomSymptomStore.shared.names,
       // Kept beside (not inside) the snapshot: the snapshot format belongs
       // to the shared health cache, while motion history has its own store.
       'motion_sessions': <Object?>[
@@ -2360,6 +2451,9 @@ class Singleton extends ChangeNotifier {
 
       _applyLocalCacheSnapshot(snapshot);
       _hasHydratedLocalCache = true;
+      if (decoded['custom_symptoms'] case final List<Object?> names) {
+        await CustomSymptomStore.shared.restore(names);
+      }
       final Object? motionSessions = decoded['motion_sessions'];
       if (motionSessions is List) {
         final List<MotionSessionRecord> records = <MotionSessionRecord>[];
@@ -2498,6 +2592,9 @@ class Singleton extends ChangeNotifier {
           : null;
       final normalizedImage = _effectiveProfileImage(profileImage ?? image);
 
+      // The sign-in call has already replaced the session here, so isGuest
+      // is false. The stored mode still tells a local profile apart.
+      final wasLocalProfile = hasProfile && _accountMode != _memberMode;
       final prefs = await _prefs;
       await prefs.setString('userID', uid);
 
@@ -2515,6 +2612,8 @@ class Singleton extends ChangeNotifier {
       email = normalizedEmail ?? '[Email]';
       image = normalizedImage;
       firstTime = false;
+      await _setAccountMode(_memberMode);
+      if (wasLocalProfile) await _queueGuestMotionSessions();
 
       await loadUser();
       notifyListenersSafe();
@@ -2525,9 +2624,24 @@ class Singleton extends ChangeNotifier {
     }
   }
 
-  /// Create a local-only profile when cloud is not configured (e.g. email signup without backend).
+  /// Queues motion results saved before the account existed. The other
+  /// records are already in the mutation journal. Motion results enter it
+  /// only under an account because their backup has its own preference.
+  Future<void> _queueGuestMotionSessions() async {
+    final MotionSessionHistory history = MotionSessionHistory.shared;
+    if (!history.isLoaded) await history.load();
+    for (final MotionSessionRecord record in history.entries) {
+      await queueMotionSessionSync(
+        record: record,
+        evaluation: const <String, Object?>{},
+      );
+    }
+  }
+
+  /// Creates a profile that stays on this device. It works with or without
+  /// a configured backend, and the name is optional.
   Future<bool> createLocalOnlyUser({
-    required String displayName,
+    String displayName = '',
     String? userEmail,
     String? profileImage,
   }) async {
@@ -2540,6 +2654,8 @@ class Singleton extends ChangeNotifier {
           : '[Email]';
       image = _effectiveProfileImage(profileImage ?? image);
       firstTime = false;
+      await _setAccountMode(_guestMode);
+      await _markSyncPending('Saved on this device');
       await _persistLocalCache();
       notifyListenersSafe();
       _logger.info('Local-only user created');
@@ -2593,6 +2709,17 @@ class Singleton extends ChangeNotifier {
     String? userEmail,
   }) async {
     try {
+      if (isGuest) {
+        if (userName != null) name = _normalizedDisplayName(userName);
+        if (age != null) this.age = age;
+        if (profileImage != null) image = _effectiveProfileImage(profileImage);
+        if (userEmail != null) {
+          email = userEmail.trim().isEmpty ? '[Email]' : userEmail.trim();
+        }
+        await _persistLocalCache();
+        notifyListenersSafe();
+        return true;
+      }
       if (!_cloud.isEnabled) return false;
 
       final uid = await _resolveUserId();
@@ -2771,6 +2898,7 @@ class Singleton extends ChangeNotifier {
       ]);
       scheduleIDs.add(scheduleId);
       calcMeds();
+      _invalidateAnalytics();
       unawaited(_syncMedicationReminders());
       await _persistLocalCache();
       // Local persistence is the durability guarantee (mutation journal);
@@ -2819,6 +2947,7 @@ class Singleton extends ChangeNotifier {
         if (doseTimes.isNotEmpty) doseTimes,
       ];
       calcMeds();
+      _invalidateAnalytics();
       unawaited(_syncMedicationReminders());
       await _persistLocalCache();
       // Local persistence is the durability guarantee (mutation journal);
@@ -2848,6 +2977,7 @@ class Singleton extends ChangeNotifier {
       schedule.removeAt(index);
       scheduleIDs.removeAt(index);
       calcMeds();
+      _invalidateAnalytics();
       unawaited(_syncMedicationReminders());
       await _persistLocalCache();
       // Local persistence is the durability guarantee (mutation journal);
@@ -2914,17 +3044,18 @@ class Singleton extends ChangeNotifier {
     String scheduleId,
     DateTime scheduledAt,
   ) {
-    final slotIso = scheduledAt.toUtc().toIso8601String();
     final slotUtc = scheduledAt.toUtc();
     final slotless = nearestDoseSlot(scheduleId, DateTime.now()) == null;
     for (final event in medicationEvents) {
       if (event['schedule_id']?.toString() != scheduleId) continue;
-      if (event['scheduled_at']?.toString() == slotIso) return event;
-      if (!slotless) continue;
+      // The server writes the same moment with a different offset suffix, so
+      // the times are compared and not their text.
       final eventScheduled = DateTime.tryParse(
         event['scheduled_at']?.toString() ?? '',
       );
       if (eventScheduled == null) continue;
+      if (eventScheduled.isAtSameMomentAs(slotUtc)) return event;
+      if (!slotless) continue;
       if (eventScheduled.toUtc().difference(slotUtc).abs() <
           _slotlessDoseDedupeWindow) {
         return event;
@@ -3026,7 +3157,10 @@ class Singleton extends ChangeNotifier {
 
   Future<bool> deleteAccount() async {
     try {
-      final uid = await _resolveUserId();
+      // A guest's records exist only on this device, so there is no server
+      // copy to delete first.
+      final uid = isGuest ? null : await _resolveUserId();
+      if (uid == null) accountDeletionWasPartial = false;
       if (uid != null) {
         // Prefer the delete_account edge function: it removes the auth
         // identity (email, OAuth linkage) as well as the data rows, which
@@ -3076,6 +3210,10 @@ class Singleton extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await _offlineSyncEngine.clear();
       await prefs.clear();
+      _accountMode = null;
+      hasExplicitTheme = false;
+      await CareFocusStore.shared.clear();
+      await CustomSymptomStore.shared.clear();
       // prefs.clear() removed the stored motion history, but the shared
       // in-memory instance still holds the decoded entries.
       await MotionSessionHistory.shared.clear();
@@ -3132,6 +3270,9 @@ class Singleton extends ChangeNotifier {
 
       final prefs = await SharedPreferences.getInstance();
       await _offlineSyncEngine.clear();
+      await _setAccountMode(null);
+      await CareFocusStore.shared.clear();
+      await CustomSymptomStore.shared.clear();
       await prefs.remove('userID');
       await prefs.remove('community_alias');
       await prefs.remove(_localCacheKey);
