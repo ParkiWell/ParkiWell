@@ -34,6 +34,7 @@ internal class MotionPoseBridge(
     private var poseLandmarker: PoseLandmarker? = null
     private var gpuModelPath: String? = null
     private var useCpu = false
+    private val videoAnalysis = VideoPoseAnalysis(applicationContext)
     @Volatile private var closed = false
 
     init {
@@ -45,6 +46,9 @@ internal class MotionPoseBridge(
             "initialize" -> initialize(call, result)
             "detect" -> detect(call, result)
             "dispose" -> dispose(result)
+            "startVideoAnalysis" -> videoAnalysis.start(call, result)
+            "nextVideoAnalysisChunk" -> videoAnalysis.nextChunk(call, result)
+            "cancelVideoAnalysis" -> videoAnalysis.cancel(call, result)
             else -> result.notImplemented()
         }
     }
@@ -53,6 +57,7 @@ internal class MotionPoseBridge(
         if (closed) return
         closed = true
         channel.setMethodCallHandler(null)
+        videoAnalysis.close()
         worker.execute(::releaseLandmarker)
         worker.shutdown()
     }
@@ -84,26 +89,8 @@ internal class MotionPoseBridge(
         }
     }
 
-    private fun createLandmarker(modelPath: String, delegate: Delegate): PoseLandmarker {
-        val modelBytes = File(modelPath).readBytes()
-        val modelBuffer = ByteBuffer.allocateDirect(modelBytes.size).apply {
-            put(modelBytes)
-            rewind()
-        }
-        val baseOptions = BaseOptions.builder()
-            .setModelAssetBuffer(modelBuffer)
-            .setDelegate(delegate)
-            .build()
-        val options = PoseLandmarker.PoseLandmarkerOptions.builder()
-            .setBaseOptions(baseOptions)
-            .setRunningMode(RunningMode.IMAGE)
-            .setNumPoses(2)
-            .setMinPoseDetectionConfidence(0.5f)
-            .setMinPosePresenceConfidence(0.5f)
-            .setMinTrackingConfidence(0.5f)
-            .build()
-        return PoseLandmarker.createFromOptions(applicationContext, options)
-    }
+    private fun createLandmarker(modelPath: String, delegate: Delegate): PoseLandmarker =
+        createPoseLandmarker(applicationContext, modelPath, delegate, RunningMode.IMAGE)
 
     private fun detectPose(image: MPImage): PoseLandmarkerResult {
         val landmarker = poseLandmarker
@@ -184,41 +171,7 @@ internal class MotionPoseBridge(
                     if (!source.isRecycled) source.recycle()
                 }
                 val inferenceMs = (System.nanoTime() - started) / 1_000_000.0
-                val response = mutableMapOf<String, Any?>(
-                    "timestampMs" to timestampMs,
-                    "inferenceMs" to inferenceMs,
-                    "poseCount" to detection.landmarks().size,
-                    "landmarks" to null,
-                    "worldLandmarks" to null,
-                )
-                if (detection.landmarks().isNotEmpty()) {
-                    val landmarks = detection.landmarks().first()
-                    val world = detection.worldLandmarks().firstOrNull()
-                    response["landmarks"] = landmarks.map { landmark ->
-                        mapOf(
-                            "x" to landmark.x().toDouble(),
-                            "y" to landmark.y().toDouble(),
-                            "z" to landmark.z().toDouble(),
-                            "visibility" to landmark.visibility().orElse(0f).toDouble(),
-                            "presence" to landmark.presence().orElse(0f).toDouble(),
-                        )
-                    }
-                    response["worldLandmarks"] = world?.mapIndexed { index, landmark ->
-                        mapOf(
-                            "x" to landmark.x().toDouble(),
-                            "y" to landmark.y().toDouble(),
-                            "z" to landmark.z().toDouble(),
-                            "visibility" to landmarks[index]
-                                .visibility()
-                                .orElse(0f)
-                                .toDouble(),
-                            "presence" to landmarks[index]
-                                .presence()
-                                .orElse(0f)
-                                .toDouble(),
-                        )
-                    }
-                }
+                val response = poseDetectionMap(detection, timestampMs.toLong(), inferenceMs)
                 succeed(result, response)
             } catch (error: Throwable) {
                 fail(result, "DETECTION_FAILED", error)
@@ -333,4 +286,73 @@ internal class MotionPoseBridge(
         private const val CHANNEL_NAME = "com.parkiwell.app/motion_pose"
         private const val TAG = "MotionPoseBridge"
     }
+}
+
+internal fun createPoseLandmarker(
+    context: Context,
+    modelPath: String,
+    delegate: Delegate,
+    runningMode: RunningMode,
+    people: Int = 2,
+): PoseLandmarker {
+    val modelBytes = File(modelPath).readBytes()
+    val modelBuffer = ByteBuffer.allocateDirect(modelBytes.size).apply {
+        put(modelBytes)
+        rewind()
+    }
+    val baseOptions = BaseOptions.builder()
+        .setModelAssetBuffer(modelBuffer)
+        .setDelegate(delegate)
+        .build()
+    val options = PoseLandmarker.PoseLandmarkerOptions.builder()
+        .setBaseOptions(baseOptions)
+        .setRunningMode(runningMode)
+        .setNumPoses(people)
+        .setMinPoseDetectionConfidence(0.5f)
+        .setMinPosePresenceConfidence(0.5f)
+        .setMinTrackingConfidence(0.5f)
+        .build()
+    return PoseLandmarker.createFromOptions(context, options)
+}
+
+/**
+ * Encode a detection for Dart. The first person is at the top level and any
+ * further people are listed, in the same format, under `others`.
+ */
+internal fun poseDetectionMap(
+    detection: PoseLandmarkerResult,
+    timestampMs: Long,
+    inferenceMs: Double,
+): Map<String, Any?> {
+    fun person(index: Int): Map<String, Any?> {
+        val landmarks = detection.landmarks()[index]
+        fun encode(x: Float, y: Float, z: Float, position: Int) = mapOf(
+            "x" to x.toDouble(),
+            "y" to y.toDouble(),
+            "z" to z.toDouble(),
+            "visibility" to landmarks[position].visibility().orElse(0f).toDouble(),
+            "presence" to landmarks[position].presence().orElse(0f).toDouble(),
+        )
+        return mapOf(
+            "landmarks" to landmarks.mapIndexed { position, point ->
+                encode(point.x(), point.y(), point.z(), position)
+            },
+            "worldLandmarks" to
+                detection.worldLandmarks().getOrNull(index)?.mapIndexed { position, point ->
+                    encode(point.x(), point.y(), point.z(), position)
+                },
+        )
+    }
+
+    val count = detection.landmarks().size
+    val response = mutableMapOf<String, Any?>(
+        "timestampMs" to timestampMs,
+        "inferenceMs" to inferenceMs,
+        "poseCount" to count,
+        "landmarks" to null,
+        "worldLandmarks" to null,
+    )
+    if (count > 0) response.putAll(person(0))
+    if (count > 1) response["others"] = (1 until count).map(::person)
+    return response
 }
