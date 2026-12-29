@@ -149,6 +149,15 @@ void main() {
 
   test('stopping online storage deletes the account and keeps the '
       'records', () async {
+    expect(
+      await singleton.createOrSyncAuthenticatedUser(
+        displayName: 'Ada',
+        userEmail: 'ada@example.com',
+      ),
+      isTrue,
+    );
+    // This server accepts entries and always returns the same one.
+    expect(await singleton.loadUser(), isTrue);
     final entries = singleton.log.length;
     expect(entries, greaterThan(0));
 
@@ -232,6 +241,13 @@ String _answer(http.Request request) {
       return jsonEncode([
         {'id': _userId, 'name': 'Ada', 'email': 'ada@example.com'},
       ]);
+    // The app reads page after page until one is empty.
+    case '/rest/v1/logs'
+        when request.method == 'GET' &&
+            (request.url.queryParameters['id'] ?? '').startsWith('gt.'):
+      return '[]';
+    case '/rest/v1/rpc/get_my_motion_session_deletions':
+      return '{"cutoff":null,"deleted_ids":[]}';
     case '/rest/v1/logs' when request.method == 'GET':
       return jsonEncode([
         {

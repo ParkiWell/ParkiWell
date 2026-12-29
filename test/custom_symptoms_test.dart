@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
-import 'package:parkiwell/Manage/saved_symptom.dart';
+import 'package:parkiwell/Manage/saved_symptom.dart' show Severity;
+import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -106,6 +107,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('adding a symptom keeps the rest of the entry', (tester) async {
+    await openForm(tester);
+    await tester.ensureVisible(find.text('Severe'));
+    await tester.tap(find.text('Severe'));
+    await tester.enterText(find.byType(TextField), 'after lunch');
+    await addOwn(tester, 'hand cramps');
+
+    expect(
+      tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
+      Severity.severe,
+    );
+    expect(find.text('after lunch'), findsOneWidget);
+    // Closing the sheet without a name changes nothing either.
+    await tester.ensureVisible(find.text('Add or remove custom symptoms'));
+    await tester.tap(find.text('Add or remove custom symptoms'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(200, 20));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
+      Severity.severe,
+    );
+    expect(find.text('after lunch'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save symptom'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    expect(singleton.log.single.sublist(1), [
+      'Hand cramps: after lunch',
+      'Severe',
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a common name is selected instead of added again', (
     tester,
   ) async {
@@ -125,8 +161,8 @@ void main() {
   testWidgets('a symptom can be removed from the choices', (tester) async {
     await store.add('Hand cramps');
     await openForm(tester, textScale: 2);
-    await tester.ensureVisible(find.text('Add a custom symptom'));
-    await tester.tap(find.text('Add a custom symptom'));
+    await tester.ensureVisible(find.text('Add or remove custom symptoms'));
+    await tester.tap(find.text('Add or remove custom symptoms'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('Remove Hand cramps'));
     await tester.tap(find.byTooltip('Remove Hand cramps'));

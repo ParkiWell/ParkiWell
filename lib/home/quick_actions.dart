@@ -14,6 +14,8 @@ import 'motion_coach_card.dart';
 class HomeActions {
   final VoidCallback addMedication;
   final VoidCallback logSymptom;
+
+  /// The guided movement videos. Motion Coach has its own card.
   final VoidCallback openMovement;
   final VoidCallback openSpeech;
 
@@ -25,8 +27,14 @@ class HomeActions {
   });
 }
 
-/// The things a person can start at any time: practice with Motion Coach, and
-/// log a symptom. The one that [step] suggests comes first.
+/// The things a person can start at any time: log a symptom, open the guided
+/// movement or speech videos, and practice with Motion Coach.
+///
+/// Every action is always here, whatever the health priorities are. The tiles
+/// keep their order, so each one stays where the hand expects it. A suggestion
+/// for the day fills its tile. The tiles come first, which keeps symptom
+/// logging in view on a small phone, except when the day suggests movement and
+/// Motion Coach can answer that.
 class QuickActions extends StatelessWidget {
   final HomeActions actions;
   final NextStep step;
@@ -46,52 +54,100 @@ class QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: FeatureFlags.shared,
-    builder: (context, _) {
-      final colors = context.colors;
-      final step = this.step;
-      final suggestsSymptom = step is LogSymptomStep;
-      final logSymptom = _ActionTile(
+    builder: (context, _) =>
+        LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth)),
+  );
+
+  Widget _build(BuildContext context, double width) {
+    final colors = context.colors;
+    final step = this.step;
+    final suggestsSymptom = step is LogSymptomStep;
+    final suggestsSpeech = step is PracticeStep && step.isSpeech;
+    final suggestsMovement = step is PracticeStep && !step.isSpeech;
+
+    // Five times the font size is the width of "Movement". When a third of the
+    // row cannot hold it, the tiles become a list.
+    final fontSize = Theme.of(context).textTheme.titleSmall?.fontSize ?? 16;
+    final tileWidth = (width - AppSpace.s3 * 2) / 3;
+    final sideBySide =
+        tileWidth - AppSpace.s2 * 2 >=
+        MediaQuery.textScalerOf(context).scale(fontSize) * 5;
+
+    final actionTiles = [
+      _ActionTile(
         key: logSymptomKey,
         icon: AppIcons.symptom,
         label: 'Log a symptom',
         tint: colors.symptom,
+        isSuggested: suggestsSymptom,
+        isUpright: sideBySide,
         onPressed: actions.logSymptom,
-      );
-      final tiles = <Widget>[
-        if (step is PracticeStep && step.isSpeech)
-          _ActionTile(
-            icon: AppIcons.speech,
-            label: 'Browse speech sessions',
-            tint: colors.speech,
-            onPressed: actions.openSpeech,
-          ),
-        if (step is PracticeStep && !step.isSpeech && !motionCoachAvailable)
-          _ActionTile(
-            icon: AppIcons.movement,
-            label: 'Browse movement sessions',
-            tint: colors.movement,
-            onPressed: actions.openMovement,
-          ),
-        if (suggestsSymptom) logSymptom,
-        if (motionCoachAvailable) MotionCoachCard(key: motionCoachKey),
-        if (!suggestsSymptom) logSymptom,
-      ];
-      return Column(
-        children: [
-          for (final (index, tile) in tiles.indexed) ...[
-            if (index > 0) const SizedBox(height: AppSpace.s3),
-            tile,
-          ],
-        ],
-      );
-    },
-  );
+      ),
+      _ActionTile(
+        icon: AppIcons.movement,
+        label: 'Movement sessions',
+        hint: 'Opens guided videos',
+        tint: colors.movement,
+        isSuggested: suggestsMovement && !motionCoachAvailable,
+        isUpright: sideBySide,
+        onPressed: actions.openMovement,
+      ),
+      _ActionTile(
+        icon: AppIcons.speech,
+        label: 'Speech sessions',
+        hint: 'Opens guided videos',
+        tint: colors.speech,
+        isSuggested: suggestsSpeech,
+        isUpright: sideBySide,
+        onPressed: actions.openSpeech,
+      ),
+    ];
+    final tiles = sideBySide
+        ? IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, tile) in actionTiles.indexed) ...[
+                  if (index > 0) const SizedBox(width: AppSpace.s3),
+                  Expanded(child: tile),
+                ],
+              ],
+            ),
+          )
+        : Column(
+            children: [
+              for (final (index, tile) in actionTiles.indexed) ...[
+                if (index > 0) const SizedBox(height: AppSpace.s2),
+                tile,
+              ],
+            ],
+          );
+    if (!motionCoachAvailable) return tiles;
+
+    final coach = MotionCoachCard(key: motionCoachKey);
+    return Column(
+      children: [
+        suggestsMovement ? coach : tiles,
+        const SizedBox(height: AppSpace.s3),
+        suggestsMovement ? tiles : coach,
+      ],
+    );
+  }
 }
 
 class _ActionTile extends StatefulWidget {
   final IconData icon;
   final String label;
+
+  /// Says more to a screen reader than the label.
+  final String? hint;
   final Color tint;
+
+  /// True for the action that the day suggests, which is filled.
+  final bool isSuggested;
+
+  /// True when the icon sits above the label.
+  final bool isUpright;
   final VoidCallback onPressed;
 
   const _ActionTile({
@@ -99,7 +155,10 @@ class _ActionTile extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.tint,
+    required this.isSuggested,
+    required this.isUpright,
     required this.onPressed,
+    this.hint,
   });
 
   @override
@@ -113,6 +172,20 @@ class _ActionTileState extends State<_ActionTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final still = MediaQuery.disableAnimationsOf(context);
+    final suggested = widget.isSuggested;
+    final upright = widget.isUpright;
+    final icon = Icon(
+      widget.icon,
+      size: scaledIconSize(context, 28),
+      color: suggested ? colors.textOnPrimary : widget.tint,
+    );
+    final label = Text(
+      widget.label,
+      textAlign: upright ? TextAlign.center : TextAlign.start,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        color: suggested ? colors.textOnPrimary : null,
+      ),
+    );
 
     return AnimatedScale(
       scale: _pressed && !still ? 0.97 : 1,
@@ -120,11 +193,14 @@ class _ActionTileState extends State<_ActionTile> {
       curve: Curves.easeOut,
       child: Semantics(
         button: true,
+        hint: widget.hint,
         child: Material(
-          color: colors.surface,
+          color: suggested ? context.filledButtonColor : colors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.card),
-            side: BorderSide(color: colors.hairline),
+            side: suggested
+                ? BorderSide.none
+                : BorderSide(color: colors.hairline),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -135,31 +211,36 @@ class _ActionTileState extends State<_ActionTile> {
                 minHeight: 64,
                 minWidth: double.infinity,
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.card,
-                  vertical: AppSpace.s4,
-                ),
-                child: Row(
-                  children: [
-                    // Large text needs the width of the icon.
-                    if (!usesLargeText(context)) ...[
-                      Icon(
-                        widget.icon,
-                        size: scaledIconSize(context, 28),
-                        color: widget.tint,
+              child: upright
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s2,
+                        vertical: AppSpace.s4,
                       ),
-                      const SizedBox(width: AppSpace.s4),
-                    ],
-                    Expanded(
-                      child: Text(
-                        widget.label,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: Column(
+                        children: [
+                          icon,
+                          const SizedBox(height: AppSpace.s2),
+                          label,
+                        ],
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.card,
+                        vertical: AppSpace.s4,
+                      ),
+                      child: Row(
+                        children: [
+                          // Large text needs the width of the icon.
+                          if (!usesLargeText(context)) ...[
+                            icon,
+                            const SizedBox(width: AppSpace.s4),
+                          ],
+                          Expanded(child: label),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
             ),
           ),
         ),

@@ -8,8 +8,23 @@ import 'app_page.dart' show scaledIconSize;
 
 String sessionCount(int count) => count == 1 ? '1 session' : '$count sessions';
 
-/// Practice of one kind this week against its goal. Home, Practice, and
-/// Profile all use it.
+/// Whether [done] sessions reach a [goal]. No goal is never reached.
+bool isGoalReached(int done, int goal) => goal > 0 && done >= goal;
+
+/// Sessions done against a goal: "2 of 4 sessions completed", "6 sessions
+/// completed · Goal reached", or "No goal set".
+String goalStatus(int done, int goal) => isGoalReached(done, goal)
+    ? '${sessionCount(done)} completed · Goal reached'
+    : _goalCount(done, goal);
+
+String _goalCount(int done, int goal) {
+  if (goal == 0 && done == 0) return 'No goal set';
+  return goal == 0 || isGoalReached(done, goal)
+      ? '${sessionCount(done)} completed'
+      : '$done of ${sessionCount(goal)} completed';
+}
+
+/// Practice of one kind this week against its goal. Home and Practice use it.
 ///
 /// The numbers say everything. The bar repeats them with one length for each
 /// session of the goal.
@@ -27,21 +42,18 @@ class WeeklyGoalProgress extends StatelessWidget {
   final int goal;
   final Color color;
 
-  bool get _isMet => goal > 0 && done >= goal;
-
-  String get _count => switch (goal) {
-    0 => done == 0 ? 'No goal set' : '${sessionCount(done)} completed',
-    _ when done > goal => '${sessionCount(done)}, goal met',
-    _ => '$done of ${sessionCount(goal)}',
-  };
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final isReached = isGoalReached(done, goal);
+    final count = _goalCount(done, goal);
     return Semantics(
-      label:
-          '$label, $_count this week${done == goal && _isMet ? ', goal met' : ''}',
+      label: [
+        label,
+        if (goal == 0 && done == 0) count else '$count this week',
+        if (isReached) 'goal reached',
+      ].join(', '),
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -58,7 +70,7 @@ class WeeklyGoalProgress extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_isMet) ...[
+                  if (isReached) ...[
                     Icon(
                       AppIcons.checkCircle,
                       size: scaledIconSize(context, 18),
@@ -66,7 +78,12 @@ class WeeklyGoalProgress extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                   ],
-                  Flexible(child: Text(_count, style: textTheme.bodyMedium)),
+                  Flexible(
+                    child: Text(
+                      goalStatus(done, goal),
+                      style: textTheme.bodyMedium,
+                    ),
+                  ),
                 ],
               ),
             ],

@@ -55,7 +55,9 @@ class _HelpPageState extends State<HelpPage> {
       Uri(scheme: 'mailto', path: legalContactEmail),
     ).catchError((Object _) => false);
     // A device without a mail app still needs the address.
-    if (!opened) showSettingsMessage(messenger, 'Write to $legalContactEmail');
+    if (!opened) {
+      showSettingsMessage(messenger, 'Email us at $legalContactEmail.');
+    }
   }
 
   @override

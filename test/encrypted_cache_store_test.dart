@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
@@ -79,6 +82,38 @@ void main() {
     final sealed = await store.seal(payload);
     expect(sealed, startsWith(EncryptedCacheStore.payloadPrefix));
     expect(await store.open(sealed), payload);
+  });
+
+  test('years of records take a fraction of their size', () async {
+    final payload = jsonEncode([
+      for (var i = 0; i < 5000; i++)
+        {
+          'id': 'dose-$i',
+          'medication_name': 'Carbidopa/Levodopa',
+          'status': 'taken',
+        },
+    ]);
+    final sealed = await EncryptedCacheStore().seal(payload);
+    expect(sealed.length, lessThan(payload.length ~/ 3));
+    expect(await EncryptedCacheStore().open(sealed), payload);
+  });
+
+  test('large payloads of earlier versions still open', () async {
+    // Earlier versions sealed the text without compressing it.
+    final payload = '{"log":"${'x' * 64 * 1024}"}';
+    final small = await EncryptedCacheStore().seal('creates the key');
+    expect(small, startsWith(EncryptedCacheStore.payloadPrefix));
+    final key = await const FlutterSecureStorage().read(
+      key: 'parkiwell_cache_data_key_v1',
+    );
+    final box = await AesGcm.with256bits().encrypt(
+      utf8.encode(payload),
+      secretKey: SecretKey(base64Decode(key!)),
+    );
+    final stored =
+        '${EncryptedCacheStore.payloadPrefix}'
+        '${base64Encode(box.concatenation())}';
+    expect(await EncryptedCacheStore().open(stored), payload);
   });
 
   test('sealed payloads differ between calls (fresh nonce)', () async {

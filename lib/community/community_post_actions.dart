@@ -107,27 +107,26 @@ Future<void> reportComment(
   showAppMessageOn(messenger, error ?? 'Report sent');
 }
 
-Future<void> blockAuthor(
+/// Returns true when the member is blocked.
+Future<bool> blockMember(
   BuildContext context,
-  CommunityFeedController feed,
-  CommunityPost post,
-) async {
+  CommunityFeedController feed, {
+  required String id,
+  required String name,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   final confirmed = await _confirm(
     context,
-    title: 'Block ${post.authorName}?',
+    title: 'Block $name?',
     message:
         'You will no longer see posts or comments from this member. You can '
         'unblock them later in Search and filter.',
     confirmLabel: 'Block member',
   );
-  if (!confirmed) return;
-  await feed.block(post);
-  showAppMessageOn(
-    messenger,
-    '${post.authorName} blocked',
-    onUndo: () => feed.unblock(post.authorId),
-  );
+  if (!confirmed) return false;
+  await feed.block(id, name);
+  showAppMessageOn(messenger, '$name blocked', onUndo: () => feed.unblock(id));
+  return true;
 }
 
 /// Returns true when the comment is gone.

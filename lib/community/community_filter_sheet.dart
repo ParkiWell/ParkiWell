@@ -64,11 +64,14 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (count == 0) ...[
+              if (count == 0 && !feed.isSearching) ...[
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    feed.hasPosts
+                    feed.searchedLoadedOnly
+                        ? "Couldn't search all posts. None of the loaded posts "
+                              'match.'
+                        : feed.hidesPosts
                         ? 'No posts match these filters.'
                         : 'There are no posts to filter yet.',
                     textAlign: TextAlign.center,
@@ -79,7 +82,9 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
               ],
               ModernButton(
                 text: switch (count) {
-                  0 => 'Close',
+                  0 when !feed.isSearching => 'Close',
+                  // The number is final only when every match is loaded.
+                  _ when feed.isSearching || feed.hasMore => 'Show posts',
                   1 => 'Show 1 post',
                   _ => 'Show $count posts',
                 },

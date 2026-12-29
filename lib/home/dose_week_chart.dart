@@ -1,145 +1,219 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import 'dose_legend.dart';
 import 'home_clock.dart';
 
-/// Planned doses of this week, one mark for each dose.
-///
-/// A dose marked as taken is a filled pill, and any other planned dose is an
-/// outline. The difference is in the shape, so it reads without color.
+/// The doses of this week with all medications together.
 class DoseWeekChart extends StatelessWidget {
   final List<DoseDay> days;
-  final DateTime today;
+  final DateTime now;
   final VoidCallback onOpen;
 
   const DoseWeekChart({
     super.key,
     required this.days,
-    required this.today,
+    required this.now,
     required this.onOpen,
   });
 
   @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      DoseDaysChart(days: days, now: now),
+      const SizedBox(height: AppSpace.s2),
+      Center(
+        child: TextActionButton(text: 'View medications', onPressed: onOpen),
+      ),
+    ],
+  );
+}
+
+/// Seven days of doses, one mark for each dose, with the totals in words and a
+/// legend. Home and the page of a medication share it, so a mark means the
+/// same on both.
+class DoseDaysChart extends StatelessWidget {
+  final List<DoseDay> days;
+  final DateTime now;
+
+  const DoseDaysChart({super.key, required this.days, required this.now});
+
+  static String _label(DoseState state) => switch (state) {
+    DoseState.taken => 'Taken',
+    DoseState.skipped => 'Skipped',
+    DoseState.notRecorded => 'Not recorded',
+    DoseState.scheduled => 'Scheduled',
+  };
+
+  static List<String> _count(List<DoseState> states) => [
+    for (final state in DoseState.values)
+      if (states.where((item) => item == state).length case final n when n > 0)
+        '$n ${_label(state).toLowerCase()}',
+  ];
+
+  @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final taken = days.fold(0, (sum, day) => sum + day.taken);
-    // A share of the whole week would read as a shortfall on every day but
-    // the last, so the sentence gives only the count.
-    final summary = switch (taken) {
-      0 => 'No doses marked as taken this week.',
-      1 => 'You marked 1 dose as taken this week.',
-      _ => 'You marked $taken doses as taken this week.',
-    };
+    final states = [for (final day in days) day.statesAt(now)];
+    final all = states.expand((day) => day).toList();
+    // Doses still to come say nothing about what was recorded. The chart shows
+    // them, and the totals leave them out.
+    final past = _count([
+      for (final state in all)
+        if (state != DoseState.scheduled) state,
+    ]);
+    final shown = DoseState.values.where(all.contains);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(summary, style: textTheme.bodyLarge),
+        MetadataLine(
+          past.isEmpty ? const ['No doses recorded'] : past,
+          style: textTheme.bodyLarge,
+        ),
         const SizedBox(height: AppSpace.s4),
-        Semantics(
-          label: _describeDays(),
-          excludeSemantics: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final day in days)
-                Expanded(
-                  child: _DayColumn(
-                    day: day,
-                    isToday: DateUtils.isSameDay(day.day, today),
-                  ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (index, day) in days.indexed)
+              Expanded(
+                child: _DayColumn(
+                  day: day.day,
+                  states: states[index],
+                  isToday: DateUtils.isSameDay(day.day, now),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
-        const SizedBox(height: AppSpace.s4),
-        const DoseLegend([
-          (_Mark(isTaken: true), 'Taken'),
-          (_Mark(isTaken: false), 'Scheduled, not marked as taken'),
-        ]),
-        const SizedBox(height: AppSpace.s2),
-        Center(
-          child: TextActionButton(text: 'View medications', onPressed: onOpen),
-        ),
+        if (shown.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s4),
+          DoseLegend([
+            for (final state in shown)
+              (
+                DoseStateMark(state, size: scaledIconSize(context, 16)),
+                _label(state),
+              ),
+          ]),
+        ],
       ],
     );
   }
-
-  String _describeDays() => [
-    for (final day in days)
-      if (day.planned > 0 || day.taken > 0)
-        '${weekdayNames[day.day.weekday - 1]}: ${day.taken} of '
-            '${math.max(day.planned, day.taken)} doses taken.',
-  ].join(' ');
 }
 
-class _Mark extends StatelessWidget {
-  final bool isTaken;
+class _DayColumn extends StatelessWidget {
+  final DateTime day;
+  final List<DoseState> states;
+  final bool isToday;
 
-  const _Mark({required this.isTaken});
+  const _DayColumn({
+    required this.day,
+    required this.states,
+    required this.isToday,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      width: 26,
-      height: 12,
-      decoration: ShapeDecoration(
-        color: isTaken ? colors.medication : null,
-        shape: StadiumBorder(
-          side: isTaken
-              ? BorderSide.none
-              : BorderSide(color: colors.border, width: 1.5),
+    final textTheme = Theme.of(context).textTheme;
+    final counts = DoseDaysChart._count(states);
+    final name = weekdayNames[day.weekday - 1];
+    // Every dose has a mark. A day with many of them uses two or three
+    // columns, so the chart stays shorter than the screen.
+    final columns = states.length <= 6 ? 1 : (states.length <= 14 ? 2 : 3);
+    final size = columns == 1 ? 16.0 : 12.0;
+    const gap = AppSpace.s1;
+
+    return Semantics(
+      label:
+          '${isToday ? 'Today' : name}: '
+          '${counts.isEmpty ? 'no doses' : counts.join(', ')}.',
+      child: ExcludeSemantics(
+        child: Column(
+          children: [
+            SizedBox(
+              width: columns * size + (columns - 1) * gap,
+              child: Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                // The first state of the list stands at the bottom.
+                verticalDirection: VerticalDirection.up,
+                children: [
+                  for (final state in states) DoseStateMark(state, size: size),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.s2),
+            Text(
+              name.substring(0, 3),
+              // Seven labels share the width of the chart.
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.3),
+              maxLines: 1,
+              style: textTheme.labelMedium?.copyWith(
+                color: isToday ? colors.textPrimary : colors.textSecondary,
+                fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _DayColumn extends StatelessWidget {
-  final DoseDay day;
-  final bool isToday;
+/// The mark of a dose in a chart. The shapes differ, so they read without
+/// color: a full circle is taken, a ring with a bar is skipped, an empty ring
+/// has no record, and a small ring is still to come.
+class DoseStateMark extends StatelessWidget {
+  final DoseState state;
+  final double size;
 
-  const _DayColumn({required this.day, required this.isToday});
-
-  /// More marks than this make the column taller than the rest of the page.
-  static const int _maxMarks = 8;
+  const DoseStateMark(this.state, {super.key, required this.size});
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final total = math.max(day.planned, day.taken);
-    // The marks keep their proportion when a day has more than fit.
-    final shown = math.min(total, _maxMarks);
-    final filled = total == 0 ? 0 : (day.taken * shown / total).floor();
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _MarkPainter(state, context.colors),
+  );
+}
 
-    return Column(
-      children: [
-        for (var i = shown - 1; i >= 0; i--)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.s1),
-            child: _Mark(isTaken: i < filled),
-          ),
-        const SizedBox(height: AppSpace.s2),
-        Text(
-          weekdayNames[day.day.weekday - 1].substring(0, 3),
-          // Seven labels share the width of the chart.
-          textScaler: MediaQuery.textScalerOf(
-            context,
-          ).clamp(maxScaleFactor: 1.3),
-          maxLines: 1,
-          style: textTheme.labelMedium?.copyWith(
-            color: isToday ? colors.textPrimary : null,
-            fontWeight: isToday ? FontWeight.w700 : null,
-          ),
-        ),
-      ],
+class _MarkPainter extends CustomPainter {
+  final DoseState state;
+  final AppColors colors;
+
+  const _MarkPainter(this.state, this.colors);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width / 2;
+    if (state == DoseState.taken) {
+      canvas.drawCircle(center, radius, Paint()..color = colors.medication);
+      return;
+    }
+    final line = Paint()
+      ..color = colors.border
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2;
+    canvas.drawCircle(
+      center,
+      state == DoseState.scheduled ? radius * 0.4 : radius - 1,
+      line,
     );
+    if (state == DoseState.skipped) {
+      final half = Offset(radius * 0.45, 0);
+      canvas.drawLine(center - half, center + half, line);
+    }
   }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) =>
+      old.state != state || old.colors != colors;
 }

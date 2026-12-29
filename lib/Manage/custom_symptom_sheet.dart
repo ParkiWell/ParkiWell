@@ -9,7 +9,6 @@ import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart' show FieldError;
-import 'saved_symptom.dart';
 
 /// Asks for the name of a new symptom and lists the ones added before, which
 /// can be removed here. Returns the name to select, or null.
@@ -82,7 +81,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     final colors = context.colors;
     final error = _error;
     return SheetFrame(
-      title: 'Add a custom symptom',
+      title: 'Custom symptoms',
       action: ModernButton(text: 'Add symptom', onPressed: _add),
       child: ListenableBuilder(
         listenable: _store,
@@ -117,7 +116,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
               const SizedBox(height: AppSpace.s6),
               Semantics(
                 header: true,
-                child: Text('Custom symptoms', style: text.titleMedium),
+                child: Text('Your symptoms', style: text.titleMedium),
               ),
               for (final name in _store.names)
                 ConstrainedBox(

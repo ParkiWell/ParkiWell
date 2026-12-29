@@ -1,4 +1,4 @@
-/// Groups logged symptoms into days, weeks, or months for the trend chart.
+/// Groups symptom entries into days, weeks, or months for the trend chart.
 library;
 
 import '../utils/log_timestamp.dart';
@@ -48,17 +48,35 @@ class SymptomEntry {
 }
 
 enum TrendRange {
-  twoWeeks('14 days', 'past 14 days'),
-  threeMonths('3 months', 'past 3 months'),
-  year('1 year', 'past 12 months');
+  twoWeeks('14 days', 'Last 14 days', 'day'),
+  threeMonths('3 months', 'Last 3 months', 'week'),
+  year('1 year', 'Last 12 months', 'month');
 
-  const TrendRange(this.label, this.phrase);
+  const TrendRange(this.label, this.title, this.unit);
 
   final String label;
-  final String phrase;
+  final String title;
+
+  /// What one [TrendBucket] of the range covers.
+  final String unit;
+
+  /// Local midnight of the first day in the range that ends on the day of
+  /// [now].
+  DateTime startAt(DateTime now) =>
+      SymptomTrend._emptyBuckets(this, now).first.start;
 }
 
-/// The entries of one day, week, or month.
+/// "1 entry", "3 entries".
+String entryCount(int count) => count == 1 ? '1 entry' : '$count entries';
+
+/// "1 day", "3 days".
+String dayCount(int count) => count == 1 ? '1 day' : '$count days';
+
+/// The number of calendar days that [times] fall on.
+int distinctDays(Iterable<DateTime> times) =>
+    {for (final at in times) DateTime(at.year, at.month, at.day)}.length;
+
+/// The entries of one symptom in one day, week, or month.
 class TrendBucket {
   final DateTime start;
 
@@ -85,45 +103,92 @@ class TrendBucket {
   }
 
   /// "3 entries, mild to severe".
-  String get description {
-    final logged = count == 1 ? '1 entry' : '$count entries';
-    if (mildest == null) return logged;
-    final low = severityWords[mildest! - 1];
-    final high = severityWords[strongest! - 1];
-    return low == high ? '$logged, $low' : '$logged, $low to $high';
-  }
+  String get description =>
+      [entryCount(count), ?_severityRange(mildest, strongest)].join(', ');
 }
 
+String? _severityRange(int? low, int? high) {
+  if (low == null || high == null) return null;
+  final first = severityWords[low - 1];
+  return low == high ? first : '$first to ${severityWords[high - 1]}';
+}
+
+/// What was recorded in a period, and the severity of one symptom over time.
+///
+/// The facts cover every symptom. The buckets hold a single one, because an
+/// average across different symptoms has no meaning.
 class SymptomTrend {
   final TrendRange range;
+
+  /// Entries of every symptom in the period.
+  final int total;
+
+  /// How often each symptom was recorded in the period, most often first.
+  final List<({String name, int count})> symptoms;
+
+  /// The symptom in [buckets]. Null when the period has no entries and no
+  /// symptom was asked for.
+  final String? symptom;
   final List<TrendBucket> buckets;
 
-  /// Says what the chart shows. It describes the entries, because the app does
-  /// not know about symptoms that were not logged.
-  final String summary;
+  /// Short lines about the entries of the period. They describe entries,
+  /// because the app does not know about symptoms that were not recorded.
+  final List<String> facts;
 
-  const SymptomTrend._(this.range, this.buckets, this.summary);
+  /// Short facts about [symptom]. Empty when it has no entries.
+  final List<String> symptomFacts;
 
-  bool get isEmpty => buckets.every((bucket) => bucket.count == 0);
+  const SymptomTrend._({
+    required this.range,
+    required this.total,
+    required this.symptoms,
+    required this.symptom,
+    required this.buckets,
+    required this.facts,
+    required this.symptomFacts,
+  });
 
+  /// True when nothing was recorded in the period.
+  bool get isEmpty => total == 0;
+
+  /// True when [symptom] has a severity to draw.
+  bool get hasSeverity => buckets.any((bucket) => bucket.average != null);
+
+  /// Builds the trend for the period that ends on the day of [now]. Without
+  /// a [symptom] the buckets hold the one recorded most often.
   factory SymptomTrend.build(
     List<SymptomEntry> entries,
     TrendRange range,
-    DateTime now,
-  ) {
+    DateTime now, {
+    String? symptom,
+  }) {
     final buckets = _emptyBuckets(range, now);
-    final shown = <SymptomEntry>[];
-    for (final entry in entries) {
-      for (final bucket in buckets) {
-        if (entry.at.isBefore(bucket.start) || !entry.at.isBefore(bucket.end)) {
-          continue;
-        }
-        bucket._add(entry);
-        shown.add(entry);
-        break;
-      }
+    final shown = [
+      for (final entry in entries)
+        if (!entry.at.isBefore(buckets.first.start) &&
+            entry.at.isBefore(buckets.last.end))
+          entry,
+    ];
+    final symptoms = _count(shown);
+    final charted = symptom ?? symptoms.firstOrNull?.name;
+    final ofSymptom = [
+      for (final entry in shown)
+        if (entry.symptom == charted) entry,
+    ];
+    for (final entry in ofSymptom) {
+      buckets
+          .lastWhere((bucket) => !entry.at.isBefore(bucket.start))
+          ._add(entry);
     }
-    return SymptomTrend._(range, buckets, _summarize(shown, range));
+    return SymptomTrend._(
+      range: range,
+      total: shown.length,
+      symptoms: symptoms,
+      symptom: charted,
+      buckets: buckets,
+      facts: _describe(shown, symptoms),
+      symptomFacts: _describeSymptom(ofSymptom),
+    );
   }
 
   /// The shortest range that holds an entry, so the chart does not open on
@@ -132,12 +197,13 @@ class SymptomTrend {
     if (entries.isEmpty) return TrendRange.twoWeeks;
     final last = entries.last.at;
     for (final range in TrendRange.values) {
-      if (!last.isBefore(_emptyBuckets(range, now).first.start)) return range;
+      if (!last.isBefore(range.startAt(now))) return range;
     }
     return TrendRange.year;
   }
 
   static List<TrendBucket> _emptyBuckets(TrendRange range, DateTime now) {
+    // Calendar arithmetic, so a day of 23 or 25 hours keeps its midnights.
     DateTime day(int offset) => DateTime(now.year, now.month, now.day + offset);
     switch (range) {
       case TrendRange.twoWeeks:
@@ -160,66 +226,77 @@ class SymptomTrend {
     }
   }
 
-  static String _summarize(List<SymptomEntry> entries, TrendRange range) {
-    if (entries.isEmpty) return 'No symptoms logged in the ${range.phrase}.';
-
-    final usual = _usualSeverity(entries);
-    if (entries.length == 1) {
-      return 'You logged 1 symptom entry in the ${range.phrase}'
-          '${usual == null ? '' : ', rated $usual'}.';
-    }
-
-    final days = {
-      for (final entry in entries)
-        DateTime(entry.at.year, entry.at.month, entry.at.day),
-    }.length;
-    final when = range == TrendRange.twoWeeks
-        ? 'on $days of the ${range.phrase}'
-        : 'in the ${range.phrase}';
-    final common = _mostCommon(entries);
-    final details = [
-      if (common != null)
-        '${common[0].toUpperCase()}${common.substring(1)} was the most '
-            'frequently recorded symptom',
-      if (usual != null)
-        '${common == null ? 'The' : 'the'} typical severity was $usual',
-    ].join(', and ');
-    return 'You logged ${entries.length} symptom entries $when.'
-        '${details.isEmpty ? '' : ' $details.'}';
-  }
-
-  /// The middle severity in words, or null when no entry has one.
-  static String? _usualSeverity(List<SymptomEntry> entries) {
-    final sorted = entries.map((entry) => entry.severity).nonNulls.toList()
-      ..sort();
-    if (sorted.isEmpty) return null;
-    final high = sorted[sorted.length ~/ 2];
-    final low = sorted[(sorted.length - 1) ~/ 2];
-    if (low == high) return severityWords[low - 1];
-    return 'between ${severityWords[low - 1]} and ${severityWords[high - 1]}';
-  }
-
-  /// The symptom logged more often than any other, or null when there is a
-  /// tie or the text is too long to quote in a sentence.
-  static String? _mostCommon(List<SymptomEntry> entries) {
+  /// Counts each symptom of [entries], which are oldest first. The most
+  /// recent one leads among symptoms with the same count.
+  static List<({String name, int count})> _count(List<SymptomEntry> entries) {
     final counts = <String, int>{};
-    for (final entry in entries) {
-      final name = _midSentence(entry.symptom);
-      if (name.isNotEmpty) counts[name] = (counts[name] ?? 0) + 1;
+    for (final entry in entries.reversed) {
+      if (entry.symptom.isEmpty) continue;
+      counts[entry.symptom] = (counts[entry.symptom] ?? 0) + 1;
     }
-    if (counts.isEmpty) return null;
-    final ranked = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final first = ranked.first;
-    if (first.value < 2 || first.key.length > 28) return null;
-    if (ranked.length > 1 && ranked[1].value == first.value) return null;
-    return first.key;
+    final order = counts.keys.toList();
+    final ranked = List<int>.generate(order.length, (index) => index)
+      ..sort((a, b) {
+        final byCount = counts[order[b]]!.compareTo(counts[order[a]]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    return [
+      for (final index in ranked)
+        (name: order[index], count: counts[order[index]]!),
+    ];
   }
 
-  /// Lowers the first letter of an ordinary word and leaves an
-  /// abbreviation such as "REM sleep" alone.
-  static String _midSentence(String text) {
-    if (text.length < 2 || text[1] != text[1].toLowerCase()) return text;
-    return text[0].toLowerCase() + text.substring(1);
+  static List<String> _describe(
+    List<SymptomEntry> entries,
+    List<({String name, int count})> symptoms,
+  ) {
+    if (entries.isEmpty) return const ['No symptom entries in this period'];
+    final days = distinctDays(entries.map((entry) => entry.at));
+    final first = entries.first.at;
+    return [
+      if (entries.length == 1) ...[
+        '1 symptom entry',
+        'Recorded on ${logMonthNames[first.month - 1]} ${first.day}',
+      ] else ...[
+        '${entries.length} symptom entries',
+        'Recorded on ${dayCount(days)}',
+      ],
+      ?_mostRecorded(symptoms),
+    ];
+  }
+
+  /// Names the symptom recorded most often, or both when two share the first
+  /// place. Null when no symptom was recorded twice.
+  static String? _mostRecorded(List<({String name, int count})> symptoms) {
+    if (symptoms.isEmpty) return null;
+    final most = symptoms.first.count;
+    if (symptoms.length == 1) return 'Symptom: ${symptoms.first.name}';
+    if (most < 2) return null;
+    final first = [
+      for (final symptom in symptoms)
+        if (symptom.count == most) symptom.name,
+    ];
+    final names = switch (first) {
+      [final only] => '$only ($most entries)',
+      [final one, final other] => '$one and $other ($most entries each)',
+      _ => '${first.length} symptoms ($most entries each)',
+    };
+    return 'Most frequently recorded: $names';
+  }
+
+  static List<String> _describeSymptom(List<SymptomEntry> entries) {
+    if (entries.isEmpty) return const [];
+    final days = distinctDays(entries.map((entry) => entry.at));
+    final rated = entries.map((entry) => entry.severity).nonNulls.toList()
+      ..sort();
+    final severity = _severityRange(rated.firstOrNull, rated.lastOrNull);
+    return [
+      entries.length == 1
+          ? '1 entry'
+          : '${entries.length} entries on ${dayCount(days)}',
+      severity == null
+          ? 'No severity recorded'
+          : severity[0].toUpperCase() + severity.substring(1),
+    ];
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
+import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/home/next_step_hero.dart';
 import 'package:parkiwell/home/symptom_trend_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
@@ -25,8 +26,9 @@ void main() {
     singleton.scheduleIDs.clear();
     singleton.medicationEvents.clear();
     singleton.recoverySessions.clear();
-    singleton.weeklyPhysicalExerciseGoal = 4;
-    singleton.weeklySpeechExerciseGoal = 4;
+    // This also drops the comparison that was worked out from the records of
+    // the test before.
+    singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
     // A Wednesday.
     now = DateTime(2026, 12, 23, 7, 20);
     await CareFocusStore.shared.save({CareFocus.medications});
@@ -128,7 +130,7 @@ void main() {
 
     await waitFor(tester, () => shows("Today's medications are recorded"));
     expect(find.text('1 dose taken'), findsOneWidget);
-    expect(find.text('Levodopa marked as taken'), findsOneWidget);
+    expect(find.text('Levodopa marked as taken at 7:20 AM'), findsOneWidget);
   });
 
   testWidgets('Undo opens the dose again on the same record', (tester) async {
@@ -194,7 +196,10 @@ void main() {
     await waitFor(tester, () => shows('2 doses recorded'));
 
     expect(statuses(), ['taken', 'taken']);
-    expect(find.text('2 medications marked as taken'), findsOneWidget);
+    expect(
+      find.text('Levodopa and Rasagiline marked as taken at 7:20 AM'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an overdue dose can be recorded at its scheduled time', (
@@ -205,7 +210,7 @@ void main() {
     await pumpHome(tester);
 
     expect(inHero(find.text('Scheduled for 8:00 AM')), findsOneWidget);
-    expect(find.text('Not recorded'), findsOneWidget);
+    expect(inHero(find.text('Not recorded')), findsOneWidget);
     await tapAndSave(tester, find.text('Other recording options'));
     await tester.pumpAndSettle();
     await tapAndSave(tester, find.text('Taken at 8:00 AM'));
@@ -224,7 +229,7 @@ void main() {
     addMedication('m1', 'Levodopa', '08:00');
     await pumpHome(tester);
     expect(find.text('Levodopa'), findsOneWidget);
-    expect(find.text('Not recorded'), findsOneWidget);
+    expect(inHero(find.text('Not recorded')), findsOneWidget);
 
     await tapAndSave(tester, find.text('Mark as taken'));
     await waitFor(tester, () => shows("Today's medications are recorded"));
@@ -247,7 +252,8 @@ void main() {
 
     await tapAndSave(tester, find.text('Other recording options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rasagiline').last);
+    // The sheet lists both, and this leaves one of them out.
+    await tester.tap(find.text('Levodopa').last);
     await tester.pumpAndSettle();
     await tapAndSave(tester, find.text('Mark as skipped'));
     await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
@@ -287,14 +293,8 @@ void main() {
       singleton.logIDs.add('n$index');
     }
     await pumpHome(tester);
-    expect(
-      find.text(
-        'You logged 3 symptom entries on 1 of the past 14 days. Tremor was '
-        'the most frequently recorded symptom, and the typical severity was '
-        'moderate.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('3 symptom entries'), findsOneWidget);
+    expect(find.text('Symptom: Tremor'), findsOneWidget);
     expect(find.text('Tremor'), findsNWidgets(3));
   });
 
@@ -322,11 +322,16 @@ void main() {
     }
     await pumpHome(tester);
 
-    expect(find.text('Entry 0'), findsNothing);
-    expect(find.text('Entry 5'), findsOneWidget);
+    // The trends below the day name symptoms too.
+    Finder inDay(String text) => find.descendant(
+      of: find.byType(TodayTimeline),
+      matching: find.text(text),
+    );
+    expect(inDay('Entry 0'), findsNothing);
+    expect(inDay('Entry 5'), findsOneWidget);
     await tester.tap(find.text('View 5 earlier entries'));
     await tester.pump();
-    expect(find.text('Entry 0'), findsOneWidget);
+    expect(inDay('Entry 0'), findsOneWidget);
   });
 
   testWidgets('a new minute updates the countdown and nothing else', (
@@ -362,6 +367,100 @@ void main() {
     expect(rebuilds, 0);
   });
 
+  testWidgets('every action is on Home whatever the health priorities are', (
+    tester,
+  ) async {
+    for (final focus in [
+      <CareFocus>{},
+      {CareFocus.medications},
+      {CareFocus.speech},
+    ]) {
+      await CareFocusStore.shared.save(focus);
+      await tester.pumpWidget(const SizedBox());
+      await pumpHome(tester, size: const Size(402, 874));
+      for (final label in [
+        'Log a symptom',
+        'Movement sessions',
+        'Speech sessions',
+        'Motion Coach',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: '$label, $focus');
+      }
+    }
+  });
+
+  testWidgets('a suggestion fills its action and brings it to the top', (
+    tester,
+  ) async {
+    Color fill(String label) => tester
+        .widget<Material>(
+          find
+              .ancestor(of: find.text(label), matching: find.byType(Material))
+              .first,
+        )
+        .color!;
+    double top(String label) => tester.getTopLeft(find.text(label)).dy;
+
+    await CareFocusStore.shared.save({CareFocus.speech});
+    await pumpHome(tester);
+    expect(fill('Speech sessions'), AppTheme.lightColors.primary);
+    expect(fill('Log a symptom'), AppTheme.lightColors.surface);
+    expect(top('Speech sessions'), lessThan(top('Motion Coach')));
+
+    await CareFocusStore.shared.save({CareFocus.movement});
+    await tester.pumpAndSettle();
+    expect(top('Motion Coach'), lessThan(top('Movement sessions')));
+  });
+
+  testWidgets('movement sessions open the videos and not Motion Coach', (
+    tester,
+  ) async {
+    await pumpHome(tester);
+    await tester.tap(find.text('Movement sessions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ExerciseScreen), findsOneWidget);
+  });
+
+  testWidgets('too few records say so and draw no conclusion', (tester) async {
+    singleton.recoverySessions.add({
+      'id': 's1',
+      'type': 'physical',
+      'video_id': '4wB43bbSdm8',
+      'title': 'Seated Workout',
+      'completed_at': DateTime(2026, 12, 22, 9).toIso8601String(),
+    });
+    // Saving makes the store compare the records again.
+    await tester.runAsync(() async {
+      for (final hour in ['07', '08', '09']) {
+        await singleton.saveLog('$hour:00, 22 December 2026', 'Tremor', 'Mild');
+      }
+    });
+    await pumpHome(tester, size: const Size(402, 2600));
+    expect(find.textContaining('enough comparable records'), findsOneWidget);
+    expect(find.textContaining('what causes a symptom'), findsNothing);
+  });
+
+  testWidgets('a comparison is shown with what it cannot say', (tester) async {
+    for (var day = 10; day < 20; day += 2) {
+      singleton.recoverySessions.add({
+        'id': 's$day',
+        'type': 'physical',
+        'video_id': '4wB43bbSdm8',
+        'title': 'Seated Workout',
+        'completed_at': DateTime(2026, 12, day, 9).toIso8601String(),
+      });
+    }
+    await tester.runAsync(() async {
+      for (var day = 10; day < 20; day++) {
+        await singleton.saveLog('10:00, $day December 2026', 'Tremor', 'Mild');
+      }
+    });
+    await pumpHome(tester, size: const Size(402, 2600));
+    expect(find.textContaining('recorded practice session'), findsOneWidget);
+    expect(find.textContaining('what causes a symptom'), findsOneWidget);
+  });
+
   testWidgets('trends wait for data, then explain themselves', (tester) async {
     await pumpHome(tester);
     expect(find.text('Add your medications'), findsOneWidget);
@@ -372,15 +471,11 @@ void main() {
     singleton.logIDs.add('l1');
     await tester.pumpWidget(const SizedBox());
     await pumpHome(tester);
+    expect(find.text('1 symptom entry'), findsOneWidget);
     final handle = tester.ensureSemantics();
+    await tester.pump();
     expect(
-      find.text(
-        'You logged 1 symptom entry in the past 14 days, rated moderate.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('Severity of logged symptoms')),
+      find.bySemanticsLabel(RegExp('Tremor severity, last 14 days')),
       findsOneWidget,
     );
     handle.dispose();
@@ -389,7 +484,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('1 year'));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('past 12 months'), findsOneWidget);
+    expect(find.text('Last 12 months'), findsOneWidget);
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {

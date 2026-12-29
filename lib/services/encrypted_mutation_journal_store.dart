@@ -13,12 +13,19 @@ class EncryptedMutationJournalStore implements MutationJournalStore {
   final MutationJournalStore _inner;
   final EncryptedCacheStore _cacheStore;
 
+  /// The journal that the last [read] could not open, because the key exists
+  /// and could not be read. The next [write] replaces it, so whoever reads
+  /// must keep this copy. Null when the journal was readable.
+  String? get unopened => _unopened;
+  String? _unopened;
+
   @override
   Future<String?> read() async {
     final raw = await _inner.read();
     if (raw == null || raw.isEmpty) return raw;
     final wasPlaintext = !raw.startsWith(EncryptedCacheStore.payloadPrefix);
     final opened = await _cacheStore.open(raw);
+    _unopened = opened == null && _cacheStore.keystoreUnavailable ? raw : null;
     // Undecryptable ciphertext reads as an empty journal rather than
     // feeding garbage into replay.
     if (opened == null) return null;

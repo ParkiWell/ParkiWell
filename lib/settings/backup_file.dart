@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -23,8 +22,10 @@ Future<void> saveBackupFile(BuildContext context) async {
     title: 'Export a backup file?',
     message:
         'The file contains your profile, symptom entries, medications, dose '
-        'history, practice sessions, and Motion Coach results. It is not '
-        'encrypted, so anyone who has the file can read it.\n\n'
+        'records, practice sessions, and Motion Coach results. You can restore '
+        'them from it later. It does not contain your photo or app '
+        'settings.\n\n'
+        'The file is not encrypted, so anyone who has it can read it. '
         'Keep it somewhere private, and share it only with people you trust.',
     primary: const DialogChoice('Export file', true),
   );
@@ -41,16 +42,19 @@ Future<void> saveBackupFile(BuildContext context) async {
           height: 2,
         );
 
+  Directory? folder;
   try {
     final payload = await Singleton().exportBackupJson();
     // A file, and not plain text: shared text lands in clipboard histories
-    // and message previews.
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/parkiwell-backup.json');
-    await file.writeAsString(payload);
+    // and message previews. Each export gets a folder of its own, so the
+    // cleanup of one never removes the file of another.
+    final temporary = await getTemporaryDirectory();
+    folder = await temporary.createTemp('parkiwell-backup-');
+    final file = File('${folder.path}/${backupFileName(DateTime.now())}');
+    await file.writeAsString(payload, flush: true);
     final result = await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path)],
+        files: [XFile(file.path, mimeType: 'application/json')],
         subject: 'ParkiWell records',
         sharePositionOrigin: origin,
       ),
@@ -60,11 +64,13 @@ Future<void> saveBackupFile(BuildContext context) async {
     // receiver gets two minutes, and the sweep at launch removes the file
     // if the process ends first.
     if (result.status == ShareResultStatus.dismissed) {
-      await _deleteQuietly(file);
+      await _deleteQuietly(folder);
     } else {
-      Timer(const Duration(minutes: 2), () => _deleteQuietly(file));
+      final shared = folder;
+      Timer(const Duration(minutes: 2), () => _deleteQuietly(shared));
     }
   } catch (_) {
+    if (folder != null) await _deleteQuietly(folder);
     HapticUtils.error();
     showSettingsMessage(
       messenger,
@@ -74,47 +80,17 @@ Future<void> saveBackupFile(BuildContext context) async {
   }
 }
 
-Future<void> _deleteQuietly(File file) async {
-  try {
-    if (await file.exists()) await file.delete();
-  } catch (_) {
-    // The sweep at launch removes it.
-  }
+/// "parkiwell-backup-2026-12-29.json". The sweep at launch finds the file by
+/// the first part of this name.
+String backupFileName(DateTime day) {
+  String two(int number) => number.toString().padLeft(2, '0');
+  return 'parkiwell-backup-${day.year}-${two(day.month)}-${two(day.day)}.json';
 }
 
-/// What a backup file contains, shown before anything is replaced.
-@immutable
-class BackupSummary {
-  final DateTime? savedAt;
-  final int symptoms;
-  final int medications;
-  final int sessions;
-
-  const BackupSummary({
-    required this.savedAt,
-    required this.symptoms,
-    required this.medications,
-    required this.sessions,
-  });
-
-  /// Reads [text], or returns null when it is not a complete backup.
-  static BackupSummary? tryParse(String text) {
-    try {
-      final decoded = jsonDecode(text);
-      if (decoded is! Map || decoded['snapshot'] is! Map) return null;
-      final snapshot = decoded['snapshot'] as Map;
-      final progress = snapshot['recovery_progress'];
-      int length(Object? value) => value is List ? value.length : 0;
-      return BackupSummary(
-        savedAt: DateTime.tryParse(
-          decoded['exported_at']?.toString() ?? '',
-        )?.toLocal(),
-        symptoms: length(snapshot['logs']),
-        medications: length(snapshot['schedules']),
-        sessions: length(progress is Map ? progress['sessions'] : null),
-      );
-    } on FormatException {
-      return null;
-    }
+Future<void> _deleteQuietly(Directory folder) async {
+  try {
+    if (await folder.exists()) await folder.delete(recursive: true);
+  } catch (_) {
+    // The sweep at launch removes it.
   }
 }

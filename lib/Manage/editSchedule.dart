@@ -258,7 +258,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
               controller: _name,
               focusNode: _nameFocus,
               minLines: 1,
-              maxLines: 3,
+              // The whole name stays in view at every text size.
+              maxLines: null,
               textInputAction: TextInputAction.done,
               textCapitalization: TextCapitalization.words,
               autocorrect: false,
@@ -297,7 +298,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           const SizedBox(height: AppSpace.s6),
           LabeledField(
             label: 'Dose times',
-            help: 'Select every time you take this medication.',
+            help:
+                'Select the times in your treatment plan. The times below are '
+                'only shortcuts.',
             child: _buildTimes(context),
           ),
           const SizedBox(height: AppSpace.s6),
@@ -307,19 +310,16 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
             child: _buildDays(context),
           ),
           const SizedBox(height: AppSpace.s6),
-          Text('Schedule', style: textTheme.titleSmall),
+          _buildReview(context),
+          const SizedBox(height: AppSpace.s6),
+          Text('Reminders', style: textTheme.titleSmall),
           const SizedBox(height: AppSpace.s1),
-          Semantics(
-            liveRegion: true,
-            child: Text(_describe(context), style: textTheme.bodyLarge),
-          ),
-          const SizedBox(height: AppSpace.s2),
           Text(
             _times.isEmpty
-                ? 'Without a dose time, you can record the dose at any time of '
-                      'day, and reminders use the default time in Settings.'
-                : "When medication reminders are on, you'll receive a "
-                      'notification at each scheduled time.',
+                ? 'Reminders are turned on or off in Settings. For a medication '
+                      'without a dose time, they use the default time there.'
+                : 'Reminders are turned on or off in Settings. When they are '
+                      "on, you'll receive a notification at each dose time.",
             style: textTheme.bodyMedium,
           ),
           if (!_isEditing) ...[
@@ -332,6 +332,52 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  /// The medication as it will be saved.
+  Widget _buildReview(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Review', style: textTheme.titleSmall),
+        const SizedBox(height: AppSpace.s1),
+        // The name and details follow the keyboard, so only the schedule is
+        // announced as it changes.
+        ListenableBuilder(
+          listenable: Listenable.merge([_name, _details]),
+          builder: (context, _) {
+            final name = _name.text.trim();
+            final details = _details.text.trim();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (name.isNotEmpty) Text(name, style: textTheme.bodyLarge),
+                if (details.isNotEmpty)
+                  Text(details, style: textTheme.bodyMedium),
+              ],
+            );
+          },
+        ),
+        Semantics(
+          liveRegion: true,
+          child: Text(_describe(context), style: textTheme.bodyLarge),
+        ),
+        if (_times.isEmpty)
+          Text(
+            'No dose time. You can record the dose at any time of day.',
+            style: textTheme.bodyMedium,
+          ),
+        if (_isEditing) ...[
+          const SizedBox(height: AppSpace.s2),
+          Text(
+            "Doses you've already recorded keep their scheduled and recorded "
+            'times. Doses without a record follow the new schedule.',
+            style: textTheme.bodyMedium,
+          ),
+        ],
+      ],
     );
   }
 

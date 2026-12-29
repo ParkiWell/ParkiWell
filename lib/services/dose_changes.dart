@@ -1,0 +1,149 @@
+/// The words of a change to a dose record: what the person says, what became
+/// of it, and what is needed to take it back.
+library;
+
+/// What a person says about a dose.
+enum DoseMark {
+  taken('taken'),
+  skipped('skipped'),
+
+  /// No answer. The backend stores a cleared record with this status.
+  open('scheduled');
+
+  const DoseMark(this.status);
+
+  final String status;
+
+  static DoseMark of(Object? status) => switch (status) {
+    'taken' => taken,
+    'skipped' => skipped,
+    _ => open,
+  };
+}
+
+/// What became of one requested change to a dose record.
+enum DoseResult {
+  saved,
+
+  /// The dose already has a record, or the record already says this.
+  alreadyRecorded,
+
+  /// Another dose of the medication is recorded at almost the same time, so
+  /// this is most likely the same dose entered twice.
+  recordedNearby,
+  futureTime,
+  notSaved,
+
+  /// The medication or the record does not exist any more.
+  gone,
+
+  /// Only for an undo: the record has a newer change, which is kept.
+  changedSince,
+}
+
+/// A saved change to one record, with everything needed to take it back.
+class DoseChange {
+  final String eventId;
+
+  /// The record as it was before. Null when the change created it.
+  final Map<String, dynamic>? before;
+
+  /// Version of the record that the change produced.
+  final DateTime version;
+
+  const DoseChange({
+    required this.eventId,
+    required this.before,
+    required this.version,
+  });
+}
+
+typedef DoseWrite = ({DoseResult result, DoseChange? change});
+
+/// Two doses recorded closer together than this count as one dose entered
+/// twice. The time is short because some medications are taken several times a
+/// day without a schedule.
+const Duration doseRepeatWindow = Duration(minutes: 10);
+
+/// Whether [time] can be a time of a medication schedule.
+///
+/// The `scheduled_at` field holds the scheduled time of a dose. A dose outside
+/// the schedule has none, so the field holds the moment it was taken, which is
+/// never a whole minute. A record therefore keeps its scheduled time after the
+/// schedule changes, without a look at the current schedule.
+bool isScheduledTime(DateTime time) =>
+    time.second == 0 && time.millisecond == 0 && time.microsecond == 0;
+
+/// The `scheduled_at` value for a dose outside the schedule. See
+/// [isScheduledTime].
+DateTime unscheduledDoseTime(DateTime time) =>
+    isScheduledTime(time) ? time.add(const Duration(milliseconds: 1)) : time;
+
+/// The field with the date and time on the clock of the person when the dose
+/// was scheduled, such as "2026-12-23T22:00:00.000". It has no time zone.
+///
+/// `scheduled_at` is a moment, and a trip moves that moment to another time of
+/// day. This field keeps the 10:00 PM dose the 10:00 PM dose. Events from
+/// earlier versions do not have it, and neither do rows of an account whose
+/// database has no column for it.
+const String scheduledLocalField = 'scheduled_local';
+
+/// The value of [scheduledLocalField] for the local [time].
+String localDoseTime(DateTime time) => time.toLocal().toIso8601String();
+
+/// The scheduled time and the time taken of a stored event, on the clock that
+/// the person used. Null for an event without a readable time.
+({DateTime scheduled, DateTime? taken})? readDoseTimes(
+  Map<String, dynamic> event,
+) {
+  final moment = DateTime.tryParse('${event['scheduled_at']}')?.toLocal();
+  if (moment == null) return null;
+  final taken = DateTime.tryParse('${event['taken_at']}')?.toLocal();
+  final local = DateTime.tryParse('${event[scheduledLocalField]}');
+  final asWritten = (scheduled: moment, taken: taken);
+  if (local == null || local.isUtc) return asWritten;
+  final shift = local.difference(moment);
+  // No two time zones are further apart than 26 hours, so a larger difference
+  // is damage. No difference at all is the usual case.
+  if (shift == Duration.zero || shift.abs() > const Duration(hours: 26)) {
+    return asWritten;
+  }
+  // An hour that occurs twice when the clocks go back reads as its first one.
+  if (localDoseTime(moment) == localDoseTime(local)) return asWritten;
+  return (scheduled: local, taken: taken?.add(shift));
+}
+
+/// Whether the version stamp [first] is newer than [second]. A record without
+/// a readable stamp counts as the oldest.
+bool isNewerVersion(Object? first, Object? second) {
+  final a = DateTime.tryParse('$first');
+  final b = DateTime.tryParse('$second');
+  return a != null && (b == null || a.isAfter(b));
+}
+
+/// The rows of [loaded] with the local time that this device [held] for the
+/// same event, when the account returned none.
+List<Map<String, dynamic>> keepLocalDoseTimes(
+  Iterable<Map<String, dynamic>> loaded,
+  Iterable<Map<String, dynamic>> held,
+) {
+  final known = {
+    for (final event in held)
+      if (event[scheduledLocalField] != null) event['id']: event,
+  };
+  DateTime? moment(Map<String, dynamic>? event) =>
+      DateTime.tryParse('${event?['scheduled_at']}');
+  return [
+    for (final row in loaded)
+      {
+        ...row,
+        // A different moment means that another device changed the event.
+        if (row[scheduledLocalField] == null &&
+            (moment(
+                  row,
+                )?.isAtSameMomentAs(moment(known[row['id']]) ?? DateTime(0)) ??
+                false))
+          scheduledLocalField: known[row['id']]![scheduledLocalField],
+      },
+  ];
+}

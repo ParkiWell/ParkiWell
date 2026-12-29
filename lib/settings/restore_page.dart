@@ -1,151 +1,211 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
-import '../services/medication_reminder_service.dart';
+import '../services/backup_format.dart';
+import '../services/restore_plan.dart';
 import '../singleton.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/log_timestamp.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
-import 'backup_file.dart';
 import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
+/// Opens the system file picker. Returns null when the person cancels.
+Future<XFile?> pickBackupFile() => openFile(
+  acceptedTypeGroups: const [
+    // Mail and cloud apps do not agree on the type of a .json file.
+    XTypeGroup(
+      label: 'ParkiWell backup',
+      extensions: ['json', 'txt'],
+      mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
+      uniformTypeIdentifiers: ['public.json', 'public.text'],
+    ),
+  ],
+);
+
 /// Restores records from a backup file.
 ///
-/// The person copies the contents of the file, and this page reads the
-/// clipboard. It shows what the backup contains before it replaces anything.
+/// The page checks the file, shows what it has and what a restore adds, and
+/// changes nothing before the person confirms. The rules are in
+/// `restore_plan.dart`.
 class RestorePage extends StatefulWidget {
-  const RestorePage({super.key});
+  /// Replaced in tests.
+  final Future<XFile?> Function() pickFile;
+
+  const RestorePage({super.key, this.pickFile = pickBackupFile});
 
   @override
   State<RestorePage> createState() => _RestorePageState();
 }
 
 class _RestorePageState extends State<RestorePage> {
-  String? _text;
-  BackupSummary? _summary;
-  String? _error;
-  bool _restoring = false;
+  final _singleton = Singleton();
+  RestorePreview? _preview;
 
-  Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted) return;
-    final text = data?.text?.trim() ?? '';
-    final summary = BackupSummary.tryParse(text);
-    if (summary == null) {
-      HapticUtils.error();
-      setState(() {
-        _error = text.isEmpty
-            ? 'There is no text to paste. Copy the text of your backup file, '
-                  'and allow pasting if your device asks.'
-            : 'The pasted text is not a complete ParkiWell backup. Select '
-                  'and copy all of the text in the file, then try again.';
-      });
-      return;
+  /// What was added, after the restore.
+  RestorePlan? _result;
+  String? _error;
+  bool _isBusy = false;
+
+  Future<void> _choose() => _check(() async {
+    final XFile? file;
+    try {
+      file = await widget.pickFile();
+    } catch (_) {
+      throw const _Refusal("Couldn't open the file. Try again.");
     }
-    HapticUtils.mediumImpact();
+    if (file == null) return null;
+    try {
+      if (await file.length() > maximumBackupBytes) {
+        throw const BackupException(BackupProblem.tooLarge);
+      }
+      final bytes = await file.readAsBytes();
+      return await _parse(bytes);
+    } on FileSystemException {
+      throw const _Refusal("Couldn't read the file. Try again.");
+    } finally {
+      await deletePickedCopy(file.path);
+    }
+  });
+
+  /// For a backup that arrived as the text of a message.
+  Future<void> _paste() => _check(() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.trim().isEmpty) {
+      throw const _Refusal(
+        'There is no text to paste. Copy the full text of the backup first.',
+      );
+    }
+    return _parse(utf8.encode(text));
+  });
+
+  /// Reads a long file on another isolate, so the page keeps responding.
+  static Future<BackupContents> _parse(Uint8List bytes) async =>
+      bytes.length < 256 * 1024
+      ? parseBackupBytes(bytes)
+      : await Isolate.run(() => parseBackupBytes(bytes));
+
+  Future<void> _check(Future<BackupContents?> Function() read) async {
+    if (_isBusy) return;
     setState(() {
-      _text = text;
-      _summary = summary;
+      _isBusy = true;
       _error = null;
+    });
+    RestorePreview? preview;
+    String? error;
+    try {
+      final contents = await read();
+      if (contents != null) preview = await _singleton.previewRestore(contents);
+    } on BackupException catch (refusal) {
+      error = refusal.problem.message;
+    } on _Refusal catch (refusal) {
+      error = refusal.message;
+    } catch (_) {
+      error = "Couldn't check the file. Try again.";
+    }
+    if (!mounted) return;
+    if (error != null) HapticUtils.error();
+    if (preview != null) HapticUtils.mediumImpact();
+    setState(() {
+      _isBusy = false;
+      _error = error;
+      // After a cancellation, the file that was open stays.
+      _preview = error != null ? null : preview ?? _preview;
     });
   }
 
   Future<void> _restore() async {
-    final messenger = ScaffoldMessenger.of(context);
+    if (_isBusy) return;
     setState(() {
-      _restoring = true;
+      _isBusy = true;
       _error = null;
     });
-    final singleton = Singleton();
-    final restored = await singleton.importBackupJson(_text!);
-    if (restored) {
-      await MedicationReminderService().syncFromSchedule(singleton.schedule);
-    }
+    final result = await _singleton.restoreBackup(_preview!);
     if (!mounted) return;
-    if (!restored) {
-      HapticUtils.error();
-      setState(() {
-        _restoring = false;
+    result == null ? HapticUtils.error() : HapticUtils.success();
+    setState(() {
+      _isBusy = false;
+      _result = result;
+      if (result == null) {
         _error =
-            "Couldn't restore these records. Copy the text of the backup "
-            'file again and retry.';
-      });
-      return;
-    }
-    HapticUtils.success();
-    showSettingsMessage(messenger, 'Records restored');
-    Navigator.pop(context);
+            "The records couldn't be saved on this device. Nothing was "
+            'added, and your records are unchanged. Try again.';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final summary = _summary;
-    return AppPage(
-      title: 'Restore from backup',
-      dock: summary == null
-          ? ModernButton(text: 'Paste backup', onPressed: _paste)
-          : ModernButton(
-              text: 'Restore records',
-              isLoading: _restoring,
-              onPressed: _restore,
-            ),
-      body: SettingsScroll(
-        children: [
-          if (summary == null) ...[
-            const _Step(1, 'Open the backup file you exported from ParkiWell.'),
-            const _Step(2, 'Select and copy all of its text.'),
-            const _Step(3, 'Return to this page and paste the text.'),
-          ] else
-            _Found(
-              summary: summary,
-              onStartOver: _restoring
-                  ? null
-                  : () => setState(() {
-                      _summary = null;
-                      _text = null;
-                      _error = null;
-                    }),
-            ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpace.s6),
-            SettingsNotice(title: 'Records not restored', body: _error!),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Step extends StatelessWidget {
-  final int number;
-  final String text;
-
-  const _Step(this.number, this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 32),
-              child: Text(
-                '$number',
-                style: textTheme.headlineSmall?.copyWith(color: colors.primary),
+    final preview = _preview;
+    final result = _result;
+    return PopScope(
+      // The result must stay in view of the person who started it.
+      canPop: !_isBusy || preview == null,
+      child: AppPage(
+        title: 'Restore from backup',
+        dock: result != null
+            ? ModernButton(
+                text: 'Done',
+                onPressed: () => Navigator.pop(context),
+              )
+            : preview != null && preview.plan.changesAnything
+            ? ModernButton(
+                text: 'Restore records',
+                isLoading: _isBusy,
+                onPressed: _restore,
+              )
+            : ModernButton(
+                text: preview == null
+                    ? 'Choose a backup file'
+                    : 'Choose a different file',
+                isLoading: _isBusy,
+                onPressed: _choose,
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: textTheme.bodyLarge)),
+        body: SettingsScroll(
+          children: [
+            if (_error != null) ...[
+              SettingsNotice(
+                title: preview == null
+                    ? "This file can't be used"
+                    : 'Records not restored',
+                body: _error!,
+              ),
+              const SizedBox(height: AppSpace.s6),
+            ],
+            if (result != null)
+              _Result(result)
+            else if (preview != null) ...[
+              _Contents(preview),
+              if (preview.plan.changesAnything) ...[
+                const SizedBox(height: AppSpace.s3),
+                TextActionButton(
+                  text: 'Choose a different file',
+                  onPressed: _isBusy ? null : _choose,
+                ),
+              ],
+            ] else ...[
+              const SettingsText(
+                'Choose a backup file that you exported from ParkiWell. You '
+                'can review what it contains before any records are added to '
+                'this device.',
+              ),
+              const SizedBox(height: AppSpace.s3),
+              TextActionButton(
+                text: 'Paste backup text instead',
+                onPressed: _isBusy ? null : _paste,
+              ),
+            ],
           ],
         ),
       ),
@@ -153,68 +213,263 @@ class _Step extends StatelessWidget {
   }
 }
 
-/// The contents of the pasted backup, and what restoring it replaces.
-class _Found extends StatelessWidget {
-  final BackupSummary summary;
-  final VoidCallback? onStartOver;
+/// A reason of this page, next to those of [BackupProblem].
+class _Refusal implements Exception {
+  const _Refusal(this.message);
 
-  const _Found({required this.summary, required this.onStartOver});
+  final String message;
+}
+
+/// Deletes the unencrypted copy that the picker made for the app. A file
+/// outside the temporary folders is the person's own and stays.
+Future<void> deletePickedCopy(String path) async {
+  if (kIsWeb || path.isEmpty) return;
+  try {
+    final file = File(path);
+    if (!await file.exists()) return;
+    final own = await file.resolveSymbolicLinks();
+    for (final folder in [
+      Directory.systemTemp,
+      await getTemporaryDirectory(),
+    ]) {
+      final root = await folder.resolveSymbolicLinks();
+      if (own.startsWith('$root${Platform.pathSeparator}')) {
+        await file.delete();
+        return;
+      }
+    }
+  } catch (_) {
+    // The sweep at the next launch removes it.
+  }
+}
+
+/// "3 symptom entries", in the words of the app.
+String countedRecords(RecordKind kind, int count) => switch (kind) {
+  RecordKind.symptoms => counted(count, 'symptom entry', 'symptom entries'),
+  RecordKind.medications => counted(count, 'medication'),
+  RecordKind.doses => counted(count, 'dose record'),
+  RecordKind.practice => counted(count, 'practice session'),
+  RecordKind.motion => counted(count, 'Motion Coach result'),
+};
+
+/// What a restore does with the records of one kind.
+String describeRestore(RestoreCount count) {
+  final total = count.inFile;
+  String part(int number, String one, String many) =>
+      number == 1 ? '1 $one' : '$number $many';
+  if (count.added == total) {
+    return total == 1 ? 'It will be added.' : 'All will be added.';
+  }
+  if (count.alreadyHere == total) {
+    return total == 1
+        ? 'It is already on this device.'
+        : 'All are already on this device.';
+  }
+  return [
+    count.added == 0 ? 'None will be added.' : '${count.added} will be added.',
+    if (count.alreadyHere > 0)
+      part(
+        count.alreadyHere,
+        'is already on this device.',
+        'are already on this device.',
+      ),
+    if (count.unreadable > 0)
+      "${count.unreadable} can't be read and will be left out.",
+    if (count.deleted > 0)
+      part(
+        count.deleted,
+        'was deleted from your account and will be left out.',
+        'were deleted from your account and will be left out.',
+      ),
+    if (count.tooMany > 0)
+      part(
+        count.tooMany,
+        'older result will be left out, because this device has no room '
+            'for more.',
+        'older results will be left out, because this device has no room '
+            'for more.',
+      ),
+  ].join(' ');
+}
+
+/// "March 4, 2024 – December 3", or null without a date.
+String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
+  DateTime? first, last;
+  for (final record in records) {
+    final at = switch (kind) {
+      RecordKind.symptoms => parseLogTimestamp(record['time'] as String),
+      RecordKind.medications => null,
+      RecordKind.doses => DateTime.parse(record['scheduled_at'] as String),
+      _ => DateTime.parse(record['completed_at'] as String),
+    }?.toLocal();
+    if (at == null) continue;
+    if (first == null || at.isBefore(first)) first = at;
+    if (last == null || at.isAfter(last)) last = at;
+  }
+  if (first == null || last == null) return null;
+  // Two different years are both written out.
+  final isOneYear = first.year == last.year;
+  final from = calendarDay(first, isOneYear ? DateTime.now() : last);
+  final to = calendarDay(last, isOneYear ? DateTime.now() : first);
+  return from == to ? from : '$from – $to';
+}
+
+/// What the chosen file has, and what restoring it does.
+class _Contents extends StatelessWidget {
+  const _Contents(this.preview);
+
+  final RestorePreview preview;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final singleton = Singleton();
+    final plan = preview.plan;
+    final file = plan.file;
     final now = DateTime.now();
-    final savedAt = summary.savedAt;
-    final held = [
-      if (singleton.log.isNotEmpty)
-        counted(singleton.log.length, 'symptom entry', 'symptom entries'),
-      if (singleton.schedule.isNotEmpty)
-        counted(singleton.schedule.length, 'medication'),
-      if (singleton.recoverySessions.isNotEmpty)
-        counted(singleton.recoverySessions.length, 'practice session'),
+    final isGuest = Singleton().isGuest;
+    final addsMedications = plan.added[RecordKind.medications]!.isNotEmpty;
+    final exportedAt = file.exportedAt;
+    final goals = plan.usesGoals
+        ? 'Weekly goals: ${file.weeklyPhysicalGoal} movement and '
+              '${file.weeklySpeechGoal} speech'
+        : null;
+    final profile = [
+      if (plan.name case final name?) 'Name: $name',
+      if (plan.age case final age?) 'Age: $age',
+      if (plan.email case final email?) 'Email address: $email',
+      ?goals,
+      if (plan.customSymptoms.isNotEmpty)
+        'Custom symptoms: ${plan.customSymptoms.join(', ')}',
     ];
-
-    Widget line(int count, String singular, [String? plural]) => GroupedRow(
-      icon: count == 0 ? AppIcons.remove : AppIcons.check,
-      iconColor: count == 0 ? null : colors.success,
-      title: count == 0
-          ? 'No ${plural ?? '${singular}s'}'
-          : counted(count, singular, plural),
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: GroupedSection(
-            header: savedAt == null
-                ? 'Backup contents'
-                : 'Backup exported ${relativeMoment(savedAt, now)}',
-            children: [
-              line(summary.symptoms, 'symptom entry', 'symptom entries'),
-              line(summary.medications, 'medication'),
-              line(summary.sessions, 'practice session'),
-            ],
+        if (!plan.changesAnything) ...[
+          const StatusCard(
+            title: 'Nothing to restore',
+            tone: StatusTone.done,
+            isLive: true,
+            lines: ['This device already has everything in the file.'],
           ),
-        ),
-        if (held.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s6),
+        ],
+        if (plan.isFromOtherAccount && !isGuest) ...[
           StatusCard(
-            title: 'This replaces your current records',
+            title: 'This file is from another account',
             tone: StatusTone.attention,
             lines: [
-              'This device has ${listed(held)}. To keep a copy, go back and '
-                  'export a backup file first.',
+              file.email == null
+                  ? 'Its records will be added to your account.'
+                  : 'It was exported from ${file.email}. Its records will be '
+                        'added to your account.',
+            ],
+          ),
+          const SizedBox(height: AppSpace.s6),
+        ],
+        Semantics(
+          liveRegion: true,
+          child: SettingsText(
+            [
+              if (exportedAt != null)
+                'This backup was exported ${relativeMoment(exportedAt, now)}'
+                    '${file.name == null ? '' : ' by ${file.name}'}.',
+              if (!file.isComplete)
+                'Some older Motion Coach results were not on the device at '
+                    'that time and are missing from the file.',
+              if (plan.changesAnything)
+                'Its records will be added to the ones on this device. '
+                    'Nothing is replaced or deleted.',
+            ].join(' '),
+          ),
+        ),
+        const SizedBox(height: AppSpace.section),
+        GroupedSection(
+          header: 'Backup contents',
+          children: [
+            for (final kind in RecordKind.values)
+              if (plan.counts[kind]!.inFile > 0)
+                GroupedRow(
+                  title: countedRecords(kind, plan.counts[kind]!.inFile),
+                  subtitle: [
+                    ?_period(kind, file.of(kind)),
+                    if (kind == RecordKind.medications && addsMedications)
+                      listed([
+                        for (final record in plan.added[kind]!)
+                          record['name'] as String,
+                      ]),
+                    describeRestore(plan.counts[kind]!),
+                  ].join('\n'),
+                ),
+            for (final line in profile) GroupedRow(title: line),
+          ],
+        ),
+        if (plan.changesAnything) ...[
+          const SizedBox(height: AppSpace.section),
+          StatusCard(
+            title: 'Before you restore',
+            lines: [
+              if (addsMedications)
+                'Added medications appear on Home with their scheduled doses, '
+                    'and in your reminders if those are on. Delete the ones '
+                    'you no longer take.',
+              if (plan.addedRecords > 0)
+                'Records you deleted after the export will be added again. '
+                    'You can delete added records one at a time, but not all '
+                    'at once.',
+              'Your app settings do not change.',
+              if (!isGuest)
+                preview.isComparedWithAccount
+                    ? 'The added records will also be backed up to your '
+                          'account.'
+                    : "Your account couldn't be checked. If it has a newer "
+                          'version of a record, or if you deleted the record '
+                          'there, the account decides at the next backup.',
             ],
           ),
         ],
-        const SizedBox(height: AppSpace.s3),
-        TextActionButton(
-          text: 'Paste a different backup',
-          onPressed: onStartOver,
-        ),
+      ],
+    );
+  }
+}
+
+/// What the restore added.
+class _Result extends StatelessWidget {
+  const _Result(this.plan);
+
+  final RestorePlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final added = [
+      for (final kind in RecordKind.values)
+        if (plan.counts[kind]!.added > 0)
+          countedRecords(kind, plan.counts[kind]!.added),
+    ];
+    final tooMany = plan.counts[RecordKind.motion]!.tooMany;
+    final unreadable = plan.counts.values.fold(
+      0,
+      (total, count) => total + count.unreadable,
+    );
+    return StatusCard(
+      title: 'Records restored',
+      tone: StatusTone.done,
+      isLive: true,
+      lines: [
+        added.isEmpty
+            ? 'Your profile was updated from the file.'
+            : '${sentence(listed(added))} '
+                  '${plan.addedRecords == 1 ? 'was' : 'were'} added to this '
+                  'device.',
+        if (tooMany > 0)
+          '${counted(tooMany, 'older Motion Coach result')} '
+              '${tooMany == 1 ? 'was' : 'were'} left out, because this device '
+              'has no room for more.',
+        if (unreadable > 0)
+          "${counted(unreadable, 'record')} couldn't be read and "
+              '${unreadable == 1 ? 'was' : 'were'} left out.',
+        if (plan.added[RecordKind.medications]!.isNotEmpty)
+          'Check your medication schedule, and delete the medications you no '
+              'longer take.',
       ],
     );
   }

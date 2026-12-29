@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
 import 'modern_button.dart';
 
 /// A place that has no content yet: what is empty, what will appear, and the
@@ -37,7 +38,7 @@ class EmptyState extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, style: textTheme.titleLarge),
+          child: WholeWordText(title, style: textTheme.titleLarge),
         ),
         const SizedBox(height: AppSpace.s2),
         Text(body, style: textTheme.bodyMedium),

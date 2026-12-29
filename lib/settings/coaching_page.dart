@@ -66,8 +66,8 @@ class _CoachingPageState extends State<CoachingPage> {
     Singleton().saveConsentRecord();
     showSettingsMessage(
       messenger,
-      'Consent withdrawn. Motion Coach will ask again before it uses the '
-      'camera. Your earlier results are unchanged.',
+      "Consent withdrawn. Motion Coach won't use the camera until you agree "
+      'again. Your earlier results are unchanged.',
     );
   }
 
@@ -97,7 +97,6 @@ class _CoachingPageState extends State<CoachingPage> {
                   ),
                   SwitchRow(
                     title: 'Vibrate after each repetition',
-                    subtitle: 'Feel a vibration when a repetition is counted.',
                     value: p.hapticsEnabled,
                     onChanged: loaded ? p.setHapticsEnabled : null,
                   ),

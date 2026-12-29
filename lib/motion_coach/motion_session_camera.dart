@@ -33,8 +33,7 @@ class MotionProblem {
   /// What to say when [MotionSessionCamera.open] throws [error].
   ///
   /// The camera plugin has no error code for a camera that another app is
-  /// using, so the message for an unknown failure names that as a
-  /// possibility.
+  /// using, so the message for an unknown failure names no cause.
   factory MotionProblem.fromCamera(Object error) {
     if (error is! CameraException) {
       return const MotionProblem(
@@ -77,22 +76,18 @@ class MotionProblem {
       ),
       _ => const MotionProblem(
         "Couldn't start the camera",
-        'Another app may be using it. Close other apps that use the camera, '
-            'then try again.',
+        "The camera didn't respond. Try again. If the problem continues, "
+            'close and reopen ParkiWell.',
       ),
     };
   }
 
   /// Pose detection failed continuously while the camera was running.
-  /// [hasRepetitions] is true when at least one repetition was counted.
-  const MotionProblem.trackingStopped({required bool hasRepetitions})
-    : this(
-        'Movement tracking stopped',
-        hasRepetitions
-            ? 'Your completed repetitions are saved for this session. Try '
-                  'again to continue.'
-            : 'No repetitions were counted. Try again to restart the camera.',
-      );
+  static const MotionProblem trackingStopped = MotionProblem(
+    'Movement tracking stopped',
+    "Motion Coach can't estimate your body position right now. Try again to "
+        'restart the camera.',
+  );
 
   static const MotionProblem turnedOff = MotionProblem(
     'Motion Coach is unavailable',
@@ -129,6 +124,11 @@ class MotionSessionCamera {
   bool _mayRecord;
   bool _recording = false;
   bool _held = false;
+  Future<bool>? _holding;
+
+  /// Changes whenever the camera is turned off. An [open] that is still
+  /// waiting for the previous camera can then tell that nobody wants it.
+  int _turnedOff = 0;
 
   /// The driver while it has a picture to show.
   MotionCaptureDriver? get live =>
@@ -137,12 +137,15 @@ class MotionSessionCamera {
   bool get isRecording => _recording;
 
   /// Opens a fresh camera. Throws when it cannot start, and then leaves
-  /// nothing open.
+  /// nothing open. Opens nothing when the camera is turned off meanwhile.
   Future<void> open(
     MotionSampleCallback onSample, {
     required VoidCallback onPersistentFailure,
   }) async {
-    await turnOff();
+    final Future<void> previous = turnOff();
+    final int request = _turnedOff;
+    await previous;
+    if (request != _turnedOff) return;
     final MotionCaptureDriver driver = createDriver();
     _driver = driver;
     try {
@@ -162,6 +165,7 @@ class MotionSessionCamera {
   /// opened again then. A recording that cannot start at all is no failure,
   /// because the session is coached either way.
   Future<bool> record() async {
+    await _holding;
     final MotionCaptureDriver? driver = _driver;
     if (driver == null || !_mayRecord) return true;
     if (_recording) {
@@ -187,7 +191,9 @@ class MotionSessionCamera {
 
   /// Holds the recording while the camera stays on. Returns false when there
   /// is no recording or the phone cannot hold it.
-  Future<bool> hold() async {
+  Future<bool> hold() => _holding = _hold();
+
+  Future<bool> _hold() async {
     final MotionCaptureDriver? driver = _driver;
     if (driver == null || !_recording) return false;
     if (_held) return true;
@@ -207,6 +213,7 @@ class MotionSessionCamera {
   /// The driver is claimed before the first wait, so [turnOff] can neither
   /// stop nor delete the recording being closed.
   Future<String> finish({Duration tail = Duration.zero}) async {
+    _turnedOff += 1;
     final MotionCaptureDriver? driver = _driver;
     _driver = null;
     String path = '';
@@ -226,6 +233,7 @@ class MotionSessionCamera {
 
   /// Turns the camera off and deletes an unfinished recording.
   Future<void> turnOff() {
+    _turnedOff += 1;
     if (_recording) {
       _recording = false;
       _held = false;

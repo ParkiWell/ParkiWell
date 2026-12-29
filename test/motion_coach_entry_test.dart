@@ -95,25 +95,17 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      // The suggested session and the goals come first, then the libraries
-      // and Motion Coach.
-      await tester.scrollUntilVisible(
-        find.text('Log a completed session'),
-        160,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Log a completed session').hitTestable(),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.text('Motion Coach'),
-        160,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Motion Coach').hitTestable(), findsOneWidget);
+      // The suggested session comes first, then the ways to browse with Motion
+      // Coach, then the goals.
+      for (final text in ['Motion Coach', 'Log a completed session']) {
+        await tester.scrollUntilVisible(
+          find.text(text),
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(text).hitTestable(), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     },
   );

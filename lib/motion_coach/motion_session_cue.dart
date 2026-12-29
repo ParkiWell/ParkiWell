@@ -108,7 +108,10 @@ String shortCueText(LiveExerciseCue cue) {
     ExerciseCueKind.smallerRange => 'Keep the movement small and easy',
     ExerciseCueKind.differentMovement => cue.text,
     ExerciseCueKind.readyToStart => "Start gently when you're ready",
-    ExerciseCueKind.positive => 'Repetition counted',
+    ExerciseCueKind.positive => cue.text.replaceFirst(
+      'Your largest',
+      'Largest',
+    ),
   };
 }
 

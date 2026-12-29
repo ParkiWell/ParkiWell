@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
 import 'canvas_rows.dart' show rowsShowChevron;
 import 'liquid_glass.dart';
 
@@ -11,7 +14,8 @@ import 'liquid_glass.dart';
 double scaledIconSize(BuildContext context, double size) =>
     MediaQuery.textScalerOf(context).scale(size).clamp(size, size * 1.6);
 
-/// Height of the floating top bar below the status bar.
+/// Height of the floating top bar below the status bar. Large text or a long
+/// title makes the bar of a page taller.
 const double kAppTopBarHeight = 64;
 
 /// Widest the content column of a page grows. On an iPad the column, its
@@ -131,82 +135,159 @@ class AppTopBar extends StatelessWidget {
     this.titleKey,
   });
 
+  /// The bar stays on screen while the page scrolls, so its title grows less
+  /// than the text of the page. A tab title starts larger and stops sooner.
+  static const double _maxLargeGrowth = 1.5;
+  static const double _maxGrowth = 2;
+
+  /// Width that one round button takes, with its gap.
+  static const double _buttonExtent = 58;
+  static const double _edge = 16;
+
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final topInset = MediaQuery.viewPaddingOf(context).top;
-    // The bar has a fixed height, so its title stops growing at 1.3x and the
-    // widest one shrinks to fit. Nothing on the page depends on reading it.
-    final titleScaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 1.3);
-
-    final titleText = Semantics(
-      header: true,
-      child: Text(
-        title,
-        key: titleKey,
-        maxLines: 1,
-        textScaler: titleScaler,
-        style: large ? textTheme.headlineLarge : textTheme.titleMedium,
-      ),
-    );
-    final fittedTitle = FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: large ? Alignment.centerLeft : Alignment.center,
-      child: titleText,
-    );
-
     return Padding(
       padding: EdgeInsets.only(top: topInset),
       child: ContentColumn(
         fillHeight: false,
-        child: SizedBox(
-          height: kAppTopBarHeight,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: large ? AppSpace.gutter : 16,
-              right: 16,
-            ),
-            child: large
-                ? Row(
-                    children: [
-                      Expanded(child: fittedTitle),
-                      for (final action in actions) ...[
-                        const SizedBox(width: 10),
-                        action,
-                      ],
-                    ],
-                  )
-                : Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Padding(
-                        // Keeps a centered title clear of the buttons on
-                        // either side.
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 58.0 * (actions.length > 1 ? 2 : 1),
-                        ),
-                        child: fittedTitle,
-                      ),
-                      Row(
-                        children: [
-                          ?leading,
-                          const Spacer(),
-                          for (final action in actions) ...[
-                            const SizedBox(width: 10),
-                            action,
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-          ),
+        child: LayoutBuilder(
+          builder: (context, box) =>
+              large ? _tabBar(context, box) : _pageBar(context, box),
         ),
       ),
     );
   }
+
+  Widget _title(TextStyle? style, TextScaler scaler, {TextAlign? align}) =>
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          key: titleKey,
+          textAlign: align,
+          textScaler: scaler,
+          style: style,
+        ),
+      );
+
+  Widget _tabBar(BuildContext context, BoxConstraints box) {
+    final style = Theme.of(context).textTheme.headlineLarge;
+    final scaler = wholeWordScaler(
+      context,
+      texts: [title],
+      style: style,
+      width:
+          box.maxWidth -
+          AppSpace.gutter -
+          _edge -
+          _buttonExtent * actions.length,
+      scaler: MediaQuery.textScalerOf(
+        context,
+      ).clamp(maxScaleFactor: _maxLargeGrowth),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kAppTopBarHeight),
+      child: Padding(
+        padding: const EdgeInsets.only(left: AppSpace.gutter, right: _edge),
+        child: Row(
+          children: [
+            Expanded(child: _title(style, scaler)),
+            for (final action in actions) ...[
+              const SizedBox(width: 10),
+              action,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pageBar(BuildContext context, BoxConstraints box) {
+    final style = Theme.of(context).textTheme.titleMedium;
+    final scaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: _maxGrowth);
+    // Keeps a centered title clear of the buttons on either side.
+    final side = _buttonExtent * (actions.length > 1 ? 2 : 1);
+    final middle = box.maxWidth - _edge * 2 - side * 2;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout(maxWidth: math.max(0, middle));
+    final fitsBetweenButtons =
+        painter.minIntrinsicWidth <= middle &&
+        painter.height <= kAppTopBarHeight;
+    painter.dispose();
+
+    final buttons = Row(
+      children: [
+        ?leading,
+        const Spacer(),
+        for (final action in actions) ...[const SizedBox(width: 10), action],
+      ],
+    );
+    final bar = SizedBox(
+      height: kAppTopBarHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _edge),
+        child: fitsBetweenButtons
+            ? Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    child: _title(style, scaler, align: TextAlign.center),
+                  ),
+                  buttons,
+                ],
+              )
+            : buttons,
+      ),
+    );
+    if (fitsBetweenButtons) return bar;
+
+    // A long title or large text moves below the buttons, where it has the
+    // full width.
+    final width = box.maxWidth - AppSpace.gutter * 2;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        bar,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.gutter,
+            0,
+            AppSpace.gutter,
+            AppSpace.s2,
+          ),
+          child: _title(
+            style,
+            wholeWordScaler(
+              context,
+              texts: [title],
+              style: style,
+              width: width,
+              scaler: scaler,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
+
+/// The size a Scaffold is told to reserve for an [AppTopBar].
+///
+/// Scaffold uses it as an upper limit and starts the body below the height
+/// that the bar really takes. The bar can therefore grow with its title.
+Size topBarLimit(BuildContext context) =>
+    Size.fromHeight(MediaQuery.sizeOf(context).height / 2);
 
 /// The frame of a pushed screen: the page canvas, a floating top bar
 /// with a glass back button, and an optional glass dock for the primary
@@ -269,7 +350,7 @@ class _AppPageState extends State<AppPage> {
         extendBody: !keyboardOpen,
         resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
         appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(kAppTopBarHeight),
+          preferredSize: topBarLimit(context),
           child: AppTopBar(
             title: widget.title,
             leading: widget.showBack
@@ -330,7 +411,7 @@ class GroupedSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, AppSpace.heading),
             child: Semantics(
               header: true,
-              child: Text(header!, style: textTheme.titleLarge),
+              child: WholeWordText(header!, style: textTheme.titleLarge),
             ),
           ),
         DecoratedBox(
@@ -417,9 +498,6 @@ class GroupedRow extends StatelessWidget {
     // icon only decorates; the title carries the meaning.
     final showIcon =
         icon != null && MediaQuery.textScalerOf(context).scale(10) <= 20;
-    // Large text needs the full width for the title, so the value moves
-    // below it.
-    final stacksValue = MediaQuery.textScalerOf(context).scale(10) > 14;
     final valueText = value == null
         ? null
         : Text(
@@ -427,6 +505,26 @@ class GroupedRow extends StatelessWidget {
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           );
 
+    final texts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        WholeWordText(
+          title,
+          style: textTheme.bodyLarge?.copyWith(
+            color: titleColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: AppSpace.s1),
+          Text(
+            subtitle!,
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          ),
+        ],
+      ],
+    );
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
@@ -447,37 +545,15 @@ class GroupedRow extends StatelessWidget {
               const SizedBox(width: 14),
             ],
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: titleColor,
-                      fontWeight: FontWeight.w600,
+              child: valueText == null
+                  ? texts
+                  // A long value moves below the title.
+                  : AdaptiveRow(
+                      stackedGap: AppSpace.s1,
+                      trailing: valueText,
+                      child: texts,
                     ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle!,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                  if (stacksValue && valueText != null) ...[
-                    const SizedBox(height: 4),
-                    valueText,
-                  ],
-                ],
-              ),
             ),
-            if (!stacksValue && valueText != null) ...[
-              const SizedBox(width: 12),
-              valueText,
-            ],
             if (trailing != null) ...[const SizedBox(width: 12), trailing!],
             if (showChevron) ...[
               const SizedBox(width: 6),
@@ -492,16 +568,32 @@ class GroupedRow extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) return content;
-    return InkWell(onTap: onTap, child: content);
+    if (onTap == null) {
+      // Rows that only show text would otherwise be read as one block.
+      return trailing == null
+          ? MergeSemantics(child: content)
+          : Semantics(container: true, child: content);
+    }
+    final row = InkWell(onTap: onTap, child: content);
+    // A caller that hides the chevron gives the row another role, such as a
+    // switch.
+    return Semantics(
+      container: true,
+      button: chevron == false ? null : true,
+      child: row,
+    );
   }
 }
 
-/// Height of [SegmentedTabs].
+/// Height of [SegmentedTabs] at ordinary text sizes. See
+/// [SegmentedTabs.heightOf].
 const double kSegmentedTabsHeight = 52;
 
 /// A sliding two-to-four option control in a glass capsule, in place of
 /// underlined tabs.
+///
+/// Its labels wrap and the control grows with the text size. When a word no
+/// longer fits its share of the width, the options stack.
 class SegmentedTabs extends StatelessWidget {
   final List<String> labels;
   final int index;
@@ -514,100 +606,196 @@ class SegmentedTabs extends StatelessWidget {
     required this.onChanged,
   });
 
+  static const double _inset = 4;
+
+  /// Height of the control for [labels] at [width].
+  static double heightOf(
+    BuildContext context, {
+    required List<String> labels,
+    required double width,
+  }) => _SegmentLayout.of(context, labels, width).height;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => _control(
+      context,
+      _SegmentLayout.of(context, labels, box.maxWidth),
+      box.maxWidth,
+    ),
+  );
+
+  Widget _control(BuildContext context, _SegmentLayout layout, double width) {
     final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    const height = kSegmentedTabsHeight;
-    const inset = 4.0;
+    final radius = math.min(layout.height / 2, 30.0);
+    final segment = (width - _inset * 2) / labels.length;
 
     return Glass(
-      borderRadius: BorderRadius.circular(height / 2),
+      borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
-        height: height,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final segment = (constraints.maxWidth - inset * 2) / labels.length;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  left: inset + segment * index,
-                  top: inset,
-                  bottom: inset,
-                  width: segment,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: colors.surface,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: colors.hairline),
+        height: layout.height,
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left: _inset + (layout.stacked ? 0 : segment * index),
+              top: _inset + (layout.stacked ? layout.rowHeight * index : 0),
+              height: layout.rowHeight,
+              width: layout.stacked ? width - _inset * 2 : segment,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(radius - _inset),
+                  // The edge marks the choice. White on glass alone is too
+                  // faint to see.
+                  border: Border.all(color: colors.primary, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(
+                        alpha: context.isDarkMode ? 0.3 : 0.1,
                       ),
-                      shadows: [
-                        BoxShadow(
-                          color: colors.shadow.withValues(
-                            alpha: context.isDarkMode ? 0.3 : 0.1,
-                          ),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
-                  ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(inset),
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < labels.length; i++)
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: i == index,
-                            label: labels[i],
-                            onTap: () => onChanged(i),
-                            child: ExcludeSemantics(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  customBorder: const StadiumBorder(),
-                                  onTap: () => onChanged(i),
-                                  child: Center(
-                                    child: Text(
-                                      labels[i],
-                                      maxLines: 1,
-                                      // The pill has a fixed height, so its
-                                      // labels stop growing at 1.3x.
-                                      textScaler: MediaQuery.textScalerOf(
-                                        context,
-                                      ).clamp(maxScaleFactor: 1.3),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.labelLarge?.copyWith(
-                                        color: i == index
-                                            ? colors.textPrimary
-                                            : colors.textSecondary,
-                                        fontWeight: i == index
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: _inset,
+                vertical: layout.stacked ? _inset : 0,
+              ),
+              child: Flex(
+                direction: layout.stacked ? Axis.vertical : Axis.horizontal,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < labels.length; i++)
+                    Expanded(child: _segment(context, i, layout.scaler)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _segment(BuildContext context, int i, TextScaler scaler) {
+    final colors = context.colors;
+    final selected = i == index;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: labels[i],
+      onTap: () => onChanged(i),
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(kSegmentedTabsHeight / 2),
+            onTap: () => onChanged(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _SegmentLayout.labelPadding,
+              ),
+              child: Center(
+                child: Text(
+                  labels[i],
+                  textAlign: TextAlign.center,
+                  textScaler: scaler,
+                  style: _SegmentLayout.labelStyle(context)?.copyWith(
+                    color: selected ? colors.textPrimary : colors.textSecondary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How [SegmentedTabs] arranges its labels at one width and text size.
+class _SegmentLayout {
+  final TextScaler scaler;
+  final bool stacked;
+  final double rowHeight;
+  final double height;
+
+  const _SegmentLayout({
+    required this.scaler,
+    required this.stacked,
+    required this.rowHeight,
+    required this.height,
+  });
+
+  static const double labelPadding = 8;
+
+  /// Growth that the labels keep when they shrink a little to stay side by
+  /// side. A word that would need less than this stacks the options.
+  static const double _smallestGrowth = 1.6;
+
+  static TextStyle? labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.labelLarge;
+
+  factory _SegmentLayout.of(
+    BuildContext context,
+    List<String> labels,
+    double width,
+  ) {
+    const inset = SegmentedTabs._inset;
+    final style = DefaultTextStyle.of(context).style.merge(labelStyle(context));
+    // The control stays on screen above a scrolling tab, so its labels stop at
+    // twice their size, as the label of a button does.
+    final wanted = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2);
+    TextScaler fit(double room) => wholeWordScaler(
+      context,
+      texts: labels,
+      style: style,
+      width: room - labelPadding * 2,
+      scaler: wanted,
+    );
+
+    final inner = width - inset * 2;
+    var room = inner / labels.length;
+    var scaler = fit(room);
+    final size = style.fontSize ?? 17;
+    final stacked =
+        scaler.scale(size) <
+        math.min(wanted.scale(size), size * _smallestGrowth) - 0.01;
+    if (stacked) {
+      room = inner;
+      scaler = fit(room);
+    }
+
+    double tallest = 0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textAlign: TextAlign.center,
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout(maxWidth: math.max(0, room - labelPadding * 2));
+      tallest = math.max(tallest, painter.height);
+      painter.dispose();
+    }
+    // Stacked options are 48 pixels high or more, so each is a full target.
+    final rowHeight = math.max(
+      stacked ? 48.0 : kSegmentedTabsHeight - inset * 2,
+      tallest + AppSpace.s3,
+    );
+    return _SegmentLayout(
+      scaler: scaler,
+      stacked: stacked,
+      rowHeight: rowHeight,
+      height: rowHeight * (stacked ? labels.length : 1) + inset * 2,
     );
   }
 }

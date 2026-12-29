@@ -8,6 +8,7 @@ import '../services/app_logger.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/orientation_policy.dart';
 import '../utils/session_wakelock.dart';
+import '../widgets/app_feedback.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_capture_driver.dart';
 import 'motion_coach_preferences.dart';
@@ -30,6 +31,7 @@ import 'motion_session_view.dart';
 import 'motion_session_voice.dart';
 import 'motion_simulated_camera.dart';
 import 'motion_video_analyzer.dart' show MotionVideoSource;
+import 'motion_voice_lines.dart' show restLine;
 
 /// Opens the report on a finished recording. Matches [openRecordingReport].
 typedef MotionReportOpener =
@@ -272,10 +274,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       if (_lastPhase == phase) return;
       _voice
         ..forgetGuidance()
-        ..sayNext(
-          'Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}',
-          patience: const Duration(seconds: 12),
-        );
+        ..sayNext(restLine(_exercise), patience: const Duration(seconds: 12));
       return;
     }
     if (phase != MotionRoutinePhase.active) return;
@@ -284,7 +283,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _guideIsLarge = false;
       _voice
         ..forgetGuidance()
-        ..say('Begin. ${_exercise.instructions}');
+        ..say(_exercise.instructions);
       return;
     }
     if (_isExercise && !_warnedNearLimit && _controller.isNearTimeLimit) {
@@ -331,6 +330,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   Future<void> _openCamera() async {
     final int generation = ++_generation;
     bool current() => mounted && generation == _generation;
+    // The person can end the session while the camera is still opening.
+    bool wanted() => current() && _stage != MotionSessionStage.finishing;
     setState(() => _stage = MotionSessionStage.opening);
     if (!motionCoachAvailable) {
       _show(MotionProblem.turnedOff);
@@ -345,12 +346,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
           if (current()) _onDetectorFailure();
         },
       );
-      if (!current()) return;
+      if (!wanted()) return;
       setState(() => _stage = MotionSessionStage.placing);
       _voice.guide(_readGuidance);
     } on Object catch (error, stackTrace) {
       _logger.warning('Motion camera could not open', error, stackTrace);
-      if (current()) _show(MotionProblem.fromCamera(error));
+      if (wanted()) _show(MotionProblem.fromCamera(error));
     }
   }
 
@@ -368,9 +369,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     }
     _stopForNow();
     unawaited(_camera.turnOff());
-    _show(
-      MotionProblem.trackingStopped(hasRepetitions: _controller.canFinishEarly),
-    );
+    _show(MotionProblem.trackingStopped);
   }
 
   /// Freezes the session: no countdown, no speech, and no engine time.
@@ -564,7 +563,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         error,
         stackTrace,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        showAppMessage(
+          context,
+          "Couldn't prepare the results of this session.",
+        );
+        Navigator.of(context).pop();
+      }
       return;
     }
     final bool saved = await saveMotionRoutine(

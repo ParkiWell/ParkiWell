@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:motion_engine/motion_engine.dart';
 import 'package:test/test.dart';
 
@@ -39,9 +41,160 @@ _Run _coach(
   return run;
 }
 
+/// Tilts everything above the hips sideways around them.
+List<PoseLandmark> _leaned(List<PoseLandmark> points, double degrees) {
+  final double angle = degrees * math.pi / 180;
+  final Vector3 hips = (points[23].position! + points[24].position!) / 2;
+  return <PoseLandmark>[
+    for (final (int index, PoseLandmark point) in points.indexed)
+      if (index >= 23)
+        point
+      else
+        PoseLandmark(
+          position: Vector3(
+            hips.x +
+                (point.position!.x - hips.x) * math.cos(angle) -
+                (point.position!.y - hips.y) * math.sin(angle),
+            hips.y +
+                (point.position!.x - hips.x) * math.sin(angle) +
+                (point.position!.y - hips.y) * math.cos(angle),
+            point.position!.z,
+          ),
+          visibility: point.visibility,
+        ),
+  ];
+}
+
 List<ArmRep> _reps(int count, ArmRep rep) => List<ArmRep>.filled(count, rep);
 
 void main() {
+  test('a hidden repetition is not praised as smoother', () {
+    // Every repetition is unsteady, and some have a tracking gap. A gap only
+    // keeps the correction back, so none of them has become smoother.
+    for (final int gapAt in <int>[9000, 9500, 10000, 15500, 16000, 22000]) {
+      final _Run run = _coach(
+        armRaises(
+          _reps(6, const ArmRep()),
+          wobble: 6,
+          wobbleHz: 1.5,
+          visibleAt: (int t) => !(t > gapAt && t < gapAt + 200),
+        ),
+        armRaise,
+      );
+      expect(run.kinds, contains(ExerciseCueKind.smoothness));
+      expect(run.texts, isNot(contains('That repetition was smoother.')));
+    }
+  });
+
+  group('an improvement that was not measured is not praised', () {
+    /// Changes every frame from [fromMs] on.
+    List<PoseFrame> after(
+      int fromMs,
+      List<PoseFrame> frames, {
+      double turnDeg = 0,
+      Set<String> hidden = const <String>{},
+    }) {
+      final double angle = turnDeg * math.pi / 180;
+      final Set<int> unseen = <int>{
+        for (final String name in hidden) landmarkIndex[name]!,
+      };
+      return <PoseFrame>[
+        for (final PoseFrame frame in frames)
+          if (frame.timestampMs < fromMs)
+            frame
+          else
+            PoseFrame(
+              timestampMs: frame.timestampMs,
+              landmarks: <PoseLandmark>[
+                for (final (int index, PoseLandmark point)
+                    in frame.landmarks!.indexed)
+                  PoseLandmark(
+                    position: Vector3(
+                      point.position!.x * math.cos(angle) -
+                          point.position!.z * math.sin(angle),
+                      point.position!.y,
+                      point.position!.x * math.sin(angle) +
+                          point.position!.z * math.cos(angle),
+                    ),
+                    visibility: unseen.contains(index) ? 0.1 : 1,
+                  ),
+              ],
+            ),
+      ];
+    }
+
+    // Two repetitions with a problem take about 14 seconds.
+    const int changeMs = 14000;
+    List<PoseFrame> session(ArmRep problem, ArmRep later) => armRaises(
+          <ArmRep>[..._reps(2, problem), ..._reps(4, later)],
+        );
+
+    test('both sides, with the body turned away', () {
+      const ArmRep uneven = ArmRep(left: 90, right: 40);
+      const String praise = 'Both sides moved together.';
+      final _Run turned = _coach(
+        after(changeMs, session(uneven, uneven), turnDeg: 25),
+        armRaise,
+      );
+      expect(turned.kinds, contains(ExerciseCueKind.symmetry));
+      expect(turned.kinds, contains(ExerciseCueKind.positive));
+      expect(turned.repetitions.last.score.symmetryScore, isNull);
+      expect(turned.texts, isNot(contains(praise)));
+
+      final _Run even = _coach(session(uneven, const ArmRep()), armRaise);
+      expect(even.texts, contains(praise));
+    });
+
+    test('straighter arms, with the elbows out of view', () {
+      const ArmRep bent = ArmRep(elbowBend: 70);
+      const String praise = 'Your arms were straighter this time.';
+      final _Run covered = _coach(
+        after(
+          changeMs,
+          session(bent, const ArmRep()),
+          hidden: const <String>{'left_elbow', 'right_elbow'},
+        ),
+        armRaise,
+      );
+      expect(covered.kinds, contains(ExerciseCueKind.straighterElbows));
+      expect(covered.kinds, contains(ExerciseCueKind.positive));
+      expect(covered.texts, isNot(contains(praise)));
+
+      final _Run seen = _coach(session(bent, const ArmRep()), armRaise);
+      expect(seen.texts, contains(praise));
+    });
+
+    test('an upright body, with the hips out of view', () {
+      const String praise = 'Your upper body stayed upright.';
+      // The arms bend while the body leans the whole time.
+      final List<PoseFrame> frames = analytic(elbowBend, repetitions: 6);
+      List<PoseFrame> leaning(int untilMs) => <PoseFrame>[
+            for (final PoseFrame frame in frames)
+              frame.timestampMs >= untilMs
+                  ? frame
+                  : PoseFrame(
+                      timestampMs: frame.timestampMs,
+                      landmarks: _leaned(frame.landmarks!, 28),
+                    ),
+          ];
+      final int change = frames.last.timestampMs ~/ 3;
+      final _Run covered = _coach(
+        after(
+          change,
+          leaning(change),
+          hidden: const <String>{'left_hip', 'right_hip'},
+        ),
+        elbowBend,
+      );
+      expect(covered.kinds, contains(ExerciseCueKind.sideLean));
+      expect(covered.kinds, contains(ExerciseCueKind.positive));
+      expect(covered.texts, isNot(contains(praise)));
+
+      final _Run seen = _coach(leaning(change), elbowBend);
+      expect(seen.texts, contains(praise));
+    });
+  });
+
   test('a short dropout keeps the repetition and a long one ends it', () {
     int counted(int gapMs) => _coach(
           armRaises(
@@ -174,7 +327,7 @@ void main() {
       ]),
       armRaise,
     );
-    expect(run.texts.last, 'Your largest range of motion yet.');
+    expect(run.texts.last, 'Your largest range of motion this session.');
   });
 
   test('standing still gets an invitation after eight seconds', () {

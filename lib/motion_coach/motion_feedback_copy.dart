@@ -63,22 +63,15 @@ String? cueLabel(String code) => switch (code) {
   _ => null,
 };
 
-/// What a routine's score from 0 to 100 says, in the words of the engine's
-/// report on one exercise.
-String scoreMeaning(double score) => switch (score) {
-  >= 88 => 'Your repetitions closely matched the reference movement.',
-  >= 75 => 'Your repetitions came close to the reference movement.',
-  >= 50 => 'Your repetitions partly matched the reference movement.',
-  _ => 'Your repetitions differed from the reference movement.',
-};
-
 /// Headline and next step when a video cannot be checked.
 ///
 /// [recorded] is true for a recording the coach just made, where choosing
-/// another video is no help.
+/// another video is no help. [deletesVideo] is true for any recording that is
+/// deleted with the page, where the file of the person is not the subject.
 ({String title, String body}) videoFailureCopy(
   MotionVideoFailure failure, {
   required bool recorded,
+  bool deletesVideo = false,
 }) => switch (failure) {
   MotionVideoFailure.unreadableFile => (
     title: recorded
@@ -109,8 +102,15 @@ String scoreMeaning(double score) => switch (score) {
         : 'Choose a video that shows your whole body.',
   ),
   MotionVideoFailure.modelFailed || MotionVideoFailure.cancelled => (
-    title: 'The analysis did not finish',
-    body: 'Close other apps, then try again.',
+    title: failure == MotionVideoFailure.cancelled
+        ? 'The analysis was canceled'
+        : 'The analysis did not finish',
+    body: recorded
+        ? 'Your recording is still available, so you can try again.'
+        : deletesVideo
+        ? 'Your recording is still available. Try again, or choose another '
+              'video.'
+        : 'Your video was not changed. Try again, or choose another video.',
   ),
 };
 

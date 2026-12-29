@@ -180,7 +180,8 @@ class _ManageScreenState extends State<ManageScreen>
             // The card gives the counts once the day is complete.
             description: day.isComplete
                 ? null
-                : '${day.takenCount} of ${doses.length} doses taken',
+                : '${day.takenCount + day.skippedCount} of ${doses.length} '
+                      'doses recorded',
           ),
           const SizedBox(height: AppSpace.heading),
           DoseThread(

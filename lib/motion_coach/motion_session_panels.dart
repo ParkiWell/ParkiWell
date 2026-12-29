@@ -18,16 +18,23 @@ class MotionExerciseName extends StatelessWidget {
   final String? help;
 
   @override
-  Widget build(BuildContext context) => Text(
-    help ?? exercise.shortTitle,
-    maxLines: help == null ? 3 : 4,
-    overflow: TextOverflow.ellipsis,
-    style:
-        (help == null
-                ? Theme.of(context).textTheme.titleLarge!
-                : Theme.of(context).textTheme.titleSmall!)
-            .copyWith(color: Colors.white),
-  );
+  Widget build(BuildContext context) {
+    final TextTheme theme = Theme.of(context).textTheme;
+    if (help case final String help) {
+      // The help is a sentence to act on, so it shrinks before it is cut.
+      return MotionFittedText(
+        help,
+        maximumSize: MediaQuery.textScalerOf(context).scale(18),
+        style: theme.titleSmall!.copyWith(color: Colors.white),
+      );
+    }
+    return Text(
+      exercise.shortTitle,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: theme.titleLarge!.copyWith(color: Colors.white),
+    );
+  }
 }
 
 /// Getting into place, and the countdown that follows.
@@ -70,7 +77,7 @@ class MotionPlacingPanel extends StatelessWidget {
 
 /// What to do to be seen, or word that this is the right place.
 Widget _guidance(MotionMessage? problem) =>
-    MotionPlainHeadline(text: problem?.text ?? 'Good. Stay right there');
+    MotionPlainHeadline(text: problem?.text ?? "You're in view.");
 
 /// Moving: one message at a time over the count.
 class MotionMovingPanel extends StatelessWidget {

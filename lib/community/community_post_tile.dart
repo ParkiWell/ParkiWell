@@ -68,6 +68,16 @@ class CommunityPostTile extends StatelessWidget {
               spacing: AppSpace.s2,
               children: [
                 _PostAction(
+                  icon: AppIcons.community,
+                  label: switch (post.commentCount) {
+                    0 => 'Comment',
+                    1 => '1 comment',
+                    final count => '$count comments',
+                  },
+                  color: colors.textSecondary,
+                  onTap: () => showCommentsSheet(context, feed, post),
+                ),
+                _PostAction(
                   icon: post.isLiked ? AppIcons.likeFill : AppIcons.like,
                   label: switch (post.likes) {
                     0 => 'Like',
@@ -79,17 +89,8 @@ class CommunityPostTile extends StatelessWidget {
                       '${post.likes} ${post.likes == 1 ? 'like' : 'likes'}',
                   color: post.isLiked ? colors.primary : colors.textSecondary,
                   bounce: post.isLiked,
+                  isQuiet: true,
                   onTap: () => toggleLike(context, feed, post),
-                ),
-                _PostAction(
-                  icon: AppIcons.community,
-                  label: switch (post.commentCount) {
-                    0 => 'Comment',
-                    1 => '1 comment',
-                    final count => '$count comments',
-                  },
-                  color: colors.textSecondary,
-                  onTap: () => showCommentsSheet(context, feed, post),
                 ),
               ],
             ),
@@ -144,7 +145,15 @@ class _PostMenu extends StatelessWidget {
           ),
         ] else ...[
           item('Report post', () => reportPost(context, feed, post)),
-          item('Block member', () => blockAuthor(context, feed, post)),
+          item(
+            'Block member',
+            () => blockMember(
+              context,
+              feed,
+              id: post.authorId,
+              name: post.authorName,
+            ),
+          ),
         ],
       ],
     );
@@ -159,6 +168,9 @@ class _PostAction extends StatelessWidget {
 
   /// Swells the glyph once when it becomes true.
   final bool bounce;
+
+  /// Sets the label in plain secondary text, whatever the color of the glyph.
+  final bool isQuiet;
   final VoidCallback onTap;
 
   const _PostAction({
@@ -168,6 +180,7 @@ class _PostAction extends StatelessWidget {
     required this.onTap,
     this.semanticLabel,
     this.bounce = false,
+    this.isQuiet = false,
   });
 
   @override
@@ -202,7 +215,16 @@ class _PostAction extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(child: Text(label)),
+            Flexible(
+              child: Text(
+                label,
+                style: isQuiet
+                    ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: context.colors.textSecondary,
+                      )
+                    : null,
+              ),
+            ),
           ],
         ),
       ),

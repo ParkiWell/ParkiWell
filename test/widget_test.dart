@@ -7,6 +7,7 @@ import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/routes.dart';
+import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
@@ -74,19 +75,19 @@ void main() {
     // The error vibration is two taps a moment apart.
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(
-      find.text('This password has fewer than 8 characters.'),
-      findsOneWidget,
-    );
+    String? passwordError() => tester
+        .widget<TextField>(find.byType(TextField).first)
+        .decoration!
+        .errorText;
+    expect(passwordError(), 'Use at least 8 characters.');
+    // The line of help gives way to the same words as an error.
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'long enough');
     await tester.tap(find.text('Update password'));
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
-    expect(
-      find.text('This password has fewer than 8 characters.'),
-      findsNothing,
-    );
+    expect(passwordError(), isNull);
     expect(
       find.text('The passwords do not match. Type the new password again.'),
       findsOneWidget,
@@ -111,10 +112,14 @@ void main() {
     expect(find.text('Other recording options'), findsOneWidget);
 
     final saved = await tester.runAsync(
-      () => singleton.recordMedicationTakenById(singleton.scheduleIDs.first),
+      () => singleton.recordDose(
+        singleton.scheduleIDs.first,
+        mark: DoseMark.taken,
+        now: DateTime.now(),
+      ),
     );
 
-    expect(saved, isTrue);
+    expect(saved?.result, DoseResult.saved);
     expect(singleton.medicationEvents, hasLength(1));
     expect(singleton.medicationEvents.single['status'], 'taken');
     expect(singleton.medicationEvents.single['schedule_id'], 'schedule-1');
@@ -162,7 +167,7 @@ void main() {
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Start session'), findsOneWidget);
-    expect(find.text('0 of 4 sessions'), findsNWidgets(2));
+    expect(find.text('0 of 4 sessions completed'), findsNWidgets(2));
   });
 
   testWidgets('Recovery logging confirms a date and History reflects saves', (

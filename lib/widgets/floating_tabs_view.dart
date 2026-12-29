@@ -11,12 +11,17 @@ const double _controlTop = 4;
 /// Distance below the control over which scrolling content fades out.
 const double _controlFade = 28;
 
-/// Distance from the top of the tab at which content is fully visible.
-double _visibleTop(BuildContext context) =>
-    MediaQuery.paddingOf(context).top +
-    _controlTop +
-    kSegmentedTabsHeight +
-    _controlFade;
+/// Tells the scroll view of a tab how far the floating control reaches.
+class _FloatingTabsScope extends InheritedWidget {
+  /// Distance from the top of the tab at which content is fully visible.
+  final double visibleTop;
+
+  const _FloatingTabsScope({required this.visibleTop, required super.child});
+
+  @override
+  bool updateShouldNotify(_FloatingTabsScope oldWidget) =>
+      oldWidget.visibleTop != visibleTop;
+}
 
 /// A tab screen with two or more views under one floating [SegmentedTabs].
 ///
@@ -41,8 +46,19 @@ class FloatingTabsView extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints box) {
     final inset = MediaQuery.paddingOf(context);
+    final visibleTop =
+        inset.top +
+        _controlTop +
+        SegmentedTabs.heightOf(
+          context,
+          labels: labels,
+          width: box.maxWidth - inset.horizontal - AppSpace.gutter * 2,
+        ) +
+        _controlFade;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Stack(
       children: [
@@ -50,15 +66,18 @@ class FloatingTabsView extends StatelessWidget {
         // the tab. The control floats above it, outside the fade.
         Positioned.fill(
           child: EdgeFade(
-            top: _visibleTop(context),
+            top: visibleTop,
             topLength: _controlFade,
-            child: AnimatedSwitcher(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: child,
+            child: _FloatingTabsScope(
+              visibleTop: visibleTop,
+              child: AnimatedSwitcher(
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: child,
+              ),
             ),
           ),
         ),
@@ -97,8 +116,10 @@ class FloatingTabsInset extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_FloatingTabsScope>();
     return PinnedHeaderSliver(
-      child: SizedBox(height: _visibleTop(context) + AppSpace.tight),
+      child: SizedBox(height: (scope?.visibleTop ?? 0) + AppSpace.tight),
     );
   }
 }

@@ -100,7 +100,7 @@ void main() {
       expect(speaker.spoken.last, 'Three. Two. One.');
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
-      expect(speaker.spoken.last, startsWith('Begin.'));
+      expect(speaker.spoken.last, seatedArmRaiseExercise.instructions);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -132,7 +132,7 @@ void main() {
       }
       await tester.pump();
       expect(find.text('3'), findsNothing);
-      expect(find.text('Good. Stay right there'), findsOneWidget);
+      expect(find.text("You're in view."), findsOneWidget);
     });
 
     testWidgets('keeps a start button for people who prefer it', (
@@ -198,7 +198,7 @@ void main() {
         of('NoCamera'),
         of('anything else'),
         MotionProblem.fromCamera(StateError('the pose model did not load')),
-        const MotionProblem.trackingStopped(hasRepetitions: true),
+        MotionProblem.trackingStopped,
         MotionProblem.turnedOff,
       ];
       expect(
@@ -456,7 +456,41 @@ void main() {
       expect(find.text('Movement tracking stopped'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(find.text('End session and view results'), findsOneWidget);
+      expect(find.textContaining('1 completed repetition is'), findsOneWidget);
       expect(driver.disposeCalls, 1);
+    });
+
+    testWidgets('ending while the camera reopens stays at the end', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      background(tester, AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      background(tester, AppLifecycleState.resumed);
+      await tester.pump();
+
+      driver = FakeCaptureDriver()
+        ..initializeGate = Completer<void>()
+        ..disposeGate = Completer<void>();
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      expect(find.text('Starting the camera'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('End and view results'));
+      await tester.pumpAndSettle();
+      expect(find.text('Session ended'), findsOneWidget);
+
+      driver.initializeGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Session ended'), findsOneWidget);
+      driver.disposeGate!.complete();
+      await tester.pumpAndSettle();
+      expect(reports.all, hasLength(1));
     });
   });
 
@@ -611,6 +645,47 @@ void main() {
         expect(find.text('Finish').hitTestable(), findsOneWidget);
       }
       await tester.binding.setSurfaceSize(null);
+    });
+  });
+
+  group('the camera of a session', () {
+    late List<FakeCaptureDriver> drivers;
+    late MotionSessionCamera camera;
+    setUp(() {
+      drivers = <FakeCaptureDriver>[];
+      camera = MotionSessionCamera(
+        createDriver: () {
+          drivers.add(FakeCaptureDriver());
+          return drivers.last;
+        },
+        wantsRecording: true,
+      );
+    });
+    Future<void> start() => camera.open((_) {}, onPersistentFailure: () {});
+
+    test('stays off when it is turned off while the last one closes', () async {
+      await start();
+      final Completer<void> closing = drivers.single.disposeGate =
+          Completer<void>();
+      final Future<void> reopening = start();
+      // The person leaves before the first camera has closed.
+      unawaited(camera.turnOff());
+      closing.complete();
+      await reopening;
+      expect(drivers, hasLength(1));
+      expect(camera.isOn, isFalse);
+    });
+
+    test('goes on with a recording whose pause was still under way', () async {
+      await start();
+      await camera.record();
+      final Completer<void> holding = drivers.single.holdGate =
+          Completer<void>();
+      unawaited(camera.hold());
+      final Future<bool> resumed = camera.record();
+      holding.complete();
+      expect(await resumed, isTrue);
+      expect(drivers.single.resumeCalls, 1);
     });
   });
 

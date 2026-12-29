@@ -65,21 +65,7 @@ class MotionReportActions extends StatelessWidget {
           ModernButton(text: 'Practice again', onPressed: onPractice),
         if (onShare case final ValueChanged<Rect?> onShare) ...<Widget>[
           const SizedBox(height: AppSpace.s3),
-          Builder(
-            builder: (BuildContext context) => ModernButton(
-              text: 'Save or share video',
-              icon: AppIcons.share,
-              isOutlined: true,
-              onPressed: () {
-                final RenderObject? box = context.findRenderObject();
-                onShare(
-                  box is RenderBox && box.hasSize
-                      ? box.localToGlobal(Offset.zero) & box.size
-                      : null,
-                );
-              },
-            ),
-          ),
+          MotionShareVideoButton(onShare: onShare),
         ],
         if (caption case final String caption
             when caption.isNotEmpty) ...<Widget>[
@@ -97,6 +83,33 @@ class MotionReportActions extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Stands next to every offer to keep a recording.
+const String motionVideoDeletion =
+    'The video will be deleted when you leave this page.';
+
+/// Keeps a recording that the app is about to delete.
+class MotionShareVideoButton extends StatelessWidget {
+  const MotionShareVideoButton({super.key, required this.onShare});
+
+  /// Opens the share sheet from the button at this position.
+  final ValueChanged<Rect?> onShare;
+
+  @override
+  Widget build(BuildContext context) => ModernButton(
+    text: 'Save or share video',
+    icon: AppIcons.share,
+    isOutlined: true,
+    onPressed: () {
+      final RenderObject? box = context.findRenderObject();
+      onShare(
+        box is RenderBox && box.hasSize
+            ? box.localToGlobal(Offset.zero) & box.size
+            : null,
+      );
+    },
+  );
 }
 
 /// Close the report, then start the exercise with the live coach.

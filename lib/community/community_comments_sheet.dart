@@ -1,9 +1,15 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/content_filter.dart';
+import '../settings/friendly_dates.dart' show counted;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart' show buttonTextScaler;
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
@@ -37,10 +43,23 @@ class _CommentsSheet extends StatefulWidget {
 }
 
 class _CommentsSheetState extends State<_CommentsSheet> {
-  final _controller = TextEditingController();
+  static const int _maxLength = ContentModerationService.maxContentLength;
 
-  /// Null while the first load runs.
+  late final _draftKey = 'comment:${widget.post.id}';
+  late final _controller = TextEditingController(
+    text: widget.feed.singleton.communityDraft(_draftKey),
+  );
+  late final AppLifecycleListener _lifecycle;
+
+  /// The name other members see on the comment.
+  String? _displayName;
+
+  /// True when the comments on screen are from an earlier load.
+  bool _isSaved = false;
+
+  /// Null while the first load runs, and after it failed.
   List<PostComment>? _comments;
+  bool _loadFailed = false;
   bool _isSending = false;
   String? _error;
 
@@ -51,18 +70,37 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onInactive: _keepDraft);
+    widget.feed.singleton.communityDisplayName().then((name) {
+      if (mounted) setState(() => _displayName = name);
+    });
     _load();
   }
 
+  /// Unfinished text survives a closed sheet and a closed app. Text that is
+  /// being sent is kept too, in case the answer never comes.
+  void _keepDraft() => unawaited(
+    widget.feed.singleton.saveCommunityDraft(_draftKey, _controller.text),
+  );
+
   @override
   void dispose() {
+    _keepDraft();
+    _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final comments = await widget.feed.loadComments(widget.post);
-    if (mounted) setState(() => _comments = comments);
+    if (_loadFailed) setState(() => _loadFailed = false);
+    final loaded = await widget.feed.loadComments(widget.post);
+    if (!mounted) return;
+    setState(() {
+      // A later load that fails leaves the comments on screen.
+      _comments = loaded?.comments ?? _comments;
+      _isSaved = loaded?.isSaved ?? _comments != null;
+      _loadFailed = _comments == null;
+    });
   }
 
   Future<void> _delete(PostComment comment) async {
@@ -75,16 +113,31 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     if (deleted) await _load();
   }
 
+  Future<void> _block(PostComment comment) async {
+    final blocked = await blockMember(
+      context,
+      widget.feed,
+      id: comment.authorId,
+      name: comment.authorName,
+    );
+    if (blocked) await _load();
+  }
+
   Future<void> _send() async {
     final content = _controller.text.trim();
-    if (content.isEmpty || _isSending) return;
+    if (content.isEmpty || content.length > _maxLength || _isSending) return;
     HapticUtils.lightImpact();
     setState(() {
       _isSending = true;
       _error = null;
     });
     final error = await widget.feed.addComment(widget.post, content);
-    if (error == null) await _load();
+    // The sheet can be closed by now, and the sent text is not a draft.
+    if (error == null) {
+      if (mounted) _controller.clear();
+      await widget.feed.singleton.saveCommunityDraft(_draftKey, '');
+      await _load();
+    }
     final support = widget.feed.singleton.consumeLastCommunitySupportMessage();
     if (!mounted) return;
     error == null ? HapticUtils.success() : HapticUtils.error();
@@ -94,7 +147,6 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       _isSending = false;
       _error = error;
       _support = support;
-      if (error == null) _controller.clear();
     });
   }
 
@@ -125,11 +177,20 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             controller: _controller,
             minLines: 1,
             // Leaves room for the comments above the keyboard.
-            maxLines: usesLargeText(context) ? 2 : 4,
+            maxLines: usesLargeText(context) ? 2 : 3,
             textCapitalization: TextCapitalization.sentences,
             style: textTheme.bodyLarge,
+            // Pasted text over the limit stays whole, so nothing is lost
+            // without a word.
+            maxLength: _maxLength,
+            maxLengthEnforcement: MaxLengthEnforcement.none,
+            buildCounter: _buildCounter,
             decoration: InputDecoration(
-              labelText: usesLargeText(context) ? 'Comment' : 'Add a comment',
+              // Large text has no room for the name inside the field.
+              labelText: switch (_displayName) {
+                final name? when !usesLargeText(context) => 'Comment as $name',
+                _ => 'Comment',
+              },
             ),
           ),
           const SizedBox(height: 12),
@@ -137,7 +198,12 @@ class _CommentsSheetState extends State<_CommentsSheet> {
           ValueListenableBuilder(
             valueListenable: _controller,
             builder: (context, value, _) => FilledButton(
-              onPressed: value.text.trim().isEmpty || _isSending ? null : _send,
+              onPressed:
+                  value.text.trim().isEmpty ||
+                      value.text.trim().length > _maxLength ||
+                      _isSending
+                  ? null
+                  : _send,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(AppSpace.control),
               ),
@@ -158,26 +224,60 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     );
   }
 
+  /// The limit shows once it is near. A comment is rarely that long, and the
+  /// sheet has little room above the keyboard.
+  Widget? _buildCounter(
+    BuildContext context, {
+    required int currentLength,
+    required bool isFocused,
+    required int? maxLength,
+  }) {
+    final left = _maxLength - currentLength;
+    if (left > 200) return null;
+    return Semantics(
+      liveRegion: left < 0,
+      child: Text(
+        left < 0
+            ? 'Shorten the comment by ${counted(-left, 'character')}.'
+            : '${counted(left, 'character')} left',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: left < 0 ? context.colors.error : null,
+        ),
+      ),
+    );
+  }
+
   /// Crisis support sits above the comments, where it scrolls and always has
   /// room at the largest text sizes.
   Widget _buildContent(BuildContext context) {
     final support = _support;
-    if (support == null) return _buildComments(context);
+    // Large text has no room for this beside the field.
+    final name = usesLargeText(context) ? _displayName : null;
+    if (support == null && name == null) return _buildComments(context);
     return ListView(
       shrinkWrap: true,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Container(
-            padding: const EdgeInsets.all(AppSpace.card),
-            decoration: BoxDecoration(
-              color: context.colors.surfaceVariant,
-              borderRadius: BorderRadius.circular(AppRadius.control),
+        if (support != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpace.card),
+              decoration: BoxDecoration(
+                color: context.colors.surfaceVariant,
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+              child: Text(
+                support,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
             ),
-            child: Text(support, style: Theme.of(context).textTheme.bodyLarge),
           ),
-        ),
-        const SizedBox(height: AppSpace.s6),
+          const SizedBox(height: AppSpace.s6),
+        ],
+        if (name != null) ...[
+          MemberName(name, prefix: 'Commenting as'),
+          const SizedBox(height: AppSpace.s4),
+        ],
         _buildComments(context),
       ],
     );
@@ -185,6 +285,23 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   Widget _buildComments(BuildContext context) {
     final comments = _comments;
+    if (_loadFailed) {
+      final online = widget.feed.isOnline;
+      return SingleChildScrollView(
+        child: Semantics(
+          liveRegion: true,
+          child: EmptyState(
+            title: online ? "Couldn't load comments" : "You're offline",
+            body: online
+                ? 'Try again in a few minutes.'
+                : 'Connect to the internet to load comments.',
+            actionLabel: 'Try again',
+            isPrimary: false,
+            onAction: _load,
+          ),
+        ),
+      );
+    }
     if (comments == null) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
@@ -193,6 +310,12 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         ),
       );
     }
+    final savedNote = Text(
+      widget.feed.isOnline
+          ? "Couldn't refresh the comments. Showing saved ones."
+          : "You're offline. Showing saved comments.",
+      style: Theme.of(context).textTheme.bodyMedium,
+    );
     if (comments.isEmpty) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 20),
@@ -206,16 +329,23 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     }
     return ListView.separated(
       shrinkWrap: true,
-      // The support message above scrolls together with the comments.
+      // What stands above scrolls together with the comments.
       primary: false,
-      physics: _support == null ? null : const NeverScrollableScrollPhysics(),
-      itemCount: comments.length,
+      physics: _support == null && !usesLargeText(context)
+          ? null
+          : const NeverScrollableScrollPhysics(),
+      itemCount: comments.length + (_isSaved ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 20),
-      itemBuilder: (context, index) => _CommentRow(
-        comment: comments[index],
-        feed: widget.feed,
-        onDelete: () => _delete(comments[index]),
-      ),
+      itemBuilder: (context, index) {
+        if (_isSaved && index == 0) return savedNote;
+        final comment = comments[index - (_isSaved ? 1 : 0)];
+        return _CommentRow(
+          comment: comment,
+          feed: widget.feed,
+          onDelete: () => _delete(comment),
+          onBlock: () => _block(comment),
+        );
+      },
     );
   }
 }
@@ -224,11 +354,13 @@ class _CommentRow extends StatelessWidget {
   final PostComment comment;
   final CommunityFeedController feed;
   final VoidCallback onDelete;
+  final VoidCallback onBlock;
 
   const _CommentRow({
     required this.comment,
     required this.feed,
     required this.onDelete,
+    required this.onBlock,
   });
 
   @override
@@ -278,12 +410,18 @@ class _CommentRow extends StatelessWidget {
                   ),
                 ),
               )
-            else
+            else ...[
               PopupMenuItem(
                 value: () => reportComment(context, feed, comment),
                 height: AppSpace.control,
                 child: Text('Report comment', style: textTheme.bodyLarge),
               ),
+              PopupMenuItem(
+                value: onBlock,
+                height: AppSpace.control,
+                child: Text('Block member', style: textTheme.bodyLarge),
+              ),
+            ],
           ],
         ),
       ],

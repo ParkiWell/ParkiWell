@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart' as app;
 import 'package:parkiwell/motion_coach/motion_analysis.dart';
@@ -105,11 +106,12 @@ Future<void> _addRecords(Singleton singleton) async {
       // Some doses have no record, as in real use.
       if (slot.isAfter(now) || chance == 0) continue;
       final DateTime taken = slot.add(Duration(minutes: random.nextInt(25)));
-      await singleton.recordMedicationTakenById(
+      await singleton.recordDose(
         id,
-        scheduledAt: slot,
+        mark: chance == 1 ? DoseMark.skipped : DoseMark.taken,
+        now: now,
+        slot: slot,
         takenAt: taken.isAfter(now) ? now : taken,
-        status: chance == 1 ? 'skipped' : 'taken',
       );
     }
   }

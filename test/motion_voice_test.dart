@@ -115,9 +115,8 @@ void main() {
     test('covers what the session screen says', () {
       const Map<String, String Function(MotionExerciseDefinition)> composed =
           <String, String Function(MotionExerciseDefinition)>{
-            r'Begin. ${_exercise.instructions}': _begin,
-            r'Rest. Next is ${_exercise.shortTitle}. ${_exercise.setupHint}':
-                _rest,
+            '_exercise.instructions': _instructions,
+            'restLine(_exercise)': restLine,
           };
       final String source = File(
         'lib/motion_coach/motion_session_screen.dart',
@@ -125,6 +124,9 @@ void main() {
       final Iterable<String> said = RegExp(r'\.say\(((?:[^()]|\([^()]*\))*)\)')
           .allMatches(source)
           .expand((Match call) {
+            for (final String expression in composed.keys) {
+              if (call[1]!.contains(expression)) return <String>[expression];
+            }
             final Iterable<String> strings = _stringsIn(call[1]!);
             expect(
               strings.isNotEmpty || call[1] == 'cue.text',
@@ -327,8 +329,5 @@ void main() {
   });
 }
 
-String _begin(MotionExerciseDefinition exercise) =>
-    'Begin. ${exercise.instructions}';
-
-String _rest(MotionExerciseDefinition exercise) =>
-    'Rest. Next is ${exercise.shortTitle}. ${exercise.setupHint}';
+String _instructions(MotionExerciseDefinition exercise) =>
+    exercise.instructions;

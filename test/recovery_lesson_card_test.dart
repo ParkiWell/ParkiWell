@@ -9,6 +9,7 @@ void main() {
     videoId: 'AZV3_NfcpVs',
     kind: PracticeKind.movement,
     title: "Sit 'n' Fit Workout",
+    source: "Parkinson's Foundation (YouTube)",
     minutes: 14,
   );
 
@@ -38,10 +39,11 @@ void main() {
 
     expect(find.text('Motion Coach available'), findsOneWidget);
     expect(find.text('Completed twice'), findsOneWidget);
+    expect(find.text("Parkinson's Foundation"), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        "Open Sit 'n' Fit Workout. Movement, 14 minutes. Completed twice. "
-        'Motion Coach available',
+        "Open Sit 'n' Fit Workout. Movement, 14 minutes. From Parkinson's "
+        'Foundation. Completed twice. Motion Coach available',
       ),
       findsOneWidget,
     );

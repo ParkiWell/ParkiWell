@@ -926,7 +926,7 @@ final class LiveExerciseCoach {
       form: measurement.form,
     );
     _completed.add(repetition);
-    final LiveExerciseCue? cue = _selectCue(repetition);
+    final LiveExerciseCue? cue = _selectCue(repetition, measurement);
     _clearRepetition();
     return LiveExerciseDecision(repetition: repetition, cue: cue);
   }
@@ -947,7 +947,10 @@ final class LiveExerciseCoach {
         reference: config.reference,
       );
 
-  LiveExerciseCue? _selectCue(LiveExerciseRepetition repetition) {
+  LiveExerciseCue? _selectCue(
+    LiveExerciseRepetition repetition,
+    MovementMeasurement measurement,
+  ) {
     final int timestampMs = repetition.endTimestampMs;
     final LiveExerciseCue? correction = _correctionFor(repetition);
     if (correction != null) {
@@ -970,7 +973,7 @@ final class LiveExerciseCoach {
       _correctedRepetition = repetition;
       return correction;
     }
-    return _praise(_praiseFor(repetition), timestampMs);
+    return _praise(_praiseFor(repetition, measurement), timestampMs);
   }
 
   LiveExerciseCue? _praise(String text, int timestampMs) {
@@ -990,20 +993,35 @@ final class LiveExerciseCoach {
   }
 
   /// Praise what this repetition measurably did well.
-  String _praiseFor(LiveExerciseRepetition repetition) {
+  ///
+  /// It needs no correction at this point. That alone can also mean that the
+  /// camera missed the part in question, so each improvement checks that it
+  /// was measured.
+  String _praiseFor(
+    LiveExerciseRepetition repetition,
+    MovementMeasurement measurement,
+  ) {
     final LiveExerciseRepetition? corrected = _correctedRepetition;
     if (corrected != null) {
       final String? improvement = switch (_pendingCorrection) {
         ExerciseCueKind.amplitude
             when repetition.romDeg >= 1.1 * corrected.romDeg =>
           'Your range of motion increased.',
-        ExerciseCueKind.slowerPace => 'Good, that pace was slower.',
-        ExerciseCueKind.smoothness => 'Good, that was smoother.',
-        ExerciseCueKind.sideLean => 'Good, your posture was upright.',
-        ExerciseCueKind.straighterElbows => 'Good, your arms were straighter.',
+        ExerciseCueKind.slowerPace when repetition.tempoS > corrected.tempoS =>
+          'Your pace was slower this time.',
+        // Steadiness is not judged across a tracking gap.
+        ExerciseCueKind.smoothness
+            when measurement.hesitation != null && !_windowHadGap =>
+          'That repetition was smoother.',
+        ExerciseCueKind.sideLean
+            when measurement.checkedForm.contains(FormIssue.sideLean) =>
+          'Your upper body stayed upright.',
+        ExerciseCueKind.straighterElbows
+            when measurement.checkedForm.contains(FormIssue.bentElbow) =>
+          'Your arms were straighter this time.',
         ExerciseCueKind.bothSides ||
-        ExerciseCueKind.symmetry =>
-          'Good, both sides moved together.',
+        ExerciseCueKind.symmetry when repetition.score.symmetryScore != null =>
+          'Both sides moved together.',
         _ => null,
       };
       if (improvement != null) {
@@ -1016,7 +1034,7 @@ final class LiveExerciseCoach {
     if (earlier.length >= 2 &&
         repetition.romDeg >= 1.05 * earlier.reduce(math.max) &&
         repetition.romPctOfReference <= 150) {
-      return 'Your largest range of motion yet.';
+      return 'Your largest range of motion this session.';
     }
     if (!_praisedFullRange && repetition.score.rangeScore >= 100) {
       _praisedFullRange = true;

@@ -13,13 +13,16 @@ import 'motion_exercise_catalog.dart';
 Set<String> coachVoiceLines() => <String>{
   ..._sessionLines,
   ..._framingLines,
-  for (final String part in _bodyParts) 'Move back to show your $part',
+  for (final String part in _bodyParts) ...<String>[
+    'Move back to show your $part',
+    "The camera can't see your $part clearly",
+  ],
   ..._coachLines,
   ..._tutorialLines,
   for (final MotionExerciseDefinition exercise
       in motionExerciseCatalog) ...<String>[
-    'Begin. ${exercise.instructions}',
-    'Rest. Next is ${exercise.shortTitle}. ${exercise.setupHint}',
+    exercise.instructions,
+    restLine(exercise),
     exercise.engineSpec.cues.amplitude,
     exercise.engineSpec.cues.tempo,
     exercise.engineSpec.cues.smoothness,
@@ -28,6 +31,11 @@ Set<String> coachVoiceLines() => <String>{
     wordingFor(exercise.exerciseId).bothSidesCue,
   ],
 };
+
+/// Said when a rest starts, about the exercise after it.
+String restLine(MotionExerciseDefinition exercise) =>
+    'Take a short rest. Next: ${wordingFor(exercise.exerciseId).plural}. '
+    '${exercise.setupHint}';
 
 /// Said by `motion_session_screen.dart`.
 const List<String> _sessionLines = <String>[
@@ -44,7 +52,7 @@ const List<String> _framingLines = <String>[
   'Stand where the camera can see you',
   'Make sure only you are in view',
   'Come a little closer',
-  'Good. Stay right there',
+  "You're in view.",
 ];
 
 /// Said by `motion_tutorial_screen.dart`, next to lines of the lists above.
@@ -65,7 +73,8 @@ const List<String> _tutorialLines = <String>[
       'comfortable.',
   'Orange shows your movement, and blue shows the guide. Raise your arms a '
       'little higher, if comfortable.',
-  'The tutorial is complete.',
+  'The tutorial is complete. During a session, tap the pause button whenever '
+      'you need a break.',
 ];
 
 const List<String> _bodyParts = <String>[
@@ -85,12 +94,12 @@ const List<String> _coachLines = <String>[
   "When you're ready, return to the starting position.",
   'Try that again, a little slower.',
   'Your range of motion increased.',
-  'Good, that pace was slower.',
-  'Good, that was smoother.',
-  'Good, your posture was upright.',
-  'Good, your arms were straighter.',
-  'Good, both sides moved together.',
-  'Your largest range of motion yet.',
+  'Your pace was slower this time.',
+  'That repetition was smoother.',
+  'Your upper body stayed upright.',
+  'Your arms were straighter this time.',
+  'Both sides moved together.',
+  'Your largest range of motion this session.',
   "You reached the guide's full range.",
   'Sit tall as you move.',
   'Hold your support and stay tall.',

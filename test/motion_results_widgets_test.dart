@@ -27,7 +27,7 @@ void main() {
       expect(find.text('Seated foundation'), findsOneWidget);
       // Overall and step score are legitimately both 82 here.
       expect(find.text('82/100'), findsWidgets);
-      expect(find.text('Movement score'), findsOneWidget);
+      expect(find.text('Movement match score'), findsOneWidget);
       expect(find.text('Both sides moved evenly.'), findsOneWidget);
       // Per-movement evidence chips and deterministic sentences.
       expect(find.text('3 repetitions · 1 exercise measured'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
       );
 
       expect(find.textContaining('enough movement data'), findsOneWidget);
-      expect(find.text('Movement score'), findsNothing);
+      expect(find.text('Movement match score'), findsNothing);
     });
 
     testWidgets('states each result once and with its unit', (

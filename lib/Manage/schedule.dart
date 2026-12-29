@@ -16,6 +16,7 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'day_words.dart' show clockTime;
 import 'dose_day_listener.dart';
+import 'dose_history_screen.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
@@ -34,11 +35,14 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   List<_Medication> _due = const [];
   List<_Medication> _later = const [];
 
+  bool _hasRecords = false;
+
   bool get _isEmpty => _due.isEmpty && _later.isEmpty;
 
   @override
   void readRecords() {
     readDoses();
+    _hasRecords = readDoseRecords(singleton.medicationEvents).isNotEmpty;
     final now = DateTime.now();
     final all = [
       for (final entry in MedicationEntry.readAll(singleton))
@@ -52,6 +56,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     bool isDue(_Medication item) => item.isDue || held.contains(item.entry.id);
     _due = all.where(isDue).toList();
     _later = all.where((item) => !isDue(item)).toList();
+  }
+
+  void _openHistory() {
+    HapticUtils.lightImpact();
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const DoseHistoryScreen()));
   }
 
   void _openMedication(_Medication item) {
@@ -83,11 +94,21 @@ class _ScheduleScreenState extends State<ScheduleScreen>
         builder: (context) => _isEmpty
             ? SingleChildScrollView(
                 padding: pagePadding(context),
-                child: const EmptyState(
-                  title: 'No medications added',
-                  body:
-                      'Add a medication to view its schedule and keep track of '
-                      'your doses.',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const EmptyState(
+                      title: 'No medications added',
+                      body:
+                          'Add a medication to view its schedule and keep '
+                          'track of your doses.',
+                    ),
+                    // Records stay after the last medication was deleted.
+                    if (_hasRecords) ...[
+                      const SizedBox(height: AppSpace.s4),
+                      _HistoryButton(onPressed: _openHistory),
+                    ],
+                  ],
                 ),
               )
             : _buildList(context),
@@ -144,12 +165,30 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   onOpen: () => _openMedication(_later[index]),
                 ),
               ),
+              if (_hasRecords)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s6),
+                    child: _HistoryButton(onPressed: _openHistory),
+                  ),
+                ),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+class _HistoryButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const _HistoryButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextActionButton(text: 'View dose history', onPressed: onPressed),
+  );
 }
 
 /// A medication with its doses of today.

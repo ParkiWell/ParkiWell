@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -10,11 +11,38 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'app_logger.dart';
 
-/// Weekly local notifications for medication schedules.
+/// One repeating notification: the medications of one time of day, on one
+/// weekday, or on every day when [weekday] is null.
+typedef Reminder = ({List<String> names, int? weekday, TimeOfDay time});
+
+/// What the last update of the reminders achieved.
+@immutable
+class ReminderStatus {
+  const ReminderStatus({
+    required this.planned,
+    this.notSet = const <Reminder>[],
+  });
+
+  /// How many notifications the schedule needs.
+  final int planned;
+
+  /// The ones that the device does not have, because its limit was reached or
+  /// it did not accept them.
+  final List<Reminder> notSet;
+
+  bool get isComplete => notSet.isEmpty;
+
+  /// True when the schedule needs more notifications than the device holds.
+  bool get exceedsLimit =>
+      planned > MedicationReminderService.maxScheduledReminders;
+}
+
+/// Repeating local notifications for medication schedules.
 ///
-/// Each medication may carry its own dose times; entries without them fall
-/// back to one user-configurable time (default 9:00). Reminders are opt-in
-/// from Settings; enabling them requests notification permission.
+/// Each medication may carry its own dose times. Entries without them use one
+/// time that the person can change (9:00 at first). Reminders are off until
+/// the person turns them on in Settings, which asks for the notification
+/// permission.
 class MedicationReminderService {
   MedicationReminderService._internal();
   static final MedicationReminderService _instance =
@@ -24,6 +52,7 @@ class MedicationReminderService {
   static const String enabledKey = 'medication_reminders_enabled_v1';
   static const String hourKey = 'medication_reminder_hour_v1';
   static const String minuteKey = 'medication_reminder_minute_v1';
+  static const String hideNamesKey = 'medication_reminder_hide_names_v1';
 
   static const List<String> _dayNames = [
     'Monday',
@@ -40,17 +69,59 @@ class MedicationReminderService {
   final AppLogger _logger = AppLogger();
   bool _initialized = false;
 
+  /// The result of the last update, or null before the first one and while
+  /// reminders are off.
+  final ValueNotifier<ReminderStatus?> status = ValueNotifier(null);
+
+  /// Everything the reminders on the device were made from. A change in any
+  /// part means that they have to be made again.
+  String? _appliedState;
+
+  /// Updates run one after the other, so two of them cannot mix their
+  /// notifications.
+  Future<void>? _running;
+
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final previous = _running;
+    final result = previous == null
+        ? operation()
+        : previous.then((_) => operation());
+    final done = result.then<void>((_) {}, onError: (Object _) {});
+    _running = done;
+    unawaited(
+      done.then((_) {
+        if (identical(_running, done)) _running = null;
+      }),
+    );
+    return result;
+  }
+
+  /// Reads the time zone of the device. It is read before every update,
+  /// because a repeating notification keeps the zone it was made in.
+  Future<void> _readTimeZone() async {
+    try {
+      final name = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(name));
+    } catch (_) {
+      // The device gave no name, or one that the database does not have. A
+      // zone with the same clock in winter and in summer gives the same times.
+      final year = DateTime.now().year;
+      bool hasSameClock(tz.Location zone) => [1, 7].every(
+        (month) =>
+            tz.TZDateTime(zone, year, month).timeZoneOffset ==
+            DateTime(year, month).timeZoneOffset,
+      );
+      final match = tz.timeZoneDatabase.locations.values
+          .where(hasSameClock)
+          .firstOrNull;
+      if (match != null) tz.setLocalLocation(match);
+    }
+  }
+
   Future<bool> _ensureInitialized() async {
     if (_initialized) return true;
     try {
       tz_data.initializeTimeZones();
-      try {
-        final localTimezone = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(localTimezone));
-      } catch (_) {
-        // Fall back to the bundled default location; times may be offset
-        // but reminders still fire.
-      }
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(
@@ -133,6 +204,20 @@ class MedicationReminderService {
     await prefs.setBool(enabledKey, enabled);
   }
 
+  /// Whether a notification leaves out the medication names. Until the person
+  /// chooses, names are hidden on iOS, where they would show on the lock
+  /// screen. Android hides the content there when the device is set to.
+  Future<bool> hidesNames() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(hideNamesKey) ??
+        defaultTargetPlatform == TargetPlatform.iOS;
+  }
+
+  Future<void> setHidesNames(bool hides) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(hideNamesKey, hides);
+  }
+
   Future<void> setReminderTime(TimeOfDay time) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(hourKey, time.hour);
@@ -156,10 +241,22 @@ class MedicationReminderService {
     return days;
   }
 
-  /// Cancels every pending reminder; used on sign-out and account
-  /// deletion so a later device user never sees another person's
-  /// medication names.
-  Future<void> cancelAll() async {
+  /// Cancels every pending reminder.
+  Future<void> cancelAll() => _enqueue(_cancelAll);
+
+  /// Removes the reminders and every choice about them, so that the next
+  /// person who uses this device starts without reminders.
+  Future<void> forget() => _enqueue(() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in [enabledKey, hourKey, minuteKey, hideNamesKey]) {
+      await prefs.remove(key);
+    }
+    await _cancelAll();
+  });
+
+  Future<void> _cancelAll() async {
+    _appliedState = null;
+    status.value = null;
     if (!await _ensureInitialized()) return;
     try {
       await _plugin.cancelAll();
@@ -187,13 +284,11 @@ class MedicationReminderService {
     return times;
   }
 
-  /// iOS silently drops pending notifications past 64; stay under it with
-  /// headroom so no dose reminder ever disappears without a trace.
+  /// iOS keeps 64 pending notifications and drops the rest without an error.
   static const int maxScheduledReminders = 60;
 
   /// Expands schedule entries into (name, weekday, time) slots ordered by
-  /// how soon each next fires from [now], so capping keeps the reminders a
-  /// patient needs first. Pure and testable.
+  /// how soon each comes after [now].
   static List<({String name, int weekday, TimeOfDay time})> planReminderSlots(
     List<List<String>> schedule,
     TimeOfDay fallbackTime,
@@ -225,45 +320,213 @@ class MedicationReminderService {
     return slots;
   }
 
-  /// Rebuilds all pending reminders from the current schedule list. Each
-  /// entry is `[name, details, daysText]` with an optional fourth element
-  /// of comma-separated per-dose times; medications without their own
-  /// times fall back to the app-wide reminder time.
-  /// Returns the number of planned reminder slots that could NOT be
-  /// scheduled because the plan exceeded the platform pending-notification
-  /// limit, so callers can tell the user instead of dropping doses silently.
-  Future<int> syncFromSchedule(List<List<String>> schedule) async {
-    if (!await _ensureInitialized()) return 0;
-    try {
-      await _plugin.cancelAll();
-      if (!await remindersEnabled()) return 0;
+  /// The notifications that [schedule] needs, in the order they are set.
+  ///
+  /// Medications at the same time share one notification, and one that repeats
+  /// every day takes the place of seven weekly ones, so an ordinary schedule
+  /// stays far below the limit of the device. The daily ones come first,
+  /// because each covers the most doses. The same schedule always gives the
+  /// same list, so a change can be told from the list alone.
+  static List<Reminder> planReminders(
+    List<List<String>> schedule,
+    TimeOfDay fallbackTime,
+  ) {
+    final startOfWeek = DateTime(
+      2024,
+      1,
+      1,
+    ).subtract(const Duration(minutes: 1));
+    final byTime = <TimeOfDay, Map<int, List<String>>>{};
+    for (final slot in planReminderSlots(schedule, fallbackTime, startOfWeek)) {
+      final names = byTime
+          .putIfAbsent(slot.time, () => {})
+          .putIfAbsent(slot.weekday, () => []);
+      if (!names.contains(slot.name)) names.add(slot.name);
+    }
+    for (final days in byTime.values) {
+      for (final names in days.values) {
+        names.sort();
+      }
+    }
+    final daily = <Reminder>[];
+    final weekly = <Reminder>[];
+    for (final MapEntry(key: time, value: days) in byTime.entries) {
+      final names = days.values.first;
+      if (days.length == 7 &&
+          days.values.every((other) => listEquals(other, names))) {
+        daily.add((names: names, weekday: null, time: time));
+      } else {
+        for (final MapEntry(key: weekday, value: names) in days.entries) {
+          weekly.add((names: names, weekday: weekday, time: time));
+        }
+      }
+    }
+    return [...daily, ...weekly];
+  }
 
-      final fallbackTime = await reminderTime();
-      final slots = planReminderSlots(schedule, fallbackTime, DateTime.now());
-      final dropped = slots.length - maxScheduledReminders;
-      if (dropped > 0) {
-        _logger.warning(
-          'Reminder plan exceeds the platform pending limit; scheduling the '
-          'soonest $maxScheduledReminders of ${slots.length} slots',
-        );
+  /// The text of a notification. It repeats what the person put in the
+  /// schedule and gives no instruction.
+  static String reminderText(Reminder reminder, {required bool hidesNames}) =>
+      hidesNames
+      ? 'Scheduled medication'
+      // Commas alone, because a name can contain "and" itself.
+      : 'Scheduled: ${reminder.names.join(', ')}';
+
+  /// Sets the reminders again if something they depend on has changed since
+  /// the last time: the schedule, the settings, the time zone, or the
+  /// permission.
+  Future<void> refresh(List<List<String>> schedule) =>
+      _enqueue(() => _update(schedule, isForced: false));
+
+  /// Sets every reminder from the current schedule list. Each entry is
+  /// `[name, details, daysText]` with an optional fourth element of
+  /// comma-separated dose times.
+  ///
+  /// The returned status names each reminder that the device does not have, so
+  /// that the person can be told. It is null when reminders are off.
+  Future<ReminderStatus?> syncFromSchedule(List<List<String>> schedule) =>
+      _enqueue(() => _update(schedule, isForced: true));
+
+  Future<ReminderStatus?> _update(
+    List<List<String>> schedule, {
+    required bool isForced,
+  }) async {
+    if (!await remindersEnabled()) {
+      if (isForced || _appliedState != null) await _cancelAll();
+      return null;
+    }
+    final plan = planReminders(schedule, await reminderTime());
+    if (!await _ensureInitialized()) {
+      return status.value = ReminderStatus(planned: plan.length, notSet: plan);
+    }
+    await _readTimeZone();
+    final hides = await hidesNames();
+    // The clock change counts as a change. A time that does not exist on that
+    // day would otherwise keep the shifted time it was set for.
+    final clock =
+        '${tz.local.name} ${tz.TZDateTime.now(tz.local).timeZoneOffset}';
+    final permissions = await _permissions();
+    // A pending notification does not tell its time, so it carries this.
+    String payload(Reminder item) =>
+        '$clock ${item.weekday} ${item.time.hour}:${item.time.minute}';
+    final state = [
+      permissions,
+      for (final item in plan)
+        '${payload(item)} ${reminderText(item, hidesNames: hides)}',
+    ].join('\n');
+    if (!isForced && state == _appliedState) return status.value;
+
+    // A new reminder replaces the old one with the same number, and leftover
+    // numbers are removed at the end. An interruption therefore never leaves
+    // the person without reminders.
+    final accepted = <int>{};
+    final onDevice = await _pendingContents();
+    bool leftOne = false;
+    for (final (id, item) in plan.take(maxScheduledReminders).indexed) {
+      final body = reminderText(item, hidesNames: hides);
+      if (_canStillArrive(item) &&
+          onDevice[id] == (body: body, payload: payload(item))) {
+        accepted.add(id);
+        leftOne = true;
+        continue;
       }
-      var notificationId = 0;
-      for (final slot in slots.take(maxScheduledReminders)) {
-        await _scheduleWeekly(
-          id: notificationId++,
-          // iOS cannot hide the body on the lock screen the way the
-          // Android private-visibility channel does, so the body stays
-          // generic there; naming the drug would disclose the diagnosis.
-          body: Platform.isIOS
-              ? 'You have a scheduled dose.'
-              : 'Scheduled dose: ${slot.name}',
-          at: _nextInstanceOf(slot.weekday, slot.time),
+      try {
+        await _schedule(
+          id: id,
+          body: body,
+          payload: payload(item),
+          at: _nextInstanceOf(item.weekday, item.time),
+          repeat: item.weekday == null
+              ? DateTimeComponents.time
+              : DateTimeComponents.dayOfWeekAndTime,
         );
+        accepted.add(id);
+      } catch (e) {
+        _logger.warning('One medication reminder could not be scheduled');
       }
-      return dropped > 0 ? dropped : 0;
+    }
+    try {
+      final pending = {
+        for (final request in await _plugin.pendingNotificationRequests())
+          request.id,
+      };
+      for (final id in pending.difference(accepted)) {
+        await _plugin.cancel(id);
+      }
+      // The device can drop a reminder without an error.
+      accepted.retainAll(pending);
+      // A reminder that was left alone is set again by a later refresh.
+      _appliedState = leftOne ? null : state;
     } catch (e) {
-      _logger.warning('Unable to schedule medication reminders');
-      return 0;
+      _logger.warning('The scheduled reminders could not be checked');
+      _appliedState = null;
+    }
+    return status.value = ReminderStatus(
+      planned: plan.length,
+      notSet: [
+        for (final (id, item) in plan.indexed)
+          if (!accepted.contains(id)) item,
+      ],
+    );
+  }
+
+  /// The text and the payload of each reminder that the device lists.
+  Future<Map<int, ({String? body, String? payload})>> _pendingContents() async {
+    try {
+      return {
+        for (final request in await _plugin.pendingNotificationRequests())
+          request.id: (body: request.body, payload: request.payload),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Whether [reminder] was due within the last hour. Android can deliver it
+  /// that late, and setting it again would move it to its next day.
+  ///
+  /// The other reminders are always set again, because Android also lists the
+  /// ones that it dropped when the app was force-stopped.
+  static bool _canStillArrive(Reminder reminder) {
+    final now = tz.TZDateTime.now(tz.local);
+    return [0, 1].any((daysAgo) {
+      final due = tz.TZDateTime(
+        tz.local,
+        now.year,
+        now.month,
+        now.day - daysAgo,
+        reminder.time.hour,
+        reminder.time.minute,
+      );
+      final late = now.difference(due);
+      return (reminder.weekday ?? due.weekday) == due.weekday &&
+          !late.isNegative &&
+          late < const Duration(hours: 1);
+    });
+  }
+
+  /// The permissions that decide whether and how a reminder arrives. The
+  /// device can drop reminders while notifications are off.
+  Future<String> _permissions() async {
+    try {
+      final allowed = switch (defaultTargetPlatform) {
+        TargetPlatform.android =>
+          await _plugin
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.areNotificationsEnabled(),
+        _ =>
+          (await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    IOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.checkPermissions())
+              ?.isEnabled,
+      };
+      return '$allowed ${await exactRemindersAvailable()}';
+    } catch (_) {
+      return '';
     }
   }
 
@@ -284,10 +547,12 @@ class MedicationReminderService {
   /// Medication timing is clinically minute-sensitive, so exact delivery is
   /// attempted first; devices that deny the exact-alarm permission fall
   /// back to inexact scheduling rather than losing the reminder.
-  Future<void> _scheduleWeekly({
+  Future<void> _schedule({
     required int id,
     required String body,
+    required String payload,
     required tz.TZDateTime at,
+    required DateTimeComponents repeat,
   }) async {
     try {
       await _plugin.zonedSchedule(
@@ -297,7 +562,8 @@ class MedicationReminderService {
         at,
         _details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: payload,
+        matchDateTimeComponents: repeat,
       );
     } on PlatformException {
       await _plugin.zonedSchedule(
@@ -307,12 +573,14 @@ class MedicationReminderService {
         at,
         _details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: payload,
+        matchDateTimeComponents: repeat,
       );
     }
   }
 
-  tz.TZDateTime _nextInstanceOf(int weekday, TimeOfDay time) {
+  /// The next [time] on [weekday], or on any day when it is null.
+  tz.TZDateTime _nextInstanceOf(int? weekday, TimeOfDay time) {
     // Walk calendar days by reconstructing from components instead of
     // adding 24h Durations: across a DST transition the Duration walk
     // lands an hour off the configured dose time.
@@ -326,7 +594,8 @@ class MedicationReminderService {
       time.hour,
       time.minute,
     );
-    while (scheduled.weekday != weekday || scheduled.isBefore(now)) {
+    while ((weekday != null && scheduled.weekday != weekday) ||
+        scheduled.isBefore(now)) {
       dayOffset += 1;
       scheduled = tz.TZDateTime(
         tz.local,

@@ -29,8 +29,26 @@ class SeverityPicker extends StatelessWidget {
 
   static const double _height = 88;
 
-  /// Width of the longest single word, "Moderate", at the normal text size.
-  static const double _labelWidth = 66;
+  /// Width of the longest word in the labels, in the weight of a selected
+  /// one, so no label breaks inside a word.
+  static double _widestWord(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: [
+          for (final severity in Severity.values)
+            severity.label.replaceAll(' ', '\n'),
+        ].join('\n'),
+        style: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
 
   void _select(Severity next) {
     if (next == value) return;
@@ -52,14 +70,12 @@ class SeverityPicker extends StatelessWidget {
   }
 
   static String _semanticLabel(Severity severity) =>
-      '${severity.label}, ${severity.level} of 5';
+      '${severity.label}, severity ${severity.level} of 5';
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final needed =
-          MediaQuery.textScalerOf(context).scale(10) / 10 * _labelWidth;
-      return box.maxWidth / Severity.values.length < needed
+      return box.maxWidth / Severity.values.length < _widestWord(context)
           ? _buildList()
           : _buildBars(context, box.maxWidth);
     },
@@ -155,10 +171,24 @@ class SeverityPicker extends StatelessWidget {
         const SizedBox(height: AppSpace.s3),
         Semantics(
           liveRegion: true,
-          child: Text(
-            value?.feeling ?? 'No severity selected',
-            textAlign: TextAlign.center,
-            style: textTheme.bodyMedium,
+          child: Column(
+            children: [
+              Text(
+                value == null
+                    ? 'No severity selected'
+                    : '${value!.label}, $level of 5',
+                textAlign: TextAlign.center,
+                style: textTheme.titleSmall?.copyWith(
+                  color: value == null ? colors.textSecondary : null,
+                ),
+              ),
+              if (value case final chosen?)
+                Text(
+                  chosen.feeling,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium,
+                ),
+            ],
           ),
         ),
       ],

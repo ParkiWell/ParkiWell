@@ -4,6 +4,8 @@ import '../services/custom_symptoms.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
 
+export '../services/custom_symptoms.dart' show commonSymptoms, splitSymptom;
+
 /// The five levels of a symptom.
 enum Severity {
   veryMild('Very Mild', 'Very mild', 'Barely noticeable'),
@@ -40,39 +42,12 @@ enum Severity {
   }
 }
 
-/// Common changes to choose from, in plain words.
-const List<String> commonSymptoms = [
-  'Tremor',
-  'Stiffness',
-  'Slowness',
-  'Balance',
-  'Freezing',
-  'Tiredness',
-  'Sleep',
-  'Mood',
-  'Pain',
-];
-
 /// Builds the saved text from a chosen symptom and a note. Either one can
 /// be missing. The text stays readable in an export: "Tremor: left hand".
 String composeSymptom(String? symptom, String note) {
   final trimmed = note.trim();
   if (symptom == null) return trimmed;
   return trimmed.isEmpty ? symptom : '$symptom: $trimmed';
-}
-
-/// Splits saved text back into a symptom and a note. Text that does not
-/// start with a common symptom or one the person added is all note.
-({String? symptom, String note}) splitSymptom(String text) {
-  for (final symptom in commonSymptoms.followedBy(
-    CustomSymptomStore.shared.known,
-  )) {
-    if (text == symptom) return (symptom: symptom, note: '');
-    if (text.startsWith('$symptom: ')) {
-      return (symptom: symptom, note: text.substring(symptom.length + 2));
-    }
-  }
-  return (symptom: null, note: text);
 }
 
 /// One saved symptom.

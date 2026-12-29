@@ -12,7 +12,6 @@ import '../widgets/status_card.dart';
 import 'motion_ai_summary_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_coach_preferences.dart';
-import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
 import 'motion_routine_exercise_result.dart';
 import 'motion_score.dart';
@@ -114,7 +113,7 @@ class MotionRoutineResultsScreen extends StatelessWidget {
             ],
             if (next != null) ...<Widget>[
               gap,
-              const SectionHeading(title: 'What to try next'),
+              const SectionHeading(title: 'Suggested focus'),
               const SizedBox(height: AppSpace.heading),
               Text(next, style: text.bodyLarge),
               for (final String line in alsoNext)
@@ -171,7 +170,7 @@ class MotionRoutineResultsScreen extends StatelessWidget {
             const SectionHeading(title: 'About these results'),
             const SizedBox(height: AppSpace.heading),
             Text(
-              '${record.overallScore == null ? '' : '$movementScoreMeaning '}'
+              '${record.overallScore == null ? '' : '$movementScoreBasis '}'
               'These results are not a diagnosis. Move within a comfortable '
               'range, and stop if you feel pain, dizziness, or discomfort.',
               style: text.bodyMedium,
@@ -221,7 +220,12 @@ class _Done extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Semantics(header: true, child: Text(title, style: text.headlineLarge)),
-        const SizedBox(height: AppSpace.s2),
+        const SizedBox(height: AppSpace.s1),
+        Text(
+          sessionTimeLabel(context, record.completedAt),
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: AppSpace.s1),
         MetadataLine(<String>[
           switch (count) {
             0 => 'No repetitions counted',
@@ -262,11 +266,11 @@ class _Score extends StatelessWidget {
       );
     }
     return MotionScore(
-      label: 'Movement score',
+      label: 'Movement match score',
       score: score,
       lines: <String>[
-        scoreMeaning(score),
         if (trend case final double delta) _comparedWithRecent(delta),
+        movementScoreMeaning,
       ],
     );
   }

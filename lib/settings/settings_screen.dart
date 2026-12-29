@@ -180,8 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               ValueRow(
                 title: 'Backup and data',
-                // A card above already gives the state in these two cases.
-                value: invites || needsAttention ? null : backup.short,
+                value: backup.short,
                 onTap: _openBackup,
               ),
               ValueRow(
@@ -191,19 +190,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: AppSpace.section),
-          if (!account.isGuest) ...[
-            GroupedSection(
-              children: [
+          GroupedSection(
+            header: account.isGuest ? null : 'Account',
+            children: [
+              if (!account.isGuest)
                 _ActionRow(
                   title: 'Sign out',
                   onTap: () => confirmSignOut(context, account),
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s6),
-          ],
-          GroupedSection(
-            children: [
               _ActionRow(
                 title: account.isGuest ? 'Erase all data' : 'Delete account',
                 isDestructive: true,

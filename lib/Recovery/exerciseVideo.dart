@@ -186,8 +186,8 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       showAppMessage(
         context,
         isDenied
-            ? "ParkiWell can't use your camera. Allow camera access in your "
-                  'device settings, then try again.'
+            ? 'Camera access is turned off. To record a video, allow it for '
+                  'ParkiWell in your device settings.'
             : "Couldn't record the video. Try again.",
       );
     } finally {
@@ -201,7 +201,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     final confirmed = await showChoiceDialog<bool>(
       context,
       title: 'Delete this recording?',
-      message: "You can't recover it after it is deleted.",
+      message: 'This cannot be undone.',
       primary: const DialogChoice(
         'Delete recording',
         true,

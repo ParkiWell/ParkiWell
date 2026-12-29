@@ -72,6 +72,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   final Stopwatch _sinceStill = Stopwatch();
   bool _seeking = false;
 
+  /// True while the question about leaving is open.
+  bool _asking = false;
+
   @override
   void initState() {
     super.initState();
@@ -114,6 +117,11 @@ class _MotionReportScreenState extends State<MotionReportScreen>
 
   void _onState() {
     final MotionReportState state = _controller.state;
+    if (_asking && state is! MotionReportWorking) {
+      // The analysis ended by itself, so there is nothing left to cancel.
+      final ModalRoute<Object?>? own = ModalRoute.of(context);
+      Navigator.of(context).popUntil((Route<Object?> route) => route == own);
+    }
     if (state is MotionReportReady && state != _playbackFor) {
       if (state.report.hasMeasurements) HapticUtils.success();
       _preparePlayback();
@@ -168,15 +176,24 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     }
   }
 
+  bool get _deletesRecording =>
+      widget.request.deleteWhenDone && widget.request.recordedNow;
+
   /// Leaving the analysis loses a recording that exists nowhere else, so that
   /// case asks first.
   bool get _asksBeforeLeaving =>
-      widget.request.deleteWhenDone &&
-      widget.request.recordedNow &&
-      _controller.state is MotionReportWorking;
+      _deletesRecording && _controller.state is MotionReportWorking;
+
+  /// Opens the share sheet for a recording that is deleted with this page, or
+  /// null when there is none that plays.
+  ValueChanged<Rect?>? get _onShare => _deletesRecording && _player != null
+      ? (Rect? at) => unawaited(_share(at))
+      : null;
 
   Future<void> _cancel() async {
+    if (_asking) return;
     if (_asksBeforeLeaving) {
+      _asking = true;
       final bool? leave = await showChoiceDialog<bool>(
         context,
         title: 'Cancel movement analysis?',
@@ -190,6 +207,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         ),
         cancelLabel: 'Continue analysis',
       );
+      _asking = false;
       if (leave != true || !mounted) return;
     }
     Navigator.of(context).pop();
@@ -282,10 +300,13 @@ class _MotionReportScreenState extends State<MotionReportScreen>
 
   Widget _failed(MotionVideoFailure failure) {
     final bool canRetry =
-        failure == MotionVideoFailure.modelFailed && widget.request.hasVideo;
+        widget.request.hasVideo &&
+        (failure == MotionVideoFailure.modelFailed ||
+            failure == MotionVideoFailure.cancelled);
     final (:String title, :String body) = videoFailureCopy(
       failure,
       recorded: widget.request.fromCoach,
+      deletesVideo: _deletesRecording,
     );
     return MotionReportProblem(
       exercise: widget.request.exercise,
@@ -297,6 +318,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           ? (label: 'Try again', onPressed: _controller.start)
           : _another,
       secondary: canRetry ? _another : null,
+      onShare: _onShare,
     );
   }
 
@@ -322,6 +344,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
               onPressed: () => unawaited(_controller.compareWith(likely)),
             ),
       secondary: likely == null ? null : _another,
+      onShare: _onShare,
     );
   }
 
@@ -333,9 +356,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   }
 
   Widget _report(MotionReportReady state) {
-    final bool ownsFile = widget.request.deleteWhenDone;
-    final bool canShare =
-        ownsFile && widget.request.recordedNow && _player != null;
     final MotionSessionRecord? record = _controller.record;
     return MotionReportPage(
       title: state.exercise.shortTitle,
@@ -346,15 +366,20 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       guidePose: _controller.library.guidePoses?[state.exercise.exerciseId],
       poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
+      // A video from the library can show an earlier day.
+      date: widget.request.recordedNow ? record?.completedAt : null,
+      previous: record == null
+          ? null
+          : _controller.history.resultBefore(record),
       actions: MotionReportActions(
         onPractice: () => _practice(state.exercise),
-        onShare: canShare ? (Rect? at) => unawaited(_share(at)) : null,
+        onShare: _onShare,
         onSave: record != null && !_controller.isSaved
             ? () => unawaited(_saveAgain())
             : null,
         onDelete: _controller.isSaved ? () => unawaited(_delete()) : null,
         caption: <String>[
-          if (canShare) 'The video will be deleted when you leave this page.',
+          if (_onShare != null) motionVideoDeletion,
           if (_controller.isSaved) 'Your report is saved in Movement progress.',
         ].join(' '),
       ),
@@ -399,6 +424,7 @@ class StoredMotionReportScreen extends StatelessWidget {
       title: exercise?.shortTitle ?? record.routineName,
       report: report,
       date: record.completedAt,
+      previous: history.resultBefore(record),
       actions: MotionReportActions(
         onPractice: exercise == null
             ? null

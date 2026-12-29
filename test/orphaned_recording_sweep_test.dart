@@ -27,10 +27,24 @@ void main() {
       file('0b7c/picked.MOV'),
       file('share_plus/REC_1.mp4'),
     ];
-    final File picture = file('0b7c/profile.jpg');
+    // Exports with a readable health record, and a picked copy of one.
+    final List<File> exports = <File>[
+      file('parkiwell-backup-x1/parkiwell-backup-2026-12-29.json'),
+      file('parkiwell-backup.json'),
+      file('0b7c/parkiwell-backup-2026-12-29 (1).json'),
+      file('parkiwell-summary-x1/parkiwell-summary.txt'),
+    ];
+    final List<File> others = <File>[
+      file('0b7c/profile.jpg'),
+      file('settings.json'),
+      file('parkiwell-backup-x1/notes.txt'),
+    ];
 
-    expect(await sweepOrphanedRecordings(), 4);
-    expect(videos.where((File video) => video.existsSync()), isEmpty);
-    expect(picture.existsSync(), isTrue);
+    expect(await sweepOrphanedRecordings(), 8);
+    expect(
+      videos.followedBy(exports).where((File file) => file.existsSync()),
+      isEmpty,
+    );
+    expect(others.every((File file) => file.existsSync()), isTrue);
   });
 }

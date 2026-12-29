@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
+import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/utils/log_timestamp.dart';
 
 void main() {
   final now = DateTime(2026, 12, 23, 12);
@@ -57,40 +59,151 @@ void main() {
     expect(months.last.end, DateTime(2027, 1));
   });
 
-  test('the sentence says how many, how often, and how strong', () {
-    final log = [
-      ['09:00, 22 December 2026', 'Tremor', 'Moderate'],
-      ['15:00, 22 December 2026', 'Tremor', 'Severe'],
-      ['15:00, 20 December 2026', 'Stiffness', 'Moderate'],
-      ['15:00, 1 October 2026', 'Stiffness', 'Mild'],
-    ];
-    String summary(TrendRange range) =>
-        SymptomTrend.build(entries(log), range, now).summary;
-    expect(
-      summary(TrendRange.twoWeeks),
-      'You logged 3 symptom entries on 2 of the past 14 days. Tremor was the '
-      'most frequently recorded symptom, and the typical severity was '
-      'moderate.',
-    );
-    // Tremor and stiffness tie, so neither one is named.
-    expect(
-      summary(TrendRange.threeMonths),
-      'You logged 4 symptom entries in the past 3 months. The typical severity '
-      'was moderate.',
-    );
-    expect(
-      SymptomTrend.build(
-        entries([log.first]),
-        TrendRange.twoWeeks,
-        now,
-      ).summary,
-      'You logged 1 symptom entry in the past 14 days, rated moderate.',
-    );
-    expect(
-      SymptomTrend.build([], TrendRange.year, now).summary,
-      'No symptoms logged in the past 12 months.',
-    );
+  group('the facts', () {
+    SymptomTrend trend(List<List<String>> log, [String? symptom]) =>
+        SymptomTrend.build(
+          entries(log),
+          TrendRange.twoWeeks,
+          now,
+          symptom: symptom,
+        );
+
+    test('they give the entries, the days, and the leading symptom', () {
+      final result = trend([
+        ['09:00, 22 December 2026', 'Tremor', 'Moderate'],
+        ['15:00, 22 December 2026', 'Tremor', 'Severe'],
+        ['15:00, 20 December 2026', 'Stiffness', 'Very mild'],
+        ['15:00, 1 October 2026', 'Stiffness', 'Mild'],
+        ['16:00, 1 October 2026', 'Stiffness', 'Mild'],
+      ]);
+      expect(result.facts, [
+        '3 symptom entries',
+        'Recorded on 2 days',
+        'Most frequently recorded: Tremor (2 entries)',
+      ]);
+      // The chart leaves out the very mild stiffness.
+      expect(result.symptom, 'Tremor');
+      expect(result.symptomFacts, ['2 entries on 1 day', 'Moderate to severe']);
+      expect(result.buckets.map((bucket) => bucket.count).toSet(), {0, 2});
+    });
+
+    test('a tie names both symptoms, or counts three or more', () {
+      List<List<String>> twice(List<String> names) => [
+        for (final name in names)
+          for (final day in [20, 21])
+            ['09:00, $day December 2026', name, 'Mild'],
+      ];
+      expect(
+        trend(twice(['Tremor', 'Pain'])).facts.last,
+        'Most frequently recorded: Pain and Tremor (2 entries each)',
+      );
+      expect(
+        trend(twice(['Tremor', 'Pain', 'Mood'])).facts.last,
+        'Most frequently recorded: 3 symptoms (2 entries each)',
+      );
+    });
+
+    test('no symptom leads when each one was recorded once', () {
+      expect(
+        trend([
+          ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+          ['09:00, 21 December 2026', 'Pain', 'Mild'],
+        ]).facts,
+        ['2 symptom entries', 'Recorded on 2 days'],
+      );
+    });
+
+    test('one entry has its date', () {
+      final result = trend([
+        ['09:00, 20 December 2026', 'Tremor', 'Moderate'],
+      ]);
+      expect(result.facts, [
+        '1 symptom entry',
+        'Recorded on December 20',
+        'Symptom: Tremor',
+      ]);
+      expect(result.symptomFacts, ['1 entry', 'Moderate']);
+    });
+
+    test('a period without entries says so', () {
+      final result = trend([
+        ['09:00, 1 October 2026', 'Tremor', 'Moderate'],
+      ]);
+      expect(result.isEmpty, isTrue);
+      expect(result.facts, ['No symptom entries in this period']);
+    });
+
+    test('a symptom that was asked for stays when it has no entries', () {
+      final result = trend([
+        ['09:00, 20 December 2026', 'Tremor', 'Moderate'],
+      ], 'Pain');
+      expect(result.symptom, 'Pain');
+      expect(result.symptomFacts, isEmpty);
+      expect(result.hasSeverity, isFalse);
+      expect(result.isEmpty, isFalse);
+    });
   });
+
+  test('entries around midnight stay on their own local day', () {
+    final trend = SymptomTrend.build(
+      entries([
+        ['23:59, 9 December 2026', 'Tremor', 'Mild'],
+        ['00:00, 10 December 2026', 'Tremor', 'Mild'],
+        ['23:59, 22 December 2026', 'Tremor', 'Mild'],
+        ['00:00, 23 December 2026', 'Tremor', 'Mild'],
+      ]),
+      TrendRange.twoWeeks,
+      now,
+    );
+    expect(trend.total, 3, reason: 'December 9 is before the 14 days');
+    expect(trend.buckets.first.count, 1);
+    expect(trend.buckets[12].count, 1);
+    expect(trend.buckets[13].count, 1);
+  });
+
+  // The clocks change on March 8 and November 1, 2026 in the United States,
+  // and on March 29 and October 25 in Europe.
+  for (final change in [(3, 8), (3, 29), (10, 25), (11, 1)]) {
+    test('days keep their midnights when the clocks change: $change', () {
+      final (month, day) = change;
+      final after = DateTime(2026, month, day + 1, 12);
+      String at(String time, int offset) {
+        final date = DateTime(2026, month, day + offset);
+        return '$time, ${date.day} '
+            '${logMonthNames[date.month - 1]} ${date.year}';
+      }
+
+      final log = [
+        [at('23:59', -1), 'Tremor', 'Mild'],
+        [at('00:00', 0), 'Tremor', 'Mild'],
+        [at('03:30', 0), 'Tremor', 'Mild'],
+        [at('23:59', 0), 'Tremor', 'Mild'],
+        [at('00:00', 1), 'Tremor', 'Mild'],
+      ];
+      final trend = SymptomTrend.build(
+        entries(log),
+        TrendRange.twoWeeks,
+        after,
+      );
+      expect(trend.buckets.every((bucket) => bucket.start.hour == 0), isTrue);
+      expect(
+        [for (final bucket in trend.buckets.skip(11)) bucket.count],
+        [1, 3, 1],
+      );
+      // Home counts the same entry as one of today.
+      final plan = TodayPlan.build(
+        schedule: const [],
+        scheduleIds: const [],
+        medicationEvents: const [],
+        log: log,
+        recoverySessions: const [],
+        movementGoal: 0,
+        speechGoal: 0,
+        now: after,
+      );
+      expect(plan.symptoms, hasLength(trend.buckets.last.count));
+    });
+  }
 
   test('the chart opens on the shortest range that has an entry', () {
     TrendRange best(String time) => SymptomTrend.bestRange(

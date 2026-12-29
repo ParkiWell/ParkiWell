@@ -198,6 +198,23 @@ void main() {
     expect(fewer.onPressed, isNull);
   });
 
+  testWidgets('skipping priorities and goals saves none', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Movement exercises');
+    await tapText(tester, 'Skip for now');
+    expect(find.text('Set your weekly goals'), findsOneWidget);
+    await tapText(tester, 'Skip for now');
+    await tapText(tester, TermsAgreement.text);
+    await tapText(tester, 'Finish setup');
+
+    expect(CareFocusStore.shared.selected, isEmpty);
+    expect(singleton.weeklyPhysicalExerciseGoal, 0);
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+  });
+
   testWidgets('back returns to the previous question with its answer', (
     tester,
   ) async {

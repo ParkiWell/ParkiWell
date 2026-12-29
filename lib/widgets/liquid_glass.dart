@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
+import 'app_page.dart' show kMaxContentWidth, scaledIconSize;
 import 'liquid_lens.dart';
 
 /// The color of the page canvas [y] logical pixels below the top of a
@@ -453,6 +456,7 @@ class GlassIconButton extends StatelessWidget {
       // The tap action sits on this node because ExcludeSemantics hides
       // the InkWell's own action from assistive technology.
       child: Semantics(
+        container: true,
         button: true,
         label: tooltip,
         enabled: onPressed != null,
@@ -481,7 +485,8 @@ class GlassIconButton extends StatelessWidget {
                   height: size,
                   child: Icon(
                     icon,
-                    size: 22,
+                    // The icon grows inside a target of one size.
+                    size: math.min(scaledIconSize(context, 22), size * 0.6),
                     color: iconColor ?? colors.textPrimary,
                   ),
                 ),
@@ -532,7 +537,7 @@ class GlassDock extends StatelessWidget {
           child: ConstrainedBox(
             // The button lines up with the content column on an iPad.
             constraints: const BoxConstraints(
-              maxWidth: 720 - AppSpace.gutter * 2,
+              maxWidth: kMaxContentWidth - AppSpace.gutter * 2,
             ),
             child: SizedBox(width: double.infinity, child: child),
           ),
@@ -568,7 +573,7 @@ class SectionHeading extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text(title, style: textTheme.titleLarge),
+                child: WholeWordText(title, style: textTheme.titleLarge),
               ),
               if (description != null) ...[
                 const SizedBox(height: AppSpace.s1),

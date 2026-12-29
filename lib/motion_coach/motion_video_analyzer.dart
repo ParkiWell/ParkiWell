@@ -27,10 +27,8 @@ enum MotionVideoFailure {
     'No person was found in the video. Choose one that shows your whole body '
     'in good light.',
   ),
-  cancelled('The video analysis was cancelled.'),
-  modelFailed(
-    'The video analysis did not finish. Close other apps, then try again.',
-  );
+  cancelled('The video analysis was canceled.'),
+  modelFailed('The video analysis did not finish. Try again.');
 
   const MotionVideoFailure(this.message);
 

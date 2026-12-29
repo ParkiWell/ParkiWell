@@ -279,7 +279,9 @@ class MotionSessionView extends StatelessWidget {
       title:
           problem?.title ??
           (controller.isStarted ? 'Session paused' : 'The camera is off'),
-      body: problem?.body ?? _pausedText,
+      body: problem == null
+          ? _pausedText
+          : <String>[problem.body, ?_kept].join('\n\n'),
       actions: <Widget>[
         ..._remedies(problem),
         if (controller.canFinishEarly)
@@ -325,17 +327,20 @@ class MotionSessionView extends StatelessWidget {
     };
   }
 
+  /// The repetitions that a pause or a problem does not lose, or null.
+  String? get _kept => switch (controller.repSerial) {
+    0 => null,
+    1 => '1 completed repetition is saved for this session.',
+    final int count =>
+      '$count completed repetitions are saved for this session.',
+  };
+
   /// What the pause keeps and what the camera does meanwhile.
   String get _pausedText {
     if (!controller.isStarted) {
       return "Open the camera when you're ready to get into position.";
     }
-    final int count = controller.repSerial;
-    final String kept = switch (count) {
-      0 => '',
-      1 => '1 completed repetition is saved for this session. ',
-      _ => '$count completed repetitions are saved for this session. ',
-    };
+    final String kept = _kept == null ? '' : '$_kept ';
     if (!isExercise) return '${kept}The camera is off until you resume.';
     if (driver != null && isRecording) {
       return '${kept}Recording is paused until you resume.';

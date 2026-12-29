@@ -79,6 +79,7 @@ final class MovementMeasurement {
     required this.verdict,
     required this.shapeDistanceDeg,
     required this.form,
+    required this.checkedForm,
     required this.directionSide,
   });
 
@@ -96,6 +97,10 @@ final class MovementMeasurement {
   /// Aligned distance from the size-adjusted reference, in degrees per step.
   final double? shapeDistanceDeg;
   final List<FormObservation> form;
+
+  /// Issues that enough of the body was in view to look for. One that is
+  /// missing from [form] is absent only when it is listed here.
+  final Set<FormIssue> checkedForm;
 
   /// Side the person leaned or turned toward, for exercises without a left
   /// and right limb.
@@ -141,6 +146,12 @@ MovementMeasurement measureMovement({
         ..._trunkForm(spec, pattern),
       ],
     ],
+    checkedForm: <FormIssue>{
+      if (aligned != null && (pattern?.showsElbows ?? false))
+        FormIssue.bentElbow,
+      if (pattern?.restTilt != null && pattern?.peakTilt != null)
+        FormIssue.sideLean,
+    },
     directionSide: switch (spec.exerciseId) {
       'seated_lateral_trunk_lean' => _tiltSide(pattern?.peakTilt),
       'seated_upper_body_turn' => pattern?.turnSide,

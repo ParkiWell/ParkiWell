@@ -101,7 +101,7 @@ void main() {
   Future<void> getInPlace(WidgetTester tester) async {
     body.wait(60);
     await run(tester, 100);
-    expect(find.text('Good. Stay right there'), findsOneWidget);
+    expect(find.text("You're in view."), findsOneWidget);
     await run(tester, 2400);
     expect(find.text('Watch the instructor'), findsOneWidget);
     await run(tester, 5600);
@@ -135,7 +135,7 @@ void main() {
     await raise(tester);
     expect(find.text('2 repetitions counted'), findsOneWidget);
     await run(tester, 2400);
-    expect(find.text('Watch a smaller movement'), findsOneWidget);
+    expect(find.text('See how movement feedback works'), findsOneWidget);
     await run(tester, 5600);
 
     await raise(tester, size: 32);
@@ -151,7 +151,7 @@ void main() {
     expect(driver.disposeCalls, 1);
     expect(driver.startCalls, 0, reason: 'nothing is recorded');
     expect(coachVoiceLines(), containsAll(speaker.spoken));
-    await run(tester, 3200);
+    await run(tester, 8200);
     await tester.tap(find.text('Done'));
     await run(tester, 600);
     expect(find.text('Open'), findsOneWidget);
@@ -206,8 +206,9 @@ void main() {
       await tester.tap(find.text('Skip step'));
       await run(tester, 100);
     }
-    expect(find.text('Your exercise starts next.'), findsOneWidget);
-    await run(tester, 3800);
+    expect(find.textContaining('Your exercise starts next.'), findsOneWidget);
+    expect(find.textContaining('tap the pause button'), findsOneWidget);
+    await run(tester, 8800);
     expect(find.text('Open'), findsOneWidget);
     expect(driver.disposeCalls, 1);
   });

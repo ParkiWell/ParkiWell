@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../motion_coach/motion_exercise_catalog.dart'
     show youTubeEmbeddedPlayerHeaders;
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/webview_policy.dart';
@@ -49,6 +50,13 @@ Uri sessionEmbedUri(String videoId) => Uri.https(
   {'playsinline': '1', 'controls': '1', 'rel': '0'},
 );
 
+/// Whether [error] means that the player itself did not load.
+///
+/// A failed image or script inside the embed does not. Neither does a load that
+/// another one replaced, which iOS reports as NSURLErrorCancelled (-999).
+bool isPlayerFailure(WebResourceError error) =>
+    error.isForMainFrame == true && error.errorCode != -999;
+
 /// Starts loading the full video of [videoId].
 ///
 /// [onLoading] follows each page load, and [onFailed] reports that the player
@@ -65,9 +73,7 @@ WebViewController createSessionPlayer(
       onPageStarted: (_) => onLoading(true),
       onPageFinished: (_) => onLoading(false),
       onWebResourceError: (error) {
-        // A failed image or script inside the embed does not mean that the
-        // player failed. Only a main frame error drops the player.
-        if (error.isForMainFrame == true) onFailed();
+        if (isPlayerFailure(error)) onFailed();
       },
     ),
   )
@@ -146,7 +152,12 @@ class SessionPlayerPage extends StatelessWidget {
                 youtubeUrl: controller == null ? null : youtubeUrl,
               ),
               const SizedBox(height: AppSpace.s6),
-              SessionCompletionBar(title: session.title, onLog: onLog),
+              SessionCompletionBar(
+                title: session.title,
+                onLog: onLog,
+                timesRecorded: (day) =>
+                    timesRecordedOn(Singleton(), session.videoId, day),
+              ),
               ...extras,
             ],
           ),

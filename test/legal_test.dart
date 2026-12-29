@@ -43,7 +43,7 @@ void main() {
 
       test('${type.title} is complete', () {
         expect(source, startsWith('# ${type.title}\n'));
-        expect(source, contains('December 28, 2026'));
+        expect(source, contains('December 29, 2026'));
         expect(source, contains(legalContactEmail));
         expect(source, isNot(contains('Jesse')));
         // Text that still waits for a fact must not ship.
@@ -67,7 +67,7 @@ void main() {
     }
 
     test('the version matches the date of the documents', () {
-      expect(LegalAcceptance.version, '2026-12-28');
+      expect(LegalAcceptance.version, '2026-12-29');
     });
 
     test('a line becomes a block with its links and bold parts', () {

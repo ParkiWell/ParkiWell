@@ -62,9 +62,13 @@ class _ModernButtonState extends State<ModernButton> {
     }
 
     return Semantics(
+      container: true,
       button: true,
       enabled: !widget.isLoading,
       label: widget.text,
+      value: widget.isLoading ? 'In progress' : null,
+      onTap: widget.isLoading ? null : activate,
+      excludeSemantics: true,
       // FocusableActionDetector gives keyboard and switch-access users a
       // way to reach and activate the control.
       child: FocusableActionDetector(
@@ -100,51 +104,34 @@ class _ModernButtonState extends State<ModernButton> {
                 color: widget.isOutlined
                     ? (_isPressed ? colors.surfaceVariant : colors.surface)
                     : (_isPressed
-                          ? fill.blend(colors.textOnPrimary, 0.12)
+                          ? fill.blend(colors.textPrimary, 0.12)
                           : fill),
                 shape: StadiumBorder(
                   side: _isFocused
-                      ? BorderSide(color: colors.primaryLight, width: 3)
+                      // Ink stands out from the fill and from the page.
+                      ? BorderSide(color: colors.textPrimary, width: 3)
                       : widget.isOutlined
                       ? BorderSide(color: colors.border, width: 1.2)
                       : BorderSide.none,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
+              // The label keeps its place while the action runs, so the
+              // button and the content around it do not change size.
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
+                  Visibility.maintain(
+                    visible: !widget.isLoading,
+                    child: _label(context, label),
+                  ),
                   if (widget.isLoading)
-                    SizedBox(
-                      width: 20,
-                      height: 20,
+                    SizedBox.square(
+                      dimension: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
                         valueColor: AlwaysStoppedAnimation(label),
                       ),
-                    )
-                  else ...[
-                    // Beside text that wraps, the icon would sit far from the
-                    // words and take their width.
-                    if (widget.icon != null && !usesLargeText(context)) ...[
-                      Icon(
-                        widget.icon,
-                        color: label,
-                        size: scaledIconSize(context, 20),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Flexible(
-                      child: Text(
-                        widget.text,
-                        textAlign: TextAlign.center,
-                        textScaler: buttonTextScaler(context),
-                        style: Theme.of(
-                          context,
-                        ).textTheme.labelLarge?.copyWith(color: label),
-                      ),
                     ),
-                  ],
                 ],
               ),
             ),
@@ -153,6 +140,27 @@ class _ModernButtonState extends State<ModernButton> {
       ),
     );
   }
+
+  Widget _label(BuildContext context, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      // Beside text that wraps, the icon would sit far from the words and take
+      // their width.
+      if (widget.icon != null && !usesLargeText(context)) ...[
+        Icon(widget.icon, color: color, size: scaledIconSize(context, 20)),
+        const SizedBox(width: 10),
+      ],
+      Flexible(
+        child: Text(
+          widget.text,
+          textAlign: TextAlign.center,
+          textScaler: buttonTextScaler(context),
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
+        ),
+      ),
+    ],
+  );
 }
 
 /// A secondary action shown as text, such as a link to more detail. It has the
@@ -189,7 +197,9 @@ class TextActionButton extends StatelessWidget {
               HapticUtils.lightImpact();
               onPressed!();
             },
-      icon: icon == null ? null : Icon(icon, size: scaledIconSize(context, 20)),
+      icon: icon == null || usesLargeText(context)
+          ? null
+          : Icon(icon, size: scaledIconSize(context, 20)),
       label: Text(
         text,
         textAlign: TextAlign.center,

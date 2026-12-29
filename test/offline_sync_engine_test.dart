@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 
@@ -53,6 +55,88 @@ void main() {
         expect(restored.pendingCount, 0);
       },
     );
+
+    test('a batch that cannot be stored leaves the queue as it was', () async {
+      final store = _MemoryMutationJournalStore();
+      final engine = OfflineSyncEngine(store);
+      await engine.initialize();
+      SyncMutation log(String id, int minute) => SyncMutation(
+        mutationId: 'm-$id-$minute',
+        entityType: SyncEntityType.log,
+        entityId: id,
+        operation: SyncMutationOperation.upsert,
+        payload: const <String, dynamic>{},
+        clientUpdatedAt: DateTime.utc(2026, 1, 1, 0, minute),
+        sequence: 0,
+      );
+      await engine.enqueueAll([log('a', 0)]);
+      final stored = store.encoded;
+
+      store.isFull = true;
+      await expectLater(
+        engine.enqueueAll([log('a', 1), log('b', 1)]),
+        throwsStateError,
+      );
+      expect(engine.pendingMutations.single.mutationId, 'm-a-0');
+      expect(store.encoded, stored);
+    });
+
+    test('a change waits for an exclusive operation and is kept', () async {
+      final store = _MemoryMutationJournalStore();
+      final engine = OfflineSyncEngine(store);
+      await engine.initialize();
+      final steps = <String>[];
+      final gate = Completer<void>();
+      final exclusive = engine.exclusively((enqueueAll) async {
+        await gate.future;
+        steps.add('exclusive');
+      });
+      final change = engine
+          .enqueue(
+            mutationId: 'later',
+            entityType: SyncEntityType.log,
+            entityId: 'log-1',
+            operation: SyncMutationOperation.upsert,
+          )
+          .then((_) => steps.add('change'));
+      await pumpEventQueue();
+      expect(engine.pendingCount, 0);
+      gate.complete();
+      await Future.wait([exclusive, change]);
+      expect(steps, ['exclusive', 'change']);
+      expect(engine.pendingCount, 1);
+    });
+
+    test('a newer change replaces the refused one for the same '
+        'record', () async {
+      final store = _MemoryMutationJournalStore();
+      final engine = OfflineSyncEngine(store);
+      await engine.initialize();
+      Future<void> save(String id, int day) => engine.enqueue(
+        mutationId: id,
+        entityType: SyncEntityType.log,
+        entityId: 'log-1',
+        operation: SyncMutationOperation.upsert,
+        clientUpdatedAt: DateTime.utc(2026, 1, day),
+      );
+      await save('refused', 1);
+      for (var pass = 0; pass < OfflineSyncEngine.maxRejectedPasses; pass++) {
+        await engine.replay((_) async => const <String>{});
+      }
+      expect(engine.deadLetteredMutations, hasLength(1));
+
+      store.isFull = true;
+      await expectLater(save('newer', 2), throwsStateError);
+      expect(engine.deadLetteredMutations, hasLength(1));
+
+      store.isFull = false;
+      await save('newer', 2);
+      expect(engine.deadLetteredMutations, isEmpty);
+      final restored = OfflineSyncEngine(store);
+      await restored.initialize();
+      expect(restored.pendingMutations.single.mutationId, 'newer');
+      expect(restored.deadLetteredMutations, isEmpty);
+    });
 
     test('keeps the newest deterministic mutation for each entity', () async {
       final store = _MemoryMutationJournalStore();
@@ -371,6 +455,7 @@ int _percentile(List<int> values, double percentile) {
 
 class _MemoryMutationJournalStore implements MutationJournalStore {
   String? encoded;
+  bool isFull = false;
 
   @override
   Future<void> clear() async {
@@ -382,6 +467,7 @@ class _MemoryMutationJournalStore implements MutationJournalStore {
 
   @override
   Future<void> write(String encodedJournal) async {
+    if (isFull) throw StateError('full');
     encoded = encodedJournal;
   }
 }

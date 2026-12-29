@@ -4,13 +4,15 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, kIsWeb, visibleForTesting;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/backend_config.dart';
 import 'app_logger.dart';
+import 'auth_failure.dart';
 import 'secure_session_storage.dart';
 
 /// Outcome of a server-side account deletion request.
@@ -29,6 +31,23 @@ enum AccountDeletionResult {
   unavailable,
 }
 
+/// A reply to a request for an AI summary. [text] is null when there is none,
+/// and [isFinal] is false when asking again soon can help.
+typedef MotionSummaryReply = ({String? text, bool isFinal});
+
+/// The summary in a reply of the motion_summary function, or null when it may
+/// not be shown.
+///
+/// A function that checks each statement against its measurement also names
+/// the version of its rules. An earlier function only compared numbers, so its
+/// text has no version and is left out.
+String? checkedMotionSummary(Object? data) => switch (data) {
+  {'summary': final String summary, 'version': final String _}
+      when summary.isNotEmpty =>
+    summary,
+  _ => null,
+};
+
 class CloudAuthProfile {
   final String userId;
   final String? email;
@@ -43,11 +62,38 @@ class CloudAuthProfile {
   });
 }
 
+/// What a link from an email brought to the app.
+sealed class AccountLink {
+  const AccountLink();
+}
+
+/// The link signed someone in. The app does not use the account of [profile]
+/// before the person has finished on the account screen.
+final class VerifiedLink extends AccountLink {
+  final CloudAuthProfile profile;
+
+  const VerifiedLink(this.profile);
+}
+
+/// The link is too old, was used before, or belongs to another device.
+final class ExpiredLink extends AccountLink {
+  const ExpiredLink();
+}
+
 class CloudBackendService {
   static final CloudBackendService _instance = CloudBackendService._internal();
   factory CloudBackendService() => _instance;
 
   CloudBackendService._internal();
+
+  /// A service that is signed in through [client] already, for tests with a
+  /// fake server.
+  @visibleForTesting
+  CloudBackendService.withClient(SupabaseClient client, String userId)
+    : _client = client,
+      _cloudUserId = userId,
+      _initialized = true,
+      _enabled = true;
 
   final AppLogger _logger = AppLogger();
 
@@ -56,10 +102,13 @@ class CloudBackendService {
   bool _enabled = false;
   String? _cloudUserId;
   String? _lastInitializationError;
+  AuthFailure? _lastAuthFailure;
   Completer<CloudAuthProfile?>? _pendingGoogleSignIn;
 
-  final StreamController<CloudAuthProfile> _verifiedSignIns =
-      StreamController<CloudAuthProfile>.broadcast();
+  final ValueNotifier<AccountLink?> _accountLink = ValueNotifier(null);
+
+  /// Sign-ins and sign-ups that wait for their answer.
+  int _accountRequests = 0;
   final StreamController<void> _passwordRecoveryEvents =
       StreamController<void>.broadcast();
   bool _passwordRecoveryPending = false;
@@ -67,15 +116,15 @@ class CloudBackendService {
   // ignore: cancel_subscriptions
   StreamSubscription<AuthState>? _authStateSubscription;
 
-  /// Emits whenever a non-anonymous session is established outside an
-  /// explicit sign-in call (e.g. the email verification deep link).
-  Stream<CloudAuthProfile> get verifiedSignIns => _verifiedSignIns.stream;
+  /// The last link from an email that nobody has answered. Null without one.
+  ValueListenable<AccountLink?> get accountLink => _accountLink;
   Stream<void> get passwordRecoveryEvents => _passwordRecoveryEvents.stream;
   bool get isPasswordRecoveryPending => _passwordRecoveryPending;
 
   void _ensureAuthStateListener() {
     if (_authStateSubscription != null || _client == null) return;
     _authStateSubscription = _client!.auth.onAuthStateChange.listen((event) {
+      final isRequested = _accountRequests > 0;
       if (event.event == AuthChangeEvent.passwordRecovery) {
         _passwordRecoveryPending = true;
         _passwordRecoveryEvents.add(null);
@@ -84,13 +133,34 @@ class CloudBackendService {
       if (event.event != AuthChangeEvent.signedIn) return;
       final user = event.session?.user;
       if (user == null || user.isAnonymous) return;
-      final profile = _profileFromUser(user);
-      _cloudUserId = profile.userId;
-      _enabled = true;
-      _lastInitializationError = null;
-      _verifiedSignIns.add(profile);
-    });
+      // A request uses the account in its own answer.
+      if (isRequested || (_enabled && _cloudUserId == user.id)) return;
+      // The session now belongs to the account of the link.
+      _cloudUserId = null;
+      _enabled = false;
+      _accountLink.value = VerifiedLink(_profileFromUser(user));
+    }, onError: _onAuthStateError);
   }
+
+  void _onAuthStateError(Object error, StackTrace stackTrace) {
+    // A request reports its own failure.
+    if (_accountRequests > 0) return;
+    _logger.warning('The sign-in state reported an error', error, stackTrace);
+    if (AuthFailure.isUnusableLink(error)) {
+      _accountLink.value = const ExpiredLink();
+    }
+  }
+
+  /// Starts to use the account that a [VerifiedLink] signed in to.
+  void useVerifiedAccount(CloudAuthProfile profile) {
+    _accountLink.value = null;
+    _cloudUserId = profile.userId;
+    _enabled = true;
+    _lastInitializationError = null;
+  }
+
+  /// Forgets a link that the person has been told about.
+  void clearAccountLink() => _accountLink.value = null;
 
   bool get isConfigured => BackendConfig.isCloudBackendEnabled;
 
@@ -104,6 +174,16 @@ class CloudBackendService {
       _enabled && _client != null && _cloudUserId != null && hasActiveSession;
   String? get cloudUserId => _cloudUserId;
   String? get lastInitializationError => _lastInitializationError;
+
+  /// Why the last account request gave no result. Null after a success, and
+  /// after a sign-in that the person canceled.
+  AuthFailure? get lastAuthFailure => _lastAuthFailure;
+
+  /// Keeps why an account request failed. A cancellation is no failure.
+  void _noteAuthFailure(Object error) {
+    final failure = AuthFailure.of(error);
+    _lastAuthFailure = failure == AuthFailure.canceled ? null : failure;
+  }
 
   String get statusDescription {
     if (!isConfigured) {
@@ -261,6 +341,7 @@ class CloudBackendService {
   /// Forgets the session on this device. The account and its records on the
   /// server do not change.
   Future<void> endSessionOnDevice() async {
+    if (_accountLink.value is VerifiedLink) _accountLink.value = null;
     _cloudUserId = null;
     _enabled = false;
     try {
@@ -305,7 +386,9 @@ class CloudBackendService {
   }
 
   Future<CloudAuthProfile?> signInWithGoogle() async {
+    _lastAuthFailure = null;
     if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
       _lastInitializationError =
           'Cloud backend is not configured for Google sign-in.';
       return null;
@@ -315,8 +398,12 @@ class CloudBackendService {
       await initialize();
     }
 
-    if (_client == null) return null;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return null;
+    }
 
+    _accountRequests += 1;
     try {
       final existingUser = _client!.auth.currentUser;
       if (existingUser != null && _isGoogleUser(existingUser)) {
@@ -368,7 +455,10 @@ class CloudBackendService {
               : LaunchMode.inAppBrowserView,
         );
 
-        if (!launched) return null;
+        if (!launched) {
+          _lastAuthFailure = AuthFailure.unknown;
+          return null;
+        }
 
         profile = await completer.future.timeout(
           // Generous: typing a password in an external browser with
@@ -379,6 +469,8 @@ class CloudBackendService {
             if (user != null && _isGoogleUser(user)) {
               return _profileFromUser(user);
             }
+            // The page closes by itself now, so the person needs to know why.
+            _lastAuthFailure = AuthFailure.timedOut;
             return null;
           },
         );
@@ -396,9 +488,12 @@ class CloudBackendService {
 
       return profile;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Google sign-in failed', e, stackTrace);
       return null;
+    } finally {
+      _accountRequests -= 1;
     }
   }
 
@@ -437,7 +532,9 @@ class CloudBackendService {
   }
 
   Future<CloudAuthProfile?> signInWithApple() async {
+    _lastAuthFailure = null;
     if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
       _lastInitializationError =
           'Cloud backend is not configured for Apple sign-in.';
       return null;
@@ -447,8 +544,12 @@ class CloudBackendService {
       await initialize();
     }
 
-    if (_client == null) return null;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return null;
+    }
 
+    _accountRequests += 1;
     try {
       final rawNonce = _generateRawNonce();
       final hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
@@ -473,7 +574,10 @@ class CloudBackendService {
       );
 
       final user = response.user;
-      if (user == null) return null;
+      if (user == null) {
+        _lastAuthFailure = AuthFailure.unknown;
+        return null;
+      }
 
       var profile = _profileFromUser(user);
 
@@ -500,13 +604,17 @@ class CloudBackendService {
     } on SignInWithAppleAuthorizationException catch (e) {
       // The user closing the sheet is not an error.
       if (e.code == AuthorizationErrorCode.canceled) return null;
+      _lastAuthFailure = AuthFailure.unknown;
       _lastInitializationError = e.toString();
       _logger.error('Apple sign-in failed', e, StackTrace.current);
       return null;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Apple sign-in failed', e, stackTrace);
       return null;
+    } finally {
+      _accountRequests -= 1;
     }
   }
 
@@ -514,7 +622,9 @@ class CloudBackendService {
     required String email,
     required String password,
   }) async {
+    _lastAuthFailure = null;
     if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
       _lastInitializationError =
           'Cloud backend is not configured for email sign-up.';
       return null;
@@ -522,8 +632,12 @@ class CloudBackendService {
     if (_client == null) {
       await initialize();
     }
-    if (_client == null) return null;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return null;
+    }
 
+    _accountRequests += 1;
     try {
       final response = await _client!.auth.signUp(
         email: email.trim(),
@@ -536,6 +650,7 @@ class CloudBackendService {
       if (session == null) {
         _cloudUserId = null;
         _enabled = false;
+        _lastAuthFailure = AuthFailure.emailNotVerified;
         _lastInitializationError =
             'Check your email for a verification link, then sign in to finish setting up your account.';
         return null;
@@ -548,9 +663,12 @@ class CloudBackendService {
       _lastInitializationError = null;
       return profile;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Email sign-up failed', e, stackTrace);
       return null;
+    } finally {
+      _accountRequests -= 1;
     }
   }
 
@@ -558,7 +676,9 @@ class CloudBackendService {
     required String email,
     required String password,
   }) async {
+    _lastAuthFailure = null;
     if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
       _lastInitializationError =
           'Cloud backend is not configured for email sign-in.';
       return null;
@@ -566,8 +686,12 @@ class CloudBackendService {
     if (_client == null) {
       await initialize();
     }
-    if (_client == null) return null;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return null;
+    }
 
+    _accountRequests += 1;
     try {
       final response = await _client!.auth.signInWithPassword(
         email: email.trim(),
@@ -578,6 +702,7 @@ class CloudBackendService {
       if (session == null || user == null) {
         _cloudUserId = null;
         _enabled = false;
+        _lastAuthFailure = AuthFailure.unknown;
         _lastInitializationError =
             'Sign in completed, but no authenticated session was available.';
         return null;
@@ -588,9 +713,12 @@ class CloudBackendService {
       _lastInitializationError = null;
       return profile;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Email sign-in failed', e, stackTrace);
       return null;
+    } finally {
+      _accountRequests -= 1;
     }
   }
 
@@ -631,11 +759,18 @@ class CloudBackendService {
   }
 
   Future<bool> resendEmailVerification(String email) async {
-    if (!isConfigured) return false;
+    _lastAuthFailure = null;
+    if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
+      return false;
+    }
     if (_client == null) {
       await initialize();
     }
-    if (_client == null) return false;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return false;
+    }
 
     try {
       await _client!.auth.resend(
@@ -645,13 +780,16 @@ class CloudBackendService {
       );
       return true;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _logger.error('Resend verification failed', e, stackTrace);
       return false;
     }
   }
 
   Future<bool> requestPasswordReset(String email) async {
+    _lastAuthFailure = null;
     if (!isConfigured) {
+      _lastAuthFailure = AuthFailure.notConfigured;
       _lastInitializationError =
           'Cloud backend is not configured for password recovery.';
       return false;
@@ -659,7 +797,10 @@ class CloudBackendService {
     if (_client == null) {
       await initialize();
     }
-    if (_client == null) return false;
+    if (_client == null) {
+      _lastAuthFailure = AuthFailure.noConnection;
+      return false;
+    }
 
     try {
       await _client!.auth.resetPasswordForEmail(
@@ -669,6 +810,7 @@ class CloudBackendService {
       _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Password reset request failed', e, stackTrace);
       return false;
@@ -676,7 +818,9 @@ class CloudBackendService {
   }
 
   Future<bool> updatePassword(String password) async {
+    _lastAuthFailure = null;
     if (_client == null || _client!.auth.currentSession == null) {
+      _lastAuthFailure = AuthFailure.expiredLink;
       _lastInitializationError =
           'The password recovery link has expired. Request a new link.';
       return false;
@@ -688,12 +832,14 @@ class CloudBackendService {
       );
       if (response.user == null) {
         _lastInitializationError = 'The password could not be updated.';
+        _lastAuthFailure = AuthFailure.unknown;
         return false;
       }
       _passwordRecoveryPending = false;
       _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
+      _noteAuthFailure(e);
       _lastInitializationError = e.toString();
       _logger.error('Password update failed', e, stackTrace);
       return false;
@@ -861,6 +1007,54 @@ class CloudBackendService {
     }
   }
 
+  /// Rows asked for in one page. The server can return fewer, because a
+  /// project has its own limit for one response.
+  static const int _pageSize = 1000;
+
+  /// Reads every row that [userId] owns in [table], in no useful order.
+  ///
+  /// The pages follow the key column, so rows that are added or removed
+  /// between two pages cannot shift the others. Only an empty page ends the
+  /// reading: a short one can come from the server's own limit. The result is
+  /// complete or the call throws, because callers replace what the device has
+  /// with it.
+  Future<List<Map<String, dynamic>>> _readAll(
+    String table, {
+    required String userId,
+    String columns = '*',
+    String owner = 'user_id',
+    String key = 'id',
+  }) async {
+    final rows = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    String? last;
+    while (true) {
+      final after = last;
+      final page = await _withRetry<List<dynamic>>('read $table', () async {
+        final query = _client!.from(table).select(columns).eq(owner, userId);
+        return (after == null ? query : query.gt(key, after))
+            .order(key, ascending: true)
+            .limit(_pageSize);
+      });
+      // Without a session of this account, row level security answers with an
+      // empty page, which would look like the end of the history.
+      if (_effectiveUser != userId || _client?.auth.currentUser?.id != userId) {
+        throw StateError('The account changed while $table was read');
+      }
+      if (page.isEmpty) return rows;
+      for (final row in List<Map<String, dynamic>>.from(page)) {
+        last = row[key] as String;
+        // A server that ignores the filter would repeat rows without an end.
+        // The order is not compared here, because the database can sort text
+        // differently than Dart does.
+        if (!seen.add(last)) {
+          throw StateError('The server repeated a row of $table');
+        }
+        rows.add(row);
+      }
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getLogs(String userId) async {
     if (!isEnabled) return <Map<String, dynamic>>[];
 
@@ -868,15 +1062,7 @@ class CloudBackendService {
       final effectiveUserId = _effectiveUser;
       if (effectiveUserId == null) return <Map<String, dynamic>>[];
 
-      final result = await _withRetry<List<dynamic>>('get logs', () async {
-        return _client!
-            .from('logs')
-            .select()
-            .eq('user_id', effectiveUserId)
-            .order('created_at', ascending: false)
-            .limit(5000);
-      });
-      return List<Map<String, dynamic>>.from(result);
+      return await _readAll('logs', userId: effectiveUserId);
     } catch (e, stackTrace) {
       // Rethrow rather than returning []: a failed load must never render
       // as an empty health history downstream.
@@ -892,15 +1078,7 @@ class CloudBackendService {
       final effectiveUserId = _effectiveUser;
       if (effectiveUserId == null) return <Map<String, dynamic>>[];
 
-      final result = await _withRetry<List<dynamic>>('get schedules', () async {
-        return _client!
-            .from('schedules')
-            .select()
-            .eq('user_id', effectiveUserId)
-            .order('created_at', ascending: false)
-            .limit(5000);
-      });
-      return List<Map<String, dynamic>>.from(result);
+      return await _readAll('schedules', userId: effectiveUserId);
     } catch (e, stackTrace) {
       // Rethrow rather than returning []: a failed load must never render
       // as an empty health history downstream.
@@ -939,18 +1117,7 @@ class CloudBackendService {
       final effectiveUserId = _effectiveUser;
       if (effectiveUserId == null) return <Map<String, dynamic>>[];
 
-      final result = await _withRetry<List<dynamic>>(
-        'get recovery sessions',
-        () async {
-          return _client!
-              .from('recovery_sessions')
-              .select()
-              .eq('user_id', effectiveUserId)
-              .order('completed_at', ascending: false)
-              .limit(5000);
-        },
-      );
-      return List<Map<String, dynamic>>.from(result);
+      return await _readAll('recovery_sessions', userId: effectiveUserId);
     } catch (e, stackTrace) {
       // Rethrow rather than returning []: a failed load must never render
       // as an empty health history downstream.
@@ -993,50 +1160,67 @@ class CloudBackendService {
     const empty = (cutoff: null, deletedIds: <String>{});
     if (!isEnabled || !hasFullAccount) return empty;
     final userId = _effectiveUser;
+    // The server function reads this many ids of one request.
+    const chunkSize = 60;
+    DateTime? cutoff;
+    final deletedIds = <String>{};
     try {
-      final result = await _withRetry<Map<String, dynamic>>(
-        'fetch motion session deletions',
-        () {
-          final session = _sessionForFullAccount(userId);
-          if (session == null) throw StateError('The syncing account changed');
-          return _client!
-              .rpc<Map<String, dynamic>>(
-                'get_my_motion_session_deletions',
-                params: <String, dynamic>{
-                  'p_local_ids': localIds.take(60).toList(),
-                },
-              )
-              .setHeader('Authorization', 'Bearer ${session.accessToken}');
-        },
-      );
-      final cutoff = result['cutoff'] as String?;
-      final deletedIds = result['deleted_ids'] as List<dynamic>;
-      return (
-        cutoff: cutoff == null ? null : DateTime.parse(cutoff),
-        deletedIds: deletedIds.cast<String>().toSet(),
-      );
+      // The cutoff is needed without local sessions as well, so there is
+      // always one request.
+      for (
+        var start = 0;
+        start == 0 || start < localIds.length;
+        start += chunkSize
+      ) {
+        final result = await _withRetry<Map<String, dynamic>>(
+          'fetch motion session deletions',
+          () {
+            final session = _sessionForFullAccount(userId);
+            if (session == null) {
+              throw StateError('The syncing account changed');
+            }
+            return _client!
+                .rpc<Map<String, dynamic>>(
+                  'get_my_motion_session_deletions',
+                  params: <String, dynamic>{
+                    'p_local_ids': localIds
+                        .skip(start)
+                        .take(chunkSize)
+                        .toList(),
+                  },
+                )
+                .setHeader('Authorization', 'Bearer ${session.accessToken}');
+          },
+        );
+        // The cutoff only moves forward, so the last answer has the latest.
+        if (result['cutoff'] case final String time) {
+          cutoff = DateTime.parse(time);
+        }
+        deletedIds.addAll((result['deleted_ids'] as List).cast<String>());
+      }
+      return (cutoff: cutoff, deletedIds: deletedIds);
     } on PostgrestException catch (error) {
       if (error.code == '42883' || error.code == 'PGRST202') return empty;
       rethrow;
     }
   }
 
-  /// Fetch or generate an optional cloud summary for one synced session.
-  Future<String?> getMotionSessionSummary(String sessionId) async {
-    if (!isEnabled || !hasFullAccount) return null;
+  /// Fetches or generates the optional AI summary of one synced session.
+  Future<MotionSummaryReply> getMotionSessionSummary(String sessionId) async {
+    if (!isEnabled || !hasFullAccount) return (text: null, isFinal: true);
     try {
       final response = await _client!.functions.invoke(
         'motion_summary',
         body: <String, dynamic>{'session_id': sessionId},
       );
-      final data = response.data;
-      if (data is Map && data['summary'] is String) {
-        return data['summary'] as String;
-      }
-      return null;
+      return (text: checkedMotionSummary(response.data), isFinal: true);
+    } on FunctionException catch (error) {
+      _logger.info('Motion summary unavailable (status ${error.status})');
+      // The session is not on the server until the next sync has finished.
+      return (text: null, isFinal: error.status != 404);
     } catch (_) {
       _logger.info('Motion summary unavailable');
-      return null;
+      return (text: null, isFinal: false);
     }
   }
 
@@ -1047,24 +1231,16 @@ class CloudBackendService {
       final effectiveUserId = _effectiveUser;
       if (effectiveUserId == null) return <Map<String, dynamic>>[];
 
-      final result = await _withRetry<List<dynamic>>(
-        'get motion sessions',
-        () async {
-          // The raw evaluation document is deliberately excluded: history
-          // screens render the parsed record, and hydrating evidence
-          // payloads for every session would multiply restore bandwidth.
-          return _client!
-              .from('motion_sessions')
-              .select(
-                'id, routine_id, routine_name, engine_version, completed_at, '
-                'overall_score, record, client_updated_at, last_mutation_id',
-              )
-              .eq('user_id', effectiveUserId)
-              .order('completed_at', ascending: false)
-              .limit(500);
-        },
+      // The raw evaluation document is excluded: history screens render the
+      // parsed record, and loading the evidence of every session would
+      // multiply the size of a restore.
+      return await _readAll(
+        'motion_sessions',
+        userId: effectiveUserId,
+        columns:
+            'id, routine_id, routine_name, engine_version, completed_at, '
+            'overall_score, record, client_updated_at, last_mutation_id',
       );
-      return List<Map<String, dynamic>>.from(result);
     } catch (e, stackTrace) {
       // Rethrow rather than returning []: a failed load must never render
       // as an empty health history downstream.
@@ -1080,18 +1256,7 @@ class CloudBackendService {
       final effectiveUserId = _effectiveUser;
       if (effectiveUserId == null) return <Map<String, dynamic>>[];
 
-      final result = await _withRetry<List<dynamic>>(
-        'get medication events',
-        () async {
-          return _client!
-              .from('medication_events')
-              .select()
-              .eq('user_id', effectiveUserId)
-              .order('scheduled_at', ascending: false)
-              .limit(5000);
-        },
-      );
-      return List<Map<String, dynamic>>.from(result);
+      return await _readAll('medication_events', userId: effectiveUserId);
     } catch (e, stackTrace) {
       // Rethrow rather than returning []: a failed load must never render
       // as an empty health history downstream.
@@ -1137,11 +1302,19 @@ class CloudBackendService {
     }
   }
 
-  /// [before] pages backward through the feed (keyset on created_at), so
-  /// older posts stay reachable instead of dying at a fixed window.
+  /// One page of posts. The filters apply on the server, so they cover every
+  /// post and not only those on the device.
+  ///
+  /// [before] is the time of the last post of the page above. The next page
+  /// starts there and goes on to older posts, or to newer ones with
+  /// [oldestFirst].
   Future<List<Map<String, dynamic>>> getCommunityPosts({
     int limit = 100,
     DateTime? before,
+    String search = '',
+    String? topic,
+    String? authorId,
+    bool oldestFirst = false,
   }) async {
     if (!isEnabled) return <Map<String, dynamic>>[];
 
@@ -1150,10 +1323,26 @@ class CloudBackendService {
         'get community posts',
         () async {
           var query = _client!.from('community_posts').select();
-          if (before != null) {
-            query = query.lt('created_at', before.toUtc().toIso8601String());
+          if (before?.toUtc().toIso8601String() case final time?) {
+            query = oldestFirst
+                ? query.gt('created_at', time)
+                : query.lt('created_at', time);
           }
-          return query.order('created_at', ascending: false).limit(limit);
+          if (authorId != null) query = query.eq('user_id', authorId);
+          // A post without a topic counts as a general one.
+          if (topic != null) {
+            query = topic == 'General'
+                ? query.or('category.eq.General,category.is.null')
+                : query.eq('category', topic);
+          }
+          if (search.trim().isNotEmpty) {
+            final pattern = searchPattern(search);
+            query = query.or(
+              'content.ilike.$pattern,user_name.ilike.$pattern,'
+              'category.ilike.$pattern',
+            );
+          }
+          return query.order('created_at', ascending: oldestFirst).limit(limit);
         },
       );
       return List<Map<String, dynamic>>.from(result);
@@ -1164,6 +1353,24 @@ class CloudBackendService {
       _logger.error('Cloud get posts failed', e, stackTrace);
       rethrow;
     }
+  }
+
+  /// [text] as a quoted PostgREST value that matches it anywhere.
+  ///
+  /// The characters that LIKE reads as wildcards are escaped, and then the
+  /// ones that would end the quoted value. PostgREST turns `*` into a
+  /// wildcard with no way to escape it, so it matches any one character.
+  @visibleForTesting
+  static String searchPattern(String text) {
+    final literal = text
+        .trim()
+        .replaceAllMapped(RegExp(r'[\\%_]'), (match) => '\\${match[0]}')
+        .replaceAll('*', '_');
+    final quoted = literal.replaceAllMapped(
+      RegExp(r'[\\"]'),
+      (match) => '\\${match[0]}',
+    );
+    return '"%$quoted%"';
   }
 
   /// Server-side count of the caller's own posts, so the profile stat is
@@ -1233,7 +1440,8 @@ class CloudBackendService {
     return null;
   }
 
-  Future<bool> saveCommunityPost({
+  /// Returns the public name on the saved text, or null when it was not saved.
+  Future<String?> saveCommunityPost({
     required String id,
     required String userId,
     required String userName,
@@ -1241,35 +1449,46 @@ class CloudBackendService {
     String? category,
     String? profileImage,
   }) async {
-    if (!isEnabled) return false;
+    if (!isEnabled) return null;
 
     try {
       final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return false;
+      if (effectiveUserId == null) return null;
 
-      await _withRetry<void>('save community post', () async {
-        await _client!
-            .from('community_posts')
-            .upsert(
-              <String, dynamic>{
-                'id': id,
-                'user_id': effectiveUserId,
-                'user_name': userName,
-                'profile_image': profileImage,
-                'content': content,
-                'category': category,
-                'updated_at': DateTime.now().toIso8601String(),
-              },
-              onConflict: 'id',
-              ignoreDuplicates: true,
-            );
-      });
-      return true;
+      return await _withRetry<String>(
+        'save community post',
+        () => _publish('community_posts', <String, dynamic>{
+          'id': id,
+          'user_id': effectiveUserId,
+          'user_name': userName,
+          'profile_image': profileImage,
+          'content': content,
+          'category': category,
+          'updated_at': DateTime.now().toIso8601String(),
+        }),
+      );
     } catch (e, stackTrace) {
       _logger.error('Cloud save post failed', e, stackTrace);
       if (communityRejectionMessage(e) != null) rethrow;
-      return false;
+      return null;
     }
+  }
+
+  /// Saves a post or a comment once, however often it is sent, and returns
+  /// the public name that the server gave it.
+  Future<String> _publish(String table, Map<String, dynamic> row) async {
+    var saved = await _client!
+        .from(table)
+        .upsert(row, onConflict: 'id', ignoreDuplicates: true)
+        .select('user_name');
+    if (saved.isEmpty) {
+      // An earlier attempt saved it, and its answer was lost.
+      saved = await _client!
+          .from(table)
+          .select('user_name')
+          .eq('id', row['id'] as String);
+    }
+    return (saved.firstOrNull ?? row)['user_name'] as String;
   }
 
   Future<bool> updateCommunityPost({
@@ -1405,10 +1624,16 @@ class CloudBackendService {
     try {
       if (blocked) {
         await _withRetry<void>('block community user', () async {
-          await _client!.from('community_user_blocks').upsert(<String, String>{
-            'blocker_id': blockerId,
-            'blocked_id': blockedId,
-          }, onConflict: 'blocker_id,blocked_id');
+          await _client!
+              .from('community_user_blocks')
+              .upsert(
+                <String, String>{
+                  'blocker_id': blockerId,
+                  'blocked_id': blockedId,
+                },
+                onConflict: 'blocker_id,blocked_id',
+                ignoreDuplicates: true,
+              );
         });
       } else {
         await _withRetry<void>('unblock community user', () async {
@@ -1431,14 +1656,12 @@ class CloudBackendService {
   Future<Set<String>?> getBlockedUserIds(String blockerId) async {
     if (!isEnabled) return null;
     try {
-      final result = await _withRetry<List<dynamic>>(
-        'get blocked users',
-        () async {
-          return _client!
-              .from('community_user_blocks')
-              .select('blocked_id')
-              .eq('blocker_id', blockerId);
-        },
+      final result = await _readAll(
+        'community_user_blocks',
+        userId: blockerId,
+        columns: 'blocked_id',
+        owner: 'blocker_id',
+        key: 'blocked_id',
       );
       return result
           .map((row) => row['blocked_id']?.toString() ?? '')
@@ -1575,16 +1798,18 @@ class CloudBackendService {
               .from('community_comments')
               .select()
               .eq('post_id', postId)
-              .order('created_at', ascending: true)
-              // Bounded like every other fetch; an unbounded thread is a
-              // memory and transfer cliff on a viral post.
+              // A very long thread keeps its newest comments, so a person
+              // always sees the one they just wrote.
+              .order('created_at', ascending: false)
               .limit(500);
         },
       );
-      return List<Map<String, dynamic>>.from(result);
+      return List<Map<String, dynamic>>.from(result.reversed);
     } catch (e, stackTrace) {
+      // Rethrown, because an empty list would say that nobody commented and
+      // would replace the saved comments.
       _logger.error('Cloud get comments failed', e, stackTrace);
-      return <Map<String, dynamic>>[];
+      rethrow;
     }
   }
 
@@ -1646,7 +1871,8 @@ class CloudBackendService {
     }
   }
 
-  Future<bool> saveCommunityComment({
+  /// Returns the public name on the saved text, or null when it was not saved.
+  Future<String?> saveCommunityComment({
     required String id,
     required String postId,
     required String userId,
@@ -1654,33 +1880,27 @@ class CloudBackendService {
     required String content,
     String? profileImage,
   }) async {
-    if (!isEnabled) return false;
+    if (!isEnabled) return null;
 
     try {
       final effectiveUserId = _effectiveUser;
-      if (effectiveUserId == null) return false;
+      if (effectiveUserId == null) return null;
 
-      await _withRetry<void>('save community comment', () async {
-        await _client!
-            .from('community_comments')
-            .upsert(
-              <String, dynamic>{
-                'id': id,
-                'post_id': postId,
-                'user_id': effectiveUserId,
-                'user_name': userName,
-                'profile_image': profileImage,
-                'content': content,
-              },
-              onConflict: 'id',
-              ignoreDuplicates: true,
-            );
-      });
-      return true;
+      return await _withRetry<String>(
+        'save community comment',
+        () => _publish('community_comments', <String, dynamic>{
+          'id': id,
+          'post_id': postId,
+          'user_id': effectiveUserId,
+          'user_name': userName,
+          'profile_image': profileImage,
+          'content': content,
+        }),
+      );
     } catch (e, stackTrace) {
       _logger.error('Cloud save comment failed', e, stackTrace);
       if (communityRejectionMessage(e) != null) rethrow;
-      return false;
+      return null;
     }
   }
 }

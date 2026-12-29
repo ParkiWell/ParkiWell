@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,8 +131,10 @@ abstract class MutationJournalStore {
 class SharedPreferencesMutationJournalStore implements MutationJournalStore {
   SharedPreferencesMutationJournalStore(
     this.preferences, {
-    this.storageKey = 'parkiwell_pending_mutations_v1',
+    this.storageKey = defaultStorageKey,
   });
+
+  static const String defaultStorageKey = 'parkiwell_pending_mutations_v1';
 
   final Future<SharedPreferences> preferences;
   final String storageKey;
@@ -163,6 +167,14 @@ class SharedPreferencesMutationJournalStore implements MutationJournalStore {
 typedef MutationBatchExecutor =
     Future<Set<String>> Function(List<SyncMutation> mutations);
 
+/// Queues all mutations with one write. When that write or [commit] fails,
+/// the queue in memory is what it was before.
+typedef EnqueueAll =
+    Future<void> Function(
+      Iterable<SyncMutation> mutations, {
+      Future<void> Function()? commit,
+    });
+
 class OfflineSyncEngine {
   OfflineSyncEngine(this._store);
 
@@ -173,6 +185,16 @@ class OfflineSyncEngine {
   bool _initialized = false;
   bool _isReplaying = false;
   Future<void> _persistTail = Future<void>.value();
+
+  /// Completes when the last [exclusively] ends. Null when none runs.
+  Future<void>? _exclusive;
+
+  final Set<Map<String, SyncMutation>> _recordings = Set.identity();
+
+  /// The JSON of each queued mutation. A guest keeps every record in the queue,
+  /// and each save writes all of it, so encoding every mutation again would
+  /// slow the app down as the history grows.
+  final Expando<String> _encoded = Expando<String>();
 
   int get pendingCount => _pendingByEntity.length;
   bool get isReplaying => _isReplaying;
@@ -192,6 +214,34 @@ class OfflineSyncEngine {
     _initialized = true;
   }
 
+  /// Records the newest change of each entity from now on, starting with the
+  /// ones that wait. A change stays in the record after the server has
+  /// accepted it. Whoever reads the account meanwhile needs that, because the
+  /// rows can be older than the change. End it with [stopRecording].
+  Map<String, SyncMutation> startRecording() {
+    final recording = {..._pendingByEntity};
+    _recordings.add(recording);
+    return recording;
+  }
+
+  void stopRecording(Map<String, SyncMutation> recording) =>
+      _recordings.remove(recording);
+
+  /// Notes the state of all recordings and returns a function that brings it
+  /// back, for a change that cannot be stored.
+  void Function() _rememberRecordings() {
+    final before = {
+      for (final entry in _recordings) entry: {...entry},
+    };
+    return () {
+      before.forEach((recording, content) {
+        recording
+          ..clear()
+          ..addAll(content);
+      });
+    };
+  }
+
   Future<SyncMutation> enqueue({
     required String mutationId,
     required SyncEntityType entityType,
@@ -200,6 +250,9 @@ class OfflineSyncEngine {
     Map<String, dynamic> payload = const <String, dynamic>{},
     DateTime? clientUpdatedAt,
   }) async {
+    while (_exclusive != null) {
+      await _exclusive;
+    }
     final mutation = SyncMutation(
       mutationId: mutationId,
       entityType: entityType,
@@ -210,6 +263,10 @@ class OfflineSyncEngine {
       sequence: _nextSequence++,
     );
     final SyncMutation? previous = _pendingByEntity[mutation.entityKey];
+    final List<SyncMutation> refused = [...deadLetteredMutations];
+    final recorded = [
+      for (final entry in _recordings) (entry, entry[mutation.entityKey]),
+    ];
     _merge(mutation);
     try {
       await _persist();
@@ -224,26 +281,96 @@ class OfflineSyncEngine {
         } else {
           _pendingByEntity[mutation.entityKey] = previous;
         }
+        for (final (recording, change) in recorded) {
+          if (change == null) {
+            recording.remove(mutation.entityKey);
+          } else {
+            recording[mutation.entityKey] = change;
+          }
+        }
+        for (final entry in refused) {
+          if (entry.entityKey == mutation.entityKey &&
+              !deadLetteredMutations.contains(entry)) {
+            deadLetteredMutations.add(entry);
+          }
+        }
       }
       rethrow;
     }
     return mutation;
   }
 
-  Future<void> enqueueAll(
+  /// Queues all of [mutations] with one write. When the write fails, the queue
+  /// is what it was before, and the error is thrown.
+  Future<void> enqueueAll(Iterable<SyncMutation> mutations) =>
+      exclusively((enqueueAll) => enqueueAll(mutations));
+
+  Future<void> _enqueueAll(
     Iterable<SyncMutation> mutations, {
-    bool persist = true,
-  }) async {
-    for (final rawMutation in mutations) {
-      final mutation = rawMutation.sequence > 0
-          ? rawMutation
-          : rawMutation.copyWith(sequence: _nextSequence++);
-      _nextSequence = mutation.sequence >= _nextSequence
-          ? mutation.sequence + 1
-          : _nextSequence;
-      _merge(mutation);
+    Future<void> Function()? commit,
+  }) => _changeAll(() => mutations.forEach(_mergeNew), commit: commit);
+
+  void _mergeNew(SyncMutation rawMutation) {
+    final mutation = rawMutation.sequence > 0
+        ? rawMutation
+        : rawMutation.copyWith(sequence: _nextSequence++);
+    if (mutation.sequence >= _nextSequence) {
+      _nextSequence = mutation.sequence + 1;
     }
-    if (persist) await _persist();
+    _merge(mutation);
+  }
+
+  /// Applies [change] to the queue and stores the result, or puts the queue
+  /// back when it cannot be stored. It must run inside [exclusively], or
+  /// putting the queue back could drop a mutation that arrived meanwhile.
+  Future<void> _changeAll(
+    void Function() change, {
+    Future<void> Function()? commit,
+  }) async {
+    final pending = Map<String, SyncMutation>.of(_pendingByEntity);
+    final refused = [...deadLetteredMutations];
+    final resetRecordings = _rememberRecordings();
+    change();
+    try {
+      await _persist();
+      await commit?.call();
+    } catch (_) {
+      _pendingByEntity
+        ..clear()
+        ..addAll(pending);
+      deadLetteredMutations
+        ..clear()
+        ..addAll(refused);
+      resetRecordings();
+      rethrow;
+    }
+  }
+
+  /// Runs [operation] while every other change to the queue waits.
+  ///
+  /// Each health record passes through the queue before it reaches memory or
+  /// the cache, so [operation] can stage a change of all stores without
+  /// another record arriving in between. It adds its own mutations with the
+  /// function it receives.
+  Future<T> exclusively<T>(
+    Future<T> Function(EnqueueAll enqueueAll) operation,
+  ) async {
+    // The next one waits for this one, so they never overlap.
+    final previous = _exclusive;
+    final done = Completer<void>();
+    final current = _exclusive = done.future;
+    try {
+      await previous;
+      try {
+        await _persistTail;
+      } catch (_) {
+        // The caller of that write has the error.
+      }
+      return await operation(_enqueueAll);
+    } finally {
+      if (identical(_exclusive, current)) _exclusive = null;
+      done.complete();
+    }
   }
 
   /// Server-visible rejection tallies per mutation. Only passes where the
@@ -262,22 +389,24 @@ class OfflineSyncEngine {
   /// persists the change. Returns how many were requeued.
   Future<int> requeueDeadLetters() async {
     if (deadLetteredMutations.isEmpty) return 0;
-    final requeued = deadLetteredMutations.length;
-    for (final mutation in deadLetteredMutations) {
-      _merge(mutation);
-      _rejectionCounts.remove(mutation.mutationId);
-    }
-    deadLetteredMutations.clear();
-    await _persist();
-    return requeued;
+    return exclusively((_) async {
+      final requeued = [...deadLetteredMutations];
+      await _changeAll(() {
+        deadLetteredMutations.clear();
+        requeued.forEach(_merge);
+      });
+      for (final mutation in requeued) {
+        _rejectionCounts.remove(mutation.mutationId);
+      }
+      return requeued.length;
+    });
   }
 
   /// Discards all dead-lettered mutations permanently. The caller is
   /// responsible for having shown the user what is being discarded.
   Future<void> discardDeadLetters() async {
     if (deadLetteredMutations.isEmpty) return;
-    deadLetteredMutations.clear();
-    await _persist();
+    await exclusively((_) => _changeAll(deadLetteredMutations.clear));
   }
 
   Future<int> replay(
@@ -303,6 +432,9 @@ class OfflineSyncEngine {
           break;
         }
 
+        while (_exclusive != null) {
+          await _exclusive;
+        }
         // An empty acknowledgement (every mutation in the batch rejected,
         // e.g. as stale) must not strand LATER batches; only an executor
         // failure stops the replay loop.
@@ -331,7 +463,12 @@ class OfflineSyncEngine {
             _rejectionCounts.remove(mutation.mutationId);
           }
         }
-        await _persist();
+        try {
+          await _persist();
+        } catch (_) {
+          // The stored queue still has these mutations. The next write removes
+          // them, and the server ignores one that it receives twice.
+        }
       }
       return acknowledgedCount;
     } finally {
@@ -341,6 +478,9 @@ class OfflineSyncEngine {
 
   Future<void> clear() async {
     _pendingByEntity.clear();
+    for (final recording in _recordings) {
+      recording.clear();
+    }
     // Dead letters are the previous account's health data; leaving them
     // behind would offer to upload one person's failed records into the
     // next person's account on a shared device.
@@ -351,19 +491,38 @@ class OfflineSyncEngine {
   }
 
   String encodeJournal() {
-    return jsonEncode(<String, dynamic>{
-      'version': 1,
-      'next_sequence': _nextSequence,
-      'mutations': pendingMutations
-          .map((mutation) => mutation.toJson())
-          .toList(),
-      // Dead letters survive restarts: a record the server refused is
-      // still the user's health data, and the "could not be synced"
-      // message must not evaporate with the process.
-      'dead_lettered': deadLetteredMutations
-          .map((mutation) => mutation.toJson())
-          .toList(),
-    });
+    String list(Iterable<SyncMutation> mutations) => mutations
+        .map((mutation) => _encoded[mutation] ??= jsonEncode(mutation.toJson()))
+        .join(',');
+    // Dead letters survive restarts: a record the server refused is still the
+    // user's health data, and the "could not be synced" message must not
+    // evaporate with the process.
+    return '{"version":1,"next_sequence":$_nextSequence,'
+        '"mutations":[${list(pendingMutations)}],'
+        '"dead_lettered":[${list(deadLetteredMutations)}]}';
+  }
+
+  /// Adds the changes of another stored journal to this one. The newest change
+  /// of each record wins. Throws a [FormatException] when it is unreadable.
+  Future<void> mergeEncoded(String encodedJournal) async {
+    final other = OfflineSyncEngine(_store)..restoreEncoded(encodedJournal);
+    await exclusively(
+      (_) => _changeAll(() {
+        for (final mutation in other.pendingMutations) {
+          _merge(mutation);
+        }
+        final known = {
+          for (final refused in deadLetteredMutations) refused.mutationId,
+        };
+        for (final refused in other.deadLetteredMutations) {
+          if (!_pendingByEntity.containsKey(refused.entityKey) &&
+              known.add(refused.mutationId)) {
+            deadLetteredMutations.add(refused);
+          }
+        }
+        _nextSequence = max(_nextSequence, other._nextSequence);
+      }),
+    );
   }
 
   void restoreEncoded(String encodedJournal) {
@@ -411,6 +570,17 @@ class OfflineSyncEngine {
     final current = _pendingByEntity[mutation.entityKey];
     if (current == null || SyncMutation.compareVersion(mutation, current) > 0) {
       _pendingByEntity[mutation.entityKey] = mutation;
+      for (final recording in _recordings) {
+        recording[mutation.entityKey] = mutation;
+      }
+      // A refused change no longer matters once a newer one replaces it.
+      if (deadLetteredMutations.isNotEmpty) {
+        deadLetteredMutations.removeWhere(
+          (refused) =>
+              refused.entityKey == mutation.entityKey &&
+              SyncMutation.compareVersion(refused, mutation) < 0,
+        );
+      }
     }
   }
 

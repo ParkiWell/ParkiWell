@@ -19,19 +19,73 @@ void showAppMessageOn(
   String message, {
   VoidCallback? onUndo,
 }) {
+  // Slower reading and movement need more time, and so does a person who has
+  // to find the button with a screen reader. A long message stays longer.
+  final words = message.split(' ').length;
+  final seconds = onUndo == null
+      ? (2 + words * 0.4).ceil().clamp(4, 12)
+      : MediaQuery.accessibleNavigationOf(messenger.context)
+      ? 20
+      : 10;
+  final stacksUndo = onUndo != null && usesLargeText(messenger.context);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
-        // Reading and reaching the button take longer with bradykinesia.
-        duration: Duration(seconds: onUndo == null ? 4 : 8),
+        content: stacksUndo
+            ? _StackedMessage(message, onUndo: onUndo)
+            : Text(message),
+        duration: Duration(seconds: seconds),
         persist: false,
-        action: onUndo == null
+        action: onUndo == null || stacksUndo
             ? null
             : SnackBarAction(label: 'Undo', onPressed: onUndo),
       ),
     );
+}
+
+/// A message with its Undo button below it, for large text. A [SnackBar] that
+/// moves its own action down still leaves two fifths of the width empty.
+class _StackedMessage extends StatefulWidget {
+  const _StackedMessage(this.message, {required this.onUndo});
+
+  final String message;
+  final VoidCallback onUndo;
+
+  @override
+  State<_StackedMessage> createState() => _StackedMessageState();
+}
+
+class _StackedMessageState extends State<_StackedMessage> {
+  /// A second tap while the message leaves does nothing.
+  bool _undone = false;
+
+  void _undo() {
+    setState(() => _undone = true);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    widget.onUndo();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).snackBarTheme.actionTextColor;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.message),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            disabledForegroundColor: color,
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: _undone ? null : _undo,
+          child: Text('Undo', textScaler: buttonTextScaler(context)),
+        ),
+      ],
+    );
+  }
 }
 
 /// One answer of [showChoiceDialog].

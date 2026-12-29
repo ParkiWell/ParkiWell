@@ -23,6 +23,9 @@ class CommunityFeedController extends ChangeNotifier {
   static const Duration staleAfter = Duration(minutes: 5);
   static const int _pageSize = 100;
 
+  /// How long typing pauses before a search starts.
+  static const Duration searchDelay = Duration(milliseconds: 400);
+
   final Singleton singleton;
   final DateTime Function() _now;
 
@@ -33,6 +36,17 @@ class CommunityFeedController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isLoadingOlder = false;
   String? _loadError;
+  String? _olderError;
+
+  /// The posts that the server found for the filters. Null while none are set,
+  /// while the first answer is on its way, and after a search that failed.
+  List<CommunityPost>? _found;
+  bool _foundHasMore = false;
+  bool _isSearching = false;
+  Timer? _searchTimer;
+
+  /// Counts the searches, so that a late answer to an earlier one is dropped.
+  int _searchRun = 0;
   final Set<String> _likesInFlight = {};
   bool _isDisposed = false;
 
@@ -55,7 +69,22 @@ class CommunityFeedController extends ChangeNotifier {
   bool get hasPosts => _posts.isNotEmpty;
   bool get isLoading => _isLoading;
   bool get isLoadingOlder => _isLoadingOlder;
-  bool get hasMore => singleton.hasMoreCommunityPosts;
+  bool get hasMore =>
+      _asksServer ? _foundHasMore : singleton.hasMoreCommunityPosts;
+
+  /// True while the server looks for posts that pass the filters.
+  bool get isSearching => _isSearching;
+
+  /// True when the posts on screen come from the loaded ones alone, because
+  /// the search on the server did not work. More can exist.
+  bool get searchedLoadedOnly => _asksServer && _found == null && !_isSearching;
+
+  /// Set when the next page could not be loaded.
+  String? get olderError => _olderError;
+
+  /// Filters and the oldest posts need every post, and only the server has
+  /// them. The other orders sort what is loaded.
+  bool get _asksServer => hidesPosts || _sort == FeedSort.oldest;
 
   /// Set when the last refresh failed. Saved posts stay on screen.
   String? get loadError => _loadError;
@@ -88,6 +117,7 @@ class CommunityFeedController extends ChangeNotifier {
       _loadedAt = null;
       _loadError = null;
       _clearFilters();
+      _dropSearch();
       _notify();
       if (isMember) unawaited(refresh());
       return;
@@ -122,6 +152,7 @@ class CommunityFeedController extends ChangeNotifier {
       _loadError = singleton.consumeLastCommunityError();
       if (_loadError == null) _loadedAt = _now();
       await _readCache();
+      if (_asksServer) await _search();
     } on Object {
       _loadError = "Couldn't load posts.";
     } finally {
@@ -130,17 +161,88 @@ class CommunityFeedController extends ChangeNotifier {
     }
   }
 
+  /// Loads the next page of the feed, or of the posts that were found.
   Future<void> loadOlder() async {
     if (_isLoadingOlder) return;
     _isLoadingOlder = true;
+    _olderError = null;
     _notify();
     try {
-      await singleton.loadOlderCommunityPosts();
-      await _readCache();
+      if (_asksServer) {
+        await _loadMoreFound();
+      } else {
+        singleton.consumeLastCommunityError();
+        await singleton.loadOlderCommunityPosts();
+        _olderError = singleton.consumeLastCommunityError();
+        await _readCache();
+      }
     } finally {
       _isLoadingOlder = false;
       _notify();
     }
+  }
+
+  /// Starts a search for the current filters. The loaded posts that match show
+  /// until the answer arrives.
+  void _startSearch({Duration delay = Duration.zero}) {
+    _dropSearch();
+    if (_asksServer && isMember) {
+      _isSearching = true;
+      _searchTimer = Timer(delay, () => unawaited(_search()));
+    }
+    _applyFilters();
+  }
+
+  void _dropSearch() {
+    _searchTimer?.cancel();
+    _searchRun++;
+    _found = null;
+    _foundHasMore = false;
+    _isSearching = false;
+    _olderError = null;
+  }
+
+  Future<List<Map<String, dynamic>>?> _ask({DateTime? after}) =>
+      singleton.findCommunityPosts(
+        limit: _pageSize,
+        search: _query,
+        topic: _topic,
+        onlyMine: _onlyMine,
+        oldestFirst: _sort == FeedSort.oldest,
+        after: after,
+      );
+
+  Future<void> _search() async {
+    _searchTimer?.cancel();
+    final run = ++_searchRun;
+    _isSearching = true;
+    _notify();
+    final rows = await _ask();
+    if (_isDisposed || run != _searchRun) return;
+    _isSearching = false;
+    if (rows != null) {
+      _found = rows.map(CommunityPost.fromRow).toList();
+      _foundHasMore = rows.length >= _pageSize;
+    }
+    _applyFilters();
+  }
+
+  Future<void> _loadMoreFound() async {
+    final found = _found;
+    if (found == null || found.isEmpty) return;
+    final run = _searchRun;
+    final rows = await _ask(after: found.last.createdAt);
+    if (_isDisposed || run != _searchRun) return;
+    if (rows == null) {
+      _olderError = "Couldn't load more posts.";
+      return;
+    }
+    final known = {for (final post in found) post.id};
+    found.addAll(
+      rows.map(CommunityPost.fromRow).where((post) => known.add(post.id)),
+    );
+    _foundHasMore = rows.length >= _pageSize;
+    _applyFilters();
   }
 
   /// Builds the feed from the cache of the singleton, without the posts of
@@ -170,7 +272,11 @@ class CommunityFeedController extends ChangeNotifier {
 
   void _applyFilters() {
     final query = _query.trim().toLowerCase();
-    _visible = _posts.where((post) {
+    final found = _asksServer ? _found : null;
+    _visible = (found ?? _posts).where((post) {
+      if (_blockedMembers.containsKey(post.authorId)) return false;
+      // The server has applied the filters to these.
+      if (found != null) return true;
       if (_onlyMine && !isOwn(post)) return false;
       if (_topic != null && (post.topic ?? defaultTopic) != _topic) {
         return false;
@@ -186,22 +292,22 @@ class CommunityFeedController extends ChangeNotifier {
   void search(String query) {
     if (query == _query) return;
     _query = query;
-    _applyFilters();
+    _startSearch(delay: searchDelay);
   }
 
   void filterByTopic(String? topic) {
     _topic = topic;
-    _applyFilters();
+    _startSearch();
   }
 
   void sortBy(FeedSort sort) {
     _sort = sort;
-    _applyFilters();
+    _startSearch();
   }
 
   void showOnlyMine(bool value) {
     _onlyMine = value;
-    _applyFilters();
+    _startSearch();
   }
 
   void _clearFilters() {
@@ -213,7 +319,9 @@ class CommunityFeedController extends ChangeNotifier {
   /// Shows every post again. The order stays, because it hides nothing.
   void clearFilters() {
     _clearFilters();
-    _applyFilters();
+    _startSearch();
+    // Takes over likes and edits that were made in the search results.
+    unawaited(_readCache());
   }
 
   bool isOwn(CommunityPost post) => _isMe(post.authorId);
@@ -254,18 +362,27 @@ class CommunityFeedController extends ChangeNotifier {
     }
   }
 
-  Future<List<PostComment>> loadComments(CommunityPost post) async {
+  /// The comments of [post], or null when they could not be loaded and none
+  /// were saved. [isSaved] tells that they are from an earlier load.
+  Future<({List<PostComment> comments, bool isSaved})?> loadComments(
+    CommunityPost post,
+  ) async {
+    singleton.consumeLastCommunityError();
     final rows = await singleton.loadCommunityComments(post.id);
+    // A failed fetch does not throw. It returns the saved comments.
+    final failed =
+        singleton.consumeLastCommunityError() != null || !singleton.isOnline;
+    if (failed && rows.isEmpty) return null;
     final blocked = await singleton.blockedUserIds();
     final comments = rows
         .map(PostComment.fromRow)
         .where((comment) => !blocked.contains(comment.authorId))
         .toList(growable: false);
-    if (post.commentCount != comments.length) {
+    if (!failed && post.commentCount != comments.length) {
       post.commentCount = comments.length;
       _notify();
     }
-    return comments;
+    return (comments: comments, isSaved: failed);
   }
 
   Future<String?> addComment(CommunityPost post, String content) async {
@@ -286,9 +403,9 @@ class CommunityFeedController extends ChangeNotifier {
         content: content,
         category: topic,
       );
-      return saved
-          ? null
-          : _takeError("Couldn't publish your post. Try again.");
+      if (!saved) return _takeError("Couldn't publish your post. Try again.");
+      if (_asksServer) unawaited(_search());
+      return null;
     }
     final saved = await singleton.updateCommunityPost(
       postId: editing.id,
@@ -298,6 +415,7 @@ class CommunityFeedController extends ChangeNotifier {
     if (!saved) return _takeError("Couldn't update your post. Try again.");
     // Moderation can clean the text, so the saved row is the one to show.
     await _readCache();
+    if (_asksServer) unawaited(_search());
     return null;
   }
 
@@ -305,6 +423,7 @@ class CommunityFeedController extends ChangeNotifier {
     final deleted = await singleton.deleteCommunityPost(post.id);
     if (!deleted) return _takeError("Couldn't delete your post. Try again.");
     _posts.removeWhere((other) => other.id == post.id);
+    _found?.removeWhere((other) => other.id == post.id);
     _applyFilters();
     return null;
   }
@@ -329,8 +448,10 @@ class CommunityFeedController extends ChangeNotifier {
     return reported ? null : _takeError("Couldn't send the report. Try again.");
   }
 
-  Future<void> block(CommunityPost post) async {
-    await singleton.blockCommunityUser(post.authorId);
+  Future<void> block(String memberId, String name) async {
+    // Keeps the name for the list of blocked members.
+    _blockedMembers = {..._blockedMembers, memberId: name};
+    await singleton.blockCommunityUser(memberId);
     await _readCache();
   }
 
@@ -346,6 +467,7 @@ class CommunityFeedController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _searchTimer?.cancel();
     singleton.removeListener(_onSingletonUpdate);
     super.dispose();
   }

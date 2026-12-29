@@ -110,7 +110,13 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                       onAgreed: _continueWithAccount,
                     ),
                   const SizedBox(height: AppSpace.section),
-                  Text('If you do not agree', style: textTheme.titleLarge),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'If you do not agree',
+                      style: textTheme.titleLarge,
+                    ),
+                  ),
                   const SizedBox(height: AppSpace.s2),
                   Text(
                     'You can export your records first, and then '

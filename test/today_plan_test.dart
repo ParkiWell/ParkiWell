@@ -294,7 +294,11 @@ void main() {
 
   test('the week counts sessions and doses from Monday', () {
     final today = plan(
-      events: [event('m0', at(8, 0, 21)), event('m0', at(8, 0, 20))],
+      events: [
+        event('m0', at(8, 0, 21)),
+        event('m0', at(8, 0, 20)),
+        event('m0', at(13, 30, 14)),
+      ],
       sessions: [
         session(at(10, 0, 20), 'physical'),
         session(at(10, 0, 21), 'physical'),
@@ -302,9 +306,227 @@ void main() {
     );
     expect(today.movement.done, 1);
     expect(today.doseWeek, hasLength(7));
-    expect(today.doseWeek.first.taken, 1);
-    expect(today.doseWeek.first.planned, 2);
-    expect(today.doseWeek.last.taken, 0);
+    expect(today.doseWeek.first.statesAt(at(9)), [
+      DoseState.taken,
+      DoseState.notRecorded,
+    ]);
+    expect(today.doseWeek.last.statesAt(at(9)), [
+      DoseState.scheduled,
+      DoseState.scheduled,
+    ]);
+  });
+
+  group('the chart of a week', () {
+    List<DoseState> statesOn(int day, List<Map<String, dynamic>> events) =>
+        plan(events: events).doseWeek[day - 21].statesAt(at(9));
+
+    test('keeps skipped, unrecorded, and coming doses apart', () {
+      final events = [
+        event('m0', at(8, 0, 22)),
+        event('m0', at(13, 30, 22), status: 'skipped'),
+      ];
+      expect(statesOn(22, events), [DoseState.taken, DoseState.skipped]);
+      // 8:00 AM has passed, and 1:30 PM is still to come.
+      expect(statesOn(23, events), [
+        DoseState.notRecorded,
+        DoseState.scheduled,
+      ]);
+    });
+
+    group('after a change of the schedule', () {
+      // The week before the present one, recorded at 8:00 AM every day.
+      final events = [
+        for (var day = 14; day <= 22; day++) event('m0', at(8, 0, day)),
+      ];
+      int unrecorded(
+        String days,
+        String times, {
+        List<int> without = const [],
+      }) =>
+          doseDays(
+                schedule: [
+                  ['Levodopa', '', days, times],
+                ],
+                scheduleIds: const ['m0'],
+                medicationEvents: [
+                  for (final item in events)
+                    if (!without.any(
+                      (day) =>
+                          item['scheduled_at'] ==
+                          at(8, 0, day).toUtc().toIso8601String(),
+                    ))
+                      item,
+                ],
+                first: at(0, 0, 14),
+                count: 9,
+                now: at(7),
+              )
+              .expand((day) => day.statesAt(at(7)))
+              .where((state) => state == DoseState.notRecorded)
+              .length;
+
+      test('a new time adds no unrecorded doses to earlier days', () {
+        expect(unrecorded('Everyday', '08:00'), 0);
+        expect(unrecorded('Everyday', '09:00'), 0);
+        expect(unrecorded('Everyday', '08:00,14:00'), 0);
+        expect(unrecorded('Everyday', ''), 0);
+      });
+
+      test('a new weekday adds none either', () {
+        // Saturday and Sunday have no record, and were not on the schedule.
+        expect(unrecorded('Everyday', '08:00', without: [19, 20]), 0);
+      });
+
+      test('a dose that was on the schedule still shows its gap', () {
+        // December 21 is a Monday, and the Monday before has a record.
+        expect(unrecorded('Everyday', '08:00', without: [21]), 1);
+      });
+
+      test('a time that was removed and came back stays silent', () {
+        final both = [
+          for (var day = 1; day <= 7; day++) event('m0', at(8, 0, day)),
+          for (var day = 8; day <= 21; day++) event('m0', at(9, 0, day)),
+        ];
+        final states = plan(
+          schedule: const [
+            ['Levodopa', '', 'Everyday', '08:00'],
+          ],
+          events: both,
+        ).doseWeek.first.statesAt(at(7));
+        expect(states, [DoseState.taken]);
+      });
+    });
+
+    test('shows no gaps before the first record of a medication', () {
+      expect(statesOn(21, [event('m0', at(8, 0, 22))]), isEmpty);
+      expect(statesOn(22, const []), isEmpty);
+      expect(statesOn(23, const []), hasLength(2));
+    });
+
+    test('a medication without times is open today and scheduled later', () {
+      final week = plan(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+        ],
+      ).doseWeek;
+      expect(week[2].statesAt(at(9)), [DoseState.notRecorded]);
+      expect(week[3].statesAt(at(9)), [DoseState.scheduled]);
+    });
+  });
+
+  group('a trip to another time zone', () {
+    // Doses recorded in Los Angeles and in Tokyo. The device that reads them
+    // is in the zone of the test run, so at least one of them has moved.
+    const trips = [
+      ('2026-12-23T16:00:00Z', '2026-12-23T16:04:00Z', 8, 4),
+      ('2026-12-22T23:00:00Z', '2026-12-22T23:04:00Z', 8, 4),
+      ('2026-12-24T06:00:00Z', '2026-12-24T06:07:00Z', 22, 7),
+      ('2026-12-23T13:00:00Z', '2026-12-23T13:07:00Z', 22, 7),
+    ];
+    for (final (scheduled, taken, hour, minutes) in trips) {
+      test('$scheduled stays the dose of $hour:00', () {
+        final clock = '$hour'.padLeft(2, '0');
+        final today = plan(
+          schedule: [
+            ['Levodopa', '', 'Everyday', '$clock:00'],
+          ],
+          events: [
+            {
+              'id': 'x',
+              'schedule_id': 'm0',
+              'medication_name': 'Levodopa',
+              'scheduled_at': scheduled,
+              'scheduled_local': '2026-12-23T$clock:00:00.000',
+              'taken_at': taken,
+              'status': 'taken',
+            },
+          ],
+          now: at(23, 30),
+        );
+        final dose = today.doses.single;
+        expect(dose.slot, at(hour));
+        expect(dose.record!.takenAt, at(hour, minutes));
+        expect(today.nextStepAt(at(23, 30)), isA<AllDoneStep>());
+      });
+    }
+
+    test('a damaged local time is ignored', () {
+      final broken = event('m0', at(8))
+        ..['scheduled_local'] = '1999-01-01T08:00:00';
+      expect(plan(events: [broken]).doses.first.record!.scheduledAt, at(8));
+    });
+  });
+
+  test('versions are compared as times and not as text', () {
+    final events = [
+      event(
+        'm0',
+        at(8),
+        status: 'skipped',
+        stamp: '2026-12-23T08:00:00.123400+00:00',
+      ),
+      event('m0', at(8), stamp: '2026-12-23T08:00:00.123Z'),
+    ];
+    for (final order in [events, events.reversed.toList()]) {
+      expect(readDoseRecords(order).single.record.taken, isFalse);
+    }
+  });
+
+  test('a recorded dose has the name of its day and no current details', () {
+    final today = plan(
+      schedule: const [
+        ['Levodopa XR', '2 tablets', 'Everyday', '08:00,13:30'],
+      ],
+      events: [event('m0', at(8))],
+    );
+    expect(today.doses.first.name, 'Levodopa');
+    expect(today.doses.first.details, isEmpty);
+    expect(today.doses.last.name, 'Levodopa XR');
+    expect(today.doses.last.details, '2 tablets');
+  });
+
+  test('a record keeps the time of an earlier schedule', () {
+    final today = plan(
+      events: [event('m0', at(7), takenAt: at(7, 10))],
+      schedule: [
+        ['Levodopa', '', 'Everyday', '08:00'],
+      ],
+    );
+    expect(today.doses.map((dose) => dose.slot), [at(7), at(8)]);
+    expect(today.doses.first.record!.takenAt, at(7, 10));
+    expect(today.doses.last.isOpen, isTrue);
+  });
+
+  test('every day of a year has each dose once, also when clocks change', () {
+    const times = '01:30,02:30,03:30,23:00';
+    final schedule = [
+      ['Levodopa', '', 'Everyday', times],
+    ];
+    final events = <Map<String, dynamic>>[];
+    for (var day = 0; day < 365; day++) {
+      final date = DateTime(2026, 1, 1 + day);
+      List<PlannedDose> doses() => dosesOfMedication(
+        schedule: schedule,
+        scheduleIds: const ['m0'],
+        medicationEvents: events,
+        scheduleId: 'm0',
+        day: date,
+      );
+      final open = doses();
+      final slots = [for (final dose in open) dose.slot!];
+      expect(slots.toSet(), hasLength(slots.length), reason: '$date');
+      expect(slots.every((slot) => slot.day == date.day), isTrue);
+      // The hour that does not exist joins the next one.
+      final hours = DateTime(
+        date.year,
+        date.month,
+        date.day + 1,
+      ).difference(date).inHours;
+      expect(slots, hasLength(hours == 23 ? 3 : 4), reason: '$date');
+
+      events.add(event('m0', slots.last));
+      expect(doses().where((dose) => !dose.isOpen).single.slot, slots.last);
+    }
   });
 
   test('the phase key changes with a phase and not with the minute', () {

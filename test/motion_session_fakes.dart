@@ -39,6 +39,11 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   /// Set to make [stopRecording] wait until it completes.
   Completer<void>? stopGate;
 
+  /// The same for [initialize], [pauseRecording], and [dispose].
+  Completer<void>? initializeGate;
+  Completer<void>? holdGate;
+  Completer<void>? disposeGate;
+
   void emit(MotionPoseSample sample) => _onSample?.call(sample);
 
   @override
@@ -59,6 +64,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
     VoidCallback? onPersistentFailure,
   }) async {
     if (initializeError case final Object error) throw error;
+    await initializeGate?.future;
     _onSample = onSample;
     reportPersistentFailure = onPersistentFailure;
     _initialized = true;
@@ -74,6 +80,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   @override
   Future<void> pauseRecording() async {
     holdCalls += 1;
+    await holdGate?.future;
     if (!canHold) throw UnsupportedError('This phone cannot hold a recording');
   }
 
@@ -97,6 +104,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   @override
   Future<void> dispose() async {
     disposeCalls += 1;
+    await disposeGate?.future;
     _initialized = false;
     _onSample = null;
   }

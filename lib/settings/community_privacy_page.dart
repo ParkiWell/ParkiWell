@@ -57,7 +57,10 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
                 GroupedSection(
                   footer:
                       'This applies to new posts and comments. Earlier ones '
-                      'keep the name they were posted with.',
+                      'keep the name they were posted with.\n\n'
+                      "An alias doesn't make you anonymous. Your posts stay "
+                      'linked to your account, and the details you write can '
+                      'tell others who you are.',
                   children: [
                     SwitchRow(
                       title: 'Show my real name',

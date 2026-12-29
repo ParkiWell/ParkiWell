@@ -3,7 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 
+import 'real_font.dart';
+
 void main() {
+  setUpAll(loadAppFont);
+
   Future<void> pumpRow(WidgetTester tester, double textScale) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));

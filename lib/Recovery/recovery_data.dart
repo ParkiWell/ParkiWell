@@ -84,6 +84,15 @@ class GuidedSession {
 
   String? get lengthLabel => minutes == null ? null : '$minutes min';
 
+  static final RegExp _chairWords = RegExp(
+    r'\b(chair|seated)\b',
+    caseSensitive: false,
+  );
+
+  /// Whether the catalog describes the session as seated or done with a chair.
+  /// False means that the catalog does not say, so it never reads as standing.
+  bool get usesChair => _chairWords.hasMatch('$title $description');
+
   /// The kind and the length for a screen reader, which reads "min" as a word.
   String get spokenSummary => [
     kind.label,
@@ -109,6 +118,15 @@ Future<int> recordGuidedSession(
         completedAt: completedAt,
       );
 
+/// How often [session] is in the history on [day].
+int timesRecordedOn(Singleton singleton, String videoId, DateTime day) =>
+    singleton.recoverySessions.where((session) {
+      final at = DateTime.tryParse(
+        session['completed_at']?.toString() ?? '',
+      )?.toLocal();
+      return session['video_id'] == videoId && DateUtils.isSameDay(at, day);
+    }).length;
+
 /// Sessions done this week beside the goal for each kind.
 class WeekProgress {
   final int movementDone;
@@ -122,6 +140,13 @@ class WeekProgress {
     required this.speechDone,
     required this.speechGoal,
   });
+
+  /// Movement and speech in the order shown, with the sessions done and the
+  /// goal of each.
+  List<(PracticeKind, int, int)> get byKind => [
+    (PracticeKind.movement, movementDone, movementGoal),
+    (PracticeKind.speech, speechDone, speechGoal),
+  ];
 
   int get done => movementDone + speechDone;
   int get goal => movementGoal + speechGoal;
@@ -159,6 +184,23 @@ class HistoryMonth {
 /// snapshots, so a notification that leaves the version alone needs no work.
 typedef RecoveryVersion = (int, int, int, int, DateTime, Set<CareFocus>);
 
+/// Why the plan starts with a session, in terms of the two things that chose
+/// it: how often it has been completed, and the goal it counts toward.
+String suggestionReason({
+  required PracticeKind kind,
+  required int timesCompleted,
+  required int sessionsLeft,
+}) {
+  final reason = timesCompleted == 0
+      ? "It isn't in your history yet"
+      : "It's one of the ${kind.label.toLowerCase()} sessions you've completed "
+            'least often';
+  return sessionsLeft == 0
+      ? '$reason.'
+      : '$reason, and it counts toward your weekly '
+            '${kind.label.toLowerCase()} goal.';
+}
+
 /// Everything the Practice tab shows, derived once for each change.
 class RecoverySnapshot {
   /// Most sessions the plan lists at once.
@@ -169,6 +211,9 @@ class RecoverySnapshot {
 
   /// The next session first. Empty only without a catalog.
   final List<GuidedSession> plan;
+
+  /// Why the first session of [plan] is suggested.
+  final String planReason;
   final List<HistoryMonth> months;
   final int total;
 
@@ -180,6 +225,7 @@ class RecoverySnapshot {
     required this.version,
     required this.week,
     required this.plan,
+    required this.planReason,
     required this.months,
     required this.total,
     required this.sessionsByDay,
@@ -238,10 +284,23 @@ class RecoverySnapshot {
       speechDone: speechDone,
       speechGoal: singleton.weeklySpeechExerciseGoal,
     );
+    final plan = _planFor(singleton, week, version.$6);
     return RecoverySnapshot._(
       version: version,
       week: week,
-      plan: _planFor(singleton, week, version.$6),
+      plan: plan,
+      planReason: switch (plan.firstOrNull) {
+        null => '',
+        final session => suggestionReason(
+          kind: session.kind,
+          timesCompleted: session.kind == PracticeKind.speech
+              ? singleton.speechSessionCountForVideo(session.videoId)
+              : singleton.exerciseSessionCountForVideo(session.videoId),
+          sessionsLeft: session.kind == PracticeKind.speech
+              ? week.speechLeft
+              : week.movementLeft,
+        ),
+      },
       months: months,
       total: entries.length,
       sessionsByDay: sessionsByDay,
@@ -390,10 +449,27 @@ String formatHistoryTime(DateTime? date, [DateTime? now]) {
       '${weekdayNames[date.weekday - 1].substring(0, 3)}, '
           '${monthNames[date.month - 1].substring(0, 3)} ${date.day}'
           '${date.year == today.year ? '' : ', ${date.year}'}';
+  if (!_hasTime(date)) return day;
   final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
   final minute = date.minute.toString().padLeft(2, '0');
   return '$day, $hour:$minute ${date.hour >= 12 ? 'PM' : 'AM'}';
 }
+
+/// The value to save for a session done on [day], as a date without a time.
+///
+/// Nobody asked for the hour, and a history row must not show one. Noon keeps
+/// the day the same in nearby time zones.
+DateTime completionOn(DateTime day) =>
+    DateTime(day.year, day.month, day.day, 12);
+
+/// Whether a saved completion has a time of day. A value from [completionOn]
+/// falls on an exact quarter of an hour in every time zone, and a real moment
+/// has seconds.
+bool _hasTime(DateTime date) =>
+    date.minute % 15 != 0 ||
+    date.second != 0 ||
+    date.millisecond != 0 ||
+    date.microsecond != 0;
 
 String? _nearDayName(DateTime date, DateTime today) {
   if (DateUtils.isSameDay(date, today)) return 'Today';

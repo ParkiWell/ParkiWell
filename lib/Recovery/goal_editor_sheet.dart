@@ -68,7 +68,9 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
             // Scrolls with the steppers, which large text would push off the
             // sheet.
             Text(
-              "Choose how often you'd like to practice each week.",
+              "Choose how many sessions you'd like to complete each week. "
+              'Motion Coach sessions count as movement. For no goal, choose '
+              'zero.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.s6),

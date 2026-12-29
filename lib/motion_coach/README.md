@@ -14,9 +14,10 @@ Two product modes, per the engine repo's design docs:
    adjustments by text and speech. Optional haptics mark a counted movement.
 2. Evidence-based feedback: after a session, show what was measured, per
    repetition, against the reference, with a recap of live adjustments. A
-   report says how it went, what to try next, and then the details. It states
-   each observation once: a difference that becomes a focus point is left out
-   of the measurements below it.
+   report starts with what was completed, the score, up to two key
+   observations, and one suggested focus. The video, the measurements, and the
+   method follow. It states each observation once: the measurements leave out
+   what the key observations and the focus already say.
 
 ## Architecture invariants
 
@@ -74,10 +75,10 @@ Two product modes, per the engine repo's design docs:
 | `motion_demonstration_view.dart` | Stick-figure reference loop; honors reduce-motion |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
 | `motion_routine_results_screen.dart` | Results of a routine, with the evidence for each repetition |
-| `motion_session_history.dart` | Encrypted session store, backup reconciliation, trends, streaks |
+| `motion_session_history.dart` | Encrypted session store, backup reconciliation, trends, streaks. Keeps the latest 1,000 sessions, compressed |
 | `motion_progress_screen.dart` | History, per-exercise trends, drill-down, delete |
 | `motion_coach_preferences.dart` | Spoken cues, haptics, result backup, and AI summary preferences |
-| `motion_score.dart` | The movement score and what it means, shared by reports, results, and progress |
+| `motion_score.dart` | The movement match score and what it means, shared by reports, results, and progress |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
 | `motion_tutorial_launcher.dart` | Loads the tutorial and opens it, once before the first session and on request |
@@ -85,7 +86,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
 | `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
-| `motion_coach_home_screen.dart` | Entry point: routines, practice, progress, preferences |
+| `motion_coach_home_screen.dart` | Entry point: exercises and routines, progress, video analysis, tutorial, preferences |
 | `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |

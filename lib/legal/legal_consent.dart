@@ -236,8 +236,8 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
           'Why',
           'To back up your records and show them on your devices. '
               '${widget.isMember ? 'Records already in your account stay '
-                        'there. New records are not uploaded until you agree.' : 'Nothing is stored until you create an account or sign '
-                        'in.'}',
+                        'there. New records are not uploaded until you agree.' : 'Nothing is stored online until you create an account '
+                        'or sign in.'}',
         ),
         fact(
           'Who receives it',
@@ -248,7 +248,7 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
           'How to withdraw',
           'In Settings, open Backup and data and choose Stop storing health '
               'data online. This deletes your account and its online records. '
-              'The records on this device stay.',
+              'Your records on this device are kept.',
         ),
         AgreementBox(
           text:

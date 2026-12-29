@@ -53,10 +53,21 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
   late final List<SyncMutation> _changes = Singleton().deadLetteredMutations;
   bool _retrying = false;
 
+  static const String _failure =
+      "Couldn't save your choice. The changes are still stored on this "
+      'device. Try again.';
+
   Future<void> _retry() async {
     setState(() => _retrying = true);
     final messenger = ScaffoldMessenger.of(context);
-    final requeued = await Singleton().retryDeadLetteredMutations();
+    final int requeued;
+    try {
+      requeued = await Singleton().retryDeadLetteredMutations();
+    } catch (_) {
+      if (mounted) setState(() => _retrying = false);
+      showSettingsMessage(messenger, _failure);
+      return;
+    }
     if (!mounted) return;
     showSettingsMessage(
       messenger,
@@ -82,7 +93,13 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
     if (discard == null || !mounted) return;
     if (!discard) return _retry();
     HapticUtils.mediumImpact();
-    await Singleton().discardDeadLetteredMutations();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await Singleton().discardDeadLetteredMutations();
+    } catch (_) {
+      showSettingsMessage(messenger, _failure);
+      return;
+    }
     if (mounted) Navigator.pop(context);
   }
 

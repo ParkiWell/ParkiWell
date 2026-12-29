@@ -43,14 +43,29 @@ void main() {
     for (final (int done, int target, String text) in [
       (0, 0, 'No goal set'),
       (1, 0, '1 session completed'),
-      (0, 1, '0 of 1 session'),
-      (2, 4, '2 of 4 sessions'),
-      (4, 4, '4 of 4 sessions'),
-      (6, 4, '6 sessions, goal met'),
+      (0, 1, '0 of 1 session completed'),
+      (2, 4, '2 of 4 sessions completed'),
+      (4, 4, '4 sessions completed · Goal reached'),
+      (6, 4, '6 sessions completed · Goal reached'),
     ]) {
       await pump(tester, goal(done, target));
       expect(find.text(text), findsOneWidget, reason: '$done of $target');
     }
+  });
+
+  testWidgets('a screen reader hears the goal once and only when it is set', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    for (final (int done, int target, String label) in [
+      (0, 0, 'Movement, No goal set'),
+      (2, 4, 'Movement, 2 of 4 sessions completed this week'),
+      (6, 4, 'Movement, 6 sessions completed this week, goal reached'),
+    ]) {
+      await pump(tester, goal(done, target));
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+    handle.dispose();
   });
 
   testWidgets('components fit a small phone at the largest text', (
@@ -73,7 +88,7 @@ void main() {
             onChanged: (_) {},
           ),
           EmptyState(
-            title: 'No practice sessions yet',
+            title: 'No completed sessions yet',
             body: 'Completed movement and speech sessions will appear here.',
             actionLabel: 'Browse sessions',
             onAction: () {},

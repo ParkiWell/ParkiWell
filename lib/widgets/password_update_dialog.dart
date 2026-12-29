@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_message.dart';
+import '../services/cloud_backend_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'app_feedback.dart' show dialogTextInset;
 import 'labeled_field.dart';
 import 'modern_button.dart';
 
@@ -63,9 +65,7 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
     if (tooShort || different) {
       HapticUtils.error();
       setState(() {
-        _passwordError = tooShort
-            ? 'This password has fewer than 8 characters.'
-            : null;
+        _passwordError = tooShort ? 'Use at least 8 characters.' : null;
         _confirmationError = different
             ? 'The passwords do not match. Type the new password again.'
             : null;
@@ -87,7 +87,7 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
     HapticUtils.error();
     setState(() {
       _saving = false;
-      _saveError = passwordUpdateMessage(Singleton().lastCloudError);
+      _saveError = passwordNotSaved(CloudBackendService().lastAuthFailure);
     });
   }
 
@@ -102,95 +102,104 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
       // text leaves too little room.
       scrollable: true,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      title: const Text('Choose a new password'),
-      content: AutofillGroup(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Takes the full width that the dialog may have.
-            const SizedBox(width: double.maxFinite, height: AppSpace.s2),
-            LabeledField(
-              label: 'New password',
-              help: 'Use at least 8 characters.',
-              child: TextField(
-                controller: _password,
-                enabled: !_saving,
-                obscureText: !_visible,
-                autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.next,
-                style: textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  errorText: _passwordError,
-                  errorMaxLines: 8,
-                  constraints: fieldConstraints,
-                  suffixIcon: IconButton(
-                    tooltip: _visible ? 'Hide password' : 'Show password',
-                    onPressed: _saving
-                        ? null
-                        : () {
-                            HapticUtils.selectionClick();
-                            setState(() => _visible = !_visible);
-                          },
-                    icon: Icon(_visible ? AppIcons.hide : AppIcons.show),
+      title: Padding(
+        padding: dialogTextInset(context),
+        child: const Text('Choose a new password'),
+      ),
+      content: Padding(
+        padding: dialogTextInset(context),
+        child: AutofillGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Takes the full width that the dialog may have.
+              const SizedBox(width: double.maxFinite, height: AppSpace.s2),
+              LabeledField(
+                label: 'New password',
+                // The same words move to the message when they are missed.
+                help: _passwordError == null
+                    ? 'Use at least 8 characters.'
+                    : null,
+                child: TextField(
+                  controller: _password,
+                  enabled: !_saving,
+                  obscureText: !_visible,
+                  autofillHints: const [AutofillHints.newPassword],
+                  textInputAction: TextInputAction.next,
+                  style: textTheme.bodyLarge,
+                  decoration: InputDecoration(
+                    errorText: _passwordError,
+                    errorMaxLines: 8,
+                    constraints: fieldConstraints,
+                    suffixIcon: IconButton(
+                      tooltip: _visible ? 'Hide password' : 'Show password',
+                      onPressed: _saving
+                          ? null
+                          : () {
+                              HapticUtils.selectionClick();
+                              setState(() => _visible = !_visible);
+                            },
+                      icon: Icon(_visible ? AppIcons.hide : AppIcons.show),
+                    ),
                   ),
+                  onChanged: (_) => _clearErrors(),
                 ),
-                onChanged: (_) => _clearErrors(),
               ),
-            ),
-            const SizedBox(height: AppSpace.tight),
-            LabeledField(
-              label: 'Confirm new password',
-              child: TextField(
-                controller: _confirmation,
-                enabled: !_saving,
-                obscureText: !_visible,
-                autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
-                style: textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  errorText: _confirmationError,
-                  errorMaxLines: 8,
-                  constraints: fieldConstraints,
-                ),
-                onSubmitted: (_) => _save(),
-                onChanged: (_) => _clearErrors(),
-              ),
-            ),
-            if (_saveError != null) ...[
               const SizedBox(height: AppSpace.tight),
-              Semantics(
-                liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(AppIcons.warning, size: 22, color: colors.error),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _saveError!,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colors.error,
-                          fontWeight: FontWeight.w500,
+              LabeledField(
+                label: 'Confirm new password',
+                child: TextField(
+                  controller: _confirmation,
+                  enabled: !_saving,
+                  obscureText: !_visible,
+                  autofillHints: const [AutofillHints.newPassword],
+                  textInputAction: TextInputAction.done,
+                  style: textTheme.bodyLarge,
+                  decoration: InputDecoration(
+                    errorText: _confirmationError,
+                    errorMaxLines: 8,
+                    constraints: fieldConstraints,
+                  ),
+                  onSubmitted: (_) => _save(),
+                  onChanged: (_) => _clearErrors(),
+                ),
+              ),
+              if (_saveError != null) ...[
+                const SizedBox(height: AppSpace.tight),
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(AppIcons.warning, size: 22, color: colors.error),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _saveError!,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.error,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+              ],
+              const SizedBox(height: AppSpace.s6),
+              ModernButton(
+                text: 'Update password',
+                isLoading: _saving,
+                onPressed: _save,
+              ),
+              const SizedBox(height: AppSpace.s2),
+              TextActionButton(
+                text: 'Not now',
+                onPressed: _saving ? null : () => Navigator.pop(context, false),
               ),
             ],
-            const SizedBox(height: AppSpace.s6),
-            ModernButton(
-              text: 'Update password',
-              isLoading: _saving,
-              onPressed: _save,
-            ),
-            const SizedBox(height: AppSpace.s2),
-            TextActionButton(
-              text: 'Not now',
-              onPressed: _saving ? null : () => Navigator.pop(context, false),
-            ),
-          ],
+          ),
         ),
       ),
     );

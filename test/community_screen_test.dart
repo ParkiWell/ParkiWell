@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/community.dart';
 import 'package:parkiwell/community/community_feed_controller.dart';
+import 'package:parkiwell/community/community_feed_view.dart';
 import 'package:parkiwell/community/community_models.dart';
 import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/singleton.dart';
@@ -27,9 +28,17 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
   bool hasMoreCommunityPosts = false;
   @override
+  Future<int> loadOlderCommunityPosts({int limit = 50}) async {
+    calls.add('older');
+    if (!succeeds) error = "Couldn't load older posts.";
+    return 0;
+  }
+
+  @override
   final List<Map<String, dynamic>> communityPosts = [];
 
   final List<Map<String, dynamic>> comments = [];
+  String? commentsError;
   final Set<String> blocked = {};
   final List<String> calls = [];
   String? error;
@@ -37,22 +46,80 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
 
   bool succeeds = true;
 
+  final Map<String, String> drafts = {};
+
+  /// Posts that only the server has.
+  final List<Map<String, dynamic>> onServer = [];
+  bool searchWorks = true;
+
+  @override
+  String communityDraft(String key) => drafts[key] ?? '';
+
+  @override
+  Future<void> saveCommunityDraft(String key, String text) async {
+    text.trim().isEmpty ? drafts.remove(key) : drafts[key] = text;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>?> findCommunityPosts({
+    required int limit,
+    String search = '',
+    String? topic,
+    bool onlyMine = false,
+    bool oldestFirst = false,
+    DateTime? after,
+  }) async {
+    calls.add('find $search ${topic ?? 'any'}${after == null ? '' : ' more'}');
+    if (!searchWorks) return null;
+    DateTime time(Map<String, dynamic> post) =>
+        DateTime.parse(post['created_at'] as String);
+    final posts =
+        [...communityPosts, ...onServer]
+            .where(
+              (post) =>
+                  '${post['content']}'.contains(search) &&
+                  (topic == null || post['category'] == topic) &&
+                  (!onlyMine || post['user_id'] == cloudSessionUserId) &&
+                  (after == null ||
+                      (oldestFirst
+                          ? time(post).isAfter(after)
+                          : time(post).isBefore(after))),
+            )
+            .toList()
+          ..sort(
+            (a, b) => oldestFirst
+                ? time(a).compareTo(time(b))
+                : time(b).compareTo(time(a)),
+          );
+    return posts.take(limit).toList();
+  }
+
   /// Holds back the answer to a save until a test completes it.
   Completer<bool>? gate;
 
   /// Each post is an hour older than the one before.
   void addPost(String id, String author, {String topic = 'General'}) =>
-      communityPosts.add({
-        'id': id,
-        'user_id': author,
-        'user_name': 'Member $author',
-        'content': 'Words of $id',
-        'category': topic,
-        'likes': 2,
-        'created_at': DateTime.now()
-            .subtract(Duration(hours: communityPosts.length))
-            .toIso8601String(),
-      });
+      communityPosts.add(_row(id, author, topic, communityPosts.length));
+
+  void addOnServer(String id, String author, {String topic = 'General'}) =>
+      onServer.add(_row(id, author, topic, 100 + onServer.length));
+
+  static Map<String, dynamic> _row(
+    String id,
+    String author,
+    String topic,
+    int hours,
+  ) => {
+    'id': id,
+    'user_id': author,
+    'user_name': 'Member $author',
+    'content': 'Words of $id',
+    'category': topic,
+    'likes': 2,
+    'created_at': DateTime.now()
+        .subtract(Duration(hours: hours))
+        .toIso8601String(),
+  };
 
   Future<bool> _save(String call) async {
     calls.add(call);
@@ -114,7 +181,10 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
   Future<List<Map<String, dynamic>>> loadCommunityComments(
     String postId,
-  ) async => [...comments];
+  ) async {
+    error = commentsError;
+    return [...comments];
+  }
 
   @override
   Future<String> communityDisplayName() async => 'Member-123456';
@@ -341,6 +411,172 @@ void main() {
     expect(find.text('Their comment'), findsOneWidget);
   });
 
+  testWidgets('comments that did not load are not called missing', (
+    tester,
+  ) async {
+    singleton
+      ..communityPosts[1]['comment_count'] = 2
+      ..commentsError = 'failed';
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('2 comments'));
+    expect(find.text("Couldn't load comments"), findsOneWidget);
+    expect(find.text('No comments yet'), findsNothing);
+
+    singleton
+      ..commentsError = null
+      ..comments.add({'id': 'c1', 'user_id': 'other', 'content': 'Hello'});
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello'), findsOneWidget);
+  });
+
+  testWidgets('saved comments are named as saved', (tester) async {
+    singleton
+      ..isOnline = false
+      ..comments.add({'id': 'c1', 'user_id': 'other', 'content': 'Hello'});
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+    expect(find.text('Hello'), findsOneWidget);
+    expect(
+      find.text("You're offline. Showing saved comments."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an unsent comment is there again, a sent one is not', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+    expect(find.text('Comment as Member-123456'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Half a thought');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+
+    await tapVisible(tester, find.text('Comment').first);
+    expect(find.text('Half a thought'), findsOneWidget);
+    await tester.tap(find.text('Post comment'));
+    await tester.pumpAndSettle();
+    expect(singleton.drafts, isEmpty);
+    expect(find.text('Half a thought'), findsNothing);
+  });
+
+  testWidgets('large text names the identity above the comments', (
+    tester,
+  ) async {
+    // The sheet takes the text size of the device.
+    tester.platformDispatcher.textScaleFactorTestValue = 2.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+    expect(
+      find.bySemanticsLabel('Commenting as Member-123456'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a comment over the limit stays whole and cannot be sent', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+    await tester.enterText(find.byType(TextField), 'a' * 2001);
+    await tester.pump();
+    expect(find.text('Shorten the comment by 1 character.'), findsOneWidget);
+    await tester.tap(find.text('Post comment'));
+    await tester.pump();
+    expect(singleton.calls, ['load']);
+  });
+
+  testWidgets('a member can be blocked from a comment', (tester) async {
+    singleton.comments.add({
+      'id': 'c1',
+      'user_id': 'other',
+      'user_name': 'Member other',
+      'content': 'Their comment',
+    });
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Comment').first);
+    await tester.tap(find.byTooltip('Comment options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block member'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block member'));
+    await tester.pumpAndSettle();
+    expect(singleton.blocked, {'other'});
+    expect(find.text('Their comment'), findsNothing);
+  });
+
+  testWidgets('a draft post is kept with its topic, or deleted', (
+    tester,
+  ) async {
+    Future<void> leave(String answer) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
+
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Write a post'));
+    await tester.enterText(find.byType(TextField), 'Almost done');
+    await tapVisible(tester, find.text('Questions'));
+    await leave('Save draft');
+    expect(find.text('Write a post'), findsOneWidget);
+
+    await tapVisible(tester, find.text('Write a post'));
+    expect(find.text('Almost done'), findsOneWidget);
+    await tester.tap(find.text('Publish post'));
+    await tester.pumpAndSettle();
+    expect(singleton.calls.last, 'post Questions: Almost done');
+    expect(singleton.drafts, isEmpty);
+
+    await tapVisible(tester, find.text('Write a post'));
+    await tester.enterText(find.byType(TextField), 'Never mind');
+    await tester.pump();
+    await leave('Delete draft');
+    expect(singleton.drafts, isEmpty);
+  });
+
+  testWidgets('pasted text over the limit says how much to remove', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Write a post'));
+    await tester.enterText(find.byType(TextField), 'a' * 430);
+    await tester.pump();
+    expect(find.text('Shorten the post by 10 characters.'), findsOneWidget);
+    await tester.tap(find.text('Publish post'));
+    await tester.pump();
+    expect(singleton.calls, ['load']);
+  });
+
+  testWidgets('no match, failed search, and offline read differently', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    final feed = tester
+        .widget<CommunityFeedView>(find.byType(CommunityFeedView))
+        .feed;
+    Future<void> filter() async {
+      feed
+        ..clearFilters()
+        ..filterByTopic('Speech Therapy');
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+    }
+
+    await filter();
+    expect(find.text('No matching posts'), findsOneWidget);
+    singleton.searchWorks = false;
+    await filter();
+    expect(find.text("Couldn't search posts"), findsOneWidget);
+    singleton.isOnline = false;
+    await filter();
+    expect(find.text("You're offline"), findsOneWidget);
+  });
+
   testWidgets('a rejected post stays in the composer with the reason', (
     tester,
   ) async {
@@ -476,6 +712,81 @@ void main() {
       expect(feed.visiblePosts, isEmpty);
       feed.clearFilters();
       expect(feed.visiblePosts, hasLength(2));
+    });
+
+    Future<void> answer() =>
+        Future<void>.delayed(const Duration(milliseconds: 10));
+
+    test('a filter finds posts that are not loaded', () async {
+      singleton.addOnServer('old question', 'other', topic: 'Questions');
+      feed.filterByTopic('Questions');
+      expect(feed.isSearching, isTrue);
+      expect(feed.visiblePosts.map((post) => post.id), ['theirs']);
+      await answer();
+      expect(feed.isSearching, isFalse);
+      expect(feed.searchedLoadedOnly, isFalse);
+      expect(feed.visiblePosts.map((post) => post.id), [
+        'theirs',
+        'old question',
+      ]);
+    });
+
+    test('typing asks the server once, after a pause', () async {
+      singleton.addOnServer('garden', 'other');
+      feed
+        ..search('gar')
+        ..search('gard')
+        ..search('garden');
+      await Future<void>.delayed(
+        CommunityFeedController.searchDelay + const Duration(milliseconds: 50),
+      );
+      expect(singleton.calls.where((call) => call.startsWith('find')), [
+        'find garden any',
+      ]);
+      expect(feed.visiblePosts.single.id, 'garden');
+    });
+
+    test('a failed search says that only loaded posts were searched', () async {
+      singleton.searchWorks = false;
+      feed.filterByTopic('Questions');
+      await answer();
+      expect(feed.searchedLoadedOnly, isTrue);
+      expect(feed.visiblePosts.single.id, 'theirs');
+      expect(feed.hasMore, isFalse);
+    });
+
+    test('found posts load page by page', () async {
+      for (var i = 0; i < 130; i++) {
+        singleton.addOnServer('server $i', 'other');
+      }
+      feed.sortBy(FeedSort.oldest);
+      await answer();
+      expect(feed.visiblePosts, hasLength(100));
+      expect(feed.visiblePosts.first.id, 'server 129');
+      expect(feed.hasMore, isTrue);
+      await feed.loadOlder();
+      expect(feed.visiblePosts, hasLength(132));
+      expect(feed.visiblePosts.last.id, 'mine');
+      expect(feed.hasMore, isFalse);
+    });
+
+    test('blocked members stay out of the found posts', () async {
+      singleton.addOnServer('server', 'third');
+      feed.filterByTopic('General');
+      await answer();
+      expect(feed.visiblePosts.map((post) => post.id), ['mine', 'server']);
+      await feed.block('third', 'Member third');
+      expect(feed.visiblePosts.map((post) => post.id), ['mine']);
+      expect(feed.blockedMembers['third'], 'Member third');
+    });
+
+    test('a failed older page is reported', () async {
+      singleton.succeeds = false;
+      await feed.loadOlder();
+      expect(feed.olderError, isNotNull);
+      singleton.succeeds = true;
+      await feed.loadOlder();
+      expect(feed.olderError, isNull);
     });
 
     test('another account never sees the posts of the last one', () {

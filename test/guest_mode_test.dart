@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -75,7 +76,12 @@ void main() {
           'status': 'taken',
         },
     ]);
-    expect(await singleton.recordMedicationTakenById(id), isTrue);
+    final saved = await singleton.recordDose(
+      id,
+      mark: DoseMark.taken,
+      now: DateTime.now(),
+    );
+    expect(saved.result, DoseResult.saved);
     expect(singleton.medicationEvents, hasLength(2101));
   });
 

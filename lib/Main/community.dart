@@ -85,7 +85,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       child: !_isMember
           ? CommunityGuestView(singleton: _feed.singleton)
           : FloatingTabsView(
-              labels: const ['Feed', 'Resources'],
+              labels: communityTabs,
               semanticLabel: 'Community view',
               index: _view,
               onChanged: (view) => setState(() => _view = view),

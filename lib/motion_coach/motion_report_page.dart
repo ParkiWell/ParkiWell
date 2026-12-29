@@ -5,6 +5,7 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -18,8 +19,9 @@ import 'motion_report_playback.dart';
 import 'motion_report_repetitions.dart';
 import 'motion_score.dart';
 
-/// The report on one exercise: how it went, what to try next, and then the
-/// details behind both.
+/// The report on one exercise. The first screen says what was completed, what
+/// stood out, and one thing to work on. The video, the measurements, and the
+/// method follow.
 ///
 /// It serves a video that was just checked, where [playback] is set, and an
 /// earlier result from the history, where the video no longer exists.
@@ -36,6 +38,7 @@ class MotionReportPage extends StatefulWidget {
     this.poseAt,
     this.notes = const <String>[],
     this.date,
+    this.previous,
   });
 
   /// Name of the exercise.
@@ -56,8 +59,11 @@ class MotionReportPage extends StatefulWidget {
   /// Facts about the video that affect how far to trust the result.
   final List<String> notes;
 
-  /// When the exercise was done, for an earlier result.
+  /// When the exercise was done, or null when that is not known.
   final DateTime? date;
+
+  /// The latest comparable score of the same exercise before this session.
+  final ({double score, DateTime completedAt})? previous;
 
   /// Buttons at the end of the page.
   final Widget actions;
@@ -147,8 +153,15 @@ class _MotionReportPageState extends State<MotionReportPage> {
               ),
             ),
             for (final String note in widget.notes) MotionReportNote(note),
+            if (_keySections(report) case final List<ReportSection> sections
+                when sections.isNotEmpty) ...<Widget>[
+              gap,
+              const SectionHeading(title: 'Key observations'),
+              for (final ReportSection section in sections)
+                _Observation(title: section.title, text: section.text),
+            ],
             gap,
-            _NextTime(
+            _SuggestedFocus(
               report: report,
               repetitionFor: (ReportFocus focus) =>
                   playback == null || comparison == null
@@ -186,7 +199,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
               onShow: playback == null ? null : _show,
             ),
             gap,
-            _Measurements(report: report),
+            _Measurements(report: report, previous: widget.previous),
             gap,
             _About(report: report),
             gap,
@@ -198,7 +211,26 @@ class _MotionReportPageState extends State<MotionReportPage> {
   }
 }
 
-/// How it went: what was completed, the score, and one sentence on it.
+/// The measurements that say most at a glance, at most two. They are left out
+/// of the measurements further down, so nothing is said twice.
+///
+/// The focus point covers its own subject, which has no section then.
+List<ReportSection> _keySections(SessionReport report) {
+  const List<ReportSectionKind> order = <ReportSectionKind>[
+    ReportSectionKind.range,
+    ReportSectionKind.sequence,
+    ReportSectionKind.steadiness,
+    ReportSectionKind.sides,
+    ReportSectionKind.timing,
+    ReportSectionKind.form,
+  ];
+  return <ReportSection>[
+    for (final ReportSectionKind kind in order)
+      ...report.sections.where((ReportSection section) => section.kind == kind),
+  ].take(2).toList(growable: false);
+}
+
+/// What was completed, and the score with what it means.
 class _Summary extends StatelessWidget {
   const _Summary({
     required this.exercise,
@@ -210,10 +242,24 @@ class _Summary extends StatelessWidget {
   final SessionReport report;
   final DateTime? date;
 
+  static String _duration(int seconds) {
+    String count(int value, String unit) =>
+        '$value $unit${value == 1 ? '' : 's'}';
+    final int minutes = seconds ~/ 60;
+    final int rest = seconds % 60;
+    return <String>[
+      if (minutes > 0) count(minutes, 'minute'),
+      if (rest > 0 || minutes == 0) count(rest, 'second'),
+    ].join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final double? score = report.score;
+    final int count = report.repetitions.length;
+    final num? seconds = report.overview.evidence['duration_s'];
+    final bool isCertain = report.confidence == ConfidenceLevel.high;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -221,22 +267,52 @@ class _Summary extends StatelessWidget {
           header: true,
           child: Text(exercise, style: text.headlineLarge),
         ),
-        if (date case final DateTime date) ...<Widget>[
-          const SizedBox(height: AppSpace.s1),
+        const SizedBox(height: AppSpace.s1),
+        if (date case final DateTime date)
           Text(sessionTimeLabel(context, date), style: text.bodyMedium),
-        ],
-        const SizedBox(height: AppSpace.s2),
-        Text(report.overview.text, style: text.bodyLarge),
-        const SizedBox(height: AppSpace.s6),
-        if (score == null)
-          Text(report.headline, style: text.bodyLarge)
-        else
+        const SizedBox(height: AppSpace.s1),
+        MetadataLine(<String>[
+          count == 1
+              ? '1 repetition completed'
+              : '$count repetitions completed',
+          if (seconds != null) _duration(seconds.round()),
+        ], style: text.bodyLarge),
+        if (score != null) ...<Widget>[
+          const SizedBox(height: AppSpace.s4),
           MotionScore(
-            label: 'Movement score',
+            label: isCertain
+                ? 'Movement match score'
+                : 'Approximate movement match score',
             score: score,
-            lines: <String>[report.headline, movementScoreMeaning],
+            lines: const <String>[movementScoreMeaning],
           ),
+        ],
+        if (!isCertain) MotionReportNote(report.confidenceReason),
       ],
+    );
+  }
+}
+
+/// One subject with what was measured about it.
+class _Observation extends StatelessWidget {
+  const _Observation({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.heading),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Semantics(header: true, child: Text(title, style: theme.titleSmall)),
+          const SizedBox(height: AppSpace.s1),
+          Text(text, style: theme.bodyLarge),
+        ],
+      ),
     );
   }
 }
@@ -270,10 +346,10 @@ class MotionReportNote extends StatelessWidget {
   );
 }
 
-/// What to try next. The main point has a card and its picture, and a second
-/// one stays plain text.
-class _NextTime extends StatelessWidget {
-  const _NextTime({
+/// The one thing to work on next, with its picture. A second difference is
+/// among the measurements.
+class _SuggestedFocus extends StatelessWidget {
+  const _SuggestedFocus({
     required this.report,
     required this.repetitionFor,
     required this.onShow,
@@ -287,12 +363,29 @@ class _NextTime extends StatelessWidget {
   /// The first focus point as a picture.
   final Widget? picture;
 
-  /// A lower score without a focus point has a difference that needs no
-  /// advice, such as a slow pace.
-  String get _noFocus => (report.score ?? 0) >= 88
-      ? 'If comfortable, continue with the same range of motion and pace.'
-      : 'The measurements below show how this session compared with the '
-            'reference.';
+  /// Three different reasons for having no focus point. Limited data cannot
+  /// show that nothing needs to change, and a lower score can come from a
+  /// difference that needs no advice, such as a slow pace.
+  (String, String) get _noFocus {
+    if (report.confidence != ConfidenceLevel.high) {
+      return (
+        'Not enough data for a suggestion',
+        "There wasn't enough reliable movement data to suggest an adjustment.",
+      );
+    }
+    if ((report.score ?? 0) >= 88) {
+      return (
+        'No corrections suggested',
+        'Your movement was close to the reference movement. If comfortable, '
+            'continue with the same range of motion and pace.',
+      );
+    }
+    return (
+      'No specific adjustment identified',
+      'Some measurements differed from the reference movement, but none of '
+          'them led to a suggestion.',
+    );
+  }
 
   Widget? _seeIt(ReportFocus focus) {
     final int? index = repetitionFor(focus);
@@ -302,7 +395,7 @@ class _NextTime extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: ModernButton(
-          text: 'Review rep ${report.repetitions[index].index}',
+          text: 'Review repetition ${report.repetitions[index].index}',
           icon: AppIcons.play,
           isOutlined: true,
           onPressed: () => onShow(index),
@@ -319,7 +412,7 @@ class _NextTime extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SectionHeading(title: 'What to try next'),
+        const SectionHeading(title: 'Suggested focus'),
         const SizedBox(height: AppSpace.heading),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -333,65 +426,56 @@ class _NextTime extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  first?.title ?? 'No changes suggested',
-                  style: text.headlineSmall,
-                ),
+                Text(first?.title ?? _noFocus.$1, style: text.headlineSmall),
                 if (picture case final Widget picture) ...<Widget>[
                   const SizedBox(height: AppSpace.s4),
                   picture,
                   const SizedBox(height: AppSpace.s2),
                 ],
                 const SizedBox(height: AppSpace.s2),
-                Text(first?.suggestion ?? _noFocus, style: text.bodyLarge),
+                Text(first?.suggestion ?? _noFocus.$2, style: text.bodyLarge),
                 if (first != null) ?_seeIt(first),
               ],
             ),
           ),
         ),
-        for (final ReportFocus focus in report.focusPoints.skip(1))
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.s6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(focus.title, style: text.titleLarge),
-                const SizedBox(height: AppSpace.s2),
-                Text(focus.suggestion, style: text.bodyLarge),
-                ?_seeIt(focus),
-              ],
-            ),
-          ),
       ],
     );
   }
 }
 
-/// The measurements in words, one subject at a time.
+/// The other measurements in words, one subject at a time.
 class _Measurements extends StatelessWidget {
-  const _Measurements({required this.report});
+  const _Measurements({required this.report, required this.previous});
 
   final SessionReport report;
+  final ({double score, DateTime completedAt})? previous;
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
+    final List<ReportSection> above = _keySections(report);
+    final List<Widget> rows = <Widget>[
+      for (final ReportFocus focus in report.focusPoints.skip(1))
+        _Observation(title: focus.title, text: focus.suggestion),
+      for (final ReportSection section in report.sections)
+        if (section.kind != ReportSectionKind.limits &&
+            !above.contains(section))
+          _Observation(title: section.title, text: section.text),
+      if (previous case final previous?)
+        _Observation(
+          title: 'Previous session',
+          text:
+              'Your previous movement match score for this exercise was '
+              '${previous.score.round()}/100 '
+              '(${sessionTimeLabel(context, previous.completedAt)}).',
+        ),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SectionHeading(title: 'Measurements'),
-        for (final (int index, ReportSection section)
-            in report.sections
-                .where((section) => section.kind != ReportSectionKind.limits)
-                .indexed) ...<Widget>[
-          SizedBox(height: index == 0 ? AppSpace.heading : AppSpace.s4),
-          Semantics(
-            header: true,
-            child: Text(section.title, style: text.titleSmall),
-          ),
-          const SizedBox(height: AppSpace.s1),
-          Text(section.text, style: text.bodyLarge),
-        ],
+        ...rows,
       ],
     );
   }
@@ -413,9 +497,11 @@ class _About extends StatelessWidget {
         const SizedBox(height: AppSpace.heading),
         Text(
           <String>[
-            // The summary already says that the exercise was uncertain.
-            if (report.match != ExerciseMatch.unsure) report.confidenceReason,
+            // The summary gives the reason when the results are approximate.
+            if (report.confidence == ConfidenceLevel.high)
+              report.confidenceReason,
             '${report.provenanceLabel}.',
+            if (report.score != null) movementScoreBasis,
           ].join(' '),
           style: text.bodyMedium,
         ),

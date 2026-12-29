@@ -211,13 +211,19 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         if (last != null) ...[
           const SizedBox(height: AppSpace.s3),
           Text(
-            'Previous movement score: ${last.score.round()}/100',
+            'Previous movement match score: ${last.score.round()}/100',
             style: text.titleSmall,
           ),
         ],
         const SizedBox(height: AppSpace.section),
         const SectionHeading(title: 'Before you start'),
         const SizedBox(height: AppSpace.heading),
+        Text(
+          'You need ${_exercise.equipment} and a place where your phone can '
+          'stand safely.',
+          style: text.bodyLarge,
+        ),
+        const SizedBox(height: AppSpace.s2),
         Text(
           _exercise.posture == MotionExercisePosture.standing
               ? '${_exercise.setupHint} Keep a hand near something stable, '
@@ -231,8 +237,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         for (final measure in _measures) _Measure(text: measure),
         const SizedBox(height: AppSpace.s1),
         Text(
-          'The movement score shows how closely your movement matches the '
-          'reference movement, from 0 to 100. It is not a medical '
+          'The movement match score shows how closely your movement matches '
+          'the reference movement, from 0 to 100. It is not a medical '
           'assessment.',
           style: text.bodyMedium,
         ),
@@ -247,6 +253,14 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
             style: text.bodyMedium,
           ),
         ],
+        const SizedBox(height: AppSpace.section),
+        const SectionHeading(title: 'Without the camera'),
+        const SizedBox(height: AppSpace.heading),
+        Text(
+          'Follow the demonstration at the top of this page at your own pace. '
+          'Motion Coach then counts no repetitions and saves no results.',
+          style: text.bodyLarge,
+        ),
         // At large sizes the credit would push the name out of view.
         if (hasClip && largeText) ...[
           const SizedBox(height: AppSpace.s6),

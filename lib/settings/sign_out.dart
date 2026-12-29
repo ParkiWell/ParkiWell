@@ -31,17 +31,30 @@ Future<void> confirmSignOut(
   final losesResults =
       !coaching.syncResultsEnabled && history.entries.isNotEmpty;
   // Nothing is uploaded for someone who has not agreed to new documents.
-  final canBackUp = unsaved > 0 && LegalAcceptance.shared.allowsAccountStorage;
+  final canBackUp =
+      unsaved > 0 &&
+      LegalAcceptance.shared.allowsAccountStorage &&
+      account.deletion != DeletionState.unconfirmed;
+  final mayBeDeleted = account.deletion == DeletionState.unconfirmed;
   final message = [
+    if (mayBeDeleted)
+      'Your account may already be deleted. If it is, all records on this '
+          'device will be permanently lost. To keep them, export a backup file '
+          'first.',
     if (unsaved > 0)
       'Signing out removes all records from this device. '
           '${one ? 'This change is' : 'These changes are'} not in your account '
           'and will be permanently lost.'
           '${canBackUp ? '' : ' To keep '
                     '${one ? 'it' : 'them'}, export a backup file first.'}'
+    else if (mayBeDeleted)
+      'Signing out removes all records from this device.'
     else
       'Signing out removes all records from this device. Records in your '
           'account will be available when you sign in again.',
+    'Your weekly goals, health priorities, added symptom names, and photo are '
+        'stored only on this device. If you sign in again, you will need to '
+        'set them up again.',
     if (losesResults)
       'Backup of Motion Coach results is off. Results that are not in your '
           'account will also be permanently lost.',

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/content_filter.dart';
+import '../settings/friendly_dates.dart' show counted;
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -27,15 +30,29 @@ class PostComposerScreen extends StatefulWidget {
 class _PostComposerScreenState extends State<PostComposerScreen> {
   static const int _maxLength = ContentModerationService.composeMaxLength;
 
-  late final _controller = TextEditingController(text: widget.editing?.content);
-  late String _topic = widget.editing?.topic ?? defaultTopic;
+  static const String _draftKey = 'post';
+  static const String _draftTopicKey = 'post-topic';
+
+  late final _controller = TextEditingController(
+    text: widget.editing?.content ?? _singleton.communityDraft(_draftKey),
+  );
+  late String _topic = widget.editing?.topic ?? _draftTopic();
+  late final AppLifecycleListener _lifecycle;
   bool _isSaving = false;
   String? _error;
 
   /// The name other members see on the post.
   String? _displayName;
 
+  Singleton get _singleton => widget.feed.singleton;
+
   bool get _isNew => widget.editing == null;
+
+  /// The topic of the draft, or the default one for a new post.
+  String _draftTopic() {
+    final saved = _singleton.communityDraft(_draftTopicKey);
+    return postTopics.contains(saved) ? saved : defaultTopic;
+  }
 
   bool get _hasUnsavedText =>
       _controller.text.trim() != (widget.editing?.content ?? '').trim();
@@ -44,15 +61,42 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   void initState() {
     super.initState();
     _controller.addListener(_onTextChange);
-    widget.feed.singleton.communityDisplayName().then((name) {
+    _lifecycle = AppLifecycleListener(onInactive: _keepDraft);
+    _singleton.communityDisplayName().then((name) {
       if (mounted) setState(() => _displayName = name);
     });
   }
 
+  /// Keeps a new post on this device while it is unfinished. An edit still has
+  /// its published text.
+  Future<void> _keepDraft() async {
+    if (!_isNew) return;
+    final text = _controller.text;
+    await _singleton.saveCommunityDraft(_draftKey, text);
+    await _singleton.saveCommunityDraft(
+      _draftTopicKey,
+      text.trim().isEmpty ? '' : _topic,
+    );
+  }
+
+  Future<void> _forgetDraft() async {
+    if (!_isNew) return;
+    await _singleton.saveCommunityDraft(_draftKey, '');
+    await _singleton.saveCommunityDraft(_draftTopicKey, '');
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  String? get _tooLong {
+    final over = _controller.text.trim().length - _maxLength;
+    return over > 0
+        ? 'Shorten the post by ${counted(over, 'character')}.'
+        : null;
   }
 
   void _onTextChange() => setState(() => _error = null);
@@ -72,7 +116,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
       topic: _topic,
       editing: widget.editing,
     );
-    showCrisisSupportIfNeeded(messenger, widget.feed.singleton);
+    showCrisisSupportIfNeeded(messenger, _singleton);
+    await (error == null ? _forgetDraft() : _keepDraft());
     if (!mounted) return;
     if (error == null) {
       HapticUtils.success();
@@ -89,22 +134,40 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   Future<void> _leave() async {
     if (_isSaving) return;
     if (_hasUnsavedText) {
-      final discard = await showChoiceDialog<bool>(
-        context,
-        title: _isNew ? 'Discard this post?' : 'Discard changes?',
-        message: 'Your text will not be saved.',
-        primary: const DialogChoice('Keep writing', false),
-        others: const [DialogChoice('Discard', true, isDestructive: true)],
-        cancelLabel: null,
-      );
-      if (discard != true || !mounted) return;
+      final leave = await (_isNew
+          ? showChoiceDialog<bool>(
+              context,
+              title: 'Save this draft?',
+              message:
+                  'You can finish it later. The draft stays on this device '
+                  'until you publish it, delete it, or sign out.',
+              primary: const DialogChoice('Save draft', true),
+              others: const [
+                DialogChoice('Delete draft', false, isDestructive: true),
+              ],
+              cancelLabel: 'Keep writing',
+            )
+          : showChoiceDialog<bool?>(
+              context,
+              title: 'Discard changes?',
+              message: 'Your text will not be saved.',
+              primary: const DialogChoice<bool?>('Keep writing', null),
+              others: const [
+                DialogChoice<bool?>('Discard', false, isDestructive: true),
+              ],
+              cancelLabel: null,
+            ));
+      if (leave == null) return;
+      await (leave ? _keepDraft() : _forgetDraft());
+      if (!mounted) return;
     }
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final canSave = _controller.text.trim().isNotEmpty && !_isSaving;
+    final length = _controller.text.trim().length;
+    final canSave = length > 0 && length <= _maxLength && !_isSaving;
     return PopScope(
       canPop: !_isSaving && !_hasUnsavedText,
       onPopInvokedWithResult: (didPop, _) {
@@ -150,8 +213,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             MemberName(name, prefix: 'Posting as'),
             const SizedBox(height: AppSpace.s1),
             Text(
-              'Other members will see this name. You can change it in '
-              'Settings, under Community privacy.',
+              'Other members will see this name with your post. You can change '
+              'it in Settings, under Community privacy.',
               style: textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.s6),
@@ -163,12 +226,17 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               minLines: 5,
               maxLines: null,
               maxLength: _maxLength,
+              // Pasted text over the limit stays whole, and the message under
+              // the field says how much to remove.
+              maxLengthEnforcement: MaxLengthEnforcement.none,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
               style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Ask a question or share an experience.',
                 hintMaxLines: 4,
+                errorText: _tooLong,
+                errorMaxLines: 3,
               ),
             ),
           ),

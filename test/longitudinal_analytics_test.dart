@@ -4,60 +4,157 @@ import 'package:parkiwell/services/longitudinal_analytics.dart';
 void main() {
   const analytics = LongitudinalAnalytics();
 
-  test('correlates medication timing and therapy adherence with severity', () {
-    final start = DateTime.utc(2026, 1, 5);
-    final symptoms = <SymptomObservation>[];
-    final medications = <MedicationAdherenceEvent>[];
-    final therapy = <TherapyObservation>[];
+  DateTime at(int day, int hour, [int minute = 0]) =>
+      DateTime(2026, 3, day, hour, minute);
+  SymptomObservation entry(
+    DateTime time,
+    double severity, [
+    String symptom = 'Tremor',
+  ]) => SymptomObservation(
+    occurredAt: time,
+    severity: severity,
+    symptom: symptom,
+  );
+  // The app stores the time of a dose in UTC.
+  MedicationAdherenceEvent dose(DateTime time, {bool taken = true}) =>
+      MedicationAdherenceEvent(
+        medicationName: 'Levodopa',
+        scheduledAt: time.toUtc(),
+        takenAt: taken ? time.toUtc() : null,
+      );
+  TherapyObservation session(DateTime time) =>
+      TherapyObservation(completedAt: time.toUtc(), therapyType: 'physical');
+  LongitudinalAnalyticsResult analyze({
+    List<SymptomObservation> symptoms = const [],
+    List<MedicationAdherenceEvent> doses = const [],
+    List<TherapyObservation> sessions = const [],
+  }) => analytics.analyze(
+    symptoms: symptoms,
+    medicationEvents: doses,
+    therapySessions: sessions,
+  );
 
-    for (var day = 0; day < 14; day += 1) {
-      final date = start.add(Duration(days: day));
-      final therapyDay = day.isEven;
-      final doseTime = date.add(const Duration(hours: 8));
-      medications.add(
-        MedicationAdherenceEvent(
-          medicationName: 'Medication',
-          scheduledAt: doseTime,
-          takenAt: doseTime.add(const Duration(minutes: 5)),
-        ),
-      );
-      if (therapyDay) {
-        therapy.add(
-          TherapyObservation(
-            completedAt: date.add(const Duration(hours: 9)),
-            therapyType: 'physical',
-          ),
-        );
-      }
-      symptoms.add(
-        SymptomObservation(
-          occurredAt: date.add(const Duration(hours: 10)),
-          severity: therapyDay ? 1.5 : 3.5,
-          symptom: 'Tremor',
-        ),
-      );
-      symptoms.add(
-        SymptomObservation(
-          occurredAt: date.add(const Duration(hours: 18)),
-          severity: therapyDay ? 2.0 : 4.0,
-          symptom: 'Stiffness',
-        ),
-      );
-    }
-
-    final result = analytics.analyze(
-      symptoms: symptoms,
-      medicationEvents: medications,
-      therapySessions: therapy,
-      weeklyTherapyGoal: 4,
+  test('compares one symptom after doses with other times, with counts', () {
+    final result = analyze(
+      symptoms: [
+        for (var day = 1; day <= 6; day++) ...[
+          entry(at(day, 10), 2, 'Tremor: left hand'),
+          entry(at(day, 18), 4),
+          // Another symptom does not enter the average.
+          entry(at(day, 11), 5, 'Pain'),
+        ],
+      ],
+      doses: [for (var day = 1; day <= 6; day++) dose(at(day, 8))],
     );
+    expect(result.hasMeaningfulData, isTrue);
+    expect(result.comparison!.symptom, 'Tremor');
+    expect(
+      result.summary,
+      'Tremor entries had an average severity of 2.0 out of 5 within 4 hours '
+      'after a recorded dose, and 4.0 at other times on days with a recorded '
+      'dose. This compares 6 entries on 6 days with 6 entries on 6 days, '
+      'recorded from March 1, 2026 to March 6, 2026.',
+    );
+  });
 
-    expect(result.eventCount, 49);
-    expect(result.medicationAdherenceRate, 1);
-    expect(result.therapyAdherenceRate, greaterThan(0));
-    expect(result.therapyDaySeverityDelta, closeTo(2, 0.01));
-    expect(result.therapySeverityCorrelation, lessThan(0));
-    expect(result.summary, contains('recorded dose'));
+  test('four days are too few, however many entries they hold', () {
+    final result = analyze(
+      symptoms: [
+        for (var day = 1; day <= 4; day++)
+          for (var minute = 0; minute < 10; minute++) ...[
+            entry(at(day, 9, minute), 1),
+            entry(at(day, 18, minute), 5),
+          ],
+      ],
+      doses: [for (var day = 1; day <= 4; day++) dose(at(day, 8))],
+    );
+    expect(result.hasMeaningfulData, isFalse);
+    expect(
+      result.summary,
+      "There aren't enough comparable records to show a meaningful pattern "
+      'yet.',
+    );
+  });
+
+  test('a day without a recorded dose is not compared', () {
+    final result = analyze(
+      symptoms: [
+        for (var day = 1; day <= 6; day++) entry(at(day, 10), 2),
+        for (var day = 7; day <= 20; day++) entry(at(day, 18), 4),
+      ],
+      doses: [
+        for (var day = 1; day <= 6; day++) dose(at(day, 8)),
+        // A skipped dose is no dose.
+        for (var day = 7; day <= 20; day++) dose(at(day, 8), taken: false),
+      ],
+    );
+    expect(result.hasMeaningfulData, isFalse);
+  });
+
+  test('one day with many entries does not outweigh the others', () {
+    final result = analyze(
+      symptoms: [
+        for (var day = 1; day <= 5; day++) ...[
+          entry(at(day, 10), 2),
+          entry(at(day, 18), 3),
+        ],
+        for (var minute = 1; minute < 40; minute++) entry(at(1, 9, minute), 2),
+        for (var minute = 1; minute < 40; minute++) entry(at(1, 19, minute), 5),
+      ],
+      doses: [for (var day = 1; day <= 5; day++) dose(at(day, 8))],
+    );
+    // Four days at 3, and one day at almost 5.
+    expect(result.comparison!.other.average, closeTo(3.39, 0.01));
+  });
+
+  test('practice is compared from the first session on', () {
+    final symptoms = [
+      for (var day = 1; day <= 20; day++)
+        entry(at(day, 18), day < 11 ? 5 : (day.isEven ? 2 : 3)),
+    ];
+    final result = analyze(
+      symptoms: symptoms,
+      sessions: [for (var day = 11; day <= 19; day += 2) session(at(day, 9))],
+    );
+    final comparison = result.comparison!;
+    expect(comparison.kind, ComparisonKind.practice);
+    expect((comparison.near.days, comparison.other.days), (5, 5));
+    expect((comparison.near.average, comparison.other.average), (3.0, 2.0));
+    expect(result.summary, contains('5 entries on 5 days'));
+  });
+
+  test('an unknown severity is left out, and nothing to compare is silent', () {
+    expect(
+      analyze(
+        symptoms: [for (var day = 1; day <= 9; day++) entry(at(day, 9), 0)],
+        doses: [dose(at(1, 8))],
+      ).summary,
+      isNull,
+    );
+    expect(
+      analyze(
+        symptoms: [for (var day = 1; day <= 9; day++) entry(at(day, 9), 3)],
+      ).summary,
+      isNull,
+      reason: 'no doses and no sessions',
+    );
+  });
+
+  test('late doses belong to the local day, also when the clocks change', () {
+    // The clocks change on March 8 in the United States. There, a dose at
+    // 10 PM already falls on the next day in UTC.
+    final result = analyze(
+      symptoms: [
+        for (var day = 5; day <= 10; day++) ...[
+          entry(at(day, 12), 4),
+          entry(at(day, 23, 55), 2),
+        ],
+      ],
+      doses: [for (var day = 5; day <= 10; day++) dose(at(day, 22))],
+    );
+    final comparison = result.comparison!;
+    expect((comparison.near.days, comparison.near.average), (6, 2.0));
+    expect((comparison.other.days, comparison.other.average), (6, 4.0));
   });
 
   test('analyzes 10k longitudinal events under 100ms p95', () {
@@ -98,7 +195,6 @@ void main() {
         symptoms: symptoms,
         medicationEvents: medications,
         therapySessions: therapy,
-        weeklyTherapyGoal: 8,
       );
     }
 
@@ -109,10 +205,9 @@ void main() {
         symptoms: symptoms,
         medicationEvents: medications,
         therapySessions: therapy,
-        weeklyTherapyGoal: 8,
       );
       stopwatch.stop();
-      expect(result.eventCount, eventCount);
+      expect(result.hasMeaningfulData, isTrue);
       samples.add(stopwatch.elapsedMicroseconds);
     }
 
