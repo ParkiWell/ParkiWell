@@ -100,7 +100,8 @@ An error message covers the parts that apply, in this order:
 better than "Backup needs attention". Name the actual cause, and use different
 words for different causes: camera access that is turned off is not a missing
 camera. Do not guess at a fix, such as "Close other apps", when the cause is
-unknown. When someone cancels an action, do not show an error.
+unknown. When someone cancels an action,
+including a sign-in, do not show an error.
 
 ## Medications
 
@@ -139,7 +140,7 @@ Use one word for one thing, and repeat it.
 | reference movement, reference video | What a report compares with | the size in the video |
 | range of motion | How far a movement goes | size, how big |
 | movement match score, "76/100" | How closely a movement matched the reference | movement score, mark, points out of |
-| weekly goal | Sessions a person wants each week | rhythm, pace, target |
+| weekly goal | Sessions a person wants each week: "2 of 4 sessions completed", "6 sessions completed · Goal reached", "No goal set" | rhythm, pace, target |
 | medication, dose | The drug, and one scheduled occurrence | pill |
 | Scheduled for 8:00 AM | A dose with a time | Was due, Due |
 | Not recorded | No record for that dose | Missed, Not recorded yet |
@@ -147,9 +148,15 @@ Use one word for one thing, and repeat it.
 | Mark as taken | Records the dose now | Take, Taken (as a button) |
 | Other recording options | Opens the ways to record a dose | Record dose |
 | Clear dose record | Removes the person's answer about a dose | Mark as not recorded |
+| Dose history | All recorded and unrecorded doses by day | Medication log |
+| Taken at another time, Edit time taken | Records or corrects the actual time | |
+| Record an earlier dose | Records a dose of another day or time | |
+| Record another dose | A separate record of a dose already taken | Take another |
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | health priorities | What Home shows first | what matters to you |
+| More sessions to explore | Further sessions without a personal reason | More suggestions |
+| You're in view | The camera can see enough | Good. Stay right there |
 | back up (verb), backup (noun) | Copy to the account | sync, upload |
 | restore | Bring records back from a backup file | import |
 | practice history | The list of completed sessions | your results |
@@ -186,13 +193,16 @@ before you change a sentence that depends on them.
 | With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
 | Backup file | The person can export one and restore from it, with or without an account. |
+| Health summary | A readable text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
+| Reminders | Name a medication on the lock screen only if the person allows it. |
+| Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
 | Live camera frames, body positions | Processed on the device and discarded. |
 | Motion Coach recording | A single exercise is recorded on the device for its report and deleted when the report closes. A routine is not recorded. |
 | Video chosen from the library | The person's original is never deleted. |
 | Session player recording | Stays on the device and is deleted when the page closes. |
 | Motion Coach results | Scores, repetition counts, joint angles, timing, and feedback are stored on the device. They are backed up only when someone is signed in, has given consent, and result backup is on. |
 | Google MediaPipe | Runs on the device. Sends software performance and usage data to Google and can contact it for updates. Never sends images, video, or body positions. |
-| AI session summary | Off by default. Sends the scores and the number of exercises and repetitions of a backed-up routine to Anthropic, never a name, image, or video. |
+| AI session summary | Off by default. Sends the scores and the number of exercises and repetitions of a backed-up routine to Anthropic, never a name, image, or video. Each sentence is checked against the measurements, and the app shows its own text when one does not match. |
 | YouTube | Session videos are embedded from YouTube, which may collect data when a video loads. |
 | Ads, analytics, crash reporting | None. Because of MediaPipe and YouTube, do not write "no tracking" or "nothing leaves your device". |
 
@@ -215,7 +225,8 @@ medication or exercise name.
 - A day without an entry is a day without data. It does not mean a day without
   symptoms.
 - Two things recorded on the same day are not cause and effect. Without enough
-  days to compare, write "Not enough comparable records".
+  days to compare, write "There aren't enough
+  comparable records to show a meaningful pattern yet."
 
 ## Spoken lines
 
