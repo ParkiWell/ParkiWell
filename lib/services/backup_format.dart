@@ -93,13 +93,21 @@ class BackupContents {
     required this.unreadable,
     required this.customSymptoms,
     required this.removedCustomSymptoms,
-  });
+    String? leftAccountId,
+  }) : _leftAccountId = leftAccountId;
 
   final int version;
   final DateTime? exportedAt;
 
   /// The account that was signed in at the export. Version 1 did not say.
   final String? accountId;
+
+  /// The account that a guest had left before the export.
+  final String? _leftAccountId;
+
+  /// The account that the ids of the records belong to, or null when the file
+  /// does not say.
+  String? get idsFrom => accountId ?? _leftAccountId;
   final String? name;
   final String? email;
   final int age;
@@ -150,6 +158,7 @@ class BackupContents {
       },
       customSymptoms: customSymptoms,
       removedCustomSymptoms: removedCustomSymptoms,
+      leftAccountId: _leftAccountId,
     );
   }
 }
@@ -336,6 +345,7 @@ class _BackupReader {
       },
       customSymptoms: customSymptoms,
       removedCustomSymptoms: _names(file['custom_symptoms_removed']),
+      leftAccountId: _id(file['left_account_id']),
     );
   }
 

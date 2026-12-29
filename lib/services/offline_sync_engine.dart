@@ -4,6 +4,8 @@ import 'dart:math' show max;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'restore_guard.dart';
+
 // Serialized by name; a journal entry whose name an older build does not
 // know decodes to null and is dropped, so appending new members is safe
 // forward and a one-way loss on downgrade (accepted).
@@ -147,6 +149,7 @@ class SharedPreferencesMutationJournalStore implements MutationJournalStore {
 
   @override
   Future<void> write(String encodedJournal) async {
+    await RestoreGuard.finishRollBack();
     final prefs = await preferences;
     final stored = await prefs.setString(storageKey, encodedJournal);
     if (!stored) {
@@ -156,6 +159,7 @@ class SharedPreferencesMutationJournalStore implements MutationJournalStore {
 
   @override
   Future<void> clear() async {
+    await RestoreGuard.finishRollBack();
     final prefs = await preferences;
     final removed = await prefs.remove(storageKey);
     if (!removed && prefs.containsKey(storageKey)) {

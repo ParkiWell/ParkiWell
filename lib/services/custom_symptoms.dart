@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'encrypted_cache_store.dart';
+import 'restore_guard.dart';
 import 'set_aside.dart';
 
 /// Common changes to choose from, in plain words.
@@ -243,6 +244,7 @@ class CustomSymptomStore extends ChangeNotifier {
     show(names, removed);
     final prefs = await SharedPreferences.getInstance();
     try {
+      await RestoreGuard.finishRollBack();
       await _secureUnopened();
       final sealed = await _cipher.seal(
         jsonEncode({'names': names, 'removed': removed}),

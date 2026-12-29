@@ -212,6 +212,57 @@ void main() {
     });
   });
 
+  group('the id of a record that moves', () {
+    const id = '7f0b1c9e-0000-4000-8000-000000000001';
+    String move(String id, String? from, String to) =>
+        idInAccount(id, from: from, to: to);
+
+    test('is the first one again in its first account', () {
+      final inB = move(id, 'a', 'b');
+      final inC = move(inB, 'b', 'c');
+      expect({id, inB, inC}, hasLength(3));
+      expect(move(inB, 'b', 'a'), id);
+      expect(move(inC, 'c', 'a'), id);
+      // The way does not matter.
+      expect(inC, move(id, 'a', 'c'));
+      expect(move(inB, 'b', 'b'), inB);
+      expect(move(id, 'a', 'a'), id);
+    });
+
+    test('fits the server and is stable without an origin', () {
+      expect(move(id, 'a', 'b').length, lessThanOrEqualTo(64));
+      final long = move('x' * 64, 'a', 'b');
+      expect(long.length, lessThanOrEqualTo(64));
+      expect(long, move('x' * 64, 'a', 'b'));
+      expect(move(id, null, 'b'), move(id, null, 'b'));
+      expect(move(id, null, 'b'), isNot(id));
+    });
+
+    test('lets the file of any of the accounts find it', () {
+      // The entry was changed since, so only its id can tell.
+      RestorePlan plan(String from, String fileId, String here) => planRestore(
+        _file(_records(symptoms: [_log(fileId, 'Old text')]), accountId: from),
+        DeviceRecords(
+          records: _records(symptoms: [_log(here, 'New text')]),
+          accountId: 'b',
+          isGuest: false,
+        ),
+      );
+      final inB = move(id, 'a', 'b');
+      expect(plan('a', id, inB).addedRecords, 0);
+      expect(plan('b', inB, inB).addedRecords, 0);
+      expect(plan('c', move(id, 'a', 'c'), inB).addedRecords, 0);
+    });
+
+    test('is the one of the account that a guest left', () {
+      final plan = planRestore(
+        _file(_records(symptoms: [_log(move(id, 'a', 'b'))]), accountId: 'b'),
+        DeviceRecords(records: _records(), accountId: 'local', idsFrom: 'a'),
+      );
+      expect(_ids(plan, RecordKind.symptoms), [id]);
+    });
+  });
+
   test('a full Motion Coach history keeps its results', () {
     final plan = planRestore(
       _file(
@@ -318,7 +369,7 @@ void main() {
       RecordKind.doses,
       RecordKind.motion,
     ]) {
-      expect(_ids(plan, kind).single, hasLength(36));
+      expect(_ids(plan, kind).single, isNot(hasLength(1)));
     }
     expect(
       plan.added[RecordKind.doses]!.single['schedule_id'],

@@ -70,6 +70,8 @@ class BackupService {
       'backup_version': backupVersion,
       'exported_at': DateTime.now().toUtc().toIso8601String(),
       'account_id': _account.isGuest ? null : await _account.getUID(),
+      if (_account.isGuest && _account.leftAccount != null)
+        'left_account_id': _account.leftAccount,
       'history_complete':
           !_sync.historyMayBeTruncated && !_sync.hasUnopenedRecords,
       'record_counts': <String, int>{
@@ -132,8 +134,11 @@ class BackupService {
     try {
       final remote = await _cloud.getMotionSessionDeletions(<String>[
         for (final record in file.of(RecordKind.motion))
-          if (history.byId(record['id'] as String) == null)
-            record['id'] as String,
+          if (record['id'] case final String id
+              when history.byId(id) == null) ...{
+            id,
+            if (uid != null) idInAccount(id, from: file.idsFrom, to: uid),
+          },
       ]);
       deletedIds.addAll(remote.deletedIds);
       if (remote.cutoff case final DateTime at

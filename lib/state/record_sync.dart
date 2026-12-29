@@ -278,6 +278,7 @@ class RecordSync {
     // clobbering a newer snapshot when it finally completes.
     final generation = ++_persistGeneration;
     try {
+      await RestoreGuard.finishRollBack();
       await _secureCache();
       final prefs = await _prefs;
       final snapshot = _records.toSnapshot();
@@ -488,6 +489,7 @@ class RecordSync {
       if (_account.isAccountGone) _notify();
       if (!isCurrent()) return false;
       changes = _queue.engine.startRecording();
+      final since = _account.rowConfirmations;
       final snapshot = await _healthSyncCoordinator.loadParallel(
         user: () => _cloud.getUser(uid),
         logs: () => _cloud.getLogs(uid),
@@ -504,6 +506,8 @@ class RecordSync {
       final userData = snapshot.user == null ? null : await _cloud.getUser(uid);
       if (!isCurrent()) return false;
       if (userData == null) {
+        // A sign-in can have made the row after this was asked.
+        if (since != _account.rowConfirmations) return false;
         // getUser throws without an answer or a session, so the row does not
         // exist.
         profileConfirmedAbsent = true;
@@ -848,6 +852,7 @@ class RecordSync {
         ],
       },
       accountId: accountId,
+      idsFrom: _account.isGuest ? _account.leftAccount : null,
       isGuest: _account.isGuest,
       hasName: _account.hasPersonalName,
       hasAge: _account.age > 0,
@@ -943,14 +948,15 @@ class RecordSync {
         check();
       } catch (_) {
         // Signing out has removed the stored values. The copies go too.
-        await guard.commit();
+        await guard.forget();
         rethrow;
       }
-      try {
-        await guard.rollBack();
-        await undo();
-      } catch (error, stackTrace) {
-        _logger.error('The change was not undone', error, stackTrace);
+      for (final step in [guard.rollBack, undo]) {
+        try {
+          await step();
+        } catch (error, stackTrace) {
+          _logger.error('The change was not undone', error, stackTrace);
+        }
       }
       rethrow;
     }
@@ -959,13 +965,15 @@ class RecordSync {
   /// Gives the records new ids when they go to the account [uid] and another
   /// one may have theirs. All stores change together.
   ///
-  /// The same record always gets the same id in one account. A backup file of
-  /// the earlier account therefore does not add it a second time.
+  /// A record that comes back to the account that gave its id has that id
+  /// again: see [idInAccount]. It is then one record there, and not two.
   Future<void> renewIdsFor(String uid) async {
     if (!_account.needsNewIds) return;
     await recoverSetAside();
     await _changeStores((_, check) async {
-      String newId(String id) => id.trim().isEmpty ? id : idInAccount(id, uid);
+      final from = _account.leftAccount;
+      String newId(String id) =>
+          id.trim().isEmpty ? id : idInAccount(id, from: from, to: uid);
       Map<String, dynamic> renewed(Map<String, dynamic> record) => {
         ...record,
         for (final field in const ['id', 'schedule_id'])
@@ -1015,7 +1023,7 @@ class RecordSync {
           await _queue.engine.replaceAll(
             (mutation) => SyncMutation(
               // The server remembers the ids of changes too.
-              mutationId: newId(mutation.mutationId),
+              mutationId: _uuid.v4(),
               entityType: mutation.entityType,
               entityId: newId(mutation.entityId),
               operation: mutation.operation,
@@ -1027,7 +1035,7 @@ class RecordSync {
           );
         },
         undo: () async {
-          await _account.load();
+          _account.leftAccount = from;
           await history.load();
         },
       );
@@ -1158,8 +1166,15 @@ class RecordSync {
     final symptoms = CustomSymptomStore.shared;
     final changesSymptoms =
         plan.customSymptoms.isNotEmpty || plan.formerSymptoms.isNotEmpty;
+    // The ids of the file now refer to this guest as the place they moved to,
+    // and a later account must know that.
+    final marksIds =
+        _account.isGuest &&
+        plan.isFromOtherAccount &&
+        _account.leftAccount == null;
     await _allOrNothing(
       const <String>[
+        AccountState.leftAccountKey,
         localCacheKey,
         SharedPreferencesMutationJournalStore.defaultStorageKey,
         CustomSymptomStore.storageKey,
@@ -1167,6 +1182,8 @@ class RecordSync {
       ],
       check: check,
       write: (commit) async {
+        if (marksIds) await _account.noteLeftAccount(preview.accountId!);
+        check();
         if (motion.isNotEmpty) await history.mergeFromCloud(motion);
         check();
         if (changesSymptoms) {
@@ -1185,6 +1202,7 @@ class RecordSync {
         await enqueueAll(mutations, commit: commit);
       },
       undo: () async {
+        if (marksIds) _account.leftAccount = null;
         if (motion.isNotEmpty) await history.load();
         if (changesSymptoms) await symptoms.load();
       },

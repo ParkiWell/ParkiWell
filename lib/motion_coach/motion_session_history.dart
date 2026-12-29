@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../services/encrypted_cache_store.dart';
+import '../services/restore_guard.dart';
 
 /// On-device history of guided routines and single-exercise reports.
 ///
@@ -384,6 +385,7 @@ class MotionSessionHistory {
   }
 
   Future<void> _write(List<MotionSessionRecord> entries) async {
+    await RestoreGuard.finishRollBack();
     final SharedPreferences preferences = await _resolve();
     if (entries.isEmpty) {
       if (!await preferences.remove(storageKey)) {
