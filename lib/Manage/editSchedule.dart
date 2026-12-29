@@ -15,6 +15,7 @@ import 'choice_tile.dart';
 import 'day_words.dart';
 import 'medication_day.dart';
 import 'saved_confirmation.dart';
+import '../widgets/smooth_size.dart';
 
 const Set<int> _everyDay = {1, 2, 3, 4, 5, 6, 7};
 
@@ -341,7 +342,6 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
   }
 
   Widget _buildDays(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
     return Column(
       key: _daysKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -357,10 +357,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
             setState(() => _choosesDays = index == 1);
           },
         ),
-        AnimatedSize(
-          duration: still ? Duration.zero : const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
+        SmoothSize(
+          duration: const Duration(milliseconds: 240),
           child: !_choosesDays
               ? const SizedBox(width: double.infinity)
               : Padding(

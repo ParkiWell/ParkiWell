@@ -9,6 +9,7 @@ import '../widgets/modern_button.dart';
 import '../widgets/silk.dart';
 import 'day_words.dart';
 import 'medication_day.dart';
+import '../widgets/smooth_size.dart';
 
 /// Navy label on a white capsule: 10:1 on white in both themes.
 const Color _capsuleInk = Color(0xFF12388F);
@@ -66,10 +67,8 @@ class DoseHero extends StatelessWidget {
 
     return HeroSurface(
       seed: 1.3,
-      child: AnimatedSize(
+      child: SmoothSize(
         duration: duration,
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
         child: AnimatedSwitcher(
           duration: duration,
           // The outgoing text leaves at once, so two times never overlap.

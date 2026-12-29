@@ -11,6 +11,7 @@ import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
 import 'motion_routine_catalog.dart';
 import 'motion_session_stage.dart' show guideSource;
+import '../widgets/smooth_size.dart';
 
 /// Shows what a routine holds and what it needs before the camera opens.
 Future<bool> showMotionSessionIntro(
@@ -279,16 +280,7 @@ class _ExerciseRow extends StatelessWidget {
             ),
           ),
         ),
-        // An AnimatedSize with no duration fails during layout.
-        if (still)
-          demonstration
-        else
-          AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: demonstration,
-          ),
+        SmoothSize(child: demonstration),
       ],
     );
   }

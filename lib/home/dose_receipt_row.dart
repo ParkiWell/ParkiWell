@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'dose_recorder.dart';
+import '../widgets/smooth_size.dart';
 
 /// The way back after an answer. It stays under the hero for a few minutes
 /// so nobody has to hurry.
@@ -20,11 +21,7 @@ class DoseReceiptRow extends StatelessWidget {
     listenable: recorder,
     builder: (context, _) {
       final receipt = recorder.receipt;
-      final still = MediaQuery.disableAnimationsOf(context);
-      return AnimatedSize(
-        duration: still ? Duration.zero : const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
+      return SmoothSize(
         child: receipt == null
             ? const SizedBox(width: double.infinity)
             : Padding(

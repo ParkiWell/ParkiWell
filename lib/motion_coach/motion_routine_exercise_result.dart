@@ -9,6 +9,7 @@ import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
 import 'motion_session_history.dart';
 import 'motion_session_stage.dart' show guideSource;
+import '../widgets/smooth_size.dart';
 
 /// How often the coach gave each kind of guidance, most frequent first.
 /// Praise and the invitation to start are not guidance.
@@ -123,16 +124,7 @@ class _MotionRoutineExerciseResultState
             ),
           ),
         ),
-        // An AnimatedSize with no duration fails during layout.
-        if (still)
-          measurements
-        else
-          AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: measurements,
-          ),
+        SmoothSize(child: measurements),
       ],
     );
   }
