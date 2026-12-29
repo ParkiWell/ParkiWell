@@ -148,6 +148,9 @@ create table if not exists public.medication_events (
   schedule_id text,
   medication_name text not null,
   scheduled_at timestamptz not null,
+  -- The same time on the clock of the person, without a zone, so that a dose
+  -- of 10:00 PM stays one after a trip.
+  scheduled_local timestamp,
   taken_at timestamptz,
   status text not null default 'scheduled'
     check (status in ('scheduled', 'taken', 'skipped')),
@@ -234,6 +237,15 @@ alter table public.motion_sessions
 
 alter table public.motion_sessions
   add column if not exists llm_summary_attempts integer not null default 0;
+-- The rules and the measurements that the stored summary was written under.
+-- The motion_summary function shows a summary only when this still matches.
+alter table public.motion_sessions
+  add column if not exists llm_summary_version text;
+alter table public.motion_sessions
+  drop constraint if exists motion_sessions_summary_version_cap;
+alter table public.motion_sessions
+  add constraint motion_sessions_summary_version_cap
+  check (llm_summary_version is null or length(llm_summary_version) <= 64);
 
 create index if not exists idx_motion_sessions_user_completed
   on public.motion_sessions(user_id, completed_at desc);
@@ -454,12 +466,34 @@ alter table public.schedules
   drop constraint if exists schedules_field_length_caps;
 alter table public.schedules add constraint schedules_field_length_caps
   check (length(id) <= 64 and length(data) <= 10000);
+-- The columns beside `data` repeat parts of it, so they can never need more
+-- room. Rows from before this rule are not checked again.
+alter table public.logs drop constraint if exists logs_text_length_caps;
+alter table public.logs add constraint logs_text_length_caps check (
+  length(title) <= 10000
+  and (event_time is null or length(event_time) <= 10000)
+  and (symptom is null or length(symptom) <= 10000)
+  and (severity is null or length(severity) <= 10000)
+) not valid;
+alter table public.schedules drop constraint if exists schedules_text_length_caps;
+alter table public.schedules add constraint schedules_text_length_caps check (
+  length(title) <= 10000
+  and (details is null or length(details) <= 10000)
+  and (days is null or length(days) <= 10000)
+) not valid;
+alter table public.community_group_memberships
+  drop constraint if exists group_memberships_length_caps;
+alter table public.community_group_memberships
+  add constraint group_memberships_length_caps
+  check (length(group_id) <= 64) not valid;
 alter table public.recovery_sessions
   drop constraint if exists recovery_sessions_field_length_caps;
 alter table public.recovery_sessions
   add constraint recovery_sessions_field_length_caps
   check (length(id) <= 64 and length(video_id) <= 32
     and length(title) <= 200);
+alter table public.medication_events
+  add column if not exists scheduled_local timestamp;
 alter table public.medication_events
   drop constraint if exists medication_events_field_length_caps;
 alter table public.medication_events
@@ -660,7 +694,7 @@ create policy user_blocks_select_own on public.community_user_blocks
 drop policy if exists user_blocks_insert_own on public.community_user_blocks;
 create policy user_blocks_insert_own on public.community_user_blocks
   for insert to authenticated
-  with check (blocker_id = public.current_uid());
+  with check (blocker_id = public.current_uid() and public.is_full_account());
 
 drop policy if exists user_blocks_delete_own on public.community_user_blocks;
 create policy user_blocks_delete_own on public.community_user_blocks
@@ -1102,6 +1136,7 @@ begin
           schedule_id,
           medication_name,
           scheduled_at,
+          scheduled_local,
           taken_at,
           status,
           client_updated_at,
@@ -1115,6 +1150,7 @@ begin
             nullif(v_payload ->> 'scheduled_at', '')::timestamptz,
             v_client_updated_at
           ),
+          nullif(v_payload ->> 'scheduled_local', '')::timestamp,
           nullif(v_payload ->> 'taken_at', '')::timestamptz,
           coalesce(nullif(v_payload ->> 'status', ''), 'scheduled'),
           v_client_updated_at,
@@ -1124,6 +1160,14 @@ begin
           set schedule_id = excluded.schedule_id,
               medication_name = excluded.medication_name,
               scheduled_at = excluded.scheduled_at,
+              -- An earlier version of the app does not send the local time.
+              scheduled_local = case
+                when excluded.scheduled_local is null
+                  and excluded.scheduled_at
+                    = public.medication_events.scheduled_at
+                then public.medication_events.scheduled_local
+                else excluded.scheduled_local
+              end,
               taken_at = excluded.taken_at,
               status = excluded.status,
               client_updated_at = excluded.client_updated_at,
@@ -1443,7 +1487,6 @@ create policy posts_insert_own on public.community_posts
     and coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false
   );
 
--- Server-side content guard: the client-side moderation pass can be
 -- Append-only write audit powering the community rate limits. Rows are
 -- never removed by user actions (deleting a post does not refund quota)
 -- and are pruned opportunistically after 25 hours.
@@ -1462,8 +1505,9 @@ create index if not exists idx_write_audit_created
 alter table public.community_write_audit enable row level security;
 -- No policies: only the security definer trigger touches this table.
 
--- bypassed by any REST client holding the anon key, so the length cap and
--- rate limit are enforced here too.
+-- Server-side content guard. Any REST client with the anon key can skip the
+-- moderation in the app, so the length cap and the rate limit are enforced
+-- here too.
 create or replace function public.enforce_community_content()
 returns trigger
 language plpgsql
@@ -1483,6 +1527,18 @@ begin
         return new; -- The insert policy rejects a mismatched owner.
       end if;
       perform pg_advisory_xact_lock(hashtextextended(new.user_id, 81304));
+      -- A client that got no answer sends the same id again, and the insert
+      -- then changes nothing. That must not count as another post.
+      if tg_table_name = 'community_comments' then
+        perform 1 from public.community_comments
+          where id = new.id and user_id = new.user_id;
+      else
+        perform 1 from public.community_posts
+          where id = new.id and user_id = new.user_id;
+      end if;
+      if found then
+        return new;
+      end if;
     end if;
     -- Count from the append-only audit, not live rows: counting live rows
     -- lets post-delete-repost cycles bypass the hourly limit entirely.
@@ -1531,6 +1587,9 @@ begin
     v_own_name text;
     v_own_alias text;
     v_alias_owner text;
+    -- "SupportTeam" counts as two words.
+    v_words text := regexp_replace(
+      new.user_name, '([[:lower:]])([[:upper:]])', '\1 \2', 'g');
   begin
     select u.name, u.community_alias into v_own_name, v_own_alias
     from public.users u
@@ -1541,9 +1600,13 @@ begin
 
     if new.user_name = '' then
       new.user_name := coalesce(v_own_alias, 'Member');
-    elsif new.user_name ~*
-      '(parkiwell|admin|moderator|official|staff|support|helpline|doctor|nurse|neurolog|therapist|clinic)'
-      or new.user_name ~* '\mdr\M\.?'
+    elsif new.user_name ~* 'parkiwell'
+      -- Whole words, because "Stafford" and "Nursel" are ordinary names. A
+      -- digit or an underscore also ends a word here.
+      or v_words ~* ('(^|[^[:alpha:]])'
+        || '(admin(istrator)?|moderator|official|staff|support|helpline'
+        || '|doctor|dr|nurse|neurologist|neurology|(physio)?therapist|clinic)'
+        || 's?([^[:alpha:]]|$)')
     then
       -- Authority-figure and staff impersonation is the top abuse vector
       -- in a patient community; profile names containing these terms are
@@ -1571,6 +1634,10 @@ begin
           new.user_name := coalesce(v_own_alias, 'Member');
         end if;
       end if;
+    elsif new.user_name ~* '^member[^a-z]*[0-9]' then
+      -- A profile name such as "Member 123456" would look like the alias of
+      -- someone else.
+      new.user_name := coalesce(v_own_alias, 'Member');
     elsif new.user_name is not distinct from v_own_name then
       null; -- posting under own profile name
     else
@@ -1689,6 +1756,9 @@ create policy post_likes_insert_own on public.community_post_likes
   with check (
     user_id = public.current_uid()
     and coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false
+    -- The select policy of posts applies here, so a hidden post cannot be
+    -- liked by its id.
+    and exists (select 1 from public.community_posts p where p.id = post_id)
   );
 
 create policy post_likes_delete_own on public.community_post_likes
@@ -1706,7 +1776,7 @@ create policy group_memberships_select_own on public.community_group_memberships
 
 create policy group_memberships_insert_own on public.community_group_memberships
   for insert to authenticated
-  with check (user_id = public.current_uid());
+  with check (user_id = public.current_uid() and public.is_full_account());
 
 create policy group_memberships_update_own on public.community_group_memberships
   for update to authenticated
