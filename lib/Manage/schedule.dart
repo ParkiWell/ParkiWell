@@ -161,6 +161,10 @@ class _Medication {
   _Medication(this.entry, this.today, DateTime now)
     : next = today.nextMoment(now);
 
+  /// Whether today is complete and its last dose was taken.
+  bool get endedTaken =>
+      next == null && today.isComplete && today.doses.last.isTaken;
+
   bool get isDue => next != null && next!.phase != DosePhase.later;
 
   String describeSchedule(BuildContext context) => describeDaysAndTimes(
@@ -290,12 +294,16 @@ class _LaterRow extends StatelessWidget {
                       item.describeSchedule(context),
                       style: textTheme.bodyMedium,
                     ),
-                    for (final line in item.describeNext(context)) ...[
+                    for (final (index, line)
+                        in item.describeNext(context).indexed) ...[
                       const SizedBox(height: 2),
                       Text(
                         line,
                         style: textTheme.bodyMedium?.copyWith(
-                          color: context.colors.medication,
+                          // The color means taken on every medication screen.
+                          color: index == 0 && item.endedTaken
+                              ? context.colors.medication
+                              : null,
                         ),
                       ),
                     ],

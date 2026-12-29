@@ -13,6 +13,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/app_page.dart' show kTopFadeExtent;
 import '../widgets/labeled_field.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -373,15 +374,37 @@ class _AccountScreenState extends State<AccountScreen> {
               AppSpace.gutter,
               (box.maxWidth - _maxWidth) / 2,
             );
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                side,
-                8,
-                side,
-                MediaQuery.paddingOf(context).bottom + AppSpace.section,
-              ),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: _buildContent(context),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The way back stays in view above a long form.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(side, AppSpace.s2, side, 0),
+                  child: GlassIconButton(
+                    icon: AppIcons.back,
+                    tooltip: 'Go back',
+                    onPressed:
+                        widget.onBack ?? () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+                Expanded(
+                  child: EdgeFade(
+                    top: kTopFadeExtent,
+                    topLength: kTopFadeExtent,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        side,
+                        AppSpace.s6,
+                        side,
+                        MediaQuery.paddingOf(context).bottom + AppSpace.section,
+                      ),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      child: _buildContent(context),
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -398,15 +421,6 @@ class _AccountScreenState extends State<AccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: GlassIconButton(
-            icon: AppIcons.back,
-            tooltip: 'Go back',
-            onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
-          ),
-        ),
-        const SizedBox(height: AppSpace.s6),
         Semantics(
           header: true,
           child: Text(

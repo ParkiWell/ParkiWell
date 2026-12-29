@@ -60,7 +60,7 @@ class SheetFrame extends StatelessWidget {
               title,
               textScaler: MediaQuery.textScalerOf(
                 context,
-              ).clamp(maxScaleFactor: 1.5),
+              ).clamp(maxScaleFactor: 2),
               style: textTheme.headlineSmall,
             ),
           ),
