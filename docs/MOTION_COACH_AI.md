@@ -34,22 +34,36 @@ the "Back up results to my account" toggle.
 ## Tier 3 — cloud AI summary (opt-in, off by default)
 
 An optional edge function (`supabase/functions/motion_summary`) asks a
-Claude model to rephrase one synced session's metrics as a short,
-encouraging paragraph.
+Claude model to put one synced session's measurements into two to four
+sentences.
 
-The summary service enforces several limits in code.
+The measurements stay the source of truth, and the function enforces this in
+code:
 
-- The service checks the signed-in account against the session owner before
-  looking up metrics.
-- The provider receives a fixed set of numeric scores and repetition counts,
-  including up to 10 earlier scores for the same routine.
-- The service checks output length and numeric tokens before showing or
-  caching the summary.
+- `summary_input.ts` selects numeric scores and repetition counts and gives
+  each one an identifier, such as `exercise_1.pace_score`. It adds one earlier
+  score of the same routine when the same engine version measured it. Names,
+  dates, identifiers, and written feedback are left out, and so are the counts
+  of an exercise that the camera could not measure.
+- `prompt.ts` asks for structured output. Each sentence comes with a list that
+  ties every number in it to one measurement.
+- `validate.ts` accepts a sentence only when it has one of a few fixed forms and
+  each number is the value of the measurement that the form puts there. A
+  comparison starts with the score of this session, and its direction has to be
+  true. Every other sentence is refused, which includes any statement about
+  health, treatment, or change over time. One refused sentence rejects the
+  whole summary.
+- `handler.ts` checks the account, the owner of the session, and the consent
+  for every request, and checks the consent again before it stores a text.
+- A stored summary carries a version made from the prompt, the validator, and
+  the measurements. A text with another version is removed instead of shown.
 - The database permits up to 20 generation attempts per account in a rolling
   24 hours, with a one-minute cooldown and up to three attempts per session.
-  The session row caches the first accepted summary.
-- The on-device results remain available after a failure, offline state, or
-  model refusal.
+
+The app shows a summary only when the reply names its version. In every other
+case it writes a short summary from the measurements on the device
+(`measuredSessionSummary` in `motion_ai_summary_card.dart`) and says that it
+was not written by AI.
 
 Apply `supabase/schema.sql` first, deploy with
 `supabase functions deploy motion_summary` with JWT verification enabled,
