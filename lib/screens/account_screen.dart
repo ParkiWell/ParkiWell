@@ -61,6 +61,7 @@ class _AccountScreenState extends State<AccountScreen> {
       ? _AuthMode.signIn
       : _AuthMode.signUp;
   bool _isLoading = false;
+  bool _waitingForGoogle = false;
   bool _awaitingEmailVerification = false;
   bool _passwordVisible = false;
   String? _emailError;
@@ -83,6 +84,7 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void dispose() {
     _verifiedSignInSubscription?.cancel();
+    if (_waitingForGoogle) singleton.cancelGoogleSignIn();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -148,9 +150,20 @@ class _AccountScreenState extends State<AccountScreen> {
   });
 
   Future<void> _signInWithGoogle() => _run(() async {
-    final profile = await singleton.signInWithGoogle();
-    if (profile == null) throw Exception('Google sign in did not complete.');
-    await _finish(profile);
+    setState(() => _waitingForGoogle = true);
+    final CloudAuthProfile? profile;
+    try {
+      profile = await singleton.signInWithGoogle();
+    } finally {
+      if (mounted) setState(() => _waitingForGoogle = false);
+    }
+    if (profile != null) {
+      await _finish(profile);
+      return;
+    }
+    // Null with no error means that the person cancelled.
+    final error = singleton.lastCloudError;
+    if (error != null) throw Exception(error);
   });
 
   bool _validateFields() {
@@ -418,6 +431,10 @@ class _AccountScreenState extends State<AccountScreen> {
             const SizedBox(height: 12),
           ],
           _buildGoogleButton(),
+          if (_waitingForGoogle) ...[
+            const SizedBox(height: 12),
+            _buildGoogleWait(),
+          ],
           const SizedBox(height: 28),
           _OrDivider(color: colors.divider, textColor: colors.textTertiary),
           const SizedBox(height: 28),
@@ -591,6 +608,28 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Shown behind the Google page, for a person who closes it early.
+  Widget _buildGoogleWait() {
+    return Column(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            'Waiting for Google. You come back here when you finish.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: context.colors.textSecondary,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: singleton.cancelGoogleSignIn,
+          child: const Text('Cancel'),
+        ),
+      ],
     );
   }
 
