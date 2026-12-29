@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -29,7 +30,9 @@ Color _canvasTop(BuildContext context) =>
 /// The page canvas: the background color with a clear blue sky at the top.
 ///
 /// The canvas paints once and does not animate. Body text belongs on a
-/// solid surface or directly on the canvas at full ink.
+/// solid surface or directly on the canvas at full ink. It also sets the
+/// status bar text to contrast with the canvas, because a dark camera or
+/// video screen may have changed it.
 class AmbientCanvas extends StatelessWidget {
   final Widget child;
 
@@ -39,19 +42,24 @@ class AmbientCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final flat = MediaQuery.highContrastOf(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.background,
-        gradient: flat
-            ? null
-            : LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [_canvasTop(context), colors.background],
-                stops: const [0, _canvasBlend],
-              ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: context.isDarkMode
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.background,
+          gradient: flat
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [_canvasTop(context), colors.background],
+                  stops: const [0, _canvasBlend],
+                ),
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }
