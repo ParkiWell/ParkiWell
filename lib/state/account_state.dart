@@ -41,8 +41,9 @@ enum SignInAdmission {
 /// | May they be sent? | Only to [backupOwner] |
 /// | May the rows of an account replace them? | Only those of [loadOwner], and only while its profile row exists |
 /// | Does the account still exist? | Only an answer of the server about its profile row changes what is known: [noteProfileRow] |
-/// | May they keep their ids? | Yes, unless they go to another account than the one that may still have them: [needsNewIds] |
+/// | May they keep their ids? | Yes, unless they go to another account than the one that the ids are from: [needsNewIds] |
 /// | May work that is still running store them? | Not after they were removed: [removals] |
+/// | May an answer of the server still change anything here? | Not after someone else began to use this device: [whileCurrent] |
 /// | May they become a guest's? | [mayContinueAsGuest] |
 /// | May they be removed? | After typed confirmation or sign-out, or when the person asked for that with a deletion that is confirmed |
 ///
@@ -152,9 +153,21 @@ class AccountState {
       _goneAccount != null &&
       (userId == null || userId == _goneAccount);
 
+  /// Counts how often the server confirmed a profile row.
+  int rowConfirmations = 0;
+
   /// Notes what the server answered about the profile row of [uid]. A request
   /// that fails is no answer.
-  Future<void> noteProfileRow(String uid, {required bool exists}) async {
+  ///
+  /// [since] is [rowConfirmations] from before the request. A row that was
+  /// confirmed after that is newer than an answer without one.
+  Future<void> noteProfileRow(
+    String uid, {
+    required bool exists,
+    int? since,
+  }) async {
+    if (exists) rowConfirmations += 1;
+    if (!exists && since != null && since != rowConfirmations) return;
     if (userId != null && userId != uid) return;
     if (!exists) ensuredUserRecordUid = null;
     final gone = exists ? null : uid;
@@ -166,23 +179,25 @@ class AccountState {
         : await prefs.setString(goneAccountKey, gone);
   }
 
-  /// The account that the person left while it could still exist. It then has
-  /// records with the same ids as the ones here.
-  String? _leftAccount;
+  /// The account whose ids the records of a guest have. It can still hold the
+  /// same records: the person may have left it without deleting it, or have
+  /// restored a backup file from another one.
+  String? leftAccount;
   static const String leftAccountKey = 'parkiwell_left_account_v1';
 
   /// True when the records go to the account in use, and another one may have
   /// their ids. The server gives each id to one account and refuses it from
   /// every other.
   bool get needsNewIds =>
-      _leftAccount != null && _leftAccount != _cloud.cloudUserId;
+      leftAccount != null && leftAccount != _cloud.cloudUserId;
 
   /// Notes that the ids of the records belong to [uid].
   Future<void> noteLeftAccount(String uid) async {
+    final before = removals;
     if (!await (await _prefs).setString(leftAccountKey, uid)) {
       throw StateError('The account of the ids was not stored');
     }
-    _leftAccount = uid;
+    if (before == removals) leftAccount = uid;
   }
 
   /// True when a member may keep the records and go on without the account.
@@ -231,7 +246,7 @@ class AccountState {
     userId = prefs.getString('userID');
     _signInMark = prefs.getString(signInMarkKey);
     _goneAccount = prefs.getString(goneAccountKey);
-    _leftAccount = prefs.getString(leftAccountKey);
+    leftAccount = prefs.getString(leftAccountKey);
     if (prefs.getStringList(deletionKey) case [
       final uid,
       final kind,
@@ -267,7 +282,7 @@ class AccountState {
     userId = null;
     deletion = null;
     _goneAccount = null;
-    _leftAccount = null;
+    leftAccount = null;
     _signInMark = null;
   }
 
@@ -303,6 +318,11 @@ class AccountState {
   /// queue for the next sign-in.
   String? get motionOwner => backupOwner ?? (isMember ? userId : null);
 
+  /// The account that must learn that a Motion Coach result was deleted here.
+  /// A guest can sign in again to the one they left, and it would otherwise
+  /// bring the result back.
+  String? get motionDeletionOwner => motionOwner ?? leftAccount;
+
   Future<String?> resolveUserId() async {
     if (isOtherAccount) return null;
     final storedUid = await getUID();
@@ -325,6 +345,7 @@ class AccountState {
 
   Future<void> setDeletion(AccountDeletion? deletion) async {
     final prefs = await _prefs;
+    final before = removals;
     final isStored = deletion == null
         ? await prefs.remove(deletionKey)
         : await prefs.setStringList(deletionKey, <String>[
@@ -336,12 +357,24 @@ class AccountState {
     if (!isStored && deletion != null) {
       throw StateError('The account deletion was not stored');
     }
-    this.deletion = deletion;
+    if (before == removals) this.deletion = deletion;
   }
 
   /// Counts sign-outs and other changes of who uses this device. A load that
   /// began before such a change must not write its rows afterwards.
   int epoch = 0;
+
+  /// Waits for an [answer] of the server, and throws when it comes after
+  /// someone else began to use this device. Every answer that is written to
+  /// memory or to the device goes through this or compares [epoch] itself.
+  Future<T> whileCurrent<T>(Future<T> answer) async {
+    final before = epoch;
+    final result = await answer;
+    if (before != epoch) {
+      throw StateError('The account changed before the server answered');
+    }
+    return result;
+  }
 
   String normalizedDisplayName(String value) {
     final trimmed = value.trim();
@@ -373,14 +406,15 @@ class AccountState {
     if (ensuredUserRecordUid == uid) return true;
     if (deletion != null || isOtherAccount) return false;
     final bool exists;
+    final since = rowConfirmations;
     try {
-      exists = await _cloud.getUser(uid) != null;
+      exists = await whileCurrent(_cloud.getUser(uid)) != null;
     } catch (_) {
       return false;
     }
     if (_cloud.cloudUserId != uid) return false;
     if (exists) ensuredUserRecordUid = uid;
-    await noteProfileRow(uid, exists: exists);
+    await noteProfileRow(uid, exists: exists, since: since);
     return exists;
   }
 }

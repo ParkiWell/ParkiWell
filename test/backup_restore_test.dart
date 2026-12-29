@@ -35,7 +35,9 @@ void main() {
 
   Future<void> prepare() async {
     SharedPreferencesStorePlatform.instance = store;
-    store.failAt = null;
+    store
+      ..failAt = null
+      ..failFrom = null;
     await singleton.signOut();
     await singleton.createLocalOnlyUser(displayName: 'Janet');
     await singleton.saveLog('08:00, 1 March 2026', 'Tremor', 'Mild');
@@ -186,6 +188,47 @@ void main() {
     expect(refusals, 10);
   });
 
+  for (final isRestarted in [true, false]) {
+    test(
+      'a device that stays full keeps the old records'
+      '${isRestarted ? ' for the next launch' : ' and later entries'}',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        for (var step = 0; step < 10; step += 1) {
+          await prepare();
+          final preview = await singleton.previewRestore(file());
+          final before = memory();
+          final values = stored(store.values);
+          store
+            ..writes = 0
+            ..failFrom = step;
+          expect(await singleton.restoreBackup(preview), isNull);
+          expect(memory(), before, reason: 'step $step');
+          store.failFrom = null;
+
+          if (isRestarted) {
+            await prefs.reload();
+            await RestoreGuard(prefs).rollBack();
+            expect(stored(store.values), values, reason: 'step $step');
+            continue;
+          }
+          // An older copy must not replace this entry at a later launch.
+          await singleton.saveLog('09:00, 1 March 2026', 'Sleep', 'Mild');
+          expect(
+            store.values.containsKey('flutter.${RestoreGuard.markerKey}'),
+            isFalse,
+            reason: 'step $step',
+          );
+          final cache = await EncryptedCacheStore().open(
+            store.values['flutter.${keys.first}']! as String,
+          );
+          expect(cache, contains('Sleep'));
+          expect(cache, isNot(contains('l-new')), reason: 'step $step');
+        }
+      },
+    );
+  }
+
   test('an app that stops at any step has the old or the new '
       'records', () async {
     final preview = await singleton.previewRestore(file());
@@ -333,8 +376,12 @@ class _Store extends SharedPreferencesStorePlatform {
   int writes = 0;
   int? failAt;
 
+  /// The device is full from this write on.
+  int? failFrom;
+
   bool _write(void Function() change) {
-    if (writes++ == failAt) return false;
+    final step = writes++;
+    if (step == failAt || (failFrom != null && step >= failFrom!)) return false;
     change();
     history.add({...values});
     return true;

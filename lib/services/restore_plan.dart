@@ -15,8 +15,10 @@
 /// together.
 library;
 
+import 'dart:convert';
 import 'dart:math' show max;
 
+import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
 import 'backup_format.dart';
@@ -54,6 +56,7 @@ class DeviceRecords {
   const DeviceRecords({
     required this.records,
     this.accountId,
+    this.idsFrom,
     this.isGuest = true,
     this.hasName = false,
     this.hasAge = false,
@@ -71,6 +74,9 @@ class DeviceRecords {
 
   /// The id of the account in use, or the local one of a guest.
   final String? accountId;
+
+  /// The account that a guest left. Their records still have its ids.
+  final String? idsFrom;
   final bool isGuest;
   final bool hasName;
   final bool hasAge;
@@ -159,12 +165,43 @@ class RestorePreview {
   final bool Function(String id, DateTime completedAt) isMotionDeleted;
 }
 
-/// The id in the account [account] of a record that has the id [id] elsewhere.
+/// The longest id that the server accepts.
+const int _maximumIdLength = 64;
+
+/// The original id, the account that gave it, and the account it was moved to.
+final RegExp _movedId = RegExp(r'^(.+)~([0-9a-f]{12})~([0-9a-f]{12})$');
+
+String _accountMark(String account) =>
+    sha256.convert(utf8.encode(account)).toString().substring(0, 12);
+
+/// The id in the account [to] of a record that has the id [id] in the account
+/// [from]. Without [from], nobody knows which account gave the id.
 ///
-/// The server gives each id to one account and refuses it from another. The new
-/// id depends on nothing else, so the same record always gets the same one.
-String idInAccount(String id, String? account) =>
-    const Uuid().v5(Namespace.url.value, 'parkiwell:$id@$account');
+/// The server gives each id to one account and refuses it from another, so a
+/// record that moves needs a new one:
+///
+/// | Where the record is | Its id |
+/// |---|---|
+/// | The account that gave the id | `<id>` |
+/// | Any other account | `<id>~<mark of the first account>~<mark of this one>` |
+///
+/// The id carries its origin. A record that comes back to its first account
+/// therefore has its first id again, whichever way it took, and nothing about
+/// the way has to be stored.
+///
+/// An id that is too long for the marks is replaced by a hash and does not come
+/// back. ParkiWell itself only makes ids of 36 characters.
+String idInAccount(String id, {required String? from, required String to}) {
+  final moved = _movedId.firstMatch(id);
+  final origin = moved?[2] ?? _accountMark(from ?? '');
+  final target = _accountMark(to);
+  final first = moved?[1] ?? id;
+  if (origin == target) return first;
+  final marks = '~$origin~$target';
+  return first.length + marks.length > _maximumIdLength
+      ? '${const Uuid().v5(Namespace.url.value, 'parkiwell:$first')}$marks'
+      : '$first$marks';
+}
 
 /// Compares [file] with [device]. Neither is changed.
 RestorePlan planRestore(BackupContents file, DeviceRecords device) {
@@ -176,8 +213,13 @@ RestorePlan planRestore(BackupContents file, DeviceRecords device) {
 
   // A second restore finds the records of the first, because they get the same
   // ids again.
-  String ownId(String id) =>
-      isFromOtherAccount ? idInAccount(id, device.accountId) : id;
+  String ownId(String id) => isFromOtherAccount
+      ? idInAccount(
+          id,
+          from: file.idsFrom,
+          to: device.idsFrom ?? device.accountId!,
+        )
+      : id;
 
   final added = <RecordKind, List<Map<String, dynamic>>>{};
   final counts = <RecordKind, RestoreCount>{};
@@ -363,7 +405,8 @@ bool _isFromOtherAccount(
   }
   // A guest's file may keep its ids. A file of version 1 does not say which
   // account its ids belong to, so a member gets new ones.
+  final from = file.idsFrom;
   return device.isGuest
-      ? file.accountId != null
-      : file.accountId != device.accountId;
+      ? from != null && from != device.idsFrom
+      : from != device.accountId;
 }

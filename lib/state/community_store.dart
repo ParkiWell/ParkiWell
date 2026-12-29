@@ -279,9 +279,13 @@ class CommunityStore {
         return communityPosts;
       }
 
-      final cloudPosts = await _cloud.getCommunityPosts(limit: limit);
-      final normalizedPosts = await _withPostDetails(cloudPosts);
-      final uid = await _account.resolveUserId();
+      final cloudPosts = await _account.whileCurrent(
+        _cloud.getCommunityPosts(limit: limit),
+      );
+      final normalizedPosts = await _account.whileCurrent(
+        _withPostDetails(cloudPosts),
+      );
+      final uid = await _account.whileCurrent(_account.resolveUserId());
 
       communityPosts
         ..clear()
@@ -291,7 +295,9 @@ class CommunityStore {
       if (uid != null) {
         // Exact server-side count: the feed-window-derived number both
         // undercounts and fluctuates as the window moves.
-        final ownCount = await _cloud.getOwnPostCount(uid);
+        final ownCount = await _account.whileCurrent(
+          _cloud.getOwnPostCount(uid),
+        );
         if (ownCount != null) _account.postNum = ownCount;
       }
       await persistCache();
@@ -327,7 +333,9 @@ class CommunityStore {
           );
       if (oldest == null) return 0;
 
-      final page = await _cloud.getCommunityPosts(limit: limit, before: oldest);
+      final page = await _account.whileCurrent(
+        _cloud.getCommunityPosts(limit: limit, before: oldest),
+      );
       hasMoreCommunityPosts = page.length >= limit;
       if (page.isEmpty) {
         _notify();
@@ -338,7 +346,7 @@ class CommunityStore {
           .map((post) => post['id']?.toString() ?? '')
           .toSet();
       var added = 0;
-      for (final post in await _withPostDetails(page)) {
+      for (final post in await _account.whileCurrent(_withPostDetails(page))) {
         final postId = post['id']?.toString() ?? '';
         if (postId.isEmpty || existingIds.contains(postId)) continue;
         communityPosts.add(post);
@@ -395,13 +403,15 @@ class CommunityStore {
       final uid = onlyMine ? await _account.resolveUserId() : null;
       if (onlyMine && uid == null) return null;
       return await _withPostDetails(
-        await _cloud.getCommunityPosts(
-          limit: limit,
-          before: after,
-          search: search,
-          topic: topic,
-          authorId: uid,
-          oldestFirst: oldestFirst,
+        await _account.whileCurrent(
+          _cloud.getCommunityPosts(
+            limit: limit,
+            before: after,
+            search: search,
+            topic: topic,
+            authorId: uid,
+            oldestFirst: oldestFirst,
+          ),
         ),
       );
     } catch (e, stackTrace) {
@@ -467,13 +477,15 @@ class CommunityStore {
       final displayName = await communityDisplayName();
       final createdAt = DateTime.now().toIso8601String();
 
-      final publicName = await _cloud.saveCommunityPost(
-        id: postId,
-        userId: uid,
-        userName: displayName,
-        content: safeContent,
-        category: category,
-        profileImage: _account.cloudSafeProfileImage(_account.image),
+      final publicName = await _account.whileCurrent(
+        _cloud.saveCommunityPost(
+          id: postId,
+          userId: uid,
+          userName: displayName,
+          content: safeContent,
+          category: category,
+          profileImage: _account.cloudSafeProfileImage(_account.image),
+        ),
       );
       if (publicName == null) {
         _lastCommunityError =
@@ -551,10 +563,12 @@ class CommunityStore {
         return false;
       }
 
-      final updated = await _cloud.updateCommunityPost(
-        postId: postId,
-        content: safeContent,
-        category: category,
+      final updated = await _account.whileCurrent(
+        _cloud.updateCommunityPost(
+          postId: postId,
+          content: safeContent,
+          category: category,
+        ),
       );
       if (!updated) {
         _lastCommunityError =
@@ -590,7 +604,9 @@ class CommunityStore {
         return false;
       }
 
-      final deleted = await _cloud.deleteCommunityPost(postId);
+      final deleted = await _account.whileCurrent(
+        _cloud.deleteCommunityPost(postId),
+      );
       if (!deleted) {
         _lastCommunityError =
             "Couldn't delete your post. Check your connection and try again.";
@@ -634,9 +650,8 @@ class CommunityStore {
         return false;
       }
 
-      final likeResult = await _cloud.likeCommunityPost(
-        postId: postId,
-        userId: uid,
+      final likeResult = await _account.whileCurrent(
+        _cloud.likeCommunityPost(postId: postId, userId: uid),
       );
       if (likeResult == null) {
         _lastCommunityError =
@@ -914,9 +929,8 @@ class CommunityStore {
         return false;
       }
 
-      final result = await _cloud.unlikeCommunityPost(
-        postId: postId,
-        userId: uid,
+      final result = await _account.whileCurrent(
+        _cloud.unlikeCommunityPost(postId: postId, userId: uid),
       );
       if (result == null) {
         _lastCommunityError =
@@ -949,7 +963,9 @@ class CommunityStore {
         "Couldn't delete your comment. Check your connection and try again.";
     try {
       _lastCommunityError = null;
-      if (!await _cloud.deleteCommunityComment(commentId)) {
+      if (!await _account.whileCurrent(
+        _cloud.deleteCommunityComment(commentId),
+      )) {
         _lastCommunityError = failure;
         return false;
       }
@@ -980,7 +996,9 @@ class CommunityStore {
         return communityComments[postId] ?? <Map<String, dynamic>>[];
       }
 
-      final cloudComments = await _cloud.getCommunityComments(postId);
+      final cloudComments = await _account.whileCurrent(
+        _cloud.getCommunityComments(postId),
+      );
       communityComments[postId] = cloudComments;
       await persistCache();
       _notify();
@@ -1043,13 +1061,15 @@ class CommunityStore {
       final displayName = await communityDisplayName();
       final createdAt = DateTime.now().toIso8601String();
 
-      final publicName = await _cloud.saveCommunityComment(
-        id: commentId,
-        postId: postId,
-        userId: uid,
-        userName: displayName,
-        content: safeContent,
-        profileImage: _account.cloudSafeProfileImage(_account.image),
+      final publicName = await _account.whileCurrent(
+        _cloud.saveCommunityComment(
+          id: commentId,
+          postId: postId,
+          userId: uid,
+          userName: displayName,
+          content: safeContent,
+          profileImage: _account.cloudSafeProfileImage(_account.image),
+        ),
       );
       if (publicName == null) {
         _lastCommunityError =

@@ -598,6 +598,69 @@ void main() {
       expect(preview.plan.addedRecords, 0);
     });
 
+    test('gets its records back from another one without a second '
+        'copy', () async {
+      await leave();
+      final before = ids();
+      final rows = {
+        for (final MapEntry(:key, :value) in server.rows.entries)
+          key: [...value],
+      };
+      keepRowsOfAda();
+      expect(await signIn('ben'), isTrue);
+      await singleton.syncPendingMutations();
+      await singleton.saveLog('11:00, 3 July 2026', 'Pain', 'Mild');
+      await settle();
+      expect(await singleton.stopOnlineStorage(), isTrue);
+
+      // Her records now have the ids of the second account.
+      expect(prefs.getString('parkiwell_left_account_v1'), benId);
+      server
+        ..foreignIds.clear()
+        ..hasProfile = true
+        ..rows.addAll(rows);
+      expect(await signIn(), isTrue);
+      await singleton.syncPendingMutations();
+      expect(singleton.deadLetteredMutations, isEmpty);
+      expect(ids(), hasLength(before.length + 1));
+      expect(ids(), containsAll(before));
+      expect(server.rows['logs'], hasLength(4));
+      for (final table in [
+        'schedules',
+        'medication_events',
+        'recovery_sessions',
+        'motion_sessions',
+      ]) {
+        expect(server.rows[table], hasLength(1), reason: table);
+      }
+      // The dose that is recorded still blocks a second record of it.
+      final again = await singleton.recordDose(
+        singleton.scheduleIDs.single,
+        mark: DoseMark.taken,
+        now: DateTime.parse(at),
+        slot: DateTime.parse(at),
+      );
+      expect(again.result, DoseResult.alreadyRecorded);
+    });
+
+    for (final (name, delete) in [
+      (
+        'one result',
+        () => singleton.deleteMotionSession(history.entries.single.id),
+      ),
+      ('all results', () => singleton.deleteAllMotionSessions()),
+    ]) {
+      test('learns that $name was deleted since', () async {
+        await leave();
+        expect(server.rows['motion_sessions'], hasLength(1));
+        await delete();
+        expect(await signIn(), isTrue);
+        await singleton.syncPendingMutations();
+        expect(history.entries, isEmpty);
+        expect(server.rows['motion_sessions'], isEmpty);
+      });
+    }
+
     test('has the same records after the next sign-in to it', () async {
       await leave();
       final before = ids();
@@ -644,6 +707,71 @@ void main() {
       expect(server.rows['medication_events'], hasLength(1));
       expect(singleton.deadLetteredMutations, isEmpty);
     });
+  });
+
+  group('an answer that comes after signing out', () {
+    test('to a change of the profile is not used', () async {
+      expect(await signIn(), isTrue);
+      server.hold('users');
+      final save = singleton.updateUser(
+        userName: 'Ada Lovelace',
+        age: 71,
+        userEmail: 'ada.private@example.com',
+      );
+      await settle();
+      expect(server.isHolding, isTrue);
+      await singleton.signOut();
+      server.release();
+      expect(await save, isFalse);
+      expect(singleton.hasProfile, isFalse);
+      expect(singleton.age, 0);
+      expect(prefs.containsKey('parkiwell_local_cache_v1'), isFalse);
+    });
+
+    test('with the community feed is not used', () async {
+      server.rows['community_posts'] = [
+        {'id': 'post', 'user_id': adaId, 'content': 'Hello'},
+      ];
+      expect(await signIn(), isTrue);
+      server.hold('community_posts');
+      final load = singleton.loadCommunityPosts();
+      await settle();
+      expect(server.isHolding, isTrue);
+      await singleton.signOut();
+      server.release();
+      await load;
+      expect(singleton.communityPosts, isEmpty);
+      expect(singleton.postNum, 0);
+    });
+  });
+
+  test('an answer from before the profile row existed is ignored', () async {
+    await singleton.createLocalOnlyUser(displayName: 'Ada');
+    await singleton.saveLog('09:00, 1 July 2026', 'Tremor', 'Mild');
+    server.hasProfile = false;
+    await LegalAcceptance.shared.acceptTerms();
+    await LegalAcceptance.shared.consentToHealthData();
+    await singleton.signInWithEmailPassword(
+      email: 'ada@example.com',
+      password: 'long enough',
+    );
+    server.hold('users');
+    final sync = singleton.syncPendingMutations();
+    await settle();
+    expect(server.isHolding, isTrue);
+    expect(
+      await singleton.createOrSyncAuthenticatedUser(
+        displayName: 'Ada',
+        userEmail: 'ada@example.com',
+      ),
+      isTrue,
+    );
+    server.release();
+    await sync;
+    expect(singleton.isAccountGone, isFalse);
+    await singleton.saveLog('10:00, 1 July 2026', 'Tremor', 'Mild');
+    await settle();
+    expect(singleton.pendingMutationCount, 0);
   });
 
   test('a record deleted elsewhere does not stay after an edit '

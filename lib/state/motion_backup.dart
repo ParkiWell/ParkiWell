@@ -144,7 +144,7 @@ class MotionBackup {
   Future<void> deleteAllMotionSessions({MotionSessionHistory? history}) async {
     final MotionSessionHistory store = history ?? MotionSessionHistory.shared;
     final DateTime through = DateTime.now().toUtc();
-    final String? owner = _account.motionOwner;
+    final String? owner = _account.motionDeletionOwner;
     if (owner == null) {
       final List<String> ids = await store.removeThrough(through);
       await store.clear();
@@ -163,7 +163,7 @@ class MotionBackup {
     await prefs.setBool('$_motionBulkDeletePendingKey:$owner', true);
     final List<String> ids = await store.removeThrough(through);
     for (final String id in ids) {
-      if (_account.motionOwner != owner) return;
+      if (_account.motionDeletionOwner != owner) return;
       try {
         await _queue.add(
           entityType: SyncEntityType.motionSession,
@@ -216,11 +216,11 @@ class MotionBackup {
 
   /// Delete one synced motion session locally and from the account.
   Future<bool> deleteMotionSession(String id) async {
-    final String? owner = _account.motionOwner;
+    final String? owner = _account.motionDeletionOwner;
     final bool removed = await MotionSessionHistory.shared.removeById(id);
     deletedLocally.add(id);
     if (owner == null) await _dequeueMotionSession(id);
-    if (owner == null || _account.motionOwner != owner) return removed;
+    if (owner == null || _account.motionDeletionOwner != owner) return removed;
     try {
       await _queue.add(
         entityType: SyncEntityType.motionSession,

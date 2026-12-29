@@ -124,9 +124,11 @@ class AccountLifecycle {
       // changes nothing here.
       final uid = _cloud.cloudUserId;
       if (uid == null) return false;
+      final epoch = _account.epoch;
+      bool isCurrent() => epoch == _account.epoch && _cloud.cloudUserId == uid;
 
       var normalizedName = _account.normalizedDisplayName(displayName);
-      final existing = await _cloud.getUser(uid);
+      final existing = await _account.whileCurrent(_cloud.getUser(uid));
       if (preferExistingName) {
         // Sign-in flows only derive a fallback name (email prefix or provider
         // metadata); never let that overwrite the name the user chose.
@@ -161,7 +163,7 @@ class AccountLifecycle {
         profileImage: _account.cloudSafeProfileImage(normalizedImage),
         email: normalizedEmail,
       );
-      if (!synced) return false;
+      if (!synced || !isCurrent()) return false;
       await _sync.renewIdsFor(uid);
       // Loading the account replaces the lists on this device, so a record of
       // a guest that is not in the queue by then would be lost. When it cannot
@@ -170,8 +172,11 @@ class AccountLifecycle {
         await _sync.queueUnqueuedRecords();
         await _motion.queueGuestSessions();
       }
+      if (!isCurrent()) return false;
       await _account.setUID(uid);
+      if (!isCurrent()) return false;
       await _account.noteProfileRow(uid, exists: true);
+      if (!isCurrent()) return false;
       saveConsentRecord();
 
       _account.name = normalizedName;
@@ -179,6 +184,7 @@ class AccountLifecycle {
       _account.image = normalizedImage;
       _account.firstTime = false;
       await _account.setMode(AccountState.memberMode);
+      if (!isCurrent()) return false;
       await _account.noteSignInAddress();
 
       await _sync.loadUser();
@@ -263,17 +269,20 @@ class AccountLifecycle {
       final nextImage = profileImage != null
           ? _account.effectiveProfileImage(profileImage)
           : _account.effectiveProfileImage(_account.image);
-      final exists = await _cloud.updateUser(
-        id: uid,
-        name: nextName,
-        age: nextAge,
-        // Device file paths stay local; the cloud row only ever holds
-        // bundled asset references.
-        profileImage: _account.cloudSafeProfileImage(nextImage),
-        email: nextEmail == '[Email]' ? null : nextEmail,
+      final since = _account.rowConfirmations;
+      final exists = await _account.whileCurrent(
+        _cloud.updateUser(
+          id: uid,
+          name: nextName,
+          age: nextAge,
+          // Device file paths stay local; the cloud row only ever holds
+          // bundled asset references.
+          profileImage: _account.cloudSafeProfileImage(nextImage),
+          email: nextEmail == '[Email]' ? null : nextEmail,
+        ),
       );
       if (!exists) {
-        await _account.noteProfileRow(uid, exists: false);
+        await _account.noteProfileRow(uid, exists: false, since: since);
         _notify();
         return false;
       }
@@ -366,10 +375,11 @@ class AccountLifecycle {
       isConfirmed: true,
       askedAt: _account.deletion?.askedAt ?? DateTime.now(),
     );
+    final removals = _account.removals;
     try {
       await _account.setDeletion(deletion);
     } catch (error, stackTrace) {
-      _account.deletion = deletion;
+      if (removals == _account.removals) _account.deletion = deletion;
       _logger.error('The deletion was not noted', error, stackTrace);
     }
   }
@@ -426,10 +436,14 @@ class AccountLifecycle {
 
   /// Does on this device what the person asked for, after the account is gone.
   /// A step that fails is repeated at the next launch.
-  Future<void> finishAccountDeletion({bool keepsSession = false}) =>
-      _account.deletion!.keepsRecords
-      ? _continueAsGuest(keepsSession: keepsSession)
-      : _eraseDevice(keepsSession: keepsSession);
+  Future<void> finishAccountDeletion({bool keepsSession = false}) async {
+    final deletion = _account.deletion;
+    // The person has signed out since.
+    if (deletion == null) return;
+    await (deletion.keepsRecords
+        ? _continueAsGuest(keepsSession: keepsSession)
+        : _eraseDevice(keepsSession: keepsSession));
+  }
 
   /// Deletes the account of [uid] with everything stored in it.
   ///
@@ -451,10 +465,10 @@ class AccountLifecycle {
     _account.ensuredUserRecordUid = null;
     _isDeletingAccount = true;
     try {
-      final result = await _requestAccountDeletion(uid);
+      final result = await _account.whileCurrent(_requestAccountDeletion(uid));
       final isGone = result == _Deletion.done
           ? true
-          : await _isAccountGone(uid);
+          : await _account.whileCurrent(_isAccountGone(uid));
       if (isGone == null || (!isGone && result == _Deletion.unknown)) {
         return false;
       }
@@ -559,16 +573,6 @@ class AccountLifecycle {
   /// deleted. Returns whether the person is a guest now.
   Future<bool> continueWithoutAccount() async {
     if (!_account.mayContinueAsGuest || _isDeletingAccount) return false;
-    // The account may still have these records, and another account that signs
-    // in later cannot store them under the same ids.
-    if (_account.userId case final uid?) {
-      try {
-        await _account.noteLeftAccount(uid);
-      } catch (error, stackTrace) {
-        _logger.error('The account was not left', error, stackTrace);
-        return false;
-      }
-    }
     // The marker lets the next launch finish what fails now.
     await _confirmAccountDeletion(keepsRecords: true);
     await _continueAsGuest();
@@ -578,21 +582,40 @@ class AccountLifecycle {
   /// Turns this device into the one of a guest who has every record that is
   /// here. [keepsSession] is for someone who just signed in to a new account.
   Future<void> _continueAsGuest({bool keepsSession = false}) async {
+    // Every caller has noted the deletion. Signing out forgets it, and nobody
+    // is left to be a guest then.
+    final left = _account.deletion?.uid;
+    if (left == null) return;
     _sync.endAccountUse();
+    final epoch = _account.epoch;
+    void check() {
+      if (epoch != _account.epoch) {
+        throw StateError('The person signed out in the meantime');
+      }
+    }
+
     try {
+      // The account can still have these records, and so can one that they were
+      // in before. The marker of the deletion names it also when these steps
+      // are repeated.
+      if (left.isNotEmpty) await _account.noteLeftAccount(left);
       if (!keepsSession) {
         await _cloud.endSessionOnDevice();
         await SecureSessionStorage().removePersistedSession();
         await LegalAcceptance.shared.withdraw(LegalConsent.healthData);
       }
       await _community.forgetIdentity();
+      check();
       _community.clearFeed();
       _account.email = '[Email]';
       _status.lastSyncAt = null;
       await _account.forgetAccount();
       await _motion.forgetAccount();
+      check();
       await _account.setUID(_uuid.v4());
+      check();
       await _account.setMode(AccountState.guestMode);
+      check();
       // An account created later receives the records through the queue.
       await _sync.queueUnqueuedRecords();
       await _status.markPending('Saved on this device');
@@ -688,6 +711,7 @@ class AccountLifecycle {
       // First, because a reminder names a medication and nothing would remove
       // it anymore if the app stopped after the settings were gone.
       MedicationReminderService().forget,
+      RestoreGuard(prefs).forget,
       _queue.engine.clear,
       () async {
         if (!await prefs.clear()) {
@@ -740,12 +764,12 @@ class AccountLifecycle {
         // Pending reminders would name the medications of this person to the
         // next one. They go first, in case the app stops in between.
         MedicationReminderService().forget,
+        RestoreGuard(prefs).forget,
         _queue.engine.clear,
         () => _account.setMode(null),
         CareFocusStore.shared.clear,
         LegalAcceptance.shared.clear,
         CustomSymptomStore.shared.clear,
-        RestoreGuard(prefs).commit,
         // The next person on this device makes the two choices about results
         // for themselves. LegalAcceptance.clear() removed the consents.
         for (final key in const <String>[

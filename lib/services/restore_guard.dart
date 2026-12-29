@@ -21,6 +21,7 @@ class RestoreGuard {
   /// [check] throws when the change must not go on, for example because the
   /// person signed out. It runs before each write.
   Future<void> begin(List<String> keys, {void Function()? check}) async {
+    await finishRollBack();
     for (final key in keys) {
       check?.call();
       final value = _preferences.getString(key);
@@ -33,8 +34,7 @@ class RestoreGuard {
     _check(await _preferences.setStringList(markerKey, keys));
   }
 
-  /// Makes the change final. Signing out also uses this to forget an unfinished
-  /// one, because its copies hold the records of that person.
+  /// Makes the change final.
   Future<void> commit() async {
     _check(await _preferences.remove(markerKey));
     _keys = null;
@@ -51,28 +51,61 @@ class RestoreGuard {
 
   /// Puts the old values back if a change is unfinished. Returns whether
   /// there was one.
+  ///
+  /// When the device refuses one of them, the others are put back all the same,
+  /// and this throws. The marker stays, so [finishRollBack] or the next launch
+  /// can do the rest.
   Future<bool> rollBack() async {
     final keys = _keys ?? _preferences.getStringList(markerKey);
     if (keys == null) {
+      if (identical(_unfinished, this)) _unfinished = null;
       await _removeCopies();
       return false;
     }
-    try {
-      for (final key in keys) {
-        final value = _preferences.getString('$_copyPrefix$key');
+    _unfinished = this;
+    _keys = keys;
+    Object? failure;
+    for (final key in keys) {
+      final value = _preferences.getString('$_copyPrefix$key');
+      try {
         _check(
           value == null
               ? await _preferences.remove(key)
               : await _preferences.setString(key, value),
         );
+      } catch (error) {
+        failure ??= error;
       }
-    } finally {
-      // The marker goes in every case. A later launch would otherwise put
-      // back values that are older than what the person recorded since. A
-      // restore only adds records, so a part of one that stays loses nothing.
-      await commit();
     }
+    if (failure != null) throw failure;
+    await commit();
+    _unfinished = null;
     return true;
+  }
+
+  /// The guard whose [rollBack] is not complete. There is one at most, because
+  /// [begin] ends it first.
+  static RestoreGuard? _unfinished;
+  static Future<void>? _finishing;
+
+  /// Ends a roll back that the device refused before. It throws while the
+  /// device still refuses it.
+  ///
+  /// Everything that writes a guarded value calls this first. A later launch
+  /// would otherwise replace what was stored since with the older copy.
+  static Future<void> finishRollBack() async {
+    final guard = _unfinished;
+    if (guard == null) return;
+    await (_finishing ??= guard.rollBack().whenComplete(
+      () => _finishing = null,
+    ));
+  }
+
+  /// Drops an unfinished change without putting anything back. Signing out does
+  /// this, because the copies hold the records of that person.
+  Future<void> forget() async {
+    _unfinished = null;
+    await commit();
   }
 
   static void _check(bool isStored) {
