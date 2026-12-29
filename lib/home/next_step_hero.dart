@@ -8,6 +8,7 @@ import '../widgets/silk.dart';
 import 'dose_recorder.dart';
 import 'drawn_check.dart';
 import 'home_clock.dart';
+import '../widgets/smooth_size.dart';
 
 /// What the hero can start besides recording a dose.
 class HomeActions {
@@ -168,10 +169,8 @@ class _NextStepHeroState extends State<NextStepHero> {
       seed: 1.3,
       // The boundary keeps the silk out of every frame of the roll.
       child: RepaintBoundary(
-        child: AnimatedSize(
+        child: SmoothSize(
           duration: duration,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
           child: AnimatedSwitcher(
             duration: duration,
             switchInCurve: const Interval(0.25, 1, curve: Curves.easeOutCubic),

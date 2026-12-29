@@ -22,6 +22,7 @@ import 'day_words.dart';
 import 'saved_confirmation.dart';
 import 'severity_picker.dart';
 import 'saved_symptom.dart';
+import '../widgets/smooth_size.dart';
 
 /// Logs a new symptom, or edits the saved one with [entryId].
 class EditLogScreen extends StatefulWidget {
@@ -317,7 +318,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final error = _error;
-    final still = MediaQuery.disableAnimationsOf(context);
 
     return SingleChildScrollView(
       controller: _scroll,
@@ -379,10 +379,8 @@ class _EditLogScreenState extends State<EditLogScreen> {
             ),
           ),
           const SizedBox(height: AppSpace.tight),
-          AnimatedSize(
-            duration: still ? Duration.zero : const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
+          SmoothSize(
+            duration: const Duration(milliseconds: 240),
             child: GroupedSection(
               children: [
                 ParkiWellDateTimeField(
