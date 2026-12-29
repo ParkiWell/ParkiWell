@@ -106,11 +106,17 @@ class FakeCueSpeaker implements MotionCueSpeaker {
   final List<String> spoken = <String>[];
   bool disposed = false;
 
+  /// How long every sentence lasts.
+  Duration length = Duration.zero;
+
   @override
   Future<void> initialize() async {}
 
   @override
-  Future<void> speak(String text) async => spoken.add(text);
+  Future<void> speak(String text) async {
+    spoken.add(text);
+    if (length > Duration.zero) await Future<void>.delayed(length);
+  }
 
   @override
   Future<void> stop() async {}

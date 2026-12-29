@@ -63,7 +63,7 @@ void main() {
       body.wait(30);
       await tester.pump();
       expect(find.text('3'), findsOneWidget);
-      expect(speaker.spoken, contains('Good. Starting in three.'));
+      expect(speaker.spoken, contains('Three. Two. One.'));
       expect(driver.startCalls, 0);
 
       await tester.pump(const Duration(seconds: 1));
@@ -76,6 +76,28 @@ void main() {
       expect(driver.startCalls, 1);
       expect(find.text('of 5'), findsOneWidget);
       expect(find.text('Recording on this phone'), findsOneWidget);
+    });
+
+    testWidgets('finishes a sentence before it counts', (tester) async {
+      await open(tester);
+      speaker.length = const Duration(milliseconds: 2500);
+      body.wait(4, wellFramed: false);
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(speaker.spoken, hasLength(1));
+      body.wait(30);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('3'), findsNothing);
+      expect(speaker.spoken, hasLength(1));
+
+      // The person holds still, so only the end of the sentence starts it.
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump();
+      expect(find.text('3'), findsOneWidget);
+      expect(speaker.spoken.last, 'Three. Two. One.');
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(speaker.spoken.last, startsWith('Begin.'));
+      await tester.pump(const Duration(seconds: 3));
     });
 
     testWidgets('drops the countdown when the person leaves the picture', (

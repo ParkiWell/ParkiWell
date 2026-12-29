@@ -15,6 +15,7 @@ import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/config/environment.dart';
 import 'package:parkiwell/widgets/app_shaders.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
+import 'package:parkiwell/widgets/reduce_motion_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:terminate_restart/terminate_restart.dart';
 
@@ -56,6 +57,9 @@ void main() async {
     yield LicenseEntryWithLineBreaks(const [
       'Nunito Sans',
     ], await rootBundle.loadString('assets/fonts/NunitoSans-OFL.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'Kokoro-82M (motion coach voice)',
+    ], await rootBundle.loadString('assets/motion/voice/Kokoro-LICENSE.txt'));
   });
   await AppShaders.load();
 
@@ -246,11 +250,6 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
     // Update system UI overlay style based on theme
     SystemChrome.setSystemUIOverlayStyle(
       singleton.colorMode == 0
@@ -277,15 +276,18 @@ class _MyAppState extends State<MyApp> {
       title: 'ParkiWell',
       routes: namedRoutes,
       onGenerateRoute: onGenerateAppRoute,
-      home: AnimatedSwitcher(
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 420),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: KeyedSubtree(
-          key: ValueKey<AppScreen>(_currentScreen),
-          child: home,
+      builder: (context, child) => ReduceMotionScope(child: child!),
+      home: Builder(
+        builder: (context) => AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 420),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: KeyedSubtree(
+            key: ValueKey<AppScreen>(_currentScreen),
+            child: home,
+          ),
         ),
       ),
       theme: AppTheme.lightTheme(),
