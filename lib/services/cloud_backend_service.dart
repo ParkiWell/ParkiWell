@@ -95,8 +95,8 @@ class CloudBackendService {
   bool get isConfigured => BackendConfig.isCloudBackendEnabled;
 
   /// True only when the session belongs to a real, explicitly created
-  /// account. Health data must never sync under the anonymous bootstrap
-  /// session: it is unconsented and unrecoverable after reinstall.
+  /// account. Health data must never sync under an anonymous session: it is
+  /// unconsented and unrecoverable after reinstall.
   bool get hasFullAccount =>
       isEnabled && (_client?.auth.currentUser?.isAnonymous == false);
   bool get hasActiveSession => _client?.auth.currentSession != null;
@@ -200,7 +200,7 @@ class CloudBackendService {
       // If already initialized by another part of the app, reuse the client.
       _client = Supabase.instance.client;
       _ensureAuthStateListener();
-      await _establishAuthenticatedSession();
+      await _restoreAccountSession();
       _enabled = _cloudUserId != null;
       _logger.info(
         _enabled
@@ -226,15 +226,10 @@ class CloudBackendService {
 
       _client = Supabase.instance.client;
       _ensureAuthStateListener();
-      await _establishAuthenticatedSession();
+      await _restoreAccountSession();
       _enabled = _cloudUserId != null;
 
-      if (_enabled) {
-        _logger.info('Cloud backend initialized with Supabase.');
-      } else {
-        _lastInitializationError =
-            'Supabase is configured but authentication failed.';
-      }
+      _logger.info('Cloud backend initialized with Supabase.');
     } catch (e, stackTrace) {
       _enabled = false;
       _lastInitializationError = e.toString();
@@ -242,32 +237,20 @@ class CloudBackendService {
     }
   }
 
-  Future<void> _establishAuthenticatedSession() async {
-    if (_client == null) return;
-
-    try {
-      final existingSession = _client!.auth.currentSession;
-      if (existingSession != null) {
-        _cloudUserId = existingSession.user.id;
-        _lastInitializationError = null;
-        return;
-      }
-
-      final authResponse = await _client!.auth.signInAnonymously();
-      _cloudUserId = authResponse.user?.id;
-      _lastInitializationError = null;
-
-      if (_cloudUserId == null) {
-        _logger.warning(
-          'Anonymous cloud session could not be established. '
-          'Enable anonymous auth in Supabase Auth settings.',
-        );
-      }
-    } catch (e, stackTrace) {
-      _cloudUserId = null;
-      _lastInitializationError = e.toString();
-      _logger.error('Cloud authentication failed', e, stackTrace);
+  /// Uses the stored session of an account, if there is one.
+  ///
+  /// The Privacy Policy says that a guest has no account on the server, so
+  /// this never creates one. Feature flags are readable without a session.
+  Future<void> _restoreAccountSession() async {
+    _cloudUserId = null;
+    _lastInitializationError = null;
+    final session = _client?.auth.currentSession;
+    if (session == null) return;
+    if (session.user.isAnonymous) {
+      await _client!.auth.signOut(scope: SignOutScope.local);
+      return;
     }
+    _cloudUserId = session.user.id;
   }
 
   CloudAuthProfile _profileFromUser(User user) {
@@ -526,9 +509,8 @@ class CloudBackendService {
         password: password,
         emailRedirectTo: BackendConfig.supabaseAuthRedirectUrl,
       );
-      // Only trust the session returned by the sign-up itself. Falling back
-      // to currentSession can pick up the anonymous bootstrap session, which
-      // then fails RLS when writing rows for the new account.
+      // Only trust the session returned by the sign-up itself. currentSession
+      // can belong to another account, and its writes would then fail RLS.
       final session = response.session;
       if (session == null) {
         _cloudUserId = null;
@@ -599,6 +581,17 @@ class CloudBackendService {
     final user = _client?.auth.currentUser;
     if (user == null) return null;
     return user.emailConfirmedAt != null;
+  }
+
+  /// Stores [record] with the sign-in identity, which account deletion
+  /// removes.
+  Future<void> saveConsentRecord(Map<String, String> record) async {
+    if (!hasFullAccount || record.isEmpty) return;
+    try {
+      await _client!.auth.updateUser(UserAttributes(data: {'consent': record}));
+    } catch (e, stackTrace) {
+      _logger.warning('Consent record was not saved', e, stackTrace);
+    }
   }
 
   Future<bool> resendEmailVerification(String email) async {
@@ -678,7 +671,7 @@ class CloudBackendService {
       await _client!.auth.signOut();
       _cloudUserId = null;
       _enabled = false;
-      await _establishAuthenticatedSession();
+      await _restoreAccountSession();
       _enabled = _cloudUserId != null;
       _lastInitializationError = null;
       return true;
@@ -1292,6 +1285,28 @@ class CloudBackendService {
       return deleted != null;
     } catch (e, stackTrace) {
       _logger.error('Cloud delete post failed', e, stackTrace);
+      return false;
+    }
+  }
+
+  Future<bool> deleteCommunityComment(String commentId) async {
+    if (!isEnabled) return false;
+
+    try {
+      final deleted = await _withRetry<Map<String, dynamic>?>(
+        'delete community comment',
+        () async {
+          return _client!
+              .from('community_comments')
+              .delete()
+              .eq('id', commentId)
+              .select('id')
+              .maybeSingle();
+        },
+      );
+      return deleted != null;
+    } catch (e, stackTrace) {
+      _logger.error('Cloud delete comment failed', e, stackTrace);
       return false;
     }
   }

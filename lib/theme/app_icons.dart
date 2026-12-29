@@ -33,6 +33,8 @@ class AppIcons {
   static const check = CupertinoIcons.checkmark;
   static const checkCircle = CupertinoIcons.checkmark_circle_fill;
   static const circle = CupertinoIcons.circle;
+  static const box = CupertinoIcons.square;
+  static const boxChecked = CupertinoIcons.checkmark_square_fill;
   static const edit = CupertinoIcons.pencil;
   static const delete = CupertinoIcons.trash;
   static const settings = CupertinoIcons.gear;

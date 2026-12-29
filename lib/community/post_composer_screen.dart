@@ -4,10 +4,11 @@ import '../services/content_filter.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../legal/legal_document_screen.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
-import '../widgets/modern_button.dart' show buttonTextScaler;
+import '../widgets/modern_button.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_widgets.dart';
@@ -194,7 +195,12 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpace.s6),
+          TextActionButton(
+            text: 'Community rules',
+            onPressed: () =>
+                openLegalDocument(context, LegalDocumentType.termsOfService),
+          ),
+          const SizedBox(height: AppSpace.s4),
           ChoiceGroup<String>(
             title: 'Topic',
             options: [

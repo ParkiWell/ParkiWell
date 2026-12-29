@@ -74,6 +74,15 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   }
 
   Future<void> _export() async {
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Export movement history?',
+      message:
+          'The text contains your scores and reports. It is not encrypted, so '
+          'anyone who receives it can read it.',
+      primary: const DialogChoice<bool>('Export history', true),
+    );
+    if (confirmed != true || !mounted) return;
     HapticUtils.lightImpact();
     try {
       final anchor = _actionsKey.currentContext?.findRenderObject();

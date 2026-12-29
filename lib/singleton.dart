@@ -17,6 +17,7 @@ import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/health_sync_coordinator.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
@@ -321,6 +322,7 @@ class Singleton extends ChangeNotifier {
       colorMode = savedDark ? 1 : 0;
     }
     await CareFocusStore.shared.load();
+    await LegalAcceptance.shared.load();
     await CustomSymptomStore.shared.load();
   }
 
@@ -1377,10 +1379,9 @@ class Singleton extends ChangeNotifier {
     final storedUid = await getUID();
     final cloudUid = _cloud.cloudUserId;
 
-    // A stored real account ID must never be displaced by an anonymous
-    // bootstrap session: a failed token refresh at boot falls back to
-    // signInAnonymously, and adopting that uid here used to cascade into
-    // deleting the stored ID and dumping the patient into onboarding.
+    // A stored account ID must never be displaced by a session that is not a
+    // full account. Adopting such an ID would delete the stored one and send
+    // the person back to setup.
     if (storedUid != null &&
         cloudUid != null &&
         cloudUid != storedUid &&
@@ -2590,6 +2591,7 @@ class Singleton extends ChangeNotifier {
       final normalizedEmail = (userEmail != null && userEmail.trim().isNotEmpty)
           ? userEmail.trim()
           : null;
+      // A photo stays on the device, so the account gets no path to it.
       final normalizedImage = _effectiveProfileImage(profileImage ?? image);
 
       // The sign-in call has already replaced the session here, so isGuest
@@ -2603,10 +2605,11 @@ class Singleton extends ChangeNotifier {
         id: uid,
         name: normalizedName,
         age: age,
-        profileImage: normalizedImage,
+        profileImage: _cloudSafeProfileImage(normalizedImage),
         email: normalizedEmail,
       );
       if (!synced) return false;
+      saveConsentRecord();
 
       name = normalizedName;
       email = normalizedEmail ?? '[Email]';
@@ -3213,6 +3216,7 @@ class Singleton extends ChangeNotifier {
       _accountMode = null;
       hasExplicitTheme = false;
       await CareFocusStore.shared.clear();
+      await LegalAcceptance.shared.clear();
       await CustomSymptomStore.shared.clear();
       // prefs.clear() removed the stored motion history, but the shared
       // in-memory instance still holds the decoded entries.
@@ -3272,6 +3276,7 @@ class Singleton extends ChangeNotifier {
       await _offlineSyncEngine.clear();
       await _setAccountMode(null);
       await CareFocusStore.shared.clear();
+      await LegalAcceptance.shared.clear();
       await CustomSymptomStore.shared.clear();
       await prefs.remove('userID');
       await prefs.remove('community_alias');
@@ -3969,6 +3974,40 @@ class Singleton extends ChangeNotifier {
       _logger.error('Error unliking post', e, stackTrace);
       _lastCommunityError =
           "Couldn't update your like. Check your connection and try again.";
+      return false;
+    }
+  }
+
+  /// Keeps what the person agreed to, and when, with their account. A failure
+  /// changes nothing for them, because the device has the same record.
+  void saveConsentRecord() =>
+      unawaited(_cloud.saveConsentRecord(LegalAcceptance.shared.toRecord()));
+
+  Future<bool> deleteCommunityComment({
+    required String postId,
+    required String commentId,
+  }) async {
+    const failure =
+        "Couldn't delete your comment. Check your connection and try again.";
+    try {
+      _lastCommunityError = null;
+      if (!await _cloud.deleteCommunityComment(commentId)) {
+        _lastCommunityError = failure;
+        return false;
+      }
+      communityComments[postId]?.removeWhere((c) => c['id'] == commentId);
+      final index = communityPosts.indexWhere((post) => post['id'] == postId);
+      if (index != -1) {
+        final count =
+            (communityPosts[index]['comment_count'] as num?)?.toInt() ?? 0;
+        communityPosts[index]['comment_count'] = max(count - 1, 0);
+      }
+      await _persistCommunityCache();
+      notifyListenersSafe();
+      return true;
+    } catch (e, stackTrace) {
+      _logger.error('Error deleting comment', e, stackTrace);
+      _lastCommunityError = failure;
       return false;
     }
   }

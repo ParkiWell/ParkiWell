@@ -216,9 +216,13 @@ class CommunityFeedController extends ChangeNotifier {
     _applyFilters();
   }
 
-  bool isOwn(CommunityPost post) {
+  bool isOwn(CommunityPost post) => _isMe(post.authorId);
+
+  bool isOwnComment(PostComment comment) => _isMe(comment.authorId);
+
+  bool _isMe(String authorId) {
     final uid = singleton.cloudSessionUserId;
-    return uid != null && uid.isNotEmpty && post.authorId == uid;
+    return uid != null && uid.isNotEmpty && authorId == uid;
   }
 
   String _takeError(String fallback) =>
@@ -303,6 +307,16 @@ class CommunityFeedController extends ChangeNotifier {
     _posts.removeWhere((other) => other.id == post.id);
     _applyFilters();
     return null;
+  }
+
+  Future<String?> deleteComment(CommunityPost post, PostComment comment) async {
+    final deleted = await singleton.deleteCommunityComment(
+      postId: post.id,
+      commentId: comment.id,
+    );
+    return deleted
+        ? null
+        : _takeError("Couldn't delete your comment. Try again.");
   }
 
   Future<String?> reportPost(CommunityPost post) async {

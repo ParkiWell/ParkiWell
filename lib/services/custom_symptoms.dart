@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'encrypted_cache_store.dart';
 
 /// Symptoms that a person named themselves, in the order they added them.
 ///
@@ -11,8 +15,15 @@ class CustomSymptomStore extends ChangeNotifier {
 
   static final CustomSymptomStore shared = CustomSymptomStore._();
 
-  static const String storageKey = 'parkiwell_custom_symptoms_v1';
-  static const String removedKey = 'parkiwell_custom_symptoms_removed_v1';
+  /// Holds both lists as one encrypted text, because the names are health
+  /// information.
+  static const String storageKey = 'parkiwell_custom_symptoms_v2';
+
+  /// Unencrypted lists that [load] moves into [storageKey].
+  static const String plainKey = 'parkiwell_custom_symptoms_v1';
+  static const String plainRemovedKey = 'parkiwell_custom_symptoms_removed_v1';
+
+  final EncryptedCacheStore _cipher = EncryptedCacheStore();
 
   /// Longest name that still fits a tile at large text.
   static const int maximumLength = 28;
@@ -44,8 +55,26 @@ class CustomSymptomStore extends ChangeNotifier {
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    _names = List.unmodifiable(prefs.getStringList(storageKey) ?? const []);
-    _removed = List.unmodifiable(prefs.getStringList(removedKey) ?? const []);
+    final plain = prefs.getStringList(plainKey);
+    if (plain != null) {
+      return _save(plain, prefs.getStringList(plainRemovedKey) ?? const []);
+    }
+    final sealed = prefs.getString(storageKey);
+    final text = sealed == null ? null : await _cipher.open(sealed);
+    Object? stored;
+    try {
+      stored = text == null ? null : jsonDecode(text);
+    } on FormatException {
+      stored = null;
+    }
+    List<String> read(String key) => List.unmodifiable([
+      if (stored case final Map<String, Object?> lists)
+        if (lists[key] case final List<Object?> values)
+          for (final value in values)
+            if (value is String) value,
+    ]);
+    _names = read('names');
+    _removed = read('removed');
     notifyListeners();
   }
 
@@ -91,7 +120,11 @@ class CustomSymptomStore extends ChangeNotifier {
     _removed = List.unmodifiable(removed);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(storageKey, names);
-    await prefs.setStringList(removedKey, removed);
+    await prefs.setString(
+      storageKey,
+      await _cipher.seal(jsonEncode({'names': names, 'removed': removed})),
+    );
+    await prefs.remove(plainKey);
+    await prefs.remove(plainRemovedKey);
   }
 }

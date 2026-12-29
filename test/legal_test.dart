@@ -1,0 +1,192 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/legal/legal_document.dart';
+import 'package:parkiwell/legal/legal_document_screen.dart';
+import 'package:parkiwell/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final acceptance = LegalAcceptance.shared;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await acceptance.load();
+  });
+
+  Future<void> pump(WidgetTester tester, Widget child, {double scale = 1}) =>
+      tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpace.gutter),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  group('documents', () {
+    for (final type in LegalDocumentType.values) {
+      final source = File(type.asset).readAsStringSync();
+
+      test('${type.title} is complete', () {
+        expect(source, startsWith('# ${type.title}\n'));
+        expect(source, contains('December 28, 2026'));
+        expect(source, contains(legalContactEmail));
+        expect(source, contains('Jesse Chen'));
+        // Text that still waits for a fact must not ship.
+        expect(source, isNot(matches(RegExp(r'\[[A-Z ]+\]|TODO|TBD'))));
+      });
+
+      test('${type.title} has balanced bold text and working links', () {
+        for (final block in parseLegalDocument(source)) {
+          expect(block.text, isNot(contains('**')));
+          expect(block.text, isNot(contains('](')));
+          for (final link in block.links) {
+            expect(
+              link.document != null || link.target.startsWith('https://'),
+              isTrue,
+              reason: link.target,
+            );
+          }
+        }
+        expect('**'.allMatches(source).length.isEven, isTrue);
+      });
+    }
+
+    test('the version matches the date of the documents', () {
+      expect(LegalAcceptance.version, '2026-12-28');
+    });
+
+    test('a line becomes a block with its links and bold parts', () {
+      final blocks = parseLegalDocument(
+        '# Title\n\n## 1. One\n\n- **Bold** and [Privacy](PRIVACY_POLICY.md)\n',
+      );
+      expect(blocks.map((b) => b.kind), [
+        LegalBlockKind.heading,
+        LegalBlockKind.item,
+      ]);
+      expect(blocks.last.text, 'Bold and Privacy');
+      expect(blocks.last.spans.first, (text: 'Bold', isBold: true));
+      expect(
+        blocks.last.links.single.document,
+        LegalDocumentType.privacyPolicy,
+      );
+    });
+
+    testWidgets('a document opens as a page', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const LegalDocumentScreen(
+            type: LegalDocumentType.nevadaHealthData,
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect(
+        find.text('Nevada Consumer Health Data Privacy Policy'),
+        findsOneWidget,
+      );
+      expect(find.text('1. Who this policy covers'), findsOneWidget);
+    });
+  });
+
+  group('acceptance', () {
+    test('agreement to the Terms is not consent to health data', () async {
+      await acceptance.acceptTerms();
+      expect(acceptance.hasAcceptedTerms, isTrue);
+      expect(acceptance.hasHealthConsent, isFalse);
+    });
+
+    test('the answers and their times survive a restart', () async {
+      await acceptance.acceptTerms();
+      await acceptance.consentToHealthData();
+      final record = acceptance.toRecord();
+      await acceptance.load();
+      expect(acceptance.toRecord(), record);
+      expect(record, hasLength(4));
+    });
+
+    test('an older version or a damaged record asks again', () async {
+      for (final stored in [
+        '{"terms_version":"2026-07-18","health_consent_version":"2026-07-18"}',
+        'not json',
+        '[]',
+      ]) {
+        SharedPreferences.setMockInitialValues({
+          LegalAcceptance.storageKey: stored,
+        });
+        await acceptance.load();
+        expect(acceptance.hasAcceptedTerms, isFalse, reason: stored);
+        expect(acceptance.hasHealthConsent, isFalse, reason: stored);
+      }
+    });
+
+    test('clear forgets every answer', () async {
+      await acceptance.acceptTerms();
+      await acceptance.consentToHealthData();
+      await acceptance.clear();
+      await acceptance.load();
+      expect(acceptance.toRecord(), isEmpty);
+    });
+  });
+
+  group('the account consent form', () {
+    testWidgets('needs both boxes, and none is checked at first', (
+      tester,
+    ) async {
+      var agreed = 0;
+      await pump(tester, AccountConsentForm(onAgreed: () => agreed += 1));
+      Future<void> submit() async {
+        await tester.ensureVisible(find.text('Agree and continue'));
+        await tester.tap(find.text('Agree and continue'));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await submit();
+      expect(find.text('Check the box to continue.'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.textContaining('I consent'));
+      await tester.tap(find.textContaining('I consent'));
+      await submit();
+      expect(find.text('Check the box to continue.'), findsOneWidget);
+      expect(agreed, 0);
+      expect(acceptance.hasHealthConsent, isFalse);
+
+      await tester.ensureVisible(find.text(TermsAgreement.text));
+      await tester.tap(find.text(TermsAgreement.text));
+      await submit();
+      expect(agreed, 1);
+      expect(acceptance.hasAcceptedTerms, isTrue);
+      expect(acceptance.hasHealthConsent, isTrue);
+    });
+
+    testWidgets('asks only for what is missing', (tester) async {
+      await acceptance.acceptTerms();
+      await pump(tester, AccountConsentForm(onAgreed: () {}));
+      expect(find.text(TermsAgreement.text), findsNothing);
+      expect(find.textContaining('I consent'), findsOneWidget);
+    });
+
+    testWidgets('fits the largest text', (tester) async {
+      await pump(tester, AccountConsentForm(onAgreed: () {}), scale: 3.1);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

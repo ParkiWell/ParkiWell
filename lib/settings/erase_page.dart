@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:terminate_restart/terminate_restart.dart';
 
+import '../legal/legal_document.dart' show legalContactEmail;
 import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -109,8 +110,8 @@ class _ErasePageState extends State<ErasePage> {
       // server removes it.
       showSettingsMessage(
         messenger,
-        'Your health records were deleted. The ParkiWell team will remove '
-        'your sign-in record shortly.',
+        'Your health records were deleted, but your sign-in record was not. '
+        'Write to $legalContactEmail to have it removed.',
         duration: const Duration(seconds: 8),
       );
       await Future<void>.delayed(const Duration(seconds: 3));
@@ -184,6 +185,14 @@ class _ErasePageState extends State<ErasePage> {
               onPressed: () => saveBackupFile(context),
             ),
           ),
+          if (!guest) ...[
+            const SizedBox(height: AppSpace.s6),
+            const SettingsText(
+              'If you signed in with Apple, also remove ParkiWell from your '
+              'Apple Account. In iPhone Settings, open your name, then Sign '
+              'in with Apple.',
+            ),
+          ],
           const SizedBox(height: AppSpace.section),
           LabeledField(
             label: 'Type DELETE to confirm',

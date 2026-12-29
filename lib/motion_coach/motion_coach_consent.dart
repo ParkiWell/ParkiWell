@@ -14,9 +14,8 @@ import '../widgets/modern_button.dart';
 /// process pictures the same way, so consent given on any one of them covers
 /// the others.
 /// The version in the key goes up when Motion Coach starts to keep or send
-/// something new, so people are asked again. Version 3 covers the recording
-/// of single exercises.
-const String motionCoachConsentKey = 'motion_coach_mediapipe_consent_v3';
+/// or say something new, so people are asked again.
+const String motionCoachConsentKey = 'motion_coach_mediapipe_consent_v4';
 
 Future<bool> ensureMotionCoachConsent(BuildContext context) async {
   final SharedPreferences preferences = await SharedPreferences.getInstance();
@@ -90,18 +89,20 @@ class _ConsentSheet extends StatelessWidget {
                     icon: AppIcons.trend,
                     title: 'Exercise results',
                     body:
-                        'Movement scores and repetition counts are stored on '
-                        'your device. They are also backed up to your account '
-                        'if you’re signed in and result backup is on.',
+                        'Movement scores, repetition counts, joint angles, '
+                        'and timing are stored on your device. They are also '
+                        'backed up to your account if you’re signed in and '
+                        'result backup is on.',
                   ),
                   const _Fact(
                     icon: AppIcons.info,
                     title: 'Data sent to Google',
                     body:
                         'Google MediaPipe estimates your body position on '
-                        'your device. It sends software performance and usage '
-                        'data to Google, but never images, video, or body '
-                        'positions.',
+                        'your device. Google receives technical data, such as '
+                        'how often and how fast it runs, the app’s '
+                        'identifier, and your system version. Google does not '
+                        'receive images, video, or body positions.',
                   ),
                   const _Fact(
                     icon: AppIcons.document,
@@ -109,9 +110,9 @@ class _ConsentSheet extends StatelessWidget {
                     body:
                         'This feature is off by default. If you turn it on, '
                         'the scores and repetition counts of a backed-up '
-                        'session are sent to Anthropic, which writes a short '
-                        'summary. Your name, images, and video are never '
-                        'sent.',
+                        'session, and up to 10 earlier scores, are sent to '
+                        'Anthropic, which writes a short summary. Your name, '
+                        'images, and video are not sent.',
                   ),
                   Text(
                     'You can change result backup and AI summaries in Motion '
@@ -129,7 +130,7 @@ class _ConsentSheet extends StatelessWidget {
                 0,
               ),
               child: ModernButton(
-                text: 'Continue',
+                text: 'Agree and continue',
                 onPressed: () => Navigator.of(context).pop(true),
               ),
             ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
@@ -130,7 +131,7 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-enum AppScreen { splash, onboarding, home }
+enum AppScreen { splash, onboarding, legalUpdate, home }
 
 class _MyAppState extends State<MyApp> {
   final singleton = Singleton();
@@ -236,6 +237,8 @@ class _MyAppState extends State<MyApp> {
     setState(() {
       _currentScreen = singleton.firstTime
           ? AppScreen.onboarding
+          : LegalUpdateScreen.isNeeded
+          ? AppScreen.legalUpdate
           : AppScreen.home;
     });
   }
@@ -266,6 +269,9 @@ class _MyAppState extends State<MyApp> {
     final Widget home = switch (_currentScreen) {
       AppScreen.splash => const SplashScreen(),
       AppScreen.onboarding => OnboardingFlowScreen(
+        onComplete: _onOnboardingComplete,
+      ),
+      AppScreen.legalUpdate => LegalUpdateScreen(
         onComplete: _onOnboardingComplete,
       ),
       AppScreen.home => const Navbar(),

@@ -5,7 +5,8 @@ features. The [local-only setup](SETUP.md) is enough to run the core app.
 
 1. Create a development project in Supabase. Run
    [`supabase/schema.sql`](../supabase/schema.sql) in its SQL Editor.
-2. Enable email and anonymous sign-in under Authentication. Add
+2. Enable email sign-in under Authentication. Leave anonymous sign-in off,
+   because the Privacy Policy says that a guest has no account. Add
    `com.parkiwell.app://login-callback/` to the allowed redirect URLs.
    Configure Google or Apple only if you want to test that provider.
 3. Copy the example configuration and fill in your project's URL and

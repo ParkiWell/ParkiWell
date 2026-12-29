@@ -492,7 +492,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      expect(find.textContaining('sign-in record shortly'), findsOneWidget);
+      expect(
+        find.textContaining('but your sign-in record was not'),
+        findsOneWidget,
+      );
       expect(restarts, 0, reason: 'The message needs time to be read.');
       await tester.pump(const Duration(seconds: 3));
       expect(restarts, 1);

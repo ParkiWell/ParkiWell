@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
 import '../profile/care_focus_view.dart' show careFocusWords;
 import '../services/care_focus.dart';
@@ -65,6 +66,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool _accountSignIn = false;
   bool _forward = true;
   bool _saving = false;
+  bool _agreed = LegalAcceptance.shared.hasAcceptedTerms;
+  bool _showAgreementError = false;
+  final GlobalKey _agreementKey = GlobalKey();
 
   late final AnimationController _opening = AnimationController(
     vsync: this,
@@ -182,7 +186,25 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _continueWithoutAccount() async {
     if (_saving) return;
+    if (!_agreed) {
+      HapticUtils.error();
+      setState(() => _showAgreementError = true);
+      // At large text the box can be scrolled out of view.
+      if (_agreementKey.currentContext case final box?) {
+        unawaited(
+          Scrollable.ensureVisible(
+            box,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: _still
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+          ),
+        );
+      }
+      return;
+    }
     setState(() => _saving = true);
+    await LegalAcceptance.shared.acceptTerms();
     final saved = await _singleton.createLocalOnlyUser(displayName: _name);
     if (saved) await _saveAnswers();
     if (!mounted) return;
@@ -671,12 +693,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           ModernButton(
             text: 'Create an account',
             isOutlined: true,
-            onPressed: () {
-              if (!_saving) _openAccount(signIn: false);
+            onPressed: () async {
+              if (_saving) return;
+              // The account page asks for the agreement if it is missing.
+              if (_agreed) await LegalAcceptance.shared.acceptTerms();
+              if (mounted) _openAccount(signIn: false);
             },
           ),
       ],
-      footnote: const LegalConsent(),
+      footnote: TermsAgreement(
+        key: _agreementKey,
+        isChecked: _agreed,
+        onChanged: (value) => setState(() => _agreed = value),
+        showError: _showAgreementError,
+      ),
     );
   }
 

@@ -65,6 +65,16 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     if (mounted) setState(() => _comments = comments);
   }
 
+  Future<void> _delete(PostComment comment) async {
+    final deleted = await deleteComment(
+      context,
+      widget.feed,
+      widget.post,
+      comment,
+    );
+    if (deleted) await _load();
+  }
+
   Future<void> _send() async {
     final content = _controller.text.trim();
     if (content.isEmpty || _isSending) return;
@@ -201,8 +211,11 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       physics: _support == null ? null : const NeverScrollableScrollPhysics(),
       itemCount: comments.length,
       separatorBuilder: (_, _) => const SizedBox(height: 20),
-      itemBuilder: (context, index) =>
-          _CommentRow(comment: comments[index], feed: widget.feed),
+      itemBuilder: (context, index) => _CommentRow(
+        comment: comments[index],
+        feed: widget.feed,
+        onDelete: () => _delete(comments[index]),
+      ),
     );
   }
 }
@@ -210,8 +223,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 class _CommentRow extends StatelessWidget {
   final PostComment comment;
   final CommunityFeedController feed;
+  final VoidCallback onDelete;
 
-  const _CommentRow({required this.comment, required this.feed});
+  const _CommentRow({
+    required this.comment,
+    required this.feed,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -249,11 +267,23 @@ class _CommentRow extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 220),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: () => reportComment(context, feed, comment),
-              height: AppSpace.control,
-              child: Text('Report comment', style: textTheme.bodyLarge),
-            ),
+            if (feed.isOwnComment(comment))
+              PopupMenuItem(
+                value: onDelete,
+                height: AppSpace.control,
+                child: Text(
+                  'Delete comment',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: context.colors.error,
+                  ),
+                ),
+              )
+            else
+              PopupMenuItem(
+                value: () => reportComment(context, feed, comment),
+                height: AppSpace.control,
+                child: Text('Report comment', style: textTheme.bodyLarge),
+              ),
           ],
         ),
       ],

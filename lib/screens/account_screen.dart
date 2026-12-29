@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
 import '../services/auth_message.dart';
 import '../services/cloud_backend_service.dart';
@@ -78,6 +79,11 @@ class _AccountScreenState extends State<AccountScreen> {
   StreamSubscription<CloudAuthProfile>? _verifiedSignInSubscription;
 
   bool get _isSignUp => _mode == _AuthMode.signUp;
+
+  bool get _hasConsent {
+    final acceptance = LegalAcceptance.shared;
+    return acceptance.hasAcceptedTerms && acceptance.hasHealthConsent;
+  }
 
   @override
   void initState() {
@@ -407,7 +413,8 @@ class _AccountScreenState extends State<AccountScreen> {
               ? 'An optional account backs up your health records and gives '
                     'you access to the community. Any records already on this '
                     'device will be transferred to it.'
-              : 'Sign in to access your account and backed-up records.',
+              : 'Sign in to access your account and backed-up records. Any '
+                    'records already on this device will be added to it.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpace.s6),
@@ -423,6 +430,10 @@ class _AccountScreenState extends State<AccountScreen> {
                   'stored on this device.',
             ],
           )
+        else if (!_hasConsent)
+          // Every way to sign in uploads the records on this device, so the
+          // answers come before the first of them is offered.
+          AccountConsentForm(onAgreed: () => setState(() {}))
         else ...[
           if (_notice case final notice?) ...[
             StatusCard(
@@ -460,7 +471,6 @@ class _AccountScreenState extends State<AccountScreen> {
               : 'Create an account instead',
           onPressed: _isLoading ? null : _switchMode,
         ),
-        if (cloudReady) const LegalConsent(),
       ],
     );
   }

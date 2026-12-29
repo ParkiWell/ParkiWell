@@ -79,16 +79,13 @@ Future<void> reportPost(
     context,
     title: 'Report this post?',
     message:
-        'Your report is sent to the ParkiWell team for review. Posts '
-        'reported by several members are automatically hidden.',
+        'Your report is recorded for review. A post reported by three members '
+        'is hidden automatically.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
   final error = await feed.reportPost(post);
-  showAppMessageOn(
-    messenger,
-    error ?? 'Report sent. The ParkiWell team will review this post.',
-  );
+  showAppMessageOn(messenger, error ?? 'Report sent');
 }
 
 Future<void> reportComment(
@@ -101,16 +98,13 @@ Future<void> reportComment(
     context,
     title: 'Report this comment?',
     message:
-        'Your report is sent to the ParkiWell team for review. Comments '
-        'reported by several members are automatically hidden.',
+        'Your report is recorded for review. A comment reported by three '
+        'members is hidden automatically.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
   final error = await feed.reportComment(comment);
-  showAppMessageOn(
-    messenger,
-    error ?? 'Report sent. The ParkiWell team will review this comment.',
-  );
+  showAppMessageOn(messenger, error ?? 'Report sent');
 }
 
 Future<void> blockAuthor(
@@ -134,6 +128,30 @@ Future<void> blockAuthor(
     '${post.authorName} blocked',
     onUndo: () => feed.unblock(post.authorId),
   );
+}
+
+/// Returns true when the comment is gone.
+Future<bool> deleteComment(
+  BuildContext context,
+  CommunityFeedController feed,
+  CommunityPost post,
+  PostComment comment,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final confirmed = await _confirm(
+    context,
+    title: 'Delete this comment?',
+    message:
+        'The comment will be permanently deleted for everyone. This cannot be '
+        'undone.',
+    confirmLabel: 'Delete comment',
+    destructive: true,
+  );
+  if (!confirmed) return false;
+  final error = await feed.deleteComment(post, comment);
+  error == null ? HapticUtils.mediumImpact() : HapticUtils.error();
+  showAppMessageOn(messenger, error ?? 'Comment deleted');
+  return error == null;
 }
 
 Future<void> deletePost(

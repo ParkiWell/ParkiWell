@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../legal/legal_document.dart' show legalContactEmail;
 import '../legal/legal_document_screen.dart';
 import '../services/tutorial_service.dart';
 import '../singleton.dart';
@@ -47,8 +49,14 @@ class _HelpPageState extends State<HelpPage> {
     tour.requestRestart();
   }
 
-  void _openDocument(LegalDocumentType type) =>
-      openSettingsPage<void>(context, LegalDocumentScreen(type: type));
+  Future<void> _contact() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final opened = await launchUrl(
+      Uri(scheme: 'mailto', path: legalContactEmail),
+    ).catchError((Object _) => false);
+    // A device without a mail app still needs the address.
+    if (!opened) showSettingsMessage(messenger, 'Write to $legalContactEmail');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,13 +70,27 @@ class _HelpPageState extends State<HelpPage> {
             children: [
               ValueRow(title: 'Replay the tour', onTap: _replayTour),
               ValueRow(
-                title: 'Terms of Service',
-                onTap: () => _openDocument(LegalDocumentType.termsOfService),
+                title: 'Contact us',
+                subtitle: 'Questions, reports, and privacy requests',
+                onTap: _contact,
               ),
-              ValueRow(
-                title: 'Privacy Policy',
-                onTap: () => _openDocument(LegalDocumentType.privacyPolicy),
-              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Terms and privacy',
+            children: [
+              for (final type in LegalDocumentType.values)
+                ValueRow(
+                  title: switch (type) {
+                    LegalDocumentType.washingtonHealthData =>
+                      'Washington health data privacy',
+                    LegalDocumentType.nevadaHealthData =>
+                      'Nevada health data privacy',
+                    _ => type.title,
+                  },
+                  onTap: () => openLegalDocument(context, type),
+                ),
             ],
           ),
           const SizedBox(height: AppSpace.s6),

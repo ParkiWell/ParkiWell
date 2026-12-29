@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Permission to use the camera comes before every session.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const String consentKey = 'motion_coach_mediapipe_consent_v3';
+  const String consentKey = 'motion_coach_mediapipe_consent_v4';
   const Map<String, Object> practiced = <String, Object>{
     motionPracticeDoneKey: true,
   };
@@ -65,7 +65,7 @@ void main() {
       'processed on your device and discarded',
       'Routines are not recorded',
       'if you’re signed in and result backup is on',
-      'never images, video, or body positions',
+      'does not receive images, video, or body positions',
       'off by default',
     ]) {
       expect(
@@ -86,7 +86,7 @@ void main() {
   testWidgets('opens the session once the person continues', (tester) async {
     SharedPreferences.setMockInitialValues(practiced);
     await tapStart(tester);
-    await tester.tap(find.text('Continue'));
+    await tester.tap(find.text('Agree and continue'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(MotionSessionScreen), findsOneWidget);
@@ -100,7 +100,7 @@ void main() {
       ...practiced,
     });
     await tapStart(tester);
-    expect(find.text('Continue'), findsNothing);
+    expect(find.text('Agree and continue'), findsNothing);
     expect(find.byType(MotionSessionScreen), findsOneWidget);
   });
 
@@ -111,7 +111,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tapStart(tester, scale: 2);
-    expect(find.text('Continue').hitTestable(), findsOneWidget);
+    expect(find.text('Agree and continue').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
