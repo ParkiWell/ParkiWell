@@ -4,12 +4,14 @@ import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/feature_flags.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
 import '../widgets/floating_tabs_view.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/motion_coach_entry.dart' show openMotionCoach;
+import '../widgets/recovery_lesson_card.dart';
 import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
 import 'exercise.dart';
@@ -18,8 +20,8 @@ import 'session_thumbnail.dart';
 import 'speech.dart';
 import 'week_panel.dart';
 
-/// The Plan view: the next session, the week so far, the sessions after
-/// that, and the libraries.
+/// The Plan view: a suggested session, the week so far, more suggestions, and
+/// the libraries.
 class RecoveryPlanView extends StatelessWidget {
   final RecoverySnapshot data;
   final ValueChanged<GuidedSession> onStart;
@@ -62,8 +64,8 @@ class RecoveryPlanView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (next != null) ...[
-                  _entrance(_NextSessionHero(session: next, onStart: onStart)),
-                  const SizedBox(height: 28),
+                  _entrance(_SuggestedSession(session: next, onStart: onStart)),
+                  const SizedBox(height: AppSpace.section),
                 ],
                 _entrance(
                   WeekPanel(
@@ -76,18 +78,22 @@ class RecoveryPlanView extends StatelessWidget {
                 ),
                 if (later.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.section),
-                  CanvasHeading(
-                    title: data.week.isComplete
-                        ? 'If you want more'
-                        : 'Later this week',
+                  const SectionHeading(
+                    title: 'More suggestions',
+                    description:
+                        'Based on your weekly goals and completed sessions.',
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.s2),
                   for (final session in later)
-                    _LaterRow(session: session, onStart: onStart),
+                    RecoveryLessonCard(
+                      session: session,
+                      showKind: true,
+                      onStart: () => onStart(session),
+                    ),
                 ],
                 const SizedBox(height: AppSpace.section),
                 const CanvasHeading(title: 'Browse all sessions'),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.s1),
                 const _BrowseRows(),
               ],
             ),
@@ -98,79 +104,70 @@ class RecoveryPlanView extends StatelessWidget {
   }
 }
 
-class _NextSessionHero extends StatelessWidget {
+class _SuggestedSession extends StatelessWidget {
   final GuidedSession session;
   final ValueChanged<GuidedSession> onStart;
 
-  const _NextSessionHero({required this.session, required this.onStart});
-
-  /// Text scale above which the picture leaves, so that the title and the
-  /// button share the first screen.
-  static const double _pictureTextScale = 1.5;
+  const _SuggestedSession({required this.session, required this.onStart});
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final length = session.lengthLabel;
-    final showPicture =
-        MediaQuery.textScalerOf(context).scale(1) <= _pictureTextScale;
+    final muted = textTheme.bodyLarge?.copyWith(
+      color: Colors.white.withValues(alpha: 0.92),
+    );
     final facts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (length != null)
-          Text(
-            length,
-            style: textTheme.titleLarge?.copyWith(color: Colors.white),
-          ),
         Text(
-          session.kind.label,
-          style: textTheme.bodyLarge?.copyWith(
-            color: Colors.white.withValues(alpha: 0.9),
-          ),
+          'Suggested session',
+          style: textTheme.titleSmall?.copyWith(color: Colors.white),
         ),
+        const SizedBox(height: AppSpace.s1),
+        MetadataLine([session.kind.label, ?session.lengthLabel], style: muted),
       ],
     );
 
     return HeroSurface(
       seed: session.kind == PracticeKind.speech ? 2.4 : 1.3,
+      padding: const EdgeInsets.all(AppSpace.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MergeSemantics(
-            child: Semantics(
-              header: true,
-              label: 'Next session. ${session.title}. ${session.spokenSummary}',
-              excludeSemantics: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (showPicture)
-                    Row(
-                      children: [
-                        _FramedPicture(session: session),
-                        const SizedBox(width: 18),
-                        Expanded(child: facts),
-                      ],
-                    ),
-                  if (showPicture) const SizedBox(height: 20),
-                  Text(
-                    session.title,
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 1.6),
-                    style: textTheme.headlineLarge?.copyWith(
-                      color: Colors.white,
-                      fontSize: 32,
-                    ),
+          Semantics(
+            header: true,
+            label:
+                'Suggested session. ${session.title}. '
+                '${session.spokenSummary}',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Large text needs the width of the picture, so that the title
+                // and the button share the first screen.
+                if (usesLargeText(context))
+                  facts
+                else
+                  Row(
+                    children: [
+                      _FramedPicture(session: session),
+                      const SizedBox(width: AppSpace.s4),
+                      Expanded(child: facts),
+                    ],
                   ),
-                  if (!showPicture) ...[const SizedBox(height: 12), facts],
-                ],
-              ),
+                const SizedBox(height: AppSpace.s4),
+                Text(
+                  session.title,
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.card),
           ModernButton(
-            text: 'Start',
+            text: 'Start session',
             icon: AppIcons.play,
             backgroundColor: Colors.white,
             textColor: SilkPalette.card.deep,
@@ -215,48 +212,10 @@ class _FramedPicture extends StatelessWidget {
   }
 }
 
-/// A session after the next one. The whole row starts it.
-class _LaterRow extends StatelessWidget {
-  final GuidedSession session;
-  final ValueChanged<GuidedSession> onStart;
-
-  const _LaterRow({required this.session, required this.onStart});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final accent = session.kind.colorOf(colors);
-    return CanvasRow(
-      semanticLabel: 'Start ${session.title}. ${session.spokenSummary}',
-      title: session.title,
-      subtitle: session.summary,
-      leading: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.background.blend(accent, 0.14),
-          shape: BoxShape.circle,
-        ),
-        child: SizedBox.square(
-          dimension: 48,
-          // The triangle looks centered a little to the right of center.
-          child: Padding(
-            padding: const EdgeInsets.only(left: 3),
-            child: Icon(AppIcons.play, size: 18, color: accent),
-          ),
-        ),
-      ),
-      onTap: () {
-        HapticUtils.lightImpact();
-        onStart(session);
-      },
-    );
-  }
-}
-
 class _BrowseRows extends StatelessWidget {
   const _BrowseRows();
 
   void _open(BuildContext context, Widget page) {
-    HapticUtils.lightImpact();
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
@@ -267,35 +226,32 @@ class _BrowseRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The motion coach row follows its feature flag, which can change while
+    // The Motion Coach row follows its feature flag, which can change while
     // the tab is open.
     return ListenableBuilder(
       listenable: FeatureFlags.shared,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (motionCoachAvailable)
+            CanvasRow(
+              leading: _glyph(context, PracticeKind.motionCoach),
+              title: 'Motion Coach',
+              subtitle: 'Guided exercises with real-time movement feedback',
+              onTap: () => openMotionCoach(context),
+            ),
           CanvasRow(
             leading: _glyph(context, PracticeKind.movement),
             title: 'Movement sessions',
             subtitle: 'Mobility, balance, and strength',
-            trailing: const RowChevron(),
             onTap: () => _open(context, const ExerciseScreen()),
           ),
           CanvasRow(
             leading: _glyph(context, PracticeKind.speech),
             title: 'Speech sessions',
-            subtitle: 'Voice, clarity, breath, and pace',
-            trailing: const RowChevron(),
+            subtitle: 'Voice, clarity, breathing, and pace',
             onTap: () => _open(context, const SpeechScreen()),
           ),
-          if (motionCoachAvailable)
-            CanvasRow(
-              leading: _glyph(context, PracticeKind.motionCoach),
-              title: 'Motion coach',
-              subtitle: 'Practice with your camera',
-              trailing: const RowChevron(),
-              onTap: () => openMotionCoach(context),
-            ),
         ],
       ),
     );

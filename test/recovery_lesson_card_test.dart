@@ -23,7 +23,7 @@ void main() {
         body: RecoveryLessonCard(
           session: session,
           sessionCount: count,
-          badgeLabel: 'Motion check',
+          badgeLabel: 'Motion Coach available',
           onStart: onStart ?? () {},
         ),
       ),
@@ -36,12 +36,12 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpCard(tester, count: 2);
 
-    expect(find.text('Motion check'), findsOneWidget);
-    expect(find.text('Done 2 times'), findsOneWidget);
+    expect(find.text('Motion Coach available'), findsOneWidget);
+    expect(find.text('Completed twice'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        "Open Sit 'n' Fit Workout. Movement, 14 minutes. Done 2 times. "
-        'Motion check',
+        "Open Sit 'n' Fit Workout. Movement, 14 minutes. Completed twice. "
+        'Motion Coach available',
       ),
       findsOneWidget,
     );
@@ -54,6 +54,6 @@ void main() {
     await tester.tap(find.byType(RecoveryLessonCard));
 
     expect(opened, 1);
-    expect(find.textContaining('Done'), findsNothing);
+    expect(find.textContaining('Completed'), findsNothing);
   });
 }

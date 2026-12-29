@@ -4,11 +4,12 @@ import 'package:video_player/video_player.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 
-/// Offers the camera check for the exercise of this session.
-class MotionCheckSection extends StatelessWidget {
+/// Offers Motion Coach for the exercise of this session.
+class MotionCoachSection extends StatelessWidget {
   final MotionExerciseDefinition exercise;
   final MotionExerciseVideoSegment segment;
   final bool isOpening;
@@ -16,7 +17,7 @@ class MotionCheckSection extends StatelessWidget {
   final VoidCallback onTry;
   final VoidCallback onWatchDemo;
 
-  const MotionCheckSection({
+  const MotionCoachSection({
     super.key,
     required this.exercise,
     required this.segment,
@@ -28,54 +29,48 @@ class MotionCheckSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final seconds = segment.demoDurationSeconds;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.section),
-      child: GlassSurface(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionHeading(title: 'Check your movement'),
-            const SizedBox(height: 10),
-            Text(exercise.title, style: textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              'Record ${exercise.recordingRepetitionLabel} comfortable raises '
-              'and get private, on-device observations. The video stays on '
-              'this device.',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 20),
-            ModernButton(
-              text: 'Try motion check',
-              icon: AppIcons.motionCoach,
-              isOutlined: true,
-              isLoading: isOpening,
-              onPressed: onTry,
-            ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: onWatchDemo,
-              style: TextButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSpace.control),
-              ),
-              child: Text(
-                isShowingDemo
-                    ? 'Replay the ${segment.demoDurationSeconds}-second demo'
-                    : 'Watch the ${segment.demoDurationSeconds}-second demo',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeading(
+            title: 'Practice with Motion Coach',
+            description:
+                'Get camera-based feedback on one exercise from this session. '
+                'The recording stays on your device and is deleted when you '
+                'close the report.',
+          ),
+          const SizedBox(height: AppSpace.s3),
+          Text(exercise.title, style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            '${exercise.recordingRepetitionLabel} repetitions',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpace.s4),
+          ModernButton(
+            text: 'Start with Motion Coach',
+            icon: AppIcons.motionCoach,
+            isOutlined: true,
+            isLoading: isOpening,
+            onPressed: onTry,
+          ),
+          const SizedBox(height: AppSpace.s1),
+          TextActionButton(
+            text: isShowingDemo
+                ? 'Replay the $seconds-second demonstration'
+                : 'Watch a $seconds-second demonstration',
+            onPressed: onWatchDemo,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Says that the player shows the short demo, with the way back to the full
-/// session.
+/// Says that the player shows the demonstration of one exercise, with the way
+/// back to the full session.
 class DemoNotice extends StatelessWidget {
   final MotionExerciseVideoSegment segment;
   final VoidCallback onShowFull;
@@ -88,24 +83,25 @@ class DemoNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final repetitions = segment.demonstrationRepetitions;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      // The note and the button share a line when they fit.
-      child: OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        overflowAlignment: OverflowBarAlignment.start,
-        spacing: 12,
-        overflowSpacing: 4,
+      padding: const EdgeInsets.only(top: AppSpace.s3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Short demo, ${segment.demoTimeRangeLabel}, with '
-            '${segment.demonstrationRepetitions} guided repetitions',
-            style: Theme.of(context).textTheme.bodyMedium,
+            'Exercise demonstration',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
-          TextButton.icon(
+          MetadataLine([
+            segment.demoTimeRangeLabel,
+            repetitions == 1 ? '1 repetition' : '$repetitions repetitions',
+          ]),
+          const SizedBox(height: AppSpace.s3),
+          ModernButton(
+            text: 'Show full session',
+            isOutlined: true,
             onPressed: onShowFull,
-            icon: const Icon(AppIcons.refresh, size: 18),
-            label: const Text('Full session'),
           ),
         ],
       ),
@@ -113,7 +109,7 @@ class DemoNotice extends StatelessWidget {
   }
 }
 
-/// Records and plays back a private practice video.
+/// Records a practice video and plays it back.
 class PracticeRecordingSection extends StatelessWidget {
   /// The recording, or null when there is none to show.
   final VideoPlayerController? recording;
@@ -135,7 +131,6 @@ class PracticeRecordingSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final recording = this.recording;
     final isPlaying = recording?.value.isPlaying ?? false;
 
@@ -144,28 +139,39 @@ class PracticeRecordingSection extends StatelessWidget {
       children: [
         const SizedBox(height: AppSpace.section),
         const SectionHeading(
-          title: 'Record yourself',
+          title: 'Record yourself (optional)',
           description:
-              'Compare your movement with the session. The recording is '
-              'private, and it is deleted when you leave this page.',
+              'Record your own movements to review alongside the session. A '
+              'recording can be up to 3 minutes long. It stays on your device '
+              'and is deleted when you leave this page.',
         ),
-        const SizedBox(height: AppSpace.tight),
+        const SizedBox(height: AppSpace.s4),
         if (recording != null && recording.value.isInitialized) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            child: AspectRatio(
-              aspectRatio: recording.value.aspectRatio,
-              child: VideoPlayer(recording),
+          // A portrait recording at full width would fill the screen.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 420),
+            child: Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: AspectRatio(
+                  aspectRatio: recording.value.aspectRatio,
+                  child: Semantics(
+                    image: true,
+                    label: 'Your recording',
+                    child: VideoPlayer(recording),
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.s3),
           ModernButton(
-            text: isPlaying ? 'Pause preview' : 'Play preview',
+            text: isPlaying ? 'Pause playback' : 'Play recording',
             icon: isPlaying ? AppIcons.pause : AppIcons.play,
             isOutlined: true,
             onPressed: onTogglePlayback,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.s3),
         ],
         ModernButton(
           text: hasRecording ? 'Record again' : 'Record a video',
@@ -175,22 +181,16 @@ class PracticeRecordingSection extends StatelessWidget {
           onPressed: onRecord,
         ),
         if (hasRecording) ...[
-          const SizedBox(height: 4),
-          OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.start,
-            spacing: 12,
-            children: [
-              TextButton(
-                onPressed: () => showRecordingReview(context),
-                child: const Text('What to look for'),
-              ),
-              TextButton(
-                onPressed: onDelete,
-                style: TextButton.styleFrom(foregroundColor: colors.error),
-                child: const Text('Delete recording'),
-              ),
-            ],
+          const SizedBox(height: AppSpace.s1),
+          TextActionButton(
+            text: 'What to look for',
+            onPressed: () => showRecordingReview(context),
+          ),
+          const SizedBox(height: AppSpace.s4),
+          TextActionButton(
+            text: 'Delete recording',
+            isDestructive: true,
+            onPressed: onDelete,
           ),
         ],
       ],
@@ -198,28 +198,28 @@ class PracticeRecordingSection extends StatelessWidget {
   }
 }
 
-/// Lists questions for a private self-check of the recording.
+/// Lists questions for a self-check of the recording.
 Future<void> showRecordingReview(BuildContext context) => showDialog<void>(
   context: context,
   builder: (dialogContext) {
     final textTheme = Theme.of(dialogContext).textTheme;
     return AlertDialog(
       scrollable: true,
-      title: const Text('Review your recording'),
+      title: const Text('What to look for'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final question in const [
-            'Did the pace feel controlled and comfortable?',
-            'Could you move through a comfortable range?',
-            'Stop and contact your care team if anything felt unsafe.',
+          for (final text in const [
+            'Is your pace steady and comfortable?',
+            'Do you move within a comfortable range?',
+            'If anything feels unsafe, stop and contact your care team.',
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.tight),
-              child: Text(question, style: textTheme.bodyLarge),
+              child: Text(text, style: textTheme.bodyLarge),
             ),
-          const Text('ParkiWell does not score or diagnose this recording.'),
+          const Text("ParkiWell doesn't analyze or score this recording."),
         ],
       ),
       actions: [

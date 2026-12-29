@@ -17,17 +17,18 @@ class ExerciseScreen extends StatelessWidget {
     return RecoveryLibraryScreen(
       kind: PracticeKind.movement,
       title: 'Movement sessions',
-      description: 'Mobility, strength, balance, and daily movement.',
-      guideTitle: 'Exercise guide',
+      description:
+          'Guided videos for mobility, strength, balance, and everyday movement.',
+      guideTitle: 'About movement sessions',
       guideBody:
-          'Move at a comfortable pace and stop if you feel pain, dizziness, '
-          'or shortness of breath. When you finish, mark the session as '
-          'finished once.',
+          'Move at a comfortable pace, and stop if you feel pain, dizziness, '
+          'or shortness of breath. When you finish a session, mark it as '
+          'complete to add it to your history.',
       catalog: singleton.exercises,
       sessionCountForVideo: singleton.exerciseSessionCountForVideo,
       badgeLabelForVideo: (videoId) =>
           motionCoachAvailable && motionExerciseForVideo(videoId) != null
-          ? 'Motion check'
+          ? 'Motion Coach available'
           : null,
       firstCardKey: TutorialTargets.firstExerciseCardKey,
     );

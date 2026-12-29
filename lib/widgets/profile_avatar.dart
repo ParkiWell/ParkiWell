@@ -41,16 +41,8 @@ class ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final initials = _initials;
-    final placeholder = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: context.isDarkMode
-              ? [const Color(0xFF24407C), const Color(0xFF17264A)]
-              : [const Color(0xFFDCE8FF), const Color(0xFFBCD2FF)],
-        ),
-      ),
+    final placeholder = ColoredBox(
+      color: colors.surface.blend(colors.primary, 0.2),
       child: Center(
         child: initials.isEmpty
             ? Icon(

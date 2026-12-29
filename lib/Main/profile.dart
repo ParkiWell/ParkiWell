@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/goal_editor_sheet.dart';
+import '../Recovery/week_panel.dart';
 import '../profile/care_focus_view.dart';
 import '../profile/profile_facts.dart';
 import '../profile/profile_sections.dart';
 import '../screens/account_screen.dart';
 import '../settings/settings_widgets.dart';
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/edit_profile_sheet.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
+import '../widgets/status_card.dart';
 
 /// Everything about the person that this tab shows. An equal value means a
 /// notification changed nothing here.
@@ -100,11 +106,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     _sendingEmail = false;
     sent ? HapticUtils.success() : HapticUtils.error();
-    showSettingsMessage(
+    showAppMessageOn(
       messenger,
       sent
-          ? 'Sent. Open the email and tap the link in it.'
-          : 'The email could not be sent. Try again in a few minutes.',
+          ? 'Email sent. Open the link in it to confirm your address.'
+          : "Couldn't send the email. Try again in a few minutes.",
     );
   }
 
@@ -142,65 +148,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Reveal(
-                  child: ProfileHero(
+                  child: ProfileHeader(
                     image: _version.image,
                     name: _singleton.hasPersonalName
                         ? _version.name.trim()
                         : null,
-                    detail: facts.recordsSince(DateTime.now()),
+                    details: [
+                      if (guest)
+                        'Guest profile'
+                      else if (_version.isMember)
+                        'Signed in',
+                      ?facts.firstRecordLine(DateTime.now()),
+                    ],
                     onEdit: () => showEditProfileSheet(context),
                   ),
                 ),
                 if (showVerify) ...[
-                  const SizedBox(height: 20),
-                  SettingsNotice(
-                    title: 'Confirm your email',
-                    body:
-                        'We sent a link to $email. Open it before you post in '
-                        'the community.',
-                    actionLabel: 'Send it again',
-                    onAction: _resendVerificationEmail,
+                  const SizedBox(height: AppSpace.s6),
+                  StatusCard(
+                    title: 'Confirm your email address',
+                    lines: [
+                      'Open the link we sent to $email. You need a confirmed '
+                          'address to post in the community.',
+                    ],
+                    tone: StatusTone.attention,
+                    icon: AppIcons.mail,
+                    actions: [
+                      ModernButton(
+                        text: 'Resend email',
+                        isOutlined: true,
+                        onPressed: _resendVerificationEmail,
+                      ),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 28),
-                Reveal(
-                  delay: const Duration(milliseconds: 120),
-                  child: facts.isNew
-                      ? FirstRecordsPrompt(
-                          onAddMedication: () => _open('/editScheduleScreen'),
-                          onLogSymptom: () => _open('/editLogScreen'),
-                        )
-                      : WeeklyGoalsCard(
-                          week: facts.week,
-                          onChange: _changeGoals,
-                        ),
-                ),
                 const SizedBox(height: AppSpace.section),
                 const CareFocusView(),
                 const SizedBox(height: AppSpace.section),
-                if (facts.isNew)
-                  WeeklyGoalsCard(week: facts.week, onChange: _changeGoals)
-                else
-                  RecordsSection(
-                    facts: facts,
-                    posts: guest ? null : _version.posts,
-                    onSymptoms: () => _open(
-                      facts.symptoms == 0 ? '/editLogScreen' : '/logScreen',
-                    ),
-                    onMedications: () => _open(
-                      facts.medications.isEmpty
-                          ? '/editScheduleScreen'
-                          : '/scheduleScreen',
-                    ),
-                    onPractice: () => _singleton.setPage(_recoveryTab),
-                    onCommunity: () => _singleton.setPage(_communityTab),
+                WeekPanel(week: facts.week, onEditGoal: _changeGoals),
+                const SizedBox(height: AppSpace.section),
+                RecordsSection(
+                  facts: facts,
+                  onMedications: () => _open(
+                    facts.medications.isEmpty
+                        ? '/editScheduleScreen'
+                        : '/scheduleScreen',
                   ),
+                  onSymptoms: () => _open(
+                    facts.symptoms == 0 ? '/editLogScreen' : '/logScreen',
+                  ),
+                  onPractice: () => _singleton.setPage(_recoveryTab),
+                ),
+                if (!guest) ...[
+                  const SizedBox(height: AppSpace.tight),
+                  GroupedSection(
+                    children: [
+                      RecordRow(
+                        title: 'Community posts',
+                        subtitle: _version.posts == 0 ? 'No posts yet' : null,
+                        value: _version.posts == 0 ? null : '${_version.posts}',
+                        onTap: () => _singleton.setPage(_communityTab),
+                      ),
+                    ],
+                  ),
+                ],
                 if (guest && _singleton.isCloudConfigured) ...[
-                  const SizedBox(height: 24),
-                  CanvasRow(
+                  const SizedBox(height: AppSpace.section),
+                  EmptyState(
                     title: 'Create an account',
-                    subtitle: 'Your records are on this phone only',
-                    onTap: () =>
+                    body:
+                        'Your records are stored only on this device. Create '
+                        'an account to back them up and participate in the '
+                        'community.',
+                    actionLabel: 'Create account',
+                    isPrimary: false,
+                    onAction: () =>
                         openSettingsPage<bool>(context, const AccountScreen()),
                   ),
                 ],

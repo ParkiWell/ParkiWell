@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'canvas_rows.dart' show rowsShowChevron;
 import 'liquid_glass.dart';
 
 /// Scales an icon size with the text size, as SF Symbols do with Dynamic
@@ -409,7 +410,9 @@ class GroupedRow extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final titleColor = destructive ? colors.error : colors.textPrimary;
-    final showChevron = chevron ?? (onTap != null && trailing == null);
+    final showChevron =
+        (chevron ?? (onTap != null && trailing == null)) &&
+        rowsShowChevron(context);
     // Above 2x text the leading icon gives its width to the title. The
     // icon only decorates; the title carries the meaning.
     final showIcon =

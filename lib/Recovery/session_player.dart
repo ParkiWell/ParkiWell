@@ -3,12 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../motion_coach/motion_exercise_catalog.dart'
+    show youTubeEmbeddedPlayerHeaders;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/webview_policy.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/session_completion_bar.dart';
+import '../widgets/status_card.dart';
 import 'recovery_data.dart';
 
 /// Opens [url] in the browser sheet of the app, or in a new tab on the web.
@@ -28,19 +35,63 @@ Future<void> openInYouTube(BuildContext context, String? url) async {
       return;
     }
   }
-  messenger.showSnackBar(
-    const SnackBar(content: Text('YouTube could not open this video.')),
-  );
+  showAppMessageOn(messenger, "Couldn't open this video in YouTube.");
 }
 
-/// The frame of a session player: the video first, then what it is, then
-/// [extras], with the completion action in the dock.
+/// The address of the full video in the embedded player.
+///
+/// youtube-nocookie serves the same player without tracking cookies. Using
+/// this app already discloses a diagnosis, so the viewing signal stays out of
+/// ad profiles.
+Uri sessionEmbedUri(String videoId) => Uri.https(
+  'www.youtube-nocookie.com',
+  '/embed/$videoId',
+  {'playsinline': '1', 'controls': '1', 'rel': '0'},
+);
+
+/// Starts loading the full video of [videoId].
+///
+/// [onLoading] follows each page load, and [onFailed] reports that the player
+/// itself did not load.
+WebViewController createSessionPlayer(
+  String videoId, {
+  required ValueChanged<bool> onLoading,
+  required VoidCallback onFailed,
+}) => WebViewController()
+  ..setJavaScriptMode(JavaScriptMode.unrestricted)
+  ..setNavigationDelegate(
+    NavigationDelegate(
+      onNavigationRequest: decideEmbedNavigation,
+      onPageStarted: (_) => onLoading(true),
+      onPageFinished: (_) => onLoading(false),
+      onWebResourceError: (error) {
+        // A failed image or script inside the embed does not mean that the
+        // player failed. Only a main frame error drops the player.
+        if (error.isForMainFrame == true) onFailed();
+      },
+    ),
+  )
+  // The player answers a request that has no Referer header with "Error 153",
+  // so the headers are required.
+  ..loadRequest(
+    sessionEmbedUri(videoId),
+    headers: youTubeEmbeddedPlayerHeaders,
+  );
+
+/// The frame of a session player: the video first, then what it is, the
+/// completion action, and [extras].
+///
+/// The completion action scrolls with the page. A bar fixed under the video
+/// would sit where a hand rests during playback.
 class SessionPlayerPage extends StatelessWidget {
   final GuidedSession session;
 
   /// The player, or null when the video cannot play inside the app.
   final WebViewController? controller;
   final bool isLoading;
+
+  /// Loads the video again after a failure. Null when that cannot help.
+  final VoidCallback? onRetry;
 
   /// The YouTube address of the video, or null when it has none.
   final String? youtubeUrl;
@@ -60,6 +111,7 @@ class SessionPlayerPage extends StatelessWidget {
     required this.isLoading,
     required this.youtubeUrl,
     required this.onLog,
+    this.onRetry,
     this.playerKey,
     this.belowPlayer,
     this.extras = const [],
@@ -69,14 +121,6 @@ class SessionPlayerPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppPage(
       title: '${session.kind.label} session',
-      actions: [
-        GlassIconButton(
-          icon: AppIcons.external,
-          tooltip: 'Open in YouTube',
-          onPressed: () => openInYouTube(context, youtubeUrl),
-        ),
-      ],
-      dock: SessionCompletionBar(title: session.title, onLog: onLog),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
@@ -93,10 +137,16 @@ class SessionPlayerPage extends StatelessWidget {
                   isLoading: isLoading,
                 )
               else
-                _VideoElsewhere(youtubeUrl: youtubeUrl),
+                _VideoElsewhere(youtubeUrl: youtubeUrl, onRetry: onRetry),
               ?belowPlayer,
-              const SizedBox(height: 28),
-              _SessionFacts(session: session),
+              const SizedBox(height: AppSpace.s6),
+              _SessionFacts(
+                session: session,
+                // The card in place of a missing player has this button.
+                youtubeUrl: controller == null ? null : youtubeUrl,
+              ),
+              const SizedBox(height: AppSpace.s6),
+              SessionCompletionBar(title: session.title, onLog: onLog),
               ...extras,
             ],
           ),
@@ -109,48 +159,49 @@ class SessionPlayerPage extends StatelessWidget {
 /// The title, the length, the focus, and the credit of a session.
 class _SessionFacts extends StatelessWidget {
   final GuidedSession session;
+  final String? youtubeUrl;
 
-  const _SessionFacts({required this.session});
+  const _SessionFacts({required this.session, required this.youtubeUrl});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
           header: true,
-          child: Text(
-            session.title,
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.6),
-            style: textTheme.headlineMedium,
-          ),
+          child: Text(session.title, style: textTheme.headlineMedium),
         ),
-        if (session.minutes case final minutes?) ...[
-          const SizedBox(height: 6),
-          Text(
-            '$minutes ${minutes == 1 ? 'minute' : 'minutes'}',
-            style: textTheme.titleLarge?.copyWith(
-              color: session.kind.colorOf(colors),
-            ),
-          ),
-        ],
-        if (session.description.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(session.description, style: textTheme.bodyLarge),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.s1),
+        MetadataLine([
+          session.kind.label,
+          if (session.minutes case final minutes?) minutesLabel(minutes),
+        ]),
+        const SizedBox(height: AppSpace.s3),
         Text(
-          'Pause or repeat any part. There is no rush.',
+          [
+            if (session.description.isNotEmpty) session.description,
+            'Pause or replay any part of the session as needed.',
+          ].join(' '),
           style: textTheme.bodyLarge,
         ),
         if (session.source.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(session.source, style: textTheme.bodySmall),
+          const SizedBox(height: AppSpace.s3),
+          SourceCredit(session.source),
         ],
+        if (youtubeUrl case final url?)
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
+            ),
+            onPressed: () => openInYouTube(context, url),
+            icon: Icon(AppIcons.external, size: scaledIconSize(context, 18)),
+            label: Text(
+              'Open in YouTube',
+              textScaler: buttonTextScaler(context),
+            ),
+          ),
       ],
     );
   }
@@ -220,7 +271,7 @@ class _LoadingCover extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Loading the video',
+                  'Loading video…',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -236,46 +287,54 @@ class _LoadingCover extends StatelessWidget {
 /// on the web, or after the embed failed to load.
 class _VideoElsewhere extends StatelessWidget {
   final String? youtubeUrl;
+  final VoidCallback? onRetry;
 
-  const _VideoElsewhere({required this.youtubeUrl});
+  const _VideoElsewhere({required this.youtubeUrl, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final url = youtubeUrl;
-    return GlassSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            kIsWeb ? 'This video plays on YouTube' : 'The video did not load',
-            style: textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            kIsWeb
-                ? 'Come back here when you finish to add it to your history.'
-                : 'Check your connection, or play it another way.',
-            style: textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 20),
-          if (!kIsWeb && url != null) ...[
-            ModernButton(
-              text: 'Play in the browser',
-              icon: AppIcons.play,
-              isOutlined: true,
-              onPressed: () => openInAppBrowser(url),
-            ),
-            const SizedBox(height: 12),
-          ],
-          ModernButton(
-            text: 'Open in YouTube',
-            icon: AppIcons.external,
-            isOutlined: true,
-            onPressed: () => openInYouTube(context, url),
-          ),
+    final openYouTube = ModernButton(
+      text: 'Open in YouTube',
+      icon: AppIcons.external,
+      isOutlined: true,
+      onPressed: () => openInYouTube(context, url),
+    );
+    if (kIsWeb) {
+      return StatusCard(
+        title: 'Watch this session on YouTube',
+        lines: const [
+          'Return to this page when you finish to mark the session as '
+              'complete.',
         ],
-      ),
+        actions: [openYouTube],
+      );
+    }
+    if (url == null) {
+      return const StatusCard(
+        title: 'Video unavailable',
+        lines: ["This session doesn't have a video that ParkiWell can play."],
+        tone: StatusTone.attention,
+      );
+    }
+    return StatusCard(
+      title: "Couldn't load the video",
+      lines: const ['Check your connection and try again.'],
+      tone: StatusTone.attention,
+      isLive: true,
+      actions: [
+        if (onRetry case final onRetry?)
+          ModernButton(
+            text: 'Try again',
+            icon: AppIcons.refresh,
+            onPressed: onRetry,
+          ),
+        openYouTube,
+        TextActionButton(
+          text: 'Open in browser',
+          onPressed: () => openInAppBrowser(url),
+        ),
+      ],
     );
   }
 }
@@ -290,17 +349,14 @@ class SessionUnavailablePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppPage(
       title: '${kind.label} session',
-      dock: ModernButton(
-        text: 'Choose another session',
-        onPressed: () => Navigator.of(context).maybePop(),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.gutter),
-          child: Text(
-            'This session is not available.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
+      body: Builder(
+        builder: (context) => SingleChildScrollView(
+          padding: pagePadding(context),
+          child: EmptyState(
+            title: 'Session unavailable',
+            body: 'This session is no longer in the library.',
+            actionLabel: 'Choose another session',
+            onAction: () => Navigator.of(context).maybePop(),
           ),
         ),
       ),

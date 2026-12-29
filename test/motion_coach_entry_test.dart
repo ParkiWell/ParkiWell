@@ -46,19 +46,19 @@ void main() {
 
   for (final (name, screen) in [
     ('Home', const HomeScreen()),
-    ('Recovery', const RecoveryScreen()),
+    ('Practice', const RecoveryScreen()),
   ]) {
-    testWidgets('$name opens Motion coach directly', (tester) async {
+    testWidgets('$name opens Motion Coach directly', (tester) async {
       await showApp(tester, screen);
-      // Motion coach follows the day's primary content, so it can sit
+      // Motion Coach follows the day's primary content, so it can sit
       // below the fold.
       await tester.scrollUntilVisible(
-        find.text('Motion coach'),
+        find.text('Motion Coach'),
         160,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Motion coach'));
+      await tester.tap(find.text('Motion Coach'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -66,7 +66,7 @@ void main() {
     });
   }
 
-  testWidgets('Home keeps Motion coach reachable with larger text', (
+  testWidgets('Home keeps Motion Coach reachable with larger text', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 740));
@@ -74,17 +74,17 @@ void main() {
 
     await showApp(tester, const HomeScreen(), textScale: 2);
     await tester.scrollUntilVisible(
-      find.text('Motion coach'),
+      find.text('Motion Coach'),
       160,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Motion coach').hitTestable(), findsOneWidget);
+    expect(find.text('Motion Coach').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'Recovery keeps Motion coach reachable with larger text in dark mode',
+    'Practice keeps Motion Coach reachable with larger text in dark mode',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 740));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -95,8 +95,8 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      // The plan's primary action comes first, then the session library,
-      // where Motion coach is the last row.
+      // The suggested session and the goals come first, then the libraries
+      // and Motion Coach.
       await tester.scrollUntilVisible(
         find.text('Log a completed session'),
         160,
@@ -108,28 +108,28 @@ void main() {
         findsOneWidget,
       );
       await tester.scrollUntilVisible(
-        find.text('Motion coach'),
+        find.text('Motion Coach'),
         160,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Motion coach').hitTestable(), findsOneWidget);
+      expect(find.text('Motion Coach').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'Home and Recovery hide the camera entry on desktop',
+    'Home and Practice hide the camera entry on desktop',
     (tester) async {
       await showApp(tester, const HomeScreen());
-      expect(find.text('Motion coach'), findsNothing);
+      expect(find.text('Motion Coach'), findsNothing);
       await showApp(tester, const RecoveryScreen());
-      expect(find.text('Motion coach'), findsNothing);
+      expect(find.text('Motion Coach'), findsNothing);
     },
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),
   );
 
-  testWidgets('Recovery history opens the matching saved motion result', (
+  testWidgets('Practice history opens the matching saved motion result', (
     tester,
   ) async {
     final completedAt = DateTime.now();
@@ -167,10 +167,20 @@ void main() {
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
 
-    final resultAction = find.byTooltip('View result for Seated foundation');
+    final resultAction = find.bySemanticsLabel(
+      'View results for Seated foundation',
+    );
+    await tester.scrollUntilVisible(
+      find.text('Whole-body movement'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(resultAction, findsOneWidget);
-    expect(find.text('Whole-body movement'), findsOneWidget);
-    expect(find.byTooltip('View result for Whole-body movement'), findsNothing);
+    expect(
+      find.bySemanticsLabel('View results for Whole-body movement'),
+      findsNothing,
+    );
 
     await tester.ensureVisible(resultAction);
     await tester.tap(resultAction);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/profile.dart';
+import 'package:parkiwell/Recovery/recovery_data.dart' show WeekProgress;
 import 'package:parkiwell/profile/profile_facts.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
@@ -96,18 +97,45 @@ void main() {
     addRecords();
     final facts = ProfileFacts.of(singleton);
     expect(
-      facts.recordsSince(DateTime(2026, 12, 28)),
-      'Records since March 2026',
+      facts.firstRecordLine(DateTime(2026, 12, 28)),
+      'First record: March 2026',
     );
-    expect(facts.recordsSince(DateTime(2026, 3, 20)), isNull);
+    expect(facts.firstRecordLine(DateTime(2026, 3, 20)), isNull);
     expect(facts.medicationLine, 'Levodopa, Rasagiline, and 1 more');
+  });
+
+  test('record lines name the day and each medication once', () {
+    final now = DateTime(2026, 12, 28, 12);
+    ProfileFacts facts(List<String> medications, DateTime? last) =>
+        ProfileFacts(
+          week: const WeekProgress(
+            movementDone: 0,
+            movementGoal: 0,
+            speechDone: 0,
+            speechGoal: 0,
+          ),
+          symptoms: 0,
+          lastSymptom: last,
+          medications: medications,
+          sessions: 0,
+          lastSession: last,
+          firstRecord: last,
+        );
+
+    final today = facts(['Levodopa', 'Levodopa'], now);
+    expect(today.medicationLine, 'Levodopa');
+    expect(today.lastSessionLine(now), 'Last session: Today');
+    final earlier = facts(['A', 'B'], DateTime(2026, 12, 20));
+    expect(earlier.medicationLine, 'A and B');
+    expect(earlier.lastSymptomLine(now), 'Last entry: December 20');
+    expect(facts([], null).lastSessionLine(now), isNull);
   });
 
   testWidgets('records open the screen that holds them', (tester) async {
     addRecords();
     await pump(tester, profile());
     expect(find.text('Janet Rivera'), findsOneWidget);
-    expect(find.text('1 of 4'), findsOneWidget);
+    expect(find.text('1 of 4 sessions'), findsOneWidget);
     expect(find.text('Community posts'), findsNothing);
 
     await tester.tap(find.text('Symptoms'));
@@ -121,15 +149,17 @@ void main() {
     expect(singleton.page, 2);
   });
 
-  testWidgets('a new person sees first steps and no zeros', (tester) async {
+  testWidgets('a new person sees first steps and no empty counts', (
+    tester,
+  ) async {
     singleton.name = 'ParkiWell Member';
     await pump(tester, profile());
-    expect(find.text('Add your name'), findsOneWidget);
+    expect(find.text('Set up your profile'), findsOneWidget);
     expect(find.text('ParkiWell Member'), findsNothing);
     expect(find.text('0'), findsNothing);
-    expect(find.text('4 to go'), findsOneWidget);
+    expect(find.text('0 of 4 sessions'), findsOneWidget);
 
-    await tester.tap(find.text('Log a symptom'));
+    await tester.tap(find.text('Log your first symptom'));
     await tester.pumpAndSettle();
     expect(find.text('/editLogScreen'), findsOneWidget);
   });
@@ -138,22 +168,22 @@ void main() {
     await pump(tester, profile());
     await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Keeping my voice strong'));
+    await tester.tap(find.text('Speech exercises'));
     await tester.pumpAndSettle();
     expect(CareFocusStore.shared.selected, {CareFocus.speech});
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Keeping my voice strong'), findsOneWidget);
+    expect(find.text('Speech exercises'), findsOneWidget);
     expect(find.text('Change'), findsOneWidget);
   });
 
   testWidgets('goals change from the profile', (tester) async {
     addRecords();
     await pump(tester, profile());
-    await tester.tap(find.text('Change goals'));
+    await tester.tap(find.text('Edit goals'));
     await tester.pumpAndSettle();
-    expect(find.text('Weekly goal'), findsOneWidget);
+    expect(find.text('Weekly goals'), findsOneWidget);
   });
 
   testWidgets('meets tap target and contrast guidelines', (tester) async {
@@ -178,12 +208,16 @@ void main() {
     await pump(tester, sheetHost());
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'Contact email'), findsNothing);
+    expect(find.text('Contact email'), findsNothing);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Jan');
-    await tester.tap(find.text('Save'));
+    await tester.enterText(find.byType(TextField).first, 'Jan');
+    await tester.tap(find.text('Save changes'));
     // The save waits for the encrypted cache, which needs real time.
-    for (var i = 0; i < 20 && find.text('Save').evaluate().isNotEmpty; i++) {
+    for (
+      var i = 0;
+      i < 20 && find.text('Save changes').evaluate().isNotEmpty;
+      i++
+    ) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -191,7 +225,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(singleton.name, 'Jan');
-    expect(find.text('Your profile'), findsNothing);
+    expect(find.text('Edit profile'), findsNothing);
   });
 
   testWidgets('a member keeps their edits when saving fails', (tester) async {
@@ -203,18 +237,18 @@ void main() {
     await pump(tester, sheetHost());
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    final email = find.widgetWithText(TextField, 'Contact email');
+    final email = find.byType(TextField).last;
     await tester.enterText(email, 'janet');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(find.textContaining('name@example.com'), findsOneWidget);
 
     // No backend answers in a test, so the save itself fails.
     await tester.enterText(email, 'jan@example.com');
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Jan');
-    await tester.tap(find.text('Save'));
+    await tester.enterText(find.byType(TextField).first, 'Jan');
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('could not be saved'), findsOneWidget);
+    expect(find.textContaining("Couldn't save your changes"), findsOneWidget);
     expect(find.text('Jan'), findsOneWidget);
     expect(singleton.name, 'Janet Rivera');
     expect(singleton.email, 'janet@example.com');

@@ -5,73 +5,45 @@ import '../Recovery/session_thumbnail.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
-/// One guided session of a library: its picture, its title, and what helps a
+/// One guided session of a list: its picture, its title, and what helps a
 /// person choose it. The whole row opens the session.
 class RecoveryLessonCard extends StatelessWidget {
   final GuidedSession session;
 
-  /// Times this session has been done.
+  /// Times this session has been completed.
   final int sessionCount;
 
-  /// A capability of the session, such as the motion check.
+  /// A capability of the session, such as Motion Coach.
   final String? badgeLabel;
+
+  /// True in a list that mixes movement and speech.
+  final bool showKind;
   final VoidCallback onStart;
 
   const RecoveryLessonCard({
     super.key,
     required this.session,
-    required this.sessionCount,
     required this.onStart,
+    this.sessionCount = 0,
     this.badgeLabel,
+    this.showKind = false,
   });
-
-  /// Text scale above which the picture sits above the text.
-  static const double _stackedTextScale = 1.3;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final stacked =
-        MediaQuery.textScalerOf(context).scale(1) > _stackedTextScale;
-    final times = sessionCount == 1 ? 'once' : '$sessionCount times';
-
-    final picture = SessionThumbnail(
-      videoId: session.videoId,
-      kind: session.kind,
-    );
-    final details = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(session.title, style: textTheme.titleMedium),
-        if (session.lengthLabel case final length?) ...[
-          const SizedBox(height: 3),
-          Text(length, style: textTheme.bodyMedium),
-        ],
-        if (sessionCount > 0)
-          _Fact(
-            icon: AppIcons.checkCircle,
-            color: colors.success,
-            text: 'Done $times',
-          ),
-        if (badgeLabel case final badge?)
-          _Fact(
-            icon: AppIcons.motionCoach,
-            color: colors.movement,
-            text: badge,
-          ),
-      ],
-    );
+    final facts = [if (showKind) session.kind.label, ?session.lengthLabel];
 
     return Semantics(
       button: true,
       label: [
         'Open ${session.title}',
         session.spokenSummary,
-        if (sessionCount > 0) 'Done $times',
+        if (sessionCount > 0) completionLabel(sessionCount),
         ?badgeLabel,
       ].join('. '),
       excludeSemantics: true,
@@ -84,20 +56,52 @@ class RecoveryLessonCard extends StatelessWidget {
             onStart();
           },
           borderRadius: BorderRadius.circular(AppRadius.control),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: stacked
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [picture, const SizedBox(height: 12), details],
-                  )
-                : Row(
-                    children: [
-                      SizedBox(width: 136, child: picture),
-                      const SizedBox(width: 16),
-                      Expanded(child: details),
-                    ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  // Large text needs the width, and the picture only
+                  // decorates the title.
+                  if (!usesLargeText(context)) ...[
+                    SizedBox(
+                      width: 128,
+                      child: SessionThumbnail(
+                        videoId: session.videoId,
+                        kind: session.kind,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s4),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(session.title, style: textTheme.titleSmall),
+                        if (facts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          MetadataLine(facts),
+                        ],
+                        if (sessionCount > 0)
+                          _Fact(
+                            icon: AppIcons.checkCircle,
+                            color: colors.success,
+                            text: completionLabel(sessionCount),
+                          ),
+                        if (badgeLabel case final badge?)
+                          _Fact(
+                            icon: AppIcons.motionCoach,
+                            color: colors.movement,
+                            text: badge,
+                          ),
+                      ],
+                    ),
                   ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -117,7 +121,7 @@ class _Fact extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: AppSpace.s1),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -127,12 +131,7 @@ class _Fact extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: context.colors.textPrimary,
-              ),
-            ),
+            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
       ),

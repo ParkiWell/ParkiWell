@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/weekly_goal.dart' show sessionCount;
 import 'recovery_data.dart';
 
 /// The last four weeks as a calendar with every practice day filled in.
 ///
 /// Each row is one week from Monday to Sunday. A filled day has at least one
-/// session, and today has a ring.
+/// session, and today has a ring. The heading gives the totals in words.
 class PracticeCalendar extends StatelessWidget {
   static const int weeks = 4;
 
@@ -40,15 +41,18 @@ class PracticeCalendar extends StatelessWidget {
     final headline = count == 0
         ? 'No practice days'
         : '$count practice ${count == 1 ? 'day' : 'days'}';
-    const period = 'In the last four weeks';
+    final sessions = practiced.fold(0, (sum, day) => sum + sessionsByDay[day]!);
+    final period = count == 0
+        ? 'No sessions in the last $weeks weeks'
+        : '${sessionCount(sessions)} in the last $weeks weeks';
 
     return GlassSurface(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+      padding: const EdgeInsets.all(AppSpace.card),
       child: Semantics(
         container: true,
         // One sentence replaces 28 separate numbers for a screen reader.
         label: [
-          '$headline ${period.toLowerCase()}',
+          '$headline. $period',
           if (practiced.isNotEmpty)
             practiced.reversed
                 .map((day) => '${monthNames[day.month - 1]} ${day.day}')
@@ -60,13 +64,13 @@ class PracticeCalendar extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(headline, style: textTheme.headlineSmall),
+              child: Text(headline, style: textTheme.titleLarge),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text(period, style: textTheme.bodyMedium),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: AppSpace.s4),
             Row(
               children: [
                 for (final name in weekdayNames)
@@ -74,9 +78,10 @@ class PracticeCalendar extends StatelessWidget {
                     child: Text(
                       name[0],
                       textAlign: TextAlign.center,
+                      // One of seven fixed columns, like the days below it.
                       textScaler: MediaQuery.textScalerOf(
                         context,
-                      ).clamp(maxScaleFactor: 1.4),
+                      ).clamp(maxScaleFactor: 1.3),
                       style: textTheme.labelMedium?.copyWith(
                         color: colors.textTertiary,
                       ),
@@ -99,6 +104,14 @@ class PracticeCalendar extends StatelessWidget {
                     ),
                 ],
               ),
+            const SizedBox(height: AppSpace.s3),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                'Filled circles are practice days.',
+                style: textTheme.bodySmall,
+              ),
+            ),
           ],
         ),
       ),
@@ -150,7 +163,7 @@ class _DayMark extends StatelessWidget {
                 color: practiced
                     ? colors.textOnPrimary
                     : isFuture
-                    ? colors.border
+                    ? colors.textTertiary
                     : colors.textSecondary,
                 fontWeight: practiced || isToday
                     ? FontWeight.w700

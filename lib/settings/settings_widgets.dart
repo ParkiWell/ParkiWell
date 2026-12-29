@@ -70,8 +70,6 @@ class ValueRow extends StatelessWidget {
           subtitle: stacked ? [value, ?subtitle].join('\n') : subtitle,
           value: stacked ? null : value,
           trailing: trailing,
-          // The largest text needs this width for a word like "Appearance".
-          chevron: MediaQuery.textScalerOf(context).scale(10) <= 26,
           onTap: () {
             HapticUtils.lightImpact();
             onTap();

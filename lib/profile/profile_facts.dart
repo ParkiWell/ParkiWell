@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../Recovery/recovery_data.dart' show WeekProgress;
-import '../settings/friendly_dates.dart';
+import '../Recovery/recovery_data.dart' show WeekProgress, formatRecoveryDate;
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
 
@@ -76,28 +75,30 @@ class ProfileFacts {
 
   bool get isNew => symptoms == 0 && medications.isEmpty && sessions == 0;
 
-  /// "Records since March 2026", or null while the oldest record is less
-  /// than a month old and the line would say nothing.
+  /// "First record: March 2026", or null while the oldest record is less than a
+  /// month old and the line would say nothing.
   ///
-  /// It speaks of records because a person can add past entries, so the
-  /// oldest one does not date their first day with the app.
-  String? recordsSince(DateTime now) {
+  /// It names the record because a person can add past entries, so the oldest
+  /// one does not date their first day with the app.
+  String? firstRecordLine(DateTime now) {
     final first = firstRecord;
     if (first == null || now.difference(first).inDays < 30) return null;
-    return 'Records since ${logMonthNames[first.month - 1]} ${first.year}';
+    return 'First record: ${logMonthNames[first.month - 1]} ${first.year}';
   }
 
   String? lastSymptomLine(DateTime now) => lastSymptom == null
       ? null
-      : 'Last entry ${relativeDay(lastSymptom!, now)}';
+      : 'Last entry: ${formatRecoveryDate(lastSymptom!, now)}';
 
-  String? lastSessionLine(DateTime now) =>
-      lastSession == null ? null : 'Last one ${relativeDay(lastSession!, now)}';
+  String? lastSessionLine(DateTime now) => lastSession == null
+      ? null
+      : 'Last session: ${formatRecoveryDate(lastSession!, now)}';
 
-  /// The first two names, and how many more there are.
+  /// The first two names, and how many more there are. A medication with two
+  /// schedules is named once.
   String get medicationLine {
-    if (medications.length <= 2) return medications.join(' and ');
-    return '${medications.take(2).join(', ')}, and '
-        '${medications.length - 2} more';
+    final names = medications.toSet().toList();
+    if (names.length <= 2) return names.join(' and ');
+    return '${names.take(2).join(', ')}, and ${names.length - 2} more';
   }
 }

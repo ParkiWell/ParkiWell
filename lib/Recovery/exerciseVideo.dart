@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -15,13 +16,13 @@ import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/session_wakelock.dart';
-import '../utils/webview_policy.dart';
+import '../widgets/app_feedback.dart';
 import 'exercise_practice_sections.dart';
 import 'recovery_data.dart';
 import 'session_player.dart';
 
-/// Plays the movement session in [Singleton.currentURL], with the motion
-/// check and a private practice recording.
+/// Plays the movement session in [Singleton.currentURL], with Motion
+/// Coach and an optional practice recording.
 class ExerciseVideo extends StatefulWidget {
   const ExerciseVideo({super.key});
 
@@ -38,7 +39,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   late final String _catalogId = singleton.currentURL;
   String? _videoId;
   MotionExerciseDefinition? _motionExercise;
-  bool _isVideoLoading = true;
+  bool _isVideoLoading = false;
   bool _isShowingMotionDemo = false;
 
   String? _recordedVideoPath;
@@ -55,45 +56,23 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     unawaited(acquireSessionWakelock());
     _videoId = singleton.normalizeYouTubeVideoId(_catalogId);
     _motionExercise = motionExerciseForVideo(_videoId);
-    if (_videoId != null && !kIsWeb) {
-      _webViewController = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onNavigationRequest: decideEmbedNavigation,
-            onPageStarted: (_) {
-              if (!mounted) return;
-              setState(() => _isVideoLoading = true);
-            },
-            onPageFinished: (_) {
-              if (!mounted) return;
-              setState(() => _isVideoLoading = false);
-            },
-            onWebResourceError: (WebResourceError error) {
-              if (error.isForMainFrame != true) return;
-              if (!mounted) return;
-              setState(() => _webViewController = null);
-            },
-          ),
-        )
-        ..loadRequest(
-          _fullSessionEmbedUri(_videoId!),
-          headers: youTubeEmbeddedPlayerHeaders,
-        );
-    } else {
-      _isVideoLoading = false;
-    }
+    _loadPlayer();
   }
 
-  Uri _fullSessionEmbedUri(String videoId) {
-    // youtube-nocookie serves the same embed player without tracking
-    // cookies. Installing this app already discloses a diagnosis, so the
-    // viewing signal stays out of ad profiles.
-    return Uri.https('www.youtube-nocookie.com', '/embed/$videoId', {
-      'playsinline': '1',
-      'controls': '1',
-      'rel': '0',
-    });
+  void _loadPlayer() {
+    final videoId = _videoId;
+    if (videoId == null || kIsWeb) return;
+    _isVideoLoading = true;
+    _isShowingMotionDemo = false;
+    _webViewController = createSessionPlayer(
+      videoId,
+      onLoading: (isLoading) {
+        if (mounted) setState(() => _isVideoLoading = isLoading);
+      },
+      onFailed: () {
+        if (mounted) setState(() => _webViewController = null);
+      },
+    );
   }
 
   Future<void> _loadGuidedVideo({required bool demoOnly}) async {
@@ -118,7 +97,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     });
     final Uri uri = demoOnly
         ? exercise!.videoSegment!.youtubeEmbedUri(demoOnly: true)
-        : _fullSessionEmbedUri(videoId);
+        : sessionEmbedUri(videoId);
     await controller.loadRequest(uri, headers: youTubeEmbeddedPlayerHeaders);
     if (!mounted) return;
     final BuildContext? playerContext =
@@ -175,12 +154,9 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     if (_isRecordingVideo) return;
 
     if (kIsWeb) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Recording preview is available in the iOS and Android app.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Recording is available in the ParkiWell app for iOS and Android.',
       );
       return;
     }
@@ -201,14 +177,18 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       if (!mounted) return;
 
       HapticUtils.success();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Recording captured successfully.')),
-      );
-    } catch (e) {
+      showAppMessage(context, 'Recording ready to review');
+    } on Object catch (error) {
       if (!mounted) return;
       HapticUtils.error();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Recording failed. Please try again.')),
+      final isDenied =
+          error is PlatformException && error.code.contains('access_denied');
+      showAppMessage(
+        context,
+        isDenied
+            ? "ParkiWell can't use your camera. Allow camera access in your "
+                  'device settings, then try again.'
+            : "Couldn't record the video. Try again.",
       );
     } finally {
       if (mounted) {
@@ -218,6 +198,17 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   }
 
   Future<void> _clearRecording() async {
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Delete this recording?',
+      message: "You can't recover it after it is deleted.",
+      primary: const DialogChoice(
+        'Delete recording',
+        true,
+        isDestructive: true,
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     HapticUtils.lightImpact();
     final controller = _recordingController;
     final path = _recordedVideoPath;
@@ -283,6 +274,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       ),
       controller: _webViewController,
       isLoading: _isVideoLoading,
+      onRetry: () => setState(_loadPlayer),
       youtubeUrl: videoId == null
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
@@ -297,7 +289,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       extras: [
         if (!kIsWeb) ...[
           if (motionCoachAvailable && exercise != null && segment != null)
-            MotionCheckSection(
+            MotionCoachSection(
               exercise: exercise,
               segment: segment,
               isOpening: _isMotionCoachOpening,

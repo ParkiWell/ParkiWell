@@ -12,12 +12,14 @@ import '../services/app_logger.dart';
 import '../services/care_focus.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/recovery_log_sheet.dart';
 
-/// The Recovery tab: a plan for the week and the history of past sessions.
+/// The Practice tab: suggestions and goals for the week, and the history of
+/// completed sessions.
 class RecoveryScreen extends StatefulWidget {
-  /// Tour target on the Edit goal button.
+  /// Tour target on the Edit goals button.
   final GlobalKey? planCardKey;
 
   const RecoveryScreen({super.key, this.planCardKey});
@@ -80,7 +82,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     if (view == _historyView) unawaited(_loadMotionHistory());
   }
 
-  /// Loads the motion coach results that some history rows link to.
+  /// Loads the Motion Coach results that some history rows link to.
   Future<void> _loadMotionHistory() async {
     if (_motionHistory.isLoaded ||
         _loadingMotionHistory ||
@@ -114,30 +116,35 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       plan: _data.plan,
     );
     if (session == null || !mounted) return;
+    String? savedId;
     final count = await showRecoveryLogSheet(
       context: context,
       title: session.title,
-      onSave: (completedAt) =>
-          recordGuidedSession(singleton, session, completedAt),
+      onSave: (completedAt) async {
+        final before = _sessionIds();
+        final count = await recordGuidedSession(
+          singleton,
+          session,
+          completedAt,
+        );
+        savedId = _sessionIds().difference(before).singleOrNull;
+        return count;
+      },
     );
     if (!mounted || count == null) return;
     HapticUtils.success();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          // A SnackBar with an action persists by default. This one must
-          // leave by itself, or it stays over every screen opened after it.
-          persist: false,
-          duration: const Duration(seconds: 6),
-          content: Text('${session.title} added to History.'),
-          action: SnackBarAction(
-            label: 'View',
-            onPressed: () => _showView(_historyView),
-          ),
-        ),
-      );
+    final id = savedId;
+    showAppMessage(
+      context,
+      '${session.title} added to your history',
+      onUndo: id == null ? null : () => unawaited(_removeSession(id)),
+    );
   }
+
+  Set<String> _sessionIds() => {
+    for (final session in singleton.recoverySessions)
+      if (session['id'] case final id?) id.toString(),
+  };
 
   Future<void> _editGoal() => showGoalEditorSheet(
     context,
@@ -150,46 +157,28 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   );
 
   Future<void> _deleteEntry(HistoryEntry entry) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: const Text('Remove from history?'),
-        content: Text(
-          'This removes “${entry.title}” from your history and from the '
-          'count for its week.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(dialogContext).colorScheme.error,
-            ),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+    final hasResult = _motionHistory.byId(entry.id) != null;
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Remove this session?',
+      message: [
+        '“${entry.title}” will be removed from your history and will no longer '
+            'count toward your weekly goals.',
+        if (hasResult) 'Its Motion Coach results will be kept.',
+      ].join(' '),
+      primary: const DialogChoice('Remove session', true, isDestructive: true),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed == true) await _removeSession(entry.id);
+  }
 
-    final deleted = await singleton.deleteRecoverySessionById(entry.id);
+  Future<void> _removeSession(String id) async {
+    final removed = await singleton.deleteRecoverySessionById(id);
     if (!mounted) return;
-    deleted ? HapticUtils.mediumImpact() : HapticUtils.error();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            deleted
-                ? 'Session removed from History.'
-                : 'This session could not be removed. Try again.',
-          ),
-        ),
-      );
+    removed ? HapticUtils.mediumImpact() : HapticUtils.error();
+    showAppMessage(
+      context,
+      removed ? 'Session removed' : "Couldn't remove this session. Try again.",
+    );
   }
 
   @override
@@ -198,7 +187,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       type: MaterialType.transparency,
       child: FloatingTabsView(
         labels: const ['Plan', 'History'],
-        semanticLabel: 'Recovery view',
+        semanticLabel: 'Practice view',
         index: _view,
         onChanged: _showView,
         child: _view == _planView
