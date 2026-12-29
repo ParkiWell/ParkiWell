@@ -6,8 +6,10 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/canvas_rows.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 
@@ -60,9 +62,7 @@ Future<void> _openLink(BuildContext context, String title, String url) async {
       await launchUrl(uri, mode: LaunchMode.externalApplication)) {
     return;
   }
-  messenger.showSnackBar(
-    SnackBar(content: Text("Couldn't open $title. Try again.")),
-  );
+  showAppMessageOn(messenger, "Couldn't open $title. Try again.");
 }
 
 Future<void> _callHelpline(BuildContext context) async {
@@ -87,10 +87,9 @@ Future<void> _callCrisisLine(BuildContext context) async {
     await launchUrl(uri);
     return;
   }
-  messenger.showSnackBar(
-    const SnackBar(
-      content: Text("This device can't make calls. Dial 988 from a phone."),
-    ),
+  showAppMessageOn(
+    messenger,
+    "This device can't make calls. Dial 988 from a phone.",
   );
 }
 
@@ -166,7 +165,7 @@ class _ResourceGroup extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const SizedBox(height: AppSpace.section),
-      CanvasHeading(title: title),
+      SectionHeading(title: title),
       const SizedBox(height: AppSpace.s1),
       for (final (index, row) in rows.indexed) ...[
         if (index > 0) Divider(height: 1, color: context.colors.divider),

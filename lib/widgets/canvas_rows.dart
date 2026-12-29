@@ -6,24 +6,6 @@ import '../utils/haptic_utils.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
-/// A section title on the page canvas.
-class CanvasHeading extends StatelessWidget {
-  final String title;
-
-  const CanvasHeading({super.key, required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: WholeWordText(
-        title,
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-    );
-  }
-}
-
 /// A row that sits on the page canvas with no surface of its own.
 class CanvasRow extends StatelessWidget {
   final Widget? leading;

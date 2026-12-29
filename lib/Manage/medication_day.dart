@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/medication_reminder_service.dart';
+import '../services/record_rows.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import 'day_words.dart';
@@ -101,7 +102,7 @@ List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) => [
     item.record,
 ]..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
 
-/// One saved medication: `[name, details, days]` and optional dose times.
+/// One saved medication, read for the screens from its [MedicationRow].
 class MedicationEntry {
   final String id;
   final String name;
@@ -110,18 +111,15 @@ class MedicationEntry {
   final Set<int> weekdays;
   final List<TimeOfDay> times;
 
-  MedicationEntry(this.id, List<String> row)
-    : name = _cell(row, 0).isEmpty ? 'Medication' : _cell(row, 0),
-      details = _cell(row, 1),
-      daysText = _cell(row, 2),
-      weekdays = MedicationReminderService.weekdaysFromScheduleText(
-        _cell(row, 2),
-      ),
-      times = MedicationReminderService.doseTimesFromText(_cell(row, 3))
-        ..sort(compareTimes);
+  MedicationEntry(String id, List<String> row) : this._(id, MedicationRow(row));
 
-  static String _cell(List<String> row, int index) =>
-      index < row.length ? row[index].trim() : '';
+  MedicationEntry._(this.id, MedicationRow row)
+    : name = row.name.trim().isEmpty ? 'Medication' : row.name.trim(),
+      details = row.details.trim(),
+      daysText = row.days.trim(),
+      weekdays = MedicationReminderService.weekdaysFromScheduleText(row.days),
+      times = MedicationReminderService.doseTimesFromText(row.times)
+        ..sort(compareTimes);
 
   /// The saved medication with [id], or null after it was deleted.
   static MedicationEntry? find(Singleton singleton, String id) {

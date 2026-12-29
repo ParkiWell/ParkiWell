@@ -8,7 +8,6 @@ import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import 'account_snapshot.dart';
 import 'friendly_dates.dart';
-import 'settings_widgets.dart';
 
 enum _SignOutChoice { backUp, signOut }
 
@@ -89,7 +88,7 @@ Future<void> confirmSignOut(
       await Singleton().retryDeadLetteredMutations();
       final done = await Singleton().syncNow();
       done ? HapticUtils.success() : HapticUtils.error();
-      showSettingsMessage(
+      showAppMessageOn(
         messenger,
         done
             ? 'Backup complete. You can sign out now.'

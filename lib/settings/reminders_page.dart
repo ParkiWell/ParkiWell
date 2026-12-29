@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../services/medication_reminder_service.dart';
+import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -233,7 +234,7 @@ class _RemindersPageState extends State<RemindersPage> {
   int get _usingDefaultTime => _singleton.schedule
       .where(
         (entry) => MedicationReminderService.doseTimesFromText(
-          entry.length > 3 ? entry[3] : '',
+          MedicationRow(entry).times,
         ).isEmpty,
       )
       .length;

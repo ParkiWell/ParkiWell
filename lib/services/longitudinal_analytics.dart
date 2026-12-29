@@ -32,8 +32,6 @@ class MedicationAdherenceEvent {
   final String medicationName;
   final DateTime scheduledAt;
   final DateTime? takenAt;
-
-  bool get wasTaken => takenAt != null;
 }
 
 class TherapyObservation {

@@ -6,7 +6,6 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
-import '../widgets/canvas_rows.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/liquid_glass.dart';
@@ -238,7 +237,7 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
           top: index == 1 ? AppSpace.s6 : AppSpace.section,
           bottom: AppSpace.s1,
         ),
-        child: CanvasHeading(title: '$heading'),
+        child: SectionHeading(title: '$heading'),
       ),
     };
   }

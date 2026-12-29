@@ -7,6 +7,7 @@ import '../legal/legal_document_screen.dart';
 import '../services/tutorial_service.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/parkiwell_mark.dart';
 import 'settings_widgets.dart';
@@ -56,7 +57,7 @@ class _HelpPageState extends State<HelpPage> {
     ).catchError((Object _) => false);
     // A device without a mail app still needs the address.
     if (!opened) {
-      showSettingsMessage(messenger, 'Email us at $legalContactEmail.');
+      showAppMessageOn(messenger, 'Email us at $legalContactEmail.');
     }
   }
 

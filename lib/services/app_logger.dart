@@ -67,16 +67,6 @@ class AppLogger {
     _logger.f(message, error: _releaseSafe(error), stackTrace: stackTrace);
   }
 
-  /// Log database operations
-  void database(String operation, {String? table, String? details}) {
-    debug('DB [$operation] ${table ?? ''}: ${details ?? ''}');
-  }
-
-  /// Log security events
-  void security(String event, {Map<String, dynamic>? metadata}) {
-    info('SECURITY [$event] ${metadata?.toString() ?? ''}');
-  }
-
   /// Log content moderation events
   void moderation(String action, {String? reason, String? contentPreview}) {
     info('MODERATION [$action] Reason: ${reason ?? 'N/A'}');

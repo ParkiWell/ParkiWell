@@ -12,6 +12,7 @@ import '../home/today_timeline.dart';
 import '../home/week_practice_card.dart';
 import '../Manage/saved_symptom.dart' show splitSymptom;
 import '../services/care_focus.dart';
+import '../services/record_rows.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
@@ -85,14 +86,14 @@ class _HomeData {
       // The note after a symptom name would make each entry a symptom of its
       // own in the counts.
       SymptomEntry.parse([
-        for (final row in store.log)
+        for (final SymptomRow row in store.log.map(SymptomRow.new))
           row.length < 2
               ? row
-              : [
-                  row[0],
-                  splitSymptom(row[1]).symptom ?? row[1],
-                  ...row.skip(2),
-                ],
+              : SymptomRow.of(
+                  time: row.time,
+                  symptom: splitSymptom(row.symptom).symptom ?? row.symptom,
+                  severity: row.severity,
+                ),
       ]),
       insights.summary,
       insights.hasMeaningfulData,

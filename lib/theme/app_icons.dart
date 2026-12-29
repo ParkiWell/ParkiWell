@@ -64,27 +64,21 @@ class AppIcons {
   static const video = CupertinoIcons.videocam;
   static const photoLibrary = CupertinoIcons.photo_on_rectangle;
   static const sound = CupertinoIcons.speaker_2;
-  static const soundOff = CupertinoIcons.speaker_slash;
 
   // Account and status.
   static const lock = CupertinoIcons.lock;
   static const phone = CupertinoIcons.device_phone_portrait;
   static const cloud = CupertinoIcons.cloud;
-  static const cloudDone = CupertinoIcons.checkmark_shield;
   static const cloudOff = CupertinoIcons.cloud_bolt;
   static const mail = CupertinoIcons.envelope;
   static const bell = CupertinoIcons.bell;
-  static const sun = CupertinoIcons.sun_max;
   static const moon = CupertinoIcons.moon;
-  static const automatic = CupertinoIcons.circle_lefthalf_fill;
   static const document = CupertinoIcons.doc_text;
   static const privacy = CupertinoIcons.hand_raised;
   static const info = CupertinoIcons.info_circle;
   static const warning = CupertinoIcons.exclamationmark_circle;
   static const tour = CupertinoIcons.map;
   static const signOut = CupertinoIcons.square_arrow_right;
-  static const exportData = CupertinoIcons.arrow_up_doc;
-  static const importData = CupertinoIcons.arrow_down_doc;
   static const show = CupertinoIcons.eye;
   static const hide = CupertinoIcons.eye_slash;
   static const call = CupertinoIcons.phone;

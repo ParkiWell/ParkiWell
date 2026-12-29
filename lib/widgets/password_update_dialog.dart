@@ -6,7 +6,7 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import 'app_feedback.dart' show dialogTextInset;
+import 'app_feedback.dart';
 import 'labeled_field.dart';
 import 'modern_button.dart';
 
@@ -93,7 +93,6 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     const fieldConstraints = BoxConstraints(minHeight: AppSpace.control);
 
@@ -167,25 +166,7 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
               ),
               if (_saveError != null) ...[
                 const SizedBox(height: AppSpace.tight),
-                Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(AppIcons.warning, size: 22, color: colors.error),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _saveError!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colors.error,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                SaveErrorLine(_saveError!, fontWeight: FontWeight.w500),
               ],
               const SizedBox(height: AppSpace.s6),
               ModernButton(

@@ -64,7 +64,7 @@ class _CoachingPageState extends State<CoachingPage> {
     final messenger = ScaffoldMessenger.of(context);
     await LegalAcceptance.shared.withdraw(LegalConsent.motionCoach);
     Singleton().saveConsentRecord();
-    showSettingsMessage(
+    showAppMessageOn(
       messenger,
       "Consent withdrawn. Motion Coach won't use the camera until you agree "
       'again. Your earlier results are unchanged.',

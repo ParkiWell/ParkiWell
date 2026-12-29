@@ -27,7 +27,6 @@ class EnvironmentConfig {
     }
   }
 
-  static bool get isDevelopment => current == Environment.development;
   static bool get isTesting => current == Environment.testing;
   static bool get isStaging => current == Environment.staging;
   static bool get isProduction => current == Environment.production;
@@ -45,15 +44,8 @@ class EnvironmentConfig {
     }
   }
 
-  /// Enable debug features only in non-production environments
-  static bool get enableDebugFeatures => !isProduction;
-
   // Note: the app deliberately ships no analytics or crash reporting
   // SDKs; adding one is a privacy decision, not a config flip.
-
-  /// Show environment banner in non-production builds
-  static bool get showEnvironmentBanner =>
-      const bool.fromEnvironment('SHOW_ENV_BANNER', defaultValue: false);
 
   /// Log level based on environment
   static LogLevel get logLevel {

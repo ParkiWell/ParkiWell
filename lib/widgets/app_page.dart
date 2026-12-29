@@ -401,7 +401,6 @@ class GroupedSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final radius = BorderRadius.circular(AppRadius.card);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,14 +414,9 @@ class GroupedSection extends StatelessWidget {
             ),
           ),
         DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: radius,
-            border: Border.all(color: colors.hairline),
-            boxShadow: surfaceShadow(context),
-          ),
+          decoration: surfaceDecoration(context),
           child: ClipRRect(
-            borderRadius: radius,
+            borderRadius: BorderRadius.circular(AppRadius.card),
             child: Material(
               color: Colors.transparent,
               child: Column(

@@ -8,7 +8,6 @@ import 'package:share_plus/share_plus.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
-import 'settings_widgets.dart';
 
 /// Shares a file with every record, after a warning about what it contains.
 ///
@@ -72,7 +71,7 @@ Future<void> saveBackupFile(BuildContext context) async {
   } catch (_) {
     if (folder != null) await _deleteQuietly(folder);
     HapticUtils.error();
-    showSettingsMessage(
+    showAppMessageOn(
       messenger,
       "Couldn't export the backup file. Your records are unchanged. Try "
       'again.',

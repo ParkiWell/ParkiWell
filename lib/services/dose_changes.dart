@@ -113,6 +113,25 @@ String localDoseTime(DateTime time) => time.toLocal().toIso8601String();
   return (scheduled: local, taken: taken?.add(shift));
 }
 
+/// The moment in [field] of the stored [event], or null when it cannot be read.
+DateTime? doseTime(Map<String, dynamic> event, String field) =>
+    DateTime.tryParse(event[field]?.toString() ?? '');
+
+/// The fields of a dose record that the account stores.
+Map<String, dynamic> storedDoseFields(Map<String, dynamic> event) => {
+  for (final field in const [
+    'id',
+    'schedule_id',
+    'medication_name',
+    'scheduled_at',
+    'taken_at',
+    'status',
+  ])
+    field: event[field],
+  // A database without this column ignores it.
+  scheduledLocalField: ?event[scheduledLocalField],
+};
+
 /// Whether the version stamp [first] is newer than [second]. A record without
 /// a readable stamp counts as the oldest.
 bool isNewerVersion(Object? first, Object? second) {

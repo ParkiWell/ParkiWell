@@ -101,11 +101,30 @@ lib/
 ├── Manage/          # Symptom + medication flows
 ├── Recovery/        # Recovery exercise flows
 ├── screens/         # Intro/splash and shared entry screens
-├── services/        # Cloud backend, logging, moderation, state services
+├── services/        # Cloud backend, offline queue, encryption, reminders
+├── singleton.dart   # Singleton: the state of the app, as screens use it
+├── state/           # The parts behind Singleton
 ├── theme/           # Theme and color system
 ├── utils/           # Utility functions
 └── widgets/         # Reusable UI components
 ```
+
+Screens and tests use `Singleton()` and never the classes in `lib/state`.
+`Singleton` passes each call to the class that owns the state:
+
+| File in `lib/state` | Owns |
+|---|---|
+| `account_state.dart` | Who uses this device, and which account may receive their records |
+| `account_lifecycle.dart` | Setup, sign-in, profile changes, sign-out, and account deletion |
+| `health_records.dart` | The records in memory, their stored form, and the insights from them |
+| `practice_log.dart` | Practice videos, finished sessions, and weekly goals |
+| `record_changes.dart` | Each change that a person makes to a record |
+| `change_queue.dart` | The entries of the offline queue |
+| `record_sync.dart` | The order in which memory, cache, queue, and account change |
+| `backup_service.dart` | Writing a backup file and comparing one with the records |
+| `motion_backup.dart` | Motion Coach results in the account |
+| `community_store.dart` | The feed, unfinished text, the display name, and blocked members |
+| `sync_status.dart` | The connection, and what is known about the last backup |
 
 ## Pull Request Process
 

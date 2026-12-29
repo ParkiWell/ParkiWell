@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'care_focus.dart';
 import 'dose_changes.dart';
 import 'medication_reminder_service.dart';
+import 'record_rows.dart';
 import '../utils/log_timestamp.dart';
 
 /// The recorded outcome of one dose.
@@ -342,11 +343,10 @@ class TodayPlan {
     final symptoms = <SymptomMoment>[];
     for (final entry in log) {
       if (entry.length < 2) continue;
-      final at = parseLogTimestamp(entry[0]);
+      final row = SymptomRow(entry);
+      final at = parseLogTimestamp(row.time);
       if (at == null || !_sameDay(at, today)) continue;
-      symptoms.add(
-        SymptomMoment(at, entry[1], entry.length > 2 ? entry[2] : ''),
-      );
+      symptoms.add(SymptomMoment(at, row.symptom, row.severity));
     }
 
     final practice = <PracticeMoment>[];
@@ -610,17 +610,18 @@ class _DoseBook {
     for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++) {
       final entry = schedule[i];
       if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
+      final row = MedicationRow(entry);
       _medications.add(
         _Medication(
           id: scheduleIds[i],
-          name: entry[0].trim().isEmpty ? 'Medication' : entry[0].trim(),
-          details: entry.length > 1 ? entry[1].trim() : '',
+          name: row.name.trim().isEmpty ? 'Medication' : row.name.trim(),
+          details: row.details.trim(),
           weekdays: MedicationReminderService.weekdaysFromScheduleText(
-            entry.length > 2 ? entry[2] : 'Everyday',
+            entry.length > 2 ? row.days : 'Everyday',
           ),
           times: {
             for (final time in MedicationReminderService.doseTimesFromText(
-              entry.length > 3 ? entry[3] : '',
+              row.times,
             ))
               time.hour * 60 + time.minute,
           }.toList()..sort(),

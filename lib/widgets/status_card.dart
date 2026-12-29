@@ -4,7 +4,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
-import 'liquid_glass.dart' show surfaceShadow;
+import 'liquid_glass.dart' show surfaceDecoration;
 
 enum StatusTone {
   neutral,
@@ -57,15 +57,11 @@ class StatusCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.card),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: tone == StatusTone.attention
-              ? colors.warning.withValues(alpha: 0.55)
-              : colors.hairline,
-        ),
-        boxShadow: surfaceShadow(context),
+      decoration: surfaceDecoration(
+        context,
+        edge: tone == StatusTone.attention
+            ? colors.warning.withValues(alpha: 0.55)
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

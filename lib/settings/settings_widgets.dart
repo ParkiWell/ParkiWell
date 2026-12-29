@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
-import '../widgets/canvas_rows.dart' show CanvasHeading;
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 
@@ -178,7 +178,7 @@ class SettingsHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: CanvasHeading(title: title),
+    child: SectionHeading(title: title),
   );
 }
 
@@ -198,17 +198,6 @@ class SettingsText extends StatelessWidget {
       ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
     ),
   );
-}
-
-/// Shows [message] in place of any message still on screen.
-void showSettingsMessage(
-  ScaffoldMessengerState messenger,
-  String message, {
-  Duration duration = const Duration(seconds: 4),
-}) {
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), duration: duration));
 }
 
 /// The fill of a confirm button whose action removes data.
