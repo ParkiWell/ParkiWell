@@ -1,41 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/recovery_lesson_card.dart';
 
 void main() {
-  testWidgets('shows an accessible optional capability badge', (
-    WidgetTester tester,
-  ) async {
-    final SemanticsHandle semantics = tester.ensureSemantics();
+  const session = GuidedSession(
+    videoId: 'AZV3_NfcpVs',
+    kind: PracticeKind.movement,
+    title: "Sit 'n' Fit Workout",
+    minutes: 14,
+  );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.lightTheme(),
-        home: Scaffold(
-          body: RecoveryLessonCard(
-            title: "Sit 'n' Fit Workout",
-            description: 'Chair-based movement.',
-            duration: '14:05',
-            source: "Parkinson's Foundation",
-            thumbnailUrl: '',
-            typeLabel: 'Physical exercise',
-            badgeLabel: 'Motion check',
-            typeIcon: Icons.fitness_center_rounded,
-            accent: Colors.teal,
-            sessionCount: 0,
-            onStart: () {},
-            onLog: () async {},
-          ),
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    int count = 0,
+    VoidCallback? onStart,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.lightTheme(),
+      home: Scaffold(
+        body: RecoveryLessonCard(
+          session: session,
+          sessionCount: count,
+          badgeLabel: 'Motion check',
+          onStart: onStart ?? () {},
         ),
       ),
-    );
-    await tester.pump();
+    ),
+  );
+
+  testWidgets('reads the title, length, and capability as one button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpCard(tester, count: 2);
 
     expect(find.text('Motion check'), findsOneWidget);
-    final node = tester.getSemantics(find.text('Motion check'));
-    expect(node.label, contains('Motion check'));
-    expect('Motion check'.allMatches(node.label), hasLength(1));
+    expect(find.text('Done 2 times'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        "Open Sit 'n' Fit Workout. Movement, 14 minutes. Done 2 times. "
+        'Motion check',
+      ),
+      findsOneWidget,
+    );
     semantics.dispose();
+  });
+
+  testWidgets('the whole row opens the session', (tester) async {
+    var opened = 0;
+    await pumpCard(tester, onStart: () => opened += 1);
+    await tester.tap(find.byType(RecoveryLessonCard));
+
+    expect(opened, 1);
+    expect(find.textContaining('Done'), findsNothing);
   });
 }
