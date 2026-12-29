@@ -1423,7 +1423,6 @@ class Singleton extends ChangeNotifier {
         'post_num': postNum,
         'exer_num': exerNum,
         'first_time': firstTime,
-        'page': page,
       },
       'recovery_progress': <String, dynamic>{
         'weekly_speech_goal': weeklySpeechExerciseGoal,
@@ -1513,7 +1512,6 @@ class Singleton extends ChangeNotifier {
       postNum = (profileMap['post_num'] as num?)?.toInt() ?? postNum;
       exerNum = (profileMap['exer_num'] as num?)?.toInt() ?? exerNum;
       firstTime = profileMap['first_time'] as bool? ?? firstTime;
-      page = (profileMap['page'] as num?)?.toInt() ?? page;
     }
 
     final recoveryProgress = snapshot['recovery_progress'];

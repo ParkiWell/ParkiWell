@@ -250,7 +250,7 @@ const double _railWidth = 30;
 const double _nodeCenter = 31;
 
 /// Width of the time column. A 12-hour time such as "12:30 PM" fits.
-const double _timeWidth = 76;
+const double _timeWidth = 82;
 
 /// Past this text size the time moves above the title, so the title keeps
 /// the width.
