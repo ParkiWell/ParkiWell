@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../Manage/saved_symptom.dart' show Severity, splitSymptom;
+import '../motion_coach/motion_exercise_catalog.dart'
+    show motionSessionTitle, motionTitlePrefix;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -150,8 +152,8 @@ class _TodayTimelineState extends State<TodayTimeline> {
       );
     }
     final session = item.practice!;
-    final withCoach = session.title.startsWith(_coachPrefix);
-    final title = session.title.replaceFirst(_coachPrefix, '');
+    final withCoach = session.title.startsWith(motionTitlePrefix);
+    final title = motionSessionTitle(session.title);
     final kind = session.isSpeech ? 'Speech session' : 'Movement session';
     return _Line(
       time: time,
@@ -168,13 +170,6 @@ class _TodayTimelineState extends State<TodayTimeline> {
       onTap: widget.onOpenPractice,
     );
   }
-
-  /// The stored title of a camera session starts with the feature name, which
-  /// the second line gives instead.
-  static final RegExp _coachPrefix = RegExp(
-    '^Motion Coach: ',
-    caseSensitive: false,
-  );
 }
 
 class _DoseRow extends StatelessWidget {

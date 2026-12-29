@@ -476,6 +476,23 @@ MotionExerciseDefinition motionExerciseById(String exerciseId) {
   throw ArgumentError('unknown catalog exercise: $exerciseId');
 }
 
+/// Stored titles of Motion Coach sessions start with the feature name, in one
+/// of two spellings.
+final RegExp motionTitlePrefix = RegExp(
+  '^Motion Coach: ',
+  caseSensitive: false,
+);
+
+/// The title that history shows for a stored session [title]. An exercise has
+/// the short name that Motion Coach uses for it.
+String motionSessionTitle(String title) {
+  final String name = title.replaceFirst(motionTitlePrefix, '');
+  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+    if (exercise.title == name) return exercise.shortTitle;
+  }
+  return name;
+}
+
 String _formatTimestamp(int totalSeconds) {
   final int minutes = totalSeconds ~/ 60;
   final int seconds = totalSeconds.remainder(60);

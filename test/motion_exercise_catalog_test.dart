@@ -152,4 +152,15 @@ void main() {
       expect(() => motionCoachTemplateFromJson(json), throwsFormatException);
     });
   });
+
+  test('history shows the short name of an exercise', () {
+    for (final (String stored, String shown) in const <(String, String)>[
+      ('Motion coach: Seated bilateral arm raise', 'Arm raise'),
+      ('Motion Coach: Seated foundation', 'Seated foundation'),
+      ('Seated bilateral arm raise', 'Arm raise'),
+      ('An exercise that was removed', 'An exercise that was removed'),
+    ]) {
+      expect(motionSessionTitle(stored), shown);
+    }
+  });
 }
