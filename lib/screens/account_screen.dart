@@ -62,11 +62,15 @@ class _AccountScreenState extends State<AccountScreen> {
       : _AuthMode.signUp;
   bool _isLoading = false;
   bool _waitingForGoogle = false;
+
+  /// Whether the current request came from an Apple or Google button.
+  bool _withProvider = false;
   bool _awaitingEmailVerification = false;
   bool _passwordVisible = false;
   String? _emailError;
   String? _passwordError;
   String? _stageErrorMessage;
+  final GlobalKey _errorKey = GlobalKey();
   StreamSubscription<CloudAuthProfile>? _verifiedSignInSubscription;
 
   bool get _isSignUp => _mode == _AuthMode.signUp;
@@ -97,10 +101,14 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   /// Runs one account request with the loading state and one error path.
-  Future<void> _run(Future<void> Function() request) async {
+  Future<void> _run(
+    Future<void> Function() request, {
+    bool withProvider = false,
+  }) async {
     if (_isLoading) return;
     setState(() {
       _isLoading = true;
+      _withProvider = withProvider;
       _stageErrorMessage = null;
     });
     try {
@@ -147,7 +155,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final profile = await singleton.signInWithApple();
     // Null also covers a person who closes the Apple sheet.
     if (profile != null) await _finish(profile);
-  });
+  }, withProvider: true);
 
   Future<void> _signInWithGoogle() => _run(() async {
     setState(() => _waitingForGoogle = true);
@@ -164,7 +172,7 @@ class _AccountScreenState extends State<AccountScreen> {
     // Null with no error means that the person cancelled.
     final error = singleton.lastCloudError;
     if (error != null) throw Exception(error);
-  });
+  }, withProvider: true);
 
   bool _validateFields() {
     // New accounts guard health data and need 8 characters. Sign-in accepts
@@ -229,7 +237,9 @@ class _AccountScreenState extends State<AccountScreen> {
 
   String _friendlyAuthMessage(Object error) {
     final text = error.toString().toLowerCase();
-    if (text.contains('cancelled') || text.contains('canceled')) {
+    if (text.contains('cancelled') ||
+        text.contains('canceled') ||
+        text.contains('denied')) {
       return 'Sign in was cancelled.';
     }
     if (text.contains('invalid login') ||
@@ -278,7 +288,19 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!mounted) return;
     setState(() => _stageErrorMessage = message);
     HapticUtils.error();
-    _showSnackBar(AppIcons.warning, message);
+    // The notice is above the form and may be scrolled out of view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final notice = _errorKey.currentContext;
+      if (notice == null) return;
+      Scrollable.ensureVisible(
+        notice,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        duration: MediaQuery.disableAnimationsOf(notice)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   void _showNotice(String message) {
@@ -414,6 +436,7 @@ class _AccountScreenState extends State<AccountScreen> {
         else ...[
           if (_stageErrorMessage != null) ...[
             Semantics(
+              key: _errorKey,
               liveRegion: true,
               container: true,
               child: _Notice(
@@ -431,9 +454,9 @@ class _AccountScreenState extends State<AccountScreen> {
             const SizedBox(height: 12),
           ],
           _buildGoogleButton(),
-          if (_waitingForGoogle) ...[
-            const SizedBox(height: 12),
-            _buildGoogleWait(),
+          if (_isLoading && _withProvider) ...[
+            const SizedBox(height: 16),
+            _buildProviderWait(),
           ],
           const SizedBox(height: 28),
           _OrDivider(color: colors.divider, textColor: colors.textTertiary),
@@ -520,7 +543,7 @@ class _AccountScreenState extends State<AccountScreen> {
           SizedBox(height: _isSignUp ? 24 : 8),
           ModernButton(
             text: _isSignUp ? 'Create account' : 'Sign in',
-            isLoading: _isLoading,
+            isLoading: _isLoading && !_withProvider,
             onPressed: _continueWithEmail,
           ),
         ],
@@ -611,24 +634,28 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  /// Shown behind the Google page, for a person who closes it early.
-  Widget _buildGoogleWait() {
+  /// What happens after a tap on Apple or Google. The Google page covers it,
+  /// so Cancel is for a person who closes that page early.
+  Widget _buildProviderWait() {
     return Column(
       children: [
         Semantics(
           liveRegion: true,
           child: Text(
-            'Waiting for Google. You come back here when you finish.',
+            _waitingForGoogle
+                ? 'Waiting for Google. You come back here when you finish.'
+                : 'Signing you in.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: context.colors.textSecondary,
             ),
           ),
         ),
-        TextButton(
-          onPressed: singleton.cancelGoogleSignIn,
-          child: const Text('Cancel'),
-        ),
+        if (_waitingForGoogle)
+          TextButton(
+            onPressed: singleton.cancelGoogleSignIn,
+            child: const Text('Cancel'),
+          ),
       ],
     );
   }
