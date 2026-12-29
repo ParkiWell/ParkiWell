@@ -6,22 +6,38 @@ Read it before you add or change text.
 
 ## Voice
 
-Write for an adult who lives with Parkinson's and has a normal vocabulary. The
-text is calm, direct, and specific, in ordinary American English with natural
-contractions.
+Write for an adult who lives with Parkinson's and reads ordinary American
+English. The text is calm, direct, and specific. It is warm because it is
+considerate, not because it adds comfort or praise.
+
+Clear does not mean as short or as simple as possible. A sentence that has been
+cut down until it sounds stiff is harder to read than a slightly longer one that
+sounds natural. Read each sentence aloud and ask whether a good product writer
+would choose it.
 
 - Say what something is or does. Leave out slogans, metaphors, and praise that
   carries no information.
-- Describe the app's functions, not a character. Home does not "put things
-  first", and a recording does not "wait".
+- Use normal sentence construction: contractions, a subordinate clause where the
+  ideas belong together, and words like "because", "so", and "until". A row of
+  very short sentences reads as if it was written for a child.
+- State a requirement directly instead of describing the mistake.
 - Use the usual name for a thing. "Severity" is clearer than "how strong", and
   "Medication reminders" is clearer than "a nudge".
-- Let sentences flow. A row of very short sentences reads as if it was written
-  for a child.
-- Leave a line out when it repeats the heading, explains a familiar control, or
-  only fills space. Keep every line about privacy, consequences, and data.
+- Describe the app's functions, not a character. Home does not "put things
+  first", and a recording does not "wait".
 - Use "your" where it helps. A page of "Your ..." headings sounds unnatural.
+- A welcome screen may be a little more expressive. Every other screen is
+  practical.
 - Do not replace good text for its own sake.
+
+| Instead of | Write | Why |
+|---|---|---|
+| Email sent. Open the link in it to confirm your address. | Verification email sent. Open the link to confirm your email address. | "The link in it" is awkward |
+| This password has fewer than 8 characters. | Use at least 8 characters. | States the requirement |
+| Choose one or more areas to show first on Home. | Choose what you'd like to see first on Home. | The first reads like a manual |
+| 6 sessions, goal met | 6 sessions completed · Goal reached | Too compressed |
+| Set a weekly rhythm | Set your weekly goals | A metaphor for a plain function |
+| Length not listed | Duration unavailable | The usual term |
 
 ## Form
 
@@ -47,6 +63,66 @@ contractions.
 - Do not use em dashes, exclamation marks, or "please".
 - Use straight apostrophes and quotation marks in every string.
 
+## Headings and descriptions
+
+A heading names the purpose of a screen or section: "Medication history", not
+"Know what you took". Do not add a heading that repeats the navigation title.
+
+A description tells the reader something that the heading and the control do
+not. Leave it out when there is nothing to add. A screen, card, or setting does
+not need a title, a description, and a button each time. Keep every line about
+privacy, consequences, and data.
+
+| Heading | Weak description | Useful description |
+|---|---|---|
+| Medication reminders | ParkiWell can remind you when it is time for your medication. | Receive notifications at the times in your medication schedule. |
+| Weekly goals | Set goals for your weekly practice. | Choose how many movement and speech sessions you'd like to complete each week. |
+
+## Empty states
+
+Say what is missing, and offer one way to start: "No symptoms recorded yet",
+then "Log a symptom whenever you'd like to keep a record of how you're
+feeling." A cheerful headline is not needed.
+
+These situations differ, so give each its own words and action: nothing has been
+recorded, nothing matches the filter, records are loading, records could not be
+loaded, and the person is not signed in.
+
+## Errors and status
+
+An error message covers the parts that apply, in this order:
+
+1. What happened.
+2. Whether the person's information is safe.
+3. What they can do next.
+
+"149 changes are still saved on this device but haven't been backed up." is
+better than "Backup needs attention". Name the actual cause, and use different
+words for different causes: camera access that is turned off is not a missing
+camera. Do not guess at a fix, such as "Close other apps", when the cause is
+unknown. When someone cancels an action, do not show an error.
+
+## Medications
+
+The app records what the person reports. It does not know what they took or what
+they should take.
+
+- Buttons change a record: "Mark as taken", "Mark as skipped", "Edit dose
+  record". Never write "Take".
+- "Scheduled for 8:00 AM" and "Recorded as taken at 9:15 AM" are different
+  facts. Show both when they differ.
+- A past dose without a record is "Not recorded", never "Missed".
+- "All doses recorded" includes skipped doses. "All doses taken" does not.
+- Never suggest taking an additional dose. Recording one that was already taken
+  is described as that.
+
+## Accessibility labels
+
+A label gives the name, the value, and the state in the order a person would
+say them: "Moderate, severity 3 of 5", with the selected state set through
+semantics and not in the text. A chart has a sentence with the same facts. An
+icon that repeats its label is hidden from the screen reader.
+
 ## Vocabulary
 
 Use one word for one thing, and repeat it.
@@ -62,7 +138,7 @@ Use one word for one thing, and repeat it.
 | guide | The moving reference on screen during a session | example, teacher |
 | reference movement, reference video | What a report compares with | the size in the video |
 | range of motion | How far a movement goes | size, how big |
-| movement score, "50/100" | The score of Motion Coach | mark, points out of |
+| movement match score, "76/100" | How closely a movement matched the reference | movement score, mark, points out of |
 | weekly goal | Sessions a person wants each week | rhythm, pace, target |
 | medication, dose | The drug, and one scheduled occurrence | pill |
 | Scheduled for 8:00 AM | A dose with a time | Was due, Due |
@@ -70,10 +146,14 @@ Use one word for one thing, and repeat it.
 | Taken at 8:02 AM, Skipped | What the person recorded | Done |
 | Mark as taken | Records the dose now | Take, Taken (as a button) |
 | Other recording options | Opens the ways to record a dose | Record dose |
+| Clear dose record | Removes the person's answer about a dose | Mark as not recorded |
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | health priorities | What Home shows first | what matters to you |
 | back up (verb), backup (noun) | Copy to the account | sync, upload |
+| restore | Bring records back from a backup file | import |
+| practice history | The list of completed sessions | your results |
+| System | The theme option that follows the device | Automatic |
 | backup file | A file exported by the person | your own copy |
 | create an account, sign in (verb), sign-in (noun) | | add an account, log in |
 | display name, alias | The name shown in Community | private name |
@@ -88,7 +168,7 @@ The app knows what was recorded, and nothing more.
 - "Tremor was the most frequently recorded symptom", never "you had tremor most
   often".
 - "Not recorded" does not mean that a dose was missed.
-- A higher movement score is a closer match to the reference movement. It says
+- A higher movement match score is a closer match to the reference movement. It says
   nothing about health, progress of the disease, or recovery.
 - Suggestions stay optional: "If comfortable, ...". Do not suggest that everyone
   should move more or further.
@@ -127,6 +207,15 @@ medication or exercise name.
 - Say each fact once. A heading, its card, and the details under it must not
   repeat the same observation.
 - When there is not enough data, say so plainly.
+- On a small screen, a heading with two or three short facts is easier to read
+  than one dense sentence: "Last 14 days", then "10 symptom entries", "Recorded
+  on 10 days", and "Most frequently recorded: Tremor".
+- Show how many entries a statement rests on. Do not combine the severity of
+  different symptoms into one number.
+- A day without an entry is a day without data. It does not mean a day without
+  symptoms.
+- Two things recorded on the same day are not cause and effect. Without enough
+  days to compare, write "Not enough comparable records".
 
 ## Spoken lines
 
