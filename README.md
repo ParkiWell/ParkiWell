@@ -17,10 +17,10 @@ It works offline and does not need an account.
 ---
 
 <p align="center">
-  <img src="marketing/appstore/02-home.png" alt="Home" width="24%">
-  <img src="marketing/appstore/04-recovery.png" alt="Practice" width="24%">
-  <img src="marketing/appstore/05-community.png" alt="Community" width="24%">
-  <img src="marketing/appstore/07-dark-mode.png" alt="Dark mode" width="24%">
+  <img src="marketing/readme/home.jpg" alt="Home" width="24%">
+  <img src="marketing/readme/health.jpg" alt="Health" width="24%">
+  <img src="marketing/readme/motion-coach.jpg" alt="Motion Coach" width="24%">
+  <img src="marketing/readme/practice-dark.jpg" alt="Practice in dark mode" width="24%">
 </p>
 
 ## What it does
