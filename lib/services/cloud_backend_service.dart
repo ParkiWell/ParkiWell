@@ -327,6 +327,7 @@ class CloudBackendService {
       final authStream = _client!.auth.onAuthStateChange;
       late final StreamSubscription<AuthState> subscription;
       final completer = Completer<CloudAuthProfile?>();
+      var replayed = false;
 
       subscription = authStream.listen(
         (event) {
@@ -341,10 +342,14 @@ class CloudBackendService {
         },
         onError: (Object error, StackTrace stackTrace) {
           // The return link carries an error when Google or the person refuses.
-          if (completer.isCompleted) return;
+          if (!replayed || completer.isCompleted) return;
           completer.completeError(error, stackTrace);
         },
       );
+      // The stream repeats its last event to a new listener, and that can be
+      // the error of an earlier attempt. It arrives before this timer fires.
+      await Future<void>.delayed(Duration.zero);
+      replayed = true;
       _lastInitializationError = null;
       _pendingGoogleSignIn = completer;
 
