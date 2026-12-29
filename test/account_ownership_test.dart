@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
@@ -10,6 +11,8 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/auth_failure.dart';
 import 'package:parkiwell/services/backup_format.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
+import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -113,7 +116,7 @@ void main() {
       expect(await singleton.stopOnlineStorage(), isFalse);
       expect(singleton.isAccountDeletionUnconfirmed, isTrue);
       expect(status().title, 'Account deletion not confirmed');
-      expect(prefs.getStringList(marker), [adaId, 'keep', 'asked']);
+      expect(prefs.getStringList(marker)!.take(3), [adaId, 'keep', 'asked']);
 
       server.requests.clear();
       await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild');
@@ -140,9 +143,11 @@ void main() {
     test('is over when the same address has a new account', () async {
       expect(await signIn(), isTrue);
       await saveLogs(3);
-      await prefs.setString('userID', 'an-earlier-id');
-      await singleton.setUID('an-earlier-id');
+      // The account was deleted on another device.
       server.rows.clear();
+      server
+        ..hasProfile = false
+        ..adaAccount = '00000000-0000-0000-0000-000000000003';
 
       expect(await signIn(), isTrue);
       await singleton.syncPendingMutations();
@@ -185,18 +190,33 @@ void main() {
       expect(singleton.log, hasLength(1));
     });
 
-    test('brings back rows that a half deletion removed', () async {
+    test('without the function removes the profile and all rows in one '
+        'step', () async {
       expect(await signIn(), isTrue);
       await saveLogs(3);
       server
         ..hasDeletionFunction = false
-        ..failingAfterDeletion.add('schedules');
+        ..onRequest = (request) {
+          if (request.method == 'DELETE') throw http.ClientException('Refused');
+        };
       expect(await singleton.stopOnlineStorage(), isFalse);
-      expect(server.rows['logs'], isNull);
-      server.failing.clear();
-      expect(await singleton.loadUser(), isTrue);
+      expect(server.rows['logs'], hasLength(3), reason: 'Nothing was deleted.');
+
+      server
+        ..onRequest = null
+        ..requests.clear();
+      expect(await singleton.stopOnlineStorage(), isTrue);
+      expect(singleton.accountDeletionWasPartial, isTrue);
+      // Another device that loads the account between two requests would
+      // otherwise find it empty.
+      expect(
+        server.requests
+            .where((r) => r.method == 'DELETE')
+            .map((r) => r.url.path),
+        ['/rest/v1/users'],
+      );
+      expect(server.rows, isEmpty);
       expect(singleton.log, hasLength(3));
-      expect(server.rows['logs'], hasLength(3));
     });
   });
 
@@ -275,7 +295,402 @@ void main() {
     expect(server.rows['logs']!.single['id'], 'early');
   });
 
+  group('the sign-in address', () {
+    test('and not the one in the profile opens the records', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(1);
+      // A carer looks after the profile.
+      expect(await singleton.updateUser(userEmail: 'ben@example.com'), isTrue);
+      await dropSession();
+      await singleton.saveLog('10:00, 2 July 2026', 'Private', 'Severe');
+      server.rows.clear();
+
+      expect(await signIn('ben'), isFalse);
+      expect(singleton.signInFailure, AuthFailure.otherAccount);
+      expect(server.rows, isEmpty);
+      expect(singleton.log, hasLength(2));
+      expect(await signIn(), isTrue);
+    });
+
+    test('is unknown on a device from before it was stored', () async {
+      expect(await signIn(), isTrue);
+      await singleton.setUID('an-earlier-id');
+      await dropSession();
+      expect(await signIn(), isFalse);
+      expect(singleton.signInFailure, AuthFailure.otherAccount);
+    });
+
+    test('is not stored as text', () async {
+      expect(await signIn(), isTrue);
+      expect(
+        prefs.getString('parkiwell_sign_in_mark_v1'),
+        allOf(isNotNull, isNot(contains('ada'))),
+      );
+      await singleton.signOut();
+      expect(prefs.getString('parkiwell_sign_in_mark_v1'), isNull);
+    });
+  });
+
+  group('a link for a new password of another account', () {
+    Future<void> openRecoveryLink(String account) async {
+      server.user = account;
+      await Supabase.instance.client.auth.verifyOTP(
+        type: OtpType.recovery,
+        tokenHash: 'token',
+      );
+      await settle();
+    }
+
+    test('leaves no session that this app uses', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(1);
+      server.requests.clear();
+      await openRecoveryLink(benId);
+
+      expect(singleton.hasFullAccount, isFalse);
+      expect(singleton.isPasswordRecoveryPending, isTrue);
+      expect(await singleton.deleteAccount(), isFalse);
+      expect(await singleton.stopOnlineStorage(), isFalse);
+      await singleton.saveLog('10:00, 2 July 2026', 'Private', 'Severe');
+      await singleton.loadUser();
+      expect(server.deletions, 0);
+      expect(
+        server.requests.where((r) => r.url.path.startsWith('/rest/')),
+        isEmpty,
+      );
+
+      expect(await singleton.updatePassword('a new password'), isTrue);
+      await singleton.endPasswordRecovery();
+      expect(Supabase.instance.client.auth.currentSession, isNull);
+      expect(singleton.log, hasLength(2));
+      expect(singleton.isGuest, isFalse);
+    });
+
+    test('and one of the member brings the session back', () async {
+      expect(await signIn(), isTrue);
+      await dropSession();
+      await openRecoveryLink(adaId);
+      expect(await singleton.updatePassword('a new password'), isTrue);
+      await singleton.endPasswordRecovery();
+      expect(singleton.hasFullAccount, isTrue);
+    });
+  });
+
+  test('a deletion always carries the token of its own account', () async {
+    expect(await signIn(), isTrue);
+    server.onRequest = (request) {
+      if (request.url.path != '/functions/v1/delete_account') return;
+      final token = request.headers['Authorization']!.split('.')[1];
+      final claims =
+          jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(token))))
+              as Map;
+      expect(claims['sub'], adaId);
+    };
+    expect(await singleton.stopOnlineStorage(), isTrue);
+    expect(server.deletions, 1);
+  });
+
+  group('an account that is deleted', () {
+    void deleteElsewhere() {
+      server.rows.clear();
+      server.hasProfile = false;
+    }
+
+    test('while its rows are read replaces nothing', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(3);
+      server.onRequest = (request) {
+        if (request.url.path == '/rest/v1/logs') deleteElsewhere();
+      };
+      expect(await singleton.loadUser(), isFalse);
+      expect(singleton.log, hasLength(3));
+      expect(singleton.isAccountGone, isTrue);
+    });
+
+    test('late, after a lost answer, is still noticed', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(3);
+      server.onRequest = (request) {
+        // The server still works on it when the connection breaks.
+        if (request.url.path.endsWith('delete_account')) {
+          throw const FormatException('Connection closed');
+        }
+      };
+      expect(await singleton.stopOnlineStorage(), isFalse);
+      expect(singleton.isAccountDeletionUnconfirmed, isTrue);
+      server.onRequest = null;
+      expect(await singleton.loadUser(), isFalse);
+      expect(singleton.isAccountDeletionUnconfirmed, isTrue);
+
+      deleteElsewhere();
+      expect(await singleton.stopOnlineStorage(), isTrue);
+      expect(singleton.isGuest, isTrue);
+      expect(singleton.log, hasLength(3));
+    });
+
+    test('elsewhere leaves a way to go on', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(3);
+      expect(singleton.mayContinueAsGuest, isFalse);
+      expect(await singleton.continueWithoutAccount(), isFalse);
+      deleteElsewhere();
+      await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild');
+      expect(await singleton.syncNow(includeCommunity: false), isFalse);
+      expect(server.hasProfile, isFalse, reason: 'No new row was made.');
+      expect(status().title, 'Your account no longer exists');
+
+      expect(await singleton.continueWithoutAccount(), isTrue);
+      expect(singleton.isGuest, isTrue);
+      expect(singleton.log, hasLength(4));
+      expect(singleton.pendingMutationCount, 4);
+      expect(await signIn('ben'), isTrue);
+      expect(server.rows['logs'], hasLength(4));
+    });
+
+    test('elsewhere is not forgotten by a load that fails', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      deleteElsewhere();
+      expect(await singleton.loadUser(), isFalse);
+      expect(status().title, 'Your account no longer exists');
+
+      server.failing.add('users');
+      await singleton.loadUser();
+      await singleton.previewRestore(
+        parseBackup(await singleton.exportBackupJson()),
+      );
+      expect(status().title, 'Your account no longer exists');
+      expect(prefs.getString('parkiwell_account_gone_v1'), adaId);
+      await singleton.signOut();
+      expect(prefs.containsKey('parkiwell_account_gone_v1'), isFalse);
+    });
+
+    test('elsewhere and made again there gets the records here', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      deleteElsewhere();
+      expect(await singleton.loadUser(), isFalse);
+      server.hasProfile = true;
+      await singleton.loadUser();
+      expect(singleton.isAccountGone, isFalse);
+      expect(singleton.log, hasLength(2));
+      expect(server.rows['logs'], hasLength(2));
+    });
+
+    test('elsewhere is not made again by a change of the profile', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      deleteElsewhere();
+      expect(await singleton.updateUser(userName: 'Ada B'), isFalse);
+      expect(server.hasProfile, isFalse);
+      expect(status().title, 'Your account no longer exists');
+      await singleton.loadUser();
+      expect(singleton.log, hasLength(2));
+    });
+
+    test('with an ended session leaves a way to go on', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      server
+        ..losesDeletionAnswer = true
+        ..failingAfterDeletion.add('users');
+      expect(await singleton.deleteAccount(), isFalse);
+      await dropSession();
+      expect(readAccountSnapshot().mayLeaveAccount, isTrue);
+      expect(status().detail, contains('continue without an account'));
+      expect(await singleton.continueWithoutAccount(), isTrue);
+      expect(singleton.log, hasLength(2));
+      expect(prefs.containsKey(marker), isFalse);
+    });
+
+    test('row by row keeps the records at the next sign-in', () async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      deleteElsewhere();
+      await dropSession();
+      expect(await signIn(), isTrue);
+      await singleton.syncPendingMutations();
+      expect(singleton.log, hasLength(2));
+      expect(server.rows['logs'], hasLength(2));
+    });
+  });
+
+  group('an account that was left', () {
+    const at = '2026-07-01T08:00:00.000';
+
+    /// Makes one record of each kind under the account of Ada, and leaves it
+    /// while it still exists.
+    Future<void> leave() async {
+      expect(await signIn(), isTrue);
+      await saveLogs(2);
+      await singleton.saveSchedule(
+        'Levodopa',
+        '100 mg',
+        'Everyday',
+        doseTimes: '08:00',
+      );
+      await singleton.recordDose(
+        singleton.scheduleIDs.single,
+        mark: DoseMark.taken,
+        now: DateTime.parse(at),
+        slot: DateTime.parse(at),
+      );
+      await singleton.recordPhysicalExerciseSession('QbWyxn8XE-I');
+      await history.add(_result('00000000-0000-4000-8000-0000000000aa'));
+      await settle();
+      await singleton.loadUser();
+      expect(server.rows, hasLength(5));
+      await dropSession();
+      expect(await singleton.continueWithoutAccount(), isTrue);
+      await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild');
+    }
+
+    List<Object?> ids() => [
+      ...singleton.logIDs,
+      ...singleton.scheduleIDs,
+      for (final event in singleton.medicationEvents) event['id'],
+      for (final session in singleton.recoverySessions) session['id'],
+      for (final entry in history.entries) entry.id,
+    ];
+
+    /// The rows of Ada stay hers.
+    void keepRowsOfAda() {
+      for (final row in server.rows.values.expand((rows) => rows)) {
+        server.foreignIds.add(row['id']! as String);
+      }
+      server.rows.clear();
+    }
+
+    test('keeps its records, and a new one gets copies with ids of its '
+        'own', () async {
+      await leave();
+      keepRowsOfAda();
+      final before = ids();
+      final file = parseBackup(await singleton.exportBackupJson());
+
+      expect(await signIn('ben'), isTrue);
+      await singleton.syncPendingMutations();
+      expect(singleton.deadLetteredMutations, isEmpty);
+      expect(singleton.pendingMutationCount, 0);
+      expect(server.rows['logs'], hasLength(3));
+      expect(server.rows['schedules'], hasLength(1));
+      expect(server.rows['recovery_sessions'], hasLength(1));
+      expect(ids().toSet().intersection(before.toSet()), isEmpty);
+      expect(ids(), hasLength(before.length));
+
+      final medication = singleton.scheduleIDs.single;
+      expect(server.rows['schedules']!.single['id'], medication);
+      expect(
+        server.rows['medication_events']!.single['schedule_id'],
+        medication,
+      );
+      expect(singleton.medicationEvents.single['schedule_id'], medication);
+      final result = server.rows['motion_sessions']!.single;
+      expect(result['id'], history.entries.single.id);
+      expect((result['record']! as Map)['id'], result['id']);
+      expect(status().title, 'Records backed up');
+
+      // A second launch and a file from before have nothing to add.
+      final stored = ids();
+      await singleton.loadUser();
+      expect(ids().toSet(), stored.toSet());
+      final preview = await singleton.previewRestore(file);
+      expect(preview.plan.addedRecords, 0);
+    });
+
+    test('has the same records after the next sign-in to it', () async {
+      await leave();
+      final before = ids();
+      expect(await signIn(), isTrue);
+      await singleton.syncPendingMutations();
+      expect(ids().toSet(), before.toSet());
+      expect(server.rows['logs'], hasLength(3));
+      expect(server.rows['medication_events'], hasLength(1));
+    });
+
+    test('sends nothing to a new one before the ids are new', () async {
+      await leave();
+      server.rows.clear();
+      await LegalAcceptance.shared.acceptTerms();
+      await LegalAcceptance.shared.consentToHealthData();
+      await singleton.signInWithEmailPassword(
+        email: 'ben@example.com',
+        password: 'long enough',
+      );
+      await singleton.syncPendingMutations();
+      expect(server.rows, isEmpty);
+    });
+
+    test('changes no store when one of them cannot be written', () async {
+      await leave();
+      keepRowsOfAda();
+      final before = ids();
+      final platform = SharedPreferencesStorePlatform.instance;
+      final full = _NoQueueStore(platform);
+      SharedPreferencesStorePlatform.instance = full;
+      expect(await signIn('ben'), isFalse);
+      SharedPreferencesStorePlatform.instance = platform;
+      expect(ids(), before);
+      expect(prefs.getString('parkiwell_left_account_v1'), adaId);
+      expect(
+        prefs.getKeys().where((key) => key.contains('restore_undo')),
+        isEmpty,
+      );
+
+      // Trying again moves all of them.
+      expect(await signIn('ben'), isTrue);
+      await singleton.syncPendingMutations();
+      expect(server.rows['logs'], hasLength(3));
+      expect(server.rows['medication_events'], hasLength(1));
+      expect(singleton.deadLetteredMutations, isEmpty);
+    });
+  });
+
+  test('a record deleted elsewhere does not stay after an edit '
+      'here', () async {
+    expect(await signIn(), isTrue);
+    await singleton.saveSchedule(
+      'Levodopa',
+      '100 mg',
+      'Everyday',
+      doseTimes: '08:00',
+    );
+    await settle();
+    await singleton.syncPendingMutations();
+    final id = singleton.scheduleIDs.single;
+    await dropSession();
+    await singleton.updateScheduleEntryById(
+      id,
+      'Levodopa',
+      '200 mg',
+      'Everyday',
+      doseTimes: '08:00',
+    );
+    server.rows['schedules']!.clear();
+    server.tombstones.add(id);
+    expect(await signIn(), isTrue);
+    expect(singleton.schedule, isEmpty);
+  });
+
   group('Motion Coach results', () {
+    test('of a guest stay when the account deleted its history', () async {
+      await singleton.createLocalOnlyUser(displayName: 'Ada');
+      await history.add(_result('guest', DateTime.utc(2026, 6)));
+      server.resultsDeletedThrough = DateTime.utc(2026, 7);
+      expect(await signIn(), isTrue);
+      expect(history.entries.single.id, 'guest');
+      await singleton.syncNow(includeCommunity: false);
+      expect(history.entries.single.id, 'guest');
+      expect(singleton.pendingMutationCount, 0);
+      expect(server.rows['motion_sessions'], isNull);
+      expect(status().title, contains('except some Motion Coach results'));
+
+      // Another result of the account from that time is still removed.
+      await history.add(_result('own', DateTime.utc(2026, 6, 2)));
+      await singleton.loadUser();
+      expect(history.entries.single.id, 'guest');
+    });
+
     Future<void> make(String id) async {
       final result = _result(id);
       await history.add(result);
@@ -356,6 +771,30 @@ void main() {
     });
   });
 
+  test('the reminders go before everything else that is stored', () async {
+    final platform = SharedPreferencesStorePlatform.instance;
+    for (final leave in [singleton.signOut, singleton.deleteAccount]) {
+      expect(await signIn(), isTrue);
+      await saveLogs(1);
+      final removals = <String>[];
+      SharedPreferencesStorePlatform.instance = _RecordingStore(
+        platform,
+        removals,
+      );
+      await leave();
+      SharedPreferencesStorePlatform.instance = platform;
+      final reminders = removals.indexWhere(
+        (key) => key.contains(MedicationReminderService.enabledKey),
+      );
+      final records = removals.indexWhere(
+        (key) => key == 'everything' || key.contains('parkiwell_local_cache'),
+      );
+      expect(reminders, isNonNegative);
+      expect(reminders, lessThan(records));
+      server.reset();
+    }
+  });
+
   group('signing out', () {
     test('finishes when one store fails', () async {
       expect(await signIn(), isTrue);
@@ -422,7 +861,7 @@ void main() {
     SharedPreferencesStorePlatform.instance = platform;
     expect(singleton.log, isEmpty);
     // The next launch erases the rest.
-    expect(prefs.getStringList(marker), [adaId, 'erase', 'gone']);
+    expect(prefs.getStringList(marker)!.take(3), [adaId, 'erase', 'gone']);
   });
 
   test('a guest who restores the file of an account keeps it in a new '
@@ -484,9 +923,9 @@ void main() {
   });
 }
 
-MotionSessionRecord _result(String id) => MotionSessionRecord(
+MotionSessionRecord _result(String id, [DateTime? at]) => MotionSessionRecord(
   id: id,
-  completedAt: DateTime.now(),
+  completedAt: at ?? DateTime.now(),
   routineId: 'routine',
   routineName: 'Routine',
   engineVersion: '1',
@@ -540,6 +979,24 @@ class _SlowSymptomsStore extends _PassingStore {
   Future<bool> setValue(String type, String key, Object value) async {
     if (key.contains('local_cache')) await wait();
     return super.setValue(type, key, value);
+  }
+}
+
+class _RecordingStore extends _PassingStore {
+  _RecordingStore(super.inner, this.removals);
+
+  final List<String> removals;
+
+  @override
+  Future<bool> remove(String key) {
+    removals.add(key);
+    return super.remove(key);
+  }
+
+  @override
+  Future<bool> clear() {
+    removals.add('everything');
+    return super.clear();
   }
 }
 

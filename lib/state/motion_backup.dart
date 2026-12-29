@@ -317,11 +317,19 @@ class MotionBackup {
         );
       }
     }
+    final Set<String> keptHere = <String>{
+      for (final String id in _guestResults)
+        if (history.byId(id) case final MotionSessionRecord entry
+            when cutoff != null && !entry.completedAt.isAfter(cutoff))
+          id,
+    };
     final int added = await history.mergeFromCloud(
       records,
       deletedIds: deletedIds,
       deletedThrough: cutoff,
+      kept: keptHere,
     );
+    await _keepHere(keptHere);
     if (added > 0) {
       _logger.info('Restored $added motion sessions from account backup');
     }
@@ -338,7 +346,7 @@ class MotionBackup {
     };
     final List<SyncMutation> missing = await mutationsFor(<MotionSessionRecord>[
       for (final entry in history.entries)
-        if (!known.contains(entry.id)) entry,
+        if (!known.contains(entry.id) && !keptHere.contains(entry.id)) entry,
     ]);
     if (_account.backupOwner != owner) return false;
     if (missing.isNotEmpty) await _queue.engine.enqueueAll(missing);
@@ -346,12 +354,50 @@ class MotionBackup {
     return records.every((record) => history.byId(record.id) != null);
   }
 
+  static const String guestResultsKey = 'parkiwell_motion_kept_here_v1';
+
+  /// The results that were made without the account in use.
+  ///
+  /// "Delete history" in an account covers every result up to that moment,
+  /// and the server refuses those. The person deleted the results of the
+  /// account then, and never these, so they stay on this device. After a load,
+  /// only the ones that the account does not take are left here.
+  Set<String> _guestResults = const <String>{};
+
+  /// How many results are here that the account does not take.
+  int get keptHereCount {
+    final MotionSessionHistory history = MotionSessionHistory.shared;
+    return _guestResults.where((id) => history.byId(id) != null).length;
+  }
+
+  Future<void> load() async {
+    final prefs = await _prefs;
+    _guestResults = <String>{...?prefs.getStringList(guestResultsKey)};
+  }
+
+  Future<void> _keepHere(Set<String> ids) async {
+    if (ids.isEmpty && _guestResults.isEmpty) return;
+    final prefs = await _prefs;
+    final bool isStored = ids.isEmpty
+        ? await prefs.remove(guestResultsKey)
+        : await prefs.setStringList(guestResultsKey, <String>[...ids]);
+    // Without the list, the next load would remove the results.
+    if (!isStored && ids.isNotEmpty) {
+      throw StateError('The results of a guest were not noted');
+    }
+    _guestResults = ids;
+  }
+
+  /// Forgets which results the last account did not take.
+  Future<void> forgetAccount() => _keepHere(const <String>{});
+
   /// Queues motion results saved before the account existed. The other
   /// records are already in the mutation journal. Motion results enter it
   /// only under an account because their backup has its own preference.
   Future<void> queueGuestSessions() async {
     final MotionSessionHistory history = MotionSessionHistory.shared;
     if (!history.isLoaded) await history.load();
+    await _keepHere(<String>{for (final entry in history.entries) entry.id});
     await _queue.engine.enqueueAll(await mutationsFor(history.entries));
   }
 
@@ -369,6 +415,8 @@ class MotionBackup {
       await MotionSessionHistory.shared.clear();
     } finally {
       deletedLocally.clear();
+      _guestResults = const <String>{};
+      await (await _prefs).remove(guestResultsKey);
       await MotionSessionHistory.shared.load();
     }
   }

@@ -78,6 +78,36 @@ class _BackupPageState extends State<BackupPage> {
     });
   }
 
+  /// Keeps the records here and stops using the account.
+  Future<void> _leaveAccount() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Continue without an account?',
+      message:
+          'Your records stay on this device, and nothing more is backed up '
+          'online.\n\n'
+          'This does not delete an account that still exists. Its online '
+          'records and community posts stay there, and you can delete them '
+          'after you sign in again.\n\n'
+          'If you sign in to an account later, the records on this device are '
+          'added to that account.',
+      primary: const DialogChoice('Continue without an account', true),
+    );
+    if (confirmed != true || !mounted) return;
+    final done = await _singleton.continueWithoutAccount();
+    if (!mounted) return;
+    done ? HapticUtils.success() : HapticUtils.error();
+    setState(() => _account = widget.readAccount());
+    showAppMessageOn(
+      messenger,
+      done
+          ? 'You are using ParkiWell without an account. Your records are '
+                'stored on this device.'
+          : "Couldn't save your choice. Your records are unchanged. Try again.",
+    );
+  }
+
   /// Ends the consent to store health data in an account.
   Future<void> _stopOnlineStorage() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -158,9 +188,16 @@ class _BackupPageState extends State<BackupPage> {
                     onPressed: () =>
                         openSettingsPage<bool>(context, const AccountScreen()),
                   ),
-              ] else if (account.signedIn)
+              ] else if (account.deletion == DeletionState.gone)
                 ModernButton(
-                  text: account.deletion == DeletionState.unconfirmed
+                  text: 'Continue without an account',
+                  onPressed: _leaveAccount,
+                )
+              else if (account.signedIn)
+                ModernButton(
+                  text:
+                      account.unopened ||
+                          account.deletion == DeletionState.unconfirmed
                       ? 'Check again'
                       : 'Back up now',
                   isOutlined: status.state == BackupState.upToDate,
@@ -174,6 +211,12 @@ class _BackupPageState extends State<BackupPage> {
                     context,
                     const AccountScreen(startInSignIn: true),
                   ),
+                ),
+              if (account.mayLeaveAccount &&
+                  account.deletion != DeletionState.gone)
+                TextActionButton(
+                  text: 'Continue without an account',
+                  onPressed: _leaveAccount,
                 ),
               if (account.refused > 0)
                 TextActionButton(
@@ -221,7 +264,7 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ],
           ),
-          if (account.signedIn) ...[
+          if (account.signedIn && account.deletion != DeletionState.gone) ...[
             const SizedBox(height: AppSpace.section),
             GroupedSection(
               header: 'Consent',

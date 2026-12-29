@@ -153,16 +153,20 @@ class MotionSessionHistory {
   /// Union by id with local-wins on collision: the local copy is the one
   /// the person watched being created, and cloud rows can only ever be
   /// older uploads of the same session. Returns how many were added. One that
-  /// is older than everything in a full history is not.
+  /// is older than everything in a full history is not. [deletedThrough] does
+  /// not remove the sessions in [kept].
   Future<int> mergeFromCloud(
     List<MotionSessionRecord> cloud, {
     Set<String> deletedIds = const <String>{},
     DateTime? deletedThrough,
+    Set<String> kept = const <String>{},
   }) => _serialize(() async {
     if (!_loaded) await _load();
     bool retained(MotionSessionRecord entry) =>
         !deletedIds.contains(entry.id) &&
-        (deletedThrough == null || entry.completedAt.isAfter(deletedThrough));
+        (deletedThrough == null ||
+            kept.contains(entry.id) ||
+            entry.completedAt.isAfter(deletedThrough));
     final List<MotionSessionRecord> local = _entries.where(retained).toList();
     final Set<String> known = <String>{
       for (final MotionSessionRecord entry in local) entry.id,
@@ -176,6 +180,20 @@ class MotionSessionHistory {
     }
     return added.where((entry) => byId(entry.id) != null).length;
   });
+
+  /// Gives every session the id that [newId] returns for its present one.
+  Future<void> renewIds(String Function(String id) newId) =>
+      _serialize(() async {
+        if (!_loaded) await _load();
+        if (_entries.isEmpty) return;
+        await _replace(<MotionSessionRecord>[
+          for (final MotionSessionRecord entry in _entries)
+            MotionSessionRecord.fromJson(<String, Object?>{
+              ...entry.toLocalJson(),
+              'id': newId(entry.id),
+            }),
+        ]);
+      });
 
   /// Persist an already-parsed record.
   Future<void> add(MotionSessionRecord entry) => _serialize(() async {

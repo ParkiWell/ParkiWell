@@ -18,18 +18,23 @@ class RestoreGuard {
   static const String markerKey = 'parkiwell_restore_undo_v1';
   static const String _copyPrefix = 'parkiwell_restore_undo_v1:';
 
-  Future<void> begin(List<String> keys) async {
+  /// [check] throws when the change must not go on, for example because the
+  /// person signed out. It runs before each write.
+  Future<void> begin(List<String> keys, {void Function()? check}) async {
     for (final key in keys) {
+      check?.call();
       final value = _preferences.getString(key);
       if (value == null) continue;
       _check(await _preferences.setString('$_copyPrefix$key', value));
     }
+    check?.call();
     _keys = keys;
     // Written last: without it the copies mean nothing.
     _check(await _preferences.setStringList(markerKey, keys));
   }
 
-  /// Makes the change final.
+  /// Makes the change final. Signing out also uses this to forget an unfinished
+  /// one, because its copies hold the records of that person.
   Future<void> commit() async {
     _check(await _preferences.remove(markerKey));
     _keys = null;

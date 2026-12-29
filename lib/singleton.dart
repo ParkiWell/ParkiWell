@@ -20,6 +20,7 @@ import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
+import 'package:parkiwell/services/set_aside.dart';
 import 'package:parkiwell/state/account_lifecycle.dart';
 import 'package:parkiwell/state/account_state.dart';
 import 'package:parkiwell/state/backup_service.dart';
@@ -65,7 +66,8 @@ class Singleton extends ChangeNotifier {
       practice: _practice,
       notify: notifyListenersSafe,
     );
-    _queue = ChangeQueue(_prefs, _cacheStore);
+    final setAside = SetAside(_prefs, _cacheStore);
+    _queue = ChangeQueue(_prefs, _cacheStore, setAside);
     _status = SyncStatus(
       prefs: _prefs,
       onReconnected: _onReconnected,
@@ -94,6 +96,7 @@ class Singleton extends ChangeNotifier {
       records: _records,
       practice: _practice,
       queue: _queue,
+      setAside: setAside,
       status: _status,
       motion: _motion,
       community: _community,
@@ -170,18 +173,19 @@ class Singleton extends ChangeNotifier {
   Future<void> get localReady => _localReady.future;
 
   Future<void> _loadLocalPreferences() async {
-    final prefs = await _prefs;
-    await _account.load();
-    final savedDark = prefs.getBool('theme');
-    if (savedDark != null) {
+    await _step('account', _account.load);
+    await _step('theme', () async {
+      final savedDark = (await _prefs).getBool('theme');
+      if (savedDark == null) return;
       hasExplicitTheme = true;
       colorMode = savedDark ? 1 : 0;
-    }
-    await CareFocusStore.shared.load();
-    await LegalAcceptance.shared.load();
-    await CustomSymptomStore.shared.load();
+    });
+    await _step('health priorities', CareFocusStore.shared.load);
+    await _step('consent', LegalAcceptance.shared.load);
+    await _step('custom symptoms', CustomSymptomStore.shared.load);
+    await _step('results of a guest', _motion.load);
     final coaching = MotionCoachPreferences.shared;
-    await coaching.load();
+    await _step('coaching settings', coaching.load);
     var backsUpResults = coaching.syncResultsEnabled;
     coaching.addListener(() {
       final isTurnedOn = !backsUpResults && coaching.syncResultsEnabled;
@@ -196,30 +200,49 @@ class Singleton extends ChangeNotifier {
   /// The order matters. An unfinished restore is undone before anything reads
   /// the values it changed. The cache is read before the changes of the queue,
   /// which are newer, and [localReady] completes only when both are in memory.
+  ///
+  /// Each step runs on its own. One store that cannot be read or written must
+  /// not keep the others from memory: the app would look empty, and the next
+  /// save would replace what is stored.
   Future<void> initialize({bool isProduction = false}) async {
     if (_initialized) return;
 
     _logger.init(isProduction: isProduction);
-    try {
+    await _step('unfinished restore', () async {
       await RestoreGuard(await _prefs).rollBack();
-    } catch (error, stackTrace) {
-      _logger.error('An unfinished restore was not undone', error, stackTrace);
-    }
-    await _queue.engine.initialize();
-    await _sync.recoverUnopenedJournals();
+    });
+    await _step('queue', _queue.engine.initialize);
     for (final mutation in _queue.engine.pendingMutations) {
       _queue.observeTimestamp(mutation.clientUpdatedAt);
     }
     await _loadLocalPreferences();
-    await _status.load();
-    await _sync.hydrate();
-    _records.applyChanges(pending: _queue.engine.pendingMutations);
-    await _sync.recoverUnopenedCaches();
+    await _step('backup status', _status.load);
+    await _step('records', _sync.hydrate);
+    await _step('changes', () async {
+      _records.applyChanges(pending: _queue.engine.pendingMutations);
+    });
+    await _step('set aside records', _sync.recoverSetAside);
     if (_account.deletion?.isConfirmed ?? false) {
-      await _lifecycle.finishAccountDeletion();
+      await _step('account deletion', _lifecycle.finishAccountDeletion);
     }
     if (!_localReady.isCompleted) _localReady.complete();
-    _watchMedicationReminders();
+    await _step('connection', _connect);
+    _initialized = true;
+    _logger.info('Singleton initialized');
+  }
+
+  /// Runs one part of the start. A part that fails is logged.
+  Future<void> _step(String name, Future<void> Function() start) async {
+    try {
+      await start();
+    } catch (error, stackTrace) {
+      _logger.error('Start of $name failed', error, stackTrace);
+    }
+  }
+
+  /// Connects to the account, after the records of this device are in memory.
+  Future<void> _connect() async {
+    await _step('reminders', () async => _watchMedicationReminders());
     if (_queue.engine.pendingCount > 0) {
       await _sync.persist();
     }
@@ -234,13 +257,19 @@ class Singleton extends ChangeNotifier {
     );
     // Kill-switch flags: hydrate the cache now, refresh in the background.
     // Neither step may block startup or require connectivity.
-    await FeatureFlags.shared.load();
+    await _step('feature flags', FeatureFlags.shared.load);
     unawaited(FeatureFlags.shared.refresh(_cloud));
     if (_cloud.hasFullAccount && _account.mode != AccountState.memberMode) {
       await _account.setMode(AccountState.memberMode);
     }
     // The app can stop between a sign-in and the answer to it.
-    if (_account.isOtherAccount) await _cloud.endSessionOnDevice();
+    if (_account.isOtherAccount) {
+      // A link for a new password still needs its session.
+      _cloud.isPasswordRecoveryPending
+          ? _cloud.releaseAccount()
+          : await _cloud.endSessionOnDevice();
+    }
+    await _account.noteSignInAddress();
     // Covers a record that could not be saved when the person answered.
     saveConsentRecord();
     if (hasProfile && isGuest) {
@@ -260,8 +289,6 @@ class Singleton extends ChangeNotifier {
     } else {
       await _status.markFailure('Cloud unavailable');
     }
-    _initialized = true;
-    _logger.info('Singleton initialized');
   }
 
   void _onReconnected() {
@@ -275,7 +302,12 @@ class Singleton extends ChangeNotifier {
   /// through a restore or on another device, and the time zone and the
   /// permission can change while the app is in the background.
   void _watchMedicationReminders() {
-    _reminderLifecycle ??= AppLifecycleListener(onResume: _refreshReminders);
+    _reminderLifecycle ??= AppLifecycleListener(
+      onResume: () {
+        _refreshReminders();
+        unawaited(_step('set aside records', _sync.recoverSetAside));
+      },
+    );
     addListener(() {
       if (jsonEncode(schedule) != _remindedSchedule) _refreshReminders();
     });
@@ -405,6 +437,8 @@ class Singleton extends ChangeNotifier {
   Future<bool> updatePassword(String password) =>
       _cloud.updatePassword(password);
 
+  Future<void> endPasswordRecovery() => _lifecycle.endPasswordRecovery();
+
   /// See [AccountLifecycle.signInFailure].
   AuthFailure? get signInFailure => _lifecycle.signInFailure;
   Future<bool> createOrSyncAuthenticatedUser({
@@ -450,6 +484,13 @@ class Singleton extends ChangeNotifier {
   bool get accountDeletionFailed => _lifecycle.accountDeletionFailed;
   bool get accountCopyFailed => _lifecycle.accountCopyFailed;
   Future<bool> stopOnlineStorage() => _lifecycle.stopOnlineStorage();
+
+  /// See [AccountState.isAccountGone].
+  bool get isAccountGone => _account.isAccountGone;
+
+  /// See [AccountState.mayContinueAsGuest].
+  bool get mayContinueAsGuest => _account.mayContinueAsGuest;
+  Future<bool> continueWithoutAccount() => _lifecycle.continueWithoutAccount();
   Future<bool> deleteAccount() => _lifecycle.deleteAccount();
 
   // Health records.
@@ -615,6 +656,12 @@ class Singleton extends ChangeNotifier {
   set localPersistenceFailed(bool value) =>
       _sync.localPersistenceFailed = value;
   bool get historyMayBeTruncated => _sync.historyMayBeTruncated;
+
+  /// See [RecordSync.hasUnopenedRecords].
+  bool get hasUnopenedRecords => _sync.hasUnopenedRecords;
+
+  /// See [MotionBackup.keptHereCount].
+  int get resultsKeptHere => _motion.keptHereCount;
   bool get profileConfirmedAbsent => _sync.profileConfirmedAbsent;
   int get pendingMutationCount => _queue.engine.pendingCount;
   List<SyncMutation> get deadLetteredMutations => _sync.deadLetteredMutations;

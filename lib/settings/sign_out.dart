@@ -33,10 +33,21 @@ Future<void> confirmSignOut(
   final canBackUp =
       unsaved > 0 &&
       LegalAcceptance.shared.allowsAccountStorage &&
-      account.deletion != DeletionState.unconfirmed;
+      account.deletion != DeletionState.unconfirmed &&
+      account.deletion != DeletionState.gone;
+  final isGone = account.deletion == DeletionState.gone;
   final mayBeDeleted = account.deletion == DeletionState.unconfirmed;
   final message = [
-    if (mayBeDeleted)
+    if (account.unopened)
+      'Some earlier records or changes on this device cannot be opened right '
+          'now, and they may not be in your account. Signing out permanently '
+          'deletes them. To keep them, restart your device and open ParkiWell '
+          'again before you sign out.',
+    if (isGone)
+      'Your account no longer exists. Signing out permanently deletes your '
+          'records. To keep them, continue without an account in Backup and '
+          'data.'
+    else if (mayBeDeleted)
       'Your account may already be deleted. If it is, all records on this '
           'device will be permanently lost. To keep them, export a backup file '
           'first.',
@@ -46,7 +57,7 @@ Future<void> confirmSignOut(
           'and will be permanently lost.'
           '${canBackUp ? '' : ' To keep '
                     '${one ? 'it' : 'them'}, export a backup file first.'}'
-    else if (mayBeDeleted)
+    else if (mayBeDeleted || isGone)
       'Signing out removes all records from this device.'
     else
       'Signing out removes all records from this device. Records in your '
@@ -56,7 +67,11 @@ Future<void> confirmSignOut(
         'set them up again.',
     if (losesResults)
       'Backup of Motion Coach results is off. Results that are not in your '
-          'account will also be permanently lost.',
+          'account will also be permanently lost.'
+    else if (account.resultsKeptHere > 0)
+      '${counted(account.resultsKeptHere, 'Motion Coach result')} from before '
+          'you signed in ${account.resultsKeptHere == 1 ? 'is' : 'are'} only '
+          'on this device and will also be permanently lost.',
   ].join('\n\n');
 
   final choice = await showChoiceDialog<_SignOutChoice>(

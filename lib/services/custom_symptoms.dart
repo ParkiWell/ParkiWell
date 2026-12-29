@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'encrypted_cache_store.dart';
+import 'set_aside.dart';
 
 /// Common changes to choose from, in plain words.
 const List<String> commonSymptoms = [
@@ -84,10 +85,26 @@ class CustomSymptomStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final plain = prefs.getStringList(plainKey);
     if (plain != null) {
-      return _save(plain, prefs.getStringList(plainRemovedKey) ?? const []);
+      final removed = prefs.getStringList(plainRemovedKey) ?? const [];
+      try {
+        return await _save(plain, removed);
+      } catch (_) {
+        // The unencrypted lists stay, and the next start tries again.
+        _names = List.unmodifiable(plain);
+        _removed = List.unmodifiable(removed);
+        return notifyListeners();
+      }
     }
     final sealed = prefs.getString(storageKey);
     final text = sealed == null ? null : await _cipher.open(sealed);
+    if (text == null && _cipher.keystoreUnavailable) {
+      _unopened = sealed;
+      try {
+        await _secureUnopened();
+      } catch (_) {
+        // The next change tries again before it replaces the lists.
+      }
+    }
     Object? stored;
     try {
       stored = text == null ? null : jsonDecode(text);
@@ -103,7 +120,38 @@ class CustomSymptomStore extends ChangeNotifier {
     _names = read('names');
     _removed = read('removed');
     notifyListeners();
+    await openSetAside();
   }
+
+  late final SetAside _setAside = SetAside(
+    SharedPreferences.getInstance(),
+    _cipher,
+  );
+
+  /// The stored lists while the key for them cannot be read and no copy of
+  /// them exists. Nothing replaces them before that.
+  String? _unopened;
+
+  Future<void> _secureUnopened() async {
+    if (_unopened case final raw?) {
+      await _setAside.keep(SetAside.symptomsKey, raw);
+      _unopened = null;
+    }
+  }
+
+  /// Adds the lists that were set aside, once they can be opened. A name that
+  /// is known here keeps its state.
+  Future<void> openSetAside() =>
+      _setAside.open(SetAside.symptomsKey, (text) async {
+        final lists = jsonDecode(text) as Map<String, Object?>;
+        final here = {for (final name in known) name.toLowerCase()};
+        Iterable<String> missing(String key) => [
+          for (final name in lists[key] as List<Object?>)
+            if (name is String && !here.contains(name.toLowerCase())) name,
+        ];
+        await restore(missing('names'), removed: missing('removed'));
+        return true;
+      });
 
   /// Adds [name], which must come from [clean].
   Future<void> add(String name) => _save(
@@ -160,11 +208,17 @@ class CustomSymptomStore extends ChangeNotifier {
   /// key cannot be read.
   Future<void> clear() async {
     _saves += 1;
+    _unopened = null;
     _names = const [];
     _removed = const [];
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    for (final key in const [storageKey, plainKey, plainRemovedKey]) {
+    for (final key in const [
+      storageKey,
+      plainKey,
+      plainRemovedKey,
+      SetAside.symptomsKey,
+    ]) {
       await prefs.remove(key);
     }
   }
@@ -189,6 +243,7 @@ class CustomSymptomStore extends ChangeNotifier {
     show(names, removed);
     final prefs = await SharedPreferences.getInstance();
     try {
+      await _secureUnopened();
       final sealed = await _cipher.seal(
         jsonEncode({'names': names, 'removed': removed}),
       );

@@ -54,7 +54,6 @@ class DeviceRecords {
   const DeviceRecords({
     required this.records,
     this.accountId,
-    this.accountEmail,
     this.isGuest = true,
     this.hasName = false,
     this.hasAge = false,
@@ -72,7 +71,6 @@ class DeviceRecords {
 
   /// The id of the account in use, or the local one of a guest.
   final String? accountId;
-  final String? accountEmail;
   final bool isGuest;
   final bool hasName;
   final bool hasAge;
@@ -161,6 +159,13 @@ class RestorePreview {
   final bool Function(String id, DateTime completedAt) isMotionDeleted;
 }
 
+/// The id in the account [account] of a record that has the id [id] elsewhere.
+///
+/// The server gives each id to one account and refuses it from another. The new
+/// id depends on nothing else, so the same record always gets the same one.
+String idInAccount(String id, String? account) =>
+    const Uuid().v5(Namespace.url.value, 'parkiwell:$id@$account');
+
 /// Compares [file] with [device]. Neither is changed.
 RestorePlan planRestore(BackupContents file, DeviceRecords device) {
   final known = {
@@ -169,15 +174,10 @@ RestorePlan planRestore(BackupContents file, DeviceRecords device) {
   };
   final isFromOtherAccount = _isFromOtherAccount(file, device, known);
 
-  // The server gives each id to one account and refuses it from another. The
-  // new id depends on the old one only, so a second restore finds the records
-  // of the first.
-  String ownId(String id) => isFromOtherAccount
-      ? const Uuid().v5(
-          Namespace.url.value,
-          'parkiwell:$id@${device.accountId}',
-        )
-      : id;
+  // A second restore finds the records of the first, because they get the same
+  // ids again.
+  String ownId(String id) =>
+      isFromOtherAccount ? idInAccount(id, device.accountId) : id;
 
   final added = <RecordKind, List<Map<String, dynamic>>>{};
   final counts = <RecordKind, RestoreCount>{};
@@ -361,11 +361,9 @@ bool _isFromOtherAccount(
       return false;
     }
   }
-  if (file.accountId != null) return file.accountId != device.accountId;
-  if (device.isGuest) return false;
-  final email = file.email;
-  final own = device.accountEmail;
-  return email != null &&
-      own != null &&
-      email.trim().toLowerCase() != own.trim().toLowerCase();
+  // A guest's file may keep its ids. A file of version 1 does not say which
+  // account its ids belong to, so a member gets new ones.
+  return device.isGuest
+      ? file.accountId != null
+      : file.accountId != device.accountId;
 }

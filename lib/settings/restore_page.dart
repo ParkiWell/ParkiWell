@@ -353,7 +353,7 @@ class _Contents extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.s6),
         ],
-        if (plan.isFromOtherAccount && !isGuest) ...[
+        if (plan.isFromOtherAccount && file.accountId != null && !isGuest) ...[
           StatusCard(
             title: 'This file is from another account',
             tone: StatusTone.attention,
@@ -374,8 +374,8 @@ class _Contents extends StatelessWidget {
                 'This backup was exported ${relativeMoment(exportedAt, now)}'
                     '${file.name == null ? '' : ' by ${file.name}'}.',
               if (!file.isComplete)
-                'Some older Motion Coach results were not on the device at '
-                    'that time and are missing from the file.',
+                'Some records were not available at that time and are missing '
+                    'from the file.',
               if (plan.changesAnything)
                 'Its records will be added to the ones on this device. '
                     'Nothing is replaced or deleted.',

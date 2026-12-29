@@ -19,6 +19,8 @@ void main() {
   final singleton = Singleton();
   final messenger = binding.defaultBinaryMessenger;
 
+  setUpAll(singleton.createLocalOnlyUser);
+
   setUp(() {
     singleton.log = [
       ['08:00, 1 March 2026', 'Tremor', 'Mild'],

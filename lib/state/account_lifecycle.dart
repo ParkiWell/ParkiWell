@@ -11,7 +11,10 @@ import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/secure_session_storage.dart';
+import 'package:parkiwell/services/set_aside.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -24,6 +27,9 @@ import 'motion_backup.dart';
 import 'practice_log.dart';
 import 'record_sync.dart';
 import 'sync_status.dart';
+
+/// How a request to delete the account ended.
+enum _Deletion { done, refused, unknown }
 
 /// Everything that changes who uses this device: setup, sign-in, the profile,
 /// sign-out, and the deletion of an account.
@@ -86,24 +92,20 @@ class AccountLifecycle {
 
   /// Decides whether the records on this device may go to the account that
   /// just signed in. Returns false when they may not, or when that is unknown.
-  Future<bool> _admitSignedInAccount(String? userEmail) async {
-    if (!_account.isOtherAccount) {
-      await settleAccountDeletion(keepsSession: true);
-      return _account.deletion == null;
+  Future<bool> _admitSignedInAccount() async {
+    switch (_account.admit()) {
+      case SignInAdmission.refused:
+        signInFailure = AuthFailure.otherAccount;
+        await _cloud.endSessionOnDevice();
+        return false;
+      case SignInAdmission.successor:
+        await _confirmAccountDeletion(
+          keepsRecords: _account.deletion?.keepsRecords ?? true,
+        );
+        await finishAccountDeletion(keepsSession: true);
+      case SignInAdmission.own || SignInAdmission.guest:
+        await settleAccountDeletion(keepsSession: true);
     }
-    // An address belongs to one account. The same address with a new id means
-    // that the account of these records was deleted.
-    final address = userEmail?.trim().toLowerCase() ?? '';
-    if (address.isEmpty || address != _account.email.trim().toLowerCase()) {
-      signInFailure = AuthFailure.otherAccount;
-      await _cloud.endSessionOnDevice();
-      return false;
-    }
-    await _confirmAccountDeletion(
-      _account.userId!,
-      keepsRecords: _account.deletion?.keepsRecords ?? true,
-    );
-    await finishAccountDeletion(keepsSession: true);
     return _account.deletion == null;
   }
 
@@ -116,7 +118,7 @@ class AccountLifecycle {
     signInFailure = null;
     try {
       if (!_cloud.isEnabled) return false;
-      if (!await _admitSignedInAccount(userEmail)) return false;
+      if (!await _admitSignedInAccount()) return false;
 
       // The id is stored only once the account has its row, so that a failure
       // changes nothing here.
@@ -124,10 +126,10 @@ class AccountLifecycle {
       if (uid == null) return false;
 
       var normalizedName = _account.normalizedDisplayName(displayName);
+      final existing = await _cloud.getUser(uid);
       if (preferExistingName) {
         // Sign-in flows only derive a fallback name (email prefix or provider
         // metadata); never let that overwrite the name the user chose.
-        final existing = await _cloud.getUser(uid);
         final existingName = existing?['name']?.toString().trim();
         if (existingName != null &&
             existingName.isNotEmpty &&
@@ -145,13 +147,11 @@ class AccountLifecycle {
 
       // The sign-in call has already replaced the session here, so isGuest
       // is false. The stored mode still tells a local profile apart.
-      final wasLocalProfile =
-          _account.hasProfile && _account.mode != AccountState.memberMode;
-      // Profiles from before the mode was stored have none.
-      final wasGuest =
-          wasLocalProfile &&
-          (_account.mode == AccountState.guestMode ||
-              _account.email == '[Email]');
+      // An account without a profile row has none of the records either.
+      final needsRecords =
+          existing == null ||
+          _account.isAccountGone ||
+          (_account.hasProfile && _account.mode != AccountState.memberMode);
 
       final synced = await _cloud.upsertUser(
         overwrite: true,
@@ -162,12 +162,16 @@ class AccountLifecycle {
         email: normalizedEmail,
       );
       if (!synced) return false;
+      await _sync.renewIdsFor(uid);
       // Loading the account replaces the lists on this device, so a record of
       // a guest that is not in the queue by then would be lost. When it cannot
       // be queued, this device stays the one of a guest.
-      if (wasGuest) await _sync.queueUnqueuedRecords();
-      if (wasLocalProfile) await _motion.queueGuestSessions();
+      if (needsRecords) {
+        await _sync.queueUnqueuedRecords();
+        await _motion.queueGuestSessions();
+      }
       await _account.setUID(uid);
+      await _account.noteProfileRow(uid, exists: true);
       saveConsentRecord();
 
       _account.name = normalizedName;
@@ -175,6 +179,7 @@ class AccountLifecycle {
       _account.image = normalizedImage;
       _account.firstTime = false;
       await _account.setMode(AccountState.memberMode);
+      await _account.noteSignInAddress();
 
       await _sync.loadUser();
       _notify();
@@ -245,8 +250,8 @@ class AccountLifecycle {
       }
       if (!_cloud.isEnabled) return false;
 
-      final uid = await _account.resolveUserId();
-      if (uid == null || _account.deletion != null) return false;
+      final uid = _account.loadOwner;
+      if (uid == null) return false;
 
       final nextName = userName != null
           ? _account.normalizedDisplayName(userName)
@@ -258,8 +263,7 @@ class AccountLifecycle {
       final nextImage = profileImage != null
           ? _account.effectiveProfileImage(profileImage)
           : _account.effectiveProfileImage(_account.image);
-      final updated = await _cloud.upsertUser(
-        overwrite: true,
+      final exists = await _cloud.updateUser(
         id: uid,
         name: nextName,
         age: nextAge,
@@ -268,7 +272,11 @@ class AccountLifecycle {
         profileImage: _account.cloudSafeProfileImage(nextImage),
         email: nextEmail == '[Email]' ? null : nextEmail,
       );
-      if (!updated) return false;
+      if (!exists) {
+        await _account.noteProfileRow(uid, exists: false);
+        _notify();
+        return false;
+      }
 
       _account.name = nextName;
       _account.email = nextEmail;
@@ -296,6 +304,21 @@ class AccountLifecycle {
       unawaited(_sync.syncPendingMutations());
       _notify();
     }
+  }
+
+  /// Ends the session that a link for a new password began. The link can belong
+  /// to an account other than the one of the records, so nothing uses it. Only
+  /// the member of this device stays signed in.
+  Future<void> endPasswordRecovery() async {
+    final profile = _cloud.endPasswordRecovery();
+    if (profile == null) return;
+    if (_account.isMember && profile.userId == _account.userId) {
+      _cloud.useVerifiedAccount(profile);
+      unawaited(_sync.syncPendingMutations());
+    } else {
+      await _cloud.endSessionOnDevice();
+    }
+    _notify();
   }
 
   /// Brings the answers on this device and in the account together. The
@@ -336,11 +359,13 @@ class AccountLifecycle {
 
   /// Notes that the account is gone. When that cannot be stored, it still
   /// counts until the app stops, and the next launch asks the server again.
-  Future<void> _confirmAccountDeletion(
-    String uid, {
-    required bool keepsRecords,
-  }) async {
-    final deletion = (uid: uid, keepsRecords: keepsRecords, isConfirmed: true);
+  Future<void> _confirmAccountDeletion({required bool keepsRecords}) async {
+    final deletion = (
+      uid: _account.deletion?.uid ?? _account.userId ?? '',
+      keepsRecords: keepsRecords,
+      isConfirmed: true,
+      askedAt: _account.deletion?.askedAt ?? DateTime.now(),
+    );
     try {
       await _account.setDeletion(deletion);
     } catch (error, stackTrace) {
@@ -362,6 +387,11 @@ class AccountLifecycle {
     }
   }
 
+  /// How long the server may still work on a deletion whose answer got lost.
+  /// The platform stops a function after a few minutes. Until then, a row that
+  /// is still there says nothing.
+  static const Duration deletionTimeLimit = Duration(minutes: 10);
+
   /// Finds out how a deletion without an answer ended, and finishes it on this
   /// device or forgets it.
   Future<void> settleAccountDeletion({bool keepsSession = false}) =>
@@ -378,18 +408,18 @@ class AccountLifecycle {
       final isGone = await _isAccountGone(deletion.uid);
       if (isGone == null || !identical(_account.deletion, deletion)) return;
       if (!isGone) {
-        // Deleting row by row can stop halfway. The queue then brings back
-        // what is missing in the account.
+        // The clock can have been set back, so the distance counts.
+        final waited = DateTime.now().difference(deletion.askedAt).abs();
+        if (waited < deletionTimeLimit) return;
+        // An earlier version deleted the tables one by one and could stop
+        // halfway. The queue then brings back what is missing in the account.
         await _sync.queueUnqueuedRecords();
         await _account.setDeletion(null);
         accountDeletionFailed = true;
         _notify();
         return;
       }
-      await _confirmAccountDeletion(
-        deletion.uid,
-        keepsRecords: deletion.keepsRecords,
-      );
+      await _confirmAccountDeletion(keepsRecords: deletion.keepsRecords);
     }
     await finishAccountDeletion(keepsSession: keepsSession);
   }
@@ -414,56 +444,61 @@ class AccountLifecycle {
       uid: uid,
       keepsRecords: keepsRecords,
       isConfirmed: false,
+      askedAt: DateTime.now(),
     ));
     // A load that runs now could read the account while it is deleted.
     _account.epoch += 1;
     _account.ensuredUserRecordUid = null;
     _isDeletingAccount = true;
     try {
-      var isGone = await _requestAccountDeletion(uid)
+      final result = await _requestAccountDeletion(uid);
+      final isGone = result == _Deletion.done
           ? true
           : await _isAccountGone(uid);
-      if (isGone == null) return false;
+      if (isGone == null || (!isGone && result == _Deletion.unknown)) {
+        return false;
+      }
       if (!isGone) {
-        if (accountDeletionWasPartial) await _sync.queueUnqueuedRecords();
         accountDeletionWasPartial = false;
         await _account.setDeletion(null);
         return false;
       }
-      await _confirmAccountDeletion(uid, keepsRecords: keepsRecords);
+      await _confirmAccountDeletion(keepsRecords: keepsRecords);
       return true;
     } finally {
       _isDeletingAccount = false;
     }
   }
 
-  Future<bool> _requestAccountDeletion(String uid) async {
+  Future<_Deletion> _requestAccountDeletion(String uid) async {
     accountDeletionWasPartial = false;
     // Prefer the delete_account edge function: it removes the auth
     // identity (email, OAuth linkage) as well as the data rows, which
     // the client cannot do with the publishable key alone.
-    switch (await _cloud.deleteAccountViaFunction()) {
+    switch (await _cloud.deleteAccountViaFunction(uid)) {
       case AccountDeletionResult.failed:
         _logger.error('Server-side account deletion failed');
-        return false;
+        return _Deletion.refused;
+      case AccountDeletionResult.unknown:
+        return _Deletion.unknown;
       case AccountDeletionResult.unavailable:
-        // Function not deployed: fall back to row-level deletion. The
+        // Function not deployed: delete the profile with all records. The
         // auth identity survives in this mode; surface that honestly
         // instead of claiming full deletion.
         _logger.warning(
-          'delete_account function unavailable; deleting rows only',
+          'delete_account function unavailable; deleting the profile only',
         );
         accountDeletionWasPartial = true;
         if (!await _cloud.deleteUser(uid)) {
           _logger.error('Failed to delete user from cloud database');
-          return false;
+          return _Deletion.refused;
         }
       case AccountDeletionResult.partial:
         accountDeletionWasPartial = true;
       case AccountDeletionResult.deleted:
         accountDeletionWasPartial = false;
     }
-    return true;
+    return _Deletion.done;
   }
 
   /// True when the last [stopOnlineStorage] deleted nothing because this
@@ -486,6 +521,7 @@ class AccountLifecycle {
             uid: deletion.uid,
             keepsRecords: true,
             isConfirmed: deletion.isConfirmed,
+            askedAt: deletion.askedAt,
           ));
         }
         await settleAccountDeletion();
@@ -498,7 +534,7 @@ class AccountLifecycle {
     if (!_cloud.hasFullAccount) return false;
     // The account can hold records from another device, so they are copied
     // here before the only other copy is deleted.
-    final uid = await _account.resolveUserId();
+    final uid = _account.loadOwner;
     if (uid == null ||
         !await _sync.loadUser() ||
         !_sync.accountCopyIsComplete) {
@@ -516,6 +552,29 @@ class AccountLifecycle {
     return true;
   }
 
+  /// Goes on without the account, and keeps every record that is here.
+  ///
+  /// It is the way out when nobody can sign in to the account anymore, or when
+  /// it is not known whether it still exists. The account itself is not
+  /// deleted. Returns whether the person is a guest now.
+  Future<bool> continueWithoutAccount() async {
+    if (!_account.mayContinueAsGuest || _isDeletingAccount) return false;
+    // The account may still have these records, and another account that signs
+    // in later cannot store them under the same ids.
+    if (_account.userId case final uid?) {
+      try {
+        await _account.noteLeftAccount(uid);
+      } catch (error, stackTrace) {
+        _logger.error('The account was not left', error, stackTrace);
+        return false;
+      }
+    }
+    // The marker lets the next launch finish what fails now.
+    await _confirmAccountDeletion(keepsRecords: true);
+    await _continueAsGuest();
+    return !_account.isMember;
+  }
+
   /// Turns this device into the one of a guest who has every record that is
   /// here. [keepsSession] is for someone who just signed in to a new account.
   Future<void> _continueAsGuest({bool keepsSession = false}) async {
@@ -530,7 +589,8 @@ class AccountLifecycle {
       _community.clearFeed();
       _account.email = '[Email]';
       _status.lastSyncAt = null;
-      _account.ensuredUserRecordUid = null;
+      await _account.forgetAccount();
+      await _motion.forgetAccount();
       await _account.setUID(_uuid.v4());
       await _account.setMode(AccountState.guestMode);
       // An account created later receives the records through the queue.
@@ -555,7 +615,9 @@ class AccountLifecycle {
         return await _eraseDevice();
       }
       // Without a session nothing can be asked of the server.
-      final uid = _cloud.hasFullAccount ? await _account.resolveUserId() : null;
+      final uid = _account.isOtherAccount || !_cloud.hasFullAccount
+          ? null
+          : _account.userId;
       if (uid == null) return false;
       if (!await _deleteOnlineAccount(uid, keepsRecords: false)) return false;
       await _eraseDevice();
@@ -600,6 +662,8 @@ class AccountLifecycle {
   /// Removes the profile and every record of this person from memory, in one
   /// step without an await.
   void _forgetPerson() {
+    _queue.forget();
+    _sync.forgetStored();
     _records.clear();
     _practice.clear();
     _community.clearFeed();
@@ -621,6 +685,9 @@ class AccountLifecycle {
     final consent = keepsSession ? LegalAcceptance.shared.toRecord() : null;
     final prefs = await SharedPreferences.getInstance();
     final isComplete = await _runAll([
+      // First, because a reminder names a medication and nothing would remove
+      // it anymore if the app stopped after the settings were gone.
+      MedicationReminderService().forget,
       _queue.engine.clear,
       () async {
         if (!await prefs.clear()) {
@@ -644,14 +711,13 @@ class AccountLifecycle {
         SecureSessionStorage().removePersistedSession,
       ],
       _community.forgetIdentity,
-      MedicationReminderService().forget,
       _deleteStoredAvatarFiles,
     ]);
     if (!isComplete && deletion != null) {
       await _runAll([() => _account.setDeletion(deletion)]);
     }
     _status.clear();
-    _sync.hasHydratedLocalCache = false;
+    _sync.forgetStored();
     _records.invalidateAnalytics();
 
     _notify();
@@ -671,19 +737,27 @@ class AccountLifecycle {
 
       final prefs = await SharedPreferences.getInstance();
       await _runAll([
+        // Pending reminders would name the medications of this person to the
+        // next one. They go first, in case the app stops in between.
+        MedicationReminderService().forget,
         _queue.engine.clear,
         () => _account.setMode(null),
         CareFocusStore.shared.clear,
         LegalAcceptance.shared.clear,
         CustomSymptomStore.shared.clear,
+        RestoreGuard(prefs).commit,
         // The next person on this device makes the two choices about results
         // for themselves. LegalAcceptance.clear() removed the consents.
         for (final key in const <String>[
           'userID',
           RecordSync.localCacheKey,
-          RecordSync.unopenedCachesKey,
-          RecordSync.unopenedJournalsKey,
+          SharedPreferencesMutationJournalStore.defaultStorageKey,
+          ...SetAside.textKeys,
+          SetAside.deletedKey,
+          AccountState.goneAccountKey,
+          AccountState.leftAccountKey,
           AccountState.deletionKey,
+          AccountState.signInMarkKey,
           SyncStatus.statusKey,
           SyncStatus.timestampKey,
           MotionBackup.legacyBulkDeletePendingKey,
@@ -692,18 +766,16 @@ class AccountLifecycle {
         ])
           () => prefs.remove(key),
         _community.forgetIdentity,
-        // Health traces beyond the cache: pending reminders would name the
-        // signed-out user's medications to the next device user, and the
-        // avatar file is outside prefs entirely. Motion coach scores are
-        // motor-progression health data under their own storage key, so they
-        // must not survive into the next sign-in either.
+        // Health traces beyond the cache: the avatar file is outside prefs
+        // entirely. Motion coach scores are motor-progression health data
+        // under their own storage key, so they must not survive into the next
+        // sign-in either.
         _motion.clearHistory,
         MotionCoachPreferences.shared.load,
-        MedicationReminderService().forget,
         _deleteStoredAvatarFiles,
       ]);
       _status.clear();
-      _sync.hasHydratedLocalCache = false;
+      _sync.forgetStored();
       _records.invalidateAnalytics();
 
       _notify();

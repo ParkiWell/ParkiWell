@@ -14,11 +14,21 @@ void main() {
 
   test('records and changes that were set aside return', () async {
     FlutterSecureStorage.setMockInitialValues({});
-    String cache(Map<String, String> logs) => jsonEncode({
+    Map<String, Object?> session(String id) => {
+      'id': id,
+      'type': 'physical',
+      'video_id': 'QbWyxn8XE-I',
+      'title': 'A session',
+      'completed_at': '2026-11-01T10:00:00.000',
+    };
+    String cache(
+      Map<String, String> logs, {
+      List<Object?> sessions = const [],
+    }) => jsonEncode({
       'version': 1,
       'cached_at': '2026-12-01T10:00:00.000',
       'profile': {'name': 'Janet'},
-      'recovery_progress': {'sessions': <Object?>[]},
+      'recovery_progress': {'sessions': sessions},
       'logs': [
         for (final MapEntry(key: id, value: symptom) in logs.entries)
           {
@@ -77,6 +87,15 @@ void main() {
           [
             change('later', 30, symptom: 'Newest text'),
             change('deleted-since', 31),
+            SyncMutation(
+              mutationId: 'session',
+              entityType: SyncEntityType.recoverySession,
+              entityId: 'deleted-session',
+              operation: SyncMutationOperation.delete,
+              payload: const {},
+              clientUpdatedAt: DateTime.utc(2026, 12, 2),
+              sequence: 0,
+            ),
           ],
           refused: [
             change('refused-edit', 1, symptom: 'Old refused text'),
@@ -85,8 +104,15 @@ void main() {
         ),
       ),
       'parkiwell_unopened_caches_v1': [
-        await store.seal(cache({'old': 'Old', 'deleted-since': 'Gone'})),
+        await store.seal(
+          cache(
+            {'old': 'Old', 'deleted-since': 'Gone', 'sent-deletion': 'Gone'},
+            sessions: [session('deleted-session'), session('old-session')],
+          ),
+        ),
       ],
+      // The account has accepted this deletion, so the queue forgot it.
+      'parkiwell_deleted_while_unopened_v1': ['log:sent-deletion'],
       'parkiwell_unopened_journals_v1': [
         await store.seal(
           await queue([
@@ -114,6 +140,7 @@ void main() {
         'refused-edit': 'Newer than the refused text',
       },
     );
+    expect(singleton.recoverySessions.single['id'], 'old-session');
     // The person still finds both refused changes on their page.
     expect(singleton.deadLetteredMutations.map((change) => change.entityId), [
       'refused-edit',

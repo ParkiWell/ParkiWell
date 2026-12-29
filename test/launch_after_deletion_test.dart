@@ -26,7 +26,12 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'parkiwell_account_mode_v1': 'account',
       'userID': adaId,
-      'parkiwell_account_deletion_v1': [adaId, 'keep', 'asked'],
+      'parkiwell_account_deletion_v1': [
+        adaId,
+        'keep',
+        'asked',
+        '2026-12-28T10:00:00.000Z',
+      ],
       'parkiwell_local_cache_v1': await EncryptedCacheStore().seal(
         jsonEncode({
           'version': 1,

@@ -161,7 +161,6 @@ void main() {
       DeviceRecords(
         records: device ?? _records(),
         accountId: accountId,
-        accountEmail: 'Me@example.com',
         isGuest: accountId == null,
       ),
     );
@@ -181,16 +180,19 @@ void main() {
       expect(second.addedRecords, 0);
     });
 
-    test('is recognized by the address when the file names no account', () {
+    test('is assumed when the file names no account', () {
+      // The address in the file is the contact address of a profile, and says
+      // nothing about whose ids these are.
+      final file = _file(records, email: 'me@example.com');
+      expect(plan(file).isFromOtherAccount, isTrue);
       expect(
-        plan(_file(records, email: 'x@example.com')).isFromOtherAccount,
-        isTrue,
+        plan(
+          file,
+          device: _records(symptoms: [_log('a')]),
+        ).added[RecordKind.medications]!.single['id'],
+        'm',
       );
-      expect(
-        plan(_file(records, email: 'me@example.com')).isFromOtherAccount,
-        isFalse,
-      );
-      expect(plan(_file(records)).isFromOtherAccount, isFalse);
+      expect(plan(file, accountId: null).isFromOtherAccount, isFalse);
     });
 
     test('is the own one when a record is here already', () {

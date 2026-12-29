@@ -189,6 +189,17 @@ class OfflineSyncEngine {
   /// Completes when the last [exclusively] ends. Null when none runs.
   Future<void>? _exclusive;
 
+  /// Counts the calls of [forget]. A change that began before one belongs to
+  /// the person whose queue was removed. It throws, so that its caller stores
+  /// nothing either.
+  int _removals = 0;
+
+  void _checkOwner(int removals) {
+    if (removals != _removals) {
+      throw StateError('The queue was removed in the meantime');
+    }
+  }
+
   final Set<Map<String, SyncMutation>> _recordings = Set.identity();
 
   /// The JSON of each queued mutation. A guest keeps every record in the queue,
@@ -249,9 +260,11 @@ class OfflineSyncEngine {
     Map<String, dynamic> payload = const <String, dynamic>{},
     DateTime? clientUpdatedAt,
   }) async {
+    final removals = _removals;
     while (_exclusive != null) {
       await _exclusive;
     }
+    _checkOwner(removals);
     final mutation = SyncMutation(
       mutationId: mutationId,
       entityType: entityType,
@@ -269,6 +282,7 @@ class OfflineSyncEngine {
     _merge(mutation);
     try {
       await _persist();
+      _checkOwner(removals);
     } catch (error) {
       // Undo the merge so the in-memory queue never holds a mutation the
       // journal write rejected; otherwise a later unrelated persist would
@@ -329,11 +343,15 @@ class OfflineSyncEngine {
     final pending = Map<String, SyncMutation>.of(_pendingByEntity);
     final refused = [...deadLetteredMutations];
     final resetRecordings = _rememberRecordings();
+    final removals = _removals;
     change();
     try {
       await _persist();
+      _checkOwner(removals);
       await commit?.call();
+      _checkOwner(removals);
     } catch (_) {
+      if (removals != _removals) rethrow;
       _pendingByEntity
         ..clear()
         ..addAll(pending);
@@ -354,6 +372,7 @@ class OfflineSyncEngine {
   Future<T> exclusively<T>(
     Future<T> Function(EnqueueAll enqueueAll) operation,
   ) async {
+    final removals = _removals;
     // The next one waits for this one, so they never overlap.
     final previous = _exclusive;
     final done = Completer<void>();
@@ -365,7 +384,13 @@ class OfflineSyncEngine {
       } catch (_) {
         // The caller of that write has the error.
       }
-      return await operation(_enqueueAll);
+      _checkOwner(removals);
+      final result = await operation((mutations, {commit}) async {
+        _checkOwner(removals);
+        await _enqueueAll(mutations, commit: commit);
+      });
+      _checkOwner(removals);
+      return result;
     } finally {
       if (identical(_exclusive, current)) _exclusive = null;
       done.complete();
@@ -418,6 +443,8 @@ class OfflineSyncEngine {
     }
 
     _isReplaying = true;
+    final done = Completer<void>();
+    _replay = done.future;
     var acknowledgedCount = 0;
     try {
       final snapshot = pendingMutations;
@@ -472,10 +499,39 @@ class OfflineSyncEngine {
       return acknowledgedCount;
     } finally {
       _isReplaying = false;
+      _replay = null;
+      done.complete();
     }
   }
 
-  Future<void> clear() async {
+  Future<void>? _replay;
+
+  /// Completes when no change is on its way to the server. Rows that are read
+  /// after it contain every change that the server has accepted.
+  Future<void> whenIdle() async {
+    while (_replay != null) {
+      await _replay;
+    }
+  }
+
+  /// Replaces each waiting and each refused change with what [change] returns
+  /// for it. It must run inside [exclusively], like [_changeAll].
+  Future<void> replaceAll(
+    SyncMutation Function(SyncMutation mutation) change, {
+    Future<void> Function()? commit,
+  }) => _changeAll(() {
+    final waiting = pendingMutations.map(change).toList();
+    final refused = deadLetteredMutations.map(change).toList();
+    _pendingByEntity.clear();
+    deadLetteredMutations
+      ..clear()
+      ..addAll(refused);
+    waiting.forEach(_merge);
+  }, commit: commit);
+
+  /// Removes every change from memory. [clear] also removes the stored ones.
+  void forget() {
+    _removals += 1;
     _pendingByEntity.clear();
     for (final recording in _recordings) {
       recording.clear();
@@ -486,6 +542,10 @@ class OfflineSyncEngine {
     deadLetteredMutations.clear();
     _rejectionCounts.clear();
     _nextSequence = 1;
+  }
+
+  Future<void> clear() async {
+    forget();
     await _schedulePersist(null);
   }
 
@@ -501,20 +561,25 @@ class OfflineSyncEngine {
         '"dead_lettered":[${list(deadLetteredMutations)}]}';
   }
 
-  /// Adds the changes of another stored journal to this one. The newest change
-  /// of each record wins. Throws a [FormatException] when it is unreadable.
-  Future<void> mergeEncoded(String encodedJournal) async {
+  /// Adds the changes of another stored journal to this one, except those of
+  /// the records in [except]. The newest change of each record wins. Throws a
+  /// [FormatException] when it is unreadable.
+  Future<void> mergeEncoded(
+    String encodedJournal, {
+    Set<String> except = const <String>{},
+  }) async {
     final other = OfflineSyncEngine(_store)..restoreEncoded(encodedJournal);
     await exclusively(
       (_) => _changeAll(() {
         for (final mutation in other.pendingMutations) {
-          _merge(mutation);
+          if (!except.contains(mutation.entityKey)) _merge(mutation);
         }
         final known = {
           for (final refused in deadLetteredMutations) refused.mutationId,
         };
         for (final refused in other.deadLetteredMutations) {
-          if (!_pendingByEntity.containsKey(refused.entityKey) &&
+          if (!except.contains(refused.entityKey) &&
+              !_pendingByEntity.containsKey(refused.entityKey) &&
               known.add(refused.mutationId)) {
             deadLetteredMutations.add(refused);
           }

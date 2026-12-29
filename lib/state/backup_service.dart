@@ -54,7 +54,8 @@ class BackupService {
   ///
   /// The file has what this device has. For a guest that is everything, and an
   /// account is loaded completely, so `history_complete` is false only when
-  /// some Motion Coach results of the account are not on this device.
+  /// some Motion Coach results of the account are not on this device, or when
+  /// earlier records here cannot be opened.
   Future<String> exportBackupJson() async {
     final MotionSessionHistory history = MotionSessionHistory.shared;
     if (!history.isLoaded) await history.load();
@@ -69,7 +70,8 @@ class BackupService {
       'backup_version': backupVersion,
       'exported_at': DateTime.now().toUtc().toIso8601String(),
       'account_id': _account.isGuest ? null : await _account.getUID(),
-      'history_complete': !_sync.historyMayBeTruncated,
+      'history_complete':
+          !_sync.historyMayBeTruncated && !_sync.hasUnopenedRecords,
       'record_counts': <String, int>{
         RecordKind.symptoms.name: _records.log.length,
         RecordKind.medications.name: _records.schedule.length,

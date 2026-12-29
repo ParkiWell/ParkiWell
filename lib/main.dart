@@ -201,6 +201,7 @@ class _MyAppState extends State<MyApp> {
     _passwordDialogVisible = true;
     final updated = await showPasswordUpdateDialog(dialogContext);
     _passwordDialogVisible = false;
+    await singleton.endPasswordRecovery();
     if (updated != true || !mounted) return;
 
     final messengerContext = _navigatorKey.currentContext;

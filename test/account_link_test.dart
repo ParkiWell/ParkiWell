@@ -334,6 +334,7 @@ void main() {
     await tap(tester, 'Continue');
     await tester.enterText(find.byType(TextField), 'Ada');
     await openVerifiedLink(tester);
+    await settle(tester);
     expect(singleton.hasFullAccount, isTrue);
     expect(singleton.name, 'Ada');
     expect(find.text("You're all set, Ada."), findsOneWidget);
