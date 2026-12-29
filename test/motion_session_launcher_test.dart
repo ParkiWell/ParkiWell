@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
-import 'package:parkiwell/motion_coach/motion_coach_practice.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_launcher.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
@@ -14,7 +14,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final LegalAcceptance acceptance = LegalAcceptance.shared;
   const Map<String, Object> practiced = <String, Object>{
-    motionPracticeDoneKey: true,
+    motionTutorialDoneKey: true,
   };
 
   setUp(() async {

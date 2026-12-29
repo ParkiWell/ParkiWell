@@ -25,7 +25,7 @@ import 'motion_video_analyzer.dart';
 ///
 /// Debug builds on the simulator use it. A phone always uses its camera.
 class SimulatedMotionCamera implements MotionCaptureDriver {
-  SimulatedMotionCamera({required this.currentExercise});
+  SimulatedMotionCamera({required this.currentExercise, this.movementSize});
 
   static bool get isNeeded =>
       kDebugMode &&
@@ -46,6 +46,10 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   static final Map<String, _Clip> _clips = <String, _Clip>{};
 
   final MotionExerciseDefinition Function() currentExercise;
+
+  /// Sets the size of the measured movement, where 1 is the size in the video.
+  /// The default is a small first movement and full ones after it.
+  final double Function()? movementSize;
 
   final Stopwatch _clock = Stopwatch();
   final ValueNotifier<VideoPlayerController?> _picture =
@@ -118,7 +122,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
       MotionPoseSample(
         detection: clip.at(
           position,
-          size: _firstPass ? _smallMovement : 1,
+          size: movementSize?.call() ?? (_firstPass ? _smallMovement : 1),
           timestampMs: _clock.elapsedMilliseconds,
         ),
         frameWidth: _frameWidth,

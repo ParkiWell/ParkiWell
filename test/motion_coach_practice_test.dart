@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/motion_coach/motion_coach_practice.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_launcher.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,10 +12,30 @@ void main() {
   final MotionReferenceLibrary library = MotionReferenceLibrary();
 
   setUpAll(() async {
+    await library.templateFor('seated_bilateral_lateral_arm_raise');
     await library.loadGuidePoses();
     await library.loadDemonstration('seated_bilateral_lateral_arm_raise');
   });
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A cached asset belongs to the clock of the test that loaded it.
+    rootBundle.clear();
+  });
+
+  /// The picture of the instructor is decoded outside the test's clock.
+  Future<void> arrive(WidgetTester tester) async {
+    for (int i = 0; i < 20; i += 1) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+  }
+
+  Future<void> practice(WidgetTester tester) async {
+    await tester.tap(find.text('Practice without the camera'));
+    await tester.pump();
+  }
 
   Future<void> open(WidgetTester tester, {bool still = false}) async {
     await tester.binding.setSurfaceSize(const Size(402, 874));
@@ -28,14 +49,14 @@ void main() {
         ),
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showFirstMotionPractice(context, library),
+            onPressed: () => showFirstMotionTutorial(context, library),
             child: const Text('Open'),
           ),
         ),
       ),
     );
     await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
+    await arrive(tester);
   }
 
   Future<void> run(WidgetTester tester, int milliseconds) async {
@@ -46,7 +67,8 @@ void main() {
 
   testWidgets('a finger completes the first two lessons', (tester) async {
     await open(tester);
-    expect(find.text('Fit the figure inside the outline'), findsOneWidget);
+    await practice(tester);
+    expect(find.text('Fit the instructor inside the outline'), findsOneWidget);
     expect(find.text('Next'), findsNothing);
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
@@ -62,9 +84,10 @@ void main() {
 
   testWidgets('buttons complete every lesson without a drag', (tester) async {
     await open(tester);
+    await practice(tester);
     expect(find.text('Step 1 of 4'), findsOneWidget);
     for (int step = 0; step < 3; step += 1) {
-      await tester.tap(find.text('Move figure back'));
+      await tester.tap(find.text('Move back'));
       await run(tester, 700);
     }
     await tester.tap(find.text('Next'));
@@ -91,13 +114,14 @@ void main() {
     await tester.tap(find.text('Raise arms'));
     await run(tester, 2700);
     expect(find.text('Range of motion increased'), findsOneWidget);
-    expect(find.text('Open the camera'), findsOneWidget);
+    expect(find.text('Start exercise'), findsOneWidget);
   });
 
   testWidgets('each lesson can be watched, and a small movement is explained', (
     tester,
   ) async {
     await open(tester);
+    await practice(tester);
     for (int lesson = 0; lesson < 3; lesson += 1) {
       await tester.tap(find.text('Show me'));
       await run(tester, 9000);
@@ -112,18 +136,18 @@ void main() {
     await run(tester, 4500);
     expect(find.byType(MotionPoseCompare), findsNothing);
     expect(find.text('Range of motion increased'), findsOneWidget);
-    await tester.tap(find.text('Open the camera'));
+    await tester.tap(find.text('Start exercise'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
   });
 
   testWidgets('it is offered once, and Skip counts', (tester) async {
     await open(tester);
-    await tester.tap(find.text('Skip'));
+    await tester.tap(find.text('Skip tutorial'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    expect(find.text('Skip'), findsNothing);
+    await arrive(tester);
+    expect(find.text('Skip tutorial'), findsNothing);
   });
 
   testWidgets('it works with a screen reader and reduced motion', (
@@ -131,6 +155,7 @@ void main() {
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await open(tester, still: true);
+    await practice(tester);
     final slider = find.semantics.byLabel('Distance from the camera');
     for (int i = 0; i < 4; i += 1) {
       tester.semantics.increase(slider);

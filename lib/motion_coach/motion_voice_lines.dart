@@ -15,6 +15,7 @@ Set<String> coachVoiceLines() => <String>{
   ..._framingLines,
   for (final String part in _bodyParts) 'Move back to show your $part',
   ..._coachLines,
+  ..._tutorialLines,
   for (final MotionExerciseDefinition exercise
       in motionExerciseCatalog) ...<String>[
     'Begin. ${exercise.instructions}',
@@ -44,6 +45,27 @@ const List<String> _framingLines = <String>[
   'Make sure only you are in view',
   'Come a little closer',
   'Good. Stay right there',
+];
+
+/// Said by `motion_tutorial_screen.dart`, next to lines of the lists above.
+const List<String> _tutorialLines = <String>[
+  'Watch the instructor. The ring fills as the arms go up, and the check mark '
+      'shows the full range.',
+  'Your turn. Raise both arms, then lower them.',
+  'One repetition counted.',
+  "Now move with the instructor. The white marker shows the instructor's pace.",
+  'Your turn. Raise your arms, and the instructor moves with you. Do two '
+      'repetitions.',
+  'Two repetitions counted.',
+  'Next, see how a suggestion works. The instructor raises both arms only '
+      'halfway.',
+  'Your turn. Raise your arms only halfway, then lower them.',
+  'That was a full movement. Try raising your arms only halfway.',
+  'That movement was too small to count. Raise your arms a little higher, if '
+      'comfortable.',
+  'Orange shows your movement, and blue shows the guide. Raise your arms a '
+      'little higher, if comfortable.',
+  'The tutorial is complete.',
 ];
 
 const List<String> _bodyParts = <String>[

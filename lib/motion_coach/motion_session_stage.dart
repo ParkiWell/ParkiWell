@@ -285,17 +285,21 @@ class MotionRecordingNote extends StatelessWidget {
   );
 }
 
-/// How far a routine has come, as one bar per exercise.
+/// How far a routine or a tutorial has come, as one bar per part.
 class MotionRoutineProgress extends StatelessWidget {
   const MotionRoutineProgress({
     super.key,
     required this.current,
     required this.total,
+    this.part = 'Exercise',
   });
 
-  /// Position of the exercise in view, starting at 1.
+  /// Position of the part in view, starting at 1.
   final int current;
   final int total;
+
+  /// What one part is called.
+  final String part;
 
   @override
   Widget build(BuildContext context) => _TopNote(
@@ -303,7 +307,7 @@ class MotionRoutineProgress extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Exercise $current of $total'),
+        Text('$part $current of $total'),
         const SizedBox(height: 7),
         ExcludeSemantics(
           child: Row(

@@ -3,17 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_feedback.dart';
-import 'motion_body_painter.dart';
 import 'motion_coach_layout.dart';
-import 'motion_demonstration_view.dart' show GuideFigureTones;
 import 'motion_exercise_catalog.dart';
 import 'motion_pose_compare.dart';
 import 'motion_reference_library.dart';
@@ -23,84 +18,34 @@ import 'motion_session_notices.dart' show MotionButtonStack;
 import 'motion_session_outline.dart';
 import 'motion_session_stage.dart';
 import 'motion_session_panel.dart';
-
-/// Set once someone has finished or skipped the practice.
-const String motionPracticeDoneKey = 'parkiwell_motion_coach_practice_v1';
-
-/// Offer the practice before the first session with the camera.
-///
-/// Completes when the person may go on. A failure to load the practice never
-/// keeps anyone from a session.
-Future<void> showFirstMotionPractice(
-  BuildContext context,
-  MotionReferenceLibrary library,
-) async {
-  final SharedPreferences preferences = await SharedPreferences.getInstance();
-  if (preferences.getBool(motionPracticeDoneKey) ?? false) return;
-  if (!context.mounted) return;
-  await openMotionPractice(context, library: library, leadsToSession: true);
-}
-
-/// Open the practice, which needs neither the camera nor a consent. Says so
-/// when it cannot load, unless a session follows either way.
-Future<void> openMotionPractice(
-  BuildContext context, {
-  MotionReferenceLibrary? library,
-  bool leadsToSession = false,
-}) async {
-  final MotionReferenceLibrary source =
-      library ?? MotionReferenceLibrary.shared;
-  final MotionDemonstrationLoop loop;
-  try {
-    loop = await source.loadDemonstration(seatedArmRaiseExercise.exerciseId);
-    await source.loadGuidePoses();
-  } on Object catch (error, stackTrace) {
-    AppLogger().warning('Coach practice failed to load', error, stackTrace);
-    if (!leadsToSession && context.mounted) {
-      showAppMessage(context, "Couldn't open the tutorial. Try again.");
-    }
-    return;
-  }
-  if (!context.mounted) return;
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => MotionCoachPractice(
-        loop: loop,
-        guidePose: source.guidePoses?[seatedArmRaiseExercise.exerciseId],
-        leadsToSession: leadsToSession,
-      ),
-    ),
-  );
-  await (await SharedPreferences.getInstance()).setBool(
-    motionPracticeDoneKey,
-    true,
-  );
-}
+import 'motion_tutorial_instructor.dart';
 
 /// The lessons, in the order in which a session shows the same things.
 enum _Lesson { place, ring, pace, correction }
 
-/// A session with a drawn figure that the person moves.
+/// The tutorial without a camera: the person moves the instructor.
 ///
 /// Every lesson has a button for its movement and one that plays it, so
-/// nobody has to drag. A finger on the figure works as well.
+/// nobody has to drag. A finger on the picture works as well.
 ///
 /// It uses the ring, the messages, and the comparison of a real session, so
 /// what someone learns here looks the same with the camera on.
 class MotionCoachPractice extends StatefulWidget {
   const MotionCoachPractice({
     super.key,
+    required this.instructor,
     required this.loop,
     required this.guidePose,
     this.leadsToSession = false,
   });
 
-  /// The seated arm raise.
+  final TutorialInstructor instructor;
+
+  /// The seated arm raise as joints, for the picture of a small movement.
   final MotionDemonstrationLoop loop;
   final List<Offset>? guidePose;
 
-  /// Whether the camera opens after the last lesson.
+  /// Whether a session starts after the last lesson.
   final bool leadsToSession;
 
   @override
@@ -125,6 +70,10 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     vsync: this,
     duration: _guideCycle,
   )..addListener(_onGuide);
+
+  /// Height of the instructor's arms, and how much too close they are.
+  final ValueNotifier<double> _arms = ValueNotifier<double>(0);
+  final ValueNotifier<double> _closeness = ValueNotifier<double>(1);
   final ValueNotifier<MotionGauge> _gauge = ValueNotifier<MotionGauge>(
     const MotionGauge(progress: 0, guide: 0, reached: false, isTracking: true),
   );
@@ -172,6 +121,8 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _lift.dispose();
     _guide.dispose();
     _gauge.dispose();
+    _arms.dispose();
+    _closeness.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -266,6 +217,8 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   }
 
   void _publish() {
+    _arms.value = _isPlacing ? 0 : _lift.value;
+    _closeness.value = _isPlacing ? 1 - _lift.value : 0;
     _gauge.value = MotionGauge(
       progress: _lift.value,
       guide: _lesson == _Lesson.pace
@@ -384,16 +337,19 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   // ----------------------------------------------------------------- layout
 
   String get _headline => switch (_lesson) {
-    _Lesson.place => 'Fit the figure inside the outline',
-    _Lesson.ring => "Raise and lower the figure's arms",
+    _Lesson.place => 'Fit the instructor inside the outline',
+    _Lesson.ring => "Raise and lower the instructor's arms",
     _Lesson.pace => 'Move in time with the guide',
     _Lesson.correction => 'Watch a repetition with a smaller range',
   };
 
   /// What to look for in the picture, and what it means in a session.
   String get _explanation => switch (_lesson) {
+    _Lesson.place when _done =>
+      'In a session, stay at this distance while you exercise, so the camera '
+          'can see the areas it measures.',
     _Lesson.place =>
-      'Tap "Move figure back" or drag the figure down. In a session, move '
+      'Tap "Move back" or drag the picture down. In a session, move '
           'back until your body fits the outline, so the camera can see the '
           'areas it measures.',
     _Lesson.ring =>
@@ -414,7 +370,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   };
 
   String get _moveLabel => _isPlacing
-      ? 'Move figure back'
+      ? 'Move back'
       : _isRaised
       ? 'Lower arms'
       : 'Raise arms';
@@ -493,7 +449,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
             label: !isLast
                 ? 'Next'
                 : widget.leadsToSession
-                ? 'Open the camera'
+                ? 'Start exercise'
                 : 'Done',
             onPressed: _next,
           ),
@@ -591,14 +547,13 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
               ClipRect(
                 child: Padding(
                   padding: EdgeInsets.only(top: top),
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _FigurePainter(
-                        figure: _figure,
-                        lift: _lift,
-                        placing: _isPlacing,
-                      ),
-                    ),
+                  child: TutorialInstructorView(
+                    instructor: widget.instructor,
+                    lift: _arms,
+                    closeness: _closeness,
+                    showJoints: !_isPlacing,
+                    // It would run through the outline.
+                    showCredit: !_isPlacing,
                   ),
                 ),
               ),
@@ -632,7 +587,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
                 left: MotionGaugeRing.inset + 18,
                 top: top + 26,
                 child: widget.leadsToSession
-                    // The button lies over the figure and must not cover it.
+                    // The button lies over the picture and must not cover it.
                     ? MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.2,
                         child: MotionCapsuleButton(
@@ -698,58 +653,4 @@ class _LiftedFigure {
       for (int i = 0; i < 33; i += 1) Offset.lerp(from[i], to[i], mix)!,
     ];
   }
-}
-
-class _FigurePainter extends CustomPainter {
-  _FigurePainter({
-    required this.figure,
-    required this.lift,
-    required this.placing,
-  }) : super(repaint: lift);
-
-  final _LiftedFigure figure;
-  final Animation<double> lift;
-  final bool placing;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Rect bounds = figure.bounds;
-    if (size.isEmpty || bounds.isEmpty) return;
-    if (placing) {
-      canvas.drawPath(
-        motionBodyPath(
-          MotionExercisePosture.seated,
-          size,
-          zoom: 1 + 1.3 * (1 - lift.value),
-        ),
-        Paint()..color = const Color(0xFF8FB2F5),
-      );
-      return;
-    }
-    final List<Offset> pose = figure.at(lift.value);
-    final Rect box = (Offset.zero & size).deflate(size.width * 0.13);
-    final double scale = math.min(
-      box.width / bounds.width,
-      box.height / bounds.height,
-    );
-    final Offset origin = box.center - bounds.center * scale;
-    const GuideFigureTones tones = GuideFigureTones(
-      body: Color(0xFF8FB2F5),
-      highlight: Colors.white,
-      stool: Color(0xFF284B9B),
-    );
-    paintGuideFigure(
-      canvas,
-      <Offset>[for (final Offset point in pose) origin + point * scale],
-      body: tones.body,
-      highlight: tones.highlight,
-      stool: tones.stool,
-      active: placing ? const <int>{} : seatedArmRaiseExercise.activeLandmarks,
-      seated: true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_FigurePainter oldDelegate) =>
-      oldDelegate.placing != placing || oldDelegate.figure != figure;
 }
