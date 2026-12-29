@@ -19,6 +19,8 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
   bool isGuest = false;
   @override
+  bool isOnline = true;
+  @override
   String? cloudSessionUserId = 'me';
   @override
   String image = '';
@@ -184,7 +186,7 @@ void main() {
 
       Navigator.of(tester.element(find.byType(AccountScreen))).pop();
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('I already have an account'));
+      await tapVisible(tester, find.text('Sign in'));
       expect(
         tester.widget<AccountScreen>(find.byType(AccountScreen)).startInSignIn,
         isTrue,
@@ -198,12 +200,13 @@ void main() {
 
       for (final title in [
         'Urgent help',
-        'Call the helpline',
+        'Call 988',
+        "Call the Parkinson's Foundation Helpline",
         'Find a specialist',
         'Events calendar',
         'Daily living guides',
-        'Educational videos',
-        'Latest research',
+        'Exercise videos',
+        "Parkinson's research",
       ]) {
         expect(find.text(title), findsOneWidget);
       }
@@ -219,7 +222,10 @@ void main() {
 
       expect(find.textContaining('not available in this version'), findsOne);
       expect(find.text('Create an account'), findsNothing);
-      expect(find.text('Call the helpline'), findsOneWidget);
+      expect(
+        find.text("Call the Parkinson's Foundation Helpline"),
+        findsOneWidget,
+      );
     });
 
     testWidgets('signing in opens the feed', (tester) async {
@@ -250,11 +256,11 @@ void main() {
   testWidgets('reporting asks first and reaches the backend', (tester) async {
     await pumpCommunity(tester);
     await tapVisible(tester, find.byTooltip('Post options').last);
-    expect(find.text('Delete'), findsNothing);
+    expect(find.text('Delete post'), findsNothing);
     await tapVisible(tester, find.text('Report post'));
     expect(singleton.calls, ['load']);
 
-    await tapVisible(tester, find.text('Report'));
+    await tapVisible(tester, find.text('Send report'));
     expect(singleton.calls.last, 'report theirs');
   });
 
@@ -262,7 +268,7 @@ void main() {
     await pumpCommunity(tester);
     await tapVisible(tester, find.byTooltip('Post options').last);
     await tapVisible(tester, find.text('Block member'));
-    await tapVisible(tester, find.text('Block'));
+    await tapVisible(tester, find.text('Block member'));
     expect(find.text('Words of theirs'), findsNothing);
 
     await tester.tap(find.text('Undo'));
@@ -286,10 +292,10 @@ void main() {
     await pumpCommunity(tester);
     await tapVisible(tester, find.byTooltip('Post options').first);
     expect(find.text('Report post'), findsNothing);
-    await tapVisible(tester, find.text('Delete'));
+    await tapVisible(tester, find.text('Delete post'));
     expect(singleton.calls, ['load']);
 
-    await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete'));
+    await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete post'));
     expect(singleton.calls.last, 'delete mine');
     expect(find.text('Words of mine'), findsNothing);
   });
@@ -300,14 +306,14 @@ void main() {
     await pumpCommunity(tester);
     await tester.tap(find.text('Write a post'));
     await tester.pumpAndSettle();
-    expect(find.text('You appear as Member-123456.'), findsOneWidget);
+    expect(find.text('Posting as Member-123456'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Hello');
     await tester.pump();
     singleton
       ..succeeds = false
       ..error = 'You are posting quite often.';
-    await tester.tap(find.text('Share post'));
+    await tester.tap(find.text('Publish post'));
     await tester.pumpAndSettle();
 
     expect(singleton.calls.last, 'post General: Hello');
@@ -321,11 +327,38 @@ void main() {
     await tester.enterText(find.byType(TextField), 'I am struggling');
     await tester.pump();
     singleton.support = 'You are not alone.';
-    await tester.tap(find.text('Send comment'));
+    await tester.tap(find.text('Post comment'));
     await tester.pumpAndSettle();
 
     expect(singleton.calls.last, 'comment I am struggling');
     expect(find.text('You are not alone.').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a failed load tells offline from other failures', (
+    tester,
+  ) async {
+    final failing = _FailingLoad(singleton..communityPosts.clear());
+    singleton = failing;
+    await pumpCommunity(tester);
+    expect(find.text("Couldn't load posts"), findsOneWidget);
+
+    failing.isOnline = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text("You're offline"), findsOneWidget);
+  });
+
+  testWidgets('a post shows its topic and counts in words', (tester) async {
+    singleton
+      ..communityPosts.clear()
+      ..addPost('tips', 'other', topic: 'Exercise Tips')
+      ..addPost('new', 'other')
+      ..communityPosts[0]['likes'] = 1
+      ..communityPosts[1]['likes'] = 0;
+    await pumpCommunity(tester);
+    expect(find.text('Just now · Exercise tips'), findsOneWidget);
+    expect(find.text('1 like'), findsOneWidget);
+    expect(find.text('Like'), findsOneWidget);
   });
 
   testWidgets('the feed fits a small phone with large text', (tester) async {

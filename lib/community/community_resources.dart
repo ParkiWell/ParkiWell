@@ -4,10 +4,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/soft_breaks.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/canvas_rows.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
-import '../widgets/silk.dart';
+import '../widgets/status_card.dart';
 
 class _Resource {
   final String title;
@@ -17,43 +19,38 @@ class _Resource {
   const _Resource(this.title, this.description, this.url);
 }
 
-const List<(String, List<_Resource>)> _groups = [
-  (
-    'Find care and people',
-    [
-      _Resource(
-        'Find a specialist',
-        'Movement disorder experts',
-        'https://www.parkinson.org/living-with-parkinsons/finding-care',
-      ),
-      _Resource(
-        'Events calendar',
-        'Webinars, support groups, and meetups',
-        'https://www.parkinson.org/events',
-      ),
-    ],
+const String _helplineNumber = '1-800-473-4636';
+
+const _Resource _specialist = _Resource(
+  'Find a specialist',
+  "Movement disorder specialists and care teams, from the Parkinson's "
+      'Foundation',
+  'https://www.parkinson.org/living-with-parkinsons/finding-care',
+);
+
+const List<_Resource> _education = [
+  _Resource(
+    'Daily living guides',
+    "From the Parkinson's Foundation",
+    'https://www.parkinson.org/living-with-parkinsons',
   ),
-  (
-    'Learn',
-    [
-      _Resource(
-        'Daily living guides',
-        'Practical help for each day',
-        'https://www.parkinson.org/living-with-parkinsons',
-      ),
-      _Resource(
-        'Educational videos',
-        "From Power for Parkinson's",
-        'https://www.powerforparkinsons.org/youtube',
-      ),
-      _Resource(
-        'Latest research',
-        'Recent studies and findings',
-        'https://www.parkinson.org/research',
-      ),
-    ],
+  _Resource(
+    'Exercise videos',
+    "From Power for Parkinson's",
+    'https://www.powerforparkinsons.org/youtube',
+  ),
+  _Resource(
+    "Parkinson's research",
+    "From the Parkinson's Foundation",
+    'https://www.parkinson.org/research',
   ),
 ];
+
+const _Resource _events = _Resource(
+  'Events calendar',
+  "Webinars, support groups, and meetups, from the Parkinson's Foundation",
+  'https://www.parkinson.org/events',
+);
 
 Future<void> _openLink(BuildContext context, String title, String url) async {
   HapticUtils.lightImpact();
@@ -63,7 +60,9 @@ Future<void> _openLink(BuildContext context, String title, String url) async {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
     return;
   }
-  messenger.showSnackBar(SnackBar(content: Text('$title could not open.')));
+  messenger.showSnackBar(
+    SnackBar(content: Text("Couldn't open $title. Try again.")),
+  );
 }
 
 Future<void> _callHelpline(BuildContext context) async {
@@ -76,7 +75,7 @@ Future<void> _callHelpline(BuildContext context) async {
   if (!context.mounted) return;
   await _openLink(
     context,
-    'The helpline page',
+    'the helpline page',
     'https://www.parkinson.org/resources-support',
   );
 }
@@ -90,51 +89,64 @@ Future<void> _callCrisisLine(BuildContext context) async {
   }
   messenger.showSnackBar(
     const SnackBar(
-      content: Text('This device cannot call. Dial 988 from a phone.'),
+      content: Text("This device can't make calls. Dial 988 from a phone."),
     ),
   );
 }
 
-/// Help and links that need no account, urgent help first.
+/// Help and links that need no account, urgent help first and apart from
+/// the rest.
 class CommunityResources extends StatelessWidget {
-  /// Puts urgent help on the one silk surface of the screen. False uses a
-  /// plain surface, for a screen that already has one.
-  final bool leads;
-
-  const CommunityResources({super.key, required this.leads});
+  const CommunityResources({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (leads)
-          const HeroSurface(seed: 3.6, child: _UrgentHelp(onSilk: true))
-        else
-          const GlassSurface(child: _UrgentHelp(onSilk: false)),
-        for (final (title, resources) in _groups) ...[
-          const SizedBox(height: AppSpace.section),
-          CanvasHeading(title: title),
-          const SizedBox(height: 4),
-          for (final resource in resources)
-            CanvasRow(
-              title: resource.title,
-              subtitle: resource.description,
-              semanticLabel:
-                  '${resource.title}. ${resource.description}. Opens outside '
-                  'ParkiWell',
-              trailing: Icon(
-                AppIcons.external,
-                size: 20,
-                color: colors.primary,
-              ),
-              onTap: () => _openLink(context, resource.title, resource.url),
+        StatusCard(
+          title: 'Urgent help',
+          tone: StatusTone.attention,
+          lines: const [
+            'In an emergency, call your local emergency number.',
+            'In a mental health crisis in the US, call or text 988.',
+          ],
+          actions: [
+            ModernButton(
+              text: 'Call 988',
+              icon: AppIcons.call,
+              isOutlined: true,
+              onPressed: () => _callCrisisLine(context),
             ),
-        ],
-        const SizedBox(height: 12),
+          ],
+        ),
+        _ResourceGroup(
+          title: "Parkinson's support",
+          rows: [
+            CanvasRow(
+              title: "Call the Parkinson's Foundation Helpline",
+              subtitle: usesLargeText(context)
+                  ? withSoftBreaks(_helplineNumber)
+                  : _helplineNumber,
+              semanticLabel:
+                  "Call the Parkinson's Foundation Helpline, $_helplineNumber",
+              trailing: const _RowMark(AppIcons.call),
+              onTap: () => _callHelpline(context),
+            ),
+            const _LinkRow(_specialist),
+          ],
+        ),
+        _ResourceGroup(
+          title: 'Educational resources',
+          rows: [for (final resource in _education) _LinkRow(resource)],
+        ),
+        const _ResourceGroup(
+          title: 'Events and support groups',
+          rows: [_LinkRow(_events)],
+        ),
+        const SizedBox(height: AppSpace.s4),
         Text(
-          'These links open outside ParkiWell.',
+          'Links open outside ParkiWell.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -142,79 +154,53 @@ class CommunityResources extends StatelessWidget {
   }
 }
 
-class _UrgentHelp extends StatelessWidget {
-  final bool onSilk;
+class _ResourceGroup extends StatelessWidget {
+  final String title;
+  final List<Widget> rows;
 
-  const _UrgentHelp({required this.onSilk});
+  const _ResourceGroup({required this.title, required this.rows});
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final ink = onSilk ? Colors.white : colors.textPrimary;
-    final body = textTheme.bodyLarge?.copyWith(
-      color: onSilk ? Colors.white.withValues(alpha: 0.92) : null,
-    );
-    final callCrisisLine = TextButton(
-      onPressed: () {
-        HapticUtils.lightImpact();
-        _callCrisisLine(context);
-      },
-      style: TextButton.styleFrom(
-        foregroundColor: onSilk ? Colors.white : colors.primary,
-        minimumSize: const Size.fromHeight(AppSpace.control),
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: onSilk ? Colors.white.withValues(alpha: 0.7) : colors.border,
-            width: 1.2,
-          ),
-        ),
-      ),
-      child: const Text('Call 988', style: TextStyle(fontSize: 17)),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            'Urgent help',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.6),
-            style: (onSilk ? textTheme.headlineMedium : textTheme.headlineSmall)
-                ?.copyWith(color: ink),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'In an emergency, call your local emergency number. In a mental '
-          'health crisis in the US, call or text 988.',
-          style: body,
-        ),
-        const SizedBox(height: 16),
-        callCrisisLine,
-        const SizedBox(height: 26),
-        Text(
-          "Questions about Parkinson's",
-          style: textTheme.titleLarge?.copyWith(color: ink),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          "The Parkinson's Foundation Helpline is 1-800-473-4636.",
-          style: body,
-        ),
-        const SizedBox(height: 16),
-        ModernButton(
-          text: 'Call the helpline',
-          icon: AppIcons.call,
-          isOutlined: !onSilk,
-          backgroundColor: onSilk ? Colors.white : null,
-          textColor: onSilk ? SilkPalette.card.deep : null,
-          onPressed: () => _callHelpline(context),
-        ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: AppSpace.section),
+      CanvasHeading(title: title),
+      const SizedBox(height: AppSpace.s1),
+      for (final (index, row) in rows.indexed) ...[
+        if (index > 0) Divider(height: 1, color: context.colors.divider),
+        row,
       ],
-    );
-  }
+    ],
+  );
+}
+
+class _LinkRow extends StatelessWidget {
+  final _Resource resource;
+
+  const _LinkRow(this.resource);
+
+  @override
+  Widget build(BuildContext context) => CanvasRow(
+    title: resource.title,
+    subtitle: resource.description,
+    semanticLabel:
+        '${resource.title}. ${resource.description}. Opens outside ParkiWell',
+    trailing: const _RowMark(AppIcons.external),
+    onTap: () => _openLink(context, resource.title, resource.url),
+  );
+}
+
+/// What a tap on the row does: a call, or a page outside the app.
+class _RowMark extends StatelessWidget {
+  final IconData icon;
+
+  const _RowMark(this.icon);
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    icon,
+    size: scaledIconSize(context, 20),
+    color: context.colors.primary,
+  );
 }

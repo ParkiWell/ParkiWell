@@ -42,3 +42,11 @@ String sentence(String phrase) =>
 /// "1 change" or "3 changes".
 String counted(int count, String singular, [String? plural]) =>
     '$count ${count == 1 ? singular : plural ?? '${singular}s'}';
+
+/// "a", "a and b", or "a, b, and c".
+String listed(List<String> items) => switch (items) {
+  [] => '',
+  [final only] => only,
+  [final first, final second] => '$first and $second',
+  [...final rest, final last] => '${rest.join(', ')}, and $last',
+};

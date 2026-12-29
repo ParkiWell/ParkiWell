@@ -2,18 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../screens/account_screen.dart';
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'account_snapshot.dart';
 import 'backup_file.dart';
 import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
 
-/// Backs up now, explains what is not backed up, and saves or restores a
-/// copy of the records.
+/// The state of the backup with the action it calls for, and backup files the
+/// person keeps on their own.
 class BackupPage extends StatefulWidget {
   final AccountReader readAccount;
 
@@ -26,6 +28,9 @@ class BackupPage extends StatefulWidget {
 class _BackupPageState extends State<BackupPage> {
   final _singleton = Singleton();
   late AccountSnapshot _account = widget.readAccount();
+
+  /// True after a backup started here did not finish.
+  bool _lastAttemptFailed = false;
 
   @override
   void initState() {
@@ -45,98 +50,103 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _backUpNow() async {
-    final messenger = ScaffoldMessenger.of(context);
+    // Refused changes go back in the queue, or the backup skips them.
+    if (_account.refused > 0) await _singleton.retryDeadLetteredMutations();
     final done = await _singleton.syncNow();
     if (!mounted) return;
-    _onChange();
-    if (done) {
-      HapticUtils.success();
-      return;
-    }
-    HapticUtils.error();
-    showSettingsMessage(
-      messenger,
-      'The backup did not finish. Your records are safe on this phone.',
-    );
+    done ? HapticUtils.success() : HapticUtils.error();
+    // The status card announces the result.
+    setState(() {
+      _lastAttemptFailed = !done;
+      _account = widget.readAccount();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final account = _account;
-    final status = describeBackup(account, DateTime.now());
+    final status = describeBackup(
+      account,
+      DateTime.now(),
+      lastAttemptFailed: _lastAttemptFailed,
+    );
     final guest = account.isGuest;
 
     return AppPage(
       title: 'Backup and data',
       body: SettingsScroll(
         children: [
-          SettingsLead(
+          StatusCard(
             title: status.title,
-            body: guest
-                ? 'There is no other copy. If this phone is lost, your '
-                      'records go with it.'
-                : status.detail,
-            live: true,
-          ),
-          if (account.refused > 0) ...[
-            const SizedBox(height: 24),
-            ModernButton(
-              text: 'See what is missing',
-              onPressed: () =>
-                  openSettingsPage<void>(context, const RefusedChangesPage()),
-            ),
-          ],
-          if (!guest) ...[
-            SizedBox(height: account.refused > 0 ? 12 : 24),
-            if (account.signedIn)
-              ModernButton(
-                text: 'Back up now',
-                isOutlined: account.refused > 0,
-                isLoading: account.syncing,
-                onPressed: _backUpNow,
-              )
-            else
-              ModernButton(
-                text: 'Sign in again',
-                isOutlined: account.refused > 0,
-                onPressed: () => openSettingsPage<bool>(
-                  context,
-                  const AccountScreen(startInSignIn: true),
+            lines: [status.detail],
+            isLive: true,
+            tone: switch (status.state) {
+              BackupState.attention => StatusTone.attention,
+              BackupState.upToDate => StatusTone.done,
+              _ => StatusTone.neutral,
+            },
+            icon: switch (status.state) {
+              BackupState.onThisDevice => AppIcons.phone,
+              BackupState.working => AppIcons.refresh,
+              BackupState.waiting => AppIcons.clock,
+              _ => null,
+            },
+            actions: [
+              if (guest) ...[
+                if (account.accountsAvailable)
+                  ModernButton(
+                    text: 'Create an account',
+                    onPressed: () =>
+                        openSettingsPage<bool>(context, const AccountScreen()),
+                  ),
+              ] else if (account.signedIn)
+                ModernButton(
+                  text: 'Back up now',
+                  isOutlined: status.state == BackupState.upToDate,
+                  isLoading: account.syncing,
+                  onPressed: _backUpNow,
+                )
+              else
+                ModernButton(
+                  text: 'Sign in again',
+                  onPressed: () => openSettingsPage<bool>(
+                    context,
+                    const AccountScreen(startInSignIn: true),
+                  ),
                 ),
-              ),
-          ],
+              if (account.refused > 0)
+                TextActionButton(
+                  text: 'View backup details',
+                  onPressed: () => openSettingsPage<void>(
+                    context,
+                    const RefusedChangesPage(),
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
-            header: 'Your own copy',
+            header: 'Backup files',
             footer: account.olderHistoryHidden
-                ? 'This phone shows your most recent records. Your account '
-                      'holds the full history, so a copy saved here has only '
-                      'the recent part.'
+                ? 'This device shows your most recent records. Your full '
+                      'history is in your account, so a file exported here '
+                      'contains only the recent records.'
                 : null,
             children: [
               // The Builder gives the share sheet the row it belongs to.
               Builder(
                 builder: (context) => ValueRow(
-                  title: 'Save a copy',
+                  title: 'Export a backup file',
                   onTap: () => saveBackupFile(context),
                 ),
               ),
               ValueRow(
-                title: 'Restore from a copy',
+                title: 'Restore from a backup file',
                 onTap: () =>
                     openSettingsPage<void>(context, const RestorePage()),
               ),
             ],
           ),
-          if (guest && account.accountsAvailable) ...[
-            const SizedBox(height: 20),
-            CanvasRow(
-              title: 'Back up with an account',
-              subtitle: 'Your records upload once you sign up',
-              onTap: () =>
-                  openSettingsPage<bool>(context, const AccountScreen()),
-            ),
-          ],
         ],
       ),
     );

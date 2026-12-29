@@ -4,7 +4,10 @@ import '../services/content_filter.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/labeled_field.dart';
+import '../widgets/modern_button.dart' show buttonTextScaler;
 import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_widgets.dart';
@@ -85,26 +88,13 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   Future<void> _leave() async {
     if (_isSaving) return;
     if (_hasUnsavedText) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          scrollable: true,
-          title: const Text('Leave without saving?'),
-          content: const Text('Your text will be lost.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(dialogContext).colorScheme.error,
-              ),
-              child: const Text('Leave'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Keep writing'),
-            ),
-          ],
-        ),
+      final discard = await showChoiceDialog<bool>(
+        context,
+        title: _isNew ? 'Discard this post?' : 'Discard changes?',
+        message: 'Your text will not be saved.',
+        primary: const DialogChoice('Keep writing', false),
+        others: const [DialogChoice('Discard', true, isDestructive: true)],
+        cancelLabel: null,
       );
       if (discard != true || !mounted) return;
     }
@@ -132,9 +122,15 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           child: _isSaving
               ? const SizedBox.square(
                   dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    semanticsLabel: 'Saving',
+                  ),
                 )
-              : Text(_isNew ? 'Share post' : 'Save changes'),
+              : Text(
+                  _isNew ? 'Publish post' : 'Save changes',
+                  textScaler: buttonTextScaler(context),
+                ),
         ),
         body: Builder(builder: _buildForm),
       ),
@@ -149,24 +145,30 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_displayName case final name?) ...[
+          if (_displayName case final name? when _isNew) ...[
+            MemberName(name, prefix: 'Posting as'),
+            const SizedBox(height: AppSpace.s1),
             Text(
-              'You appear as $name.',
-              style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
+              'Other members will see this name. You can change it in '
+              'Settings, under Community privacy.',
+              style: textTheme.bodyMedium,
             ),
-            const SizedBox(height: AppSpace.tight),
+            const SizedBox(height: AppSpace.s6),
           ],
-          TextField(
-            controller: _controller,
-            minLines: 6,
-            maxLines: null,
-            maxLength: _maxLength,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            style: textTheme.bodyLarge?.copyWith(fontSize: 19),
-            decoration: const InputDecoration(
-              hintText: 'Ask a question, or share what helped you today.',
-              hintMaxLines: 4,
+          LabeledField(
+            label: 'Post',
+            child: TextField(
+              controller: _controller,
+              minLines: 5,
+              maxLines: null,
+              maxLength: _maxLength,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: 'Ask a question or share an experience.',
+                hintMaxLines: 4,
+              ),
             ),
           ),
           if (_error case final error?) ...[
@@ -176,7 +178,11 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(AppIcons.warning, size: 22, color: colors.error),
+                  Icon(
+                    AppIcons.warning,
+                    size: scaledIconSize(context, 22),
+                    color: colors.error,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -188,10 +194,12 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.s6),
           ChoiceGroup<String>(
             title: 'Topic',
-            options: [for (final topic in postTopics) (topic, topic)],
+            options: [
+              for (final topic in postTopics) (topic, topicLabel(topic)),
+            ],
             selected: _topic,
             onSelected: (topic) {
               HapticUtils.selectionClick();

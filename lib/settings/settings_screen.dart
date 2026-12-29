@@ -1,13 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../motion_coach/motion_coach_preferences.dart';
 import '../services/medication_reminder_service.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'account_header.dart';
 import 'account_snapshot.dart';
 import 'appearance_page.dart';
@@ -21,8 +22,8 @@ import 'settings_widgets.dart';
 import 'sign_out.dart';
 import 'theme_preview.dart';
 
-/// The first page of Settings: the person, a short list of what they can
-/// change with its current value, and the account actions.
+/// The first page of Settings: the person, a backup that needs attention, a
+/// short list of what they can change, and the account actions.
 class SettingsScreen extends StatefulWidget {
   /// Replaced in tests, which have no backend to sign in to.
   final AccountReader readAccount;
@@ -35,7 +36,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _singleton = Singleton();
-  final _coaching = MotionCoachPreferences.shared;
   final _reminders = MedicationReminderService();
 
   late AccountSnapshot _account = widget.readAccount();
@@ -48,7 +48,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _singleton.addListener(_onChange);
-    if (!_coaching.isLoaded) unawaited(_coaching.load());
     _loadValues();
   }
 
@@ -95,53 +94,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) await _loadValues();
   }
 
+  void _openBackup() => _open(BackupPage(readAccount: widget.readAccount));
+
   @override
   Widget build(BuildContext context) {
     final account = _account;
     final colors = context.colors;
     final realName = _realName;
+    final backup = describeBackup(account, DateTime.now());
+    final invites = account.isGuest && account.accountsAvailable;
+    final needsAttention = backup.state == BackupState.attention;
 
     return AppPage(
       title: 'Settings',
       body: SettingsScroll(
         children: [
           AccountHeader(account: account),
-          if (account.isGuest && account.accountsAvailable) ...[
-            const SizedBox(height: 24),
+          if (invites) ...[
+            const SizedBox(height: AppSpace.s6),
             const AccountInvitation(),
+          ] else if (needsAttention) ...[
+            const SizedBox(height: AppSpace.s6),
+            StatusCard(
+              title: backup.title,
+              lines: [backup.detail],
+              tone: StatusTone.attention,
+              isLive: true,
+              actions: [
+                ModernButton(
+                  text: 'View backup options',
+                  isOutlined: true,
+                  onPressed: _openBackup,
+                ),
+              ],
+            ),
           ],
           const SizedBox(height: AppSpace.section),
           GroupedSection(
+            header: 'Preferences',
             children: [
               ValueRow(
                 title: 'Appearance',
                 value: _appearance.label,
-                trailing: Container(
-                  width: 32,
-                  height: 44,
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: colors.border.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  child: ThemePreview(choice: _appearance, radius: 8),
-                ),
+                // Large text needs the width of the picture.
+                trailing: usesLargeText(context)
+                    ? null
+                    : Container(
+                        width: 32,
+                        height: 44,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: colors.border.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: ThemePreview(choice: _appearance, radius: 8),
+                      ),
                 onTap: () => _open(const AppearancePage()),
               ),
               ValueRow(
-                title: 'Reminders',
+                title: 'Medication reminders',
                 value: _reminderValue,
                 onTap: () => _open(const RemindersPage()),
               ),
               if (motionCoachAvailable)
-                ListenableBuilder(
-                  listenable: _coaching,
-                  builder: (context, _) => ValueRow(
-                    title: 'Motion coach',
-                    value: _coaching.speechEnabled ? 'Voice on' : 'Voice off',
-                    onTap: () => _open(const CoachingPage()),
-                  ),
+                ValueRow(
+                  title: 'Motion Coach',
+                  onTap: () => _open(const CoachingPage()),
                 ),
               if (!account.isGuest)
                 ValueRow(
@@ -150,16 +169,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? null
                       : realName
                       ? 'Real name'
-                      : 'Private name',
+                      : 'Alias',
                   onTap: () => _open(const CommunityPrivacyPage()),
                 ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Data and support',
+            children: [
               ValueRow(
                 title: 'Backup and data',
-                // The header above already says where a guest's records are.
-                value: account.isGuest
-                    ? null
-                    : describeBackup(account, DateTime.now()).short,
-                onTap: () => _open(BackupPage(readAccount: widget.readAccount)),
+                // A card above already gives the state in these two cases.
+                value: invites || needsAttention ? null : backup.short,
+                onTap: _openBackup,
               ),
               ValueRow(
                 title: 'Help and about',
@@ -167,24 +190,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 44),
+          const SizedBox(height: AppSpace.section),
           if (!account.isGuest) ...[
-            CanvasRow(
-              title: 'Sign out',
-              chevron: false,
-              onTap: () => confirmSignOut(context, account),
+            GroupedSection(
+              children: [
+                _ActionRow(
+                  title: 'Sign out',
+                  onTap: () => confirmSignOut(context, account),
+                ),
+              ],
             ),
-            Divider(color: colors.divider),
+            const SizedBox(height: AppSpace.s6),
           ],
-          CanvasRow(
-            title: account.isGuest
-                ? 'Erase everything on this phone'
-                : 'Delete account',
-            destructive: true,
-            onTap: () => _open(ErasePage(isGuest: account.isGuest)),
+          GroupedSection(
+            children: [
+              _ActionRow(
+                title: account.isGuest ? 'Erase all data' : 'Delete account',
+                isDestructive: true,
+                onTap: () => _open(ErasePage(isGuest: account.isGuest)),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+/// A row that starts an action of the account.
+class _ActionRow extends StatelessWidget {
+  final String title;
+  final bool isDestructive;
+  final VoidCallback onTap;
+
+  const _ActionRow({
+    required this.title,
+    required this.onTap,
+    this.isDestructive = false,
+  });
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: GroupedRow(
+        title: title,
+        destructive: isDestructive,
+        chevron: false,
+        onTap: () {
+          HapticUtils.lightImpact();
+          onTap();
+        },
+      ),
+    ),
+  );
 }

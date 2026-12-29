@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/soft_breaks.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 
 /// Shows crisis support resources when the last community action contained
 /// crisis language. The content is never blocked for this reason. The
@@ -96,6 +99,30 @@ class AuthorMark extends StatelessWidget {
   }
 }
 
+/// The name of a member, which wraps after the hyphen of an alias when text
+/// is large.
+class MemberName extends StatelessWidget {
+  final String name;
+
+  /// Goes before the name, as in "Posting as".
+  final String? prefix;
+
+  /// Goes after the name, as in "(you)".
+  final String? suffix;
+
+  const MemberName(this.name, {super.key, this.prefix, this.suffix});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = [?prefix, name, ?suffix].join(' ');
+    return Text(
+      usesLargeText(context) ? withSoftBreaks(text) : text,
+      semanticsLabel: text,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+  }
+}
+
 /// One option in a set of topics or orders.
 ///
 /// The selected state shows a filled shape and a check, so it does not
@@ -124,7 +151,9 @@ class ChoicePill extends StatelessWidget {
       onTap: onTap,
       child: Material(
         color: selected ? context.filledButtonColor : colors.surface,
-        shape: StadiumBorder(
+        // A full capsule on one line. Two lines keep the same corners.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
           side: selected
               ? BorderSide.none
               : BorderSide(color: colors.border, width: 1.2),
@@ -140,7 +169,11 @@ class ChoicePill extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (selected) ...[
-                    Icon(AppIcons.check, size: 16, color: foreground),
+                    Icon(
+                      AppIcons.check,
+                      size: scaledIconSize(context, 16),
+                      color: foreground,
+                    ),
                     const SizedBox(width: 8),
                   ],
                   Flexible(
@@ -178,6 +211,14 @@ class ChoiceGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pills = [
+      for (final (value, label) in options)
+        ChoicePill(
+          label: label,
+          selected: value == selected,
+          onTap: () => onSelected(value),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -185,19 +226,19 @@ class ChoiceGroup<T> extends StatelessWidget {
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final (value, label) in options)
-              ChoicePill(
-                label: label,
-                selected: value == selected,
-                onTap: () => onSelected(value),
-              ),
-          ],
-        ),
+        const SizedBox(height: AppSpace.heading),
+        if (usesLargeText(context))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, pill) in pills.indexed) ...[
+                if (index > 0) const SizedBox(height: AppSpace.s2),
+                pill,
+              ],
+            ],
+          )
+        else
+          Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s3, children: pills),
       ],
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
 import 'modern_button.dart' show buttonTextScaler;
 
 /// Shows a short confirmation at the bottom of the screen, in place of any
@@ -42,19 +43,27 @@ class DialogChoice<T> {
   final bool isDestructive;
 }
 
+/// Extra room around the text of an [AlertDialog]. Flutter shrinks the
+/// dialog's own padding to a third as text grows, which puts large text
+/// against the edge.
+EdgeInsets dialogTextInset(BuildContext context) => usesLargeText(context)
+    ? const EdgeInsets.fromLTRB(10, 10, 10, 0)
+    : EdgeInsets.zero;
+
 /// Asks a question and returns the answer, or null when it is dismissed.
 ///
 /// The buttons are stacked at full width, so they are easy to hit and never
 /// wrap into a ragged row. [primary] comes first and is filled. Make it the
 /// safe answer when another one loses data: a destructive answer in [others]
-/// then sits last, apart from the rest.
+/// then sits last, apart from the rest. Pass a null [cancelLabel] when an
+/// answer already leaves everything as it is.
 Future<T?> showChoiceDialog<T>(
   BuildContext context, {
   required String title,
   required String message,
   required DialogChoice<T> primary,
   List<DialogChoice<T>> others = const [],
-  String cancelLabel = 'Cancel',
+  String? cancelLabel = 'Cancel',
 }) => showDialog<T>(
   context: context,
   builder: (dialogContext) {
@@ -64,8 +73,14 @@ Future<T?> showChoiceDialog<T>(
     final destructive = others.where((choice) => choice.isDestructive);
     return AlertDialog(
       scrollable: true,
-      title: Text(title),
-      content: Text(message),
+      title: Padding(
+        padding: dialogTextInset(dialogContext),
+        child: Text(title),
+      ),
+      content: Padding(
+        padding: dialogTextInset(dialogContext),
+        child: Text(message),
+      ),
       actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
       actions: [
         MediaQuery(
@@ -96,11 +111,13 @@ Future<T?> showChoiceDialog<T>(
                   child: Text(choice.label, textAlign: TextAlign.center),
                 ),
               ],
-              const SizedBox(height: AppSpace.s2),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(cancelLabel, textAlign: TextAlign.center),
-              ),
+              if (cancelLabel != null) ...[
+                const SizedBox(height: AppSpace.s2),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(cancelLabel, textAlign: TextAlign.center),
+                ),
+              ],
               for (final choice in destructive) ...[
                 const SizedBox(height: AppSpace.s4),
                 TextButton(

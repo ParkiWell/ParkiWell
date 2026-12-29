@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
-/// Asks for the usual reminder time. Returns null when dismissed.
+/// Asks for the default reminder time. Returns null when dismissed.
 Future<TimeOfDay?> showReminderTimeSheet(
   BuildContext context,
   TimeOfDay initialTime,
@@ -39,18 +39,18 @@ class _ReminderTimeSheetState extends State<_ReminderTimeSheet> {
     final today = DateTime.now();
 
     return SheetFrame(
-      title: 'Usual time',
+      title: 'Default reminder time',
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ModernButton(
-            text: 'Remind me at ${_pending.format(context)}',
+            text: 'Set to ${_pending.format(context)}',
             onPressed: () => Navigator.pop(context, _pending),
           ),
           const SizedBox(height: 8),
-          TextButton(
+          TextActionButton(
+            text: 'Cancel',
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
           ),
         ],
       ),
@@ -65,7 +65,8 @@ class _ReminderTimeSheetState extends State<_ReminderTimeSheet> {
               ),
             ),
             // The wheel rows have a fixed height, so the numerals stop
-            // growing at 1.3x.
+            // growing at 1.3x. The button below repeats the chosen time at
+            // full size.
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
               child: CupertinoDatePicker(

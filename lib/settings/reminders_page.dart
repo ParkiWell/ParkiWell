@@ -7,15 +7,14 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
-import '../widgets/liquid_glass.dart' show surfaceShadow;
-import '../widgets/modern_button.dart';
+import '../widgets/empty_state.dart';
 import 'friendly_dates.dart';
 import 'reminder_time_sheet.dart';
 import 'settings_widgets.dart';
 
 typedef _ReminderSlot = ({String name, int weekday, TimeOfDay time});
 
-/// Whether the phone lets ParkiWell show notifications. This only reads the
+/// Whether the device lets ParkiWell show notifications. This only reads the
 /// setting and never prompts. A platform that cannot answer counts as
 /// allowed, so no false alarm appears.
 Future<bool> notificationsAllowed() async {
@@ -37,7 +36,7 @@ Future<bool> notificationsAllowed() async {
   return true;
 }
 
-/// "Reminders" in one or two words, for the settings list.
+/// The state of the reminders in one word, for the settings list.
 String describeReminders({required bool enabled, required bool allowed}) =>
     !enabled
     ? 'Off'
@@ -73,7 +72,7 @@ class _RemindersPageState extends State<RemindersPage> {
   bool _exact = true;
   TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
 
-  /// True after a request that the phone refused. Coming back from system
+  /// True after a request that the device refused. Coming back from system
   /// settings with the permission granted then finishes the request.
   bool _wanted = false;
 
@@ -94,7 +93,7 @@ class _RemindersPageState extends State<RemindersPage> {
     final enabled = await _reminders.remindersEnabled();
     final time = await _reminders.reminderTime();
     if (!mounted) return;
-    // The saved choice shows at once. The phone answers the two questions
+    // The saved choice shows at once. The device answers the two questions
     // below through a plugin, which can take longer.
     setState(() {
       _loaded = true;
@@ -156,47 +155,20 @@ class _RemindersPageState extends State<RemindersPage> {
   void _openAlarmSettings() =>
       AppSettings.openAppSettings(type: AppSettingsType.alarm);
 
-  /// What the reminders do now, from the schedule itself.
-  ({String title, String? body}) _lead(
-    List<_ReminderSlot> slots,
-    DateTime now,
-  ) {
-    if (_wanted || (_enabled && !_allowed)) {
-      return (title: 'Reminders are blocked', body: null);
-    }
-    if (!_enabled) {
-      return (
-        title: 'A nudge at medication time',
-        body: 'ParkiWell can notify you when a dose is due.',
-      );
-    }
-    if (slots.isEmpty) {
-      return (
-        title: 'Nothing to remind you about yet',
-        body: 'Add a medication and its reminders start by themselves.',
-      );
-    }
+  /// The medication and time of the next reminder.
+  String _nextReminder(List<_ReminderSlot> slots, DateTime now) {
+    if (slots.isEmpty) return 'No doses scheduled';
     final next = slots.first;
     final passedToday =
         next.time.hour * 60 + next.time.minute <= now.hour * 60 + now.minute;
     var days = (next.weekday - now.weekday) % 7;
     if (days == 0 && passedToday) days = 7;
-    final at = DateTime(
-      now.year,
-      now.month,
-      now.day + days,
-      next.time.hour,
-      next.time.minute,
-    );
-    return (
-      title: sentence(
-        '${relativeDay(at, now)} at ${next.time.format(context)}',
-      ),
-      body: 'Your next reminder is for ${next.name}.',
-    );
+    final day = DateTime(now.year, now.month, now.day + days);
+    return '${next.name}\n${sentence(relativeDay(day, now))} at '
+        '${next.time.format(context)}';
   }
 
-  int get _usingUsualTime => _singleton.schedule
+  int get _usingDefaultTime => _singleton.schedule
       .where(
         (entry) => MedicationReminderService.doseTimesFromText(
           entry.length > 3 ? entry[3] : '',
@@ -215,24 +187,21 @@ class _RemindersPageState extends State<RemindersPage> {
     );
     final unset =
         slots.length - MedicationReminderService.maxScheduledReminders;
-    final lead = _lead(slots, now);
     final hasMedications = _singleton.schedule.isNotEmpty;
 
     return AppPage(
-      title: 'Reminders',
+      title: 'Medication reminders',
       body: !_loaded
           ? const SizedBox.expand()
           : SettingsScroll(
               children: [
-                SettingsLead(title: lead.title, body: lead.body, live: true),
-                const SizedBox(height: 28),
                 if (blocked) ...[
                   SettingsNotice(
-                    title: 'Notifications are off for ParkiWell',
+                    title: 'Notifications are turned off',
                     body:
-                        'Turn them on in your phone\'s settings, then come '
-                        'back here.',
-                    actionLabel: 'Open phone settings',
+                        'To receive reminders, allow notifications for '
+                        'ParkiWell in your device settings.',
+                    actionLabel: 'Open device settings',
                     onAction: _openNotificationSettings,
                   ),
                   const SizedBox(height: AppSpace.tight),
@@ -241,54 +210,60 @@ class _RemindersPageState extends State<RemindersPage> {
                   children: [
                     SwitchRow(
                       title: 'Medication reminders',
+                      subtitle: 'Get a notification at each scheduled dose.',
                       value: _enabled,
                       onChanged: _toggle,
                     ),
+                    if (_enabled && !blocked && hasMedications)
+                      MergeSemantics(
+                        child: GroupedRow(
+                          title: 'Next reminder',
+                          subtitle: _nextReminder(slots, now),
+                        ),
+                      ),
+                    if (_enabled)
+                      ValueRow(
+                        title: 'Default time',
+                        value: _time.format(context),
+                        subtitle: _defaultTimeNote(hasMedications),
+                        onTap: _pickTime,
+                      ),
                   ],
                 ),
-                if (_enabled) ...[
+                if (_enabled && !_exact && !blocked) ...[
                   const SizedBox(height: AppSpace.tight),
-                  _UsualTimeCard(
-                    time: _time,
-                    note: !hasMedications
-                        ? 'For medications without a time of their own.'
-                        : _usingUsualTime == 0
-                        ? 'Not in use now. Each of your medications has its '
-                              'own times.'
-                        : 'Used for ${counted(_usingUsualTime, 'medication')} '
-                              'without a time of '
-                              '${_usingUsualTime == 1 ? 'its' : 'their'} own.',
-                    onChange: _pickTime,
+                  SettingsNotice(
+                    title: 'Reminders may be a few minutes late',
+                    body:
+                        'Exact alarms are turned off for ParkiWell on this '
+                        'device.',
+                    actionLabel: 'Allow exact alarms',
+                    onAction: _openAlarmSettings,
                   ),
-                  if (!_exact && !blocked) ...[
-                    const SizedBox(height: AppSpace.tight),
-                    SettingsNotice(
-                      title: 'Reminders may come a few minutes late',
-                      body:
-                          'Your phone has exact alarms turned off for '
-                          'ParkiWell.',
-                      actionLabel: 'Allow exact alarms',
-                      onAction: _openAlarmSettings,
-                    ),
-                  ],
-                  if (unset > 0) ...[
-                    const SizedBox(height: AppSpace.tight),
-                    SettingsNotice(
-                      title:
-                          '${counted(unset, 'reminder')} a week cannot be set',
-                      body:
-                          'Your phone holds up to '
-                          '${MedicationReminderService.maxScheduledReminders} '
-                          'medication reminders. The soonest ones are set. '
-                          'Check your schedule for later doses.',
-                    ),
-                  ],
+                ],
+                if (_enabled && unset > 0) ...[
+                  const SizedBox(height: AppSpace.tight),
+                  SettingsNotice(
+                    title:
+                        "${counted(unset, 'weekly reminder')} can't be "
+                        'scheduled',
+                    body:
+                        'This device can hold up to '
+                        '${MedicationReminderService.maxScheduledReminders} '
+                        'medication reminders, and the earliest ones are '
+                        'scheduled. Check your medication schedule for later '
+                        'doses.',
+                  ),
                 ],
                 if (!hasMedications) ...[
-                  const SizedBox(height: 28),
-                  ModernButton(
-                    text: 'Add a medication',
-                    onPressed: () async {
+                  const SizedBox(height: AppSpace.section),
+                  EmptyState(
+                    title: 'No medications added',
+                    body:
+                        'Add a medication and its schedule to receive '
+                        'reminders.',
+                    actionLabel: 'Add a medication',
+                    onAction: () async {
                       await Navigator.pushNamed(context, '/editScheduleScreen');
                       if (mounted) setState(() {});
                     },
@@ -298,59 +273,14 @@ class _RemindersPageState extends State<RemindersPage> {
             ),
     );
   }
-}
 
-/// The usual time in large numerals, with the button that changes it.
-class _UsualTimeCard extends StatelessWidget {
-  final TimeOfDay time;
-  final String note;
-  final VoidCallback onChange;
-
-  const _UsualTimeCard({
-    required this.time,
-    required this.note,
-    required this.onChange,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colors.hairline),
-        boxShadow: surfaceShadow(context),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Usual time', style: textTheme.titleMedium),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                time.format(context),
-                style: textTheme.displayMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(note, style: textTheme.bodyMedium),
-            const SizedBox(height: 20),
-            ModernButton(
-              text: 'Change time',
-              isOutlined: true,
-              onPressed: onChange,
-            ),
-          ],
-        ),
-      ),
-    );
+  /// Which medications the default time applies to.
+  String _defaultTimeNote(bool hasMedications) {
+    final count = _usingDefaultTime;
+    if (!hasMedications) return 'For medications without a dose time.';
+    if (count == 0) {
+      return 'Not in use, because every medication has its own dose times.';
+    }
+    return 'Used for ${counted(count, 'medication')} without a dose time.';
   }
 }

@@ -102,7 +102,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                         SliverPadding(
                           padding: pagePadding(context).copyWith(top: 0),
                           sliver: const SliverToBoxAdapter(
-                            child: CommunityResources(leads: true),
+                            child: CommunityResources(),
                           ),
                         ),
                       ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import 'community_comments_sheet.dart';
 import 'community_feed_controller.dart';
@@ -20,14 +21,12 @@ class CommunityPostTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final time = formatPostTime(post.createdAt);
     final topic = post.topic;
-    // At large text sizes the mark leaves the row, so the name keeps the
-    // width to stay on one line.
-    final showMark = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+    // Large text needs the width of the mark.
+    final showMark = !usesLargeText(context);
 
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 8),
+      padding: const EdgeInsets.only(top: AppSpace.s6, bottom: AppSpace.s3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -39,43 +38,42 @@ class CommunityPostTile extends StatelessWidget {
                   imagePath: post.authorImage,
                   ownImagePath: feed.singleton.image,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpace.s3),
               ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      feed.isOwn(post)
-                          ? '${post.authorName} (you)'
-                          : post.authorName,
-                      style: textTheme.titleMedium,
+                    MemberName(
+                      post.authorName,
+                      suffix: feed.isOwn(post) ? '(you)' : null,
                     ),
-                    Text(
-                      topic == null ? time : '$time in $topic',
-                      style: textTheme.bodySmall,
-                    ),
+                    MetadataLine([
+                      formatPostTime(post.createdAt),
+                      if (topic != null && topic.isNotEmpty) topicLabel(topic),
+                    ], style: textTheme.bodySmall),
                   ],
                 ),
               ),
               _PostMenu(post: post, feed: feed),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            post.content,
-            style: textTheme.bodyLarge?.copyWith(fontSize: 18, height: 1.45),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.s3),
+          Text(post.content, style: textTheme.bodyLarge),
+          const SizedBox(height: AppSpace.s2),
           Transform.translate(
             // Lines the first glyph up with the text above it.
             offset: const Offset(-12, 0),
             child: Wrap(
-              spacing: 12,
+              spacing: AppSpace.s2,
               children: [
                 _PostAction(
                   icon: post.isLiked ? AppIcons.likeFill : AppIcons.like,
-                  label: post.likes == 0 ? 'Like' : '${post.likes}',
+                  label: switch (post.likes) {
+                    0 => 'Like',
+                    1 => '1 like',
+                    final count => '$count likes',
+                  },
                   semanticLabel:
                       '${post.isLiked ? 'Unlike' : 'Like'}, '
                       '${post.likes} ${post.likes == 1 ? 'like' : 'likes'}',
@@ -118,22 +116,32 @@ class _PostMenu extends StatelessWidget {
     }) => PopupMenuItem(
       value: action,
       height: AppSpace.control,
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: color),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: color),
+        ),
       ),
     );
 
     return PopupMenuButton<VoidCallback>(
       tooltip: 'Post options',
-      icon: Icon(AppIcons.more, color: context.colors.textTertiary),
+      icon: Icon(AppIcons.more, color: context.colors.textSecondary),
       constraints: const BoxConstraints(minWidth: 220),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        item('Share', () => sharePost(context, post)),
+        item('Share post', () => sharePost(context, post)),
         if (feed.isOwn(post)) ...[
-          item('Edit', () => openPostComposer(context, feed, editing: post)),
-          item('Delete', () => deletePost(context, feed, post), color: error),
+          item(
+            'Edit post',
+            () => openPostComposer(context, feed, editing: post),
+          ),
+          item(
+            'Delete post',
+            () => deletePost(context, feed, post),
+            color: error,
+          ),
         ] else ...[
           item('Report post', () => reportPost(context, feed, post)),
           item('Block member', () => blockAuthor(context, feed, post)),

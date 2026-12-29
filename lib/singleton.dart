@@ -3362,7 +3362,8 @@ class Singleton extends ChangeNotifier {
   }) async {
     try {
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         await _markSyncPending('Cloud unavailable - showing local cache');
         return communityPosts;
       }
@@ -3413,7 +3414,7 @@ class Singleton extends ChangeNotifier {
       // Still return the cache so the feed renders, but record the
       // failure: rendering stale data as fresh with no signal hides
       // being offline from the user.
-      _lastCommunityError = 'Showing saved posts; could not refresh.';
+      _lastCommunityError = "Couldn't refresh the feed. Showing saved posts.";
       _logger.error('Error loading community posts', e, stackTrace);
       return communityPosts;
     }
@@ -3492,24 +3493,27 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
-        _lastCommunityError = 'Unable to verify your profile.';
+        _lastCommunityError =
+            "Couldn't confirm your account. Sign in again, then try once more.";
         return false;
       }
 
       if (!await _underPostRateLimit()) {
         _lastCommunityError =
-            'You are posting quite often. Please wait a while and try again.';
+            'You have reached the posting limit for now. Try again later.';
         return false;
       }
 
@@ -3524,13 +3528,13 @@ class Singleton extends ChangeNotifier {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'Post does not meet community safety guidelines.';
+            'This post does not follow the community guidelines.';
         return false;
       }
 
       final safeContent = (moderation.sanitizedContent ?? content).trim();
       if (safeContent.isEmpty) {
-        _lastCommunityError = 'Post cannot be empty.';
+        _lastCommunityError = 'Enter some text before you publish.';
         return false;
       }
 
@@ -3547,7 +3551,8 @@ class Singleton extends ChangeNotifier {
         profileImage: _cloudSafeProfileImage(image),
       );
       if (!saved) {
-        _lastCommunityError = 'Unable to share post right now.';
+        _lastCommunityError =
+            "Couldn't publish your post. Check your connection and try again.";
         return false;
       }
       await _recordPostForRateLimit();
@@ -3572,7 +3577,7 @@ class Singleton extends ChangeNotifier {
       _logger.error('Error creating community post', e, stackTrace);
       _lastCommunityError =
           CloudBackendService.communityRejectionMessage(e) ??
-          'Unable to share post right now.';
+          "Couldn't publish your post. Check your connection and try again.";
       return false;
     }
   }
@@ -3585,13 +3590,15 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
 
@@ -3606,13 +3613,13 @@ class Singleton extends ChangeNotifier {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'Post does not meet community safety guidelines.';
+            'This post does not follow the community guidelines.';
         return false;
       }
 
       final safeContent = (moderation.sanitizedContent ?? content).trim();
       if (safeContent.isEmpty) {
-        _lastCommunityError = 'Post cannot be empty.';
+        _lastCommunityError = 'Enter some text before you publish.';
         return false;
       }
 
@@ -3622,7 +3629,8 @@ class Singleton extends ChangeNotifier {
         category: category,
       );
       if (!updated) {
-        _lastCommunityError = 'Unable to update post right now.';
+        _lastCommunityError =
+            "Couldn't save your changes. Check your connection and try again.";
         return false;
       }
 
@@ -3639,7 +3647,8 @@ class Singleton extends ChangeNotifier {
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error updating community post', e, stackTrace);
-      _lastCommunityError = 'Unable to update post right now.';
+      _lastCommunityError =
+          "Couldn't save your changes. Check your connection and try again.";
       return false;
     }
   }
@@ -3648,13 +3657,15 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final deleted = await _cloud.deleteCommunityPost(postId);
       if (!deleted) {
-        _lastCommunityError = 'Unable to delete post right now.';
+        _lastCommunityError =
+            "Couldn't delete your post. Check your connection and try again.";
         return false;
       }
 
@@ -3667,7 +3678,8 @@ class Singleton extends ChangeNotifier {
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error deleting community post', e, stackTrace);
-      _lastCommunityError = 'Unable to delete post right now.';
+      _lastCommunityError =
+          "Couldn't delete your post. Check your connection and try again.";
       return false;
     }
   }
@@ -3676,18 +3688,21 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
-        _lastCommunityError = 'Unable to verify your profile.';
+        _lastCommunityError =
+            "Couldn't confirm your account. Sign in again, then try once more.";
         return false;
       }
 
@@ -3696,7 +3711,8 @@ class Singleton extends ChangeNotifier {
         userId: uid,
       );
       if (likeResult == null) {
-        _lastCommunityError = 'Unable to like post right now.';
+        _lastCommunityError =
+            "Couldn't update your like. Check your connection and try again.";
         return false;
       }
       // likeResult false means the like already existed; treat as success
@@ -3713,7 +3729,8 @@ class Singleton extends ChangeNotifier {
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error liking post', e, stackTrace);
-      _lastCommunityError = 'Unable to like post right now.';
+      _lastCommunityError =
+          "Couldn't update your like. Check your connection and try again.";
       return false;
     }
   }
@@ -3852,12 +3869,14 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
       final reported = await _cloud.reportCommunityPost(
@@ -3865,12 +3884,14 @@ class Singleton extends ChangeNotifier {
         reason: reason,
       );
       if (!reported) {
-        _lastCommunityError = 'Unable to report post right now.';
+        _lastCommunityError =
+            "Couldn't send your report. Check your connection and try again.";
       }
       return reported;
     } catch (e, stackTrace) {
       _logger.error('Error reporting post', e, stackTrace);
-      _lastCommunityError = 'Unable to report post right now.';
+      _lastCommunityError =
+          "Couldn't send your report. Check your connection and try again.";
       return false;
     }
   }
@@ -3882,12 +3903,14 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
       final reported = await _cloud.reportCommunityComment(
@@ -3895,12 +3918,14 @@ class Singleton extends ChangeNotifier {
         reason: reason,
       );
       if (!reported) {
-        _lastCommunityError = 'Unable to report comment right now.';
+        _lastCommunityError =
+            "Couldn't send your report. Check your connection and try again.";
       }
       return reported;
     } catch (e, stackTrace) {
       _logger.error('Error reporting comment', e, stackTrace);
-      _lastCommunityError = 'Unable to report comment right now.';
+      _lastCommunityError =
+          "Couldn't send your report. Check your connection and try again.";
       return false;
     }
   }
@@ -3909,13 +3934,15 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
 
@@ -3924,7 +3951,8 @@ class Singleton extends ChangeNotifier {
         userId: uid,
       );
       if (result == null) {
-        _lastCommunityError = 'Unable to update like right now.';
+        _lastCommunityError =
+            "Couldn't update your like. Check your connection and try again.";
         return false;
       }
 
@@ -3939,7 +3967,8 @@ class Singleton extends ChangeNotifier {
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error unliking post', e, stackTrace);
-      _lastCommunityError = 'Unable to update like right now.';
+      _lastCommunityError =
+          "Couldn't update your like. Check your connection and try again.";
       return false;
     }
   }
@@ -3970,18 +3999,21 @@ class Singleton extends ChangeNotifier {
     try {
       _lastCommunityError = null;
       if (!_cloud.isEnabled) {
-        _lastCommunityError = 'Cloud sync unavailable.';
+        _lastCommunityError =
+            'Community is unavailable right now. Try again later.';
         return false;
       }
 
       final uid = await _resolveUserId();
       if (uid == null) {
-        _lastCommunityError = 'Complete profile setup first.';
+        _lastCommunityError =
+            'Create an account or sign in to participate in Community.';
         return false;
       }
 
       if (!await _ensureCloudUserRecord(uid)) {
-        _lastCommunityError = 'Unable to verify your profile.';
+        _lastCommunityError =
+            "Couldn't confirm your account. Sign in again, then try once more.";
         return false;
       }
 
@@ -3996,13 +4028,13 @@ class Singleton extends ChangeNotifier {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'Comment does not meet community safety guidelines.';
+            'This comment does not follow the community guidelines.';
         return false;
       }
 
       final safeContent = (moderation.sanitizedContent ?? content).trim();
       if (safeContent.isEmpty) {
-        _lastCommunityError = 'Comment cannot be empty.';
+        _lastCommunityError = 'Enter a comment before you send it.';
         return false;
       }
 
@@ -4019,7 +4051,8 @@ class Singleton extends ChangeNotifier {
         profileImage: _cloudSafeProfileImage(image),
       );
       if (!saved) {
-        _lastCommunityError = 'Unable to add comment right now.';
+        _lastCommunityError =
+            "Couldn't add your comment. Check your connection and try again.";
         return false;
       }
 
@@ -4052,7 +4085,7 @@ class Singleton extends ChangeNotifier {
       _logger.error('Error creating comment', e, stackTrace);
       _lastCommunityError =
           CloudBackendService.communityRejectionMessage(e) ??
-          'Unable to add comment right now.';
+          "Couldn't add your comment. Check your connection and try again.";
       return false;
     }
   }

@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/canvas_rows.dart' show CanvasHeading;
+import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 
 export '../widgets/canvas_rows.dart' show CanvasRow;
 
 /// Widest a settings column grows on an iPad.
 const double kSettingsMaxWidth = 640;
-
-/// Above this text scale a value moves below its label.
-bool _stacksValues(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale(10) > 13;
 
 /// The scroll view of a settings page.
 class SettingsScroll extends StatelessWidget {
@@ -62,7 +61,7 @@ class ValueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = this.value;
     // A count of a few digits fits beside the title at any text size.
-    final stacked = value != null && value.length > 3 && _stacksValues(context);
+    final stacked = value != null && value.length > 3 && usesLargeText(context);
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -71,7 +70,8 @@ class ValueRow extends StatelessWidget {
           subtitle: stacked ? [value, ?subtitle].join('\n') : subtitle,
           value: stacked ? null : value,
           trailing: trailing,
-          chevron: true,
+          // The largest text needs this width for a word like "Appearance".
+          chevron: MediaQuery.textScalerOf(context).scale(10) <= 26,
           onTap: () {
             HapticUtils.lightImpact();
             onTap();
@@ -106,22 +106,40 @@ class SwitchRow extends StatelessWidget {
       onChanged!(next);
     }
 
+    final toggle = Switch.adaptive(
+      value: value,
+      onChanged: onChanged == null ? null : change,
+    );
+    final row = GroupedRow(
+      title: title,
+      subtitle: subtitle,
+      onTap: onChanged == null ? null : () => change(!value),
+      chevron: false,
+      trailing: usesLargeText(context) ? null : toggle,
+    );
+    if (!usesLargeText(context)) return MergeSemantics(child: row);
+    // Large text needs the full width, so the switch moves below it.
     return MergeSemantics(
-      child: GroupedRow(
-        title: title,
-        subtitle: subtitle,
-        onTap: onChanged == null ? null : () => change(!value),
-        trailing: Switch.adaptive(
-          value: value,
-          onChanged: onChanged == null ? null : change,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.card,
+              0,
+              AppSpace.card,
+              AppSpace.s4,
+            ),
+            child: toggle,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A problem with its remedy. It sits on a tinted panel so it stands out
-/// from the white surfaces, and it announces itself when it appears.
+/// A problem with its remedy. It announces itself when it appears.
 class SettingsNotice extends StatelessWidget {
   final String title;
   final String body;
@@ -137,100 +155,51 @@ class SettingsNotice extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(
-            colors.warning.withValues(alpha: 0.05),
-            colors.surface,
-          ),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: colors.warning.withValues(alpha: 0.45)),
+  Widget build(BuildContext context) => StatusCard(
+    title: title,
+    lines: [body],
+    tone: StatusTone.attention,
+    isLive: true,
+    actions: [
+      if (actionLabel != null)
+        ModernButton(
+          text: actionLabel!,
+          isOutlined: true,
+          onPressed: () => onAction?.call(),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    AppIcons.warning,
-                    size: scaledIconSize(context, 24),
-                    color: colors.warning,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(title, style: textTheme.titleMedium)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(body, style: textTheme.bodyMedium),
-              if (actionLabel != null) ...[
-                const SizedBox(height: 18),
-                OutlinedButton(
-                  onPressed: () {
-                    HapticUtils.lightImpact();
-                    onAction!();
-                  },
-                  child: Text(actionLabel!),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    ],
+  );
 }
 
-/// The lead of a settings page: one large line and an optional second one,
-/// set straight on the canvas.
-class SettingsLead extends StatelessWidget {
+/// A heading on the page, aligned with the headings of a [GroupedSection].
+class SettingsHeading extends StatelessWidget {
   final String title;
-  final String? body;
 
-  /// Announces a change of the text, for a status that updates in place.
-  final bool live;
-
-  const SettingsLead({
-    super.key,
-    required this.title,
-    this.body,
-    this.live = false,
-  });
+  const SettingsHeading(this.title, {super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            liveRegion: live,
-            child: Text(title, style: textTheme.headlineMedium),
-          ),
-          if (body != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              body!,
-              style: textTheme.bodyLarge?.copyWith(
-                color: context.colors.textSecondary,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
+    child: CanvasHeading(title: title),
+  );
+}
+
+/// An explanation set straight on the page, above the controls it is about.
+class SettingsText extends StatelessWidget {
+  final String text;
+
+  const SettingsText(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
+    child: Text(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
+    ),
+  );
 }
 
 /// Shows [message] in place of any message still on screen.

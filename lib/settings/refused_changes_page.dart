@@ -4,19 +4,23 @@ import '../services/offline_sync_engine.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 /// Names a change the server refused, in the words of the app.
-({String title, String action}) describeMutation(SyncMutation mutation) {
+({String title, String? kind, String action}) describeMutation(
+  SyncMutation mutation,
+) {
   final kind = switch (mutation.entityType) {
     SyncEntityType.log => 'Symptom entry',
     SyncEntityType.schedule => 'Medication',
     SyncEntityType.recoverySession => 'Practice session',
     SyncEntityType.medicationEvent => 'Dose record',
-    SyncEntityType.motionSession => 'Motion coach result',
+    SyncEntityType.motionSession => 'Motion Coach result',
   };
   final payload = mutation.payload;
   final detail =
@@ -28,12 +32,13 @@ import 'settings_widgets.dart';
               '')
           .toString()
           .trim();
-  final action = mutation.operation == SyncMutationOperation.delete
-      ? 'removed'
-      : 'saved';
-  return detail.isEmpty
-      ? (title: kind, action: sentence(action))
-      : (title: detail, action: '$kind, $action');
+  return (
+    title: detail.isEmpty ? kind : detail,
+    kind: detail.isEmpty ? null : kind,
+    action: mutation.operation == SyncMutationOperation.delete
+        ? 'Deleted'
+        : 'Saved',
+  );
 }
 
 /// Lists the changes that could not be backed up, with a retry for all.
@@ -55,36 +60,27 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
     if (!mounted) return;
     showSettingsMessage(
       messenger,
-      'Trying ${counted(requeued, 'change')} again.',
+      'Trying to back up ${counted(requeued, 'change')} again.',
     );
     Navigator.pop(context);
   }
 
   Future<void> _discard() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        scrollable: true,
-        actionsOverflowButtonSpacing: 8,
-        title: const Text('Stop trying to back these up?'),
-        content: const Text(
-          'They never reach your account, and this phone may lose them the '
-          'next time it updates from there.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Keep them'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            style: destructiveButtonStyle(c),
-            child: const Text('Stop trying'),
-          ),
-        ],
-      ),
+    final one = _changes.length == 1;
+    final discard = await showChoiceDialog<bool>(
+      context,
+      title: 'Stop backing up ${one ? 'this change' : 'these changes'}?',
+      message:
+          '${counted(_changes.length, 'change')} will never be saved to your '
+          'account, and ${one ? 'it' : 'they'} may be removed from this device '
+          'the next time it updates from your account. This cannot be undone.',
+      primary: const DialogChoice('Try again', false),
+      others: const [
+        DialogChoice('Stop backing up', true, isDestructive: true),
+      ],
     );
-    if (confirmed != true) return;
+    if (discard == null || !mounted) return;
+    if (!discard) return _retry();
     HapticUtils.mediumImpact();
     await Singleton().discardDeadLetteredMutations();
     if (mounted) Navigator.pop(context);
@@ -95,7 +91,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
     final textTheme = Theme.of(context).textTheme;
     final now = DateTime.now();
     return AppPage(
-      title: 'Not backed up',
+      title: 'Backup details',
       dock: ModernButton(
         text: 'Try again',
         isLoading: _retrying,
@@ -106,24 +102,23 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
           padding: pagePadding(context),
           itemCount: _changes.length + 2,
           separatorBuilder: (_, index) => index == 0 || index >= _changes.length
-              ? const SizedBox(height: 20)
+              ? const SizedBox(height: AppSpace.s6)
               : Divider(color: context.colors.divider),
           itemBuilder: (context, index) {
             if (index == 0) {
-              return SettingsLead(
-                title:
-                    '${counted(_changes.length, 'change')} did not reach '
-                    'your account',
-                body: 'Everything here is still saved on this phone.',
+              return SettingsText(
+                "${counted(_changes.length, 'change')} couldn't be backed up. "
+                '${_changes.length == 1 ? 'It is' : 'They are'} still stored '
+                'on this device.',
               );
             }
             if (index == _changes.length + 1) {
-              return TextButton(
+              return TextActionButton(
+                text: _changes.length == 1
+                    ? 'Stop backing up this change'
+                    : 'Stop backing up these changes',
+                isDestructive: true,
                 onPressed: _discard,
-                style: TextButton.styleFrom(
-                  foregroundColor: context.colors.error,
-                ),
-                child: const Text('Stop trying to back these up'),
               );
             }
             final change = _changes[index - 1];
@@ -131,19 +126,19 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
             return MergeSemantics(
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 14,
+                  horizontal: AppSpace.s1,
+                  vertical: AppSpace.s3,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(words.title, style: textTheme.titleMedium),
-                    const SizedBox(height: 3),
-                    Text(
+                    const SizedBox(height: AppSpace.s1),
+                    MetadataLine([
+                      ?words.kind,
                       '${words.action} '
-                      '${relativeMoment(change.clientUpdatedAt.toLocal(), now)}',
-                      style: textTheme.bodyMedium,
-                    ),
+                          '${relativeMoment(change.clientUpdatedAt.toLocal(), now)}',
+                    ]),
                   ],
                 ),
               ),
