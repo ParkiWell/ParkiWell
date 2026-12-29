@@ -1,606 +1,442 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/custom_symptoms.dart';
 import '../services/tutorial_targets.dart';
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/log_timestamp.dart';
+import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/liquid_glass.dart';
-import '../widgets/tutorial_overlay.dart';
+import '../widgets/modern_button.dart';
+import 'choice_tile.dart';
+import 'confirm_delete.dart';
+import 'custom_symptom_sheet.dart';
+import 'day_words.dart';
+import 'saved_confirmation.dart';
+import 'severity_picker.dart';
+import 'saved_symptom.dart';
 
-enum _WhenPreset { now, today, custom }
-
+/// Logs a new symptom, or edits the saved one with [entryId].
 class EditLogScreen extends StatefulWidget {
-  const EditLogScreen({super.key});
+  final String? entryId;
+
+  /// Selected when the form opens, for a shortcut that names a symptom.
+  final String? initialSymptom;
+
+  const EditLogScreen({super.key, this.entryId, this.initialSymptom});
 
   @override
   State<EditLogScreen> createState() => _EditLogScreenState();
 }
 
-class _EditLogScreenState extends State<EditLogScreen>
-    with SingleTickerProviderStateMixin {
-  static const List<String> _severityOptions = <String>[
-    'Very Mild',
-    'Mild',
-    'Moderate',
-    'Severe',
-    'Very Severe',
-  ];
-  static const List<String> _months = <String>[
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
+class _EditLogScreenState extends State<EditLogScreen> {
+  final _singleton = Singleton();
+  final _note = TextEditingController();
+  final _noteFocus = FocusNode();
+  final _scroll = ScrollController();
 
-  final singleton = Singleton();
-  final _symptomController = TextEditingController();
-  final _symptomFocus = FocusNode();
+  /// The entry as it was when the form opened. A part that the person does
+  /// not change is saved back exactly as it was stored.
+  SavedSymptom? _original;
+  String? _symptom;
+  Severity? _severity = Severity.moderate;
 
-  late final AnimationController _introController;
-  late final Animation<double> _fade;
-  late final Animation<Offset> _slide;
-
-  DateTime _selectedDateTime = DateTime.now();
-  String _selectedSeverity = 'Moderate';
-  _WhenPreset _selectedPreset = _WhenPreset.now;
+  /// Null means now for a new entry, and unchanged for a saved one.
+  DateTime? _chosenTime;
+  bool _whenOpen = false;
   bool _isSaving = false;
+  bool _isSaved = false;
+  String? _error;
+  Timer? _leave;
+
+  /// Characters allowed in the note.
+  late final int _noteLimit;
+
+  bool get _isEditing => widget.entryId != null;
+  DateTime get _shownTime => _chosenTime ?? _original?.at ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    final reduceMotion = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
-    _introController = AnimationController(
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      vsync: this,
-    )..forward();
-    _fade = CurvedAnimation(
-      parent: _introController,
-      curve: Curves.easeOutCubic,
-    );
-    _slide = Tween<Offset>(
-      begin: const Offset(0, 0.018),
-      end: Offset.zero,
-    ).animate(_fade);
+    _symptom = widget.initialSymptom;
+    final id = widget.entryId;
+    final original = _original = id == null
+        ? null
+        : SavedSymptom.find(_singleton, id);
+    if (original != null) {
+      final parts = splitSymptom(original.text);
+      _symptom = parts.symptom;
+      _note.text = parts.note;
+      _severity = original.severity;
+    }
+    // An imported note can be longer, and it must stay editable.
+    _noteLimit = math.max(260, _note.text.length);
   }
 
   @override
   void dispose() {
-    _introController.dispose();
-    _symptomController.dispose();
-    _symptomFocus.dispose();
+    _leave?.cancel();
+    _note.dispose();
+    _noteFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Color _severityColor(String severity, AppColors colors) {
-    if (severity == 'Very Mild' || severity == 'Mild') return colors.success;
-    if (severity == 'Moderate') return colors.warning;
-    return colors.error;
-  }
-
-  String _formatDisplayDate(DateTime value) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final date = DateTime(value.year, value.month, value.day);
-    if (date == today) return 'Today';
-    if (date == today.subtract(const Duration(days: 1))) return 'Yesterday';
-    return '${_months[value.month - 1]} ${value.day}, ${value.year}';
-  }
-
-  String _formatDisplayTime(DateTime value) {
-    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
-    final minute = value.minute.toString().padLeft(2, '0');
-    final suffix = value.hour >= 12 ? 'PM' : 'AM';
-    return '$hour:$minute $suffix';
-  }
-
-  bool _isToday(DateTime value) {
-    final now = DateTime.now();
-    return value.year == now.year &&
-        value.month == now.month &&
-        value.day == now.day;
-  }
-
-  String _formatStorageTime(DateTime value) {
-    final hour = value.hour.toString().padLeft(2, '0');
-    final minute = value.minute.toString().padLeft(2, '0');
-    final day = value.day.toString().padLeft(2, '0');
-    return '$hour:$minute, $day ${_months[value.month - 1]} ${value.year}';
-  }
-
-  void _selectPreset(_WhenPreset preset) {
-    final now = DateTime.now();
-    final DateTime next;
-    switch (preset) {
-      case _WhenPreset.now:
-        next = now;
-      case _WhenPreset.today:
-        final selectedTime = TimeOfDay.fromDateTime(_selectedDateTime);
-        final candidate = DateTime(
-          now.year,
-          now.month,
-          now.day,
-          selectedTime.hour,
-          selectedTime.minute,
-        );
-        next = candidate.isAfter(now) ? now : candidate;
-      case _WhenPreset.custom:
-        _pickDate();
-        return;
-    }
+  void _chooseSymptom(String symptom) {
     HapticUtils.selectionClick();
     setState(() {
-      _selectedPreset = preset;
-      _selectedDateTime = next;
+      // A second tap clears the choice, which leaves the note on its own.
+      _symptom = _symptom == symptom ? null : symptom;
+      _error = null;
     });
+  }
+
+  Future<void> _addOwn() async {
+    HapticUtils.lightImpact();
+    final name = await showCustomSymptomSheet(context);
+    if (!mounted) return;
+    setState(() {
+      if (name != null) {
+        _symptom = name;
+        _error = null;
+      }
+    });
+  }
+
+  /// The choices to show. The symptom of a saved entry stays visible after
+  /// its name was removed.
+  List<String> get _choices {
+    final own = CustomSymptomStore.shared.names;
+    final chosen = _symptom;
+    return [
+      ...commonSymptoms,
+      ...own,
+      if (chosen != null &&
+          !commonSymptoms.contains(chosen) &&
+          !own.contains(chosen))
+        chosen,
+    ];
   }
 
   Future<void> _pickDate() async {
     HapticUtils.selectionClick();
     final now = DateTime.now();
-    final firstDate = DateTime(2000);
-    final selectedDate = DateTime(
-      _selectedDateTime.year,
-      _selectedDateTime.month,
-      _selectedDateTime.day,
-    );
-    final initialDate = selectedDate.isBefore(firstDate)
-        ? firstDate
-        : (selectedDate.isAfter(now) ? now : selectedDate);
-
+    final first = DateTime(2000);
+    final shown = _shownTime;
     final date = await showDatePicker(
       context: context,
-      initialDate: initialDate,
-      firstDate: firstDate,
+      initialDate: shown.isBefore(first)
+          ? first
+          : (shown.isAfter(now) ? now : shown),
+      firstDate: first,
       lastDate: now,
-      helpText: 'WHEN DID THIS HAPPEN?',
+      helpText: 'When did this happen?',
       cancelText: 'Cancel',
       confirmText: 'Choose date',
     );
     if (date == null || !mounted) return;
-
-    final result = DateTime(
+    final chosen = DateTime(
       date.year,
       date.month,
       date.day,
-      _selectedDateTime.hour,
-      _selectedDateTime.minute,
+      shown.hour,
+      shown.minute,
     );
-    final safeResult = result.isAfter(DateTime.now()) ? DateTime.now() : result;
-
-    setState(() {
-      _selectedPreset = _isToday(safeResult)
-          ? _WhenPreset.today
-          : _WhenPreset.custom;
-      _selectedDateTime = safeResult;
-    });
+    final latest = DateTime.now();
+    setState(() => _chosenTime = chosen.isAfter(latest) ? latest : chosen);
   }
 
   Future<void> _pickTime() async {
     HapticUtils.selectionClick();
+    final shown = _shownTime;
     final time = await showParkiWellTimePicker(
       context: context,
-      selectedDate: _selectedDateTime,
-      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+      selectedDate: shown,
+      initialTime: TimeOfDay.fromDateTime(shown),
     );
     if (time == null || !mounted) return;
-
     setState(() {
-      _selectedDateTime = DateTime(
-        _selectedDateTime.year,
-        _selectedDateTime.month,
-        _selectedDateTime.day,
+      _chosenTime = DateTime(
+        shown.year,
+        shown.month,
+        shown.day,
         time.hour,
         time.minute,
       );
-      _selectedPreset = _isToday(_selectedDateTime)
-          ? _WhenPreset.today
-          : _WhenPreset.custom;
     });
   }
 
-  Future<void> _submitLog() async {
-    final symptom = _symptomController.text.trim();
-    if (symptom.isEmpty) {
-      HapticUtils.error();
-      _symptomFocus.requestFocus();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Describe the symptom before saving.')),
+  /// Shows the error under the choices and scrolls to them.
+  void _showError(String message) {
+    HapticUtils.error();
+    setState(() => _error = message);
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOut,
       );
-      return;
     }
-    final selectedDateTime = _selectedPreset == _WhenPreset.now
-        ? DateTime.now()
-        : _selectedDateTime;
-    if (selectedDateTime.isAfter(DateTime.now())) {
-      HapticUtils.error();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A symptom cannot be logged in the future.'),
-        ),
-      );
-      return;
-    }
+  }
 
-    HapticUtils.mediumImpact();
+  void _notify(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    final text = composeSymptom(_symptom, _note.text);
+    if (text.isEmpty) {
+      _showError('Choose a symptom, or describe it in a note.');
+      return;
+    }
+    _noteFocus.unfocus();
     setState(() => _isSaving = true);
-    final saved = await singleton.saveLog(
-      _formatStorageTime(selectedDateTime),
-      symptom,
-      _selectedSeverity,
-    );
-    if (!mounted) return;
 
-    setState(() => _isSaving = false);
+    final original = _original;
+    final String time;
+    if (original != null && _chosenTime == null) {
+      time = original.storedTime;
+    } else {
+      time = formatLogTimestamp(_chosenTime ?? DateTime.now());
+    }
+    final severity = _severity == original?.severity && original != null
+        ? original.storedSeverity
+        : (_severity ?? Severity.moderate).stored;
+
+    final entryId = widget.entryId;
+    final saved = entryId == null
+        ? await _singleton.saveLog(time, text, severity)
+        : await _singleton.updateLogEntryById(entryId, time, text, severity);
+    if (!mounted) return;
     if (!saved) {
       HapticUtils.error();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to save this symptom right now.')),
-      );
+      setState(() => _isSaving = false);
+      _notify('This symptom was not saved. Try again.');
       return;
     }
 
     HapticUtils.success();
-    await Navigator.of(context).pushReplacementNamed('/logScreen');
+    if (_isEditing) {
+      _notify('Changes saved.');
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _isSaving = false;
+      _isSaved = true;
+    });
+    // A screen reader needs longer to read the confirmation out.
+    final reading = MediaQuery.accessibleNavigationOf(context);
+    _leave = Timer(Duration(milliseconds: reading ? 2600 : 1150), _finish);
+  }
+
+  /// Returns to the screen that opened the form.
+  void _finish() {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop() && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      navigator.pop();
+    }
+  }
+
+  Future<void> _delete() async {
+    HapticUtils.lightImpact();
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Delete this symptom?',
+      message: 'It is removed from your history for good.',
+    );
+    if (!confirmed || !mounted) return;
+    final deleted = await _singleton.deleteLogById(widget.entryId!);
+    if (!mounted) return;
+    if (!deleted) {
+      HapticUtils.error();
+      _notify('This symptom was not deleted. Try again.');
+      return;
+    }
+    HapticUtils.mediumImpact();
+    _notify('Symptom deleted.');
+    Navigator.of(context).pop();
+  }
+
+  String _whenLabel(BuildContext context) {
+    final time = _chosenTime ?? _original?.at;
+    if (time != null) {
+      return '${dayLabel(time, DateTime.now())}, ${clockTime(context, time)}';
+    }
+    return _isEditing ? 'Date unknown' : 'Now';
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return TutorialOverlay(
-      steps: const [],
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: 'Back',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Log a symptom'),
+    if (_isSaved) {
+      final severity = _severity ?? Severity.moderate;
+      final time = _chosenTime;
+      return AppPage(
+        title: 'Log a symptom',
+        body: SavedConfirmation(
+          title: '${_symptom ?? 'Symptom'} saved',
+          detail: [
+            severity.label,
+            if (time != null) _whenLabel(context),
+          ].join('\n'),
         ),
-        body: LiquidBackground(
-          child: FadeTransition(
-            opacity: _fade,
-            child: SlideTransition(
-              position: _slide,
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                children: [
-                  Text(
-                    'Capture what changed',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    'A short, specific note is easier to recognize later. You can backfill entries to any date from 2000 onward.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  const SectionHeading(title: 'What did you notice?'),
-                  const SizedBox(height: 10),
-                  GlassSurface(
-                    padding: const EdgeInsets.all(4),
-                    child: Container(
-                      key: TutorialTargets.symptomInputKey,
-                      child: TextField(
-                        controller: _symptomController,
-                        focusNode: _symptomFocus,
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.newline,
-                        minLines: 4,
-                        maxLines: 6,
-                        maxLength: 280,
-                        decoration: const InputDecoration(
-                          hintText:
-                              'Example: Left-hand tremor became stronger after lunch…',
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          filled: false,
-                          counterText: '',
-                          contentPadding: EdgeInsets.fromLTRB(14, 13, 14, 12),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const SectionHeading(
-                    title: 'How noticeable was it?',
-                    description: 'Choose the closest level for this moment.',
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _severityOptions
-                        .map((severity) {
-                          return _SeverityOption(
-                            label: severity,
-                            color: _severityColor(severity, colors),
-                            selected: _selectedSeverity == severity,
-                            onTap: () {
-                              HapticUtils.selectionClick();
-                              setState(() => _selectedSeverity = severity);
-                            },
-                          );
-                        })
-                        .toList(growable: false),
-                  ),
-                  const SizedBox(height: 24),
-                  const SectionHeading(
-                    title: 'When did it happen?',
-                    description:
-                        'Choose a day first, then adjust the time separately.',
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _TimePresetChip(
-                        label: 'Now',
-                        selected: _selectedPreset == _WhenPreset.now,
-                        onTap: () => _selectPreset(_WhenPreset.now),
-                      ),
-                      _TimePresetChip(
-                        label: 'Today',
-                        selected: _selectedPreset == _WhenPreset.today,
-                        onTap: () => _selectPreset(_WhenPreset.today),
-                      ),
-                      _TimePresetChip(
-                        label: 'Select date',
-                        selected: _selectedPreset == _WhenPreset.custom,
-                        onTap: () => _selectPreset(_WhenPreset.custom),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ParkiWellDateTimeField(
-                          label: 'Date',
-                          value: _formatDisplayDate(_selectedDateTime),
-                          icon: Icons.calendar_today_outlined,
-                          onTap: _pickDate,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ParkiWellDateTimeField(
-                          label: 'Time',
-                          value: _selectedPreset == _WhenPreset.now
-                              ? 'Current time'
-                              : _formatDisplayTime(_selectedDateTime),
-                          icon: Icons.schedule_rounded,
-                          onTap: _pickTime,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_selectedPreset == _WhenPreset.now) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'The current time will be captured when you save.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.textTertiary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.94),
-              border: Border(top: BorderSide(color: colors.border)),
-            ),
-            child: Container(
-              key: TutorialTargets.saveSymptomButtonKey,
-              child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _symptomController,
-                builder: (context, value, child) {
-                  return FilledButton.icon(
-                    onPressed: value.text.trim().isEmpty || _isSaving
-                        ? null
-                        : _submitLog,
-                    icon: _isSaving
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colors.textOnPrimary,
-                            ),
-                          )
-                        : const Icon(Icons.check_rounded),
-                    label: Text(_isSaving ? 'Saving…' : 'Save symptom'),
-                  );
-                },
-              ),
-            ),
-          ),
+      );
+    }
+    return AppPage(
+      title: _isEditing ? 'Edit symptom' : 'Log a symptom',
+      dock: KeyedSubtree(
+        key: TutorialTargets.saveSymptomButtonKey,
+        child: ModernButton(
+          text: _isEditing ? 'Save changes' : 'Save symptom',
+          icon: AppIcons.check,
+          isLoading: _isSaving,
+          onPressed: _save,
         ),
       ),
+      // AppPage reports the extent of its bars through MediaQuery, so the
+      // padding needs a context below the page.
+      body: Builder(builder: _buildForm),
     );
   }
-}
 
-class _SeverityOption extends StatelessWidget {
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SeverityOption({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _AnimatedSelectionChip(
-      label: label,
-      selected: selected,
-      accentColor: color,
-      onTap: onTap,
-    );
-  }
-}
-
-class _TimePresetChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TimePresetChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _AnimatedSelectionChip(
-      label: label,
-      selected: selected,
-      accentColor: context.colors.primary,
-      onTap: onTap,
-    );
-  }
-}
-
-class _AnimatedSelectionChip extends StatefulWidget {
-  final String label;
-  final bool selected;
-  final Color accentColor;
-  final VoidCallback onTap;
-
-  const _AnimatedSelectionChip({
-    required this.label,
-    required this.selected,
-    required this.accentColor,
-    required this.onTap,
-  });
-
-  @override
-  State<_AnimatedSelectionChip> createState() => _AnimatedSelectionChipState();
-}
-
-class _AnimatedSelectionChipState extends State<_AnimatedSelectionChip> {
-  bool _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildForm(BuildContext context) {
     final colors = context.colors;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final selectionDuration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-    final pressDuration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 90);
+    final textTheme = Theme.of(context).textTheme;
+    final error = _error;
+    final still = MediaQuery.disableAnimationsOf(context);
 
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      child: AnimatedScale(
-        scale: _pressed ? 0.985 : 1,
-        duration: pressDuration,
-        curve: Curves.easeOutCubic,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(13),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHighlightChanged: _setPressed,
-            borderRadius: BorderRadius.circular(13),
-            splashColor: widget.accentColor.withValues(alpha: 0.055),
-            highlightColor: Colors.transparent,
-            child: AnimatedContainer(
-              duration: selectionDuration,
-              curve: Curves.easeOutCubic,
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
-              decoration: BoxDecoration(
-                color: widget.selected
-                    ? widget.accentColor.withValues(
-                        alpha: context.isDarkMode ? 0.15 : 0.075,
-                      )
-                    : colors.cardBackground,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(
-                  color: widget.selected
-                      ? widget.accentColor.withValues(alpha: 0.88)
-                      : colors.border.withValues(alpha: 0.82),
-                  width: widget.selected ? 1.4 : 1,
-                ),
-                boxShadow: widget.selected
-                    ? [
-                        BoxShadow(
-                          color: widget.accentColor.withValues(alpha: 0.08),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: AnimatedDefaultTextStyle(
-                duration: selectionDuration,
-                curve: Curves.easeOutCubic,
-                style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                  color: widget.selected
-                      ? widget.accentColor
-                      : colors.textSecondary,
-                  fontWeight: widget.selected
-                      ? FontWeight.w700
-                      : FontWeight.w600,
-                ),
-                child: Text(widget.label),
-              ),
+    return SingleChildScrollView(
+      controller: _scroll,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: pagePadding(context, top: 4, bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeading(title: 'What did you notice?'),
+          const SizedBox(height: 14),
+          KeyedSubtree(
+            key: TutorialTargets.symptomInputKey,
+            child: ChoiceGrid(
+              columns: 3,
+              minCellWidth: 84,
+              children: [
+                for (final symptom in _choices)
+                  ChoiceTile(
+                    label: symptom,
+                    selected: _symptom == symptom,
+                    onTap: () => _chooseSymptom(symptom),
+                  ),
+              ],
             ),
           ),
-        ),
+          if (error != null) FieldError(error),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _addOwn,
+              icon: const Icon(AppIcons.add, size: 20),
+              label: const Text('Add your own symptom'),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const SectionHeading(title: 'How strong was it?'),
+          const SizedBox(height: 6),
+          SeverityPicker(
+            value: _severity,
+            onChanged: (value) => setState(() => _severity = value),
+          ),
+          const SizedBox(height: 22),
+          TextField(
+            controller: _note,
+            focusNode: _noteFocus,
+            textCapitalization: TextCapitalization.sentences,
+            minLines: 1,
+            maxLines: 5,
+            style: textTheme.bodyLarge,
+            inputFormatters: [LengthLimitingTextInputFormatter(_noteLimit)],
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: _symptom == null ? 'Or describe it' : 'Add a note',
+              hintText: 'For example, left hand after lunch',
+              hintMaxLines: 3,
+            ),
+          ),
+          const SizedBox(height: AppSpace.tight),
+          AnimatedSize(
+            duration: still ? Duration.zero : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: GroupedSection(
+              children: [
+                ParkiWellDateTimeField(
+                  label: 'When',
+                  value: _whenLabel(context),
+                  icon: AppIcons.down,
+                  onTap: () {
+                    HapticUtils.selectionClick();
+                    setState(() => _whenOpen = !_whenOpen);
+                  },
+                ),
+                if (_whenOpen) ...[
+                  ParkiWellDateTimeField(
+                    label: 'Date',
+                    value: dayLabel(_shownTime, DateTime.now()),
+                    onTap: _pickDate,
+                  ),
+                  ParkiWellDateTimeField(
+                    label: 'Time',
+                    value: clockTime(context, _shownTime),
+                    onTap: _pickTime,
+                  ),
+                  if (!_isEditing && _chosenTime != null)
+                    Center(
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(96, 56),
+                        ),
+                        onPressed: () {
+                          HapticUtils.selectionClick();
+                          setState(() => _chosenTime = null);
+                        },
+                        child: const Text('Use the current time'),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          if (_isEditing) ...[
+            const SizedBox(height: 28),
+            Center(
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.error,
+                  minimumSize: const Size(96, AppSpace.control),
+                ),
+                onPressed: _delete,
+                icon: const Icon(AppIcons.delete),
+                label: const Text('Delete this symptom'),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

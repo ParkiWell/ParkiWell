@@ -1,12 +1,31 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-import '../singleton.dart';
+import '../Manage/choice_tile.dart';
+import '../Manage/dose_day_listener.dart';
+import '../Manage/dose_hero.dart';
+import '../Manage/dose_thread.dart';
+import '../Manage/editLog.dart';
+import '../Manage/health_records.dart';
+import '../Manage/medication_day.dart';
+import '../Manage/saved_symptom.dart';
+import '../Manage/settling_recorder.dart';
+import '../Manage/symptom_row.dart';
+import '../home/dose_recorder.dart' show DoseMark;
+import '../services/custom_symptoms.dart';
+import '../services/today_plan.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
-import '../widgets/modern_card.dart';
+import '../widgets/reveal.dart';
 
+/// The tab where records are kept: the doses of today, a quick way to log a
+/// symptom, and the latest symptoms.
 class ManageScreen extends StatefulWidget {
+  /// Tour targets.
   final GlobalKey? logSymptomQuickActionKey;
   final GlobalKey? addMedicationQuickActionKey;
   final GlobalKey? medicationsToolCardKey;
@@ -22,440 +41,257 @@ class ManageScreen extends StatefulWidget {
   State<ManageScreen> createState() => _ManageScreenState();
 }
 
-class _ManageScreenState extends State<ManageScreen> {
-  final singleton = Singleton();
+class _ManageScreenState extends State<ManageScreen>
+    with HealthRecordsListener, DoseDayListener {
+  static const int _recentShown = 3;
 
-  int _medicationsDueToday() {
-    const weekdays = <String>[
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
+  /// Doses in view before the day is unfolded.
+  static const int _dosesShown = 5;
 
-    final today = weekdays[DateTime.now().weekday - 1];
-    var count = 0;
-    for (final entry in singleton.schedule) {
-      if (entry.length < 3) continue;
-      final scheduleText = entry[2];
-      if (scheduleText == 'Everyday' || scheduleText.contains(today)) {
-        count += 1;
-      }
-    }
-    return count;
+  int _medicationCount = 0;
+  int _symptomCount = 0;
+  List<SavedSymptom> _recent = const [];
+  NextDose? _upNext;
+
+  /// The first dose in view. It is set when the plan of the day changes and
+  /// not when a dose is recorded, so no row moves under a finger.
+  int _firstDose = 0;
+  String _plan = '';
+  bool _showWholeDay = false;
+
+  @override
+  void readRecords() {
+    readDoses();
+    _medicationCount = singleton.schedule.length;
+    _symptomCount = singleton.log.length;
+    _recent = SavedSymptom.readAll(singleton, limit: _recentShown);
+
+    final now = DateTime.now();
+    _upNext = NextDose.after(MedicationEntry.readAll(singleton), now);
+
+    final plan = '${DateUtils.dateOnly(now)} ${day.doses.length}';
+    if (plan == _plan) return;
+    _plan = plan;
+    final open = day.doses.indexWhere((dose) => dose.isOpen);
+    // One recorded dose stays in view above the first open one.
+    _firstDose = (open < 0 ? day.doses.length : open - 1).clamp(
+      0,
+      math.max(0, day.doses.length - _dosesShown),
+    );
   }
 
-  int _currentLogStreak() {
-    if (singleton.log.isEmpty) return 0;
-
-    final dateKeys =
-        singleton.log
-            .map((entry) => entry.isNotEmpty ? _extractDateKey(entry[0]) : null)
-            .whereType<String>()
-            .toSet()
-            .toList()
-          ..sort();
-
-    if (dateKeys.isEmpty) return 0;
-
-    var cursor = DateTime.now();
-    if (!dateKeys.contains(_toDateKey(cursor))) {
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-
-    var streak = 0;
-    while (dateKeys.contains(_toDateKey(cursor))) {
-      streak += 1;
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-
-    return streak;
+  void _open(String route) {
+    HapticUtils.lightImpact();
+    Navigator.of(context).pushNamed(route);
   }
 
-  String _extractDateKey(String value) {
-    final parts = value.split(',');
-    if (parts.length != 2) return _toDateKey(DateTime.now());
-    final date = parts.last.trim().split(' ');
-    if (date.length != 3) return _toDateKey(DateTime.now());
-
-    const months = <String, int>{
-      'January': 1,
-      'February': 2,
-      'March': 3,
-      'April': 4,
-      'May': 5,
-      'June': 6,
-      'July': 7,
-      'August': 8,
-      'September': 9,
-      'October': 10,
-      'November': 11,
-      'December': 12,
-    };
-
-    final day = int.tryParse(date[0]);
-    final month = months[date[1]];
-    final year = int.tryParse(date[2]);
-    if (day == null || month == null || year == null) {
-      return _toDateKey(DateTime.now());
-    }
-
-    return _toDateKey(DateTime(year, month, day));
+  void _logSymptom([String? symptom]) {
+    HapticUtils.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/editLogScreen'),
+        builder: (_) => EditLogScreen(initialSymptom: symptom),
+      ),
+    );
   }
 
-  String _toDateKey(DateTime date) {
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
+  void _record(List<PlannedDose> doses, DoseMark mark) =>
+      recordDoses(context, recorder, doses, mark);
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final dueToday = _medicationsDueToday();
-    final streak = _currentLogStreak();
-    final totalLogs = singleton.log.length;
-    final totalMeds = singleton.schedule.length;
+    return SingleChildScrollView(
+      padding: pagePadding(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Reveal(
+            child: _medicationCount == 0
+                ? FirstMedicationHero(
+                    buttonKey: widget.addMedicationQuickActionKey,
+                    onAdd: () => _open('/editScheduleScreen'),
+                  )
+                : DoseHero(
+                    moment: moment,
+                    settled: settled,
+                    isComplete: day.isComplete,
+                    upNext: _upNext?.describe(context),
+                    onTaken: (doses) =>
+                        recordDoses(context, recorder, doses, DoseMark.taken),
+                    onSkipped: (doses) => _record(doses, DoseMark.skipped),
+                  ),
+          ),
+          if (_medicationCount > 0) ...[
+            const SizedBox(height: AppSpace.section),
+            _buildToday(context),
+          ],
+          const SizedBox(height: AppSpace.section + 4),
+          Reveal(
+            delay: const Duration(milliseconds: 110),
+            child: _buildSymptomChoices(),
+          ),
+          if (_recent.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.section),
+            _buildRecent(),
+          ],
+        ],
+      ),
+    );
+  }
 
-    return LiquidBackground(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildToday(BuildContext context) {
+    final doses = day.doses;
+    final folded = !_showWholeDay && doses.length > _dosesShown + 1;
+    final visible = folded
+        ? doses.sublist(_firstDose, _firstDose + _dosesShown)
+        : doses;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (doses.isNotEmpty) ...[
+          SectionHeading(
+            title: 'Today',
+            description: '${day.takenCount} of ${doses.length} taken',
+          ),
+          const SizedBox(height: 14),
+          DoseThread(
+            doses: visible,
+            animate: recorder.isSettling,
+            footer: !folded
+                ? null
+                : _QuietButton(
+                    label: 'Show all ${doses.length} doses',
+                    onPressed: () {
+                      HapticUtils.selectionClick();
+                      setState(() => _showWholeDay = true);
+                    },
+                  ),
+            onTaken: (dose) => _record([dose], DoseMark.taken),
+            onOpen: (dose) => askAboutDose(
+              context,
+              recorder,
+              dose,
+              onOpenMedications: () => _open('/scheduleScreen'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 4,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.insights_outlined,
-                  size: 17,
-                  color: colors.textTertiary,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  'Your overview',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
+            _QuietButton(
+              key: widget.medicationsToolCardKey,
+              label: 'All medications',
+              onPressed: () => _open('/scheduleScreen'),
             ),
-            const SizedBox(height: 10),
-            Container(
-              key: const ValueKey('manage-overview-strip'),
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              decoration: BoxDecoration(
-                color: colors.cardBackground,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: colors.border.withValues(
-                    alpha: context.isDarkMode ? 0.72 : 0.58,
-                  ),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.shadow.withValues(
-                      alpha: context.isDarkMode ? 0.18 : 0.055,
-                    ),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: IntrinsicHeight(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _InsightMetric(
-                        label: 'Symptom logs',
-                        value: '$totalLogs',
-                        icon: Icons.favorite_outline_rounded,
-                        accentColor: colors.primary,
-                      ),
-                    ),
-                    _MetricDivider(color: colors.divider),
-                    Expanded(
-                      child: _InsightMetric(
-                        label: 'Meds today',
-                        value: '$dueToday',
-                        icon: Icons.medication_outlined,
-                        accentColor: colors.secondary,
-                      ),
-                    ),
-                    _MetricDivider(color: colors.divider),
-                    Expanded(
-                      child: _InsightMetric(
-                        label: 'Streak',
-                        value: '${streak}d',
-                        icon: Icons.local_fire_department_outlined,
-                        accentColor: colors.warning,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            _QuietButton(
+              key: widget.addMedicationQuickActionKey,
+              label: 'Add a medication',
+              icon: AppIcons.add,
+              onPressed: () => _open('/editScheduleScreen'),
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Quick actions',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _QuickAction(
-                    cardKey: widget.logSymptomQuickActionKey,
-                    icon: Icons.add_chart_rounded,
-                    label: 'Log Symptom',
-                    accentColor: colors.primary,
-                    onTap: () {
-                      HapticUtils.lightImpact();
-                      Navigator.pushNamed(context, '/editLogScreen');
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _QuickAction(
-                    cardKey: widget.addMedicationQuickActionKey,
-                    icon: Icons.add_alarm_rounded,
-                    label: 'Add Medication',
-                    accentColor: colors.secondary,
-                    onTap: () {
-                      HapticUtils.lightImpact();
-                      Navigator.pushNamed(context, '/editScheduleScreen');
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Core tools',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            _ManageFeatureCard(
-              icon: Icons.favorite_outline_rounded,
-              title: 'Symptom Log',
-              subtitle: 'Track and monitor your daily symptoms',
-              statValue: '$totalLogs',
-              statLabel: 'entries',
-              onTap: () {
-                HapticUtils.lightImpact();
-                Navigator.pushNamed(context, '/logScreen');
-              },
-            ),
-            const SizedBox(height: 12),
-            _ManageFeatureCard(
-              icon: Icons.medication_outlined,
-              title: 'Medications',
-              subtitle: 'Set reminders and track your medications',
-              statValue: '$totalMeds',
-              statLabel: 'scheduled',
-              cardKey: widget.medicationsToolCardKey,
-              onTap: () {
-                HapticUtils.lightImpact();
-                Navigator.pushNamed(context, '/scheduleScreen');
-              },
-            ),
-            const SizedBox(height: 24),
           ],
         ),
-      ),
+      ],
     );
   }
-}
 
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color accentColor;
-  final VoidCallback onTap;
-  final GlobalKey? cardKey;
-
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.accentColor,
-    required this.onTap,
-    this.cardKey,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return ModernCard(
-      key: cardKey,
-      onTap: onTap,
-      backgroundColor: colors.cardBackground,
-      border: Border.all(color: colors.border),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-      child: Row(
-        children: [
-          Icon(icon, color: accentColor, size: 21),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  /// Five shortcuts. Up to two of them are symptoms the person added, the
+  /// newest first.
+  Iterable<String> get _shortcuts {
+    final own = CustomSymptomStore.shared.names.reversed.take(2).toList();
+    return commonSymptoms.take(5 - own.length).followedBy(own);
   }
-}
 
-class _InsightMetric extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color accentColor;
-
-  const _InsightMetric({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.accentColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 13),
+  Widget _buildSymptomChoices() {
+    return KeyedSubtree(
+      key: widget.logSymptomQuickActionKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: accentColor, size: 18),
-              const Spacer(),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                  letterSpacing: -0.4,
-                ),
-              ),
-            ],
+          const SectionHeading(
+            title: 'Log a symptom',
+            description: 'Tap what you notice.',
           ),
-          const SizedBox(height: 9),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colors.textSecondary,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricDivider extends StatelessWidget {
-  final Color color;
-
-  const _MetricDivider({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      margin: const EdgeInsets.symmetric(vertical: 2),
-      color: color.withValues(alpha: 0.72),
-    );
-  }
-}
-
-class _ManageFeatureCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String statValue;
-  final String statLabel;
-  final VoidCallback onTap;
-  final GlobalKey? cardKey;
-
-  const _ManageFeatureCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.statValue,
-    required this.statLabel,
-    required this.onTap,
-    this.cardKey,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return ModernCard(
-      key: cardKey,
-      onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Icon(icon, color: colors.primary, size: 24),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 14),
+          ListenableBuilder(
+            listenable: CustomSymptomStore.shared,
+            builder: (context, _) => ChoiceGrid(
+              columns: 3,
+              minCellWidth: 84,
               children: [
-                Text(
-                  title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+                for (final symptom in _shortcuts)
+                  ChoiceTile(
+                    label: symptom,
+                    semanticLabel: 'Log $symptom',
+                    exclusive: null,
+                    onTap: () => _logSymptom(symptom),
+                  ),
+                ChoiceTile(
+                  label: 'Other',
+                  semanticLabel: 'Log another symptom',
+                  exclusive: null,
+                  onTap: _logSymptom,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Text(
-            '$statValue $statLabel',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: colors.textSecondary,
-            size: 20,
-          ),
         ],
       ),
     );
+  }
+
+  Widget _buildRecent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeading(title: 'Recent symptoms'),
+        const SizedBox(height: 6),
+        for (final entry in _recent)
+          SymptomRow(key: ValueKey(entry.id), entry: entry, showDay: true),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _QuietButton(
+            label: _symptomCount > _recent.length
+                ? 'See all $_symptomCount symptoms'
+                : 'Symptom history',
+            onPressed: () => _open('/logScreen'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A text button whose label lines up with the page margin.
+class _QuietButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback onPressed;
+
+  const _QuietButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextButton.styleFrom(
+      minimumSize: const Size(64, 52),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+    );
+    return icon == null
+        ? TextButton(style: style, onPressed: onPressed, child: Text(label))
+        : TextButton.icon(
+            style: style,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+          );
   }
 }
