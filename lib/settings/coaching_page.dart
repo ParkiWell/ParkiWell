@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../motion_coach/motion_coach_practice.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -54,6 +55,16 @@ class _CoachingPageState extends State<CoachingPage> {
                     subtitle: 'Feel every movement that is counted',
                     value: p.hapticsEnabled,
                     onChanged: loaded ? p.setHapticsEnabled : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.section),
+              GroupedSection(
+                children: [
+                  GroupedRow(
+                    title: 'Practice without the camera',
+                    subtitle: 'Learn the ring, the guide, and corrections',
+                    onTap: () => unawaited(openMotionPractice(context)),
                   ),
                 ],
               ),

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
@@ -447,10 +448,11 @@ void main() {
       body.raise(size: 34, stepMs: 500);
       await tester.pump();
       const String sentence =
-          'If comfortable, make the next raise a little larger.';
-      expect(find.text('A little bigger, if comfortable'), findsOneWidget);
-      expect(find.bySemanticsLabel(sentence), findsOneWidget);
+          'Raise your arms a little higher, if comfortable.';
+      expect(find.text('Raise your arms a little higher'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^$sentence')), findsOneWidget);
       expect(speaker.spoken.last, sentence);
+      expect(find.byType(MotionPoseCompare), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
     });
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:motion_engine/motion_engine.dart';
@@ -7,6 +8,7 @@ import 'package:motion_engine/motion_engine.dart';
 import '../services/app_logger.dart';
 import '../singleton.dart';
 import '../utils/session_wakelock.dart';
+import 'motion_pose_bridge.dart';
 import 'motion_analysis.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
@@ -172,6 +174,29 @@ class MotionReportController extends ChangeNotifier {
     }
     _setAwake(false);
     _emit(MotionReportFailed(failure));
+  }
+
+  /// The body at [atMs] of the recording: 33 landmarks in pixels, or null
+  /// when nobody was found around that moment.
+  List<Offset>? poseAt(int atMs) {
+    MotionPoseSample? nearest;
+    int distance = 250;
+    for (final MotionPoseSample sample in _samples) {
+      final int gap = (sample.detection.timestampMs - atMs).abs();
+      if (gap < distance &&
+          sample.detection.normalizedLandmarks?.length == 33) {
+        nearest = sample;
+        distance = gap;
+      }
+    }
+    final MotionPoseSample? found = nearest;
+    return found == null
+        ? null
+        : <Offset>[
+            for (final MotionPoseLandmark mark
+                in found.detection.normalizedLandmarks!)
+              Offset(mark.x * found.frameWidth, mark.y * found.frameHeight),
+          ];
   }
 
   /// Compare the movement that was read with [exercise].

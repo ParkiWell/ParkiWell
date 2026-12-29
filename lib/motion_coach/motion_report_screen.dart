@@ -358,6 +358,8 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       report: state.report,
       comparison: state.result.comparison,
       playback: _playback,
+      exercise: state.exercise,
+      poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
       actions: MotionReportActions(
         onPractice: () => _practice(state.exercise),

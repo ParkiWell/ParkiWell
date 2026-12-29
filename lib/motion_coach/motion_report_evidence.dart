@@ -61,3 +61,13 @@ int? _smallerSide(
   final String smaller = sides.$1 < sides.$2 ? 'left' : 'right';
   return most((rep) => rep.side == smaller ? -rep.rangeRatio : null);
 }
+
+/// Whether a still picture of the furthest point shows what [focus] is about.
+bool poseShowsFocus(ReportFocus focus) => const <String>{
+  'range',
+  'smaller',
+  'sides',
+  'side_lean',
+  'bent_elbow',
+  'bent_knee',
+}.contains(focus.code);

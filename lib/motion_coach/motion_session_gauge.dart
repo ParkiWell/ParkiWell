@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import '../theme/app_theme.dart' show kAppFontFamily;
 import 'motion_coach_layout.dart';
 
 /// How far the current movement has gone, next to where the guide would be.
@@ -48,9 +49,10 @@ class MotionGauge {
 /// A ring around the whole picture that closes as the person moves.
 ///
 /// It fills upward from the bottom on both sides and meets at the mark at
-/// the top when the movement reaches the full range. White beads run along
-/// the ring where the guide would be. The ring sits at the edge of the
-/// screen, so it is readable from across a room and never covers the body.
+/// the top when the movement reaches the full range. The end of the fill is
+/// labeled "You". A white bead labeled "Guide" runs along the ring where the
+/// guide would be. The ring sits at the edge of the screen, so it is readable
+/// from across a room and never covers the body.
 ///
 /// The painter listens to [gauge] itself. A new camera frame repaints this
 /// one layer and rebuilds nothing.
@@ -59,12 +61,16 @@ class MotionGaugeRing extends StatelessWidget {
     super.key,
     required this.gauge,
     this.showGuide = true,
+    this.showGoal = true,
   });
 
   final ValueListenable<MotionGauge> gauge;
 
   /// Off while the ring counts down, where there is no guide to follow.
   final bool showGuide;
+
+  /// The check at the top and the label on the person's own progress.
+  final bool showGoal;
 
   /// Space the ring needs from the edge of the picture to its middle.
   static const double inset = 19;
@@ -84,6 +90,7 @@ class MotionGaugeRing extends StatelessWidget {
             gauge: gauge,
             top: topInset(context),
             showGuide: showGuide,
+            showGoal: showGoal,
           ),
         ),
       ),
@@ -96,11 +103,13 @@ class _RingPainter extends CustomPainter {
     required this.gauge,
     required this.top,
     required this.showGuide,
+    required this.showGoal,
   }) : super(repaint: gauge);
 
   final ValueListenable<MotionGauge> gauge;
   final double top;
   final bool showGuide;
+  final bool showGoal;
 
   static const double _width = 16;
   static const Size _mark = Size(78, 34);
@@ -198,19 +207,83 @@ class _RingPainter extends CustomPainter {
             ..color = motionFollow.withValues(alpha: now.isTracking ? 1 : 0.45),
         );
     }
-    if (!showGuide) return;
     if (now.isTracking) {
-      final double at = now.guide * length / 2;
-      for (final double offset in <double>[at, length - at]) {
-        final Offset? bead = _metric.getTangentForOffset(offset)?.position;
-        if (bead == null) continue;
+      final double half = length / 2;
+      final Offset? guide = _metric
+          .getTangentForOffset(now.guide * half)
+          ?.position;
+      final Offset? you = _metric
+          .getTangentForOffset(length - now.progress * half)
+          ?.position;
+      if (showGuide && guide != null) {
         canvas
-          ..drawCircle(bead, 14, _fill..color = motionNight)
-          ..drawCircle(bead, 10.5, _fill..color = Colors.white);
+          ..drawCircle(guide, 14, _fill..color = motionNight)
+          ..drawCircle(guide, 10.5, _fill..color = Colors.white);
+        _paintTag(canvas, size, guide, _guideTag, Colors.white, side: 1);
+      }
+      if (showGoal && you != null && now.progress > 0.02) {
+        _paintTag(canvas, size, you, _youTag, motionFollow, side: -1);
       }
     }
-    _paintMark(canvas, Offset(size.width / 2, top), now.reached);
+    if (showGoal) {
+      _paintMark(canvas, Offset(size.width / 2, top), now.reached);
+    }
   }
+
+  /// A name inside the ring next to [at], on the right for a [side] of 1 and
+  /// on the left for -1. It stops where the controls at the top begin.
+  void _paintTag(
+    Canvas canvas,
+    Size size,
+    Offset at,
+    TextPainter text,
+    Color color, {
+    required int side,
+  }) {
+    const double height = 30;
+    final double width = text.width + 24;
+    final double middle = size.width / 2;
+    final double edge = middle - MotionGaugeRing.inset - 14 - width / 2;
+    final double lowest = size.height - MotionGaugeRing.inset - 34;
+    // The guide tile of the top bar takes this much of the picture.
+    final double tile = ((size.height - top - 63) * 0.26).clamp(96.0, 190.0);
+    final double highest = math.min(top + tile + 50, lowest);
+    // Along the top edge the tag waits at the side, clear of the head.
+    final double across = at.dy < highest
+        ? edge
+        : ((at.dx - middle) * side)
+              .clamp(width / 2 + 5, math.max(edge, width / 2 + 5))
+              .toDouble();
+    final Offset center = Offset(
+      middle + across * side,
+      at.dy.clamp(highest, lowest),
+    );
+    final RRect pill = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: center, width: width, height: height),
+      const Radius.circular(height / 2),
+    );
+    canvas
+      ..drawRRect(pill.inflate(3), _fill..color = motionNight)
+      ..drawRRect(pill, _fill..color = color);
+    text.paint(canvas, center - Offset(text.width / 2, text.height / 2));
+  }
+
+  static final TextPainter _guideTag = _tag('Guide');
+  static final TextPainter _youTag = _tag('You');
+
+  static TextPainter _tag(String text) => TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: text,
+      style: const TextStyle(
+        fontFamily: kAppFontFamily,
+        fontSize: 17,
+        height: 1.1,
+        fontWeight: FontWeight.w800,
+        color: motionNight,
+      ),
+    ),
+  )..layout();
 
   /// The full range: a check that waits, then lights up when it is reached.
   void _paintMark(Canvas canvas, Offset center, bool reached) {
@@ -247,5 +320,6 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter oldDelegate) =>
       oldDelegate.gauge != gauge ||
       oldDelegate.top != top ||
-      oldDelegate.showGuide != showGuide;
+      oldDelegate.showGuide != showGuide ||
+      oldDelegate.showGoal != showGoal;
 }

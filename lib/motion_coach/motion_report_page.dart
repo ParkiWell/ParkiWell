@@ -10,6 +10,9 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
+import 'motion_reference_library.dart';
+import 'motion_pose_compare.dart';
+import 'motion_exercise_catalog.dart';
 import 'motion_coach_layout.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_report_compare.dart';
@@ -29,6 +32,8 @@ class MotionReportPage extends StatefulWidget {
     required this.actions,
     this.comparison,
     this.playback,
+    this.exercise,
+    this.poseAt,
     this.notes = const <String>[],
     this.date,
   });
@@ -40,6 +45,11 @@ class MotionReportPage extends StatefulWidget {
   /// a focus point. A stored report has none.
   final MovementComparison? comparison;
   final MotionReportPlayback? playback;
+
+  /// With [poseAt], shows the main focus point as a picture. Both are null
+  /// for a stored report, because poses are never kept.
+  final MotionExerciseDefinition? exercise;
+  final List<Offset>? Function(int atMs)? poseAt;
 
   /// Facts about the video that affect how far to trust the result.
   final List<String> notes;
@@ -72,6 +82,34 @@ class _MotionReportPageState extends State<MotionReportPage> {
       ),
     );
     unawaited(playback.showRepetition(index));
+  }
+
+  Widget? _pictureOf(ReportFocus? focus) {
+    final MotionExerciseDefinition? exercise = widget.exercise;
+    final MovementComparison? comparison = widget.comparison;
+    final List<Offset>? guide =
+        MotionReferenceLibrary.shared.guidePoses?[exercise?.exerciseId];
+    if (focus == null ||
+        exercise == null ||
+        comparison == null ||
+        guide == null ||
+        !poseShowsFocus(focus)) {
+      return null;
+    }
+    final int? index = repetitionShowing(focus, comparison);
+    if (index == null) return null;
+    final List<Offset>? you = widget.poseAt?.call(
+      comparison.repetitions[index].peakMs,
+    );
+    if (you == null) return null;
+    return Semantics(
+      image: true,
+      label: 'Your movement and the guide at the furthest point',
+      child: SizedBox(
+        height: 210,
+        child: MotionPoseCompare(you: you, guide: guide, exercise: exercise),
+      ),
+    );
   }
 
   @override
@@ -111,6 +149,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
                   ? null
                   : repetitionShowing(focus, comparison),
               onShow: _show,
+              picture: _pictureOf(report.focusPoints.firstOrNull),
             ),
             gap,
             _Written(report: report),
@@ -277,11 +316,15 @@ class _NextTime extends StatelessWidget {
     required this.report,
     required this.repetitionFor,
     required this.onShow,
+    this.picture,
   });
 
   final SessionReport report;
   final int? Function(ReportFocus focus) repetitionFor;
   final ValueChanged<int> onShow;
+
+  /// The first focus point as a picture.
+  final Widget? picture;
 
   Widget? _seeIt(ReportFocus focus) {
     final int? index = repetitionFor(focus);
@@ -322,6 +365,10 @@ class _NextTime extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                if (picture case final Widget picture) ...<Widget>[
+                  picture,
+                  const SizedBox(height: 20),
+                ],
                 Text(
                   first?.title ?? 'Do the same again',
                   textScaler: MediaQuery.textScalerOf(

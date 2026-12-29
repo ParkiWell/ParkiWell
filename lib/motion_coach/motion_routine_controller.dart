@@ -92,6 +92,9 @@ class MotionRoutineController extends ChangeNotifier {
   LiveExerciseCue? _cue;
   int? _cueTimestampMs;
   ExerciseRepScore? _lastRepScore;
+  double _furthest = 0;
+  List<Offset>? _furthestPose;
+  List<Offset>? _lastRepPose;
   double _restRemainingSeconds = 0;
   Map<String, Object?>? _evaluation;
   MotionBodyPart? _hiddenPart;
@@ -161,6 +164,10 @@ class MotionRoutineController extends ChangeNotifier {
   int get cueSerial => _cueSerial;
   LiveExerciseCue? get cue => _cue;
   ExerciseRepScore? get lastRepScore => _lastRepScore;
+
+  /// The body at the furthest point of the last counted movement: 33
+  /// landmarks in pixels, mirrored like the preview. Null before the first.
+  List<Offset>? get lastRepPose => _lastRepPose;
   double get restRemainingSeconds => _restRemainingSeconds;
   bool get waitingForNextFraming =>
       _phase == MotionRoutinePhase.rest && _restRemainingSeconds == 0;
@@ -326,7 +333,9 @@ class MotionRoutineController extends ChangeNotifier {
           timestampMs: sessionTimestampMs,
           inFrame: usable,
         );
-        _applyEvents(session.addFrame(frame));
+        final List<RoutineSessionEvent> events = session.addFrame(frame);
+        if (usable) _keepFurthest(session.currentCoach.motion, sample);
+        _applyEvents(events);
         _restRemainingSeconds = session.restRemainingAt(sessionTimestampMs);
         if (usable && frame.landmarks != null) {
           _expireCue(sessionTimestampMs);
@@ -400,6 +409,8 @@ class MotionRoutineController extends ChangeNotifier {
     _cue = null;
     _cueTimestampMs = null;
     _lastRepScore = null;
+    _lastRepPose = null;
+    _furthest = 0;
     _restRemainingSeconds = 0;
     _evaluation = null;
     _samples.clear();
@@ -499,6 +510,8 @@ class MotionRoutineController extends ChangeNotifier {
           _stepIndex = stepIndex;
           _completedReps = 0;
           _lastRepScore = null;
+          _lastRepPose = null;
+          _furthest = 0;
           _cue = null;
           _cueTimestampMs = null;
           _phase = MotionRoutinePhase.active;
@@ -511,6 +524,8 @@ class MotionRoutineController extends ChangeNotifier {
           _completedReps = repetition.index;
           _lastRepScore = repetition.score;
           _repSerial += 1;
+          _lastRepPose = _furthestPose;
+          _furthest = 0;
           if (cue != null) _showCue(cue, repetition.endTimestampMs);
         case RoutineCueIssued(:final cue, :final timestampMs):
           _showCue(cue, timestampMs);
@@ -533,6 +548,20 @@ class MotionRoutineController extends ChangeNotifier {
     }
   }
 
+  void _keepFurthest(LiveMotionState motion, MotionPoseSample sample) {
+    if (motion.phase == LiveExercisePhase.idle) _furthest = 0;
+    final List<MotionPoseLandmark>? marks =
+        sample.detection.normalizedLandmarks;
+    if (marks == null || marks.length != 33 || motion.progress <= _furthest) {
+      return;
+    }
+    _furthest = motion.progress;
+    _furthestPose = <Offset>[
+      for (final MotionPoseLandmark mark in marks)
+        Offset((1 - mark.x) * sample.frameWidth, mark.y * sample.frameHeight),
+    ];
+  }
+
   void _showCue(LiveExerciseCue cue, int timestampMs) {
     _cue = cue;
     _cueTimestampMs = timestampMs;
@@ -541,7 +570,9 @@ class MotionRoutineController extends ChangeNotifier {
 
   void _expireCue(int timestampMs) {
     final int? shownAt = _cueTimestampMs;
-    if (shownAt != null && timestampMs - shownAt >= 4000) {
+    // A correction comes with a picture to study, so it stays longer.
+    final int lifetime = _cue?.isCorrective ?? false ? 6500 : 4000;
+    if (shownAt != null && timestampMs - shownAt >= lifetime) {
       _cue = null;
       _cueTimestampMs = null;
     }

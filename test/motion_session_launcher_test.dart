@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/motion_coach/motion_coach_practice.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
@@ -11,6 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const String consentKey = 'motion_coach_mediapipe_consent_v3';
+  const Map<String, Object> practiced = <String, Object>{
+    motionPracticeDoneKey: true,
+  };
 
   late MotionReferenceLibrary library;
   setUpAll(() async {
@@ -50,7 +54,7 @@ void main() {
   testWidgets('says what happens to pictures, scores and usage numbers', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(practiced);
     await tapStart(tester);
     expect(find.text('Pictures stay on this phone'), findsOneWidget);
     expect(find.text('Scores can be backed up'), findsOneWidget);
@@ -65,7 +69,7 @@ void main() {
   });
 
   testWidgets('opens the session once the person continues', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(practiced);
     await tapStart(tester);
     await tester.tap(find.text('Continue'));
     await tester.pump();
@@ -76,7 +80,10 @@ void main() {
   });
 
   testWidgets('does not ask twice', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{consentKey: true});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      consentKey: true,
+      ...practiced,
+    });
     await tapStart(tester);
     expect(find.text('Continue'), findsNothing);
     expect(find.byType(MotionSessionScreen), findsOneWidget);
@@ -85,7 +92,7 @@ void main() {
   testWidgets('keeps the button in reach on a small phone with large text', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(practiced);
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tapStart(tester, scale: 2);

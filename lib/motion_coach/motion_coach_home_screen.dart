@@ -17,6 +17,7 @@ import '../widgets/reveal.dart';
 import 'guide_pose_picture.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show motionContentMaxWidth;
+import 'motion_coach_practice.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_page.dart';
 import 'motion_progress_screen.dart';
@@ -405,6 +406,10 @@ class _NowCard extends StatelessWidget {
                 children: [
                   Text(
                     exercise.shortTitle,
+                    // A word of the title has to fit the card in one piece.
+                    textScaler: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: 1.6),
                     style: text.headlineMedium?.copyWith(color: Colors.white),
                   ),
                   const SizedBox(height: 6),
@@ -481,6 +486,12 @@ class _HowItWorks extends StatelessWidget {
               ],
             ),
           ),
+        const SizedBox(height: 22),
+        ModernButton(
+          text: 'Try it without the camera',
+          isOutlined: true,
+          onPressed: () => unawaited(openMotionPractice(context)),
+        ),
       ],
     );
   }

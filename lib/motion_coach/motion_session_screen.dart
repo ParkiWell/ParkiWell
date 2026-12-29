@@ -184,7 +184,17 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _controller.addListener(_onControllerChanged);
     if (!_preferences.isLoaded) unawaited(_preferences.load());
     unawaited(_voice.initialize());
+    unawaited(_loadGuidePoses());
     unawaited(_openCamera());
+  }
+
+  /// The corrections show these. Without them the words still appear.
+  Future<void> _loadGuidePoses() async {
+    try {
+      await widget.library.loadGuidePoses();
+    } on Object catch (error, stackTrace) {
+      _logger.warning('Guide poses failed to load', error, stackTrace);
+    }
   }
 
   @override
