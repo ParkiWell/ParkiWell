@@ -3,28 +3,25 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:parkiwell/utils/session_wakelock.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:parkiwell/motion_coach/motion_analysis.dart';
-import 'package:parkiwell/motion_coach/motion_coach_consent.dart';
-import 'package:parkiwell/motion_coach/motion_coach_screen.dart';
-import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_reference_library.dart';
-import 'package:parkiwell/singleton.dart';
-import 'package:parkiwell/utils/webview_policy.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../motion_coach/motion_analysis.dart';
+import '../motion_coach/motion_exercise_catalog.dart';
+import '../motion_coach/motion_session_launcher.dart';
 import '../services/tutorial_targets.dart';
-import '../theme/app_theme.dart';
+import '../singleton.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/liquid_glass.dart';
-import '../widgets/modern_button.dart';
-import '../widgets/modern_card.dart';
-import '../widgets/session_completion_bar.dart';
-import '../widgets/tutorial_overlay.dart';
+import '../utils/session_wakelock.dart';
+import '../utils/webview_policy.dart';
+import 'exercise_practice_sections.dart';
+import 'recovery_data.dart';
+import 'session_player.dart';
 
+/// Plays the movement session in [Singleton.currentURL], with the motion
+/// check and a private practice recording.
 class ExerciseVideo extends StatefulWidget {
   const ExerciseVideo({super.key});
 
@@ -38,6 +35,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   VideoPlayerController? _recordingController;
   WebViewController? _webViewController;
+  late final String _catalogId = singleton.currentURL;
   String? _videoId;
   MotionExerciseDefinition? _motionExercise;
   bool _isVideoLoading = true;
@@ -48,20 +46,14 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   bool _isMotionCoachOpening = false;
 
   bool get _hasRecording => _recordedVideoPath != null;
-  String get _youtubeUrl {
-    final String videoId = _videoId ?? singleton.currentURL;
-    return Uri.https('www.youtube.com', '/watch', <String, String>{
-      'v': videoId,
-    }).toString();
-  }
 
   @override
   void initState() {
     super.initState();
-    // Keep the screen awake during a guided session; users with impaired
-    // fine motor control cannot quickly re-wake a locked device mid-set.
+    // The screen stays awake during a guided session. A user with impaired
+    // fine motor control cannot quickly wake a locked device during a set.
     unawaited(acquireSessionWakelock());
-    _videoId = singleton.normalizeYouTubeVideoId(singleton.currentURL);
+    _videoId = singleton.normalizeYouTubeVideoId(_catalogId);
     _motionExercise = motionExerciseForVideo(_videoId);
     if (_videoId != null && !kIsWeb) {
       _webViewController = WebViewController()
@@ -95,7 +87,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   Uri _fullSessionEmbedUri(String videoId) {
     // youtube-nocookie serves the same embed player without tracking
-    // cookies; installing this app already discloses a diagnosis, so the
+    // cookies. Installing this app already discloses a diagnosis, so the
     // viewing signal stays out of ad profiles.
     return Uri.https('www.youtube-nocookie.com', '/embed/$videoId', {
       'playsinline': '1',
@@ -147,42 +139,6 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     _recordingController?.dispose();
     unawaited(_deleteRecordingFile(_recordedVideoPath));
     super.dispose();
-  }
-
-  Future<void> _openInAppBrowser() async {
-    if (_videoId == null) return;
-    final uri = Uri.parse(_youtubeUrl);
-    await launchUrl(
-      uri,
-      mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView,
-    );
-  }
-
-  Future<void> _openInYouTube() async {
-    if (_videoId == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('This video link appears invalid.'),
-          backgroundColor: context.colors.error,
-        ),
-      );
-      return;
-    }
-
-    final uri = Uri.parse(_youtubeUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-      return;
-    }
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Unable to open YouTube link'),
-        backgroundColor: context.colors.error,
-      ),
-    );
   }
 
   Future<void> _setRecording(String path) async {
@@ -246,21 +202,13 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
       HapticUtils.success();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Recording captured successfully.'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.colors.success,
-        ),
+        const SnackBar(content: Text('Recording captured successfully.')),
       );
     } catch (e) {
       if (!mounted) return;
       HapticUtils.error();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Recording failed. Please try again.'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.colors.error,
-        ),
+        const SnackBar(content: Text('Recording failed. Please try again.')),
       );
     } finally {
       if (mounted) {
@@ -290,643 +238,82 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   }
 
   Future<void> _openMotionCoach() async {
-    if (_isMotionCoachOpening || !motionCoachAvailable) return;
     final MotionExerciseDefinition? exercise = _motionExercise;
-    if (exercise == null) return;
+    if (_isMotionCoachOpening || exercise == null) return;
     HapticUtils.mediumImpact();
     setState(() => _isMotionCoachOpening = true);
     try {
-      if (!await _ensureMotionCoachConsent() || !mounted) return;
-      // The live coach reads its thresholds from the exercise template, so
-      // the asset has to be decoded before the capture screen is built.
-      final MotionReferenceLibrary library = MotionReferenceLibrary.shared;
-      await library.templateFor(exercise.exerciseId);
-      if (!mounted || !motionCoachAvailable) return;
-      final outcome = await Navigator.of(context).push<MotionCoachOutcome>(
-        MaterialPageRoute<MotionCoachOutcome>(
-          builder: (_) =>
-              MotionCoachScreen(library: library, exercise: exercise),
-        ),
-      );
-      if (outcome == null) return;
-      if (!mounted) {
-        await _deleteRecordingFile(outcome.videoPath);
-        return;
-      }
-      await _setRecording(outcome.videoPath);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Motion check added to your private recording.'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.colors.success,
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      HapticUtils.error();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Motion check could not open. Please try again.'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.colors.error,
-        ),
-      );
+      await startMotionExercise(context, exercise);
     } finally {
-      if (mounted) {
-        setState(() => _isMotionCoachOpening = false);
-      }
+      if (mounted) setState(() => _isMotionCoachOpening = false);
     }
   }
 
-  Future<bool> _ensureMotionCoachConsent() => ensureMotionCoachConsent(context);
-
   Future<int> _recordSession(DateTime completedAt) async {
-    final videoId = _videoId ?? singleton.currentURL;
-    final normalized = singleton.normalizeYouTubeVideoId(videoId);
-    if (normalized == null) {
-      throw StateError('Invalid exercise link');
-    }
+    final videoId = _videoId;
+    if (videoId == null) throw StateError('Invalid exercise link');
     return singleton.recordPhysicalExerciseSession(
-      normalized,
+      videoId,
       completedAt: completedAt,
     );
   }
 
-  void _showReviewDialog() {
-    final colors = context.colors;
-
-    showDialog(
-      context: context,
-      builder: (BuildContext c) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Review your recording',
-                style: Theme.of(
-                  c,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Use the preview as a private self-check. ParkiWell does not score or diagnose your movement.',
-                style: Theme.of(c).textTheme.bodyMedium?.copyWith(
-                  color: colors.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 18),
-              const _ReviewCue(
-                icon: Icons.speed_rounded,
-                text: 'Did the pace feel controlled and comfortable?',
-              ),
-              const SizedBox(height: 12),
-              const _ReviewCue(
-                icon: Icons.accessibility_new_rounded,
-                text: 'Could you move through a comfortable range?',
-              ),
-              const SizedBox(height: 12),
-              const _ReviewCue(
-                icon: Icons.favorite_outline_rounded,
-                text:
-                    'Stop and contact your care team if anything felt unsafe.',
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ModernButton(
-                  text: 'Close',
-                  onPressed: () => Navigator.pop(c),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+  void _toggleRecording() {
+    final controller = _recordingController;
+    if (controller == null) return;
+    controller.value.isPlaying ? controller.pause() : controller.play();
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final exerciseData = singleton.exercises[singleton.currentURL];
-
-    if (exerciseData == null) {
-      return Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          backgroundColor: colors.background,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          title: Text(
-            'Exercise',
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        body: Container(
-          color: colors.background,
-          child: const Center(child: Text('Video not found')),
-        ),
-      );
+    final data = singleton.exercises[_catalogId];
+    if (data == null) {
+      return const SessionUnavailablePage(kind: PracticeKind.movement);
     }
+    final videoId = _videoId;
+    final exercise = _motionExercise;
+    final segment = exercise?.videoSegment;
 
-    final source = exerciseData.length > 3 ? exerciseData[3] : '';
-    final MotionExerciseDefinition? motionExercise = _motionExercise;
-    final MotionExerciseVideoSegment? motionSegment =
-        motionExercise?.videoSegment;
-    final sessionCount = singleton.exerciseSessionCountForVideo(
-      singleton.currentURL,
-    );
-
-    return TutorialOverlay(
-      steps: const [],
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          backgroundColor: colors.background,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leading: IconButton(
-            tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () {
-              HapticUtils.lightImpact();
-              if (Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              }
-            },
-          ),
-          title: Text(
-            'Exercise',
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Open in YouTube',
-              onPressed: () {
-                HapticUtils.lightImpact();
-                _openInYouTube();
-              },
-              icon: Icon(
-                Icons.open_in_new_rounded,
-                color: colors.textSecondary,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-        body: LiquidBackground(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  exerciseData[0],
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ModernCard(
-                  padding: const EdgeInsets.all(14),
-                  margin: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Session focus',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: colors.textTertiary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        exerciseData[1],
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                      if (source.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          source,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: colors.textTertiary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.ondemand_video_outlined,
-                      size: 18,
-                      color: colors.secondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isShowingMotionDemo && motionSegment != null
-                          ? 'Short demo · ${motionSegment.demoTimeRangeLabel}'
-                          : 'Guided movement session',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                (_webViewController != null)
-                    ? RepaintBoundary(
-                        child: Container(
-                          key: TutorialTargets.exerciseVideoPlayerKey,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Stack(
-                              children: [
-                                AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: WebViewWidget(
-                                    controller: _webViewController!,
-                                  ),
-                                ),
-                                if (_isVideoLoading)
-                                  Positioned.fill(
-                                    child: ColoredBox(
-                                      color: colors.surface.withValues(
-                                        alpha: 0.92,
-                                      ),
-                                      child: Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SizedBox(
-                                              width: 22,
-                                              height: 22,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.2,
-                                                color: colors.primary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 10),
-                                            Text(
-                                              'Loading video...',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: colors.textSecondary,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    : ModernCard(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              kIsWeb
-                                  ? 'Continue in YouTube'
-                                  : 'Unable to load video in-app',
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              kIsWeb
-                                  ? 'Guided videos open in YouTube on the web. Your completion control stays here when you return.'
-                                  : 'Open this exercise directly in YouTube.',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.textSecondary),
-                            ),
-                            const SizedBox(height: 12),
-                            if (kIsWeb)
-                              SizedBox(
-                                width: double.infinity,
-                                child: ModernButton(
-                                  text: 'Play video',
-                                  icon: Icons.open_in_new_rounded,
-                                  onPressed: _openInYouTube,
-                                ),
-                              )
-                            else
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: ModernButton(
-                                      text: 'Play in App',
-                                      icon: Icons.ondemand_video_rounded,
-                                      onPressed: _openInAppBrowser,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ModernButton(
-                                      text: 'Open YouTube',
-                                      isOutlined: true,
-                                      icon: Icons.open_in_new_rounded,
-                                      onPressed: _openInYouTube,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                if (_isShowingMotionDemo &&
-                    motionExercise != null &&
-                    motionSegment != null) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${motionExercise.title} · '
-                          '${motionSegment.demonstrationRepetitions} guided '
-                          'repetitions',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.textSecondary),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () =>
-                            unawaited(_loadGuidedVideo(demoOnly: false)),
-                        icon: const Icon(Icons.replay_rounded, size: 18),
-                        label: const Text('Full session'),
-                      ),
-                    ],
-                  ),
-                ],
-                if (!kIsWeb) ...[
-                  const SizedBox(height: 24),
-                  if (motionCoachAvailable &&
-                      motionExercise != null &&
-                      motionSegment != null) ...[
-                    SectionHeading(
-                      title: 'Motion check',
-                      description:
-                          'Watch the ${motionSegment.demoDurationSeconds}-second '
-                          'example, then try the movement with private, '
-                          'on-device observations.',
-                    ),
-                    const SizedBox(height: 12),
-                    ModernCard(
-                      margin: EdgeInsets.zero,
-                      padding: const EdgeInsets.all(16),
-                      backgroundColor: colors.secondary.withValues(alpha: 0.08),
-                      border: Border.all(
-                        color: colors.secondary.withValues(alpha: 0.24),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: colors.secondary.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: Icon(
-                                  Icons.accessibility_new_rounded,
-                                  color: colors.secondary,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      motionExercise.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Record '
-                                      '${motionExercise.recordingRepetitionLabel} '
-                                      'comfortable raises. Your video and pose '
-                                      'landmarks stay on this device.',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: colors.textSecondary,
-                                            height: 1.4,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ModernButton(
-                              text: _isShowingMotionDemo
-                                  ? 'Replay short demo'
-                                  : 'Watch short demo',
-                              icon: Icons.play_circle_outline_rounded,
-                              isOutlined: true,
-                              onPressed: () =>
-                                  unawaited(_loadGuidedVideo(demoOnly: true)),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ModernButton(
-                              text: 'Try motion check',
-                              icon: Icons.camera_alt_rounded,
-                              isLoading: _isMotionCoachOpening,
-                              onPressed: _openMotionCoach,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                  const SectionHeading(
-                    title: 'Practice recording',
-                    description:
-                        'Record a private preview to compare your movement with the guided session.',
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ModernButton(
-                          text: _hasRecording ? 'Re-record' : 'Record Yourself',
-                          icon: Icons.videocam_rounded,
-                          isLoading: _isRecordingVideo,
-                          onPressed: _recordVideo,
-                        ),
-                      ),
-                      if (_hasRecording) ...[
-                        const SizedBox(width: 10),
-                        ModernIconButton(
-                          icon: Icons.delete_outline_rounded,
-                          backgroundColor: colors.error,
-                          onPressed: () => unawaited(_clearRecording()),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (_recordingController != null &&
-                      _recordingController!.value.isInitialized) ...[
-                    const SizedBox(height: 14),
-                    ModernCard(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Your Recording',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: AspectRatio(
-                              aspectRatio:
-                                  _recordingController!.value.aspectRatio,
-                              child: VideoPlayer(_recordingController!),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () {
-                                HapticUtils.lightImpact();
-                                final controller = _recordingController;
-                                if (controller == null) return;
-                                if (controller.value.isPlaying) {
-                                  controller.pause();
-                                } else {
-                                  controller.play();
-                                }
-                                setState(() {});
-                              },
-                              icon: Icon(
-                                _recordingController!.value.isPlaying
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
-                                _recordingController!.value.isPlaying
-                                    ? 'Pause Preview'
-                                    : 'Play Preview',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (_hasRecording) ...[
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _showReviewDialog,
-                        icon: const Icon(Icons.fact_check_outlined, size: 19),
-                        label: const Text('Review recording'),
-                      ),
-                    ),
-                  ],
-                ],
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: SessionCompletionBar(
-          sessionCount: sessionCount,
-          title: exerciseData[0],
-          typeLabel: 'Movement',
-          duration: exerciseData.length > 2 ? exerciseData[2] : '',
-          icon: Icons.accessibility_new_rounded,
-          accent: colors.secondary,
-          onLog: _recordSession,
-        ),
+    return SessionPlayerPage(
+      session: GuidedSession.fromCatalog(
+        _catalogId,
+        PracticeKind.movement,
+        data,
       ),
-    );
-  }
-}
-
-class _ReviewCue extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _ReviewCue({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: colors.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colors.textPrimary,
-              height: 1.4,
+      controller: _webViewController,
+      isLoading: _isVideoLoading,
+      youtubeUrl: videoId == null
+          ? null
+          : 'https://www.youtube.com/watch?v=$videoId',
+      onLog: _recordSession,
+      playerKey: TutorialTargets.exerciseVideoPlayerKey,
+      belowPlayer: _isShowingMotionDemo && segment != null
+          ? DemoNotice(
+              segment: segment,
+              onShowFull: () => unawaited(_loadGuidedVideo(demoOnly: false)),
+            )
+          : null,
+      extras: [
+        if (!kIsWeb) ...[
+          if (motionCoachAvailable && exercise != null && segment != null)
+            MotionCheckSection(
+              exercise: exercise,
+              segment: segment,
+              isOpening: _isMotionCoachOpening,
+              isShowingDemo: _isShowingMotionDemo,
+              onTry: _openMotionCoach,
+              onWatchDemo: () => unawaited(_loadGuidedVideo(demoOnly: true)),
             ),
+          PracticeRecordingSection(
+            recording: _recordingController,
+            hasRecording: _hasRecording,
+            isRecording: _isRecordingVideo,
+            onRecord: _recordVideo,
+            onDelete: () => unawaited(_clearRecording()),
+            onTogglePlayback: _toggleRecording,
           ),
-        ),
+        ],
       ],
     );
   }
