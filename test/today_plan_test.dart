@@ -171,9 +171,11 @@ void main() {
   });
 
   group('next step', () {
-    test('an overdue dose comes before a due one', () {
-      final step = plan().nextStepAt(at(13)) as TakeDoseStep;
-      expect(step.slot, at(8));
+    test('the dose whose time passed last comes first', () {
+      final now = plan().nextStepAt(at(13, 30)) as TakeDoseStep;
+      expect(now.slot, at(13, 30));
+      final before = plan().nextStepAt(at(13)) as TakeDoseStep;
+      expect(before.slot, at(8));
     });
 
     test('doses due at one time are taken together', () {

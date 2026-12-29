@@ -46,15 +46,15 @@ class MedicationDay {
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();
 
-  /// Null when nothing is left. The earliest dose that has arrived comes
-  /// first, then doses with no set time, then the next planned one.
+  /// Null when nothing is left. The dose that Home leads with comes first,
+  /// then doses with no set time, then the next planned one.
   DoseMoment? nextMoment(DateTime now) {
     final open = doses.where((dose) => dose.isOpen).toList();
     final timed = open.where((dose) => dose.slot != null).toList()
       ..sort((a, b) => a.slot!.compareTo(b.slot!));
     final anyTime = open.where((dose) => dose.slot == null).toList();
 
-    final first = timed.firstOrNull;
+    final first = timed.isEmpty ? null : TodayPlan.leadingDose(timed, now);
     final phase = first?.phaseAt(now);
     if (anyTime.isNotEmpty && (phase == null || phase == DosePhase.later)) {
       return DoseMoment(DosePhase.anytime, anyTime);
@@ -74,6 +74,8 @@ class MedicationDay {
       for (final dose in doses)
         if (dose.slot case final slot?) ...[
           slot.subtract(PlannedDose.leadTime),
+          // The page leads with a dose from its own time on.
+          slot,
           // A dose is overdue only after the grace period, so the check runs
           // just past its end.
           slot.add(PlannedDose.grace + const Duration(seconds: 1)),

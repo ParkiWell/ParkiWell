@@ -112,9 +112,13 @@ void main() {
       expect(day.nextMoment(DateTime(2026, 3, 9, 9))!.phase, DosePhase.later);
     });
 
-    test('an unrecorded dose is never passed over', () {
+    test('the dose due now leads, and an earlier open one follows', () {
       final day = dayOf([dose('a', 8), dose('b', 13)]);
-      final next = day.nextMoment(DateTime(2026, 3, 9, 13))!;
+      final now = DateTime(2026, 3, 9, 13);
+      expect(day.nextMoment(now)!.doses.single.scheduleId, 'b');
+
+      final after = dayOf([dose('a', 8), dose('b', 13, taken: true)]);
+      final next = after.nextMoment(now)!;
       expect(next.doses.single.scheduleId, 'a');
       expect(next.phase, DosePhase.overdue);
     });
