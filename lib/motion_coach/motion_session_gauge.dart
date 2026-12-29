@@ -209,8 +209,10 @@ class _RingPainter extends CustomPainter {
     }
     if (now.isTracking) {
       final double half = length / 2;
+      // The bead waits beside the check mark, which would cover part of it.
+      final double furthest = showGoal ? half - _mark.width / 2 - 20 : half;
       final Offset? guide = _metric
-          .getTangentForOffset(now.guide * half)
+          .getTangentForOffset(math.min(now.guide * half, furthest))
           ?.position;
       final Offset? you = _metric
           .getTangentForOffset(length - now.progress * half)
