@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart' show usesLargeText;
 import 'app_page.dart' show scaledIconSize;
 
 /// Text size of a button label. At twice its size a label is larger than most
@@ -123,7 +124,9 @@ class _ModernButtonState extends State<ModernButton> {
                       ),
                     )
                   else ...[
-                    if (widget.icon != null) ...[
+                    // Beside text that wraps, the icon would sit far from the
+                    // words and take their width.
+                    if (widget.icon != null && !usesLargeText(context)) ...[
                       Icon(
                         widget.icon,
                         color: label,

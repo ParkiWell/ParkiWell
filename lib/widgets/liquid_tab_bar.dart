@@ -67,6 +67,8 @@ class _LiquidTabBarState extends State<LiquidTabBar>
     with TickerProviderStateMixin {
   static const double _inset = 5;
 
+  double _labelScale = 1;
+
   /// How far a finger may stray above or below the bar and still select.
   static const double _strayDistance = 48;
 
@@ -205,6 +207,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
             builder: (context, box) {
               final width = box.maxWidth;
               final itemWidth = (width - _inset * 2) / widget.tabs.length;
+              _labelScale = _fittingLabelScale(context, itemWidth);
               return Listener(
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) => _onDown(event, width),
@@ -218,6 +221,31 @@ class _LiquidTabBarState extends State<LiquidTabBar>
         ),
       ),
     );
+  }
+
+  TextStyle _labelStyle({required bool active}) => TextStyle(
+    fontSize: 13,
+    height: 1.2,
+    fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+  );
+
+  /// The text growth at which the longest label still fits its share of the
+  /// bar. All labels use it, so they keep one size.
+  double _fittingLabelScale(BuildContext context, double itemWidth) {
+    final base = DefaultTextStyle.of(context).style;
+    double longest = 0;
+    for (final tab in widget.tabs) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: tab.label,
+          style: base.merge(_labelStyle(active: true)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      longest = math.max(longest, painter.width);
+      painter.dispose();
+    }
+    return math.min(LiquidTabBar._growthOf(context), (itemWidth - 6) / longest);
   }
 
   Widget _bar(bool isDark, double itemWidth, bool lens) {
@@ -371,20 +399,12 @@ class _LiquidTabBarState extends State<LiquidTabBar>
             size: 25 * LiquidTabBar._growthOf(context),
           ),
           const SizedBox(height: 3),
-          // The longest label shrinks to fit on narrow phones.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              tab.label,
-              maxLines: 1,
-              textScaler: TextScaler.linear(LiquidTabBar._growthOf(context)),
-              style: TextStyle(
-                color: color,
-                fontSize: 13,
-                height: 1.2,
-                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-              ),
-            ),
+          Text(
+            tab.label,
+            maxLines: 1,
+            softWrap: false,
+            textScaler: TextScaler.linear(_labelScale),
+            style: _labelStyle(active: active).copyWith(color: color),
           ),
         ],
       ),
