@@ -21,8 +21,15 @@ flutter run
 ```
 
 Flutter prompts you to select a device if more than one is available. Motion
-Coach needs a front-facing camera for live practice. Most of the app can be
-explored on a simulator or emulator.
+Coach needs a front-facing camera for live practice. In a debug build on the
+iOS Simulator, the exercise clip takes the place of the camera.
+
+To explore the app with five weeks of sample records, run the demo build. It
+fills in the records only when the app has no profile yet.
+
+```bash
+flutter run -t tool/demo_app.dart
+```
 
 To test sign-in, account sync, or community features, follow the
 [optional Supabase setup](BACKEND_SETUP.md) using a project you control.

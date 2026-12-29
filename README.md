@@ -35,6 +35,14 @@ Log a symptom in seconds with severity from *Very Mild* to *Very Severe*,
 keep medication schedules with dose details in one timeline, and build a
 logging streak that shows your consistency.
 
+### A coach that sees you move
+
+Follow a seated or standing exercise in front of your phone. The motion coach
+counts each movement, compares its size, pace, and smoothness with the
+exercise video, and tells you what to change while you move. Afterwards it
+shows your recording next to the guide with written feedback. The video stays
+on your phone.
+
 ### Practice with a plan
 
 Set an approachable weekly goal for speech and movement sessions, follow
