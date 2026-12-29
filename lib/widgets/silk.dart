@@ -333,6 +333,58 @@ class _SilkPainter extends CustomPainter {
       oldDelegate.palette.deep != palette.deep;
 }
 
+/// Draws one arrangement of the card silk from a stored picture.
+///
+/// The folds never move, so running the shader on every scrolled frame would
+/// repeat the same work. The picture is stored at the logical size, which is
+/// enough for soft folds, and one painter call later stretches it.
+class _StillSilkPainter extends CustomPainter {
+  final double seed;
+
+  const _StillSilkPainter(this.seed);
+
+  static final Map<(double, int, int), ui.Image> _pictures = {};
+
+  /// A screen shows one card, and rotation or a second size adds another.
+  static const int _maximumPictures = 8;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final width = size.width.ceil();
+    final height = size.height.ceil();
+    final key = (seed, width, height);
+    // Reading a picture again moves it to the end, so the oldest is dropped.
+    final picture = _pictures.remove(key) ?? _draw(width, height);
+    _pictures[key] = picture;
+    if (_pictures.length > _maximumPictures) {
+      _pictures.remove(_pictures.keys.first)?.dispose();
+    }
+    canvas.drawImageRect(
+      picture,
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  ui.Image _draw(int width, int height) {
+    final recorder = ui.PictureRecorder();
+    _SilkPainter(
+      palette: SilkPalette.card,
+      read: () =>
+          _SilkState(time: seed * 7, horizon: 3, phase: seed, calm: 0.35),
+    ).paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+
+  @override
+  bool shouldRepaint(_StillSilkPainter oldDelegate) => oldDelegate.seed != seed;
+}
+
 /// The level 1 surface of a screen: a still piece of silk that holds the
 /// single most important item. White text is readable on all of it.
 ///
@@ -372,17 +424,7 @@ class HeroSurface extends StatelessWidget {
         borderRadius: borderRadius,
         child: RepaintBoundary(
           child: CustomPaint(
-            painter: flat
-                ? null
-                : _SilkPainter(
-                    palette: SilkPalette.card,
-                    read: () => _SilkState(
-                      time: seed * 7,
-                      horizon: 3,
-                      phase: seed,
-                      calm: 0.35,
-                    ),
-                  ),
+            painter: flat ? null : _StillSilkPainter(seed),
             child: ColoredBox(
               color: flat ? SilkPalette.card.deep : Colors.transparent,
               child: DefaultTextStyle.merge(
