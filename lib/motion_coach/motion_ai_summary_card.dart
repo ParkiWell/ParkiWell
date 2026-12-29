@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/cloud_backend_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 
 /// Optional cloud-generated narrative, layered strictly on top of the
 /// deterministic feedback above it. Requested lazily, cached server-side,
@@ -59,22 +59,19 @@ class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
         }
         return Padding(
           padding: const EdgeInsets.only(top: AppSpace.section),
-          child: GlassSurface(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('AI summary', style: text.titleMedium),
-                const SizedBox(height: 12),
-                Text(summary, style: text.bodyLarge),
-                const SizedBox(height: 12),
-                Text(
-                  'Written by an AI service from the measurements above. Not '
-                  'medical advice.',
-                  style: text.bodySmall,
-                ),
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const SectionHeading(title: 'AI summary'),
+              const SizedBox(height: AppSpace.heading),
+              Text(summary, style: text.bodyLarge),
+              const SizedBox(height: AppSpace.s2),
+              Text(
+                'Written by an AI service from the scores and repetition '
+                'counts of this session. It is not medical advice.',
+                style: text.bodySmall,
+              ),
+            ],
           ),
         );
       },

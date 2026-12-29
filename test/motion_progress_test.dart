@@ -6,6 +6,8 @@ import 'package:parkiwell/motion_coach/motion_progress_screen.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
+import 'package:parkiwell/motion_coach/motion_report_trend.dart';
+import 'package:parkiwell/motion_coach/motion_score.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,7 +74,7 @@ void main() {
 
   testWidgets('invites a first session when there is none', (tester) async {
     await pump(tester, MotionSessionHistory());
-    expect(find.text('Your first session starts this page'), findsOneWidget);
+    expect(find.text('No movement results yet'), findsOneWidget);
     expect(find.text('Choose an exercise'), findsOneWidget);
   });
 
@@ -80,14 +82,14 @@ void main() {
     final MotionSessionHistory history = MotionSessionHistory();
     await add(history, 72, daysAgo: 2);
     await pump(tester, history);
-    expect(find.text('Your first score'), findsOneWidget);
-    expect(find.textContaining('Two more sessions'), findsOneWidget);
+    expect(find.textContaining('your first score for'), findsOneWidget);
+    expect(find.textContaining('2 more scored sessions'), findsOneWidget);
 
     await add(history, 80);
     await tester.pumpWidget(const SizedBox());
     await pump(tester, history);
-    expect(find.text('Before that, 72'), findsOneWidget);
-    expect(find.textContaining('from your first'), findsNothing);
+    expect(find.text('Previous score: 72/100'), findsOneWidget);
+    expect(find.textContaining('first recorded score'), findsNothing);
   });
 
   testWidgets('leads with the exercise practiced most', (tester) async {
@@ -98,15 +100,18 @@ void main() {
     await add(history, 90, exerciseId: 'sit_to_stand');
     await pump(tester, history);
     final SemanticsHandle semantics = tester.ensureSemantics();
-    expect(find.text('Up 22 from your first'), findsOneWidget);
+    expect(
+      find.text('22 points higher than your first recorded score.'),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel(RegExp('60, 70, 82')), findsOneWidget);
-    expect(find.text('Day streak'), findsOneWidget);
-    expect(find.text('This week'), findsOneWidget);
+    expect(find.text('Current streak'), findsOneWidget);
+    expect(find.text('In the last 7 days'), findsOneWidget);
 
     // Another exercise can take the lead.
-    await tester.tap(find.text('Scored once'));
+    await tester.tap(find.text('1 scored session'));
     await tester.pumpAndSettle();
-    expect(find.text('Your first score'), findsOneWidget);
+    expect(find.textContaining('your first score for'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -119,7 +124,11 @@ void main() {
     tester.view.physicalSize = const Size(402, 9000);
     await tester.pumpAndSettle();
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Forward reach\. .*84$')));
+    await tester.tap(
+      find.bySemanticsLabel(
+        RegExp(r'^Forward reach\. Today, .*84 out of 100$'),
+      ),
+    );
     await tester.pumpAndSettle();
     semantics.dispose();
     expect(find.byType(StoredMotionReportScreen), findsOneWidget);
@@ -127,23 +136,85 @@ void main() {
     for (final ReportSection section in report.sections) {
       expect(find.text(section.text), findsOneWidget);
     }
-    expect(find.textContaining('Videos are never kept'), findsOneWidget);
+    expect(find.textContaining('Videos are not kept'), findsOneWidget);
 
     await tester.tap(find.text('Delete this result'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Delete result'));
     await tester.pumpAndSettle();
     expect(history.entries, isEmpty);
-    expect(find.text('Your first session starts this page'), findsOneWidget);
+    expect(find.text('No movement results yet'), findsOneWidget);
   });
 
   testWidgets('older sessions without a report still open', (tester) async {
     final MotionSessionHistory history = MotionSessionHistory();
     await add(history, 0, withReport: false);
     await pump(tester, history);
-    expect(find.textContaining('latest, out of 100'), findsNothing);
+    expect(find.text('Latest movement score'), findsNothing);
     await tester.tap(find.text(motionExerciseById(_reach).title));
     await tester.pumpAndSettle();
     expect(find.byType(MotionRoutineResultsScreen), findsOneWidget);
+  });
+
+  testWidgets('describes how the scores changed', (tester) async {
+    Future<void> show(List<double> scores) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: SingleChildScrollView(
+          child: MotionReportTrend(
+            title: 'Arm raise',
+            sessions: <ScoredSession>[
+              for (final (int day, double score) in scores.indexed)
+                (score: score, completedAt: DateTime(2024, 3, day + 1)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await show(<double>[60, 90, 64]);
+    expect(find.text('Similar to your first recorded score.'), findsOneWidget);
+    expect(find.text('3 scored sessions'), findsOneWidget);
+    // The year is written out when it is another one.
+    expect(find.text('Mar 1, 2024'), findsOneWidget);
+
+    await show(<double>[80, 70, 61]);
+    expect(
+      find.text('19 points lower than your first recorded score.'),
+      findsOneWidget,
+    );
+
+    await show(List<double>.filled(15, 70));
+    expect(find.text('Last 12 scored sessions'), findsOneWidget);
+  });
+
+  testWidgets('counts one session in the singular and one score alone', (
+    tester,
+  ) async {
+    final MotionSessionHistory history = MotionSessionHistory();
+    await add(history, 72);
+    await pump(tester, history);
+    expect(find.text('1 session'), findsNWidgets(2));
+    expect(find.text('1 day'), findsOneWidget);
+    expect(find.textContaining('Average of'), findsNothing);
+  });
+
+  testWidgets('writes the day and time of a session', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (BuildContext built) {
+            context = built;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final DateTime now = DateTime(2026, 1, 1, 20);
+    String label(DateTime at) => sessionTimeLabel(context, at, now: now);
+    expect(label(DateTime(2026, 1, 1, 19, 29)), 'Today, 7:29 PM');
+    expect(label(DateTime(2025, 12, 31, 11, 30)), 'Yesterday, 11:30 AM');
+    expect(label(DateTime(2025, 12, 26, 18, 45)), 'Dec 26, 2025, 6:45 PM');
   });
 }

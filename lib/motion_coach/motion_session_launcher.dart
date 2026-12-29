@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
+import '../widgets/app_feedback.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_consent.dart';
 import 'motion_coach_practice.dart';
@@ -97,11 +98,11 @@ Future<void> _guard(
   } on Object catch (error, stackTrace) {
     AppLogger().warning('Motion session $id failed to open', error, stackTrace);
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(
-        content: Text('This session could not be opened. Try again.'),
-      ),
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
     );
+    if (messenger == null) return;
+    showAppMessageOn(messenger, 'Couldn’t open the session. Try again.');
   }
 }
 

@@ -113,10 +113,11 @@ class MotionGuideStage extends StatelessWidget {
     ),
   );
 
-  /// The set-up hint is left out where it would not fit. It is spoken at the
+  /// The setup hint is left out where it would not fit. It is spoken at the
   /// start of the rest either way.
   List<Widget> _introduction(BuildContext context, {required bool withHint}) {
     final TextTheme theme = Theme.of(context).textTheme;
+    // The words share a picture of a fixed height with the figure.
     final TextScaler scaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: 1.3);
@@ -165,6 +166,7 @@ class MotionGuideTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme theme = Theme.of(context).textTheme;
+    // The words lie over the camera picture, inside the frame of the ring.
     final TextScaler scaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: 1.35);
@@ -193,7 +195,16 @@ class MotionGuideTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isLarge)
+                if (!isLarge)
+                  // The tile keeps one size, so its label does too.
+                  ExcludeSemantics(
+                    child: Text(
+                      'Guide',
+                      textScaler: TextScaler.noScaling,
+                      style: theme.labelMedium!.copyWith(color: Colors.white),
+                    ),
+                  )
+                else
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -229,7 +240,7 @@ class MotionGuideTile extends StatelessWidget {
   }
 }
 
-/// Where the size and pace that the coach compares with come from.
+/// Where the range and pace of the guide come from.
 String guideSource(
   MotionReferenceLibrary library,
   MotionExerciseDefinition exercise,
@@ -237,11 +248,11 @@ String guideSource(
     ReferenceMotion.fromTemplate(
       library.template(exercise.exerciseId),
     ).isMeasured
-    ? 'The size and pace were measured from an instructor on video.'
-    : 'The size and pace come from a movement model. It is less exact than '
-          'a measured instructor.';
+    ? 'The guide’s range and pace were measured from a video of an instructor.'
+    : 'The guide’s range and pace come from a movement model, which is less '
+          'precise than measurements of an instructor.';
 
-/// Says that the phone is recording, or that it is not, in one quiet line.
+/// Says whether the session is being recorded, in one quiet line.
 class MotionRecordingNote extends StatelessWidget {
   const MotionRecordingNote({super.key, required this.isRecording});
 
@@ -265,7 +276,8 @@ class MotionRecordingNote extends StatelessWidget {
         const SizedBox(width: 9),
         Flexible(
           child: Text(
-            isRecording ? 'Recording on this phone' : 'Coaching, not recording',
+            isRecording ? 'Recording' : 'Not recording',
+            semanticsLabel: isRecording ? 'Recording on this device' : null,
           ),
         ),
       ],
@@ -325,6 +337,7 @@ class _TopNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    // The note lies over the camera picture and must not cover the person.
     maxScaleFactor: 1.3,
     child: DecoratedBox(
       decoration: BoxDecoration(
@@ -336,7 +349,7 @@ class _TopNote extends StatelessWidget {
         child: DefaultTextStyle.merge(
           style: Theme.of(
             context,
-          ).textTheme.titleSmall!.copyWith(color: Colors.white, fontSize: 15),
+          ).textTheme.labelMedium!.copyWith(color: Colors.white),
           child: child,
         ),
       ),
@@ -355,7 +368,7 @@ class MotionTotal extends StatelessWidget {
     final TextTheme theme = Theme.of(context).textTheme;
     return Center(
       child: Semantics(
-        label: count == 1 ? '1 movement' : '$count movements',
+        label: count == 1 ? '1 repetition' : '$count repetitions',
         excludeSemantics: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -372,7 +385,7 @@ class MotionTotal extends StatelessWidget {
               ),
             ),
             Text(
-              count == 1 ? 'movement' : 'movements',
+              count == 1 ? 'repetition' : 'repetitions',
               textScaler: MediaQuery.textScalerOf(
                 context,
               ).clamp(maxScaleFactor: 1.3),

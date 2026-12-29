@@ -33,7 +33,8 @@ class MotionSessionPanel extends StatelessWidget {
     final MediaQueryData media = MediaQuery.of(context);
     final double headlineHeight = _headlineHeight(context);
     return MediaQuery(
-      // The buttons share one row with the number.
+      // The panel has a fixed height, so that the count and the buttons stay
+      // in one place. Its words start at a size for 2 meters away.
       data: media.copyWith(
         textScaler: media.textScaler.clamp(maxScaleFactor: 1.4),
       ),
@@ -132,9 +133,13 @@ class MotionBigNumber extends StatelessWidget {
     required this.value,
     required this.unit,
     required this.label,
+    this.total,
   });
 
   final int value;
+
+  /// Stands over [unit], such as "of 5" over "reps".
+  final String? total;
   final String unit;
 
   /// What a screen reader says for the number and its unit.
@@ -178,13 +183,21 @@ class MotionBigNumber extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              unit,
-              textScaler: TextScaler.noScaling,
-              style: theme.headlineSmall!.copyWith(
-                color: Colors.white.withValues(alpha: 0.86),
-                fontWeight: FontWeight.w700,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              // The last line stands on the baseline of the number.
+              verticalDirection: VerticalDirection.up,
+              children: <Widget>[
+                for (final String line in <String>[unit, ?total])
+                  Text(
+                    line,
+                    textScaler: TextScaler.noScaling,
+                    style: theme.headlineSmall!.copyWith(
+                      color: Colors.white.withValues(alpha: 0.86),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -217,7 +230,7 @@ class MotionCapsuleButton extends StatelessWidget {
       minimumSize: const Size(0, MotionRoundButton.size),
       padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
       shape: const StadiumBorder(),
-      textStyle: Theme.of(context).textTheme.titleLarge!.copyWith(fontSize: 19),
+      textStyle: Theme.of(context).textTheme.titleLarge,
     ),
     child: Text(label, textAlign: TextAlign.center),
   );

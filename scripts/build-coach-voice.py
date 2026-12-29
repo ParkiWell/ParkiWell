@@ -111,7 +111,7 @@ PEAK = -1.0
 # What the voice reads when the written form is not how a person says it. The
 # key is a part of the sentence.
 SPOKEN = {
-    "an arm-and-a-half": "an arm and a half",
+    "straighter": "[straighter](/stɹˈATəɹ/)",
 }
 
 # The voice is mastered for a phone speaker heard from two metres away: no

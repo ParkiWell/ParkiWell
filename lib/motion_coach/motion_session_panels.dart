@@ -22,10 +22,11 @@ class MotionExerciseName extends StatelessWidget {
     help ?? exercise.shortTitle,
     maxLines: help == null ? 3 : 4,
     overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.titleLarge!.copyWith(
-      color: Colors.white,
-      fontSize: help == null ? null : 17,
-    ),
+    style:
+        (help == null
+                ? Theme.of(context).textTheme.titleLarge!
+                : Theme.of(context).textTheme.titleSmall!)
+            .copyWith(color: Colors.white),
   );
 }
 
@@ -47,7 +48,7 @@ class MotionPlacingPanel extends StatelessWidget {
   final bool isCountingDown;
   final bool isResuming;
 
-  /// Null while the coach cannot see enough to start.
+  /// Null while too little of the body is in view to start.
   final VoidCallback? onStart;
 
   @override
@@ -59,7 +60,7 @@ class MotionPlacingPanel extends StatelessWidget {
       status: MotionExerciseName(exercise: exercise, help: help),
       controls: <Widget>[
         MotionCapsuleButton(
-          label: isResuming ? 'Go on now' : 'Start now',
+          label: isResuming ? 'Resume now' : 'Start now',
           onPressed: onStart,
         ),
       ],
@@ -84,7 +85,7 @@ class MotionMovingPanel extends StatelessWidget {
 
   final MotionRoutineController controller;
 
-  /// Set while the coach cannot see enough to count.
+  /// Set while too little of the body is in view to count.
   final MotionMessage? lost;
   final VoidCallback onPause;
 
@@ -106,18 +107,23 @@ class MotionMovingPanel extends StatelessWidget {
           ? MotionMessageBand(message: message)
           : MotionPlainHeadline(
               text: count == 0
-                  ? 'Move until the ring closes'
+                  ? 'Follow the guide'
                   : controller.currentExercise.shortTitle,
             ),
       status: MotionBigNumber(
         value: count,
-        unit: 'of $target',
-        label: '$count of $target movements',
+        total: 'of $target',
+        unit: 'reps',
+        label: '$count of $target repetitions',
       ),
       controls: <Widget>[
         _pauseButton(onPause),
         if (onFinish case final VoidCallback finish)
-          MotionCapsuleButton(label: 'Finish', onPressed: finish)
+          MotionCapsuleButton(
+            label: 'Finish',
+            isPrimary: false,
+            onPressed: finish,
+          )
         else
           MotionCapsuleButton(
             label: 'Skip',
@@ -165,12 +171,18 @@ class MotionRestPanel extends StatelessWidget {
       headline: const MotionPlainHeadline(text: 'Rest a moment'),
       status: MotionBigNumber(
         value: seconds,
-        unit: 'sec',
-        label: '$seconds seconds of rest left',
+        unit: seconds == 1 ? 'second' : 'seconds',
+        label: seconds == 1
+            ? '1 second of rest left'
+            : '$seconds seconds of rest left',
       ),
       controls: <Widget>[
         _pauseButton(onPause),
-        MotionCapsuleButton(label: 'Skip rest', onPressed: onSkipRest),
+        MotionCapsuleButton(
+          label: 'Skip rest',
+          isPrimary: false,
+          onPressed: onSkipRest,
+        ),
       ],
     );
   }
@@ -209,5 +221,12 @@ class MotionFinishingPanel extends StatelessWidget {
   );
 }
 
-Widget _pauseButton(VoidCallback onPause) =>
-    MotionRoundButton(icon: AppIcons.pause, label: 'Pause', onPressed: onPause);
+/// The largest control during a session, because it is the one a person may
+/// need at once.
+Widget _pauseButton(VoidCallback onPause) => MotionRoundButton(
+  icon: AppIcons.pause,
+  label: 'Pause session',
+  color: motionAction,
+  dimension: 76,
+  onPressed: onPause,
+);

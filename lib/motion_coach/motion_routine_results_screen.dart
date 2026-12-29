@@ -3,21 +3,23 @@ import 'package:flutter/material.dart';
 import '../services/cloud_backend_service.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
+import '../widgets/status_card.dart';
 import 'motion_ai_summary_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_coach_preferences.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
 import 'motion_routine_exercise_result.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
 
-/// The results of a routine: what the person did, one thing for next time,
-/// and each exercise.
+/// The results of a routine: what was completed, what to try next, and each
+/// exercise.
 ///
 /// Every number is an engine measurement and every sentence is one that the
 /// engine or the app's fixed wording provides.
@@ -72,16 +74,19 @@ class MotionRoutineResultsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    const Widget gap = SizedBox(height: AppSpace.section);
     final List<MapEntry<String, int>> guidance = guidanceCounts(record.steps);
     final String? next =
         record.focusAreas.firstOrNull ??
-        (guidance.isEmpty ? null : 'Try to ${guidance.first.key}.');
+        (guidance.isEmpty
+            ? null
+            : 'If comfortable, try to ${guidance.first.key}.');
     // The one thing for next time is not repeated in the list under it.
     final List<String> alsoNext = record.focusAreas.skip(1).toList();
     return AppPage(
       title: record.routineId.startsWith('check:')
-          ? 'Motion check'
-          : 'Routine summary',
+          ? 'Session results'
+          : 'Routine results',
       dock: ModernButton(
         text: 'Done',
         onPressed: () => Navigator.of(context).pop(),
@@ -93,33 +98,41 @@ class MotionRoutineResultsScreen extends StatelessWidget {
             Reveal(
               child: _Done(title: title, record: record),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: AppSpace.s6),
             _Score(record: record, trend: _trendDelta),
-            if (next != null) ...<Widget>[
-              const SizedBox(height: 28),
-              Reveal(
-                delay: const Duration(milliseconds: 140),
-                child: _NextTime(sentence: next),
+            if (!saved) ...<Widget>[
+              const SizedBox(height: AppSpace.s6),
+              const StatusCard(
+                title: 'Results not saved',
+                lines: <String>[
+                  'These results couldn’t be saved on this device. They will '
+                      'be lost when you leave this page.',
+                ],
+                tone: StatusTone.attention,
+                isLive: true,
               ),
             ],
-            if (record.strengths.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'What went well'),
-              const SizedBox(height: 10),
-              for (final String line in record.strengths)
-                _Line(icon: AppIcons.checkCircle, text: line),
-            ],
-            if (alsoNext.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'Also worth a try'),
-              const SizedBox(height: 10),
+            if (next != null) ...<Widget>[
+              gap,
+              const SectionHeading(title: 'What to try next'),
+              const SizedBox(height: AppSpace.heading),
+              Text(next, style: text.bodyLarge),
               for (final String line in alsoNext)
-                _Line(icon: AppIcons.forward, text: line),
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.s2),
+                  child: Text(line, style: text.bodyLarge),
+                ),
+            ],
+            if (record.strengths.isNotEmpty) ...<Widget>[
+              gap,
+              const SectionHeading(title: 'What went well'),
+              const SizedBox(height: AppSpace.heading),
+              for (final String line in record.strengths) _Line(text: line),
             ],
             if (record.steps.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.section),
+              gap,
               GroupedSection(
-                header: 'Each exercise',
+                header: record.steps.length == 1 ? 'Exercise' : 'Exercises',
                 children: <Widget>[
                   for (final MotionSessionStep step in record.steps)
                     MotionRoutineExerciseResult(
@@ -131,12 +144,12 @@ class MotionRoutineResultsScreen extends StatelessWidget {
               ),
             ],
             if (guidance.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'What the coach said'),
-              const SizedBox(height: 10),
+              gap,
+              const SectionHeading(title: 'Guidance during the session'),
+              const SizedBox(height: AppSpace.heading),
               for (final MapEntry<String, int> entry in guidance)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: AppSpace.s2),
                   child: Text(
                     '${_capitalized(entry.key)}, '
                     '${switch (entry.value) {
@@ -154,27 +167,23 @@ class MotionRoutineResultsScreen extends StatelessWidget {
                 MotionCoachPreferences.shared.syncResultsEnabled &&
                 CloudBackendService().hasFullAccount)
               MotionAiSummaryCard(sessionId: record.id),
-            const SizedBox(height: AppSpace.section),
+            gap,
+            const SectionHeading(title: 'About these results'),
+            const SizedBox(height: AppSpace.heading),
             Text(
-              saved ? 'Saved on this device' : 'Not saved',
-              style: text.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              saved
-                  ? 'Your movement results are stored on this device. Account '
-                        'backup syncs your results when enabled and signed in.'
-                  : 'This summary could not be written to your history. It '
-                        'will be gone when you leave this screen.',
+              '${record.overallScore == null ? '' : '$movementScoreMeaning '}'
+              'These results are not a diagnosis. Move within a comfortable '
+              'range, and stop if you feel pain, dizziness, or discomfort.',
               style: text.bodyMedium,
             ),
-            const SizedBox(height: 14),
-            Text(
-              'Use these camera measurements as movement feedback. A score is '
-              'not a diagnosis. Stay within a comfortable range and stop if '
-              'you feel pain, dizziness, or discomfort.',
-              style: text.bodySmall,
-            ),
+            if (saved) ...<Widget>[
+              const SizedBox(height: AppSpace.s4),
+              Text(
+                'Saved on this device. If you are signed in and result backup '
+                'is on, your results are also backed up to your account.',
+                style: text.bodyMedium,
+              ),
+            ],
           ],
         ),
       ),
@@ -185,7 +194,7 @@ class MotionRoutineResultsScreen extends StatelessWidget {
 String _capitalized(String text) =>
     '${text[0].toUpperCase()}${text.substring(1)}';
 
-/// What the person did, in one large sentence.
+/// What the person completed.
 class _Done extends StatelessWidget {
   const _Done({required this.title, required this.record});
 
@@ -196,38 +205,39 @@ class _Done extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final int count = record.completedRepetitions;
-    final String exercises = record.totalSteps == 1
-        ? record.assessedSteps == 1
-              ? '1 exercise measured'
-              : 'The exercise was not measured'
-        : '${record.assessedSteps} of ${record.totalSteps} exercises measured';
+    final String exercises = switch ((
+      record.assessedSteps,
+      record.totalSteps,
+    )) {
+      (_, 1) =>
+        record.assessedSteps == 1
+            ? '1 exercise measured'
+            : 'Exercise not measured',
+      (0, _) => 'No exercises measured',
+      (final int assessed, final int total) =>
+        '$assessed of $total exercises measured',
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          title,
-          style: text.titleMedium?.copyWith(color: context.colors.primary),
-        ),
-        const SizedBox(height: 4),
-        Semantics(
-          header: true,
-          child: Text(
-            count == 0
-                ? 'No movements counted this time'
-                : 'You did $count ${count == 1 ? 'movement' : 'movements'}',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.35),
-            style: text.headlineLarge,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(exercises, style: text.bodyLarge),
-        if (record.endedEarly)
+        Semantics(header: true, child: Text(title, style: text.headlineLarge)),
+        const SizedBox(height: AppSpace.s2),
+        MetadataLine(<String>[
+          switch (count) {
+            0 => 'No repetitions counted',
+            1 => '1 repetition',
+            _ => '$count repetitions',
+          },
+          exercises,
+        ], style: text.bodyLarge),
+        if (record.endedEarly) ...<Widget>[
+          const SizedBox(height: AppSpace.s1),
           Text(
-            'Ended early. This summary reflects the movements you did.',
-            style: text.bodyLarge,
+            'Ended early. The results include only the repetitions you '
+            'completed.',
+            style: text.bodyMedium,
           ),
+        ],
       ],
     );
   }
@@ -242,110 +252,48 @@ class _Score extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
     final double? score = record.overallScore;
     if (score == null) {
       return Text(
         record.assessedSteps > 0
-            ? 'Measured without a score. Motion checks report evidence only.'
-            : 'Not enough was visible to score this session',
-        style: text.titleMedium,
+            ? 'This session was measured without a score.'
+            : 'There wasn’t enough movement data to calculate a score.',
+        style: Theme.of(context).textTheme.bodyLarge,
       );
     }
-    final double? delta = trend;
-    final Widget number = Text(
-      '${score.round()}',
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-      style: text.displayLarge?.copyWith(
-        fontSize: 76,
-        height: 1,
-        color: context.colors.primary,
-      ),
-    );
-    final Widget meaning = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(scoreMeaning(score), style: text.titleMedium),
-        Text('Movement score out of 100', style: text.bodyMedium),
-        if (delta != null)
-          Text(
-            delta.abs() < 1
-                ? 'Close to your recent average for this routine.'
-                : '${delta.abs().round()} points '
-                      '${delta > 0 ? 'above' : 'below'} your recent average '
-                      'for this routine.',
-            style: text.bodyMedium,
-          ),
-      ],
-    );
-    // Large text needs the full width under the number.
-    if (MediaQuery.textScalerOf(context).scale(10) > 14) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[number, const SizedBox(height: 6), meaning],
-      );
-    }
-    return Row(
-      children: <Widget>[
-        number,
-        const SizedBox(width: 18),
-        Expanded(child: meaning),
+    return MotionScore(
+      label: 'Movement score',
+      score: score,
+      lines: <String>[
+        scoreMeaning(score),
+        if (trend case final double delta) _comparedWithRecent(delta),
       ],
     );
   }
-}
 
-/// The most useful thing to work on, on the only bright surface of the page.
-class _NextTime extends StatelessWidget {
-  const _NextTime({required this.sentence});
-
-  final String sentence;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return HeroSurface(
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                'Next time',
-                style: text.titleMedium?.copyWith(color: Colors.white),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              sentence,
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.5),
-              style: text.headlineSmall?.copyWith(color: Colors.white),
-            ),
-          ],
-        ),
-      ),
-    );
+  static String _comparedWithRecent(double delta) {
+    final int points = delta.abs().round();
+    return points == 0
+        ? 'This is the same as your recent average for this routine.'
+        : 'This is $points ${points == 1 ? 'point' : 'points'} '
+              '${delta > 0 ? 'higher' : 'lower'} than your recent average for '
+              'this routine.';
   }
 }
 
 class _Line extends StatelessWidget {
-  const _Line({required this.icon, required this.text});
+  const _Line({required this.text});
 
-  final IconData icon;
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: AppSpace.s2),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Icon(
-          icon,
+          AppIcons.checkCircle,
           size: scaledIconSize(context, 24),
           color: context.colors.movement,
         ),

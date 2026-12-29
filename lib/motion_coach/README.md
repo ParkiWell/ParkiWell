@@ -13,7 +13,10 @@ Two product modes, per the engine repo's design docs:
    one for range, tempo, smoothness, and symmetry where supported, and deliver
    adjustments by text and speech. Optional haptics mark a counted movement.
 2. Evidence-based feedback: after a session, show what was measured, per
-   movement, against the guide, with a recap of live adjustments.
+   repetition, against the reference, with a recap of live adjustments. A
+   report says how it went, what to try next, and then the details. It states
+   each observation once: a difference that becomes a focus point is left out
+   of the measurements below it.
 
 ## Architecture invariants
 
@@ -62,7 +65,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_screen.dart` | Session state: camera, countdown, pause, finish, hand-off |
 | `motion_session_view.dart`, `motion_session_stage.dart`, `motion_session_panels.dart` | Session UI: picture, guide, and the panel under it |
 | `motion_session_gauge.dart` | The ring that shows the movement against the guide, with "You" and "Guide" labels |
-| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for corrections and reports |
+| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for corrections and reports. A report labels the guide "Reference" |
 | `motion_session_cue.dart`, `motion_session_framing.dart` | What a cue or a framing status says on screen |
 | `motion_session_camera.dart` | Camera and recording lifetime |
 | `motion_session_voice.dart`, `motion_session_clock.dart` | Order of spoken lines, and the ring when it follows time |
@@ -70,10 +73,12 @@ Two product modes, per the engine repo's design docs:
 | `motion_skeleton_overlay.dart` | Live tracking overlay on the camera preview |
 | `motion_demonstration_view.dart` | Stick-figure reference loop; honors reduce-motion |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
-| `motion_routine_results_screen.dart` | Evaluation rendering incl. per-movement evidence |
+| `motion_routine_results_screen.dart` | Results of a routine, with the evidence for each repetition |
 | `motion_session_history.dart` | Encrypted session store, backup reconciliation, trends, streaks |
 | `motion_progress_screen.dart` | History, per-exercise trends, drill-down, delete |
 | `motion_coach_preferences.dart` | Spoken cues, haptics, result backup, and AI summary preferences |
+| `motion_score.dart` | The movement score and what it means, shared by reports, results, and progress |
+| `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
 | `motion_coach_practice.dart` | Four lessons without a camera, shown once before the first session |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |

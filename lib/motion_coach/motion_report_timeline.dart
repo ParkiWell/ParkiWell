@@ -55,7 +55,9 @@ class MotionReportTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
-          label: 'Timeline of ${_reps.length} repetitions',
+          label:
+              'Timeline, ${_reps.length} '
+              '${_reps.length == 1 ? 'repetition' : 'repetitions'}',
           hint: 'Use the previous and next buttons to move between them',
           excludeSemantics: true,
           child: LayoutBuilder(
@@ -74,6 +76,7 @@ class MotionReportTimeline extends StatelessWidget {
                             painter: _MarksPainter(
                               playback: playback,
                               label: text.labelMedium!,
+                              // The numbers sit inside marks of a fixed size.
                               scaler: MediaQuery.textScalerOf(
                                 context,
                               ).clamp(maxScaleFactor: 1.3),
@@ -98,10 +101,14 @@ class MotionReportTimeline extends StatelessWidget {
             runSpacing: 6,
             children: <Widget>[
               if (_reps.any((rep) => rep.isBest))
-                _LegendEntry(label: 'Best', best: true, style: legend),
+                _LegendEntry(
+                  label: 'Highest-scoring rep',
+                  best: true,
+                  style: legend,
+                ),
               if (_reps.any((rep) => rep.needsAttention))
                 _LegendEntry(
-                  label: 'Most room to grow',
+                  label: 'Rep to review',
                   best: false,
                   style: legend,
                 ),
@@ -153,8 +160,8 @@ class _SwatchPainter extends CustomPainter {
   bool shouldRepaint(_SwatchPainter oldDelegate) => oldDelegate.best != best;
 }
 
-/// The best repetition carries a pointer above it, and the one with the most
-/// room to grow is hollow, so neither depends on color.
+/// The highest-scoring repetition carries a pointer above it, and the one to
+/// review is hollow, so neither depends on color.
 void _paintMark(
   Canvas canvas,
   Rect rect, {

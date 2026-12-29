@@ -5,7 +5,7 @@ import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
+import '../widgets/status_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
@@ -55,71 +55,47 @@ class MotionReportProblem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Reveal(
-              child: HeroSurface(
-                seed: 0.3,
-                padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Semantics(
-                      header: true,
-                      liveRegion: true,
-                      child: Text(
-                        title,
-                        textScaler: MediaQuery.textScalerOf(
-                          context,
-                        ).clamp(maxScaleFactor: 1.2),
-                        style: text.headlineLarge?.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      explanation,
-                      style: text.bodyLarge?.copyWith(color: Colors.white),
-                    ),
-                    const SizedBox(height: 26),
+              child: StatusCard(
+                title: title,
+                lines: <String>[explanation],
+                tone: StatusTone.attention,
+                isLive: true,
+                actions: <Widget>[
+                  ModernButton(
+                    text: primary.label,
+                    onPressed: primary.onPressed,
+                  ),
+                  if (secondary case final MotionReportAction action)
                     ModernButton(
-                      text: primary.label,
-                      backgroundColor: Colors.white,
-                      textColor: AppTheme.lightColors.primaryDark,
-                      onPressed: primary.onPressed,
+                      text: action.label,
+                      isOutlined: true,
+                      onPressed: action.onPressed,
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
             for (final String note in notes) MotionReportNote(note),
             if (advice.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'What to change'),
+              const SectionHeading(title: 'Before you try again'),
               for (final String line in advice)
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: AppSpace.heading),
                   child: Text(line, style: text.bodyLarge),
                 ),
             ],
             if (showFraming) ...<Widget>[
               const SizedBox(height: AppSpace.section),
-              const SectionHeading(title: 'A video the coach can follow'),
-              const SizedBox(height: 18),
+              const SectionHeading(title: 'How to position the camera'),
+              const SizedBox(height: AppSpace.heading),
               MotionReportFraming(
                 exercise: exercise,
                 library: library,
                 lines: const <String>[
-                  'Your whole body fits in the picture.',
-                  'You face the camera, with light in front of you.',
-                  'The phone stands still.',
+                  'Keep your whole body in the picture.',
+                  'Face the camera, with light in front of you.',
+                  'Place the phone on a stable surface.',
                 ],
-              ),
-            ],
-            if (secondary case final MotionReportAction action) ...<Widget>[
-              const SizedBox(height: AppSpace.section),
-              ModernButton(
-                text: action.label,
-                isOutlined: true,
-                onPressed: action.onPressed,
               ),
             ],
           ],

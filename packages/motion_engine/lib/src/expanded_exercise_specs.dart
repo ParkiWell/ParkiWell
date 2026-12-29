@@ -74,7 +74,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'right_hip',
     ],
     cues: const ExerciseCueTexts(
-      amplitude: 'Turn a little further, if comfortable.',
+      amplitude: 'Turn a little farther, if comfortable.',
     ),
   ),
   'seated_chest_press': _pairedAngle(
@@ -83,7 +83,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     instruction:
         'Start with bent elbows. Reach both hands forward, then bring them back.',
     landmarks: const ['shoulder', 'elbow', 'wrist'],
-    amplitude: 'Push your hands a little further out, if comfortable.',
+    amplitude: 'Push your hands a little farther out, if comfortable.',
   ),
   'standing_back_leg_reach': ExerciseSpec(
     exerciseId: 'standing_back_leg_reach',
@@ -109,7 +109,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'right_ankle',
     ],
     cues: const ExerciseCueTexts(
-      amplitude: 'Reach your leg a little further back, if comfortable.',
+      amplitude: 'Reach your leg a little farther back, if comfortable.',
     ),
   ),
   'supported_shallow_knee_bend': _pairedAngle(

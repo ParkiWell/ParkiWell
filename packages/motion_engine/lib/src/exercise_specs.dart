@@ -302,7 +302,7 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'right_hip',
     ],
     cues: const ExerciseCueTexts(
-      amplitude: 'Reach a little further, if comfortable.',
+      amplitude: 'Reach a little farther, if comfortable.',
     ),
   ),
   'seated_bilateral_elbow_flexion': ExerciseSpec(
@@ -470,7 +470,7 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'right_hip',
     ],
     cues: const ExerciseCueTexts(
-      amplitude: 'Lean a little further, if comfortable.',
+      amplitude: 'Lean a little farther, if comfortable.',
     ),
   ),
   'standing_hip_flexion': ExerciseSpec(
@@ -616,7 +616,7 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'right_ankle',
     ],
     cues: const ExerciseCueTexts(
-      amplitude: 'Lift your leg a little further out, if comfortable.',
+      amplitude: 'Lift your leg a little farther out, if comfortable.',
     ),
   ),
   'standing_heel_raise': ExerciseSpec(

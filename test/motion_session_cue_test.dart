@@ -22,7 +22,7 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
     fix(ExerciseCueKind.symmetry, 'Match both sides, if comfortable.'),
     fix(
       ExerciseCueKind.alternation,
-      'Try the other side for the next movement.',
+      'Use your other side for the next repetition.',
     ),
     fix(
       ExerciseCueKind.returnToStart,
@@ -33,17 +33,17 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
     fix(ExerciseCueKind.sideLean, 'Hold your support and stay tall.'),
     fix(
       ExerciseCueKind.straighterElbows,
-      'Let your arms stay long, if comfortable.',
+      'Keep your arms a little straighter, if comfortable.',
     ),
     fix(
       ExerciseCueKind.straighterKnee,
-      'Keep the lifted leg long, if comfortable.',
+      'Keep the lifted leg a little straighter, if comfortable.',
     ),
     fix(ExerciseCueKind.smallerRange, 'Keep the bend small and easy.'),
     fix(ExerciseCueKind.differentMovement, wording.expectedCue),
     say(ExerciseCueKind.readyToStart, 'Whenever you’re ready, start gently.'),
     say(ExerciseCueKind.positive, spec.cues.positive),
-    say(ExerciseCueKind.positive, 'That one was your biggest yet.'),
+    say(ExerciseCueKind.positive, 'Your largest range of motion yet.'),
     say(ExerciseCueKind.positive, neutralEncouragement),
   ];
 }
@@ -84,12 +84,12 @@ void main() {
     final MotionMessage long = MotionMessage.fromCue(
       const LiveExerciseCue(
         kind: ExerciseCueKind.straighterElbows,
-        text: 'Let your arms stay long, if comfortable.',
+        text: 'Keep your arms a little straighter, if comfortable.',
         isCorrective: true,
       ),
     );
-    expect(long.text, 'Long arms, if comfortable');
-    expect(long.spoken, 'Let your arms stay long, if comfortable.');
+    expect(long.text, 'Straighten your arms, if comfortable');
+    expect(long.spoken, 'Keep your arms a little straighter, if comfortable.');
   });
 
   test('says that a different movement was not counted', () {
@@ -101,7 +101,7 @@ void main() {
       ),
     );
     expect(message.text, 'Raise both arms to the side.');
-    expect(message.detail, 'That one was not counted.');
+    expect(message.detail, 'That repetition wasn’t counted.');
     expect(message.tone, MotionMessageTone.adjust);
   });
 
@@ -145,7 +145,7 @@ void main() {
                 tone: MotionMessageTone.adjust,
                 icon: AppIcons.refresh,
                 text: 'Raise both arms to the side.',
-                detail: 'That one was not counted.',
+                detail: 'That repetition wasn’t counted.',
                 spoken: 'Let’s raise both arms to the side.',
               ),
             ),
@@ -155,7 +155,7 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(
-        'Let’s raise both arms to the side. That one was not counted.',
+        'Let’s raise both arms to the side. That repetition wasn’t counted.',
       ),
       findsOneWidget,
     );

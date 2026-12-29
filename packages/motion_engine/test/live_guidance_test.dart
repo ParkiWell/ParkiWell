@@ -163,7 +163,7 @@ void main() {
       ]),
       armRaise,
     );
-    expect(run.texts.last, 'Yes, that was bigger.');
+    expect(run.texts.last, 'Good, you moved farther that time.');
   });
 
   test('the biggest repetition so far is recognized', () {
@@ -174,7 +174,7 @@ void main() {
       ]),
       armRaise,
     );
-    expect(run.texts.last, 'That one was your biggest yet.');
+    expect(run.texts.last, 'Your largest range of motion yet.');
   });
 
   test('standing still gets an invitation after eight seconds', () {

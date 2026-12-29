@@ -134,7 +134,7 @@ void main() {
         ..progress(0.42);
       await settle(tester);
       expect(find.text('42%'), findsOneWidget);
-      expect(find.text('Following your joints'), findsOneWidget);
+      expect(find.text('Analyzing your movement…'), findsOneWidget);
       // The still picture follows the part that is being read.
       expect(platform.person.seeks.last, const Duration(seconds: 26) * 0.42);
 
@@ -145,8 +145,7 @@ void main() {
       final SessionReport report = record.report!;
       expect(report.focusPoints.first.code, 'range');
       expect(find.text(report.headline), findsOneWidget);
-      expect(find.text('${report.score!.round()}'), findsOneWidget);
-      expect(find.text(scoreMeaning(report.score!)), findsOneWidget);
+      expect(find.text('${report.score!.round()}/100'), findsOneWidget);
       // Every sentence of the long report is on the page.
       expect(find.text(report.overview.text), findsOneWidget);
       for (final ReportSection section in report.sections) {
@@ -183,14 +182,14 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('See number 3'));
+      await tester.tap(find.textContaining('Review rep 3'));
       await settle(tester);
       expect(person.seeks.last, Duration(milliseconds: reps[2].startMs - 300));
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
       expect(find.text('Repetition 3 of 4'), findsOneWidget);
 
-      await tester.tap(find.text('Slow'));
+      await tester.tap(find.text('Half speed'));
       await tester.pump();
       expect(person.speed, 0.5);
       expect(guide.speed, 0.5);
@@ -218,7 +217,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('See number 3'));
+      await tester.tap(find.textContaining('Review rep 3'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -299,7 +298,7 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(find.textContaining('Someone else was in'), findsOneWidget);
+      expect(find.textContaining('Another person was in'), findsOneWidget);
       expect(find.textContaining('first 3 minutes'), findsOneWidget);
     });
 
@@ -311,9 +310,9 @@ void main() {
       platform.complete(analysisOf(replaySamples(_reach)));
       await settle(tester);
       expect(find.byType(MotionReportCompare), findsNothing);
-      expect(find.textContaining('cannot play the video'), findsOneWidget);
-      expect(find.text('Your feedback'), findsOneWidget);
-      expect(find.textContaining('See number'), findsNothing);
+      expect(find.textContaining('can’t play the video'), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.textContaining('Review rep'), findsNothing);
     });
 
     testWidgets('offers to save again after a failed write', (tester) async {
@@ -323,11 +322,11 @@ void main() {
       await settle(tester);
       expect(find.text('Delete this result'), findsNothing);
       flaky.works = true;
-      await tester.tap(find.text('Save again'));
+      await tester.tap(find.text('Try saving again'));
       await settle(tester);
       expect(flaky.entries, hasLength(1));
       expect(logged, hasLength(1));
-      expect(find.text('Save again'), findsNothing);
+      expect(find.text('Try saving again'), findsNothing);
       expect(find.text('Delete this result'), findsOneWidget);
     });
 
@@ -337,13 +336,13 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Delete this result'));
       await settle(tester);
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Cancel'));
       await settle(tester);
       expect(history.entries, hasLength(1));
 
       await tester.tap(find.text('Delete this result'));
       await settle(tester);
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Delete result'));
       await settle(tester);
       expect(history.entries, isEmpty);
       expect(find.text('Exercise'), findsOneWidget);
@@ -362,10 +361,10 @@ void main() {
       );
       expect(platform.readPaths, isEmpty);
       expect(platform.players, isEmpty);
-      expect(find.text('Your feedback'), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
-      expect(find.textContaining('no video for this session'), findsOneWidget);
-      expect(find.text('Save or share the video'), findsNothing);
+      expect(find.textContaining('session has no video'), findsOneWidget);
+      expect(find.text('Save or share video'), findsNothing);
       expect(logged, hasLength(1));
     });
 
@@ -375,7 +374,7 @@ void main() {
       await openReport(tester, exercise: _reach, live: replaySamples(_reach));
       platform.fail(MotionVideoFailure.unreadableFile);
       await settle(tester);
-      expect(find.text('Your feedback'), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
     });
 
@@ -390,7 +389,7 @@ void main() {
         expect(find.text(copy.title), findsOneWidget);
         expect(find.text(copy.body), findsOneWidget);
         expect(find.text('Choose another video'), findsOneWidget);
-        expect(find.text('out of 100'), findsNothing);
+        expect(find.text('Movement score'), findsNothing);
         expect(history.entries, isEmpty);
         expect(logged, isEmpty);
       });
@@ -406,7 +405,7 @@ void main() {
       expect(platform.reads, hasLength(2));
       platform.complete(analysisOf(replaySamples(_reach)));
       await settle(tester);
-      expect(find.text('Your feedback'), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
     });
   });
 
@@ -427,12 +426,12 @@ void main() {
         find.text('This looked like a different exercise'),
         findsOneWidget,
       );
-      expect(find.text('out of 100'), findsNothing);
+      expect(find.text('Movement score'), findsNothing);
       expect(history.entries, isEmpty);
 
       await tester.tap(find.text('Compare with elbow bends'));
       await settle(tester);
-      expect(find.text('Your feedback'), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
       expect(
         history.entries.single.report!.exerciseId,
         'seated_bilateral_elbow_flexion',
@@ -475,7 +474,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Practice again'), findsOneWidget);
-      expect(find.text('out of 100'), findsNothing);
+      expect(find.text('Movement score'), findsNothing);
       expect(history.entries, isEmpty);
     });
   });
@@ -490,7 +489,7 @@ void main() {
       await settle(tester);
       expect(File(path).existsSync(), isTrue);
 
-      await tester.tap(find.text('Save or share the video'));
+      await tester.tap(find.text('Save or share video'));
       await settle(tester);
       expect(platform.shared, <String>[path]);
       expect(File(path).existsSync(), isTrue);
@@ -504,16 +503,16 @@ void main() {
     ) async {
       final String path = video();
       await openReport(tester, path: path);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Cancel analysis'));
       await settle(tester);
-      await tester.tap(find.text('Keep checking'));
+      await tester.tap(find.text('Continue analysis'));
       await settle(tester);
       expect(File(path).existsSync(), isTrue);
 
       // The system back gesture asks the same question.
       await tester.binding.handlePopRoute();
       await settle(tester);
-      await tester.tap(find.text('Stop and delete'));
+      await tester.tap(find.text('Cancel and delete'));
       await settle(tester);
       expect(platform.readCancelled, isTrue);
       expect(File(path).existsSync(), isFalse);
@@ -528,7 +527,7 @@ void main() {
         source: MotionVideoSource.other,
         deleteWhenDone: false,
       );
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Cancel analysis'));
       await settle(tester);
       expect(find.text('Exercise'), findsOneWidget);
       expect(File(path).existsSync(), isTrue);
@@ -611,7 +610,7 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(find.textContaining('Film your whole body'), findsOneWidget);
+      expect(find.textContaining('Record your whole body'), findsOneWidget);
       await tester.tap(find.text('Choose a video'));
       await settle(tester);
       platform.fail(MotionVideoFailure.tooShort);
@@ -623,7 +622,7 @@ void main() {
       await tester.tap(find.text('Choose a video'));
       await settle(tester);
       expect(platform.readPaths, <String>[copy, original]);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Cancel analysis'));
       await settle(tester);
       expect(File(original).existsSync(), isTrue);
       expect(find.text('Exercise'), findsOneWidget);
@@ -640,7 +639,7 @@ void main() {
         ),
       );
       await settle(tester);
-      await tester.tap(find.text('Record one now'));
+      await tester.tap(find.text('Record a video'));
       await settle(tester);
       expect(find.text('Exercise'), findsOneWidget);
       expect(platform.reads, isEmpty);
@@ -657,7 +656,7 @@ void main() {
         ),
       );
       await settle(tester);
-      await tester.tap(find.text('Record one now'));
+      await tester.tap(find.text('Record a video'));
       await settle(tester);
       expect(find.text('Camera access is off'), findsOneWidget);
       expect(find.text('Open Settings'), findsOneWidget);

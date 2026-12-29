@@ -108,23 +108,16 @@ void main() {
       expect(step.medianTempoSeconds, closeTo(3.1, 1e-9));
       final List<String> statements = step.evidenceStatements;
       expect(statements, hasLength(4));
-      expect(
-        statements[2],
-        'The camera could measure 97% of the frames in this step.',
-      );
+      expect(statements[2], 'You were clearly in view for 97% of the time.');
       expect(
         statements[0],
-        'Across 3 complete movements, the median movement size measured '
-        '88% of the guide size.',
+        'Your typical range of motion was 88% of the reference range.',
       );
-      expect(
-        statements[1],
-        'A complete movement took a median of 3.1 seconds.',
-      );
+      expect(statements[1], 'A typical repetition took 3.1 seconds.');
       expect(
         statements[3],
-        'The first movement measured 96% of the guide size and the last '
-        'measured 72% (75% of the first).',
+        'The first repetition reached 96% of the reference range, and the last '
+        'reached 72%.',
       );
       // No reps means no invented evidence.
       expect(history.entries.single.steps.last.evidenceStatements, isEmpty);

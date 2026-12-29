@@ -8,10 +8,11 @@ import 'package:motion_engine/motion_engine.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
-import 'motion_coach_layout.dart' show motionContentMaxWidth;
+import 'motion_coach_layout.dart' show motionContentMaxWidth, motionStageBlue;
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
@@ -19,8 +20,8 @@ import 'motion_report_launcher.dart';
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
-/// One exercise: how it looks, what the coach will watch, and two ways to
-/// get feedback. The camera is the main one, and a saved video is the other.
+/// One exercise: how it looks, how to set up, what is measured, and two ways
+/// to get feedback. The camera is the main one, and a video is the other.
 class MotionExercisePage extends StatefulWidget {
   const MotionExercisePage({
     super.key,
@@ -82,11 +83,11 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final largeText = media.textScaler.scale(10) > 13.5;
-    final heroHeight = (media.size.height * (largeText ? 0.30 : 0.46)).clamp(
-      220.0,
-      620.0,
-    );
+    final heroHeight =
+        (media.size.height * (usesLargeText(context) ? 0.28 : 0.38)).clamp(
+          200.0,
+          560.0,
+        );
     final bottom = math.max(media.viewPadding.bottom, 16.0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -109,9 +110,9 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(
                             AppSpace.gutter,
-                            28,
+                            AppSpace.s3,
                             AppSpace.gutter,
-                            28,
+                            AppSpace.s6,
                           ),
                           child: _details(context),
                         ),
@@ -148,7 +149,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         bottom: Radius.circular(AppRadius.hero),
       ),
       child: ColoredBox(
-        color: const Color(0xFF0D2A6B),
+        color: motionStageBlue,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -156,7 +157,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               image: true,
               label: 'Demonstration of ${_exercise.shortTitle}',
               child: Padding(
-                // A figure needs air around it. A clip fills the space.
+                // A figure needs space around it. A clip fills the picture.
                 padding: _exercise.demoVideoAsset == null
                     ? EdgeInsets.only(top: topInset + 8, bottom: 8)
                     : EdgeInsets.zero,
@@ -172,24 +173,10 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               top: topInset + 8,
               child: GlassIconButton(
                 icon: AppIcons.back,
-                tooltip: 'Go back',
+                tooltip: 'Back',
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
-            if (_exercise.demoVideoAsset != null)
-              Positioned(
-                left: AppSpace.gutter,
-                right: AppSpace.gutter,
-                bottom: 14,
-                child: Text(
-                  motionClipCredit,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                    shadows: const [Shadow(blurRadius: 8)],
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -197,39 +184,36 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   );
 
   Widget _details(BuildContext context) {
-    final colors = context.colors;
     final text = Theme.of(context).textTheme;
     final last = _history.lastResultFor(_exercise.exerciseId);
     final reference = _reference;
+    final hasClip = _exercise.demoVideoAsset != null;
+    final largeText = usesLargeText(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (hasClip && !largeText) ...[
+          const SourceCredit(motionClipSource),
+          const SizedBox(height: AppSpace.s4),
+        ],
         Semantics(
           header: true,
           child: Text(_exercise.shortTitle, style: text.headlineLarge),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.s1),
+        MetadataLine(_exercise.facts),
+        const SizedBox(height: AppSpace.s4),
         Text(_exercise.instructions, style: text.bodyLarge),
         if (last != null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.s3),
           Text(
-            'Your last score was ${last.score.round()} out of 100.',
-            style: text.titleMedium?.copyWith(color: colors.primary),
+            'Previous movement score: ${last.score.round()}/100',
+            style: text.titleSmall,
           ),
         ],
-        const SizedBox(height: 30),
-        Semantics(
-          header: true,
-          child: Text('Your coach watches', style: text.titleLarge),
-        ),
-        const SizedBox(height: 14),
-        for (final point in _watched) _WatchedPoint(text: point),
-        const SizedBox(height: 26),
-        Semantics(
-          header: true,
-          child: Text('Before you start', style: text.titleLarge),
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.section),
+        const SectionHeading(title: 'Before you start'),
+        const SizedBox(height: AppSpace.heading),
         Text(
           _exercise.posture == MotionExercisePosture.standing
               ? '${_exercise.setupHint} Keep a hand near something stable, '
@@ -237,30 +221,53 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               : _exercise.setupHint,
           style: text.bodyLarge,
         ),
+        const SizedBox(height: AppSpace.section),
+        const SectionHeading(title: 'What Motion Coach measures'),
+        const SizedBox(height: AppSpace.heading),
+        for (final measure in _measures) _Measure(text: measure),
+        const SizedBox(height: AppSpace.s1),
+        Text(
+          'The movement score shows how closely your movement matches the '
+          'reference movement, from 0 to 100. It is not a medical '
+          'assessment.',
+          style: text.bodyMedium,
+        ),
         if (reference != null) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: AppSpace.s3),
           Text(
             reference.isMeasured
-                ? 'You are compared with measurements of the instructor in '
-                      'the video.'
-                : 'You are compared with a guide built from a movement '
-                      'model. It is less exact than a measured instructor.',
+                ? 'The reference movement was measured from a video of an '
+                      'instructor.'
+                : 'The reference movement comes from a movement model, which '
+                      'is less precise than measurements of an instructor.',
             style: text.bodyMedium,
           ),
+        ],
+        // At large sizes the credit would push the name out of view.
+        if (hasClip && largeText) ...[
+          const SizedBox(height: AppSpace.s6),
+          const SourceCredit(motionClipSource),
+        ],
+        // The video button leaves the bottom bar to the main one.
+        if (largeText) ...[
+          const SizedBox(height: AppSpace.s6),
+          Center(child: _videoButton()),
         ],
       ],
     );
   }
 
   /// What the engine measures in this exercise, in the order it matters.
-  List<String> get _watched => [
-    'How far you move, compared with the guide',
+  List<String> get _measures => [
+    'Range of motion compared with the reference movement',
     switch (_exercise.engineSpec.laterality) {
-      ExerciseLaterality.bilateralSync => 'Whether both sides move the same',
-      ExerciseLaterality.alternating => 'Whether you switch sides each time',
-      ExerciseLaterality.none => 'Whether you return all the way each time',
+      ExerciseLaterality.bilateralSync =>
+        'Similarity between your left and right sides',
+      ExerciseLaterality.alternating => 'Switching sides with each repetition',
+      ExerciseLaterality.none =>
+        'Return to the starting position after each repetition',
     },
-    'Your pace, and how smooth each movement is',
+    'Movement pace and smoothness',
   ];
 
   Widget _actions() {
@@ -271,7 +278,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       children: [
         if (available)
           ModernButton(
-            text: 'Start with the camera',
+            text: 'Start exercise',
             onPressed: () => _leaveFor(
               () => startMotionExercise(
                 context,
@@ -283,31 +290,35 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           )
         else
           Text(
-            'The camera coach is turned off right now.',
+            'Camera sessions are currently unavailable.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
-        const SizedBox(height: 4),
-        TextButton(
-          onPressed: available && !_busy
-              ? () => _leaveFor(
-                  () => pickVideoForReport(
-                    context,
-                    _exercise,
-                    library: _library,
-                    history: _history,
-                  ),
-                )
-              : null,
-          child: const Text('Check a video instead'),
-        ),
+        if (!usesLargeText(context)) ...[
+          const SizedBox(height: AppSpace.s1),
+          _videoButton(),
+        ],
       ],
     );
   }
+
+  Widget _videoButton() => TextActionButton(
+    text: 'Analyze a video instead',
+    onPressed: motionCoachAvailable && !_busy
+        ? () => _leaveFor(
+            () => pickVideoForReport(
+              context,
+              _exercise,
+              library: _library,
+              history: _history,
+            ),
+          )
+        : null,
+  );
 }
 
-class _WatchedPoint extends StatelessWidget {
-  const _WatchedPoint({required this.text});
+class _Measure extends StatelessWidget {
+  const _Measure({required this.text});
 
   final String text;
 

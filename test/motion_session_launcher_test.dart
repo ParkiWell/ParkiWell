@@ -51,14 +51,29 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('says what happens to pictures, scores and usage numbers', (
+  testWidgets('says what happens to video, results, and data that is sent', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues(practiced);
+    // Tall enough for every fact to be built.
+    await tester.binding.setSurfaceSize(const Size(402, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tapStart(tester);
-    expect(find.text('Pictures stay on this phone'), findsOneWidget);
-    expect(find.text('Scores can be backed up'), findsOneWidget);
-    expect(find.text('Google may get usage numbers'), findsOneWidget);
+    expect(find.text('Before using Motion Coach'), findsOneWidget);
+    for (final String fact in <String>[
+      'not a medical assessment',
+      'processed on your device and discarded',
+      'Routines are not recorded',
+      'if you’re signed in and result backup is on',
+      'never images, video, or body positions',
+      'off by default',
+    ]) {
+      expect(
+        find.textContaining(fact, skipOffstage: false),
+        findsOneWidget,
+        reason: fact,
+      );
+    }
     expect(find.byType(MotionSessionScreen), findsNothing);
 
     await tester.tap(find.byTooltip('Not now'));

@@ -26,8 +26,8 @@ enum MotionRoutinePhase {
 /// Drives a live session from the camera. A single exercise is a routine of
 /// one step, so every session runs through the same path.
 ///
-/// The engine's [RoutineSession] owns every decision — step advancement,
-/// rest, scoring, and the final `session-evaluation.v1` document — and is
+/// The engine's [RoutineSession] owns every decision (step advancement,
+/// rest, scoring, and the final `session-evaluation.v1` document) and is
 /// driven purely by frame timestamps, never a wall clock. This controller
 /// only adapts camera samples into pose frames and republishes the resulting
 /// state for the UI, so nothing user-visible is computed here.
@@ -192,7 +192,7 @@ class MotionRoutineController extends ChangeNotifier {
   /// The first step starts at the most recent frame's timestamp rather than
   /// at zero: the camera clock has been running throughout framing, and
   /// seeding from zero would charge that setup time against the step's
-  /// maximum duration — long enough setup would end the step before the
+  /// maximum duration. A long setup would end the step before the
   /// person had moved at all.
   void start() {
     if (_session != null) return;

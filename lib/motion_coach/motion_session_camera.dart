@@ -1,56 +1,114 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart' show CameraException;
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../services/app_logger.dart';
 import 'motion_capture_driver.dart';
 
+/// What a person can do about a [MotionProblem].
+enum MotionRemedy {
+  /// Opening the camera again can work.
+  tryAgain,
+
+  /// The camera can be allowed when the device asks for it again.
+  tryAgainOrSettings,
+
+  /// Only the settings of the device can solve it.
+  settings,
+
+  /// Nothing on this device solves it.
+  none,
+}
+
 /// Why a session cannot run right now, in words for the person.
 @immutable
 class MotionProblem {
-  const MotionProblem(this.title, this.body, {this.needsPermission = false});
+  const MotionProblem(
+    this.title,
+    this.body, {
+    this.remedy = MotionRemedy.tryAgain,
+  });
 
   /// What to say when [MotionSessionCamera.open] throws [error].
+  ///
+  /// The camera plugin has no error code for a camera that another app is
+  /// using, so the message for an unknown failure names that as a
+  /// possibility.
   factory MotionProblem.fromCamera(Object error) {
     if (error is! CameraException) {
       return const MotionProblem(
-        'The coach could not start',
-        'The motion model on this phone could not be prepared. Restart '
-            'ParkiWell and try again.',
+        'Couldn’t start movement tracking',
+        'The software that estimates your body position didn’t load. Try '
+            'again. If the problem continues, close and reopen ParkiWell.',
       );
     }
     return switch (error.code) {
+      // Android shows its request again after one refusal. iOS never does.
+      'CameraAccessDenied'
+          when defaultTargetPlatform == TargetPlatform.android =>
+        const MotionProblem(
+          'Camera access is needed',
+          'Motion Coach uses the camera to count repetitions. Try again and '
+              'allow access. If no request appears, allow camera access for '
+              'ParkiWell in your device settings.',
+          remedy: MotionRemedy.tryAgainOrSettings,
+        ),
       'CameraAccessDenied' ||
-      'CameraAccessDeniedWithoutPrompt' ||
+      'CameraAccessDeniedWithoutPrompt' => const MotionProblem(
+        'Camera access is turned off',
+        'Motion Coach uses the camera to count repetitions. Allow camera '
+            'access for ParkiWell in your device settings, then return here.',
+        remedy: MotionRemedy.settings,
+      ),
       'CameraAccessRestricted' => const MotionProblem(
-        'Camera access is needed',
-        'Allow Camera access for ParkiWell in your phone settings, then come '
-            'back here.',
-        needsPermission: true,
+        'Camera access is restricted',
+        'A restriction on this device, such as Screen Time, blocks the '
+            'camera. Change it in your device settings, or ask the person who '
+            'manages the device.',
+        remedy: MotionRemedy.settings,
       ),
       'NoCamera' => const MotionProblem(
-        'Camera could not start',
-        'Motion coach needs a front camera. Try a phone or tablet that has '
-            'one.',
+        'No front camera found',
+        'Motion Coach needs a front camera, and this device doesn’t have one '
+            'that ParkiWell can use. You can still view each exercise and its '
+            'instructions.',
+        remedy: MotionRemedy.none,
       ),
       _ => const MotionProblem(
-        'Camera could not start',
-        'Close other apps using the camera, then try again.',
+        'Couldn’t start the camera',
+        'Another app may be using it. Close other apps that use the camera, '
+            'then try again.',
       ),
     };
   }
 
+  /// Pose detection failed continuously while the camera was running.
+  /// [hasRepetitions] is true when at least one repetition was counted.
+  const MotionProblem.trackingStopped({required bool hasRepetitions})
+    : this(
+        'Movement tracking stopped',
+        hasRepetitions
+            ? 'Your completed repetitions are saved for this session. Try '
+                  'again to continue.'
+            : 'No repetitions were counted. Try again to restart the camera.',
+      );
+
   static const MotionProblem turnedOff = MotionProblem(
-    'Motion coach is unavailable',
-    'Camera coaching is currently turned off.',
+    'Motion Coach is unavailable',
+    'Camera sessions are temporarily turned off. You can still view each '
+        'exercise and its instructions.',
+    remedy: MotionRemedy.none,
   );
 
   final String title;
   final String body;
+  final MotionRemedy remedy;
 
-  /// True when only the phone's settings can solve it.
-  final bool needsPermission;
+  /// True when a visit to the settings can solve it.
+  bool get offersSettings =>
+      remedy == MotionRemedy.settings ||
+      remedy == MotionRemedy.tryAgainOrSettings;
 }
 
 /// The camera of one session and the recording it may be making.

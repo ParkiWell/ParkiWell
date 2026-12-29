@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_controller.dart';
@@ -37,29 +39,35 @@ class MotionReportActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final AppColors colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (onSave case final VoidCallback onSave) ...<Widget>[
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              'This report could not be saved on this phone.',
-              style: text.bodyLarge,
-            ),
+          StatusCard(
+            title: 'Report not saved',
+            lines: const <String>[
+              'This report couldn’t be saved on this device. It will be lost '
+                  'when you leave this page.',
+            ],
+            tone: StatusTone.attention,
+            isLive: true,
+            actions: <Widget>[
+              ModernButton(
+                text: 'Try saving again',
+                isOutlined: true,
+                onPressed: onSave,
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          ModernButton(text: 'Save again', isOutlined: true, onPressed: onSave),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpace.s6),
         ],
         if (onPractice case final VoidCallback onPractice)
           ModernButton(text: 'Practice again', onPressed: onPractice),
         if (onShare case final ValueChanged<Rect?> onShare) ...<Widget>[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.s3),
           Builder(
             builder: (BuildContext context) => ModernButton(
-              text: 'Save or share the video',
+              text: 'Save or share video',
               icon: AppIcons.share,
               isOutlined: true,
               onPressed: () {
@@ -73,19 +81,17 @@ class MotionReportActions extends StatelessWidget {
             ),
           ),
         ],
-        if (caption case final String caption) ...<Widget>[
-          const SizedBox(height: 16),
-          Text(caption, textAlign: TextAlign.center, style: text.bodyMedium),
+        if (caption case final String caption
+            when caption.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpace.s4),
+          Text(caption, style: text.bodyMedium),
         ],
         if (onDelete case final VoidCallback onDelete) ...<Widget>[
-          const SizedBox(height: 12),
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(AppSpace.control),
-              foregroundColor: colors.error,
-            ),
+          const SizedBox(height: AppSpace.s6),
+          TextActionButton(
+            text: 'Delete this result',
+            isDestructive: true,
             onPressed: onDelete,
-            child: const Text('Delete this result'),
           ),
         ],
       ],
@@ -115,26 +121,16 @@ Future<bool> confirmDeleteReport(
   MotionSessionRecord record,
   MotionSessionHistory history,
 ) async {
-  final bool? delete = await showDialog<bool>(
-    context: context,
-    builder: (BuildContext context) => AlertDialog(
-      title: const Text('Delete this result?'),
-      content: const Text(
-        'The score, the written report, and every repetition are removed '
-        'from this phone, and from your account if you back up results. You '
-        'cannot undo this.',
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Keep it'),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: context.colors.error),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Delete'),
-        ),
-      ],
+  final bool? delete = await showChoiceDialog<bool>(
+    context,
+    title: 'Delete this result?',
+    message:
+        'The score, report, and repetition data will be permanently deleted '
+        'from this device, and from your account if they were backed up.',
+    primary: const DialogChoice<bool>(
+      'Delete result',
+      true,
+      isDestructive: true,
     ),
   );
   if (delete != true) return false;
@@ -144,9 +140,7 @@ Future<bool> confirmDeleteReport(
   } on Object catch (error, stackTrace) {
     AppLogger().warning('Report could not be deleted', error, stackTrace);
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete it. Try again.')),
-      );
+      showAppMessage(context, 'Couldn’t delete the result. Try again.');
     }
     return false;
   }

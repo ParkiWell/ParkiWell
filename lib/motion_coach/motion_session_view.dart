@@ -33,7 +33,7 @@ enum MotionSessionStage {
   moving,
   finishing,
 
-  /// Completed movements are kept. The camera is off, or it stays on to
+  /// Completed repetitions are kept. The camera is off, or it stays on to
   /// keep a held recording.
   paused,
   error,
@@ -144,8 +144,8 @@ class MotionSessionView extends StatelessWidget {
               library: library,
               isNext: resting,
             ),
-          // The tracked joints take over from the outline once the coach
-          // sees everything it needs.
+          // The tracked joints take over from the outline once every needed
+          // part of the body is in view.
           if (showsCamera &&
               !moving &&
               !guideIsLarge &&
@@ -186,7 +186,8 @@ class MotionSessionView extends StatelessWidget {
     return cue != null && cue.isCorrective && poseShowsCue(cue.kind);
   }
 
-  /// The last movement next to the guide, while its correction is on screen.
+  /// The last repetition next to the guide, while its correction is on
+  /// screen. It hides while the person moves, so they can see themselves.
   Widget _buildCorrection(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -195,10 +196,16 @@ class MotionSessionView extends StatelessWidget {
         MotionGaugeRing.inset + 16,
         MotionGaugeRing.inset + 16,
       ),
-      child: MotionCorrectionCard(
-        you: _showsCorrection ? controller.lastRepPose : null,
-        guide: library.guidePoses?[exercise.exerciseId],
-        exercise: exercise,
+      child: ValueListenableBuilder<MotionGauge>(
+        valueListenable: controller.gauge,
+        builder: (BuildContext context, MotionGauge gauge, _) =>
+            MotionCorrectionCard(
+              you: _showsCorrection && gauge.progress < 0.25
+                  ? controller.lastRepPose
+                  : null,
+              guide: library.guidePoses?[exercise.exerciseId],
+              exercise: exercise,
+            ),
       ),
     );
   }
@@ -220,7 +227,7 @@ class MotionSessionView extends StatelessWidget {
 
   Widget _buildPanel() => switch (stage) {
     MotionSessionStage.opening => MotionSessionPanel(
-      headline: const MotionPlainHeadline(text: 'Opening the camera'),
+      headline: const MotionPlainHeadline(text: 'Starting the camera'),
       status: MotionExerciseName(exercise: exercise),
     ),
     MotionSessionStage.finishing => MotionFinishingPanel(
@@ -228,7 +235,7 @@ class MotionSessionView extends StatelessWidget {
           controller.phase == MotionRoutinePhase.complete &&
           !controller.endedEarly,
       count: controller.repSerial,
-      next: isExercise ? 'Opening your report' : 'Saving your results',
+      next: isExercise ? 'Preparing your report' : 'Saving your results',
     ),
     MotionSessionStage.placing => MotionPlacingPanel(
       exercise: exercise,
@@ -259,8 +266,6 @@ class MotionSessionView extends StatelessWidget {
     final MotionProblem? problem = stage == MotionSessionStage.error
         ? this.problem
         : null;
-    final bool started = controller.isStarted;
-    final bool needsPermission = problem?.needsPermission ?? false;
     return MotionNoticePage(
       onClose: onClose,
       picture: problem != null
@@ -271,26 +276,17 @@ class MotionSessionView extends StatelessWidget {
               preferFigure: true,
               playing: false,
             ),
-      title: problem?.title ?? (started ? 'Paused' : 'The camera is off'),
+      title:
+          problem?.title ??
+          (controller.isStarted ? 'Session paused' : 'The camera is off'),
       body: problem?.body ?? _pausedText,
       actions: <Widget>[
-        if (needsPermission)
-          MotionCapsuleButton(
-            label: 'Open Settings',
-            onPressed: () => unawaited(AppSettings.openAppSettings()),
-          ),
-        MotionCapsuleButton(
-          label: problem != null
-              ? 'Try again'
-              : started
-              ? 'Keep going'
-              : 'Open the camera',
-          isPrimary: !needsPermission,
-          onPressed: onContinue,
-        ),
+        ..._remedies(problem),
         if (controller.canFinishEarly)
           MotionCapsuleButton(
-            label: isExercise ? 'See my report' : 'Save and finish',
+            label: isExercise
+                ? 'End session and view results'
+                : 'End session and save results',
             isPrimary: false,
             onPressed: onFinish,
           ),
@@ -298,22 +294,53 @@ class MotionSessionView extends StatelessWidget {
     );
   }
 
+  /// The ways on from a pause or from [problem], the best one first.
+  List<Widget> _remedies(MotionProblem? problem) {
+    Widget settings({required bool isPrimary}) => MotionCapsuleButton(
+      label: 'Open settings',
+      isPrimary: isPrimary,
+      onPressed: () => unawaited(AppSettings.openAppSettings()),
+    );
+    Widget reopen(String label, {bool isPrimary = true}) => MotionCapsuleButton(
+      label: label,
+      isPrimary: isPrimary,
+      onPressed: onContinue,
+    );
+    return switch (problem?.remedy) {
+      null => <Widget>[
+        reopen(controller.isStarted ? 'Resume session' : 'Open the camera'),
+      ],
+      MotionRemedy.tryAgain => <Widget>[reopen('Try again')],
+      MotionRemedy.tryAgainOrSettings => <Widget>[
+        reopen('Try again'),
+        settings(isPrimary: false),
+      ],
+      MotionRemedy.settings => <Widget>[
+        settings(isPrimary: true),
+        reopen('Try again', isPrimary: false),
+      ],
+      MotionRemedy.none => <Widget>[
+        MotionCapsuleButton(label: 'Go back', onPressed: onClose),
+      ],
+    };
+  }
+
+  /// What the pause keeps and what the camera does meanwhile.
   String get _pausedText {
     if (!controller.isStarted) {
-      return 'Open it when you’re ready to get into place.';
+      return 'Open the camera when you’re ready to get into position.';
     }
     final int count = controller.repSerial;
     final String kept = switch (count) {
-      0 => 'Take the time you need.',
-      1 => 'Take the time you need. Your 1 movement is kept.',
-      _ => 'Take the time you need. Your $count movements are kept.',
+      0 => '',
+      1 => '1 completed repetition is saved for this session. ',
+      _ => '$count completed repetitions are saved for this session. ',
     };
-    if (!isExercise) return '$kept The camera is off.';
+    if (!isExercise) return '${kept}The camera is off until you resume.';
     if (driver != null && isRecording) {
-      return '$kept Your recording waits too, and nothing is recorded while '
-          'you rest.';
+      return '${kept}Recording is paused until you resume.';
     }
-    return '$kept The camera is off and no video was kept, so your report '
-        'will use the measurements alone.';
+    return '${kept}The camera is off, and there is no video of this session. '
+        'Your report will use the movement measurements only.';
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart' show CameraException;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
@@ -8,6 +9,7 @@ import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_session_camera.dart';
 import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_view.dart';
@@ -75,7 +77,9 @@ void main() {
 
       expect(driver.startCalls, 1);
       expect(find.text('of 5'), findsOneWidget);
-      expect(find.text('Recording on this phone'), findsOneWidget);
+      expect(find.text('Follow the guide'), findsOneWidget);
+      expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
+      expect(find.text('Recording'), findsOneWidget);
     });
 
     testWidgets('finishes a sentence before it counts', (tester) async {
@@ -153,10 +157,10 @@ void main() {
         ),
       );
       expect(find.text('Camera access is needed'), findsOneWidget);
-      expect(find.textContaining('Allow Camera access'), findsOneWidget);
+      expect(find.textContaining('Try again and allow access'), findsOneWidget);
       // Finding this app in the phone's settings by hand is a real barrier
       // for someone with a tremor.
-      expect(find.text('Open Settings'), findsOneWidget);
+      expect(find.text('Open settings'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(driver.disposeCalls, 1);
 
@@ -178,7 +182,48 @@ void main() {
         ),
       );
       expect(find.textContaining('needs a front camera'), findsOneWidget);
-      expect(find.text('Open Settings'), findsNothing);
+      expect(find.text('Open settings'), findsNothing);
+      // Opening the camera again would fail in the same way.
+      expect(find.text('Try again'), findsNothing);
+      expect(find.text('Go back'), findsOneWidget);
+    });
+
+    test('names each camera problem and offers what can solve it', () {
+      MotionProblem of(String code) =>
+          MotionProblem.fromCamera(CameraException(code, null));
+      final List<MotionProblem> problems = <MotionProblem>[
+        of('CameraAccessDenied'),
+        of('CameraAccessDeniedWithoutPrompt'),
+        of('CameraAccessRestricted'),
+        of('NoCamera'),
+        of('anything else'),
+        MotionProblem.fromCamera(StateError('the pose model did not load')),
+        const MotionProblem.trackingStopped(hasRepetitions: true),
+        MotionProblem.turnedOff,
+      ];
+      expect(
+        problems.map((MotionProblem problem) => problem.title).toSet(),
+        hasLength(problems.length),
+      );
+      expect(problems.map((MotionProblem problem) => problem.remedy), const [
+        MotionRemedy.tryAgainOrSettings,
+        MotionRemedy.settings,
+        MotionRemedy.settings,
+        MotionRemedy.none,
+        MotionRemedy.tryAgain,
+        MotionRemedy.tryAgain,
+        MotionRemedy.tryAgain,
+        MotionRemedy.none,
+      ]);
+    });
+
+    test('sends a refusal on iOS to the settings', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final MotionProblem problem = MotionProblem.fromCamera(
+        CameraException('CameraAccessDenied', null),
+      );
+      debugDefaultTargetPlatformOverride = null;
+      expect(problem.remedy, MotionRemedy.settings);
     });
   });
 
@@ -229,8 +274,8 @@ void main() {
         camera: FakeCaptureDriver(recordingError: StateError('disk full')),
       );
       await startByHand(tester, body);
-      expect(find.text('Coaching, not recording'), findsOneWidget);
-      expect(find.text('Recording on this phone'), findsNothing);
+      expect(find.text('Not recording'), findsOneWidget);
+      expect(find.text('Recording'), findsNothing);
       body.raise();
       await tester.pump();
       expect(find.text('1'), findsOneWidget);
@@ -249,21 +294,24 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
-      await tester.tap(find.byTooltip('Pause'));
+      await tester.tap(find.byTooltip('Pause session'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Paused'), findsOneWidget);
-      expect(find.textContaining('Your 1 movement is kept'), findsOneWidget);
+      expect(find.text('Session paused'), findsOneWidget);
+      expect(
+        find.textContaining('1 completed repetition is saved'),
+        findsOneWidget,
+      );
       expect(driver.holdCalls, 1);
       expect(driver.disposeCalls, 0);
 
       // Nothing is measured while the person rests.
       body.raise();
-      await tester.tap(find.text('Keep going'));
+      await tester.tap(find.text('Resume session'));
       await tester.pump();
       body.wait(8);
       await tester.pump();
-      await tester.tap(find.text('Go on now'));
+      await tester.tap(find.text('Resume now'));
       await tester.pump();
       await tester.pump();
       expect(driver.resumeCalls, 1);
@@ -294,13 +342,16 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
-      await tester.tap(find.byTooltip('Pause'));
+      await tester.tap(find.byTooltip('Pause session'));
       await tester.pumpAndSettle();
       expect(driver.cancelCalls, 1);
       expect(driver.disposeCalls, 1);
-      expect(find.textContaining('no video was kept'), findsOneWidget);
+      expect(
+        find.textContaining('there is no video of this session'),
+        findsOneWidget,
+      );
 
-      await tester.tap(find.text('See my report'));
+      await tester.tap(find.text('End session and view results'));
       await tester.pumpAndSettle();
       expect(reports.all.single.videoPath, isEmpty);
       expect(reports.all.single.samples, isNotEmpty);
@@ -325,23 +376,23 @@ void main() {
       driver = FakeCaptureDriver();
       background(tester, AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Session paused'), findsOneWidget);
       expect(driver.isInitialized, isFalse);
 
-      await tester.tap(find.text('Keep going'));
+      await tester.tap(find.text('Resume session'));
       await tester.pump();
       await tester.pump();
       body.driver = driver;
       body.timestampMs = 0;
       body.wait(8);
       await tester.pump();
-      await tester.tap(find.text('Go on now'));
+      await tester.tap(find.text('Resume now'));
       await tester.pump();
       await tester.pump();
       // A second file would hold only part of the session.
       expect(driver.startCalls, 0);
       expect(find.text('1'), findsOneWidget);
-      expect(find.text('Coaching, not recording'), findsOneWidget);
+      expect(find.text('Not recording'), findsOneWidget);
     });
 
     testWidgets('leaving the app while finishing keeps the recording', (
@@ -383,9 +434,9 @@ void main() {
 
       await tester.tap(find.byTooltip('Close session'));
       await tester.pumpAndSettle();
-      expect(find.text('Stop here?'), findsOneWidget);
+      expect(find.text('End this session?'), findsOneWidget);
       expect(driver.isRecording, isTrue);
-      await tester.tap(find.text('Delete and leave'));
+      await tester.tap(find.text('Discard session'));
       await tester.pumpAndSettle();
       expect(find.text('Before'), findsOneWidget);
       expect(driver.cancelCalls, 1);
@@ -402,9 +453,9 @@ void main() {
       body.raise();
       driver.reportPersistentFailure!();
       await tester.pumpAndSettle();
-      expect(find.text('Movement tracking stopped working'), findsOneWidget);
+      expect(find.text('Movement tracking stopped'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
-      expect(find.text('See my report'), findsOneWidget);
+      expect(find.text('End session and view results'), findsOneWidget);
       expect(driver.disposeCalls, 1);
     });
   });
@@ -476,6 +527,13 @@ void main() {
       expect(speaker.spoken.last, sentence);
       expect(find.byType(MotionPoseCompare), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
+
+      // The picture leaves once the person moves, and the words stay.
+      body.lift(80);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(MotionPoseCompare), findsNothing);
+      expect(find.text('Raise your arms a little higher'), findsOneWidget);
     });
 
     testWidgets('says that tracking was lost and what to do', (tester) async {
@@ -486,13 +544,13 @@ void main() {
         ..wait(6, wellFramed: false);
       await tester.pump();
       expect(find.text('Move back to show your face'), findsOneWidget);
-      expect(find.text('Counting waits until I can see you.'), findsOneWidget);
+      expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(speaker.spoken.last, 'Move back to show your face');
 
       body.wait(8);
       await tester.pump();
-      expect(find.text('Counting waits until I can see you.'), findsNothing);
+      expect(find.text('Counting is paused.'), findsNothing);
       expect(find.text('1'), findsOneWidget);
     });
 

@@ -112,7 +112,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const int _countdownFrom = 3;
 
-  /// The recording goes on this long after the last movement, so the file
+  /// The recording goes on this long after the last repetition, so the file
   /// holds its end.
   static const Duration _tail = Duration(milliseconds: 900);
 
@@ -228,7 +228,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     // Before it has started, or after a trip to the phone's settings, there
     // is nothing to protect and one tap less is needed.
     if ((_stage == MotionSessionStage.paused && !_controller.isStarted) ||
-        (_stage == MotionSessionStage.error && _problem!.needsPermission)) {
+        (_stage == MotionSessionStage.error && _problem!.offersSettings)) {
       unawaited(_openCamera());
     }
   }
@@ -369,12 +369,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _stopForNow();
     unawaited(_camera.turnOff());
     _show(
-      MotionProblem(
-        'Movement tracking stopped working',
-        _controller.canFinishEarly
-            ? 'The movements you did are kept. Open the camera to try again.'
-            : 'Open the camera to try again.',
-      ),
+      MotionProblem.trackingStopped(hasRepetitions: _controller.canFinishEarly),
     );
   }
 
@@ -492,7 +487,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _stage = MotionSessionStage.moving;
       _controller.start();
     } else if (_controller.resume()) {
-      _voice.say('Go on when you’re ready.');
+      _voice.say('Continue when you’re ready.');
     } else {
       return;
     }
@@ -630,7 +625,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         _finishEarly();
       case MotionExit.discard:
         Navigator.of(context).pop();
-      case MotionExit.keepGoing || null:
+      case MotionExit.resume || null:
         _syncCountdown();
         _voice.guide(_readGuidance);
         setState(() {});
@@ -644,10 +639,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     final bool? skip = await showMotionChoice<bool>(
       context,
       title: 'Skip ${_exercise.shortTitle.toLowerCase()}?',
-      body: 'The movements you did in this exercise still count.',
+      body: 'Any repetitions you completed in this exercise still count.',
       choices: const <MotionChoice<bool>>[
-        MotionChoice<bool>('Skip it', true, isPrimary: true),
-        MotionChoice<bool>('Keep going', false),
+        MotionChoice<bool>('Skip exercise', true, isPrimary: true),
+        MotionChoice<bool>('Continue exercise', false),
       ],
     );
     _asking = false;

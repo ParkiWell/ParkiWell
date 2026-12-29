@@ -7,12 +7,14 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 
-/// The size of every repetition next to the guide, one row each.
+/// The range of every repetition next to the reference, one row each.
 ///
-/// All bars share one scale and one dashed guide line. Each row also states
-/// its size, its time, and its sides in text, so no value needs the drawing.
+/// All bars share one scale and one dashed reference line. Each row also states
+/// its range, its time, and its sides in text, so no value needs the drawing.
 class MotionReportRepetitions extends StatelessWidget {
   const MotionReportRepetitions({
     super.key,
@@ -34,11 +36,10 @@ class MotionReportRepetitions extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
-    final num? guideSeconds = _section(
-      ReportSectionKind.timing,
-    )?.evidence['reference_s'];
-    // The engine writes about sides only when it could compare them.
-    final bool sides = _section(ReportSectionKind.sides) != null;
+    // The engine describes pace and sides in a section or in a focus point,
+    // and sides only when it could compare them.
+    final num? referenceSeconds = _evidence('reference_s');
+    final bool sides = _evidence('left_deg') != null;
     final List<_Row> rows = <_Row>[
       for (final ReportRepetition rep in report.repetitions)
         _Row(rep, sides: sides),
@@ -78,10 +79,11 @@ class MotionReportRepetitions extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        guideSeconds == null
-                            ? 'The guide, 100%'
-                            : 'The guide, 100% in '
-                                  '${guideSeconds.toStringAsFixed(1)} seconds',
+                        referenceSeconds == null
+                            ? 'Dashed line: reference range, 100%'
+                            : 'Dashed line: reference range, 100% in '
+                                  '${referenceSeconds.toStringAsFixed(1)} '
+                                  'seconds',
                         style: text.bodyMedium?.copyWith(
                           color: colors.textSecondary,
                         ),
@@ -111,9 +113,12 @@ class MotionReportRepetitions extends StatelessWidget {
     );
   }
 
-  ReportSection? _section(ReportSectionKind kind) {
-    for (final ReportSection section in report.sections) {
-      if (section.kind == kind) return section;
+  num? _evidence(String key) {
+    for (final Map<String, num> evidence in <Map<String, num>>[
+      for (final ReportSection section in report.sections) section.evidence,
+      for (final ReportFocus focus in report.focusPoints) focus.evidence,
+    ]) {
+      if (evidence[key] case final num value) return value;
     }
     return null;
   }
@@ -151,11 +156,11 @@ class _Row {
   String get spoken => <String>[
     'Repetition ${rep.index}',
     if (side case final String side) '$side side',
-    '${(100 * rep.rangeRatio).round()} percent of the guide size',
+    '${(100 * rep.rangeRatio).round()} percent of the reference range',
     ?bothSides,
     '${rep.durationS.toStringAsFixed(1)} seconds',
-    if (rep.isBest) 'Best repetition',
-    if (rep.needsAttention) 'Most room to grow',
+    if (rep.isBest) 'Highest-scoring repetition',
+    if (rep.needsAttention) 'Repetition to review',
     rep.note,
   ].join('. ');
 }
@@ -215,14 +220,14 @@ class _RepetitionRow extends StatelessWidget {
       children: <Widget>[
         if (row.rep.isBest)
           MotionReportTag(
-            label: 'Best',
+            label: 'Highest-scoring rep',
             icon: AppIcons.checkCircle,
             color: colors.movement,
           ),
         if (row.rep.needsAttention)
           MotionReportTag(
-            label: 'Most room to grow',
-            icon: AppIcons.external,
+            label: 'Rep to review',
+            icon: AppIcons.play,
             color: colors.warning,
           ),
         Text(row.rep.note, style: quiet),
@@ -240,7 +245,7 @@ class _RepetitionRow extends StatelessWidget {
     );
     // At large text sizes the numbers move above the bars, which then get
     // the full width.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final bool stacked = usesLargeText(context);
     final Widget content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: stacked
@@ -346,7 +351,7 @@ class MotionReportTag extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 16, color: color),
+            Icon(icon, size: scaledIconSize(context, 16), color: color),
             const SizedBox(width: 6),
             Flexible(
               child: Text(

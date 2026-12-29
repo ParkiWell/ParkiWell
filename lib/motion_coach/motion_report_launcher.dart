@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:path_provider/path_provider.dart';
 
 import '../services/app_logger.dart';
+import '../widgets/app_feedback.dart';
 import 'motion_coach_consent.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
@@ -20,7 +21,7 @@ import 'motion_routine_results_screen.dart';
 import 'motion_session_history.dart';
 import 'motion_video_analyzer.dart';
 
-/// Check a recording and show the report. Completes when the person leaves
+/// Analyze a recording and show the report. Completes when the person leaves
 /// the report.
 ///
 /// The call takes ownership of a recording made by the coach: the file is
@@ -169,36 +170,37 @@ Future<void> _explainPickerError(
   final String code = error is PlatformException ? error.code : '';
   final bool denied = code.contains('access_denied');
   final bool camera = from == ImageSource.camera;
-  final bool? settings = await showDialog<bool>(
-    context: context,
-    builder: (BuildContext context) => AlertDialog(
-      title: Text(
-        denied
-            ? (camera ? 'Camera access is off' : 'Photo access is off')
-            : (camera
-                  ? 'The camera could not open'
-                  : 'The video could not be opened'),
-      ),
-      content: Text(
-        denied
-            ? 'Turn on ${camera ? 'the camera' : 'photos'} for ParkiWell in '
-                  'Settings, then come back and try again.'
-            : (camera
-                  ? 'Close other apps that use the camera, then try again.'
-                  : 'Try again, or choose another video.'),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(denied ? 'Not now' : 'OK'),
+  if (!denied) {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          camera ? 'Couldn’t open the camera' : 'Couldn’t open the video',
         ),
-        if (denied)
+        content: Text(
+          camera
+              ? 'Close other apps that use the camera, then try again.'
+              : 'Try again, or choose another video.',
+        ),
+        actions: <Widget>[
           TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Open Settings'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
           ),
-      ],
-    ),
+        ],
+      ),
+    );
+    return;
+  }
+  final bool? settings = await showChoiceDialog<bool>(
+    context,
+    title: camera ? 'Camera access is off' : 'Photo access is off',
+    message:
+        'Allow ${camera ? 'camera' : 'photo'} access for ParkiWell in '
+        'Settings, then try again.',
+    primary: const DialogChoice<bool>('Open Settings', true),
+    cancelLabel: 'Not now',
   );
   if (settings == true) await AppSettings.openAppSettings();
 }

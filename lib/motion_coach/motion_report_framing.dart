@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
@@ -30,7 +31,7 @@ class MotionReportFraming extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
         for (int index = 0; index < lines.length; index += 1) ...<Widget>[
-          if (index > 0) const SizedBox(height: 14),
+          if (index > 0) const SizedBox(height: AppSpace.s3),
           Text(lines[index], style: text.bodyLarge),
         ],
       ],
@@ -47,12 +48,12 @@ class MotionReportFraming extends StatelessWidget {
         onDark: false,
       ),
     );
-    if (MediaQuery.textScalerOf(context).scale(10) > 14) {
+    if (usesLargeText(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Center(child: phone),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpace.s4),
           words,
         ],
       );
@@ -60,7 +61,7 @@ class MotionReportFraming extends StatelessWidget {
     return Row(
       children: <Widget>[
         phone,
-        const SizedBox(width: 20),
+        const SizedBox(width: AppSpace.s4),
         Expanded(child: words),
       ],
     );

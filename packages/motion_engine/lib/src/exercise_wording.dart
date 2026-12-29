@@ -34,10 +34,10 @@ final class ExerciseWording {
   /// Spoken when one side stayed still in a two-sided exercise.
   final String bothSidesCue;
 
-  /// Practical suggestion for a larger movement.
+  /// Optional suggestion for a larger range of motion.
   final String largerTip;
 
-  /// Practical suggestion for a calmer pace.
+  /// Optional suggestion for a slower pace.
   final String slowerTip;
   final String limbs;
   final String limb;
@@ -45,7 +45,7 @@ final class ExerciseWording {
 
   /// Suggestion for staying upright, chosen for where the person's weight is.
   String get uprightTip => standing
-      ? 'Keep a hand on your support and let your head stay above your hips.'
+      ? 'Keep a hand on your support and your head above your hips.'
       : 'Sit tall with your weight even on both sides of the chair.';
 }
 
@@ -58,10 +58,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering them',
     expectedCue: 'Let’s raise both arms to the side.',
     bothSidesCue: 'Raise both arms together.',
-    largerTip: 'If it feels comfortable, let your hands travel a little higher '
-        'before you lower them.',
-    slowerTip: 'Take a slow breath in as your arms rise and a slow breath out '
-        'as they come down.',
+    largerTip:
+        'If comfortable, raise your arms slightly higher before lowering them.',
+    slowerTip: 'Try raising and lowering your arms at a slower, steadier pace.',
   ),
   'seated_bilateral_forward_reach': ExerciseWording(
     plural: 'forward reaches',
@@ -69,10 +68,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'bringing your arms back',
     expectedCue: 'Let’s reach both arms forward.',
     bothSidesCue: 'Reach with both arms together.',
-    largerTip: 'If it feels comfortable, reach your hands a little further '
-        'forward and up before you bring them back.',
-    slowerTip: 'Take a slow breath in as you reach and a slow breath out as '
-        'your arms come back.',
+    largerTip:
+        'If comfortable, reach slightly farther forward and up before bringing your arms back.',
+    slowerTip: 'Try reaching forward and returning at a slower, steadier pace.',
   ),
   'seated_bilateral_elbow_flexion': ExerciseWording(
     plural: 'elbow bends',
@@ -80,10 +78,10 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'straightening them',
     expectedCue: 'Let’s bend both elbows.',
     bothSidesCue: 'Bend both elbows together.',
-    largerTip: 'If it feels comfortable, bring your hands a little closer to '
-        'your shoulders, then let your arms lengthen fully.',
-    slowerTip: 'Take a slow breath in as your hands come up and a slow breath '
-        'out as they go down.',
+    largerTip:
+        'If comfortable, bring your hands slightly closer to your shoulders, then straighten your arms fully.',
+    slowerTip:
+        'Try bending and straightening your elbows at a slower, steadier pace.',
   ),
   'seated_alternating_march': ExerciseWording(
     plural: 'marching steps',
@@ -91,10 +89,10 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering it',
     expectedCue: 'Let’s march, one knee at a time.',
     bothSidesCue: 'March with both legs in turn.',
-    largerTip: 'If it feels comfortable, lift each knee a little higher while '
-        'you sit tall.',
-    slowerTip: 'Let each foot settle on the floor before the other knee '
-        'lifts.',
+    largerTip:
+        'If comfortable, lift each knee slightly higher while sitting tall.',
+    slowerTip:
+        'Try placing each foot on the floor before lifting the other knee.',
     limbs: 'legs',
     limb: 'leg',
   ),
@@ -104,10 +102,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering your foot',
     expectedCue: 'Let’s straighten one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
-    largerTip: 'If it feels comfortable, straighten each knee a little more '
-        'before you lower your foot.',
-    slowerTip: 'Lower each foot slowly, as if you were setting it down '
-        'without a sound.',
+    largerTip:
+        'If comfortable, straighten each knee slightly more before lowering your foot.',
+    slowerTip: 'Try lowering each foot more slowly.',
     limbs: 'legs',
     limb: 'leg',
   ),
@@ -117,9 +114,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering them',
     expectedCue: 'Let’s lift both heels.',
     bothSidesCue: 'Lift both heels together.',
-    largerTip: 'If it feels comfortable, press through the balls of your feet '
-        'and let your heels rise a little higher.',
-    slowerTip: 'Lower your heels slowly until they rest on the floor.',
+    largerTip:
+        'If comfortable, press through the balls of your feet and lift your heels slightly higher.',
+    slowerTip: 'Try lowering your heels slowly until they rest on the floor.',
     limbs: 'feet',
     limb: 'foot',
   ),
@@ -127,11 +124,11 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'toe lifts',
     outward: 'lifting your toes',
     back: 'lowering them',
-    expectedCue: 'Let’s lift both sets of toes.',
+    expectedCue: 'Let’s lift the toes of both feet.',
     bothSidesCue: 'Lift both feet together.',
-    largerTip: 'If it feels comfortable, draw your toes a little further '
-        'toward your shins while your heels stay down.',
-    slowerTip: 'Lower your toes slowly until they rest on the floor.',
+    largerTip:
+        'If comfortable, bring your toes slightly closer to your shins while keeping your heels down.',
+    slowerTip: 'Try lowering your toes slowly until they rest on the floor.',
     limbs: 'feet',
     limb: 'foot',
   ),
@@ -141,9 +138,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'coming back upright',
     expectedCue: 'Let’s lean gently to each side.',
     bothSidesCue: 'Lean to one side, then the other.',
-    largerTip: 'If it feels comfortable, let your shoulder drift a little '
-        'further to the side while both hips stay on the chair.',
-    slowerTip: 'Pause upright for one breath between sides.',
+    largerTip:
+        'If comfortable, lean slightly farther to each side while keeping both hips on the chair.',
+    slowerTip: 'Try pausing upright for one breath between sides.',
     limbs: 'sides',
     limb: 'side',
   ),
@@ -153,9 +150,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'coming back to center',
     expectedCue: 'Let’s turn gently to each side.',
     bothSidesCue: 'Turn to one side, then the other.',
-    largerTip: 'If it feels comfortable, let your chest turn a little further '
-        'while your hips stay facing forward.',
-    slowerTip: 'Pause at the center for one breath between turns.',
+    largerTip:
+        'If comfortable, turn your chest slightly farther while keeping your hips facing forward.',
+    slowerTip: 'Try pausing at the center for one breath between turns.',
     limbs: 'sides',
     limb: 'side',
   ),
@@ -165,10 +162,9 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'bringing them back',
     expectedCue: 'Let’s press both hands forward.',
     bothSidesCue: 'Press with both hands together.',
-    largerTip: 'If it feels comfortable, let your elbows straighten a little '
-        'more at the end of each press.',
-    slowerTip: 'Take a slow breath out as you press and a slow breath in as '
-        'your hands come back.',
+    largerTip:
+        'If comfortable, straighten your elbows slightly more at the end of each press.',
+    slowerTip: 'Try pressing forward and returning at a slower, steadier pace.',
   ),
   'sit_to_stand': ExerciseWording(
     plural: 'sit-to-stands',
@@ -176,10 +172,10 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'sitting back down',
     expectedCue: 'Let’s stand up, then sit down.',
     bothSidesCue: 'Use both legs together.',
-    largerTip: 'If it feels comfortable, straighten your knees fully at the '
-        'top before you sit back down.',
-    slowerTip: 'Rest your hands on the chair if you need to, and lower '
-        'yourself slowly.',
+    largerTip:
+        'If comfortable, straighten your knees fully at the top before sitting back down.',
+    slowerTip:
+        'Rest your hands on the chair if you need to, and lower yourself slowly.',
     limbs: 'legs',
     limb: 'leg',
     standing: true,
@@ -190,10 +186,10 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering it',
     expectedCue: 'Let’s lift one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
-    largerTip: 'Hold your support, and lift each knee a little higher if it '
-        'feels comfortable.',
-    slowerTip: 'Hold your support, and let each foot settle before the other '
-        'knee lifts.',
+    largerTip:
+        'Hold your support. If comfortable, lift each knee slightly higher.',
+    slowerTip:
+        'Hold your support, and place each foot on the floor before lifting the other knee.',
     limbs: 'legs',
     limb: 'leg',
     standing: true,
@@ -204,8 +200,8 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering your foot',
     expectedCue: 'Let’s curl one leg at a time.',
     bothSidesCue: 'Use both legs in turn.',
-    largerTip: 'Hold your support, and bring each heel a little closer to '
-        'your seat if it feels comfortable.',
+    largerTip:
+        'Hold your support. If comfortable, bring each heel slightly closer to your seat.',
     slowerTip: 'Hold your support, and lower each foot slowly to the floor.',
     limbs: 'legs',
     limb: 'leg',
@@ -217,10 +213,10 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering it',
     expectedCue: 'Let’s lift one leg to the side.',
     bothSidesCue: 'Use both legs in turn.',
-    largerTip: 'Hold your support, and let each leg move a little further out '
-        'if it feels comfortable.',
-    slowerTip: 'Hold your support, and lower each leg slowly beside the other '
-        'one.',
+    largerTip:
+        'Hold your support. If comfortable, lift each leg slightly farther out to the side.',
+    slowerTip:
+        'Hold your support, and lower each leg slowly beside the other one.',
     limbs: 'legs',
     limb: 'leg',
     standing: true,
@@ -231,8 +227,8 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'lowering your heels',
     expectedCue: 'Let’s lift both heels.',
     bothSidesCue: 'Lift both heels together.',
-    largerTip: 'Hold your support, and let your heels rise a little higher if '
-        'it feels comfortable.',
+    largerTip:
+        'Hold your support. If comfortable, lift your heels slightly higher.',
     slowerTip: 'Hold your support, and lower your heels slowly to the floor.',
     limbs: 'feet',
     limb: 'foot',
@@ -244,8 +240,8 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'bringing it in',
     expectedCue: 'Let’s reach one leg behind you.',
     bothSidesCue: 'Use both legs in turn.',
-    largerTip: 'Hold your support, stay upright, and let your foot travel a '
-        'little further back if it feels comfortable.',
+    largerTip:
+        'Hold your support and stay upright. If comfortable, reach each foot slightly farther back.',
     slowerTip: 'Hold your support, and bring each foot back in slowly.',
     limbs: 'legs',
     limb: 'leg',
@@ -257,8 +253,8 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     back: 'straightening them',
     expectedCue: 'Let’s bend both knees a little.',
     bothSidesCue: 'Bend both knees together.',
-    largerTip: 'Hold your support, and bend your knees slightly more if it '
-        'feels comfortable.',
+    largerTip:
+        'Hold your support. If comfortable, bend your knees slightly more.',
     slowerTip: 'Hold your support, and take one slow breath for each bend.',
     limbs: 'legs',
     limb: 'leg',

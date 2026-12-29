@@ -3,12 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/adaptive_layout.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
-import '../widgets/silk.dart';
-import 'motion_exercise_catalog.dart';
-import 'motion_reference_view.dart';
 
 /// One-time consent for camera-based motion measurement.
 ///
@@ -16,7 +13,7 @@ import 'motion_reference_view.dart';
 /// exercises, guided routines, and videos the person chooses. All of them
 /// process pictures the same way, so consent given on any one of them covers
 /// the others.
-/// The version in the key goes up when the coach starts to keep or send
+/// The version in the key goes up when Motion Coach starts to keep or send
 /// something new, so people are asked again. Version 3 covers the recording
 /// of single exercises.
 const String motionCoachConsentKey = 'motion_coach_mediapipe_consent_v3';
@@ -44,10 +41,6 @@ class _ConsentSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    // Large text needs the room more than the picture does.
-    final bool showsPicture =
-        MediaQuery.textScalerOf(context).scale(10) < 14 &&
-        MediaQuery.sizeOf(context).height > 640;
     return SafeArea(
       minimum: const EdgeInsets.only(bottom: 16),
       child: SizedBox(
@@ -57,80 +50,73 @@ class _ConsentSheet extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.gutter,
-                  16,
-                  AppSpace.gutter,
-                  16,
-                ),
+                padding: const EdgeInsets.all(AppSpace.gutter),
                 children: <Widget>[
-                  Stack(
-                    children: <Widget>[
-                      if (showsPicture)
-                        const HeroSurface(
-                          padding: EdgeInsets.all(14),
-                          child: SizedBox(
-                            height: 112,
-                            width: double.infinity,
-                            child: ExcludeSemantics(
-                              child: MotionReferenceView(
-                                exercise: seatedArmRaiseExercise,
-                                preferFigure: true,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Padding(
-                        padding: EdgeInsets.all(showsPicture ? 12 : 0),
-                        child: GlassIconButton(
-                          icon: AppIcons.close,
-                          tooltip: 'Not now',
-                          onPressed: () => Navigator.of(context).pop(false),
-                        ),
-                      ),
-                    ],
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GlassIconButton(
+                      icon: AppIcons.close,
+                      tooltip: 'Not now',
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: AppSpace.s4),
                   Semantics(
                     header: true,
                     child: Text(
-                      'The coach watches how you move',
-                      textScaler: MediaQuery.textScalerOf(
-                        context,
-                      ).clamp(maxScaleFactor: 1.5),
-                      style: text.headlineLarge,
+                      'Before using Motion Coach',
+                      style: text.headlineMedium,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.s2),
                   Text(
-                    'Motion coach offers general movement observations for '
-                    'wellness.',
-                    style: text.bodyMedium,
+                    'Motion Coach gives feedback on your exercises for '
+                    'general wellness. It is not a medical assessment.',
+                    style: text.bodyLarge,
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: AppSpace.s6),
                   const _Fact(
-                    icon: AppIcons.phone,
-                    title: 'Pictures stay on this phone',
+                    icon: AppIcons.camera,
+                    title: 'Camera and recording',
                     body:
-                        'Camera images, videos, and body positions are '
-                        'measured here. Single exercises are also recorded '
-                        'here for your report.',
-                  ),
-                  const _Fact(
-                    icon: AppIcons.cloud,
-                    title: 'Scores can be backed up',
-                    body:
-                        'When you are signed in and result backup is on, '
-                        'scores and repetition counts go to your account. '
-                        'Motion coach settings control this.',
+                        'The camera is used to estimate your body position '
+                        'and count repetitions. Camera frames are processed '
+                        'on your device and discarded.\n\n'
+                        'A single exercise is also recorded on your device '
+                        'for its report. The recording is deleted when you '
+                        'close the report. Routines are not recorded.',
                   ),
                   const _Fact(
                     icon: AppIcons.trend,
-                    title: 'Google may get usage numbers',
+                    title: 'Exercise results',
                     body:
-                        'Google MediaPipe finds body positions on this phone. '
-                        'It may receive performance and usage metrics about '
-                        'that software.',
+                        'Movement scores and repetition counts are stored on '
+                        'your device. They are also backed up to your account '
+                        'if you’re signed in and result backup is on.',
+                  ),
+                  const _Fact(
+                    icon: AppIcons.info,
+                    title: 'Data sent to Google',
+                    body:
+                        'Google MediaPipe estimates your body position on '
+                        'your device. It sends software performance and usage '
+                        'data to Google, but never images, video, or body '
+                        'positions.',
+                  ),
+                  const _Fact(
+                    icon: AppIcons.document,
+                    title: 'AI session summary',
+                    body:
+                        'This feature is off by default. If you turn it on, '
+                        'the scores and repetition counts of a backed-up '
+                        'session are sent to Anthropic, which writes a short '
+                        'summary. Your name, images, and video are never '
+                        'sent.',
+                  ),
+                  Text(
+                    'You can change result backup and AI summaries in Motion '
+                    'Coach settings.',
+                    style: text.bodyMedium,
                   ),
                 ],
               ),
@@ -138,7 +124,7 @@ class _ConsentSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpace.gutter,
-                8,
+                AppSpace.s2,
                 AppSpace.gutter,
                 0,
               ),
@@ -165,22 +151,24 @@ class _Fact extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: AppSpace.s6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            icon,
-            size: scaledIconSize(context, 26),
-            color: context.colors.primary,
-          ),
-          const SizedBox(width: 16),
+          // Large text needs the width of the icon.
+          if (!usesLargeText(context)) ...<Widget>[
+            Icon(icon, size: 26, color: context.colors.primary),
+            const SizedBox(width: AppSpace.s4),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(title, style: text.titleMedium),
-                const SizedBox(height: 4),
+                Semantics(
+                  header: true,
+                  child: Text(title, style: text.titleMedium),
+                ),
+                const SizedBox(height: AppSpace.s1),
                 Text(body, style: text.bodyMedium),
               ],
             ),

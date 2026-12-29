@@ -9,17 +9,17 @@ import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
 import 'motion_pose_compare.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_coach_layout.dart';
-import 'motion_feedback_copy.dart';
 import 'motion_report_compare.dart';
 import 'motion_report_evidence.dart';
 import 'motion_report_playback.dart';
 import 'motion_report_repetitions.dart';
+import 'motion_score.dart';
 
-/// The written report on one exercise, from the verdict to the evidence.
+/// The report on one exercise: how it went, what to try next, and then the
+/// details behind both.
 ///
 /// It serves a video that was just checked, where [playback] is set, and an
 /// earlier result from the history, where the video no longer exists.
@@ -38,6 +38,7 @@ class MotionReportPage extends StatefulWidget {
     this.date,
   });
 
+  /// Name of the exercise.
   final String title;
   final SessionReport report;
 
@@ -102,13 +103,27 @@ class _MotionReportPageState extends State<MotionReportPage> {
       comparison.repetitions[index].peakMs,
     );
     if (you == null) return null;
-    return Semantics(
-      image: true,
-      label: 'Your movement and the guide at the furthest point',
-      child: SizedBox(
-        height: 210,
-        child: MotionPoseCompare(you: you, guide: guide, exercise: exercise),
-      ),
+    final int number = comparison.repetitions[index].index;
+    final String caption =
+        'Repetition $number at its farthest point.'
+        '${posesDiffer(you: you, guide: guide, exercise: exercise) ? ' The arrows point to the reference.' : ''}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        ExcludeSemantics(
+          child: SizedBox(
+            height: 220,
+            child: MotionPoseCompare(
+              you: you,
+              guide: guide,
+              exercise: exercise,
+              guideLabel: 'Reference',
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        Text(caption, style: Theme.of(context).textTheme.bodyMedium),
+      ],
     );
   }
 
@@ -119,28 +134,19 @@ class _MotionReportPageState extends State<MotionReportPage> {
     final MovementComparison? comparison = widget.comparison;
     const Widget gap = SizedBox(height: AppSpace.section);
     return AppPage(
-      title: widget.title,
+      title: 'Session results',
       body: MotionScreenScroll(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Reveal(
-              child: _Verdict(report: report, date: widget.date),
+              child: _Summary(
+                exercise: widget.title,
+                report: report,
+                date: widget.date,
+              ),
             ),
             for (final String note in widget.notes) MotionReportNote(note),
-            if (playback != null) ...<Widget>[
-              gap,
-              Reveal(
-                delay: const Duration(milliseconds: 140),
-                child: KeyedSubtree(
-                  key: _compare,
-                  child: MotionReportCompare(
-                    playback: playback,
-                    provenanceLabel: report.provenanceLabel,
-                  ),
-                ),
-              ),
-            ],
             gap,
             _NextTime(
               report: report,
@@ -151,25 +157,38 @@ class _MotionReportPageState extends State<MotionReportPage> {
               onShow: _show,
               picture: _pictureOf(report.focusPoints.firstOrNull),
             ),
-            gap,
-            _Written(report: report),
+            if (playback != null) ...<Widget>[
+              gap,
+              KeyedSubtree(
+                key: _compare,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    const SectionHeading(title: 'Video comparison'),
+                    const SizedBox(height: AppSpace.heading),
+                    MotionReportCompare(playback: playback),
+                  ],
+                ),
+              ),
+            ],
             gap,
             SectionHeading(
-              title: report.repetitions.length == 1
-                  ? 'Your repetition'
-                  : 'Each repetition',
+              title: 'Repetitions',
               description: playback == null
-                  ? null
-                  : 'Tap one to watch it next to the guide.',
+                  ? 'Range of motion compared with the reference.'
+                  : 'Range of motion compared with the reference. Select a '
+                        'repetition to watch it.',
             ),
-            const SizedBox(height: AppSpace.tight),
+            const SizedBox(height: AppSpace.heading),
             MotionReportRepetitions(
               report: report,
               current: playback?.current,
               onShow: playback == null ? null : _show,
             ),
             gap,
-            _Certainty(report: report),
+            _Measurements(report: report),
+            gap,
+            _About(report: report),
             gap,
             widget.actions,
           ],
@@ -179,106 +198,47 @@ class _MotionReportPageState extends State<MotionReportPage> {
   }
 }
 
-class _Verdict extends StatelessWidget {
-  const _Verdict({required this.report, required this.date});
+/// How it went: what was completed, the score, and one sentence on it.
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.exercise,
+    required this.report,
+    required this.date,
+  });
 
+  final String exercise;
   final SessionReport report;
   final DateTime? date;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    const Color white = Colors.white;
     final double? score = report.score;
-    return HeroSurface(
-      seed: 0.6,
-      padding: const EdgeInsets.fromLTRB(26, 28, 26, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (date case final DateTime date) ...<Widget>[
-            Text(
-              MaterialLocalizations.of(context).formatFullDate(date.toLocal()),
-              style: text.bodyMedium?.copyWith(color: white),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Semantics(
-            header: true,
-            child: Text(
-              report.headline,
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.2),
-              style: text.headlineLarge?.copyWith(color: white),
-            ),
-          ),
-          if (score != null) ...<Widget>[
-            const SizedBox(height: 26),
-            Semantics(
-              label:
-                  'Score ${score.round()} out of 100. ${scoreMeaning(score)}.',
-              excludeSemantics: true,
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  _RollingScore(score: score.round()),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        'out of 100',
-                        style: text.bodyMedium?.copyWith(color: white),
-                      ),
-                      Text(
-                        scoreMeaning(score),
-                        style: text.titleMedium?.copyWith(color: white),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'The score looks at the size, pace, and smoothness of every '
-              'repetition. At 100, each one matches the guide.',
-              style: text.bodyMedium?.copyWith(color: white),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(exercise, style: text.headlineLarge),
+        ),
+        if (date case final DateTime date) ...<Widget>[
+          const SizedBox(height: AppSpace.s1),
+          Text(sessionTimeLabel(context, date), style: text.bodyMedium),
         ],
-      ),
+        const SizedBox(height: AppSpace.s2),
+        Text(report.overview.text, style: text.bodyLarge),
+        const SizedBox(height: AppSpace.s6),
+        if (score == null)
+          Text(report.headline, style: text.bodyLarge)
+        else
+          MotionScore(
+            label: 'Movement score',
+            score: score,
+            lines: <String>[report.headline, movementScoreMeaning],
+          ),
+      ],
     );
   }
-}
-
-/// Counts up to the score once, when the report opens.
-class _RollingScore extends StatelessWidget {
-  const _RollingScore({required this.score});
-
-  final int score;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween<double>(begin: 0, end: score.toDouble()),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 900),
-    curve: Curves.easeOutCubic,
-    builder: (BuildContext context, double value, _) => Text(
-      '${value.round()}',
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-      style: Theme.of(context).textTheme.displayLarge?.copyWith(
-        color: Colors.white,
-        fontSize: 86,
-        letterSpacing: -3,
-        height: 1,
-      ),
-    ),
-  );
 }
 
 /// One quiet fact about the video, beside an information mark.
@@ -289,7 +249,7 @@ class MotionReportNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 18, 4, 0),
+    padding: const EdgeInsets.only(top: AppSpace.s4),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -310,7 +270,8 @@ class MotionReportNote extends StatelessWidget {
   );
 }
 
-/// The focus points. The first leads in size, and the second stays plain.
+/// What to try next. The main point has a card and its picture, and a second
+/// one stays plain text.
 class _NextTime extends StatelessWidget {
   const _NextTime({
     required this.report,
@@ -326,6 +287,13 @@ class _NextTime extends StatelessWidget {
   /// The first focus point as a picture.
   final Widget? picture;
 
+  /// A lower score without a focus point has a difference that needs no
+  /// advice, such as a slow pace.
+  String get _noFocus => (report.score ?? 0) >= 88
+      ? 'If comfortable, continue with the same range of motion and pace.'
+      : 'The measurements below show how this session compared with the '
+            'reference.';
+
   Widget? _seeIt(ReportFocus focus) {
     final int? index = repetitionFor(focus);
     if (index == null) return null;
@@ -334,7 +302,7 @@ class _NextTime extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: ModernButton(
-          text: 'See number ${report.repetitions[index].index}',
+          text: 'Review rep ${report.repetitions[index].index}',
           icon: AppIcons.play,
           isOutlined: true,
           onPressed: () => onShow(index),
@@ -351,36 +319,31 @@ class _NextTime extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SectionHeading(title: 'For next time'),
-        const SizedBox(height: AppSpace.tight),
+        const SectionHeading(title: 'What to try next'),
+        const SizedBox(height: AppSpace.heading),
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.sheet),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(color: colors.hairline),
             boxShadow: surfaceShadow(context),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpace.card),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                Text(
+                  first?.title ?? 'No changes suggested',
+                  style: text.headlineSmall,
+                ),
                 if (picture case final Widget picture) ...<Widget>[
+                  const SizedBox(height: AppSpace.s4),
                   picture,
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppSpace.s2),
                 ],
-                Text(
-                  first?.title ?? 'Do the same again',
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 1.5),
-                  style: text.headlineMedium,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  first?.suggestion ?? 'Nothing needs correcting this time.',
-                  style: text.bodyLarge,
-                ),
+                const SizedBox(height: AppSpace.s2),
+                Text(first?.suggestion ?? _noFocus, style: text.bodyLarge),
                 if (first != null) ?_seeIt(first),
               ],
             ),
@@ -388,12 +351,12 @@ class _NextTime extends StatelessWidget {
         ),
         for (final ReportFocus focus in report.focusPoints.skip(1))
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 26, 4, 0),
+            padding: const EdgeInsets.only(top: AppSpace.s6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(focus.title, style: text.titleLarge),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s2),
                 Text(focus.suggestion, style: text.bodyLarge),
                 ?_seeIt(focus),
               ],
@@ -404,9 +367,9 @@ class _NextTime extends StatelessWidget {
   }
 }
 
-/// Every section of the report as text to read.
-class _Written extends StatelessWidget {
-  const _Written({required this.report});
+/// The measurements in words, one subject at a time.
+class _Measurements extends StatelessWidget {
+  const _Measurements({required this.report});
 
   final SessionReport report;
 
@@ -416,91 +379,59 @@ class _Written extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Semantics(
-          header: true,
-          child: Text(
-            'Your feedback',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.5),
-            style: text.headlineMedium,
+        const SectionHeading(title: 'Measurements'),
+        for (final (int index, ReportSection section)
+            in report.sections
+                .where((section) => section.kind != ReportSectionKind.limits)
+                .indexed) ...<Widget>[
+          SizedBox(height: index == 0 ? AppSpace.heading : AppSpace.s4),
+          Semantics(
+            header: true,
+            child: Text(section.title, style: text.titleSmall),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          report.overview.text,
-          style: text.bodyLarge?.copyWith(fontSize: 20, height: 1.45),
-        ),
-        for (final ReportSection section in report.sections)
-          if (section.kind != ReportSectionKind.limits)
-            Padding(
-              padding: const EdgeInsets.only(top: 26),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Semantics(
-                    header: true,
-                    child: Text(section.title, style: text.titleMedium),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    section.text,
-                    style: text.bodyLarge?.copyWith(height: 1.52),
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: AppSpace.s1),
+          Text(section.text, style: text.bodyLarge),
+        ],
       ],
     );
   }
 }
 
-/// How far to trust the result, in one quiet block.
-class _Certainty extends StatelessWidget {
-  const _Certainty({required this.report});
+/// How the measurements were made and how far to trust them.
+class _About extends StatelessWidget {
+  const _About({required this.report});
 
   final SessionReport report;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final TextStyle? body = text.bodyMedium?.copyWith(height: 1.5);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SectionHeading(title: 'About these results'),
+        const SizedBox(height: AppSpace.heading),
+        Text(
+          <String>[
+            // The summary already says that the exercise was uncertain.
+            if (report.match != ExerciseMatch.unsure) report.confidenceReason,
+            '${report.provenanceLabel}.',
+          ].join(' '),
+          style: text.bodyMedium,
+        ),
+        for (final ReportSection section in report.sections)
+          if (section.kind == ReportSectionKind.limits) ...<Widget>[
+            const SizedBox(height: AppSpace.s4),
             Semantics(
               header: true,
-              child: Text(
-                report.confidence == ConfidenceLevel.high
-                    ? 'The coach could see you clearly'
-                    : 'Read these numbers as a rough guide',
-                style: text.titleMedium,
-              ),
+              child: Text(section.title, style: text.titleSmall),
             ),
-            const SizedBox(height: 6),
-            Text(
-              '${report.confidenceReason} ${report.provenanceLabel}.',
-              style: body,
-            ),
-            for (final ReportSection section in report.sections)
-              if (section.kind == ReportSectionKind.limits) ...<Widget>[
-                const SizedBox(height: 18),
-                Text(section.title, style: text.titleSmall),
-                const SizedBox(height: 4),
-                Text(section.text, style: body),
-              ],
-            const SizedBox(height: 18),
-            Text('A camera observation is not a diagnosis.', style: body),
+            const SizedBox(height: AppSpace.s1),
+            Text(section.text, style: text.bodyMedium),
           ],
-        ),
-      ),
+        const SizedBox(height: AppSpace.s4),
+        Text('This report is not a diagnosis.', style: text.bodyMedium),
+      ],
     );
   }
 }

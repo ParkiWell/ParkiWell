@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import 'motion_body_painter.dart';
 import 'motion_coach_layout.dart';
 import 'motion_demonstration_view.dart' show GuideFigureTones;
@@ -16,6 +19,7 @@ import 'motion_pose_compare.dart';
 import 'motion_reference_library.dart';
 import 'motion_session_cue.dart';
 import 'motion_session_gauge.dart';
+import 'motion_session_notices.dart' show MotionButtonStack;
 import 'motion_session_outline.dart';
 import 'motion_session_stage.dart';
 import 'motion_session_panel.dart';
@@ -26,7 +30,7 @@ const String motionPracticeDoneKey = 'parkiwell_motion_coach_practice_v1';
 /// Offer the practice before the first session with the camera.
 ///
 /// Completes when the person may go on. A failure to load the practice never
-/// keeps anyone from the coach.
+/// keeps anyone from a session.
 Future<void> showFirstMotionPractice(
   BuildContext context,
   MotionReferenceLibrary library,
@@ -37,7 +41,8 @@ Future<void> showFirstMotionPractice(
   await openMotionPractice(context, library: library, leadsToSession: true);
 }
 
-/// Open the practice, which needs neither the camera nor a consent.
+/// Open the practice, which needs neither the camera nor a consent. Says so
+/// when it cannot load, unless a session follows either way.
 Future<void> openMotionPractice(
   BuildContext context, {
   MotionReferenceLibrary? library,
@@ -51,6 +56,12 @@ Future<void> openMotionPractice(
     await source.loadGuidePoses();
   } on Object catch (error, stackTrace) {
     AppLogger().warning('Coach practice failed to load', error, stackTrace);
+    if (!leadsToSession && context.mounted) {
+      showAppMessage(
+        context,
+        'Couldn’t open the practice without the camera. Try again.',
+      );
+    }
     return;
   }
   if (!context.mounted) return;
@@ -73,7 +84,10 @@ Future<void> openMotionPractice(
 /// The lessons, in the order in which a session shows the same things.
 enum _Lesson { place, ring, pace, correction }
 
-/// A session with a drawn figure that the person moves with a finger.
+/// A session with a drawn figure that the person moves.
+///
+/// Every lesson has a button for its movement and one that plays it, so
+/// nobody has to drag. A finger on the figure works as well.
 ///
 /// It uses the ring, the messages, and the comparison of a real session, so
 /// what someone learns here looks the same with the camera on.
@@ -107,7 +121,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   late final _LiftedFigure _figure = _LiftedFigure(widget.loop);
 
   /// The arms from 0 at rest to 1 at the top. In the first lesson it is the
-  /// distance from the phone, from 0 too close to 1 in place.
+  /// distance from the camera, from 0 too close to 1 in place.
   late final AnimationController _lift = AnimationController(vsync: this)
     ..addListener(_onLift);
   late final AnimationController _guide = AnimationController(
@@ -127,9 +141,21 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   List<Offset>? _smallPose;
   bool _demonstrating = false;
 
+  /// Where the movement button is taking the arms, or null.
+  double? _heading;
+
   /// Changes with every lesson, so a demonstration that is still running can
   /// tell that it is out of date.
   int _run = 0;
+
+  /// Shorter screens scroll the words under the picture at every text size.
+  static const double _shortScreen = 640;
+  final ScrollController _scroll = ScrollController();
+
+  /// Brings the picture back into view when something moves in it.
+  void _showPicture() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
 
   bool get _isPlacing => _lesson == _Lesson.place;
 
@@ -149,12 +175,14 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _lift.dispose();
     _guide.dispose();
     _gauge.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   // ---------------------------------------------------------------- lessons
 
   void _open(_Lesson lesson) {
+    _showPicture();
     _run += 1;
     _lift.stop();
     _guide.stop();
@@ -166,6 +194,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       _message = null;
       _smallPose = null;
       _demonstrating = false;
+      _heading = null;
     });
     _lift.value = 0;
     _guide.value = 0;
@@ -213,13 +242,13 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       _reached = true;
       HapticUtils.mediumImpact();
       if (_lesson == _Lesson.correction && !_demonstrating) {
-        _complete('Yes, that was bigger.');
+        _complete('Good, you moved farther');
       }
     }
     if (lift <= 0.12 && _reached) {
       _reached = false;
       if (_lesson == _Lesson.ring) {
-        _complete('That counts as one');
+        _complete('1 repetition counted');
       }
     }
     _publish();
@@ -236,7 +265,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         (_lift.value - _gauge.value.guide).abs() < _together) {
       _followed += passed;
     }
-    if (_followed >= _togetherSeconds) _complete('Nice and steady');
+    if (_followed >= _togetherSeconds) _complete('Close to the guide’s pace');
   }
 
   void _publish() {
@@ -250,7 +279,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     );
   }
 
-  /// A movement that is too small, and the picture the coach answers with.
+  /// A repetition with a small range, and the picture that follows it.
   Future<void> _showSmallMovement() async {
     final int run = _run;
     bool stale() => !mounted || run != _run;
@@ -276,6 +305,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
 
   /// Do the lesson for someone who would rather watch.
   Future<void> _demonstrate() async {
+    _showPicture();
     HapticUtils.selectionClick();
     final int run = _run;
     bool stale() => !mounted || run != _run;
@@ -320,6 +350,28 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _lift.value = (_lift.value + (_isPlacing ? change : -change)).clamp(0, 1);
   }
 
+  /// The movement of this lesson for someone who taps: a step into the
+  /// outline, or the arms up and then down.
+  Future<void> _move() async {
+    _showPicture();
+    HapticUtils.selectionClick();
+    if (_isPlacing) {
+      await _moveTo(
+        math.min(1, _lift.value + 0.34),
+        const Duration(milliseconds: 500),
+      );
+      return;
+    }
+    final double target = _isRaised ? 0 : 1;
+    setState(() => _heading = target);
+    // Half a cycle of the guide, so a tap at each turn keeps its pace.
+    await _moveTo(target, _guideCycle ~/ 2);
+    if (mounted && _heading == target) setState(() => _heading = null);
+  }
+
+  /// Whether the arms are up, or on their way up.
+  bool get _isRaised => (_heading ?? _lift.value) > 0.5;
+
   void _onDragEnd() {
     if (_demonstrating || _isPlacing) return;
     unawaited(
@@ -335,107 +387,144 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   // ----------------------------------------------------------------- layout
 
   String get _headline => switch (_lesson) {
-    _Lesson.place => 'Drag down to step back until you fit the outline',
-    _Lesson.ring => 'Drag up to raise the arms, then let go',
-    _Lesson.pace => 'Drag up and down with the Guide marker',
-    _Lesson.correction => 'Watch a movement that is too small',
+    _Lesson.place => 'Fit the figure inside the outline',
+    _Lesson.ring => 'Raise and lower the figure’s arms',
+    _Lesson.pace => 'Move in time with the guide',
+    _Lesson.correction => 'Watch a repetition with a smaller range',
   };
 
+  /// What to look for in the picture, and what it means in a session.
   String get _explanation => switch (_lesson) {
     _Lesson.place =>
-      'The coach has to see your whole body. Stand your phone up about two '
-          'big steps away.',
+      'Tap “Move figure back” or drag the figure down. In a session, move '
+          'back until your body fits the outline, so the camera can see the '
+          'areas it measures.',
     _Lesson.ring =>
-      'The ring fills as you move. Reach the check for a full movement.',
+      'The ring shows how far the arms have moved. The check mark at the top '
+          'is the guide’s full range. A repetition counts when the arms come '
+          'back down.',
     _Lesson.pace =>
-      'The white marker is the guide. Staying close to it keeps a calm pace.',
+      'The white marker on the ring shows the guide’s pace. Raise and lower '
+          'the arms to stay close to it.',
     _Lesson.correction when _done =>
-      'Fix one thing at a time. The coach tells you when it is better.',
+      'Motion Coach shows one suggestion at a time. Every suggestion is '
+          'optional, so stay within a comfortable range.',
     _Lesson.correction =>
       _smallPose == null
-          ? 'After a movement, the coach shows the most useful thing to change.'
-          : 'Orange is you, and blue is the guide. Drag up until the ring '
-                'closes.',
+          ? 'After a repetition, Motion Coach may show a suggestion.'
+          : 'Orange shows your movement, and blue shows the guide. Raise the '
+                'arms until the ring reaches the check mark.',
   };
 
-  /// The panel of a session, with room for a sentence that explains.
-  Widget _buildPanel(BuildContext context) {
-    final MediaQueryData media = MediaQuery.of(context);
-    final TextScaler scaler = media.textScaler.clamp(maxScaleFactor: 1.3);
-    final bool isLast = _lesson == _Lesson.values.last;
-    return Center(
-      heightFactor: 1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: motionContentMaxWidth),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            14,
-            16,
-            math.max(media.viewPadding.bottom, 16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              SizedBox(
-                height: motionHeadlineSize(context) * 2.24 + 16,
-                child: switch (_message) {
-                  null => MotionPlainHeadline(text: _headline),
-                  final MotionMessage message => MotionMessageBand(
-                    message: message,
-                  ),
-                },
-              ),
-              const SizedBox(height: 14),
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: scaler.scale(76)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    _explanation,
-                    textScaler: scaler,
-                    style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontWeight: FontWeight.w500,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  const SizedBox(width: 6),
-                  _LessonDots(current: _lesson.index),
-                  const SizedBox(width: 12),
-                  // A long label shrinks before it leaves a narrow phone.
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: _done
-                          ? MotionCapsuleButton(
-                              label: !isLast
-                                  ? 'Next'
-                                  : widget.leadsToSession
-                                  ? 'Open the camera'
-                                  : 'Done',
-                              onPressed: _next,
-                            )
-                          : MotionCapsuleButton(
-                              label: 'Show me',
-                              isPrimary: false,
-                              onPressed: _demonstrating ? null : _demonstrate,
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+  String get _moveLabel => _isPlacing
+      ? 'Move figure back'
+      : _isRaised
+      ? 'Lower arms'
+      : 'Raise arms';
+
+  /// A part of the panel under the picture, held to the readable width.
+  Widget _inPanel(BuildContext context, Widget child, {bool isLast = false}) =>
+      Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: motionContentMaxWidth),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpace.s4,
+              AppSpace.s3,
+              AppSpace.s4,
+              isLast
+                  ? math.max(
+                      MediaQuery.viewPaddingOf(context).bottom,
+                      AppSpace.s4,
+                    )
+                  : 0,
+            ),
+            child: child,
           ),
         ),
-      ),
+      );
+
+  Widget _buildWords(BuildContext context) {
+    final TextTheme theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            'Step ${_lesson.index + 1} of ${_Lesson.values.length}',
+            style: theme.labelMedium!.copyWith(color: motionFollow),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s1),
+        // The message takes the place of the headline as it does in a
+        // session. Its size is set for reading from a distance and already
+        // includes the text size setting.
+        SizedBox(
+          height: motionHeadlineSize(context) * 2.24 + AppSpace.s4,
+          child: switch (_message) {
+            null => MotionPlainHeadline(text: _headline),
+            final MotionMessage message => MotionMessageBand(message: message),
+          },
+        ),
+        const SizedBox(height: AppSpace.s3),
+        ConstrainedBox(
+          // The longest explanation at the default text size, so that the
+          // picture keeps its height from step to step.
+          constraints: const BoxConstraints(minHeight: 100),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              _explanation,
+              style: theme.bodyLarge!.copyWith(
+                color: Colors.white.withValues(alpha: 0.9),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildButtons(BuildContext context) {
+    final bool isLast = _lesson == _Lesson.values.last;
+    if (_done) {
+      return MotionButtonStack(
+        buttons: <Widget>[
+          MotionCapsuleButton(
+            label: !isLast
+                ? 'Next'
+                : widget.leadsToSession
+                ? 'Open the camera'
+                : 'Done',
+            onPressed: _next,
+          ),
+        ],
+      );
+    }
+    // The last lesson first plays a small repetition by itself.
+    final bool waits =
+        _demonstrating || (_lesson == _Lesson.correction && _smallPose == null);
+    final Widget move = MotionCapsuleButton(
+      label: _moveLabel,
+      onPressed: waits ? null : _move,
+    );
+    final Widget show = MotionCapsuleButton(
+      label: 'Show me',
+      isPrimary: false,
+      onPressed: waits ? null : _demonstrate,
+    );
+    // A label stays on one line on a narrow phone as well.
+    if (usesLargeText(context) || MediaQuery.sizeOf(context).width < 360) {
+      return MotionButtonStack(buttons: <Widget>[move, show]);
+    }
+    return Row(
+      children: <Widget>[
+        show,
+        const SizedBox(width: AppSpace.s3),
+        Expanded(child: move),
+      ],
     );
   }
 
@@ -445,11 +534,35 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: motionNight,
-        body: Column(
-          children: <Widget>[
-            Expanded(child: _buildPicture(context)),
-            _buildPanel(context),
-          ],
+        body: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints box) {
+            // Large text scrolls under the picture, which keeps its size.
+            // The buttons stay in view either way.
+            final bool scrolls =
+                usesLargeText(context) || box.maxHeight < _shortScreen;
+            return Column(
+              children: <Widget>[
+                Expanded(
+                  child: scrolls
+                      ? SingleChildScrollView(
+                          controller: _scroll,
+                          child: Column(
+                            children: <Widget>[
+                              SizedBox(
+                                height: box.maxHeight * 0.42,
+                                child: _buildPicture(context),
+                              ),
+                              _inPanel(context, _buildWords(context)),
+                            ],
+                          ),
+                        )
+                      : _buildPicture(context),
+                ),
+                if (!scrolls) _inPanel(context, _buildWords(context)),
+                _inPanel(context, _buildButtons(context), isLast: true),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -462,7 +575,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         container: true,
         explicitChildNodes: true,
         slider: true,
-        label: _isPlacing ? 'Distance from the phone' : 'Height of the arms',
+        label: _isPlacing ? 'Distance from the camera' : 'Height of the arms',
         value: '${(_lift.value * 100).round()} percent',
         increasedValue: '${math.min(100, (_lift.value * 100).round() + 25)}',
         decreasedValue: '${math.max(0, (_lift.value * 100).round() - 25)}',
@@ -522,10 +635,14 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
                 left: MotionGaugeRing.inset + 18,
                 top: top + 26,
                 child: widget.leadsToSession
-                    ? MotionCapsuleButton(
-                        label: 'Skip',
-                        isPrimary: false,
-                        onPressed: () => Navigator.of(context).pop(),
+                    // The button lies over the figure and must not cover it.
+                    ? MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.2,
+                        child: MotionCapsuleButton(
+                          label: 'Skip',
+                          isPrimary: false,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
                       )
                     : MotionCloseButton(
                         onPressed: () => Navigator.of(context).pop(),
@@ -536,37 +653,6 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         ),
       );
     },
-  );
-}
-
-class _LessonDots extends StatelessWidget {
-  const _LessonDots({required this.current});
-
-  final int current;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Lesson ${current + 1} of ${_Lesson.values.length}',
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        for (int index = 0; index < _Lesson.values.length; index += 1)
-          Padding(
-            padding: const EdgeInsets.only(right: 9),
-            child: AnimatedContainer(
-              duration: Duration(
-                milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 240,
-              ),
-              width: index == current ? 30 : 11,
-              height: 11,
-              decoration: BoxDecoration(
-                color: index <= current ? motionFollow : motionRaised,
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-          ),
-      ],
-    ),
   );
 }
 

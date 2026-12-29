@@ -3,6 +3,8 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'motion_coach_layout.dart';
@@ -57,7 +59,7 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final List<RoutineStepDefinition> steps = widget.routine.steps;
-    final int movements = steps.fold<int>(
+    final int repetitions = steps.fold<int>(
       0,
       (int total, RoutineStepDefinition step) => total + step.targetRepetitions,
     );
@@ -85,49 +87,39 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                       onPressed: () => Navigator.of(context).pop(false),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: AppSpace.s4),
                   Semantics(
                     header: true,
                     child: Text(
                       widget.description.title,
-                      textScaler: MediaQuery.textScalerOf(
-                        context,
-                      ).clamp(maxScaleFactor: 1.5),
                       style: text.headlineLarge,
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  Wrap(
-                    spacing: 34,
-                    runSpacing: 14,
-                    children: <Widget>[
-                      _Amount(
-                        value: widget.description.approximateMinutes,
-                        unit: 'minutes or so',
-                      ),
-                      _Amount(value: steps.length, unit: 'exercises'),
-                      _Amount(value: movements, unit: 'movements'),
-                    ],
-                  ),
-                  const SizedBox(height: 30),
-                  SectionHeading(
-                    title: widget.description.requiresStanding
-                        ? 'You sit and stand'
-                        : 'You stay seated',
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpace.s2),
+                  MetadataLine(<String>[
+                    widget.description.durationLabel,
+                    '${steps.length} exercises',
+                    '$repetitions repetitions',
+                  ]),
+                  const SizedBox(height: AppSpace.section),
+                  const SectionHeading(title: 'Before you start'),
+                  const SizedBox(height: AppSpace.heading),
                   Text(
                     widget.description.requiresStanding
-                        ? 'Use a stable chair with space around it, and keep '
-                              'a hand near it when you stand. Stand the phone '
-                              'far enough back to see your head and feet.'
-                        : 'Use a stable chair with room for your arms. Stand '
-                              'the phone where it can see all of you.',
+                        ? 'This routine includes standing. Use a stable chair '
+                              'with space around it, and keep a hand near it '
+                              'when you stand. Place your phone far enough '
+                              'away that your head and feet are visible in '
+                              'the camera.'
+                        : 'This routine is performed while seated. Use a '
+                              'stable chair with room for your arms, and '
+                              'position your phone so your body is visible in '
+                              'the camera.',
                     style: text.bodyLarge,
                   ),
-                  const SizedBox(height: 30),
-                  const SectionHeading(title: 'What you will do'),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.section),
+                  const SectionHeading(title: 'Exercises in this routine'),
+                  const SizedBox(height: AppSpace.s1),
                   for (final (int index, RoutineStepDefinition step)
                       in steps.indexed)
                     _ExerciseRow(
@@ -138,11 +130,11 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                       onTap: () =>
                           setState(() => _open = _open == index ? null : index),
                     ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: AppSpace.s6),
                   Text(
-                    'Nothing is recorded. The camera picture is measured on '
-                    'this phone and then forgotten. Move within a comfortable '
-                    'range, and stop if you feel unwell.',
+                    'Move within a comfortable range, and stop if you feel '
+                    'unwell. Camera frames are processed on your device and '
+                    'discarded. Routines are not recorded.',
                     style: text.bodyMedium,
                   ),
                 ],
@@ -156,44 +148,12 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                 0,
               ),
               child: ModernButton(
-                text: 'Open the camera',
+                text: 'Start routine',
                 onPressed: () => Navigator.of(context).pop(true),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// A number that matters with its unit under it.
-class _Amount extends StatelessWidget {
-  const _Amount({required this.value, required this.unit});
-
-  final int value;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            '$value',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.4),
-            style: text.displayMedium?.copyWith(
-              height: 1,
-              color: context.colors.primary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(unit, style: text.bodyMedium),
-        ],
       ),
     );
   }
@@ -229,7 +189,9 @@ class _ExerciseRow extends StatelessWidget {
         Semantics(
           button: true,
           expanded: isOpen,
-          onTapHint: isOpen ? 'close the demonstration' : 'see how it is done',
+          onTapHint: isOpen
+              ? 'hide the demonstration'
+              : 'show the demonstration',
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(AppRadius.control),
@@ -237,32 +199,39 @@ class _ExerciseRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: <Widget>[
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: ExcludeSemantics(
-                        child: MotionReferenceView(
-                          exercise: exercise,
-                          library: library,
-                          preferFigure: true,
-                          playing: false,
-                          onDark: false,
+                  // Large text needs the width of the picture, which the open
+                  // row shows as well.
+                  if (!usesLargeText(context)) ...<Widget>[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                      ),
+                      child: SizedBox(
+                        width: 72,
+                        height: 72,
+                        child: ExcludeSemantics(
+                          child: MotionReferenceView(
+                            exercise: exercise,
+                            library: library,
+                            preferFigure: true,
+                            playing: false,
+                            onDark: false,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
+                    const SizedBox(width: 16),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(exercise.shortTitle, style: text.titleMedium),
-                        Text('$repetitions movements', style: text.bodyMedium),
+                        Text(
+                          '$repetitions repetitions',
+                          style: text.bodyMedium,
+                        ),
                       ],
                     ),
                   ),
@@ -271,7 +240,7 @@ class _ExerciseRow extends StatelessWidget {
                     duration: Duration(milliseconds: still ? 0 : 200),
                     child: Icon(
                       AppIcons.down,
-                      size: 20,
+                      size: scaledIconSize(context, 20),
                       color: colors.textSecondary,
                     ),
                   ),
@@ -313,7 +282,7 @@ class _ExerciseRow extends StatelessWidget {
           ),
           if (exercise.demoVideoAsset != null) ...<Widget>[
             const SizedBox(height: 6),
-            Text(motionClipCredit, style: text.bodySmall),
+            const SourceCredit(motionClipSource),
           ],
           const SizedBox(height: 12),
           Text(exercise.instructions, style: text.bodyLarge),

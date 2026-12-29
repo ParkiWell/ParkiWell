@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/modern_button.dart' show buttonTextScaler;
 import 'motion_coach_layout.dart';
 import 'motion_report_compare.dart';
 import 'motion_report_player.dart';
 
-/// Shown while a video is read. The number is the share of the video that
+/// Shown while a video is analyzed. The number is the share of the video that
 /// has been read, and the still picture follows it.
 class MotionReportAnalyzing extends StatelessWidget {
   const MotionReportAnalyzing({
@@ -49,31 +51,34 @@ class MotionReportAnalyzing extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     SizedBox(
-                      height: (screen.height * 0.48).clamp(200.0, 620.0),
+                      height:
+                          (screen.height *
+                                  (usesLargeText(context) ? 0.28 : 0.48))
+                              .clamp(200.0, 620.0),
                       child: _Still(player: player),
                     ),
-                    const SizedBox(height: 30),
+                    const SizedBox(height: AppSpace.s6),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        comparing
+                            ? 'Comparing with the reference…'
+                            : 'Analyzing your movement…',
+                        style: text.titleLarge?.copyWith(color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.s1),
+                    Text(
+                      'The video is analyzed on your device.',
+                      style: text.bodyMedium?.copyWith(color: quiet),
+                    ),
+                    const SizedBox(height: AppSpace.s4),
                     ValueListenableBuilder<double>(
                       valueListenable: progress,
                       builder: (_, double value, _) =>
                           _Reading(value: comparing ? 1 : value),
                     ),
-                    const SizedBox(height: 18),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        comparing
-                            ? 'Comparing you with the guide'
-                            : 'Following your joints',
-                        style: text.titleLarge?.copyWith(color: Colors.white),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Your video stays on this phone.',
-                      style: text.bodyMedium?.copyWith(color: quiet),
-                    ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: AppSpace.section),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(AppSpace.control),
@@ -86,7 +91,11 @@ class MotionReportAnalyzing extends StatelessWidget {
                         HapticUtils.lightImpact();
                         onCancel();
                       },
-                      child: const Text('Cancel'),
+                      child: Text(
+                        'Cancel analysis',
+                        textAlign: TextAlign.center,
+                        textScaler: buttonTextScaler(context),
+                      ),
                     ),
                   ],
                 ),
@@ -134,7 +143,7 @@ class _Reading extends StatelessWidget {
   Widget build(BuildContext context) {
     final int percent = (value * 100).floor().clamp(0, 100);
     return Semantics(
-      label: 'Video read',
+      label: 'Analysis progress',
       value: '$percent percent',
       excludeSemantics: true,
       child: Column(
@@ -142,15 +151,12 @@ class _Reading extends StatelessWidget {
         children: <Widget>[
           Text(
             '$percent%',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.4),
-            style: Theme.of(context).textTheme.displayLarge?.copyWith(
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
               color: Colors.white,
               fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.s2),
           TweenAnimationBuilder<double>(
             tween: Tween<double>(end: value),
             duration: MediaQuery.disableAnimationsOf(context)
