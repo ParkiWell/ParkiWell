@@ -517,7 +517,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     Widget? child,
     double childGap = AppSpace.s6,
     required List<Widget> actions,
-    Widget? footnote,
   }) {
     final step = _steps.indexOf(_stage);
     return _StageFrame(
@@ -559,7 +558,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         ],
       ),
       actions: actions,
-      footnote: footnote,
     );
   }
 
@@ -670,7 +668,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildRecords() {
     final canCreateAccount = _singleton.isCloudConfigured;
-    final height = _pictureHeight(reserved: canCreateAccount ? 585 : 530);
+    final height = _pictureHeight(reserved: canCreateAccount ? 700 : 645);
     return _buildQuestion(
       picture: height == 0 ? null : SetupRecordsVault(height: height),
       title: canCreateAccount
@@ -681,6 +679,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 'create an account now or later to back them up.'
           : 'Your records are encrypted and stored only on this device. You '
                 'can export a backup file from Settings.',
+      child: TermsAgreement(
+        key: _agreementKey,
+        isChecked: _agreed,
+        onChanged: (value) => setState(() => _agreed = value),
+        showError: _showAgreementError,
+      ),
       actions: [
         ModernButton(
           text: canCreateAccount
@@ -701,12 +705,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             },
           ),
       ],
-      footnote: TermsAgreement(
-        key: _agreementKey,
-        isChecked: _agreed,
-        onChanged: (value) => setState(() => _agreed = value),
-        showError: _showAgreementError,
-      ),
     );
   }
 
@@ -768,10 +766,6 @@ class _StageFrame extends StatelessWidget {
   final Widget body;
   final List<Widget> actions;
 
-  /// Small print that belongs to [actions]. With large text it follows the
-  /// body, because the pinned actions would otherwise fill the screen.
-  final Widget? footnote;
-
   /// Places the body just above the actions, for a stage with a picture or
   /// the mark in the space above. A question starts under the header.
   final bool restsOnActions;
@@ -781,7 +775,6 @@ class _StageFrame extends StatelessWidget {
     required this.body,
     required this.actions,
     this.header,
-    this.footnote,
     this.restsOnActions = true,
   });
 
@@ -816,7 +809,6 @@ class _StageFrame extends StatelessWidget {
                               const SizedBox(height: AppSpace.s6),
                             body,
                             const SizedBox(height: AppSpace.s6),
-                            if (largeText) ?footnote,
                           ],
                         ),
                       ),
@@ -839,7 +831,6 @@ class _StageFrame extends StatelessWidget {
                       if (index > 0) const SizedBox(height: AppSpace.s3),
                       action,
                     ],
-                    if (!largeText) ?footnote,
                   ],
                 ),
               ),
