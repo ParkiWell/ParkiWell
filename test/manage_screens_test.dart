@@ -110,18 +110,26 @@ void main() {
     singleton.logIDs.add(id);
   }
 
-  group('Manage tab', () {
+  group('Health tab', () {
     testWidgets('records a dose with one tap', (tester) async {
       addMedication('a', 'Levodopa');
       await pumpScreen(tester, const ManageScreen());
-      expect(find.text('0 of 1 taken'), findsOneWidget);
+      expect(find.text('Levodopa'), findsOneWidget);
 
-      await tapLive(tester, find.widgetWithText(ModernButton, 'Taken'));
+      await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
 
       expect(singleton.medicationEvents.single['status'], 'taken');
-      expect(find.text('1 of 1 taken'), findsOneWidget);
+      expect(find.text('Levodopa marked as taken'), findsOneWidget);
       await settle(tester);
-      expect(find.text('All done for today'), findsOneWidget);
+      expect(find.text("Today's medications are recorded"), findsOneWidget);
+      expect(find.text('1 dose taken'), findsOneWidget);
+
+      await tapLive(tester, find.text('Undo'));
+      expect(singleton.medicationEvents.single['status'], 'scheduled');
+      expect(
+        find.widgetWithText(ModernButton, 'Mark as taken'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a double tap never marks the dose that comes next', (
@@ -134,7 +142,7 @@ void main() {
       await pumpScreen(tester, const ManageScreen());
 
       final target = tester.getCenter(
-        find.widgetWithText(ModernButton, 'Taken'),
+        find.widgetWithText(ModernButton, 'Mark as taken'),
       );
       for (var i = 0; i < 2; i++) {
         await tester.runAsync(() async {
@@ -147,7 +155,7 @@ void main() {
       expect(singleton.medicationEvents, hasLength(1));
 
       await settle(tester);
-      await tapLive(tester, find.widgetWithText(ModernButton, 'Taken'));
+      await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
       expect(singleton.medicationEvents, hasLength(2));
       expect(
         {for (final event in singleton.medicationEvents) event['schedule_id']},
@@ -161,7 +169,9 @@ void main() {
       addMedication('a', 'Levodopa', times: '00:00');
       await pumpScreen(tester, const ManageScreen());
 
-      await tapLive(tester, find.widgetWithText(OutlinedButton, 'Skip'));
+      await tapLive(tester, find.text('Other recording options'));
+      await tester.pumpAndSettle();
+      await tapLive(tester, find.text('Mark as skipped'));
       final event = singleton.medicationEvents.single;
       final now = DateTime.now();
       expect(event['status'], 'skipped');
@@ -212,15 +222,17 @@ void main() {
     ) async {
       await openScreen(tester, const EditLogScreen());
       await tester.tap(find.text('Tremor'));
-      await tester.tap(find.bySemanticsLabel('Severe, 4 of 5'));
+      await tester.tap(find.text('Severe'));
       await tester.enterText(find.byType(TextField), 'left hand');
       await tapLive(tester, find.text('Save symptom'));
 
-      expect(find.text('Tremor saved'), findsOneWidget);
       expect(singleton.log.single.sublist(1), ['Tremor: left hand', 'Severe']);
-      await waitInRealTime(tester, const Duration(milliseconds: 1300));
       await tester.pumpAndSettle();
       expect(find.text('Start page'), findsOneWidget);
+      expect(find.text('Tremor logged'), findsOneWidget);
+
+      await tapLive(tester, find.text('Undo'));
+      expect(singleton.log, isEmpty);
     });
 
     testWidgets('asks for a symptom next to the choices', (tester) async {
@@ -229,14 +241,15 @@ void main() {
       // The error is felt as two taps, the second one a moment later.
       await tester.pump(const Duration(milliseconds: 120));
       expect(
-        find.text('Choose a symptom, or describe it in a note.'),
+        find.text('Select a symptom, or describe it in the notes.'),
         findsOneWidget,
       );
+      expect(find.text('Select a severity.'), findsOneWidget);
       expect(singleton.log, isEmpty);
 
       await tester.tap(find.text('Mood'));
       await tester.pump();
-      expect(find.textContaining('Choose a symptom, or'), findsNothing);
+      expect(find.textContaining('Select a symptom, or'), findsNothing);
     });
 
     testWidgets('an edit keeps the parts that were not touched', (
@@ -244,7 +257,7 @@ void main() {
     ) async {
       addSymptom('x', 'some other time', 'Shaky after lunch', '3');
       await openScreen(tester, const EditLogScreen(entryId: 'x'));
-      expect(find.text('Moderate'), findsOneWidget);
+      expect(find.text('Hard to ignore'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Shaky after tea');
       await tapLive(tester, find.text('Save changes'));
       expect(singleton.log.single, ['some other time', 'Shaky after tea', '3']);
@@ -254,13 +267,13 @@ void main() {
     testWidgets('deleting asks first', (tester) async {
       addSymptom('x', '08:30, 12 February 2026', 'Tremor', 'Mild');
       await openScreen(tester, const EditLogScreen(entryId: 'x'));
-      await tapLive(tester, find.text('Delete this symptom'));
+      await tapLive(tester, find.text('Delete entry'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(singleton.log, hasLength(1));
 
-      await tapLive(tester, find.text('Delete this symptom'));
+      await tapLive(tester, find.text('Delete entry'));
       await tester.pumpAndSettle();
       await tapLive(tester, find.text('Delete'));
       expect(singleton.log, isEmpty);
@@ -295,8 +308,8 @@ void main() {
       }
       await gesture.up();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Very severe'), findsOneWidget);
-      expect(ticks, hasLength(2));
+      expect(find.text('Prevented activities'), findsOneWidget);
+      expect(ticks, hasLength(3));
     });
   });
 
@@ -306,7 +319,7 @@ void main() {
       addSymptom('id-$i', '08:30, $day February 2024', 'Entry $i', 'Mild');
     }
     await pumpScreen(tester, const LogScreen(), size: const Size(402, 874));
-    expect(find.text('400 symptoms logged.'), findsOneWidget);
+    expect(find.text('400 symptom entries'), findsOneWidget);
     expect(
       find.textContaining('Entry ', skipOffstage: false).evaluate().length,
       lessThan(20),
@@ -321,14 +334,14 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Levodopa');
       await tester.tap(find.text('Evening'));
       await tester.tap(find.text('Morning'));
-      await tester.tap(find.text('Certain days'));
+      await tester.tap(find.text('Specific days'));
       await tester.pumpAndSettle();
       for (final day in ['Fri', 'Mon', 'Wed']) {
         await tester.tap(find.text(day));
       }
       await tester.pump();
       expect(
-        find.text('Monday, Wednesday and Friday at 8:00 AM and 6:00 PM'),
+        find.text('Monday, Wednesday, and Friday at 8:00 AM and 6:00 PM'),
         findsOneWidget,
       );
       await tapLive(tester, find.text('Save medication'));
@@ -341,32 +354,31 @@ void main() {
       ]);
     });
 
-    testWidgets('Add another starts clean', (tester) async {
+    testWidgets('Save and add another starts clean', (tester) async {
       await openScreen(tester, const EditScheduleScreen());
       await tester.enterText(find.byType(TextField).first, 'Levodopa');
       await tester.tap(find.text('Morning'));
-      await tapLive(tester, find.text('Save medication'));
-      expect(find.text('Levodopa is saved'), findsOneWidget);
-
-      await tester.tap(find.text('Add another'));
+      await tapLive(tester, find.text('Save and add another'));
+      expect(find.text('Levodopa added'), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Rasagiline');
       await tapLive(tester, find.text('Save medication'));
       expect(singleton.schedule.last, ['Rasagiline', '', 'Everyday']);
 
-      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.text('Start page'), findsOneWidget);
+      await tapLive(tester, find.text('Undo'));
+      expect(singleton.schedule.single.first, 'Levodopa');
     });
 
     testWidgets('errors stand under their fields', (tester) async {
       await openScreen(tester, const EditScheduleScreen());
-      await tester.tap(find.text('Certain days'));
+      await tester.tap(find.text('Specific days'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save medication'));
       await tester.pumpAndSettle();
       expect(find.text('Enter the medication name.'), findsOneWidget);
-      expect(find.text('Choose at least one day.'), findsOneWidget);
+      expect(find.text('Select at least one day.'), findsOneWidget);
       expect(singleton.schedule, isEmpty);
     });
 
@@ -423,7 +435,7 @@ void main() {
     await openScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
     await tapLive(tester, find.text('Delete medication'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Keep it'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(singleton.schedule, hasLength(1));
 
@@ -446,7 +458,7 @@ void main() {
     }
 
     const screens = <String, Widget>{
-      'Manage': ManageScreen(),
+      'Health': ManageScreen(),
       'the symptom form': EditLogScreen(),
       'the symptom history': LogScreen(),
       'the medications list': ScheduleScreen(),

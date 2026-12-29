@@ -2,11 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../home/dose_recorder.dart' show DoseMark;
+import '../home/dose_recorder.dart' show DoseMark, doseAlreadyRecorded;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -58,8 +60,15 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         .toList();
   }
 
-  void _record(List<PlannedDose> doses, DoseMark mark) =>
-      recordDoses(context, recorder, doses, mark);
+  void _markTaken(List<PlannedDose> doses) =>
+      recordDoses(context, recorder, doses, DoseMark.taken);
+
+  void _askAbout(List<PlannedDose> doses) => askAboutDoses(
+    context,
+    recorder,
+    doses,
+    onOpenMedications: () => Navigator.of(context).pushNamed('/scheduleScreen'),
+  );
 
   /// Records a dose that has no place in today's plan: a further dose of an
   /// unscheduled medication, or one taken on a day off.
@@ -91,23 +100,19 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     final confirmed = await confirmDelete(
       context,
       title: 'Delete $name?',
-      message: 'Its schedule and reminders are removed for good.',
+      message: 'This permanently deletes its schedule and reminders.',
     );
     if (!confirmed || !mounted) return;
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
+    final messenger = ScaffoldMessenger.of(context);
     final deleted = await singleton.deleteScheduleEntryById(widget.scheduleId);
     if (!deleted) {
       HapticUtils.error();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('This medication was not deleted. Try again.'),
-        ),
-      );
+      showAppMessageOn(messenger, "Couldn't delete the medication. Try again.");
       return;
     }
     HapticUtils.mediumImpact();
-    messenger.showSnackBar(SnackBar(content: Text('$name deleted.')));
+    showAppMessageOn(messenger, '$name deleted');
     if (mounted) navigator.pop();
   }
 
@@ -130,14 +135,20 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   }
 
   Widget _buildEntry(BuildContext context, MedicationEntry entry) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final upNext = NextDose.after([entry], DateTime.now())?.describe(context);
     final hasPlan = day.doses.isNotEmpty;
     // A medication without dose times can be taken again on the same day.
     final canRecordExtra =
         !recorder.isSettling &&
         (!hasPlan || (entry.times.isEmpty && day.isComplete));
+    // The card already shows a dose that needs a record now.
+    final onCard = moment?.phase == DosePhase.later
+        ? const <PlannedDose>[]
+        : moment?.doses ?? const [];
+    final others = [
+      for (final dose in day.doses)
+        if (!onCard.any((shown) => shown.key == dose.key)) dose,
+    ];
 
     return SingleChildScrollView(
       padding: pagePadding(context),
@@ -146,63 +157,47 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         children: [
           Semantics(
             header: true,
-            child: Text(
-              entry.name,
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.6),
-              style: textTheme.headlineLarge,
-            ),
+            child: Text(entry.name, style: textTheme.headlineMedium),
           ),
           if (entry.details.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              entry.details,
-              style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
-            ),
+            const SizedBox(height: AppSpace.s1),
+            Text(entry.details, style: textTheme.bodyMedium),
           ],
-          const SizedBox(height: 24),
-          if (hasPlan)
-            DoseHero(
-              moment: moment,
-              settled: settled,
-              isComplete: day.isComplete,
-              upNext: upNext,
-              showName: false,
-              onTaken: (doses) => _record(doses, DoseMark.taken),
-              onSkipped: (doses) => _record(doses, DoseMark.skipped),
-            )
-          else if (upNext != null)
-            Text(upNext, style: textTheme.titleLarge),
+          const SizedBox(height: AppSpace.s6),
+          DoseHero(
+            moment: moment,
+            settled: settled,
+            day: day,
+            upNext: NextDose.after([entry], DateTime.now()),
+            showName: false,
+            onTaken: _markTaken,
+            onMore: _askAbout,
+          ),
           if (canRecordExtra) ...[
-            const SizedBox(height: AppSpace.tight),
+            const SizedBox(height: AppSpace.s3),
             ModernButton(
-              text: hasPlan ? 'Record another dose' : 'Record a dose now',
+              text: hasPlan
+                  ? 'Mark another dose as taken'
+                  : 'Mark a dose as taken',
               isOutlined: true,
               onPressed: () => _recordExtra(entry),
             ),
           ],
-          if (day.doses.length > 1 || day.doses.any((d) => !d.isOpen)) ...[
+          if (others.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Today'),
-            const SizedBox(height: 14),
+            const SectionHeading(title: "Today's doses"),
+            const SizedBox(height: AppSpace.heading),
             DoseThread(
-              doses: day.doses,
+              doses: others,
               showName: false,
               animate: recorder.isSettling,
-              onTaken: (dose) => _record([dose], DoseMark.taken),
-              onOpen: (dose) => askAboutDose(
-                context,
-                recorder,
-                dose,
-                onOpenMedications: () =>
-                    Navigator.of(context).pushNamed('/scheduleScreen'),
-              ),
+              onTaken: (dose) => _markTaken([dose]),
+              onOpen: (dose) => _askAbout([dose]),
             ),
           ],
           const SizedBox(height: AppSpace.section),
           const SectionHeading(title: 'Schedule'),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.s2),
           Text(
             describeDaysAndTimes(
               context,
@@ -215,29 +210,25 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           if (_history.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),
-            const SizedBox(height: 18),
+            const SizedBox(height: AppSpace.s4),
             DoseWeek(entry: entry, records: _history),
-            const SizedBox(height: 20),
+          ],
+          if (_earlier.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.section),
+            const SectionHeading(title: 'Earlier doses'),
+            const SizedBox(height: AppSpace.s1),
             for (final record in _earlier.take(_historyShown))
-              _HistoryRow(record),
+              _HistoryRow(record, hasTimes: entry.times.isNotEmpty),
             if (_earlier.length > _historyShown)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(64, 52),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                  ),
-                  onPressed: () {
-                    HapticUtils.selectionClick();
-                    setState(() {
-                      _historyShown = math.min(
-                        _historyShown + _historyStep * 4,
-                        _earlier.length,
-                      );
-                    });
-                  },
-                  child: const Text('Show earlier doses'),
+              Center(
+                child: TextActionButton(
+                  text: 'View earlier doses',
+                  onPressed: () => setState(() {
+                    _historyShown = math.min(
+                      _historyShown + _historyStep * 4,
+                      _earlier.length,
+                    );
+                  }),
                 ),
               ),
           ],
@@ -249,14 +240,11 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             onPressed: _edit,
           ),
           const SizedBox(height: AppSpace.tight),
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: colors.error,
-              minimumSize: const Size(96, AppSpace.control),
-            ),
+          TextActionButton(
+            text: 'Delete medication',
+            icon: AppIcons.delete,
+            isDestructive: true,
             onPressed: () => _delete(entry.name),
-            icon: const Icon(AppIcons.delete),
-            label: const Text('Delete medication'),
           ),
         ],
       ),
@@ -264,41 +252,43 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   }
 }
 
+/// One recorded dose: when it was scheduled, and what was recorded.
 class _HistoryRow extends StatelessWidget {
   final DoseRecord record;
 
-  const _HistoryRow(this.record);
+  /// False when the medication has no set times. The first time is then the
+  /// moment of the record.
+  final bool hasTimes;
+
+  const _HistoryRow(this.record, {required this.hasTimes});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final taken = record.taken;
     final at = record.takenAt;
+    final status = !record.taken
+        ? 'Skipped'
+        : at == null || !hasTimes
+        ? 'Taken'
+        : 'Taken at ${clockTime(context, at)}';
 
     return MergeSemantics(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 16,
-          children: [
-            Text(
-              '${dayLabel(record.scheduledAt, DateTime.now())}, '
-              '${clockTime(context, record.scheduledAt)}',
-              style: textTheme.bodyLarge,
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+        child: AdaptiveRow(
+          stackedGap: 0,
+          trailing: Text(
+            status,
+            style: textTheme.bodyMedium?.copyWith(
+              color: record.taken ? colors.medication : null,
             ),
-            Text(
-              !taken
-                  ? 'Skipped'
-                  : at == null
-                  ? 'Taken'
-                  : 'Taken at ${clockTime(context, at)}',
-              style: textTheme.bodyLarge?.copyWith(
-                color: taken ? colors.medication : colors.textSecondary,
-              ),
-            ),
-          ],
+          ),
+          child: Text(
+            '${shortDayLabel(record.scheduledAt, DateTime.now())}, '
+            '${clockTime(context, record.scheduledAt)}',
+            style: textTheme.bodyMedium?.copyWith(color: colors.textPrimary),
+          ),
         ),
       ),
     );

@@ -8,12 +8,13 @@ import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
+import '../widgets/modern_button.dart' show TextActionButton;
 import 'home_clock.dart';
 
-/// How strong the logged symptoms were over time.
+/// How severe the logged symptoms were over time.
 ///
 /// Every day, week, or month with entries shows a dot at the average
-/// severity, on a bar that runs from the mildest to the strongest entry. A
+/// severity, on a bar that runs from the mildest to the most severe entry. A
 /// time without entries stays empty, because no entry does not mean no
 /// symptoms.
 class SymptomTrendCard extends StatefulWidget {
@@ -132,22 +133,24 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         boxShadow: surfaceShadow(context),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.card,
+          AppSpace.card,
+          AppSpace.card,
+          AppSpace.s2,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              _trend.summary,
-              style: textTheme.titleMedium?.copyWith(height: 1.4),
-            ),
-            const SizedBox(height: 20),
+            Text(_trend.summary, style: textTheme.bodyLarge),
+            const SizedBox(height: AppSpace.s4),
             SegmentedTabs(
               labels: [for (final range in TrendRange.values) range.label],
               index: _range.index,
               onChanged: _setRange,
             ),
             if (!_trend.isEmpty) ...[
-              const SizedBox(height: 22),
+              const SizedBox(height: AppSpace.card),
               Semantics(
                 label: 'Severity of logged symptoms. ${_trend.summary}',
                 value: _semanticsValue(),
@@ -159,33 +162,24 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
                   onTouch: _select,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.s3),
               ExcludeSemantics(
                 child: Text(
                   selected == null
-                      ? 'Dots show the average. Bars run from the mildest to '
-                            'the strongest entry.'
+                      ? 'Dots show the average severity. Bars run from the '
+                            'mildest to the most severe entry. Tap the chart '
+                            'for details.'
                       : '${_bucketName(selected)}\n${selected.description}',
                   style: textTheme.bodySmall?.copyWith(
-                    color: selected == null
-                        ? colors.textTertiary
-                        : colors.textPrimary,
-                    fontSize: 15,
+                    color: selected == null ? null : colors.textPrimary,
                   ),
                 ),
               ),
             ],
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(64, 52),
-                  padding: EdgeInsets.zero,
-                ),
-                onPressed: widget.onOpenLog,
-                child: const Text('See every entry'),
-              ),
+            const SizedBox(height: AppSpace.s1),
+            TextActionButton(
+              text: 'View symptom history',
+              onPressed: widget.onOpenLog,
             ),
           ],
         ),

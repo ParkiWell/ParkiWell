@@ -4,11 +4,12 @@ import '../motion_coach/guide_pose_picture.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/motion_coach_entry.dart';
 
-/// The way into the motion coach from Home: a figure mid-movement and what
-/// the coach does, on one large target.
+/// The way into Motion Coach from Home: a figure mid-movement and what the
+/// feature does, on one large target.
 class MotionCoachCard extends StatefulWidget {
   const MotionCoachCard({super.key});
 
@@ -17,6 +18,9 @@ class MotionCoachCard extends StatefulWidget {
 }
 
 class _MotionCoachCardState extends State<MotionCoachCard> {
+  static const String _description =
+      'Practice guided exercises with live movement feedback.';
+
   bool _pressed = false;
 
   @override
@@ -24,9 +28,9 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
     final colors = context.colors;
     final text = Theme.of(context).textTheme;
     final still = MediaQuery.disableAnimationsOf(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final largeText = usesLargeText(context);
 
-    final radius = BorderRadius.circular(AppRadius.sheet);
+    final radius = BorderRadius.circular(AppRadius.card);
 
     return AnimatedScale(
       scale: _pressed && !still ? 0.98 : 1,
@@ -34,7 +38,7 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
       curve: Curves.easeOut,
       child: Semantics(
         button: true,
-        label: 'Motion coach. Practice while your camera follows along.',
+        label: 'Motion Coach. $_description',
         child: ExcludeSemantics(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -58,31 +62,27 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
                       Expanded(
                         flex: 11,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 26, 16, 26),
+                          padding: const EdgeInsets.all(AppSpace.card),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Motion coach', style: text.headlineSmall),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Practice while your camera follows along '
-                                'and guides you.',
-                                style: text.bodyMedium,
-                              ),
+                              Text('Motion Coach', style: text.titleLarge),
+                              const SizedBox(height: AppSpace.s1),
+                              Text(_description, style: text.bodyMedium),
                             ],
                           ),
                         ),
                       ),
                       if (!largeText)
                         Expanded(
-                          flex: 10,
+                          flex: 9,
                           child: ColoredBox(
                             color: colors.primary.withValues(
                               alpha: context.isDarkMode ? 0.20 : 0.11,
                             ),
                             child: const SizedBox(
-                              height: 176,
+                              height: 132,
                               child: GuidePosePicture(
                                 exercise: seatedKneeExtensionExercise,
                               ),

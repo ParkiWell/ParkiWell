@@ -7,14 +7,14 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
 import 'day_words.dart';
 import 'medication_day.dart';
-import 'saved_confirmation.dart';
 import '../widgets/smooth_size.dart';
 
 const Set<int> _everyDay = {1, 2, 3, 4, 5, 6, 7};
@@ -51,7 +51,6 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
   /// back unchanged until the person chooses days.
   String? _unreadDays;
   bool _isSaving = false;
-  bool _isSaved = false;
   String? _nameError;
   String? _daysError;
 
@@ -102,7 +101,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     final picked = await showParkiWellTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 15, minute: 0),
-      title: 'Dose time',
+      title: 'Add a dose time',
     );
     if (picked == null || !mounted) return;
     setState(() => _times.add(picked));
@@ -117,8 +116,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
       _times = {};
       _nameError = null;
       _daysError = null;
-      _isSaved = false;
     });
+    _reveal(TutorialTargets.medicationNameInputKey);
   }
 
   /// Scrolls [key] to the upper third of the page, clear of the top bar.
@@ -135,7 +134,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     );
   }
 
-  Future<void> _save() async {
+  /// Saves the medication and closes the form, or clears it for the next one
+  /// with [addsAnother].
+  Future<void> _save({bool addsAnother = false}) async {
     if (_isSaving) return;
     final nameMissing = _name.text.trim().isEmpty;
     final daysMissing = _days.isEmpty && _unreadDays == null;
@@ -143,7 +144,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
       HapticUtils.error();
       setState(() {
         _nameError = nameMissing ? 'Enter the medication name.' : null;
-        _daysError = daysMissing ? 'Choose at least one day.' : null;
+        _daysError = daysMissing ? 'Select at least one day.' : null;
       });
       if (nameMissing) {
         _nameFocus.requestFocus();
@@ -161,6 +162,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     final details = _details.text.trim();
     final days = _unreadDays ?? storedDays(_days);
     final times = storedTimes(_times);
+    final known = {..._singleton.scheduleIDs};
     final saved = id == null
         ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
         : await _singleton.updateScheduleEntryById(
@@ -172,23 +174,44 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           );
     if (!mounted) return;
     setState(() => _isSaving = false);
-    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (!saved) {
       HapticUtils.error();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('This medication was not saved. Try again.'),
-        ),
-      );
+      showAppMessage(context, "Couldn't save the medication. Try again.");
       return;
     }
     HapticUtils.success();
+    final messenger = ScaffoldMessenger.of(context);
     if (_isEditing) {
-      messenger.showSnackBar(const SnackBar(content: Text('Changes saved.')));
-      Navigator.of(context).pop();
+      showAppMessageOn(messenger, 'Changes saved');
     } else {
-      setState(() => _isSaved = true);
+      // The store does not return the id of the new medication. Undo is
+      // offered only when a single new one can be told apart.
+      final added = _singleton.scheduleIDs.where((id) => !known.contains(id));
+      final newId = added.length == 1 ? added.single : null;
+      showAppMessageOn(
+        messenger,
+        '$name added',
+        onUndo: newId == null ? null : () => _undo(messenger, newId),
+      );
+      if (addsAnother) {
+        _startAnother();
+        return;
+      }
     }
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
+  static Future<void> _undo(ScaffoldMessengerState messenger, String id) async {
+    if (await Singleton().deleteScheduleEntryById(id)) {
+      HapticUtils.mediumImpact();
+      return;
+    }
+    HapticUtils.error();
+    showAppMessageOn(
+      messenger,
+      "Couldn't undo. You can delete the medication in Medications.",
+    );
   }
 
   List<TimeOfDay> get _sortedTimes => _times.toList()..sort(compareTimes);
@@ -202,7 +225,6 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isSaved) return _buildSaved(context);
     return AppPage(
       title: _isEditing ? 'Edit medication' : 'Add a medication',
       dock: KeyedSubtree(
@@ -220,35 +242,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     );
   }
 
-  Widget _buildSaved(BuildContext context) {
-    return AppPage(
-      title: 'Add a medication',
-      body: SavedConfirmation(
-        title: '${_name.text.trim()} is saved',
-        detail: _describe(context),
-      ),
-      dock: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ModernButton(
-            text: 'Done',
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          const SizedBox(height: 12),
-          ModernButton(
-            text: 'Add another',
-            icon: AppIcons.add,
-            isOutlined: true,
-            onPressed: _startAnother,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildForm(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
     return SingleChildScrollView(
@@ -257,50 +251,85 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          KeyedSubtree(
-            key: TutorialTargets.medicationNameInputKey,
-            child: _NameField(
+          LabeledField(
+            label: 'Medication name',
+            child: TextField(
+              key: TutorialTargets.medicationNameInputKey,
               controller: _name,
               focusNode: _nameFocus,
-              error: _nameError,
-              onChanged: () {
+              minLines: 1,
+              maxLines: 3,
+              textInputAction: TextInputAction.done,
+              textCapitalization: TextCapitalization.words,
+              autocorrect: false,
+              // The server keeps at most 200 characters of a medication name.
+              // A longer one would block the queue of unsent changes.
+              inputFormatters: [
+                FilteringTextInputFormatter.singleLineFormatter,
+                LengthLimitingTextInputFormatter(120),
+              ],
+              style: textTheme.bodyLarge,
+              onChanged: (_) {
                 if (_nameError != null) setState(() => _nameError = null);
               },
+              decoration: InputDecoration(
+                errorText: _nameError,
+                errorMaxLines: 3,
+              ),
             ),
           ),
-          const SizedBox(height: 22),
-          TextField(
-            controller: _details,
-            minLines: 1,
-            maxLines: 4,
-            textCapitalization: TextCapitalization.sentences,
-            inputFormatters: [LengthLimitingTextInputFormatter(500)],
-            style: textTheme.bodyLarge,
-            decoration: const InputDecoration(
-              labelText: 'Dose or instructions',
-              hintText: 'For example, 1 tablet with food',
-              hintMaxLines: 3,
+          const SizedBox(height: AppSpace.tight),
+          LabeledField(
+            label: 'Dose or instructions (optional)',
+            child: TextField(
+              controller: _details,
+              minLines: 1,
+              maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              inputFormatters: [LengthLimitingTextInputFormatter(500)],
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                hintText: 'For example, 1 tablet with food',
+                hintMaxLines: 3,
+              ),
             ),
           ),
-          const SizedBox(height: AppSpace.section),
-          const SectionHeading(title: 'What time?'),
-          const SizedBox(height: 14),
-          _buildTimes(context),
-          const SizedBox(height: AppSpace.section),
-          _buildDays(context),
-          const SizedBox(height: 28),
+          const SizedBox(height: AppSpace.s6),
+          LabeledField(
+            label: 'Dose times',
+            help: 'Select every time you take this medication.',
+            child: _buildTimes(context),
+          ),
+          const SizedBox(height: AppSpace.s6),
+          LabeledField(
+            key: _daysKey,
+            label: 'Repeat on',
+            child: _buildDays(context),
+          ),
+          const SizedBox(height: AppSpace.s6),
+          Text('Schedule', style: textTheme.titleSmall),
+          const SizedBox(height: AppSpace.s1),
           Semantics(
             liveRegion: true,
-            child: Text(_describe(context), style: textTheme.titleMedium),
+            child: Text(_describe(context), style: textTheme.bodyLarge),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpace.s2),
           Text(
             _times.isEmpty
-                ? 'With no time chosen, reminders use the time set in '
-                      'Settings.'
-                : 'When reminders are on, one is sent at each time.',
-            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+                ? 'Without a dose time, you can record the dose at any time of '
+                      'day, and reminders use the default time in Settings.'
+                : "When medication reminders are on, you'll receive a "
+                      'notification at each scheduled time.',
+            style: textTheme.bodyMedium,
           ),
+          if (!_isEditing) ...[
+            const SizedBox(height: AppSpace.s6),
+            ModernButton(
+              text: 'Save and add another',
+              isOutlined: true,
+              onPressed: () => _save(addsAnother: true),
+            ),
+          ],
         ],
       ),
     );
@@ -310,32 +339,37 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     final custom = _sortedTimes.where(
       (time) => _presets.every((preset) => preset.time != time),
     );
-    return ChoiceGrid(
-      columns: 2,
-      minCellWidth: 138,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final preset in _presets)
-          ChoiceTile(
-            label: preset.label,
-            detail: preset.time.format(context),
-            selected: _times.contains(preset.time),
-            exclusive: false,
-            onTap: () => _toggleTime(preset.time),
-          ),
-        for (final time in custom)
-          ChoiceTile(
-            label: time.format(context),
-            detail: 'Your time',
-            selected: true,
-            exclusive: false,
-            onTap: () => _toggleTime(time),
-          ),
-        ChoiceTile(
-          label: 'Other time',
-          detail: 'Pick a time',
-          exclusive: null,
+        ChoiceGrid(
+          columns: 2,
+          minCellWidth: 138,
+          children: [
+            for (final preset in _presets)
+              ChoiceTile(
+                label: preset.label,
+                detail: preset.time.format(context),
+                selected: _times.contains(preset.time),
+                exclusive: false,
+                onTap: () => _toggleTime(preset.time),
+              ),
+            for (final time in custom)
+              ChoiceTile(
+                label: 'Custom time',
+                detail: time.format(context),
+                selected: true,
+                exclusive: false,
+                onTap: () => _toggleTime(time),
+              ),
+          ],
+        ),
+        const SizedBox(height: ChoiceGrid.gap),
+        ModernButton(
+          text: 'Add another time',
           icon: AppIcons.add,
-          onTap: _addTime,
+          isOutlined: true,
+          onPressed: _addTime,
         ),
       ],
     );
@@ -343,13 +377,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
   Widget _buildDays(BuildContext context) {
     return Column(
-      key: _daysKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeading(title: 'Which days?'),
-        const SizedBox(height: 14),
         SegmentedTabs(
-          labels: const ['Every day', 'Certain days'],
+          labels: const ['Every day', 'Specific days'],
           index: _choosesDays ? 1 : 0,
           onChanged: (index) {
             if (index == (_choosesDays ? 1 : 0)) return;
@@ -362,12 +393,12 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           child: !_choosesDays
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  padding: const EdgeInsets.only(top: 14),
+                  padding: const EdgeInsets.only(top: ChoiceGrid.gap),
                   child: Column(
                     children: [
                       ChoiceGrid(
                         columns: 2,
-                        minCellWidth: 100,
+                        minCellWidth: 120,
                         children: [
                           for (final (label, days) in const [
                             ('Weekdays', {1, 2, 3, 4, 5}),
@@ -405,63 +436,6 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
         ),
         if (_daysError != null) FieldError(_daysError!),
       ],
-    );
-  }
-}
-
-/// The medication name in the size of a title, since it names everything
-/// else on the page.
-class _NameField extends StatelessWidget {
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final String? error;
-  final VoidCallback onChanged;
-
-  const _NameField({
-    required this.controller,
-    required this.focusNode,
-    required this.error,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final style = Theme.of(context).textTheme.headlineMedium;
-    UnderlineInputBorder line(Color color, double width) =>
-        UnderlineInputBorder(
-          borderSide: BorderSide(color: color, width: width),
-        );
-
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      minLines: 1,
-      maxLines: 3,
-      textInputAction: TextInputAction.done,
-      textCapitalization: TextCapitalization.words,
-      autocorrect: false,
-      // The server keeps at most 200 characters of a medication name. A
-      // longer one would block the queue of unsent changes.
-      inputFormatters: [
-        FilteringTextInputFormatter.singleLineFormatter,
-        LengthLimitingTextInputFormatter(120),
-      ],
-      style: style,
-      onChanged: (_) => onChanged(),
-      decoration: InputDecoration(
-        filled: false,
-        hintText: 'Medication name',
-        hintStyle: style?.copyWith(color: colors.textTertiary),
-        errorText: error,
-        errorMaxLines: 3,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        border: line(colors.border, 1.4),
-        enabledBorder: line(colors.border, 1.4),
-        focusedBorder: line(colors.primary, 2.4),
-        errorBorder: line(colors.error, 2),
-        focusedErrorBorder: line(colors.error, 2.4),
-      ),
     );
   }
 }

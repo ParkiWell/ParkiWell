@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'choice_tile.dart';
 import 'saved_symptom.dart';
 
 /// One hue that deepens with each level. Height and text carry the same
@@ -9,12 +11,13 @@ import 'saved_symptom.dart';
 Color severityFill(AppColors colors, int level) =>
     colors.surface.blend(colors.primary, 0.34 + 0.165 * (level - 1));
 
-/// Five rising bars that set how strong a symptom was.
+/// Sets how severe a symptom was, with one labeled choice for each level.
 ///
-/// Each bar is a button as tall as the control, and a finger that slides
-/// across the bars ticks through the levels.
+/// The choices are rising bars where five labels fit side by side, and a list
+/// otherwise. A finger that slides across the bars also ticks through the
+/// levels.
 class SeverityPicker extends StatelessWidget {
-  /// Null while a saved level is not one of the five.
+  /// Null until the person selects a level.
   final Severity? value;
   final ValueChanged<Severity> onChanged;
 
@@ -24,11 +27,14 @@ class SeverityPicker extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const double _height = 104;
+  static const double _height = 88;
+
+  /// Width of the longest single word, "Moderate", at the normal text size.
+  static const double _labelWidth = 66;
 
   void _select(Severity next) {
     if (next == value) return;
-    // A stronger level gives a stronger tap.
+    // A more severe level gives a stronger tap.
     switch (next) {
       case Severity.veryMild || Severity.mild:
         HapticUtils.selectionClick();
@@ -45,8 +51,36 @@ class SeverityPicker extends StatelessWidget {
     _select(Severity.values[index.clamp(0, Severity.values.length - 1)]);
   }
 
+  static String _semanticLabel(Severity severity) =>
+      '${severity.label}, ${severity.level} of 5';
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final needed =
+          MediaQuery.textScalerOf(context).scale(10) / 10 * _labelWidth;
+      return box.maxWidth / Severity.values.length < needed
+          ? _buildList()
+          : _buildBars(context, box.maxWidth);
+    },
+  );
+
+  Widget _buildList() => Column(
+    children: [
+      for (final severity in Severity.values) ...[
+        if (severity.index > 0) const SizedBox(height: AppSpace.s2),
+        ChoiceTile(
+          label: severity.label,
+          detail: severity.feeling,
+          semanticLabel: _semanticLabel(severity),
+          selected: severity == value,
+          onTap: () => _select(severity),
+        ),
+      ],
+    ],
+  );
+
+  Widget _buildBars(BuildContext context, double width) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final still = MediaQuery.disableAnimationsOf(context);
@@ -55,72 +89,36 @@ class SeverityPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: AnimatedSwitcher(
-            duration: still ? Duration.zero : const Duration(milliseconds: 180),
-            reverseDuration: Duration.zero,
-            layoutBuilder: (child, _) => child ?? const SizedBox.shrink(),
-            child: SizedBox(
-              key: ValueKey(value),
-              width: double.infinity,
-              child: Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  Text(
-                    value?.label ?? 'Choose a level',
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 1.6),
-                    style: textTheme.headlineSmall?.copyWith(
-                      color: colors.primary,
-                    ),
-                  ),
-                  if (value case final value?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(value.feeling, style: textTheme.bodyMedium),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        LayoutBuilder(
-          builder: (context, box) => GestureDetector(
-            excludeFromSemantics: true,
-            onHorizontalDragUpdate: (details) =>
-                _slideTo(details.localPosition.dx, box.maxWidth),
-            child: SizedBox(
-              height: _height,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final severity in Severity.values)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        inMutuallyExclusiveGroup: true,
-                        checked: severity == value,
-                        label: '${severity.label}, ${severity.level} of 5',
+        GestureDetector(
+          excludeFromSemantics: true,
+          onHorizontalDragUpdate: (details) =>
+              _slideTo(details.localPosition.dx, width),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final severity in Severity.values)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      inMutuallyExclusiveGroup: true,
+                      checked: severity == value,
+                      label: _semanticLabel(severity),
+                      onTap: () => _select(severity),
+                      excludeSemantics: true,
+                      // The gap belongs to the target, so a tap between two
+                      // bars still counts.
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => _select(severity),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          excludeFromSemantics: true,
-                          onTap: () => _select(severity),
-                          child: Padding(
-                            // The gap belongs to the target, so a tap
-                            // between two bars still counts. The shares keep
-                            // equal gaps and put the outer bars on the
-                            // margins.
-                            padding: EdgeInsets.only(
-                              left: 2.0 * severity.index,
-                              right: 2.0 * (4 - severity.index),
-                            ),
-                            child: Align(
+                        child: Column(
+                          children: [
+                            Container(
+                              height: _height,
                               alignment: Alignment.bottomCenter,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.s1,
+                              ),
                               child: _Bar(
                                 severity: severity,
                                 height:
@@ -131,13 +129,36 @@ class SeverityPicker extends StatelessWidget {
                                 still: still,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: AppSpace.s2),
+                            Text(
+                              severity.label,
+                              textAlign: TextAlign.center,
+                              style: textTheme.labelMedium?.copyWith(
+                                height: 1.2,
+                                color: severity == value
+                                    ? colors.textPrimary
+                                    : null,
+                                fontWeight: severity == value
+                                    ? FontWeight.w800
+                                    : null,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s3),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            value?.feeling ?? 'No severity selected',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium,
           ),
         ),
       ],
@@ -172,6 +193,7 @@ class _Bar extends StatelessWidget {
           : Duration(milliseconds: 150 + 45 * severity.index),
       curve: Curves.easeOutCubic,
       height: height,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: current
             ? colors.primary
@@ -180,8 +202,11 @@ class _Bar extends StatelessWidget {
             : colors.primary.withValues(
                 alpha: context.isDarkMode ? 0.18 : 0.10,
               ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
       ),
+      child: current
+          ? Icon(AppIcons.check, size: 20, color: colors.textOnPrimary)
+          : null,
     );
   }
 }

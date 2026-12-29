@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../home/dose_legend.dart';
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
 import 'day_words.dart';
@@ -66,7 +67,11 @@ class DoseWeek extends StatelessWidget {
         DateTime(now.year, now.month, now.day - ago),
     ];
 
-    return Row(
+    Widget mark(_Bead status) => CustomPaint(
+      size: const Size.square(_size),
+      painter: _BeadPainter(status, colors),
+    );
+    final chart = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         for (final day in days)
@@ -82,10 +87,7 @@ class DoseWeek extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final status in statuses.reversed) ...[
-                          CustomPaint(
-                            size: const Size.square(_size),
-                            painter: _BeadPainter(status, colors),
-                          ),
+                          mark(status),
                           const SizedBox(height: _gap),
                         ],
                         const SizedBox(height: 3),
@@ -112,6 +114,18 @@ class DoseWeek extends StatelessWidget {
               },
             ),
           ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        chart,
+        const SizedBox(height: AppSpace.s4),
+        DoseLegend([
+          (mark(_Bead.taken), 'Taken'),
+          (mark(_Bead.skipped), 'Skipped'),
+          (mark(_Bead.open), 'Not recorded'),
+        ]),
       ],
     );
   }

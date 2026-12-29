@@ -20,10 +20,12 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
+import '../widgets/status_card.dart';
 
-/// The tab where records are kept: the doses of today, a quick way to log a
-/// symptom, and the latest symptoms.
+/// The Health tab: the doses of today, a quick way to log a symptom, and the
+/// latest symptoms.
 class ManageScreen extends StatefulWidget {
   /// Tour targets.
   final GlobalKey? logSymptomQuickActionKey;
@@ -49,7 +51,6 @@ class _ManageScreenState extends State<ManageScreen>
   static const int _dosesShown = 5;
 
   int _medicationCount = 0;
-  int _symptomCount = 0;
   List<SavedSymptom> _recent = const [];
   NextDose? _upNext;
 
@@ -63,7 +64,6 @@ class _ManageScreenState extends State<ManageScreen>
   void readRecords() {
     readDoses();
     _medicationCount = singleton.schedule.length;
-    _symptomCount = singleton.log.length;
     _recent = SavedSymptom.readAll(singleton, limit: _recentShown);
 
     final now = DateTime.now();
@@ -95,8 +95,15 @@ class _ManageScreenState extends State<ManageScreen>
     );
   }
 
-  void _record(List<PlannedDose> doses, DoseMark mark) =>
-      recordDoses(context, recorder, doses, mark);
+  void _markTaken(List<PlannedDose> doses) =>
+      recordDoses(context, recorder, doses, DoseMark.taken);
+
+  void _askAbout(List<PlannedDose> doses) => askAboutDoses(
+    context,
+    recorder,
+    doses,
+    onOpenMedications: () => _open('/scheduleScreen'),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -107,25 +114,18 @@ class _ManageScreenState extends State<ManageScreen>
         children: [
           Reveal(
             child: _medicationCount == 0
-                ? FirstMedicationHero(
-                    buttonKey: widget.addMedicationQuickActionKey,
-                    onAdd: () => _open('/editScheduleScreen'),
-                  )
+                ? _buildFirstMedication()
                 : DoseHero(
                     moment: moment,
                     settled: settled,
-                    isComplete: day.isComplete,
-                    upNext: _upNext?.describe(context),
-                    onTaken: (doses) =>
-                        recordDoses(context, recorder, doses, DoseMark.taken),
-                    onSkipped: (doses) => _record(doses, DoseMark.skipped),
+                    day: day,
+                    upNext: _upNext,
+                    onTaken: _markTaken,
+                    onMore: _askAbout,
                   ),
           ),
-          if (_medicationCount > 0) ...[
-            const SizedBox(height: AppSpace.section),
-            _buildToday(context),
-          ],
-          const SizedBox(height: AppSpace.section + 4),
+          if (_medicationCount > 0) _buildToday(context),
+          const SizedBox(height: AppSpace.section),
           Reveal(
             delay: const Duration(milliseconds: 110),
             child: _buildSymptomChoices(),
@@ -139,52 +139,74 @@ class _ManageScreenState extends State<ManageScreen>
     );
   }
 
+  Widget _buildFirstMedication() => StatusCard(
+    title: 'No medications added',
+    lines: const [
+      'Add your medications and their schedules to keep track of your doses.',
+    ],
+    icon: AppIcons.medication,
+    actions: [
+      ModernButton(
+        key: widget.addMedicationQuickActionKey,
+        text: 'Add a medication',
+        icon: AppIcons.add,
+        onPressed: () => _open('/editScheduleScreen'),
+      ),
+    ],
+  );
+
   Widget _buildToday(BuildContext context) {
     final doses = day.doses;
     final folded = !_showWholeDay && doses.length > _dosesShown + 1;
-    final visible = folded
+    final window = folded
         ? doses.sublist(_firstDose, _firstDose + _dosesShown)
         : doses;
+    // The card above already shows these doses with their buttons.
+    final onCard = moment?.phase == DosePhase.later
+        ? const <PlannedDose>[]
+        : moment?.doses ?? const [];
+    final visible = [
+      for (final dose in window)
+        if (!onCard.any((shown) => shown.key == dose.key)) dose,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (doses.isNotEmpty) ...[
+        if (visible.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.section),
           SectionHeading(
-            title: 'Today',
-            description: '${day.takenCount} of ${doses.length} taken',
+            title: "Today's medications",
+            // The card gives the counts once the day is complete.
+            description: day.isComplete
+                ? null
+                : '${day.takenCount} of ${doses.length} doses taken',
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.heading),
           DoseThread(
             doses: visible,
             animate: recorder.isSettling,
             footer: !folded
                 ? null
                 : _QuietButton(
-                    label: 'Show all ${doses.length} doses',
+                    label: 'View all ${doses.length} doses',
                     onPressed: () {
                       HapticUtils.selectionClick();
                       setState(() => _showWholeDay = true);
                     },
                   ),
-            onTaken: (dose) => _record([dose], DoseMark.taken),
-            onOpen: (dose) => askAboutDose(
-              context,
-              recorder,
-              dose,
-              onOpenMedications: () => _open('/scheduleScreen'),
-            ),
+            onTaken: (dose) => _markTaken([dose]),
+            onOpen: (dose) => _askAbout([dose]),
           ),
-          const SizedBox(height: 8),
         ],
+        const SizedBox(height: AppSpace.s2),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
-          spacing: 12,
-          runSpacing: 4,
+          spacing: AppSpace.s3,
           children: [
             _QuietButton(
               key: widget.medicationsToolCardKey,
-              label: 'All medications',
+              label: 'View medications',
               onPressed: () => _open('/scheduleScreen'),
             ),
             _QuietButton(
@@ -214,14 +236,14 @@ class _ManageScreenState extends State<ManageScreen>
         children: [
           const SectionHeading(
             title: 'Log a symptom',
-            description: 'Tap what you notice.',
+            description: 'Select a symptom to start an entry.',
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.heading),
           ListenableBuilder(
             listenable: CustomSymptomStore.shared,
             builder: (context, _) => ChoiceGrid(
               columns: 3,
-              minCellWidth: 84,
+              minCellWidth: 100,
               children: [
                 for (final symptom in _shortcuts)
                   ChoiceTile(
@@ -249,15 +271,13 @@ class _ManageScreenState extends State<ManageScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionHeading(title: 'Recent symptoms'),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.s1),
         for (final entry in _recent)
           SymptomRow(key: ValueKey(entry.id), entry: entry, showDay: true),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _QuietButton(
-            label: _symptomCount > _recent.length
-                ? 'See all $_symptomCount symptoms'
-                : 'Symptom history',
+            label: 'View symptom history',
             onPressed: () => _open('/logScreen'),
           ),
         ),
@@ -283,15 +303,13 @@ class _QuietButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = TextButton.styleFrom(
       minimumSize: const Size(64, 52),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
     );
-    return icon == null
-        ? TextButton(style: style, onPressed: onPressed, child: Text(label))
-        : TextButton.icon(
-            style: style,
-            onPressed: onPressed,
-            icon: Icon(icon, size: 18),
-            label: Text(label),
-          );
+    return TextButton.icon(
+      style: style,
+      onPressed: onPressed,
+      icon: icon == null ? null : Icon(icon, size: scaledIconSize(context, 18)),
+      label: Text(label, textScaler: buttonTextScaler(context)),
+    );
   }
 }

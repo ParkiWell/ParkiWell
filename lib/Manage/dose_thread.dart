@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../home/dose_words.dart';
 import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import 'day_words.dart';
 import 'medication_day.dart';
@@ -108,18 +111,78 @@ class _DoseRow extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final time = doseTimeLabel(context, dose);
-    final status = doseStatusLabel(context, dose);
-    // Past 1.4x the time takes a line of its own, which leaves the full
-    // width for a long medication name.
-    final stacked =
-        !showName || MediaQuery.textScalerOf(context).scale(10) > 14;
+    final facts = [
+      doseStatus(context, dose, DateTime.now()),
+      if (showName && dose.isOpen && dose.details.isNotEmpty) dose.details,
+    ];
     final timeText = Text(
       time,
-      style: textTheme.bodyLarge?.copyWith(
-        fontWeight: showName ? FontWeight.w500 : FontWeight.w600,
+      style: (showName ? textTheme.bodyMedium : textTheme.titleSmall)?.copyWith(
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
+    final bead = _DoseBead(
+      dose: dose,
+      time: time,
+      animate: animate,
+      onTaken: onTaken,
+      onOpen: onOpen,
+    );
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showName) Text(dose.name, style: textTheme.titleSmall),
+        if (!showName && !usesLargeText(context)) timeText,
+        MetadataLine(
+          facts,
+          style: textTheme.bodyMedium?.copyWith(
+            color: dose.isTaken ? colors.medication : null,
+          ),
+        ),
+      ],
+    );
+    Widget opener({required Widget child, required EdgeInsets padding}) =>
+        Semantics(
+          button: dose.canChange,
+          label: [if (showName) dose.name, time, ...facts].join(', '),
+          hint: dose.canChange ? 'Opens the recording options' : null,
+          onTap: dose.canChange ? onOpen : null,
+          child: ExcludeSemantics(
+            child: InkWell(
+              onTap: dose.canChange ? onOpen : null,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: Padding(padding: padding, child: child),
+            ),
+          ),
+        );
+
+    // With large text the control and the time stand above the words, which
+    // then have the full width for a long medication name.
+    if (usesLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: AppSpace.s1),
+              bead,
+              const SizedBox(width: AppSpace.s1),
+              Expanded(child: ExcludeSemantics(child: timeText)),
+            ],
+          ),
+          opener(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.s4,
+              0,
+              AppSpace.s4,
+              AppSpace.s4,
+            ),
+            child: words,
+          ),
+        ],
+      );
+    }
 
     return CustomPaint(
       painter: _ThreadPainter(
@@ -131,67 +194,20 @@ class _DoseRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 10),
-          _DoseBead(
-            dose: dose,
-            time: time,
-            animate: animate,
-            onTaken: onTaken,
-            onOpen: onOpen,
-          ),
+          bead,
           Expanded(
-            child: Semantics(
-              button: dose.canChange,
-              label: [if (showName) dose.name, time, ?status].join(', '),
-              hint: dose.canChange ? 'Opens this dose' : null,
-              child: InkWell(
-                onTap: dose.canChange ? onOpen : null,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                child: ExcludeSemantics(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 72),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 12, 22, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (showName)
-                                  Text(
-                                    dose.name,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodyLarge?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                if (stacked) timeText,
-                                if (status != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    status,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: dose.isTaken
-                                          ? colors.medication
-                                          : colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (!stacked) ...[
-                            const SizedBox(width: 12),
-                            timeText,
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
+            child: opener(
+              padding: const EdgeInsets.fromLTRB(6, 12, AppSpace.card, 12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Expanded(child: words),
+                    if (showName) ...[
+                      const SizedBox(width: AppSpace.s3),
+                      timeText,
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -232,7 +248,7 @@ class _DoseBead extends StatelessWidget {
       button: dose.canChange,
       label: dose.isOpen
           ? 'Mark ${dose.name}, $time, as taken'
-          : 'Change ${dose.name}, $time',
+          : 'Change the record of ${dose.name}, $time',
       child: InkResponse(
         onTap: !dose.canChange
             ? null
@@ -245,14 +261,14 @@ class _DoseBead extends StatelessWidget {
           child: Center(
             child: dose.isTaken
                 ? DrawnCheck(
-                    size: _beadSize,
+                    size: scaledIconSize(context, _beadSize),
                     fill: colors.medication,
                     mark: colors.textOnPrimary,
                     animate: animate,
                   )
                 : Container(
-                    width: _beadSize,
-                    height: _beadSize,
+                    width: scaledIconSize(context, _beadSize),
+                    height: scaledIconSize(context, _beadSize),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
@@ -321,23 +337,9 @@ class _ThreadPainter extends CustomPainter {
 /// The planned time of a dose, or when it was recorded if it has no plan.
 String doseTimeLabel(BuildContext context, PlannedDose dose) {
   final time = dose.slot ?? dose.record?.scheduledAt;
-  if (time == null) return 'Any time';
+  if (time == null) return 'Any time today';
   final clock = clockTime(context, time);
   return dayLabel(time, DateTime.now()) == 'Yesterday'
       ? 'Yesterday, $clock'
       : clock;
-}
-
-/// The answer of a recorded dose, or what helps with an open one. Null when
-/// there is nothing to add to its name and time.
-String? doseStatusLabel(BuildContext context, PlannedDose dose) {
-  final record = dose.record;
-  if (record != null) {
-    if (!record.taken) return 'Skipped';
-    final at = record.takenAt;
-    return at == null ? 'Taken' : 'Taken at ${clockTime(context, at)}';
-  }
-  final slot = dose.slot;
-  if (slot != null && slot.isBefore(DateTime.now())) return 'Not recorded';
-  return dose.details.isEmpty ? null : dose.details;
 }

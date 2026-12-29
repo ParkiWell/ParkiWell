@@ -340,17 +340,22 @@ class LongitudinalAnalytics {
     required int therapyDayCount,
   }) {
     if (symptomCount < 3) {
-      return 'Log more symptoms to reveal personal patterns.';
+      return 'Log more symptoms to see patterns over time.';
     }
     if (medicationSamples >= 6 && medicationTimingDelta.abs() >= 0.1) {
       final direction = medicationTimingDelta > 0 ? 'lower' : 'higher';
-      return 'Logged severity was ${medicationTimingDelta.abs().toStringAsFixed(1)} points $direction within four hours of a recorded dose.';
+      return 'On average, symptoms logged within 4 hours after a recorded dose '
+          'were rated ${medicationTimingDelta.abs().toStringAsFixed(1)} points '
+          '$direction than other symptoms on the 5-point severity scale.';
     }
     if (therapyDayCount >= 2 && therapyDayDelta.abs() >= 0.1) {
       final direction = therapyDayDelta > 0 ? 'lower' : 'higher';
-      return 'Logged severity was ${therapyDayDelta.abs().toStringAsFixed(1)} points $direction on therapy days.';
+      return 'On average, symptoms were rated '
+          '${therapyDayDelta.abs().toStringAsFixed(1)} points $direction on '
+          'days with a practice session, on the 5-point severity scale.';
     }
-    return 'Your recent symptom pattern is stable across recorded activities.';
+    return 'The records so far show no clear link between symptom severity and '
+        'recorded doses or practice sessions.';
   }
 }
 

@@ -107,10 +107,10 @@ void main() {
     await pumpHome(tester);
 
     expect(inHero(find.text('Levodopa')), findsOneWidget);
-    expect(find.text('Due at 8:00 AM, in 40 minutes'), findsOneWidget);
+    expect(find.text('Scheduled for 8:00 AM, in 40 minutes'), findsOneWidget);
 
     await tapAndSave(tester, find.text('Mark as taken'));
-    await waitFor(tester, () => shows('Taken at 7:20 AM'));
+    await waitFor(tester, () => shows('Dose recorded'));
 
     expect(
       tester.getSize(find.byType(NextStepHero)).width,
@@ -126,7 +126,8 @@ void main() {
     );
     expect(DateTime.parse(event['taken_at'] as String).toLocal(), now);
 
-    await waitFor(tester, () => shows('All done for today'));
+    await waitFor(tester, () => shows("Today's medications are recorded"));
+    expect(find.text('1 dose taken'), findsOneWidget);
     expect(find.text('Levodopa marked as taken'), findsOneWidget);
   });
 
@@ -157,24 +158,26 @@ void main() {
     addMedication('m1', 'Levodopa', '07:00,07:30');
     await pumpHome(tester);
 
-    final button = tester.getCenter(find.text('Mark as taken'));
+    // The later dose has a button of its own in the day below.
+    final target = inHero(find.text('Mark as taken'));
+    final button = tester.getCenter(target);
     await tester.runAsync(() async {
       await tester.tapAt(button);
       await tester.tapAt(button);
     });
-    await waitFor(tester, () => shows('Taken at 7:20 AM'));
+    await waitFor(tester, () => shows('Dose recorded'));
     await tester.runAsync(() => tester.tapAt(button));
     expect(singleton.medicationEvents, hasLength(1));
 
     // The next dose has just rolled in and is still settling.
-    await waitFor(tester, () => shows('Due at 7:30 AM, in 10 minutes'));
-    await tapAndSave(tester, find.text('Mark as taken'));
+    await waitFor(tester, () => shows('Scheduled for 7:30 AM, in 10 minutes'));
+    await tapAndSave(tester, target);
     // The settling time can start on either clock.
     await tester.runAsync(() => Future<void>.delayed(NextStepHero.settle));
     await tester.pump(NextStepHero.settle);
     expect(singleton.medicationEvents, hasLength(1));
 
-    await tapAndSave(tester, find.text('Mark as taken'));
+    await tapAndSave(tester, target);
     await waitFor(tester, () => singleton.medicationEvents.length == 2);
   });
 
@@ -188,23 +191,24 @@ void main() {
     expect(inHero(find.text('Levodopa')), findsOneWidget);
     expect(inHero(find.text('Rasagiline')), findsOneWidget);
     await tapAndSave(tester, find.text('Mark both as taken'));
-    await waitFor(tester, () => shows('Taken at 7:20 AM'));
+    await waitFor(tester, () => shows('2 doses recorded'));
 
     expect(statuses(), ['taken', 'taken']);
     expect(find.text('2 medications marked as taken'), findsOneWidget);
   });
 
-  testWidgets('an overdue dose can be recorded as taken on time', (
+  testWidgets('an overdue dose can be recorded at its scheduled time', (
     tester,
   ) async {
     now = DateTime(2026, 12, 23, 10);
     addMedication('m1', 'Levodopa', '08:00');
     await pumpHome(tester);
 
-    expect(find.text('Was due at 8:00 AM'), findsOneWidget);
-    await tapAndSave(tester, find.text('Took it earlier or skipped it'));
+    expect(inHero(find.text('Scheduled for 8:00 AM')), findsOneWidget);
+    expect(find.text('Not recorded'), findsOneWidget);
+    await tapAndSave(tester, find.text('Other recording options'));
     await tester.pumpAndSettle();
-    await tapAndSave(tester, find.text('Taken on time, at 8:00 AM'));
+    await tapAndSave(tester, find.text('Taken at 8:00 AM'));
     await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
     await tester.pump(NextStepHero.settle);
 
@@ -213,6 +217,85 @@ void main() {
       DateTime.parse(event['taken_at'] as String).toLocal(),
       DateTime(2026, 12, 23, 8),
     );
+  });
+
+  testWidgets('the day does not repeat the dose on the card', (tester) async {
+    now = DateTime(2026, 12, 23, 10);
+    addMedication('m1', 'Levodopa', '08:00');
+    await pumpHome(tester);
+    expect(find.text('Levodopa'), findsOneWidget);
+    expect(find.text('Not recorded'), findsOneWidget);
+
+    await tapAndSave(tester, find.text('Mark as taken'));
+    await waitFor(tester, () => shows("Today's medications are recorded"));
+    expect(
+      find.descendant(
+        of: find.byType(TodayTimeline),
+        matching: find.text('Levodopa'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('one of two doses at the same time can be skipped', (
+    tester,
+  ) async {
+    now = DateTime(2026, 12, 23, 10);
+    addMedication('m1', 'Levodopa', '08:00');
+    addMedication('m2', 'Rasagiline', '08:00');
+    await pumpHome(tester);
+
+    await tapAndSave(tester, find.text('Other recording options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rasagiline').last);
+    await tester.pumpAndSettle();
+    await tapAndSave(tester, find.text('Mark as skipped'));
+    await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
+    await tester.pump(NextStepHero.settle);
+    await tester.pump(NextStepHero.settle);
+
+    expect(singleton.medicationEvents.single['schedule_id'], 'm2');
+    expect(statuses(), ['skipped']);
+    expect(inHero(find.text('Levodopa')), findsOneWidget);
+    expect(inHero(find.text('Rasagiline')), findsNothing);
+  });
+
+  testWidgets('a day with skipped doses does not call them taken', (
+    tester,
+  ) async {
+    now = DateTime(2026, 12, 23, 20);
+    addMedication('m1', 'Levodopa', '08:00,13:00');
+    for (final (hour, status) in [(8, 'taken'), (13, 'skipped')]) {
+      final at = DateTime(2026, 12, 23, hour).toUtc().toIso8601String();
+      singleton.medicationEvents.add({
+        'id': '$hour',
+        'schedule_id': 'm1',
+        'medication_name': 'Levodopa',
+        'scheduled_at': at,
+        'taken_at': status == 'taken' ? at : null,
+        'status': status,
+      });
+    }
+    await pumpHome(tester);
+    expect(find.text('1 dose taken, 1 skipped'), findsOneWidget);
+    expect(find.text('Next dose tomorrow at 8:00 AM'), findsOneWidget);
+  });
+
+  testWidgets('a note does not split one symptom into several', (tester) async {
+    for (final (index, note) in ['left hand', 'at rest', 'tired'].indexed) {
+      singleton.log.add(['0$index:10, 23 December 2026', 'Tremor: $note', '3']);
+      singleton.logIDs.add('n$index');
+    }
+    await pumpHome(tester);
+    expect(
+      find.text(
+        'You logged 3 symptom entries on 1 of the past 14 days. Tremor was '
+        'the most frequently recorded symptom, and the typical severity was '
+        'moderate.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Tremor'), findsNWidgets(3));
   });
 
   testWidgets('a line of the day records its dose directly', (tester) async {
@@ -241,7 +324,7 @@ void main() {
 
     expect(find.text('Entry 0'), findsNothing);
     expect(find.text('Entry 5'), findsOneWidget);
-    await tester.tap(find.text('Show 5 earlier today'));
+    await tester.tap(find.text('View 5 earlier entries'));
     await tester.pump();
     expect(find.text('Entry 0'), findsOneWidget);
   });
@@ -259,7 +342,7 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     debugOnRebuildDirtyWidget = null;
 
-    expect(find.text('Due at 8:00 AM, in 39 minutes'), findsOneWidget);
+    expect(find.text('Scheduled for 8:00 AM, in 39 minutes'), findsOneWidget);
     expect(rebuilt, isNot(contains(TodayTimeline)));
     expect(rebuilt, isNot(contains(HomeScreen)));
   });
@@ -281,12 +364,9 @@ void main() {
 
   testWidgets('trends wait for data, then explain themselves', (tester) async {
     await pumpHome(tester);
-    expect(find.text('Add your first medication'), findsOneWidget);
+    expect(find.text('Add your medications'), findsOneWidget);
     expect(find.byType(SymptomTrendCard), findsNothing);
-    expect(
-      find.text('Once you log a symptom, its trend will appear here.'),
-      findsOneWidget,
-    );
+    expect(find.text('No symptom entries yet'), findsOneWidget);
 
     singleton.log.add(['09:00, 20 December 2026', 'Tremor', 'Moderate']);
     singleton.logIDs.add('l1');
@@ -295,7 +375,7 @@ void main() {
     final handle = tester.ensureSemantics();
     expect(
       find.text(
-        'You logged one symptom in the last 14 days, and it was moderate.',
+        'You logged 1 symptom entry in the past 14 days, rated moderate.',
       ),
       findsOneWidget,
     );
@@ -305,11 +385,11 @@ void main() {
     );
     handle.dispose();
 
-    await tester.ensureVisible(find.text('Year'));
+    await tester.ensureVisible(find.text('1 year'));
     await tester.pump();
-    await tester.tap(find.text('Year'));
+    await tester.tap(find.text('1 year'));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('last 12 months'), findsOneWidget);
+    expect(find.textContaining('past 12 months'), findsOneWidget);
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
@@ -335,12 +415,12 @@ void main() {
         mode: mode,
         reduceMotion: true,
       );
-      for (var i = 0; i < 60 && !shows('Your doses'); i++) {
+      for (var i = 0; i < 60 && !shows("This week's doses"); i++) {
         await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
         await tester.pump(const Duration(milliseconds: 60));
       }
       expect(tester.takeException(), isNull);
-      expect(find.text('Your doses'), findsOneWidget);
+      expect(find.text("This week's doses"), findsOneWidget);
     });
   }
 }

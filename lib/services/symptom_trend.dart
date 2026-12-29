@@ -48,9 +48,9 @@ class SymptomEntry {
 }
 
 enum TrendRange {
-  twoWeeks('14 days', 'last 14 days'),
-  threeMonths('3 months', 'last 3 months'),
-  year('Year', 'last 12 months');
+  twoWeeks('14 days', 'past 14 days'),
+  threeMonths('3 months', 'past 3 months'),
+  year('1 year', 'past 12 months');
 
   const TrendRange(this.label, this.phrase);
 
@@ -84,9 +84,9 @@ class TrendBucket {
     if (strongest == null || severity > strongest!) strongest = severity;
   }
 
-  /// "3 logged, mild to severe".
+  /// "3 entries, mild to severe".
   String get description {
-    final logged = '$count logged';
+    final logged = count == 1 ? '1 entry' : '$count entries';
     if (mildest == null) return logged;
     final low = severityWords[mildest! - 1];
     final high = severityWords[strongest! - 1];
@@ -98,7 +98,8 @@ class SymptomTrend {
   final TrendRange range;
   final List<TrendBucket> buckets;
 
-  /// One plain sentence that says what the chart shows.
+  /// Says what the chart shows. It describes the entries, because the app does
+  /// not know about symptoms that were not logged.
   final String summary;
 
   const SymptomTrend._(this.range, this.buckets, this.summary);
@@ -160,12 +161,12 @@ class SymptomTrend {
   }
 
   static String _summarize(List<SymptomEntry> entries, TrendRange range) {
-    if (entries.isEmpty) return 'Nothing logged in the ${range.phrase}.';
+    if (entries.isEmpty) return 'No symptoms logged in the ${range.phrase}.';
 
     final usual = _usualSeverity(entries);
     if (entries.length == 1) {
-      return 'You logged one symptom in the ${range.phrase}'
-          '${usual == null ? '' : ', and it was $usual'}.';
+      return 'You logged 1 symptom entry in the ${range.phrase}'
+          '${usual == null ? '' : ', rated $usual'}.';
     }
 
     final days = {
@@ -177,11 +178,14 @@ class SymptomTrend {
         : 'in the ${range.phrase}';
     final common = _mostCommon(entries);
     final details = [
-      if (common != null) 'most often $common',
-      if (usual != null) 'usually $usual',
-    ].join(' and ');
-    return 'You logged ${entries.length} symptoms $when'
-        '${details.isEmpty ? '' : ', $details'}.';
+      if (common != null)
+        '${common[0].toUpperCase()}${common.substring(1)} was the most '
+            'frequently recorded symptom',
+      if (usual != null)
+        '${common == null ? 'The' : 'the'} typical severity was $usual',
+    ].join(', and ');
+    return 'You logged ${entries.length} symptom entries $when.'
+        '${details.isEmpty ? '' : ' $details.'}';
   }
 
   /// The middle severity in words, or null when no entry has one.

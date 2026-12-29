@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/day_words.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/Manage/saved_symptom.dart';
+import 'package:parkiwell/home/dose_words.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +36,7 @@ void main() {
       expect(Severity.parse('unbearable'), isNull);
     });
 
-    test('entries group by day and a streak ends today or yesterday', () {
+    test('entries group by day', () {
       SavedSymptom entry(DateTime? at) => SavedSymptom(
         id: '$at',
         storedTime: '',
@@ -55,19 +56,37 @@ void main() {
       final days = groupByDay(entries);
       expect([for (final day in days) day.entries.length], [2, 1, 1, 1, 1]);
       expect(days.last.day, isNull);
-      expect(loggingStreak(entries, DateTime(2026, 3, 10, 9)), 3);
-      expect(loggingStreak(entries, DateTime(2026, 3, 11, 9)), 0);
     });
   });
 
-  test('days are named the way a person says them', () {
+  test('days have one form for headings and one for lines', () {
     final now = DateTime(2026, 3, 9, 12);
     expect(dayLabel(DateTime(2026, 3, 9, 1), now), 'Today');
     expect(dayLabel(DateTime(2026, 3, 8, 23), now), 'Yesterday');
-    expect(dayLabel(DateTime(2026, 3, 4), now), 'Wednesday');
+    expect(dayLabel(DateTime(2026, 3, 4), now), 'Wednesday, March 4');
     expect(dayLabel(DateTime(2026, 2, 1), now), 'Sunday, February 1');
-    expect(dayLabel(DateTime(2025, 2, 1), now), 'February 1, 2025');
+    expect(dayLabel(DateTime(2025, 2, 1), now), 'Saturday, February 1, 2025');
     expect(dayLabel(null, now), 'Date unknown');
+
+    expect(shortDayLabel(DateTime(2026, 3, 9, 1), now), 'Today');
+    expect(shortDayLabel(DateTime(2026, 3, 4), now), 'Wed, Mar 4');
+    expect(shortDayLabel(DateTime(2025, 2, 1), now), 'Feb 1, 2025');
+    expect(shortDayLabel(null, now), 'Date unknown');
+  });
+
+  test('a list of items reads as a sentence', () {
+    expect(joinWords([]), '');
+    expect(joinWords(['a']), 'a');
+    expect(joinWords(['a', 'b']), 'a and b');
+    expect(joinWords(['a', 'b', 'c']), 'a, b, and c');
+  });
+
+  test('the counts of a day name only what was recorded', () {
+    expect(doseCounts(taken: 1, skipped: 0), '1 dose taken');
+    expect(doseCounts(taken: 5, skipped: 0), '5 doses taken');
+    expect(doseCounts(taken: 4, skipped: 1), '4 doses taken, 1 skipped');
+    expect(doseCounts(taken: 0, skipped: 1), '1 dose skipped');
+    expect(doseCounts(taken: 0, skipped: 2), '2 doses skipped');
   });
 
   group('medications', () {

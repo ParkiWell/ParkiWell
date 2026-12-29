@@ -5,6 +5,7 @@ import '../services/custom_symptoms.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart' show FieldError;
@@ -42,7 +43,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
   Future<void> _add() async {
     final name = CustomSymptomStore.clean(_name.text);
     if (name == null) {
-      _fail('Type a name for the symptom.');
+      _fail('Enter a name for the symptom.');
       return;
     }
     // A name that exists already is selected instead of added twice.
@@ -52,7 +53,10 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     ].where((other) => other.toLowerCase() == name.toLowerCase()).firstOrNull;
     if (existing == null) {
       if (_store.isFull) {
-        _fail('Remove a symptom below before you add another.');
+        _fail(
+          'You can have up to ${CustomSymptomStore.maximumCount} custom '
+          'symptoms. Remove one before you add another.',
+        );
         return;
       }
       await _store.add(name);
@@ -78,7 +82,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     final colors = context.colors;
     final error = _error;
     return SheetFrame(
-      title: 'Add your own symptom',
+      title: 'Add a custom symptom',
       action: ModernButton(text: 'Add symptom', onPressed: _add),
       child: ListenableBuilder(
         listenable: _store,
@@ -86,33 +90,34 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
           shrinkWrap: true,
           padding: EdgeInsets.zero,
           children: [
-            const SizedBox(height: 6),
-            TextField(
-              controller: _name,
-              autofocus: true,
-              style: text.bodyLarge,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.done,
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(
-                  CustomSymptomStore.maximumLength,
+            LabeledField(
+              label: 'Symptom name',
+              child: TextField(
+                controller: _name,
+                autofocus: true,
+                style: text.bodyLarge,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    CustomSymptomStore.maximumLength,
+                  ),
+                ],
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: (_) => _add(),
+                decoration: const InputDecoration(
+                  hintText: 'For example, hand cramps',
                 ),
-              ],
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              onSubmitted: (_) => _add(),
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                hintText: 'For example, hand cramps',
               ),
             ),
             if (error != null) FieldError(error),
             if (_store.names.isNotEmpty) ...[
-              const SizedBox(height: 26),
+              const SizedBox(height: AppSpace.s6),
               Semantics(
                 header: true,
-                child: Text('Your symptoms', style: text.titleMedium),
+                child: Text('Custom symptoms', style: text.titleMedium),
               ),
               for (final name in _store.names)
                 ConstrainedBox(
@@ -129,7 +134,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
                   ),
                 ),
               Text(
-                'Removing one keeps everything you already logged.',
+                "Removing a custom symptom won't delete previous entries.",
                 style: text.bodySmall?.copyWith(color: colors.textSecondary),
               ),
             ],

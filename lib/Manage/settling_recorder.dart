@@ -6,6 +6,7 @@ import '../home/dose_recorder.dart';
 import '../home/dose_sheet.dart';
 import '../services/today_plan.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart';
 
 /// Records doses for one screen and ignores taps that follow too closely.
 ///
@@ -20,6 +21,9 @@ class SettlingRecorder extends ChangeNotifier {
   bool _disposed = false;
 
   bool get isSettling => _settling != null || _recorder.isSaving;
+
+  /// The last answer that was saved.
+  DoseReceipt? get receipt => _recorder.receipt;
 
   /// Saves [mark] for [doses]. Returns null when the tap was ignored and
   /// false when a dose could not be saved.
@@ -47,44 +51,69 @@ class SettlingRecorder extends ChangeNotifier {
   }
 }
 
-/// Records [doses] and reports the result by touch, and in words when the
-/// save failed.
+/// Records [doses], confirms the result, and offers to undo a first answer.
 Future<void> recordDoses(
   BuildContext context,
   SettlingRecorder recorder,
   List<PlannedDose> doses,
   DoseMark mark, {
   DateTime? takenAt,
-  String failure = _notSaved,
+  String failure = doseNotSaved,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  // Undo opens a dose again. For a corrected answer that would be a third
+  // state and not the one before, so a correction is changed in the sheet.
+  final canUndo = mark != DoseMark.open && doses.every((dose) => dose.isOpen);
   final saved = await recorder.record(doses, mark, takenAt: takenAt);
-  switch (saved) {
-    case null:
-      return;
-    case true when mark == DoseMark.taken:
-      HapticUtils.success();
-    case true:
-      HapticUtils.mediumImpact();
-    case false:
-      HapticUtils.error();
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(failure)));
+  if (saved == null) return;
+  if (!saved) {
+    HapticUtils.error();
+    showAppMessageOn(messenger, failure);
+    return;
+  }
+  mark == DoseMark.taken ? HapticUtils.success() : HapticUtils.mediumImpact();
+  final receipt = recorder.receipt;
+  if (receipt == null || !canUndo) return;
+  showAppMessageOn(
+    messenger,
+    receipt.message,
+    onUndo: () => _undo(messenger, receipt),
+  );
+}
+
+/// The screen of the first answer may be closed by now, so this uses a recorder
+/// of its own.
+Future<void> _undo(
+  ScaffoldMessengerState messenger,
+  DoseReceipt receipt,
+) async {
+  final recorder = DoseRecorder();
+  final saved = await recorder.record(
+    receipt.doses,
+    DoseMark.open,
+    now: DateTime.now(),
+  );
+  recorder.dispose();
+  if (saved) {
+    HapticUtils.mediumImpact();
+  } else {
+    HapticUtils.error();
+    showAppMessageOn(messenger, "Couldn't undo the change. Try again.");
   }
 }
 
-/// Asks what happened with [dose] and records the answer.
-Future<void> askAboutDose(
+/// Asks what happened with [doses], which share one time, and records the
+/// answer.
+Future<void> askAboutDoses(
   BuildContext context,
   SettlingRecorder recorder,
-  PlannedDose dose, {
+  List<PlannedDose> doses, {
   required VoidCallback onOpenMedications,
 }) async {
-  if (!dose.canChange) return;
+  if (!doses.first.canChange) return;
   final answer = await showDoseSheet(
     context,
-    [dose],
+    doses,
     now: DateTime.now(),
     onOpenMedications: onOpenMedications,
   );
@@ -92,26 +121,9 @@ Future<void> askAboutDose(
   await recordDoses(
     context,
     recorder,
-    [
-      if (answer.another)
-        // One more dose is a new record, so it leaves the old one behind.
-        PlannedDose(
-          scheduleId: dose.scheduleId,
-          name: dose.name,
-          details: dose.details,
-        )
-      else
-        dose,
-    ],
+    answer.toRecord,
     answer.mark,
     takenAt: answer.takenAt,
-    failure: answer.another ? doseAlreadyRecorded : _notSaved,
+    failure: answer.another ? doseAlreadyRecorded : doseNotSaved,
   );
 }
-
-const String _notSaved = 'That dose was not saved. Try again.';
-
-/// The store keeps two doses of one unscheduled medication at least ten
-/// minutes apart.
-const String doseAlreadyRecorded =
-    'This dose was already recorded a few minutes ago.';

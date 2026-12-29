@@ -7,10 +7,10 @@ import '../utils/log_timestamp.dart';
 /// The five levels of a symptom.
 enum Severity {
   veryMild('Very Mild', 'Very mild', 'Barely noticeable'),
-  mild('Mild', 'Mild', 'Noticeable, easy to set aside'),
+  mild('Mild', 'Mild', 'Noticeable but easy to ignore'),
   moderate('Moderate', 'Moderate', 'Hard to ignore'),
-  severe('Severe', 'Severe', 'Got in the way'),
-  verySevere('Very Severe', 'Very severe', 'Stopped what I was doing');
+  severe('Severe', 'Severe', 'Interfered with activities'),
+  verySevere('Very Severe', 'Very severe', 'Prevented activities');
 
   const Severity(this.stored, this.label, this.feeling);
 
@@ -145,20 +145,4 @@ List<SymptomDay> groupByDay(List<SavedSymptom> entries) {
     groups.last.entries.add(entry);
   }
   return groups;
-}
-
-/// How many days in a row have an entry, ending today or yesterday.
-int loggingStreak(Iterable<SavedSymptom> entries, DateTime now) {
-  final days = {
-    for (final entry in entries)
-      if (entry.at case final at?) DateTime(at.year, at.month, at.day),
-  };
-  DateTime daysAgo(int count) => DateTime(now.year, now.month, now.day - count);
-
-  final start = days.contains(daysAgo(0)) ? 0 : 1;
-  var streak = 0;
-  while (days.contains(daysAgo(start + streak))) {
-    streak += 1;
-  }
-  return streak;
 }
