@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../screens/account_screen.dart';
+import '../settings/settings_widgets.dart' show openSettingsPage;
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/status_card.dart';
 import 'community_resources.dart';
 
-/// Community for a person without a signed-in account: what an account
-/// opens, then every resource, which needs none.
+/// Community for a person without a signed-in account: why posts need one, then
+/// every resource, which needs none.
 class CommunityGuestView extends StatelessWidget {
   final Singleton singleton;
 
@@ -44,49 +47,32 @@ class _Invitation extends StatelessWidget {
 
   const _Invitation({required this.isGuest});
 
-  void _open(BuildContext context, {required bool signIn}) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => AccountScreen(startInSignIn: signIn),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            isGuest
-                ? "Connect with the Parkinson's community"
-                : 'Sign in to view the community',
-            style: textTheme.headlineSmall,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s2),
-        Text(
-          isGuest
-              ? 'Ask questions, share experiences, and learn from others living '
-                    "with Parkinson's. You need an account to read and write "
-                    'posts. Your posts show an alias unless you choose to use '
-                    'your name.'
-              : 'You need to be signed in to read and write posts.',
-          style: textTheme.bodyLarge?.copyWith(
-            color: context.colors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s6),
+    void open({required bool signIn}) =>
+        openSettingsPage<bool>(context, AccountScreen(startInSignIn: signIn));
+    return StatusCard(
+      title: isGuest
+          ? 'You need an account for posts'
+          : 'Sign in to read and write posts',
+      icon: AppIcons.community,
+      leadsWithActions: true,
+      lines: [
+        if (isGuest) ...[
+          'Members can report and block each other, so each post needs an '
+              'account. Creating one also stores your health records online.',
+          'You can use the resources below without an account.',
+        ] else
+          'You can use the resources below without signing in.',
+      ],
+      actions: [
         ModernButton(
           text: isGuest ? 'Create an account' : 'Sign in',
-          onPressed: () => _open(context, signIn: !isGuest),
+          onPressed: () => open(signIn: !isGuest),
         ),
-        const SizedBox(height: AppSpace.s2),
         TextActionButton(
           text: isGuest ? 'Sign in' : 'Create an account',
-          onPressed: () => _open(context, signIn: isGuest),
+          onPressed: () => open(signIn: isGuest),
         ),
       ],
     );

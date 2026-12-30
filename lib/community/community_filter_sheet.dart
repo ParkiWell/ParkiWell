@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../settings/community_privacy_page.dart';
+import '../settings/settings_widgets.dart' show CanvasRow, openSettingsPage;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
@@ -12,8 +15,8 @@ import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_widgets.dart';
 
-/// Opens search, topics, order, and blocked members. Each change applies to
-/// the feed at once.
+/// Opens search, topics, order, and the way to the blocked members. Each change
+/// applies to the feed at once.
 Future<void> showFeedFilterSheet(
   BuildContext context,
   CommunityFeedController feed,
@@ -157,54 +160,20 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                 ),
                 if (feed.hidesPosts)
                   TextActionButton(text: 'Clear filters', onPressed: _clear),
-                if (feed.blockedMembers.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _BlockedMembers(feed: feed),
-                ],
+                if (feed.blockedMembers.isNotEmpty)
+                  CanvasRow(
+                    title: 'Blocked members',
+                    subtitle: counted(feed.blockedMembers.length, 'member'),
+                    onTap: () => openSettingsPage<void>(
+                      context,
+                      CommunityPrivacyPage(singleton: feed.singleton),
+                    ),
+                  ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-}
-
-class _BlockedMembers extends StatelessWidget {
-  final CommunityFeedController feed;
-
-  const _BlockedMembers({required this.feed});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text('Blocked members', style: textTheme.titleLarge),
-        ),
-        for (final MapEntry(key: id, value: name)
-            in feed.blockedMembers.entries)
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSpace.control),
-            child: AdaptiveRow(
-              stackedGap: 0,
-              trailing: Semantics(
-                button: true,
-                label: 'Unblock $name',
-                excludeSemantics: true,
-                onTap: () => feed.unblock(id),
-                child: TextActionButton(
-                  text: 'Unblock',
-                  onPressed: () => feed.unblock(id),
-                ),
-              ),
-              child: Text(name, style: textTheme.bodyLarge),
-            ),
-          ),
-      ],
     );
   }
 }

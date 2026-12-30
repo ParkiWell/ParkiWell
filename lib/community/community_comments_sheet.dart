@@ -10,6 +10,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart' show buttonTextScaler;
 import '../widgets/sheet_frame.dart';
@@ -44,7 +45,7 @@ class _CommentsSheet extends StatefulWidget {
 class _CommentsSheetState extends State<_CommentsSheet> {
   static const int _maxLength = ContentModerationService.maxContentLength;
 
-  late final _draftKey = 'comment:${widget.post.id}';
+  late final _draftKey = commentDraft(widget.post);
   late final _controller = TextEditingController(
     text: widget.feed.singleton.communityDraft(_draftKey),
   );
@@ -85,6 +86,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   @override
   void dispose() {
     _keepDraft();
+    // The feed cannot rebuild while this sheet is taken out of the tree.
+    scheduleMicrotask(widget.feed.noteDrafts);
     _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
@@ -179,6 +182,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             maxLines: usesLargeText(context) ? 2 : 3,
             textCapitalization: TextCapitalization.sentences,
             style: textTheme.bodyLarge,
+            // Large text makes the whole sheet scroll. The button then comes
+            // to rest above the keyboard together with the field.
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 104),
             // Pasted text over the limit stays whole, so nothing is lost
             // without a word.
             maxLength: _maxLength,
@@ -394,7 +400,11 @@ class _CommentRow extends StatelessWidget {
         ),
         PopupMenuButton<VoidCallback>(
           tooltip: 'Comment options',
-          icon: Icon(AppIcons.more, color: context.colors.textSecondary),
+          icon: Icon(
+            AppIcons.more,
+            size: scaledIconSize(context, 24),
+            color: context.colors.textSecondary,
+          ),
           constraints: const BoxConstraints(minWidth: 220),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
