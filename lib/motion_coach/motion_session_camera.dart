@@ -82,7 +82,8 @@ class MotionProblem {
     };
   }
 
-  /// Pose detection failed continuously while the camera was running.
+  /// Pose detection failed continuously, or frames stopped arriving, while
+  /// the camera was running.
   static const MotionProblem trackingStopped = MotionProblem(
     'Movement tracking stopped',
     "Motion Coach can't estimate your body position right now. Try again to "
@@ -117,6 +118,8 @@ class MotionSessionCamera {
     required bool wantsRecording,
   }) : _mayRecord = wantsRecording;
 
+  static const Duration _closeLimit = Duration(seconds: 4);
+
   final MotionCaptureDriverFactory createDriver;
   final AppLogger _logger = AppLogger();
   MotionCaptureDriver? _driver;
@@ -134,6 +137,10 @@ class MotionSessionCamera {
   MotionCaptureDriver? get live =>
       _driver?.isInitialized ?? false ? _driver : null;
   bool get isOn => _driver != null;
+
+  /// See [MotionCaptureDriver.setMeasuring]. A camera that opens later
+  /// measures again.
+  void setMeasuring({required bool isOn}) => _driver?.setMeasuring(isOn: isOn);
   bool get isRecording => _recording;
 
   /// Opens a fresh camera. Throws when it cannot start, and then leaves
@@ -144,7 +151,9 @@ class MotionSessionCamera {
   }) async {
     final Future<void> previous = turnOff();
     final int request = _turnedOff;
-    await previous;
+    // A camera that stopped answering may never close, and the person can
+    // still try again.
+    await previous.timeout(_closeLimit, onTimeout: () {});
     if (request != _turnedOff) return;
     final MotionCaptureDriver driver = createDriver();
     _driver = driver;

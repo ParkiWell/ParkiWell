@@ -37,7 +37,7 @@ import 'motion_session_voice.dart';
 import 'motion_simulated_camera.dart';
 import 'motion_tutorial_instructor.dart';
 
-/// The steps, in the order in which a session shows the same things.
+/// The steps, one for each of [motionTutorialTopics].
 enum _Step { place, raise, pace, suggestion }
 
 /// What is happening inside a step.
@@ -71,7 +71,6 @@ class MotionTutorialScreen extends StatefulWidget {
     required this.instructor,
     required this.library,
     required this.loop,
-    this.leadsToSession = false,
     this.driverFactory,
     this.cueSpeaker,
     this.preferences,
@@ -81,8 +80,6 @@ class MotionTutorialScreen extends StatefulWidget {
   final MotionReferenceLibrary library;
   final MotionDemonstrationLoop loop;
 
-  /// Whether a session starts when the tutorial ends.
-  final bool leadsToSession;
   final MotionCaptureDriverFactory? driverFactory;
   final MotionCueSpeaker? cueSpeaker;
   final MotionCoachPreferences? preferences;
@@ -396,26 +393,30 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       _enter(_Step.values[_step.index + 1]);
       return;
     }
-    final int run = ++_run;
+    _run += 1;
     _cameraRun += 1;
     _show.stop();
-    // The next screen opens the camera again, so this one has to let go of it
-    // first.
-    final Future<void> off = _camera.turnOff();
+    unawaited(_camera.turnOff());
     _lift.value = 1;
     setState(() => _page = _Page.finished);
-    await Future.wait(<Future<void>>[
-      off,
-      _say(
-        'The tutorial is complete. During a session, tap the pause button '
-        'whenever you need a break.',
-      ),
-      // Time to read the page without hurry.
-      Future<void>.delayed(const Duration(seconds: 8)),
-    ]);
-    if (mounted && run == _run && widget.leadsToSession) {
-      Navigator.of(context).pop();
-    }
+    await _say(
+      'The tutorial is complete. During a session, tap the pause button '
+      'whenever you need a break.',
+    );
+  }
+
+  Future<void> _chooseTopic() async {
+    final int? topic = await showMotionChoice<int>(
+      context,
+      title: 'Choose a topic',
+      body: 'The tutorial continues from there.',
+      choices: <MotionChoice<int>>[
+        for (final (int index, String topic) in motionTutorialTopics.indexed)
+          MotionChoice<int>(topic, index, isPrimary: index == _step.index),
+      ],
+    );
+    if (topic == null || !mounted) return;
+    setState(() => _step = _Step.values[topic]);
   }
 
   void _skipStep() {
@@ -552,7 +553,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       switch (_step) {
         case _Step.place:
           if (_controller.isSettled) {
-            unawaited(_complete("You're in view.", spoken: _inPlace));
+            unawaited(_complete("You're in view", spoken: _inPlace));
           }
         case _Step.raise:
           if (_counted >= 1) {
@@ -642,35 +643,42 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     },
     child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: motionNight,
-        body: switch (_page) {
-          _Page.welcome => _buildWelcome(),
-          _Page.finished => _buildFinished(),
-          _Page.practice => MotionCoachPractice(
-            instructor: widget.instructor,
-            loop: widget.loop,
-            guidePose: widget.library.guidePoses?[_exercise.exerciseId],
-            leadsToSession: widget.leadsToSession,
-          ),
-          _Page.cameraOff || _Page.problem => _buildNotice(),
-          _Page.opening || _Page.live => Column(
-            children: <Widget>[
-              Expanded(child: _buildPicture()),
-              _buildPanel(),
-            ],
-          ),
-        },
+      child: MotionSpokenAloud(
+        isOn: _speaksAloud,
+        child: Scaffold(
+          backgroundColor: motionNight,
+          body: switch (_page) {
+            _Page.welcome => _buildWelcome(),
+            _Page.finished => _buildFinished(),
+            _Page.practice => MotionCoachPractice(
+              instructor: widget.instructor,
+              loop: widget.loop,
+              guidePose: widget.library.guidePoses?[_exercise.exerciseId],
+              firstTopic: _step.index,
+            ),
+            _Page.cameraOff || _Page.problem => _buildNotice(),
+            _Page.opening || _Page.live => Column(
+              children: <Widget>[
+                Expanded(child: _buildPicture()),
+                _buildPanel(),
+              ],
+            ),
+          },
+        ),
       ),
     ),
   );
+
+  /// The practice without the camera has no voice of its own.
+  bool get _speaksAloud =>
+      _preferences.speechEnabled && _page != _Page.practice;
 
   Widget _instructorPage({
     required String title,
     required String body,
     required List<Widget> actions,
   }) => MotionNoticePage(
-    onClose: widget.leadsToSession ? null : () => unawaited(_close()),
+    onClose: () => unawaited(_close()),
     picture: ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: TutorialInstructorView(instructor: widget.instructor, lift: _lift),
@@ -681,7 +689,9 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   );
 
   Widget _buildWelcome() => _instructorPage(
-    title: 'Learn with an instructor',
+    title: _step == _Step.place
+        ? 'Learn with an instructor'
+        : motionTutorialTopics[_step.index],
     body:
         'The instructor shows each step, and then you do it in front of the '
         'camera.\n\n'
@@ -698,35 +708,28 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         isPrimary: !motionCoachAvailable,
         onPressed: _goWithoutCamera,
       ),
-      if (widget.leadsToSession) _skipTutorial(),
+      MotionCapsuleButton(
+        label: 'Choose a topic',
+        isPrimary: false,
+        onPressed: () => unawaited(_chooseTopic()),
+      ),
     ],
-  );
-
-  /// The session follows either way, so this is not a close button.
-  Widget _skipTutorial() => MotionCapsuleButton(
-    label: 'Skip tutorial',
-    isPrimary: false,
-    onPressed: () => unawaited(_close()),
   );
 
   Widget _buildFinished() => _instructorPage(
     title: 'Tutorial complete',
     body:
         'During a session, tap the pause button whenever you need a break. You '
-        'can then resume or end the session.'
-        '${widget.leadsToSession ? '\n\nYour exercise starts next.' : ''}',
+        'can then resume or end the session.',
     actions: <Widget>[
-      MotionCapsuleButton(
-        label: widget.leadsToSession ? 'Start exercise' : 'Done',
-        onPressed: () => unawaited(_close()),
-      ),
+      MotionCapsuleButton(label: 'Done', onPressed: () => unawaited(_close())),
     ],
   );
 
   Widget _buildNotice() {
     final MotionProblem? problem = _page == _Page.problem ? _problem : null;
     return MotionNoticePage(
-      onClose: widget.leadsToSession ? null : () => unawaited(_close()),
+      onClose: () => unawaited(_close()),
       picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
       title: problem?.title ?? 'The camera is off',
       body:
@@ -735,7 +738,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       actions: <Widget>[
         if (problem?.offersSettings ?? false)
           MotionCapsuleButton(
-            label: 'Open settings',
+            label: 'Open device settings',
             onPressed: () => unawaited(AppSettings.openAppSettings()),
           )
         else if (problem?.remedy != MotionRemedy.none)
@@ -748,7 +751,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           isPrimary: problem?.remedy == MotionRemedy.none,
           onPressed: _goWithoutCamera,
         ),
-        if (widget.leadsToSession) _skipTutorial(),
       ],
     );
   }
@@ -815,10 +817,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      if (widget.leadsToSession)
-                        _skipTutorial()
-                      else
-                        MotionCloseButton(onPressed: () => unawaited(_close())),
+                      MotionCloseButton(onPressed: () => unawaited(_close())),
                       const SizedBox(height: 10),
                       SizedBox(
                         width: 124,
@@ -846,12 +845,12 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       MotionGaugeRing.inset + 16,
       MotionGaugeRing.inset + 16,
     ),
-    child: ValueListenableBuilder<MotionGauge>(
-      valueListenable: _controller.gauge,
-      builder: (BuildContext context, MotionGauge gauge, _) =>
+    child: MotionWhileStill(
+      gauge: _controller.gauge,
+      builder: (BuildContext context, {required bool isStill}) =>
           MotionCorrectionCard(
             // It steps aside while the arms are moving.
-            you: gauge.progress < 0.25 ? _smallPose : null,
+            you: isStill ? _smallPose : null,
             guide: widget.library.guidePoses?[_exercise.exerciseId],
             exercise: _exercise,
           ),
@@ -864,7 +863,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     (_Step.raise, _) => 'Raise both arms, then lower them',
     (_Step.pace, _Moment.watch) => 'Next, move with the instructor',
     (_Step.pace, _) => 'Raise your arms with the instructor',
-    (_Step.suggestion, _Moment.watch) => 'See how movement feedback works',
+    (_Step.suggestion, _Moment.watch) => 'See how a suggestion works',
     (_Step.suggestion, _) => 'Raise your arms only halfway',
   };
 
@@ -894,23 +893,20 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         _moment != _Moment.watch;
     return MotionSessionPanel(
       headline: message == null
-          ? MotionPlainHeadline(text: _headline)
+          ? MotionPlainHeadline(text: _headline, isSpoken: true)
           : MotionMessageBand(message: message),
       status: counts
           ? MotionBigNumber(
               value: math.min(_counted, goal),
-              total: 'of $goal',
-              unit: goal == 1 ? 'rep' : 'reps',
+              target: goal,
               label: '${math.min(_counted, goal)} of $goal repetitions',
             )
           : MotionExerciseName(exercise: _exercise, help: _help),
-      controls: <Widget>[
-        MotionCapsuleButton(
-          label: 'Skip step',
-          isPrimary: false,
-          onPressed: _skipStep,
-        ),
-      ],
+      side: MotionCapsuleButton(
+        label: 'Skip step',
+        isPrimary: false,
+        onPressed: _skipStep,
+      ),
     );
   }
 }

@@ -45,7 +45,7 @@ class _CoachingPageState extends State<CoachingPage> {
             'Anthropic is an AI company. It writes a short summary when you '
             'finish a routine or open an earlier result.\n\n'
             'For each summary, ParkiWell sends the scores, the number of '
-            'exercises and repetitions, up to 10 earlier scores for the same '
+            'exercises and repetitions, your previous score for the same '
             'routine, and the fact that ParkiWell is an app for people with '
             "Parkinson's disease. Your name, images, and video are not "
             'sent.\n\n'
@@ -91,7 +91,8 @@ class _CoachingPageState extends State<CoachingPage> {
                 children: [
                   SwitchRow(
                     title: 'Spoken feedback',
-                    subtitle: 'Hear instructions and feedback as you exercise.',
+                    subtitle:
+                        'Read instructions and feedback aloud as you exercise.',
                     value: p.speechEnabled,
                     onChanged: loaded ? p.setSpeechEnabled : null,
                   ),
@@ -127,10 +128,12 @@ class _CoachingPageState extends State<CoachingPage> {
                   footer: _cameraFacts,
                   children: [
                     SwitchRow(
-                      title: 'Back up exercise results',
+                      title: 'Back up Motion Coach results',
                       subtitle:
                           'Save scores, repetition counts, joint angles, '
-                          'timing, and feedback to your account.',
+                          'timing, and feedback to your account. The name and '
+                          'time of each exercise are backed up with your '
+                          'practice history even when this is off.',
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),
@@ -139,7 +142,7 @@ class _CoachingPageState extends State<CoachingPage> {
                       subtitle:
                           'Get a short summary written by AI after a routine.'
                           '${p.syncResultsEnabled ? '' : ' To use this, turn '
-                                    'on Back up exercise results.'}',
+                                    'on Back up Motion Coach results.'}',
                       value: p.syncResultsEnabled && p.aiSummaryEnabled,
                       onChanged: loaded && p.syncResultsEnabled
                           ? _setAiSummary

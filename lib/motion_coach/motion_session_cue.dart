@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
@@ -25,6 +27,7 @@ class MotionMessage {
   const MotionMessage({
     required this.tone,
     required this.text,
+    this.words,
     this.icon,
     this.detail,
     this.spoken,
@@ -32,9 +35,9 @@ class MotionMessage {
 
   /// The on-screen form of an engine cue.
   ///
-  /// The engine writes full sentences for speech. A person 2 meters away
-  /// can take in about seven words, so a longer sentence has a short form
-  /// here, chosen by the cue's kind. The full sentence is still spoken.
+  /// The engine writes full sentences for speech. From 2 to 3 meters away,
+  /// one or two words can be read, and someone near the phone reads a short
+  /// form of the sentence. The full sentence is still spoken.
   factory MotionMessage.fromCue(LiveExerciseCue cue) => MotionMessage(
     tone: switch (cue) {
       LiveExerciseCue(isCorrective: true) => MotionMessageTone.adjust,
@@ -45,17 +48,27 @@ class MotionMessage {
       _ => MotionMessageTone.praise,
     },
     text: shortCueText(cue),
+    words: cueWords(cue),
     icon: _iconFor(cue),
     detail: switch (cue.kind) {
       ExerciseCueKind.differentMovement => "That repetition wasn't counted.",
-      ExerciseCueKind.amplitude => 'Only if comfortable.',
+      ExerciseCueKind.amplitude ||
+      ExerciseCueKind.symmetry ||
+      ExerciseCueKind.straighterElbows ||
+      ExerciseCueKind.straighterKnee => 'Only if comfortable.',
       _ => null,
     },
     spoken: cue.text,
   );
 
   final MotionMessageTone tone;
+
+  /// The message for someone near the phone.
   final String text;
+
+  /// The same in one or two words for someone 2 to 3 meters away. Without
+  /// them, [text] takes the whole space.
+  final String? words;
   final IconData? icon;
 
   /// A quieter second line for someone near the phone.
@@ -63,6 +76,8 @@ class MotionMessage {
 
   /// What speech and screen readers say when it differs from [text].
   final String? spoken;
+
+  String get sentence => spoken ?? text;
 }
 
 /// The sign beside a cue. Praise always has a check, and only praise has one.
@@ -97,14 +112,13 @@ String shortCueText(LiveExerciseCue cue) {
     ExerciseCueKind.tempo => 'Keep a steady, comfortable pace',
     ExerciseCueKind.slowerPace => 'Try a slower pace',
     ExerciseCueKind.smoothness => 'Try one smooth, easy movement',
-    ExerciseCueKind.symmetry => 'Move both sides evenly, if comfortable',
+    ExerciseCueKind.symmetry => 'Move both sides evenly',
     ExerciseCueKind.alternation => 'Now try the other side',
     ExerciseCueKind.returnToStart => 'Return to the starting position',
     ExerciseCueKind.bothSides => 'Move both sides together',
     ExerciseCueKind.sideLean => 'Stay tall as you move',
-    ExerciseCueKind.straighterElbows => 'Straighten your arms, if comfortable',
-    ExerciseCueKind.straighterKnee =>
-      'Straighten the lifted leg, if comfortable',
+    ExerciseCueKind.straighterElbows => 'Keep your arms a little straighter',
+    ExerciseCueKind.straighterKnee => 'Keep the lifted leg a little straighter',
     ExerciseCueKind.smallerRange => 'Keep the movement small and easy',
     ExerciseCueKind.differentMovement => cue.text,
     ExerciseCueKind.readyToStart => "Start gently when you're ready",
@@ -115,7 +129,92 @@ String shortCueText(LiveExerciseCue cue) {
   };
 }
 
+/// One or two words for [cue] that can be read from 2 to 3 meters away.
+String cueWords(LiveExerciseCue cue) => switch (cue.kind) {
+  ExerciseCueKind.amplitude => _largerWords(cue.text),
+  ExerciseCueKind.tempo => 'Steady',
+  ExerciseCueKind.slowerPace => 'Slower',
+  ExerciseCueKind.smoothness => 'Smooth',
+  ExerciseCueKind.symmetry => 'Evenly',
+  ExerciseCueKind.alternation => 'Other side',
+  ExerciseCueKind.returnToStart => 'Go back',
+  ExerciseCueKind.bothSides => 'Both sides',
+  ExerciseCueKind.sideLean => 'Stay tall',
+  ExerciseCueKind.straighterElbows => 'Straight arms',
+  ExerciseCueKind.straighterKnee => 'Straight leg',
+  ExerciseCueKind.smallerRange => 'Smaller',
+  ExerciseCueKind.differentMovement => 'Not counted',
+  ExerciseCueKind.readyToStart => 'Begin',
+  ExerciseCueKind.positive => _praiseWords[cue.text] ?? 'Counted',
+};
+
+/// How to make a movement larger, in the word that its sentence uses.
+String _largerWords(String text) {
+  for (final String word in const <String>['higher', 'farther', 'taller']) {
+    if (text.contains(word)) return word[0].toUpperCase() + word.substring(1);
+  }
+  return 'More';
+}
+
+/// What the ring and its marker mean. The first session says each of them
+/// after a repetition, when the person has just seen it move.
+const List<MotionMessage> motionPictureTips = <MotionMessage>[
+  MotionMessage(
+    tone: MotionMessageTone.notice,
+    text: 'The ring shows how far you move',
+    spoken:
+        "The ring shows how far you move. The check mark is the guide's full "
+        'range.',
+  ),
+  MotionMessage(
+    tone: MotionMessageTone.notice,
+    text: "The white marker shows the guide's pace",
+    spoken: "The white marker shows the guide's pace.",
+  ),
+];
+
+/// Said after the fewest repetitions that a report needs.
+const MotionMessage motionMayStop = MotionMessage(
+  tone: MotionMessageTone.notice,
+  text: 'Stop here, or continue',
+  spoken: 'You can stop here, or continue.',
+);
+
+const Map<String, String> _praiseWords = <String, String>{
+  neutralEncouragement: 'Keep going',
+  'Your range of motion increased.': 'More range',
+  'Your pace was slower this time.': 'Good pace',
+  'That repetition was smoother.': 'Smooth',
+  'Your upper body stayed upright.': 'Upright',
+  'Your arms were straighter this time.': 'Straight',
+  'Both sides moved together.': 'Both sides',
+  'Your largest range of motion this session.': 'Largest',
+  "You reached the guide's full range.": 'Full range',
+};
+
 int _wordCount(String text) => text.trim().split(RegExp(r'\s+')).length;
+
+/// Tells the messages under it that the coach says them aloud.
+///
+/// A screen reader then leaves them alone, because two voices at once cannot
+/// be followed. Everything can still be read by touch.
+class MotionSpokenAloud extends InheritedWidget {
+  const MotionSpokenAloud({
+    super.key,
+    required this.isOn,
+    required super.child,
+  });
+
+  final bool isOn;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MotionSpokenAloud>()?.isOn ??
+      false;
+
+  @override
+  bool updateShouldNotify(MotionSpokenAloud oldWidget) =>
+      oldWidget.isOn != isOn;
+}
 
 /// Shows one [MotionMessage] in a band across the panel.
 class MotionMessageBand extends StatelessWidget {
@@ -133,12 +232,13 @@ class MotionMessageBand extends StatelessWidget {
       MotionMessageTone.lost => (motionNight, Colors.white),
     };
     final IconData? glyph = message.icon;
+    final String? words = message.words;
     final double size = motionHeadlineSize(context);
     final String? detail = message.detail;
     return Semantics(
-      liveRegion: true,
+      liveRegion: !MotionSpokenAloud.of(context),
       container: true,
-      label: <String>[message.spoken ?? message.text, ?detail].join(' '),
+      label: <String>[message.sentence, ?detail].join(' '),
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
@@ -146,62 +246,77 @@ class MotionMessageBand extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
             side: message.tone == MotionMessageTone.lost
-                ? const BorderSide(color: Colors.white, width: 3)
+                ? const BorderSide(color: motionLost, width: 4)
                 : BorderSide.none,
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Row(
-            children: <Widget>[
-              if (glyph != null) ...<Widget>[
-                _Sign(
-                  glyph: glyph,
-                  fill: ink,
-                  ink: fill,
-                  size: size * 1.4,
-                  isRound: message.tone == MotionMessageTone.praise,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints box) => Padding(
+            padding: words == null
+                ? const EdgeInsets.symmetric(horizontal: 18, vertical: 10)
+                : const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(
+              children: <Widget>[
+                if (glyph != null) ...<Widget>[
+                  _Sign(
+                    glyph: glyph,
+                    fill: ink,
+                    ink: fill,
+                    size: words == null
+                        ? size * 1.4
+                        : math.min(box.maxHeight - 24, 100),
+                    isRound: message.tone == MotionMessageTone.praise,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Flexible(
+                        child: MotionFittedText(
+                          words ?? message.text,
+                          maximumSize: words == null
+                              ? size
+                              : MotionLiveSizes.words,
+                          lineHeight: words == null ? 1.12 : 0.92,
+                          style: theme.headlineMedium!.copyWith(
+                            color: ink,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      // Two words fill the band alone.
+                      if (words == null && detail != null)
+                        _buildNear(context, detail, ink)
+                      else if (words != null &&
+                          !words.contains(' ') &&
+                          box.maxHeight > 100)
+                        _buildNear(context, message.text, ink),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 14),
               ],
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Flexible(
-                      child: MotionFittedText(
-                        message.text,
-                        maximumSize: size,
-                        style: theme.headlineMedium!.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    if (detail != null)
-                      Text(
-                        detail,
-                        // The band has a fixed height, so that nothing moves
-                        // when a message comes or goes.
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textScaler: MediaQuery.textScalerOf(
-                          context,
-                        ).clamp(maxScaleFactor: 1.2),
-                        style: theme.titleSmall!.copyWith(
-                          color: ink.withValues(alpha: 0.86),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// A line for someone near the phone. The band has a fixed height, so that
+  /// nothing moves when a message comes or goes.
+  Widget _buildNear(BuildContext context, String text, Color ink) => Text(
+    text,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+    style: Theme.of(context).textTheme.titleSmall!.copyWith(
+      color: ink.withValues(alpha: 0.86),
+      height: 1.15,
+    ),
+  );
 }
 
 /// The sign of a message on a solid shape. Praise is round and everything
