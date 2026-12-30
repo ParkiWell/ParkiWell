@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart';
 /// How long something that has just appeared ignores touches.
 const Duration kTouchSettle = Duration(milliseconds: 600);
 
-/// Ignores touches on [child] for [kTouchSettle], so the second tap of a tremor
+/// Ignores touches on [child] for [duration], so the second tap of a tremor
 /// cannot answer what the first tap opened.
 ///
 /// Only touches are held back. A screen reader, a switch, and a keyboard act on
@@ -12,18 +12,24 @@ const Duration kTouchSettle = Duration(milliseconds: 600);
 /// not reach what is behind [child] either.
 class SettleTouches extends StatefulWidget {
   /// Pauses when [child] first appears, and again each time [trigger] changes.
-  const SettleTouches({super.key, required this.child, this.trigger})
-    : _afterReturn = false;
+  const SettleTouches({
+    super.key,
+    required this.child,
+    this.trigger,
+    this.duration = kTouchSettle,
+  }) : _afterReturn = false;
 
-  /// Pauses while a page above this one is leaving and for [kTouchSettle] after
+  /// Pauses while a page above this one is leaving and for [duration] after
   /// it has gone. Two pages can have a button in one place, and a second tap
   /// would go through the leaving page to the button below.
   const SettleTouches.afterReturn({super.key, required this.child})
     : trigger = null,
+      duration = kTouchSettle,
       _afterReturn = true;
 
   final Widget child;
   final Object? trigger;
+  final Duration duration;
   final bool _afterReturn;
 
   @override
@@ -45,7 +51,7 @@ class _SettleTouchesState extends State<SettleTouches>
     super.initState();
     _pause = AnimationController(
       vsync: this,
-      duration: kTouchSettle,
+      duration: widget.duration,
       animationBehavior: AnimationBehavior.preserve,
     );
     if (!widget._afterReturn) _pause.forward();
@@ -54,6 +60,7 @@ class _SettleTouchesState extends State<SettleTouches>
   @override
   void didUpdateWidget(SettleTouches oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _pause.duration = widget.duration;
     if (oldWidget.trigger != widget.trigger) _pause.forward(from: 0);
   }
 

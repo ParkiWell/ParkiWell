@@ -11,6 +11,7 @@ import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/liquid_glass.dart' show raisedDecoration, surfaceDecoration;
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
 import '../widgets/silk.dart';
 import '../widgets/smooth_size.dart';
 import '../widgets/status_card.dart';
@@ -76,9 +77,6 @@ class MedicationCard extends StatefulWidget {
   /// How long a recorded dose is confirmed before the next one that waits.
   static const Duration hold = Duration(milliseconds: 1700);
 
-  /// How long the next dose ignores taps.
-  static const Duration settle = Duration(milliseconds: 600);
-
   @override
   State<MedicationCard> createState() => _MedicationCardState();
 }
@@ -89,9 +87,6 @@ class _MedicationCardState extends State<MedicationCard> {
   /// The answer that the silk confirms while another dose waits.
   DoseReceipt? _confirmed;
   Timer? _holdTimer;
-
-  bool _settling = false;
-  Timer? _settleTimer;
 
   /// True once a save takes long enough that the button should say so.
   bool _slowSave = false;
@@ -118,7 +113,6 @@ class _MedicationCardState extends State<MedicationCard> {
     super.didUpdateWidget(oldWidget);
     if (widget.isSaving != oldWidget.isSaving) _watchSave();
 
-    final before = _contentOf(oldWidget, _confirmed);
     if (_isNewlyTaken(oldWidget)) {
       _confirmed = widget.receipt;
       _holdTimer?.cancel();
@@ -127,20 +121,11 @@ class _MedicationCardState extends State<MedicationCard> {
       _holdTimer?.cancel();
       _confirmed = null;
     }
-    if (_contentOf(widget, _confirmed) == before) return;
-    // "Undo" stands about where "Mark as taken" was, and no other guard is
-    // between it and a second tap.
-    _settle(
-      _face == _Face.recorded
-          ? DoseRecorder.defaultSettle
-          : MedicationCard.settle,
-    );
   }
 
   @override
   void dispose() {
     _holdTimer?.cancel();
-    _settleTimer?.cancel();
     _slowTimer?.cancel();
     super.dispose();
   }
@@ -161,16 +146,7 @@ class _MedicationCardState extends State<MedicationCard> {
     return asked.moment.doses.every((dose) => answered.contains(dose.key));
   }
 
-  void _showNext() {
-    setState(() => _confirmed = null);
-    _settle(MedicationCard.settle);
-  }
-
-  void _settle(Duration time) {
-    _settling = true;
-    _settleTimer?.cancel();
-    _settleTimer = Timer(time, () => setState(() => _settling = false));
-  }
+  void _showNext() => setState(() => _confirmed = null);
 
   void _watchSave() {
     _slowTimer?.cancel();
@@ -192,14 +168,19 @@ class _MedicationCardState extends State<MedicationCard> {
     final face = _face;
     return SmoothSize(
       key: ValueKey<int>(widget.visit),
-      child: AnimatedSwitcher(
-        duration: still ? Duration.zero : AppMotion.standard,
-        layoutBuilder: _stackOnTop,
-        child: SizedBox(
-          key: ValueKey<_Face>(face),
-          width: double.infinity,
-          child: IgnorePointer(
-            ignoring: _settling,
+      child: SettleTouches(
+        trigger: _contentOf(widget, _confirmed),
+        // "Undo" stands about where "Mark as taken" was, and no other guard is
+        // between it and a second tap.
+        duration: face == _Face.recorded
+            ? DoseRecorder.defaultSettle
+            : kTouchSettle,
+        child: AnimatedSwitcher(
+          duration: still ? Duration.zero : AppMotion.standard,
+          layoutBuilder: _stackOnTop,
+          child: SizedBox(
+            key: ValueKey<_Face>(face),
+            width: double.infinity,
             child: switch (widget.slot) {
               DosesWaiting(:final moment) => _buildSilk(moment, still),
               final slot when widget.receipt != null => _Recorded(

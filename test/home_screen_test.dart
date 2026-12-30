@@ -116,6 +116,22 @@ void main() {
     expect(find.text('Undo'), findsOneWidget);
   });
 
+  testWidgets('a screen reader can undo an answer at once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    home.addMedication('a', 'Levodopa', '07:00');
+    await home.pump(tester);
+    await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
+    final undo = home.inCard(find.text('Undo'));
+    await waitUntil(tester, () => undo.evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester.getSemantics(undo),
+      isSemantics(hasTapAction: true, isButton: true),
+    );
+    semantics.dispose();
+    await home.wait(tester, DoseRecorder.defaultSettle);
+  });
+
   testWidgets('a double tap records one dose and spares the next one', (
     tester,
   ) async {
@@ -142,7 +158,7 @@ void main() {
       () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
     );
     await tester.runAsync(() => tester.tapAt(button));
-    await home.wait(tester, MedicationCard.settle);
+    await home.wait(tester, kTouchSettle);
     expect(home.store.medicationEvents, hasLength(1));
     expect(
       home.inCard(find.text('Levodopa marked as taken at 7:20 AM')),
@@ -177,7 +193,7 @@ void main() {
       tester,
       () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
     );
-    await home.wait(tester, MedicationCard.settle);
+    await home.wait(tester, kTouchSettle);
 
     await tester.runAsync(() => tester.tapAt(button));
     await waitUntil(tester, () => home.shows('Record another dose?'));
@@ -289,7 +305,7 @@ void main() {
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Taken at 8:00 AM'));
     await waitUntil(tester, () => home.store.medicationEvents.isNotEmpty);
-    await tester.pump(MedicationCard.settle);
+    await tester.pump(kTouchSettle);
 
     final event = home.store.medicationEvents.single;
     expect(

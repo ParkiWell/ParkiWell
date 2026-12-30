@@ -22,6 +22,7 @@ import 'package:parkiwell/utils/app_tab.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/status_card.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_bench.dart';
@@ -349,7 +350,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 50));
             expect(places(tester), before, reason: 'answer $answers');
           }
-          await home.wait(tester, MedicationCard.hold + MedicationCard.settle);
+          await home.wait(tester, MedicationCard.hold + kTouchSettle);
           expect(places(tester), before, reason: 'answer $answers');
         }
 
@@ -358,7 +359,7 @@ void main() {
           tester,
           () => home.inCard(find.text('Mark as taken')).evaluate().isNotEmpty,
         );
-        await home.wait(tester, MedicationCard.settle);
+        await home.wait(tester, kTouchSettle);
         expect(places(tester), before, reason: 'undo');
       });
     }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/dose_changes.dart';
+import '../services/open_work.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
@@ -141,7 +142,7 @@ class DoseRecorder extends ChangeNotifier {
     _store.addListener(_dropOldReceipt);
   }
 
-  static const Duration defaultSettle = Duration(milliseconds: 1200);
+  static const Duration defaultSettle = OpenWork.settleTime;
 
   /// How long the next answer is ignored after one was given.
   final Duration settle;
