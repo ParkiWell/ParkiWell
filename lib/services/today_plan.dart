@@ -387,11 +387,7 @@ class TodayPlan {
           session['title']?.toString() ?? '',
           id: session['id']?.toString() ?? '',
           isSpeech: session['type'] == 'speech',
-          isMotionCoach:
-              session['video_id']?.toString().startsWith(
-                motionSessionIdPrefix,
-              ) ??
-              false,
+          isMotionCoach: isMotionCoachSession(session),
         ),
       );
     }

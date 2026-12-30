@@ -258,12 +258,15 @@ const String _manualPrefix = 'manual:';
 
 /// The exercise that a practice entry with [videoId] was marked complete for,
 /// or null for a measured session, a routine, or a video.
-MotionExerciseDefinition? manualExerciseFor(String videoId) {
-  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
-    if (videoId == 'motion:${manualExerciseId(exercise)}') return exercise;
-  }
-  return null;
-}
+MotionExerciseDefinition? manualExerciseFor(String videoId) =>
+    _manualExercises[videoId];
+
+/// Built once, because the history asks for each of its rows.
+final Map<String, MotionExerciseDefinition> _manualExercises =
+    <String, MotionExerciseDefinition>{
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+        'motion:${manualExerciseId(exercise)}': exercise,
+    };
 
 const MotionExerciseVideoSegment sitNFitArmRaiseSegment =
     MotionExerciseVideoSegment(

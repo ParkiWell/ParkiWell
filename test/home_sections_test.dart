@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
@@ -28,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'home_bench.dart';
 import 'phone.dart';
 import 'real_font.dart';
+import 'whole_words.dart';
 
 /// Which sections Home has, where they stand, and that nothing moves them.
 void main() {
@@ -409,27 +409,6 @@ void main() {
   });
 
   group('with large text', () {
-    /// Fails when a line of a text on the card ends inside a word.
-    void expectWholeWords(WidgetTester tester, String text) {
-      final element = home.inCard(find.text(text)).evaluate().single;
-      final paragraph = tester.renderObject<RenderParagraph>(
-        find.descendant(
-          of: find.byElementPredicate((other) => other == element),
-          matching: find.byType(RichText),
-        ),
-      );
-      for (final word in RegExp('[^ -]+-?').allMatches(text)) {
-        final boxes = paragraph.getBoxesForSelection(
-          TextSelection(baseOffset: word.start, extentOffset: word.end),
-        );
-        expect(
-          boxes.map((box) => box.top).toSet(),
-          hasLength(1),
-          reason: '"${word[0]}" is on one line',
-        );
-      }
-    }
-
     for (final size in const [smallPhone, Size(375, 667)]) {
       testWidgets('both answers are in the first view on $size', (
         tester,
@@ -458,7 +437,7 @@ void main() {
         final bar = tester.getRect(find.byType(LiquidTabBar));
         final button = find.widgetWithText(ModernButton, 'Mark as taken');
         expect(tester.getRect(button).bottom, lessThanOrEqualTo(bar.top));
-        expectWholeWords(tester, 'Carbidopa-Levodopa');
+        expect(splitWords(tester), isEmpty);
         expect(
           home.inCard(find.text('25-100 mg extended release')),
           findsOneWidget,
@@ -469,7 +448,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         final undo = find.widgetWithText(ModernButton, 'Undo');
         expect(tester.getRect(undo).bottom, lessThanOrEqualTo(bar.top));
-        expectWholeWords(tester, 'Carbidopa-Levodopa');
+        expect(splitWords(tester), isEmpty);
         expect(tester.takeException(), isNull);
       });
     }

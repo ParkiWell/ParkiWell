@@ -59,13 +59,17 @@ Future<void> _logPractice(MotionSessionRecord record) =>
 
 /// Adds an exercise that someone did without the camera to the practice
 /// history, and returns the id of that entry. It has no Motion Coach result,
-/// because nothing was measured.
-Future<String> logManualExercise(MotionExerciseDefinition exercise) async {
+/// because nothing was measured. Without [completedAt] it was done now.
+Future<String> logManualExercise(
+  MotionExerciseDefinition exercise, {
+  DateTime? completedAt,
+}) async {
   final String id = const Uuid().v4();
   await Singleton().recordMotionCoachSession(
     recordId: id,
     routineId: manualExerciseId(exercise),
     title: 'Motion coach: ${exercise.shortTitle}',
+    completedAt: completedAt,
   );
   return id;
 }

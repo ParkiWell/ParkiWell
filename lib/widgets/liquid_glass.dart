@@ -652,7 +652,7 @@ class SectionHeading extends StatelessWidget {
           ),
           if (description != null) ...[
             const SizedBox(height: AppSpace.s1),
-            Text(
+            WholeWordText(
               description!,
               style: textTheme.bodyMedium?.copyWith(
                 color: context.colors.textSecondary,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../Manage/symptom_shortcuts.dart';
+import '../Recovery/open_guided_session.dart';
 import '../Recovery/recovery_data.dart';
 import '../home/dose_question.dart';
 import '../home/dose_recorder.dart';
@@ -12,7 +13,6 @@ import '../home/home_notice.dart';
 import '../home/keeps_height.dart';
 import '../home/medication_card.dart';
 import '../home/medication_rows.dart';
-import '../home/motion_coach_card.dart';
 import '../home/quick_actions.dart';
 import '../home/symptom_section.dart';
 import '../home/today_timeline.dart';
@@ -78,7 +78,6 @@ class _HomeData {
     required this.plan,
     required this.symptomsThisWeek,
     required this.suggestion,
-    required this.nextExercise,
   });
 
   factory _HomeData.read(Singleton store, DateTime now) {
@@ -95,13 +94,6 @@ class _HomeData {
     );
     final monday = PracticeWeek.startOf(now);
     final nextMonday = DateTime(monday.year, monday.month, monday.day + 7);
-    final hasUsedCoach = store.recoverySessions.any(
-      (session) =>
-          session['video_id']?.toString().startsWith(
-            Singleton.motionSessionIdPrefix,
-          ) ??
-          false,
-    );
     return _HomeData._(
       version: store.healthDataVersion,
       plan: plan,
@@ -112,9 +104,6 @@ class _HomeData {
             at,
       ],
       suggestion: practiceSuggestionOf(store),
-      nextExercise: hasUsedCoach
-          ? suggestExercise(store.recoverySessions).exercise
-          : null,
     );
   }
 
@@ -125,14 +114,11 @@ class _HomeData {
   /// The practice to lead with.
   final PracticeSuggestion? suggestion;
 
-  /// The exercise that Motion Coach names, or null for a person who has not
-  /// used it.
-  final MotionExerciseDefinition? nextExercise;
-
-  /// The name of the last session of today for which [test] is true.
-  String? doneToday(bool Function(PracticeMoment session) test) {
-    final done = plan.practice.where(test).toList()
-      ..sort((a, b) => a.at.compareTo(b.at));
+  /// The name of the last session of this kind today.
+  String? doneToday({required bool isSpeech}) {
+    final done =
+        plan.practice.where((session) => session.isSpeech == isSpeech).toList()
+          ..sort((a, b) => a.at.compareTo(b.at));
     final title = motionSessionTitle(done.lastOrNull?.title ?? '');
     return title.isEmpty ? null : title;
   }
@@ -292,11 +278,6 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     HomeTile.movementVideos => _open('/exerciseScreen'),
     HomeTile.speechVideos => _open('/speechScreen'),
   };
-
-  void _openVideo(GuidedSession session) {
-    _store.setCurrentUrl(session.videoId);
-    Navigator.pushNamed(context, session.playerRoute);
-  }
 
   /// Opens the result of a Motion Coach session when this device has it, and
   /// otherwise the practice history.
@@ -490,33 +471,23 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         },
       };
 
-  Widget _motionCoach({required bool isFilled, bool showsGoal = false}) {
-    final next = _data.nextExercise;
-    return MotionCoachCard(
-      key: widget.motionCoachKey,
-      next: next,
-      onOpenNext: next == null ? null : () => openMotionExercise(context, next),
-      onOpenAll: () => openMotionCoach(context),
-      doneToday: _data.doneToday((session) => session.isMotionCoach),
-      progress: showsGoal ? _progress(isSpeech: false) : null,
-      isFilled: isFilled,
-    );
-  }
+  Widget _motionCoach({required bool isFilled, bool showsGoal = false}) =>
+      MotionCoachEntry(
+        key: widget.motionCoachKey,
+        now: _clock.now(),
+        progress: showsGoal ? _progress(isSpeech: false) : null,
+        isFilled: isFilled,
+      );
 
   Widget _video(VideoSuggestion video, {required bool isCalm}) {
     final isSpeech = video.isSpeech;
-    final catalog = isSpeech ? _store.speeches : _store.exercises;
-    final session = GuidedSession.fromCatalog(
-      video.videoId,
-      isSpeech ? PracticeKind.speech : PracticeKind.movement,
-      catalog[video.videoId],
-    );
+    final session = GuidedSession.suggested(_store, video);
     return VideoCard(
       session: session,
-      onOpen: () => _openVideo(session),
+      onOpen: () => unawaited(openGuidedSession(context, session)),
       onOpenAll: () =>
           _openTile(isSpeech ? HomeTile.speechVideos : HomeTile.movementVideos),
-      doneToday: _data.doneToday((done) => done.isSpeech == isSpeech),
+      doneToday: _data.doneToday(isSpeech: isSpeech),
       progress: _progress(isSpeech: isSpeech),
       isFilled: isCalm && _data.plan.wantsPractice(isSpeech: isSpeech),
     );

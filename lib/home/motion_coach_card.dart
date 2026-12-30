@@ -19,6 +19,7 @@ class MotionCoachCard extends StatelessWidget {
     this.next,
     this.onOpenNext,
     this.doneToday,
+    this.reason,
     this.progress,
     this.isFilled = false,
   }) : assert(
@@ -38,6 +39,10 @@ class MotionCoachCard extends StatelessWidget {
   /// Short name of the exercise or the routine practiced today.
   final String? doneToday;
 
+  /// Why the exercise is worth doing now, as one short sentence. Leave it out
+  /// when the records give no reason.
+  final String? reason;
+
   /// The state of the weekly movement goal.
   final Widget? progress;
 
@@ -54,6 +59,7 @@ class MotionCoachCard extends StatelessWidget {
       next: next?.shortTitle,
       facts: next?.facts ?? const [],
       doneToday: doneToday,
+      reason: reason,
       progress: progress,
       isFilled: isFilled,
       main: next == null

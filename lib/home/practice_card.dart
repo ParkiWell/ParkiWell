@@ -35,11 +35,12 @@ class PracticeCard extends StatefulWidget {
     this.next,
     this.facts = const [],
     this.doneToday,
+    this.reason,
     this.progress,
     this.isFilled = false,
   });
 
-  /// A square mark. Large text takes its place.
+  /// A square mark, left out with large text.
   final Widget picture;
   final String title;
 
@@ -54,6 +55,9 @@ class PracticeCard extends StatefulWidget {
 
   /// Name of what was practiced today. It takes the place of [facts].
   final String? doneToday;
+
+  /// Why [next] is worth doing now, as one short sentence.
+  final String? reason;
 
   /// The state of the weekly goal.
   final Widget? progress;
@@ -98,23 +102,7 @@ class _PracticeCardState extends State<PracticeCard> {
             padding: const EdgeInsets.all(AppSpace.s4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    if (!large) ...[
-                      _Picture(child: widget.picture),
-                      const SizedBox(width: AppSpace.s4),
-                    ],
-                    Expanded(child: _words(context, showsFacts: !large)),
-                  ],
-                ),
-                if (widget.progress case final progress?) ...[
-                  const SizedBox(height: AppSpace.s4),
-                  progress,
-                ],
-                const SizedBox(height: AppSpace.s4),
-                _buttons(context),
-              ],
+              children: large ? _stacked(context) : _sideBySide(context),
             ),
           ),
         ),
@@ -122,51 +110,106 @@ class _PracticeCardState extends State<PracticeCard> {
     );
   }
 
-  Widget _words(BuildContext context, {required bool showsFacts}) {
+  List<Widget> _sideBySide(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final doneToday = widget.doneToday;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: WholeWordText(widget.title, style: textTheme.titleLarge),
-        ),
-        const SizedBox(height: AppSpace.hair),
-        MergeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (doneToday != null)
-                WholeWordText(
-                  'Done today: $doneToday',
-                  style: textTheme.bodyMedium,
+    return [
+      Row(
+        children: [
+          _Picture(child: widget.picture),
+          const SizedBox(width: AppSpace.s4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(widget.title, style: textTheme.titleLarge),
                 ),
-              if (widget.intro case final intro?)
-                WholeWordText(intro, style: textTheme.bodyMedium),
-              if (widget.next case final next?) ...[
-                WholeWordText('Next: $next', style: textTheme.titleSmall),
-                if (doneToday == null && showsFacts && widget.facts.isNotEmpty)
-                  MetadataLine(widget.facts),
+                const SizedBox(height: AppSpace.hair),
+                MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (doneToday != null)
+                        Text(
+                          'Done today: $doneToday',
+                          style: textTheme.bodyMedium,
+                        ),
+                      if (widget.intro case final intro?)
+                        Text(intro, style: textTheme.bodyMedium),
+                      if (widget.next case final next?) ...[
+                        Text('Next: $next', style: textTheme.titleSmall),
+                        if (doneToday == null && widget.facts.isNotEmpty)
+                          MetadataLine(widget.facts),
+                      ],
+                      if (widget.reason case final reason?)
+                        Text(reason, style: textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
               ],
-            ],
+            ),
           ),
-        ),
+        ],
+      ),
+      if (widget.progress case final progress?) ...[
+        const SizedBox(height: AppSpace.s4),
+        progress,
       ],
-    );
+      const SizedBox(height: AppSpace.s4),
+      _buttons(context),
+    ];
+  }
+
+  /// The card for large text. It starts with the name and the main button, so
+  /// both are in the first view of a small phone.
+  List<Widget> _stacked(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final next = widget.next;
+    return [
+      Semantics(
+        header: true,
+        child: WholeWordText(
+          next ?? widget.title,
+          style: textTheme.titleLarge,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.17,
+        ),
+      ),
+      const SizedBox(height: AppSpace.s3),
+      _mainButton(widget.main),
+      const SizedBox(height: AppSpace.s4),
+      MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (next != null)
+              WholeWordText(widget.title, style: textTheme.titleSmall),
+            if (widget.intro case final intro?)
+              WholeWordText(intro, style: textTheme.bodyMedium),
+            if (widget.doneToday case final done?)
+              WholeWordText('Done today: $done', style: textTheme.bodyMedium),
+            if (widget.reason case final reason?)
+              WholeWordText(reason, style: textTheme.bodyMedium),
+          ],
+        ),
+      ),
+      if (widget.progress case final progress?) ...[
+        const SizedBox(height: AppSpace.s4),
+        progress,
+      ],
+      if (widget.other case final other?) ...[
+        const SizedBox(height: AppSpace.s4),
+        _otherButton(other),
+      ],
+    ];
   }
 
   Widget _buttons(BuildContext context) {
     final main = _mainButton(widget.main);
     final other = widget.other;
     if (other == null) return main;
-    final outlined = ModernButton(
-      text: other.label,
-      semanticLabel: other.semanticLabel,
-      isOutlined: true,
-      padding: _buttonPadding,
-      onPressed: other.onPressed,
-    );
+    final outlined = _otherButton(other);
     return LayoutBuilder(
       builder: (context, box) => _labelFits(context, box.maxWidth)
           ? Row(
@@ -186,6 +229,14 @@ class _PracticeCardState extends State<PracticeCard> {
             ),
     );
   }
+
+  Widget _otherButton(PracticeAction action) => ModernButton(
+    text: action.label,
+    semanticLabel: action.semanticLabel,
+    isOutlined: true,
+    padding: _buttonPadding,
+    onPressed: action.onPressed,
+  );
 
   static const EdgeInsets _buttonPadding = EdgeInsets.symmetric(
     horizontal: AppSpace.s2,
