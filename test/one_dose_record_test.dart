@@ -9,8 +9,12 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// The only way to change how the plugin writes.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'phone.dart';
+import 'stores.dart';
 
 /// "Keep one record" says that a dose without a record is the one that is
 /// recorded beside it. The app then stops asking, and it never hides a dose that
@@ -221,5 +225,25 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pump();
+  });
+
+  testWidgets('a failed undo of "Keep one record" says so', (tester) async {
+    final now = DateTime.now();
+    addMedication('b', '00:00');
+    addTaken('gone', DateTime(now.year, now.month, now.day), now);
+    await pumpOnPhone(tester, const Scaffold(body: ManageScreen()));
+    await tester.pump(const Duration(seconds: 1));
+    await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
+    await tester.pump(kTouchSettle * 2);
+    await tapLive(tester, find.text('Keep one record'));
+    await tester.pump(kTouchSettle * 2);
+
+    SharedPreferencesStorePlatform.instance = FullStore('mutations');
+    await tapAndSettle(tester, find.text('Undo'));
+    expect(find.textContaining("Couldn't undo."), findsOneWidget);
+    expect(
+      store.medicationEvents.where((event) => event['status'] == 'taken'),
+      hasLength(1),
+    );
   });
 }

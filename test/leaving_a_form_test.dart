@@ -10,7 +10,7 @@ import 'package:parkiwell/widgets/edit_profile_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
-import 'slow_store.dart';
+import 'stores.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

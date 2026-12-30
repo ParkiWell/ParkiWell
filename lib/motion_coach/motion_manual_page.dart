@@ -51,8 +51,28 @@ class _MotionManualPageState extends State<MotionManualPage> {
     showAppMessageOn(
       messenger,
       '${widget.exercise.shortTitle} added to your practice history',
-      onUndo: () => unawaited(Singleton().deleteRecoverySessionById(id)),
+      onUndo: () => unawaited(_undo(messenger, id, widget.exercise)),
     );
+  }
+
+  static Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    String id,
+    MotionExerciseDefinition exercise,
+  ) async {
+    try {
+      await Singleton().deleteRecoverySessionById(id);
+      HapticUtils.mediumImpact();
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Practice could not be removed', error, stackTrace);
+      HapticUtils.error();
+      if (!messenger.mounted) return;
+      showAppMessageOn(
+        messenger,
+        "Couldn't undo. ${exercise.shortTitle} is still in your practice "
+        'history.',
+      );
+    }
   }
 
   @override

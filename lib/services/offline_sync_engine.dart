@@ -195,6 +195,8 @@ class OfflineSyncEngine {
   int _nextSequence = 1;
   bool _initialized = false;
   bool _isReplaying = false;
+
+  /// Ends with the last write, also when that failed. Its caller has the error.
   Future<void> _persistTail = Future<void>.value();
 
   /// Completes when the last [exclusively] ends. Null when none runs.
@@ -390,11 +392,7 @@ class OfflineSyncEngine {
     final current = _exclusive = done.future;
     try {
       await previous;
-      try {
-        await _persistTail;
-      } catch (_) {
-        // The caller of that write has the error.
-      }
+      await _persistTail;
       _checkOwner(removals);
       final result = await operation((mutations, {commit}) async {
         _checkOwner(removals);
@@ -676,11 +674,7 @@ class OfflineSyncEngine {
     _writes += 1;
     final completion = () async {
       try {
-        try {
-          await previous;
-        } catch (_) {
-          // A later snapshot must still be allowed to repair a failed write.
-        }
+        await previous;
         if (encodedJournal == null) {
           await _store.clear();
         } else {
@@ -690,7 +684,8 @@ class OfflineSyncEngine {
         _writes -= 1;
       }
     }();
-    _persistTail = completion;
+    // The next snapshot can repair a failed write.
+    _persistTail = completion.then<void>((_) {}, onError: (Object _) {});
     return completion;
   }
 }

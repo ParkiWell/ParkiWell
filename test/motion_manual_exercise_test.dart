@@ -8,9 +8,12 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// The only way to change how the plugin writes.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'phone.dart';
-import 'slow_store.dart';
+import 'stores.dart';
 
 void main() {
   final library = MotionReferenceLibrary();
@@ -88,6 +91,31 @@ void main() {
 
     await tapAndSettle(tester, find.text('Undo'));
     expect(singleton.recoverySessions, isEmpty);
+  });
+
+  testWidgets('a failed undo says that the exercise is still there', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      MotionExercisePage(
+        exercise: seatedArmRaiseExercise,
+        library: library,
+        history: MotionSessionHistory(),
+      ),
+      size: const Size(402, 1400),
+    );
+    await tester.tap(find.text('Do it without the camera'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Mark as complete'));
+
+    SharedPreferencesStorePlatform.instance = FullStore('mutations');
+    await tapAndSettle(tester, find.text('Undo'));
+    expect(
+      find.text("Couldn't undo. Arm raises is still in your practice history."),
+      findsOneWidget,
+    );
+    expect(singleton.recoverySessions, hasLength(1));
   });
 
   testWidgets('going back during a slow save leaves the exercise open', (

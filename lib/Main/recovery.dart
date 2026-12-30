@@ -198,7 +198,12 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   }
 
   Future<void> _removeSession(String id) async {
-    final removed = await singleton.deleteRecoverySessionById(id);
+    var removed = false;
+    try {
+      removed = await singleton.deleteRecoverySessionById(id);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Practice could not be removed', error, stackTrace);
+    }
     if (!mounted) return;
     removed ? HapticUtils.mediumImpact() : HapticUtils.error();
     showAppMessage(

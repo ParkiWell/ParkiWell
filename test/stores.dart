@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
-// The only way to slow down the writes of the plugin.
+// The only way to change how the plugin writes.
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
@@ -29,4 +29,17 @@ class SlowStore extends InMemorySharedPreferencesStore {
   /// Lets every write finish. Combine it with `waitUntil`, because the writes
   /// follow each other in real time.
   void release() => _gate.complete();
+}
+
+/// Preferences without room for the keys that contain [refused].
+class FullStore extends InMemorySharedPreferencesStore {
+  FullStore(this.refused) : super.empty();
+
+  String refused;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      key.contains(refused)
+      ? throw StateError('The storage is full')
+      : super.setValue(valueType, key, value);
 }
