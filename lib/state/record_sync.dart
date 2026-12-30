@@ -736,17 +736,9 @@ class RecordSync {
       _records.schedule.clear();
       _records.scheduleIDs.clear();
       for (final scheduleEntry in snapshot.schedules) {
-        final parsedData = _decodeDataField(scheduleEntry['data']);
-        _records.schedule.add(
-          // The other fields of the content pass through as they are.
-          MedicationRow.fromRecord({
-            ...parsedData,
-            'name': parsedData['name'] ?? scheduleEntry['title'],
-            'details': scheduleEntry['details'] ?? parsedData['details'],
-            'days': scheduleEntry['days'] ?? parsedData['days'],
-          }),
-        );
-        _records.scheduleIDs.add((scheduleEntry['id'] ?? '').toString());
+        final record = _medicationOf(scheduleEntry);
+        _records.schedule.add(MedicationRow.fromRecord(record));
+        _records.scheduleIDs.add(record['id'] as String);
       }
 
       _practice.recoverySessions
@@ -798,7 +790,7 @@ class RecordSync {
     }
   }
 
-  Map<String, dynamic> _decodeDataField(dynamic value) {
+  static Map<String, dynamic> _decodeDataField(dynamic value) {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) return Map<String, dynamic>.from(value);
     if (value is String && value.isNotEmpty) {
@@ -1083,93 +1075,160 @@ class RecordSync {
   }
 
   /// Gives the records new ids when they go to the account [uid] and another
-  /// one may have theirs. All stores change together.
+  /// one may have theirs.
   ///
   /// A record that comes back to the account that gave its id has that id
   /// again: see [idInAccount]. It is then one record there, and not two.
   Future<void> renewIdsFor(String uid) async {
     if (!_account.needsNewIds) return;
     await recoverSetAside();
-    await _changeStores((_, check) async {
+    await _renameIds(() {
       final from = _account.leftAccount;
-      String newId(String id) =>
+      return (id) =>
           id.trim().isEmpty ? id : idInAccount(id, from: from, to: uid);
-      Map<String, dynamic> renewed(Map<String, dynamic> record) => {
-        ...record,
-        for (final field in const ['id', 'schedule_id'])
-          if (record[field] case final String id) field: newId(id),
-        // A Motion Coach result in the queue has the whole record.
-        if (record['record'] case final Map<String, dynamic> result)
-          'record': renewed(result),
-      };
-
-      final history = MotionSessionHistory.shared;
-      if (!history.isLoaded) await history.load();
-      check();
-      final snapshot = _records.toSnapshot();
-      final progress = snapshot['recovery_progress'] as Map<String, dynamic>;
-      for (final (lists, key) in [
-        (snapshot, 'logs'),
-        (snapshot, 'schedules'),
-        (snapshot, 'medication_events'),
-        (progress, 'sessions'),
-      ]) {
-        lists[key] = [
-          for (final record in lists[key] as List<Map<String, dynamic>>)
-            renewed(record),
-        ];
-      }
-      final prefs = await _prefs;
-      await _allOrNothing(
-        const <String>[
-          localCacheKey,
-          SharedPreferencesMutationJournalStore.defaultStorageKey,
-          MotionSessionHistory.storageKey,
-          AccountState.leftAccountKey,
-        ],
-        check: check,
-        write: (commit) async {
-          await history.renewIds(newId);
-          check();
-          await _secureCache();
-          final sealed = await _cacheStore.seal(jsonEncode(snapshot));
-          check();
-          if (!await prefs.setString(localCacheKey, sealed)) {
-            throw StateError('The records with new ids were not stored');
-          }
-          check();
-          await _account.noteLeftAccount(uid);
-          check();
-          await _queue.engine.replaceAll(
-            (mutation) => SyncMutation(
-              // The server remembers the ids of changes too.
-              mutationId: _uuid.v4(),
-              entityType: mutation.entityType,
-              entityId: newId(mutation.entityId),
-              operation: mutation.operation,
-              payload: renewed(mutation.payload),
-              clientUpdatedAt: mutation.clientUpdatedAt,
-              sequence: mutation.sequence,
-            ),
-            commit: commit,
-          );
-        },
-        undo: () async {
-          _account.leftAccount = from;
-          await history.load();
-        },
-      );
-      void renewList(List<String> ids) =>
-          ids.setAll(0, ids.map(newId).toList());
-      void renewRecords(List<Map<String, dynamic>> records) =>
-          records.setAll(0, records.map(renewed).toList());
-      renewList(_records.logIDs);
-      renewList(_records.scheduleIDs);
-      renewRecords(_records.medicationEvents);
-      renewRecords(_practice.recoverySessions);
-      _records.invalidateAnalytics();
-    });
+    }, movesTo: uid);
   }
+
+  /// Makes each medication here one with the same medication of the account
+  /// [uid], so that a guest who signs in does not have it twice. Its dose
+  /// records then belong to the medication of the account.
+  ///
+  /// Only the same content counts, and each medication of the account is used
+  /// once. Two medications with one name can be two forms of a drug.
+  Future<void> joinMedications(String uid) async {
+    await recoverSetAside();
+    if (_records.schedule.isEmpty) return;
+    final rows = await _account.whileCurrent(_cloud.getSchedules(uid));
+    final joined = <String, String>{};
+    await _renameIds(
+      () {
+        final here =
+            _records.toSnapshot()['schedules'] as List<Map<String, dynamic>>;
+        final idsHere = {for (final record in here) record['id']};
+        final known = {for (final row in rows) row['id']};
+        final free = [
+          for (final row in rows)
+            if (!idsHere.contains(row['id'])) _medicationOf(row),
+        ];
+        for (final record in here) {
+          if (known.contains(record['id'])) continue;
+          final index = free.indexWhere(
+            (other) => medicationContent(other) == medicationContent(record),
+          );
+          if (index < 0) continue;
+          joined[record['id'] as String] = free.removeAt(index)['id'] as String;
+        }
+        return joined.isEmpty ? null : (id) => joined[id] ?? id;
+      },
+      // The account has the medication already, with everything that belongs to
+      // it, so the copy of this device is not sent.
+      isSent: (mutation) => !joined.containsKey(mutation.entityId),
+    );
+  }
+
+  /// The content of a medication from its [row] in the account. Fields that
+  /// this version does not read are included.
+  static Map<String, dynamic> _medicationOf(Map<String, dynamic> row) {
+    final data = _decodeDataField(row['data']);
+    return {
+      ...data,
+      'id': row['id']?.toString() ?? '',
+      'name': data['name'] ?? row['title'],
+      'details': row['details'] ?? data['details'],
+      'days': row['days'] ?? data['days'],
+    };
+  }
+
+  /// Gives the records other ids. All stores change together or none does.
+  ///
+  /// [names] runs once nothing else can change the records, and returns the new
+  /// id for each id, or null to change nothing. [movesTo] is the account that
+  /// the ids are for when every record gets a new one. A waiting change for
+  /// which [isSent] returns false is dropped.
+  Future<void> _renameIds(
+    String Function(String id)? Function() names, {
+    String? movesTo,
+    bool Function(SyncMutation mutation)? isSent,
+  }) => _changeStores((_, check) async {
+    final newId = names();
+    if (newId == null) return;
+    final from = _account.leftAccount;
+    Map<String, dynamic> renewed(Map<String, dynamic> record) => {
+      ...record,
+      for (final field in const ['id', 'schedule_id'])
+        if (record[field] case final String id) field: newId(id),
+      // A Motion Coach result in the queue has the whole record.
+      if (record['record'] case final Map<String, dynamic> result)
+        'record': renewed(result),
+    };
+
+    final history = MotionSessionHistory.shared;
+    if (!history.isLoaded) await history.load();
+    check();
+    final snapshot = _records.toSnapshot();
+    final progress = snapshot['recovery_progress'] as Map<String, dynamic>;
+    for (final (lists, key) in [
+      (snapshot, 'logs'),
+      (snapshot, 'schedules'),
+      (snapshot, 'medication_events'),
+      (progress, 'sessions'),
+    ]) {
+      lists[key] = [
+        for (final record in lists[key] as List<Map<String, dynamic>>)
+          renewed(record),
+      ];
+    }
+    final prefs = await _prefs;
+    await _allOrNothing(
+      const <String>[
+        localCacheKey,
+        SharedPreferencesMutationJournalStore.defaultStorageKey,
+        MotionSessionHistory.storageKey,
+        AccountState.leftAccountKey,
+      ],
+      check: check,
+      write: (commit) async {
+        if (movesTo != null) await history.renewIds(newId);
+        check();
+        await _secureCache();
+        final sealed = await _cacheStore.seal(jsonEncode(snapshot));
+        check();
+        if (!await prefs.setString(localCacheKey, sealed)) {
+          throw StateError('The records with new ids were not stored');
+        }
+        check();
+        if (movesTo != null) await _account.noteLeftAccount(movesTo);
+        check();
+        await _queue.engine.replaceAll(
+          (mutation) => isSent?.call(mutation) ?? true
+              ? SyncMutation(
+                  // The server remembers the ids of changes too.
+                  mutationId: _uuid.v4(),
+                  entityType: mutation.entityType,
+                  entityId: newId(mutation.entityId),
+                  operation: mutation.operation,
+                  payload: renewed(mutation.payload),
+                  clientUpdatedAt: mutation.clientUpdatedAt,
+                  sequence: mutation.sequence,
+                )
+              : null,
+          commit: commit,
+        );
+      },
+      undo: () async {
+        _account.leftAccount = from;
+        await history.load();
+      },
+    );
+    void renewList(List<String> ids) => ids.setAll(0, ids.map(newId).toList());
+    void renewRecords(List<Map<String, dynamic>> records) =>
+        records.setAll(0, records.map(renewed).toList());
+    renewList(_records.logIDs);
+    renewList(_records.scheduleIDs);
+    renewRecords(_records.medicationEvents);
+    renewRecords(_practice.recoverySessions);
+    _records.invalidateAnalytics();
+  });
 
   Future<RestorePlan> _storeRestore(
     RestorePreview preview,

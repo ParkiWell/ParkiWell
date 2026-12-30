@@ -169,6 +169,7 @@ class AccountLifecycle {
       // a guest that is not in the queue by then would be lost. When it cannot
       // be queued, this device stays the one of a guest.
       if (needsRecords) {
+        if (existing != null) await _sync.joinMedications(uid);
         await _sync.queueUnqueuedRecords();
         await _motion.queueGuestSessions();
       }

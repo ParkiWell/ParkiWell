@@ -47,6 +47,9 @@ class AccountServer {
   /// False once the account has no profile row.
   bool hasProfile = true;
 
+  /// What the app wrote to the profile row. The name is always the same.
+  final Map<String, Object?> profile = {};
+
   /// Deletes the account and then breaks the connection.
   bool losesDeletionAnswer = false;
 
@@ -93,6 +96,7 @@ class AccountServer {
     resultsDeletedThrough = null;
     onRequest = null;
     hasProfile = true;
+    profile.clear();
     losesDeletionAnswer = false;
     hasDeletionFunction = true;
     failingAfterDeletion.clear();
@@ -204,15 +208,20 @@ class AccountServer {
         return '{"ok":true}';
       case '/rest/v1/users' when request.method == 'POST':
         hasProfile = true;
+        final sent = jsonDecode(request.body);
+        profile.addAll(
+          (sent is List ? sent.single : sent) as Map<String, Object?>,
+        );
         return '';
       case '/rest/v1/users' when request.method == 'PATCH':
+        profile.addAll(jsonDecode(request.body) as Map<String, Object?>);
         return jsonEncode([
           if (hasProfile) {'id': user},
         ]);
       case '/rest/v1/users' when request.method == 'GET':
         return jsonEncode([
           if (hasProfile)
-            {'id': user, 'name': 'Ada', 'email': 'ada@example.com'},
+            {'email': 'ada@example.com', ...profile, 'name': 'Ada', 'id': user},
         ]);
       case '/rest/v1/users' when request.method == 'DELETE':
         // Every other table refers to this one with "on delete cascade".

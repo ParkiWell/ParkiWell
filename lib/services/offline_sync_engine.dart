@@ -526,13 +526,13 @@ class OfflineSyncEngine {
   }
 
   /// Replaces each waiting and each refused change with what [change] returns
-  /// for it. It must run inside [exclusively], like [_changeAll].
+  /// for it, and drops it for null. It must run inside [exclusively], like [_changeAll].
   Future<void> replaceAll(
-    SyncMutation Function(SyncMutation mutation) change, {
+    SyncMutation? Function(SyncMutation mutation) change, {
     Future<void> Function()? commit,
   }) => _changeAll(() {
-    final waiting = pendingMutations.map(change).toList();
-    final refused = deadLetteredMutations.map(change).toList();
+    final waiting = pendingMutations.map(change).nonNulls.toList();
+    final refused = deadLetteredMutations.map(change).nonNulls.toList();
     _pendingByEntity.clear();
     deadLetteredMutations
       ..clear()
