@@ -75,10 +75,11 @@ class HomeLayout {
     );
   }
 
-  /// The areas that can be important besides [first]. Each of them changes a
-  /// place on Home. An area that already comes next is left out, because
-  /// choosing it would do nothing.
-  static List<CareFocus> othersBeside(CareFocus? first) {
+  /// The areas that can be important besides the first one. An area that already
+  /// comes next is left out, because choosing it would do nothing. One that is
+  /// chosen stays, so that the person can turn it off.
+  static List<CareFocus> othersBeside(Priorities priorities) {
+    final first = priorities.first;
     String placesOf(Set<CareFocus> chosen) {
       final layout = HomeLayout.of(Priorities(chosen: chosen, first: first));
       return '${layout.tiles} ${layout.weekRows} ${layout.detailsNextDose}';
@@ -87,7 +88,9 @@ class HomeLayout {
     return [
       for (final area in CareFocus.values)
         if (area != first &&
-            (first == null || placesOf({first, area}) != placesOf({first})))
+            (first == null ||
+                priorities.includes(area) ||
+                placesOf({first, area}) != placesOf({first})))
           area,
     ];
   }

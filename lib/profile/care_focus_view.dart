@@ -13,6 +13,7 @@ import '../widgets/app_page.dart';
 import '../widgets/choice_tile.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
 
 /// The name of each area, and what Home shows when it comes first.
 ({String label, String contents}) careFocusWords(CareFocus focus) =>
@@ -156,7 +157,7 @@ class PriorityChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = value.first;
     final hasChoice = value.chosen.isNotEmpty;
-    final others = HomeLayout.othersBeside(first);
+    final others = HomeLayout.othersBeside(value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -193,18 +194,23 @@ class PriorityChoices extends StatelessWidget {
             ].join(' '),
           ),
           const SizedBox(height: AppSpace.heading),
-          ChoiceGrid(
-            columns: others.length.clamp(1, 3),
-            minCellWidth: 104,
-            children: [
-              for (final focus in others)
-                ChoiceTile(
-                  label: careFocusWords(focus).label,
-                  selected: value.includes(focus),
-                  exclusive: false,
-                  onTap: () => _toggleOther(focus),
-                ),
-            ],
+          // A tile can go when it is turned off, and the next one takes its
+          // place under the finger.
+          SettleTouches(
+            trigger: '$others',
+            child: ChoiceGrid(
+              columns: others.length.clamp(1, 3),
+              minCellWidth: 104,
+              children: [
+                for (final focus in others)
+                  ChoiceTile(
+                    label: careFocusWords(focus).label,
+                    selected: value.includes(focus),
+                    exclusive: false,
+                    onTap: () => _toggleOther(focus),
+                  ),
+              ],
+            ),
           ),
         ],
       ],
