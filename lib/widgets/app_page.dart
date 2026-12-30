@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
@@ -8,9 +9,11 @@ import 'adaptive_layout.dart';
 import 'canvas_rows.dart' show rowsShowChevron;
 import 'liquid_glass.dart';
 import 'page_scroll.dart';
+import 'page_title.dart';
 import 'settle_touches.dart';
 
 export 'page_scroll.dart' show PageScroll;
+export 'page_title.dart' show PageTitle;
 
 /// Scales an icon size with the text size, as SF Symbols do with Dynamic
 /// Type, up to 1.6 times [size], so an icon stays in proportion to its
@@ -130,12 +133,17 @@ class AppTopBar extends StatelessWidget {
   /// the smaller centered title.
   final bool large;
 
+  /// Shows the title of a page only while this is true. The title then never
+  /// takes a line of its own, so the bar keeps its height. Null shows it always.
+  final ValueListenable<bool>? showsTitle;
+
   const AppTopBar({
     super.key,
     required this.title,
     this.leading,
     this.actions = const [],
     this.large = false,
+    this.showsTitle,
   });
 
   /// The bar stays on screen while the page scrolls, so its title grows less
@@ -174,6 +182,22 @@ class AppTopBar extends StatelessWidget {
             style: style,
           ),
         );
+
+  Widget _whenShown(Widget title) {
+    final showsTitle = this.showsTitle;
+    if (showsTitle == null) return title;
+    return ValueListenableBuilder(
+      valueListenable: showsTitle,
+      builder: (context, shown, title) => AnimatedOpacity(
+        opacity: shown ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.quick,
+        child: ExcludeSemantics(excluding: !shown, child: title),
+      ),
+      child: title,
+    );
+  }
 
   Widget _tabBar(BuildContext context, BoxConstraints box) {
     final style = Theme.of(context).textTheme.headlineLarge;
@@ -245,7 +269,9 @@ class AppTopBar extends StatelessWidget {
                 children: [
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: side),
-                    child: _title(style, scaler, align: TextAlign.center),
+                    child: _whenShown(
+                      _title(style, scaler, align: TextAlign.center),
+                    ),
                   ),
                   buttons,
                 ],
@@ -253,7 +279,7 @@ class AppTopBar extends StatelessWidget {
             : buttons,
       ),
     );
-    if (fitsBetweenButtons) return bar;
+    if (fitsBetweenButtons || showsTitle != null) return bar;
 
     // A long title or large text moves below the buttons, where it has the
     // full width.
@@ -300,6 +326,10 @@ Size topBarLimit(BuildContext context) =>
 /// its bars as [MediaQuery] padding, which [PageScroll] and [pagePadding] read.
 class AppPage extends StatefulWidget {
   final String title;
+
+  /// True for a page whose content starts with a [PageTitle]. The bar shows
+  /// [title] only after that one scrolled away, so the page has one title.
+  final bool hasPageTitle;
   final Widget body;
   final List<Widget> actions;
 
@@ -326,6 +356,7 @@ class AppPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.body,
+    this.hasPageTitle = false,
     this.actions = const [],
     this.dock,
     this.onBack,
@@ -344,6 +375,14 @@ class _AppPageState extends State<AppPage> {
 
   /// Keeps the state of the docked button while it changes its place.
   final GlobalKey _dockKey = GlobalKey();
+
+  final ValueNotifier<bool> _pageTitleIsAway = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _pageTitleIsAway.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -375,6 +414,7 @@ class _AppPageState extends State<AppPage> {
           preferredSize: topBarLimit(context),
           child: AppTopBar(
             title: cramped ? '' : widget.title,
+            showsTitle: widget.hasPageTitle ? _pageTitleIsAway : null,
             leading: widget.showBack
                 ? GlassIconButton(
                     icon: AppIcons.back,
@@ -421,7 +461,10 @@ class _AppPageState extends State<AppPage> {
         body: FocusTraversalGroup(
           child: DockAtEnd(
             dock: cramped ? dock : null,
-            child: BelowTopBar(child: widget.body),
+            child: PageTitleScope(
+              isAway: _pageTitleIsAway,
+              child: BelowTopBar(child: widget.body),
+            ),
           ),
         ),
       ),
