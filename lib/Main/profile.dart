@@ -128,23 +128,30 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     final enabled = await _reminders.remindersEnabled();
     final realName = await _singleton.getCommunityUseRealName();
     if (!mounted) return;
-    setState(() {
-      _reminderValue = describeReminders(enabled: enabled, allowed: true);
+    void show(String? reminders) {
+      if (reminders == _reminderValue && realName == _realName) return;
+      _reminderValue = reminders;
       _realName = realName;
-    });
+      updateWhenShown();
+    }
+
+    // The device answers through a plugin, which can take longer. The value from
+    // before stays until then.
+    if (!enabled || _reminderValue == null) {
+      show(describeReminders(enabled: enabled, allowed: true));
+    } else {
+      show(_reminderValue);
+    }
     if (!enabled) return;
-    // The device answers through a plugin, which can take longer.
     final allowed = await notificationsAllowed();
-    if (!mounted || allowed) return;
-    setState(() {
-      _reminderValue = describeReminders(enabled: true, allowed: false);
-    });
+    if (mounted) show(describeReminders(enabled: true, allowed: allowed));
   }
 
   Future<void> _checkEmail() async {
     final confirmed = await _singleton.isCurrentUserEmailVerified();
     if (!mounted || confirmed == _emailConfirmed) return;
-    setState(() => _emailConfirmed = confirmed);
+    _emailConfirmed = confirmed;
+    updateWhenShown();
   }
 
   Future<void> _sendEmailAgain() async {
