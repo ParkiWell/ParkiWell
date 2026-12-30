@@ -411,6 +411,43 @@ void main() {
       singleton.recoverySessions.clear();
     });
 
+    testWidgets('an older video never passes for a session of today', (
+      tester,
+    ) async {
+      await openReport(
+        tester,
+        exercise: _reach,
+        source: MotionVideoSource.other,
+        recordedNow: false,
+      );
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(
+        find.textContaining(RegExp('^Video added: Today')),
+        findsOneWidget,
+      );
+      await leave(tester);
+
+      // The same report from the history, as it was stored.
+      final MotionSessionRecord stored = MotionSessionRecord.fromJson(
+        history.entries.single.toLocalJson(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: StoredMotionReportScreen(record: stored, history: history),
+        ),
+      );
+      await settle(tester);
+      expect(find.textContaining(RegExp('^Today')), findsNothing);
+      expect(
+        find.textContaining(RegExp('^Video added: Today')),
+        findsOneWidget,
+      );
+      expect(history.sessionsThisWeek(), 0);
+      expect(history.lastPracticeOf(_reach), isNull);
+    });
+
     testWidgets('tells the person about others and a cut video', (
       tester,
     ) async {
@@ -651,6 +688,36 @@ void main() {
       expect(logged.single.id, record.id);
     }
 
+    testWidgets('are kept while the video is still analyzed', (tester) async {
+      await openReport(tester, exercise: _reach, counted: 5);
+      expectKept(5, MotionStepStatus.completed);
+      final MotionSessionRecord kept = history.entries.single;
+
+      // The report takes the place of the count, at the same time.
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(history.entries.single.report, isNotNull);
+      expect(history.entries.single.id, kept.id);
+      expect(history.entries.single.completedAt, kept.completedAt);
+      expect(logged, hasLength(1));
+    });
+
+    testWidgets('are kept when the report cannot be saved', (tester) async {
+      final _FlakyHistory flaky = _FlakyHistory()..works = true;
+      history = flaky;
+      await openReport(tester, exercise: _reach, counted: 5);
+      expectKept(5, MotionStepStatus.completed);
+      flaky.works = false;
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expectKept(5, MotionStepStatus.completed);
+      flaky.works = true;
+      await tester.tap(find.text('Try saving again'));
+      await settle(tester);
+      expect(flaky.entries.single.report, isNotNull);
+      expect(logged, hasLength(1));
+    });
+
     testWidgets('are kept when the video cannot be measured', (tester) async {
       await openReport(tester, exercise: _reach, counted: 3);
       platform.complete(
@@ -665,6 +732,8 @@ void main() {
       );
       expect(find.text('No result was saved.'), findsNothing);
       expectKept(3, MotionStepStatus.completed);
+      // The record says why it has no result.
+      expect(history.entries.single.steps.single.reasonCodes, isNotEmpty);
     });
 
     testWidgets('are kept when the video cannot be read, and a later report '
@@ -836,7 +905,7 @@ void main() {
       platform.complete(analysisOf(replaySamples(_armRaise, clearView: true)));
       await settle(tester);
       expect(find.text('Cancel and delete'), findsNothing);
-      expect(find.text('Session results'), findsOneWidget);
+      expect(find.text('Exercise report'), findsOneWidget);
       expect(history.entries, hasLength(1));
     });
 

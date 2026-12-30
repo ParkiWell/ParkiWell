@@ -55,7 +55,7 @@ class MotionMessage {
       ExerciseCueKind.amplitude ||
       ExerciseCueKind.symmetry ||
       ExerciseCueKind.straighterElbows ||
-      ExerciseCueKind.straighterKnee => 'Only if comfortable.',
+      ExerciseCueKind.straighterKnee => onlyIfComfortable,
       _ => null,
     },
     spoken: cue.text,
@@ -71,13 +71,26 @@ class MotionMessage {
   final String? words;
   final IconData? icon;
 
-  /// A quieter second line for someone near the phone.
+  /// A quieter second line for someone near the phone. It can hold the condition
+  /// of a suggestion, so it is shown whenever there is one word above it.
   final String? detail;
 
   /// What speech and screen readers say when it differs from [text].
   final String? spoken;
 
   String get sentence => spoken ?? text;
+
+  /// What a screen reader says: [sentence] and then [detail], with the condition
+  /// of a suggestion only once.
+  String get label {
+    final String? detail = this.detail;
+    if (detail == null ||
+        (detail == onlyIfComfortable && sentence.contains('if comfortable'))) {
+      return sentence;
+    }
+    // Without a period, both would be read as one sentence.
+    return '$sentence${sentence.endsWith('.') ? '' : '.'} $detail';
+  }
 }
 
 /// The sign beside a cue. Praise always has a check, and only praise has one.
@@ -93,6 +106,9 @@ IconData? _iconFor(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.differentMovement => AppIcons.refresh,
   _ => AppIcons.movement,
 };
+
+/// The condition of a suggestion, on a line of its own.
+const String onlyIfComfortable = 'Only if comfortable.';
 
 /// The engine's encouragement for a movement that did not earn praise.
 const String neutralEncouragement = 'Keep going at your own pace.';
@@ -137,11 +153,11 @@ String cueWords(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.smoothness => 'Smooth',
   ExerciseCueKind.symmetry => 'Evenly',
   ExerciseCueKind.alternation => 'Other side',
-  ExerciseCueKind.returnToStart => 'Go back',
+  ExerciseCueKind.returnToStart => 'Return',
   ExerciseCueKind.bothSides => 'Both sides',
   ExerciseCueKind.sideLean => 'Stay tall',
-  ExerciseCueKind.straighterElbows => 'Straight arms',
-  ExerciseCueKind.straighterKnee => 'Straight leg',
+  ExerciseCueKind.straighterElbows ||
+  ExerciseCueKind.straighterKnee => 'Straight',
   ExerciseCueKind.smallerRange => 'Smaller',
   ExerciseCueKind.differentMovement => 'Not counted',
   ExerciseCueKind.readyToStart => 'Begin',
@@ -180,14 +196,21 @@ const MotionMessage motionMayStop = MotionMessage(
   spoken: 'You can stop here, or continue.',
 );
 
+/// Shown shortly before the time of an exercise is over.
+const MotionMessage motionEndsSoon = MotionMessage(
+  tone: MotionMessageTone.notice,
+  icon: AppIcons.clock,
+  words: 'Ending',
+  text: 'This exercise will end soon',
+);
+
 const Map<String, String> _praiseWords = <String, String>{
   neutralEncouragement: 'Keep going',
   'Your range of motion increased.': 'More range',
-  'Your pace was slower this time.': 'Good pace',
-  'That repetition was smoother.': 'Smooth',
+  'Your pace was slower this time.': 'Slower pace',
+  'That repetition was smoother.': 'Smoother',
   'Your upper body stayed upright.': 'Upright',
   'Your arms were straighter this time.': 'Straight',
-  'Both sides moved together.': 'Both sides',
   'Your largest range of motion this session.': 'Largest',
   "You reached the guide's full range.": 'Full range',
 };
@@ -238,7 +261,7 @@ class MotionMessageBand extends StatelessWidget {
     return Semantics(
       liveRegion: !MotionSpokenAloud.of(context),
       container: true,
-      label: <String>[message.sentence, ?detail].join(' '),
+      label: message.label,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
@@ -287,13 +310,13 @@ class MotionMessageBand extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Two words fill the band alone.
-                      if (words == null && detail != null)
-                        _buildNear(context, detail, ink)
-                      else if (words != null &&
+                      // More than one word fills the band alone.
+                      if (words != null &&
                           !words.contains(' ') &&
-                          box.maxHeight > 100)
+                          box.maxHeight > (detail == null ? 100 : 120))
                         _buildNear(context, message.text, ink),
+                      if (detail != null && !(words?.contains(' ') ?? false))
+                        _buildNear(context, detail, ink),
                     ],
                   ),
                 ),

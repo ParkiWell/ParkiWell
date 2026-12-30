@@ -5,8 +5,10 @@ import '../legal/legal_acceptance.dart';
 import '../services/cloud_backend_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
+import 'motion_analysis.dart' show motionCoachEngineVersion;
 import 'motion_coach_preferences.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
 
 /// A short summary under the measured results of a routine.
@@ -35,7 +37,29 @@ class MotionAiSummaryCard extends StatefulWidget {
 }
 
 class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
-  late final Future<String?> _generated = _fetchWithRetry();
+  MotionSessionRecord? get _record =>
+      widget.record ?? MotionSessionHistory.shared.byId(widget.sessionId);
+
+  /// Null when a generated summary could contradict this page, and then the
+  /// measurements are shown at once.
+  late final Future<String?>? _generated = _isDescribedAlike(_record)
+      ? _fetchWithRetry()
+      : null;
+
+  /// Whether the server describes [record] with the numbers of this page.
+  ///
+  /// An earlier server version counts exercises that were skipped or never
+  /// started. Every version reads the scores as they were stored, and this
+  /// page computes them again for a session of an earlier engine.
+  static bool _isDescribedAlike(MotionSessionRecord? record) =>
+      record != null &&
+      record.engineVersion == motionCoachEngineVersion &&
+      !record.steps.any(
+        (step) => switch (record.statusOf(step)) {
+          MotionStepStatus.skipped || MotionStepStatus.notStarted => true,
+          _ => false,
+        },
+      );
 
   /// The session reaches the server through the sync journal, so the first
   /// request usually arrives before it. A few spaced retries cover that delay.
@@ -71,9 +95,8 @@ class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
   Widget _buildSummary(BuildContext context, AsyncSnapshot<String?> snapshot) {
     final TextTheme text = Theme.of(context).textTheme;
     final String? generated = snapshot.data;
-    final bool isWaiting = snapshot.connectionState != ConnectionState.done;
-    final MotionSessionRecord? record =
-        widget.record ?? MotionSessionHistory.shared.byId(widget.sessionId);
+    final bool isWaiting = snapshot.connectionState == ConnectionState.waiting;
+    final MotionSessionRecord? record = _record;
     final List<String> measured = record == null
         ? const <String>[]
         : measuredSessionSummary(record);
@@ -98,7 +121,7 @@ class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
                 in (generated == null ? measured : <String>[generated]).indexed)
               Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : AppSpace.s2),
-                child: Text(line, style: text.bodyLarge),
+                child: ScoreText(line, style: text.bodyLarge),
               ),
             const SizedBox(height: AppSpace.s2),
             Text(
@@ -175,10 +198,10 @@ String? _exerciseName(MotionSessionStep step) {
 String? _closestAndLeastClose(MotionSessionStep step) {
   final List<(String, int)> scores =
       <(String, double?)>[
-            ('range of motion', step.rangeScore),
-            ('pace', step.tempoScore),
-            ('smoothness', step.smoothnessScore),
-            ('left and right symmetry', step.symmetryScore),
+            ('Range of motion', step.rangeScore),
+            ('Pace', step.tempoScore),
+            ('Smoothness', step.smoothnessScore),
+            ('Left and right symmetry', step.symmetryScore),
           ]
           .where(((String, double?) score) => score.$2 != null)
           .map(((String, double?) score) => (score.$1, score.$2!.round()))
@@ -191,6 +214,6 @@ String? _closestAndLeastClose(MotionSessionStep step) {
   if (name == null) return null;
   // A tie leaves nothing to single out.
   if (high == scores[1].$2 || low == scores[scores.length - 2].$2) return null;
-  return '$name: The closest match to the reference movement was $best '
-      '($high/100). The least close was $least ($low/100).';
+  return '$name: $best matched the reference movement most closely '
+      '($high/100). $least matched it least closely ($low/100).';
 }

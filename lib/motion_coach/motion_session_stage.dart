@@ -292,7 +292,7 @@ class MotionVoiceButton extends StatelessWidget {
       container: true,
       button: true,
       toggled: isOn,
-      label: 'Coach voice',
+      label: 'Spoken feedback',
       excludeSemantics: true,
       onTap: onPressed,
       child: FilledButton.icon(

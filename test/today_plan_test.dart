@@ -546,11 +546,14 @@ void main() {
     for (final (scheduled, taken, hour, minutes) in trips) {
       test('$scheduled stays the dose of $hour:00', () {
         final clock = '$hour'.padLeft(2, '0');
-        final today = plan(
+        // On the next day, because a dose from far away can be another one than
+        // the dose of today with this time.
+        final dose = dosesOfMedication(
           schedule: [
             ['Levodopa', '', 'Everyday', '$clock:00'],
           ],
-          events: [
+          scheduleIds: const ['m0'],
+          doses: DoseLog.read([
             {
               'id': 'x',
               'schedule_id': 'm0',
@@ -560,13 +563,13 @@ void main() {
               'taken_at': taken,
               'status': 'taken',
             },
-          ],
-          now: at(23, 30),
-        );
-        final dose = today.doses.single;
+          ]),
+          scheduleId: 'm0',
+          day: at(0),
+          now: at(9, 0, 24),
+        ).single;
         expect(dose.slot, at(hour));
         expect(dose.record!.takenAt, at(hour, minutes));
-        expect(today.medicationSlotAt(at(23, 30)), isA<DosesComplete>());
       });
     }
 
@@ -638,18 +641,24 @@ void main() {
         doses: DoseLog.read(events),
         scheduleId: 'm0',
         day: date,
+        now: date,
       );
       final open = doses();
       final slots = [for (final dose in open) dose.slot!];
       expect(slots.toSet(), hasLength(slots.length), reason: '$date');
       expect(slots.every((slot) => slot.day == date.day), isTrue);
-      // The hour that does not exist joins the next one.
-      final hours = DateTime(
+      // The hour that does not exist joins the next one. Where the clocks move
+      // by half an hour, all four times exist.
+      final length = DateTime(
         date.year,
         date.month,
         date.day + 1,
-      ).difference(date).inHours;
-      expect(slots, hasLength(hours == 23 ? 3 : 4), reason: '$date');
+      ).difference(date);
+      expect(
+        slots,
+        hasLength(length == const Duration(hours: 23) ? 3 : 4),
+        reason: '$date',
+      );
 
       events.add(event('m0', slots.last));
       expect(doses().where((dose) => !dose.isOpen).single.slot, slots.last);

@@ -86,11 +86,11 @@ void main() {
       sessions: sessions,
     ).text;
     expect(text, '''
-ParkiWell record summary
+ParkiWell health summary
 December 10, 2026 to December 23, 2026
 
-This summary lists what one person recorded in the ParkiWell app. It is not a clinical assessment.
-A day without a record is a day without data. It does not mean that there were no symptoms or that a dose was missed.
+This summary lists health information that a person recorded in the ParkiWell app. It is not a clinical assessment.
+If a day has no record, nothing was entered. This does not mean that there were no symptoms or that a dose was missed.
 
 Symptoms
 3 symptom entries on 2 days

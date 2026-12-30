@@ -593,6 +593,20 @@ class RecordSync {
     await _load(isInBackground: true);
   }
 
+  /// How often a device that stays open reads the account.
+  static const Duration openInterval = Duration(minutes: 15);
+
+  /// When the last load of this start of the app began, also one that failed.
+  DateTime? _lastAttempt;
+
+  /// Like [refreshIfStale], for a call every minute. It asks at most once in
+  /// [openInterval], also when the server does not answer.
+  Future<void> refreshWhileOpen() async {
+    final last = _lastAttempt ?? accountCheckedAt;
+    if (last != null && clock().difference(last).abs() < openInterval) return;
+    await refreshIfStale();
+  }
+
   /// Waits until the rows can replace the lists without moving a page under a
   /// finger. Returns false when the person has begun something meanwhile. The
   /// account is then read again after that.
@@ -623,6 +637,7 @@ class RecordSync {
       await running.result;
       if (identical(_accountLoad, running)) _accountLoad = null;
     }
+    _lastAttempt = clock();
     final load = _accountLoad = _AccountLoad(key, isInBackground);
     load.result = _loadUser(load);
     try {
@@ -725,13 +740,7 @@ class RecordSync {
       final cloudImage = userImage.isEmpty
           ? AccountState.defaultImage
           : userImage;
-      // The cloud row never stores device file paths, so a locally picked
-      // photo must survive sync instead of being reset to the default.
-      final localIsDevicePhoto =
-          _account.image.isNotEmpty && !_account.image.startsWith('images/');
-      if (!(cloudImage == AccountState.defaultImage && localIsDevicePhoto)) {
-        _account.image = cloudImage;
-      }
+      if (!_account.hasDevicePhoto) _account.image = cloudImage;
 
       // The server reserves one community alias per account (identity
       // trigger); adopting it here keeps the member's public identity
@@ -1217,7 +1226,14 @@ class RecordSync {
         final id = joined[record['id'] as String] = other['id'] as String;
         final row = MedicationRow.fromRecord(record);
         if (reachesFurtherBack(row, MedicationRow.fromRecord(other))) {
-          longer[id] = {...other, ...row.toPayload()}..remove('id');
+          longer[id] = {
+            // The dates of one medication belong together, so none of the
+            // other one stays.
+            for (final MapEntry(key: field, :value) in other.entries)
+              if (field != 'id' && !MedicationRow.dateFields.contains(field))
+                field: value,
+            ...row.toPayload(),
+          };
         }
       }
       return joined.isEmpty

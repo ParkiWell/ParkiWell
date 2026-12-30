@@ -173,8 +173,11 @@ void main() {
       expect(slots(stopped, 28), hasLength(2));
       expect(slots(stopped, 29), [at(29, 8)]);
       expect(slots(stopped, 30), isEmpty);
-      expect(stopped.isStoppedAt(at(29, 11)), isFalse);
-      expect(stopped.isStoppedAt(at(29, 12)), isTrue);
+      expect(stopped.isStopped, isTrue);
+    });
+
+    test('keeps its end when it is stopped again', () {
+      expect(stoppedMedication(stopped, at(31, 12)), stopped);
     });
 
     test('that starts again has no doses in between', () {
@@ -214,6 +217,8 @@ void main() {
       final past = stoppedMedication(row, DateTime(2020));
       expect(reminders(row), 14);
       expect(reminders(past), 0);
+      // After a flight to the west, the local time of the stop is ahead.
+      expect(reminders(stoppedMedication(row, DateTime(2100))), 0);
       expect(reminders(restartedMedication(past, at(31, 7))), 14);
     });
 
@@ -228,11 +233,13 @@ void main() {
         speechGoal: 0,
         now: now,
       );
-      expect(planAt(at(29, 13)).doses, isEmpty);
-      expect(
-        planAt(at(29, 13)).medicationSlotAt(at(29, 13)),
-        isA<NoMedications>(),
-      );
+      // At 9:00 AM the local time of the stop is still ahead, as it can be after
+      // a flight to the west.
+      for (final hour in [9, 13]) {
+        final plan = planAt(at(29, hour));
+        expect(plan.doses, isEmpty);
+        expect(plan.medicationSlotAt(at(29, hour)), isA<NoMedications>());
+      }
       final days = doseDays(
         schedule: [stopped],
         scheduleIds: const ['a'],
@@ -247,15 +254,38 @@ void main() {
 
   group('the start of a schedule', () {
     test('reaches an hour back for a dose that is due now', () {
-      expect(scheduleStart(at(29, 15)), at(29, 14));
+      expect(scheduleStart(at(29, 15), times: '14:30'), at(29, 14));
+      expect(scheduleStart(at(29, 0, 20), times: '23:30'), at(28, 23, 20));
+    });
+
+    test('without a set time stays on its day', () {
+      expect(scheduleStart(at(29, 15), times: ''), at(29, 14));
+      expect(scheduleStart(at(29, 0, 20), times: ''), at(29, 0));
+
+      final stopped = stoppedMedication(
+        medication('', since: at(1, 7)),
+        at(20, 12),
+      );
+      final again = restartedMedication(stopped, at(29, 0, 20));
+      bool isAskedOn(int day) =>
+          MedicationSchedule.read(again).hasAnytimeOn(at(day, 0));
+      expect(
+        [
+          for (final day in [19, 28, 29]) isAskedOn(day),
+        ],
+        [true, false, true],
+      );
     });
 
     test('comes after a dose that is already recorded', () {
       expect(
-        scheduleStart(at(29, 8, 40), lastRecorded: at(29, 8)),
+        scheduleStart(at(29, 8, 40), times: '', lastRecorded: at(29, 8)),
         at(29, 8, 1),
       );
-      expect(scheduleStart(at(29, 15), lastRecorded: at(29, 8)), at(29, 14));
+      expect(
+        scheduleStart(at(29, 15), times: '', lastRecorded: at(29, 8)),
+        at(29, 14),
+      );
     });
   });
 

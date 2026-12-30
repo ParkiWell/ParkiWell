@@ -151,7 +151,14 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     MotionGauge.idle,
   );
 
-  _Page _page = _Page.welcome;
+  _Page _currentPage = _Page.welcome;
+
+  _Page get _page => _currentPage;
+  set _page(_Page page) {
+    _currentPage = page;
+    _limitAbsence();
+  }
+
   _Step _step = _Step.place;
   _Moment _moment = _Moment.act;
   MotionProblem? _problem;
@@ -172,6 +179,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   /// The small movement that the suggestion is about.
   List<Offset>? _smallPose;
   double _smallPeak = 0;
+
+  late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_showCameraOff);
 
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
 
@@ -209,6 +218,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   @override
   void dispose() {
     _run += 1;
+    _absence.isAlone = false;
     unawaited(releaseSessionWakelock());
     unawaited(SystemChrome.setPreferredOrientations(appPreferredOrientations));
     WidgetsBinding.instance.removeObserver(this);
@@ -230,9 +240,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      if (_page != _Page.live && _page != _Page.opening) return;
-      _stop();
-      setState(() => _page = _Page.cameraOff);
+      if (_page == _Page.live || _page == _Page.opening) _showCameraOff();
     } else if (state == AppLifecycleState.resumed &&
         _page == _Page.problem &&
         _problem!.offersSettings) {
@@ -245,6 +253,16 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   }
 
   // The camera.
+
+  void _showCameraOff() {
+    _stop();
+    setState(() => _page = _Page.cameraOff);
+  }
+
+  /// The camera is on only while the page is live.
+  void _limitAbsence() => _absence.isAlone =
+      _page == _Page.live &&
+      _controller.framingStatus == MotionFramingStatus.lookingForPerson;
 
   Future<void> _begin() async {
     if (!await ensureMotionCoachConsent(context) || !mounted) return;
@@ -506,7 +524,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         _message = const MotionMessage(
           tone: MotionMessageTone.adjust,
           text: 'Raise your arms a little higher',
-          detail: 'Only if comfortable.',
+          detail: onlyIfComfortable,
           icon: AppIcons.add,
         );
       });
@@ -526,7 +544,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       if (_controller.repSerial > counted || peak >= _smallBelow) return;
       _tell(
         'Raise your arms a little higher',
-        detail: 'Only if comfortable.',
+        detail: onlyIfComfortable,
         spoken:
             'That movement was too small to count. Raise your arms a little '
             'higher, if comfortable.',
@@ -548,7 +566,9 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   int get _counted => _controller.repSerial - _countedBefore;
 
   void _onController() {
-    if (!mounted || _page != _Page.live) return;
+    if (!mounted) return;
+    _limitAbsence();
+    if (_page != _Page.live) return;
     if (_moment == _Moment.act) {
       switch (_step) {
         case _Step.place:
@@ -598,7 +618,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           midMovement: _step != _Step.place,
         );
 
-  String? _readGuidance() => mounted ? _guidance?.text : null;
+  String? _readGuidance() => mounted ? _guidance?.sentence : null;
 
   // The instructor.
 

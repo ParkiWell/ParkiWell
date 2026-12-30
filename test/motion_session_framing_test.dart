@@ -68,10 +68,10 @@ void main() {
     );
   }
 
-  test('a second person hears where to stand', () {
+  test('a second person sees where to stand', () {
     final (String text, String? help) = wordsFor(0.4, people: 2);
-    expect(text, 'Make sure only you are in view');
-    expect(help, 'Stay in the middle. A helper can stand at your side.');
+    expect(text, 'Stay in the middle');
+    expect(help, 'A helper can stand at your side.');
   });
 
   test('a covered hand asks for light, and a cut-off one for distance', () {
@@ -80,7 +80,7 @@ void main() {
     expect(covered.$2, contains('light'));
     // Just below the picture, within the tolerance of the framing check.
     final (String text, String? help) = wordsFor(1.03);
-    expect(text, 'Move back to show your hands');
+    expect(text, 'Move farther from the phone to show your hands');
     expect(help, 'You can also move the phone farther away.');
   });
 

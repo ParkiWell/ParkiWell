@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart'
-    show focusTexts, usualRangeShare, wordingFor;
+    show focusTexts, strengthTexts, usualRangeShare, wordingFor;
 
 import '../services/cloud_backend_service.dart';
 import '../theme/app_theme.dart';
@@ -209,7 +209,7 @@ class _MotionRoutineResultsScreenState
               gap,
               SectionHeading(
                 title: compared == null
-                    ? 'Observation'
+                    ? _measureOf(observation)
                     : 'Compared with your earlier sessions',
               ),
               const SizedBox(height: AppSpace.heading),
@@ -278,7 +278,7 @@ class _MotionRoutineResultsScreenState
                       'account.',
                 'These results are not a diagnosis. Move within a comfortable '
                     'range, and stop if you feel pain, dizziness, or '
-                    'discomfort.',
+                    'shortness of breath.',
               ].join(' '),
               style: text.bodySmall,
             ),
@@ -288,6 +288,16 @@ class _MotionRoutineResultsScreenState
     );
   }
 }
+
+/// Names the measure behind [strength] as the report of one exercise does. An
+/// earlier version of the app can have stored another sentence.
+String _measureOf(String strength) => switch (strength) {
+  _ when strength == strengthTexts['range'] => 'Range of motion',
+  _ when strength == strengthTexts['tempo'] => 'Pace',
+  _ when strength == strengthTexts['smoothness'] => 'Smoothness',
+  _ when strength == strengthTexts['symmetry'] => 'Left and right sides',
+  _ => 'In this session',
+};
 
 String _capitalized(String text) =>
     '${text[0].toUpperCase()}${text.substring(1)}';

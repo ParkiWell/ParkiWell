@@ -126,6 +126,66 @@ Deno.test("sends nothing about an exercise that was not measured", () => {
   ]);
 });
 
+Deno.test("leaves out exercises that the person did not do", () => {
+  const done = (completed: number) => ({
+    status: "completed",
+    assessed: true,
+    completed_repetitions: completed,
+    target_repetitions: 5,
+  });
+  const notDone = (status: string) => ({
+    status,
+    assessed: false,
+    completed_repetitions: 0,
+    target_repetitions: 5,
+  });
+  const session = {
+    ended_early: true,
+    assessed_steps: 2,
+    total_steps: 5,
+    steps: [
+      done(5),
+      notDone("skipped"),
+      done(4),
+      notDone("not_started"),
+      notDone("not_started"),
+    ],
+  };
+  const found = buildMetrics(session, 80, null);
+  assertEquals(found.map(({ id, value }) => [id, value]), [
+    [CURRENT, 80],
+    ["session.measured_exercises", 2],
+    ["session.total_exercises", 2],
+    ["exercise_1.completed_repetitions", 5],
+    ["exercise_1.planned_repetitions", 5],
+    ["exercise_2.completed_repetitions", 4],
+    ["exercise_2.planned_repetitions", 5],
+  ]);
+
+  // An exercise that ended before its target was done, and one that the
+  // camera could not measure was done as well.
+  const unmeasured = buildMetrics(
+    {
+      assessed_steps: 1,
+      total_steps: 3,
+      steps: [
+        { ...done(0), status: "time_limit", assessed: false },
+        { ...done(2), status: "ended_early" },
+        notDone("not_started"),
+      ],
+    },
+    80,
+    null,
+  );
+  assertEquals(unmeasured.map(({ id, value }) => [id, value]), [
+    [CURRENT, 80],
+    ["session.measured_exercises", 1],
+    ["session.total_exercises", 2],
+    ["exercise_2.completed_repetitions", 2],
+    ["exercise_2.planned_repetitions", 5],
+  ]);
+});
+
 const COUNTS = [
   "exercise_1.completed_repetitions",
   "exercise_1.planned_repetitions",

@@ -516,8 +516,8 @@ class _AccountScreenState extends State<AccountScreen> {
             title: "Accounts aren't available",
             lines: [
               'This version of ParkiWell does not support accounts. You can '
-                  'use everything except the community, and your records are '
-                  'stored on this device.',
+                  'use everything except online backup and community posts, '
+                  'and your records are stored on this device.',
             ],
           )
         else if (!_hasConsent) ...[

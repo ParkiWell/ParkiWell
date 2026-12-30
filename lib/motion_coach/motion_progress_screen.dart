@@ -69,8 +69,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       context,
       title: 'Export Motion Coach results?',
       message:
-          'This exports your scores and reports as a data file for use in '
-          "other software. ParkiWell can't restore from it. The file is not "
+          'This shares your scores and reports as text for use in other '
+          "software. ParkiWell can't restore from it. The text is not "
           'encrypted, so anyone who receives it can read it.',
       primary: const DialogChoice<bool>('Export results', true),
     );
@@ -100,7 +100,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       title: 'Delete all Motion Coach results?',
       message:
           'All Motion Coach scores and reports will be permanently deleted '
-          'from this device, and from your account if they were backed up.',
+          'from this device, and from your account if they were backed up. '
+          "Your practice history won't change.",
       primary: const DialogChoice<bool>(
         'Delete all results',
         true,
@@ -280,8 +281,10 @@ class _ExerciseResults extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text('Last practiced: ${sessionTimeLabel(context, practice.last)}'),
-          const SizedBox(height: AppSpace.s4),
+          if (practice.last case final DateTime last) ...<Widget>[
+            Text('Last practiced: ${sessionTimeLabel(context, last)}'),
+            const SizedBox(height: AppSpace.s4),
+          ],
           MotionReportTrend(
             sessions: history.resultsFor(id),
             scoredCount: history.scoredCountFor(id),
@@ -430,7 +433,7 @@ class _SessionRow extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
     final int count = record.completedRepetitions;
-    final String when = sessionTimeLabel(context, record.completedAt);
+    final String when = recordTimeLabel(context, record);
     final List<String> facts = <String>[
       '$count ${count == 1 ? 'repetition' : 'repetitions'}',
       if (record.endedEarly) 'Ended early',

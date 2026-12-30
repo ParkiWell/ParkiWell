@@ -11,6 +11,7 @@ import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
 import 'motion_session_stage.dart' show guideSource;
 
@@ -245,7 +246,7 @@ class _ComponentBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Semantics(
-        label: '$label, ${value.round()} out of 100',
+        label: spokenScores('$label, ${value.round()}/100'),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

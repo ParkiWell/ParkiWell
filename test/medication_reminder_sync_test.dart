@@ -13,7 +13,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 String _text(String what) =>
-    '$what. Open ParkiWell to see what you have recorded.';
+    '$what. Open ParkiWell to check or record your doses.';
 
 /// Stands in for the notification service of the device.
 class _Device {

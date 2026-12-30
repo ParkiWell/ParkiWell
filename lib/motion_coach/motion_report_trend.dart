@@ -84,7 +84,7 @@ class MotionReportTrend extends StatelessWidget {
       children: <Widget>[
         Text('Match score over time', style: text.titleSmall),
         const SizedBox(height: AppSpace.s1),
-        Text(
+        ScoreText(
           !hasMeasuredReference
               ? 'The reference movement for this exercise is an estimate, so '
                     'there is no score.'

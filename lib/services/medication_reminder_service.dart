@@ -311,7 +311,7 @@ class MedicationReminderService {
       if (entry.isEmpty) continue;
       final row = MedicationRow(entry);
       // No reminder comes for a medication that the person has stopped.
-      if (row.isStoppedAt(DateTime.now())) continue;
+      if (row.isStopped) continue;
       final daysText = entry.length > 2 ? row.days : 'Everyday';
       final doseTimes = doseTimesFromText(row.times);
       final times = doseTimes.isEmpty ? [fallbackTime] : doseTimes;
@@ -386,7 +386,7 @@ class MedicationReminderService {
     final what = hidesNames
         ? 'Scheduled medication'
         : 'Scheduled: ${reminder.names.join(', ')}';
-    return '$what. Open ParkiWell to see what you have recorded.';
+    return '$what. Open ParkiWell to check or record your doses.';
   }
 
   /// Sets the reminders again if something they depend on has changed since

@@ -74,6 +74,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       now: now,
     );
     final history = doseHistory(singleton, widget.scheduleId);
+    // Of two doses with one local time, which a trip can lead to, the second is
+    // in addition to the dose of that time.
+    final slots = <DateTime?>{};
     _earlier = [
       if (entry != null)
         for (final record
@@ -83,7 +86,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           PlannedDose(
             scheduleId: entry.id,
             name: record.name ?? entry.name,
-            slot: record.slot,
+            slot: slots.add(record.slot) ? record.slot : null,
             record: record,
           ),
     ];
@@ -155,9 +158,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       context,
       title: 'Stop $name?',
       message:
-          "ParkiWell won't ask about its doses or send reminders for it "
-          'anymore. Your dose history stays, and you can start it again at any '
-          'time.',
+          'Use this when you no longer take $name. ParkiWell will stop showing '
+          'its doses and sending reminders. Your dose history stays, and you '
+          'can start it again at any time.',
       primary: const DialogChoice('Stop medication', true),
     );
     if (stops != true || !mounted) return;
@@ -294,8 +297,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               title: stoppedLabel(endsAt, DateTime.now()),
               leadsWithActions: true,
               lines: const [
-                "ParkiWell doesn't ask about its doses or send reminders for "
-                    'it.',
+                'It no longer has scheduled doses or reminders in ParkiWell.',
               ],
               actions: [
                 ModernButton(

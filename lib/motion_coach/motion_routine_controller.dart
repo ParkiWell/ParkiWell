@@ -121,6 +121,10 @@ class MotionRoutineController extends ChangeNotifier {
   /// Time out of view, in milliseconds, before the session pauses.
   static const int _awayMs = 8000;
 
+  /// Time without a sample, in milliseconds, that belongs to no exercise. The
+  /// phone can take the camera away for a call and give it back later.
+  static const int _silenceMs = 1000;
+
   RoutineSession? _session;
   bool _disposed = false;
   MotionFramingStatus _framingStatus = MotionFramingStatus.lookingForPerson;
@@ -422,10 +426,16 @@ class MotionRoutineController extends ChangeNotifier {
   void handleSample(MotionPoseSample sample) {
     if (_disposed) return;
     final Object before = _observableState();
+    final int silentMs = sample.detection.timestampMs - _lastSampleTimestampMs;
     _lastSampleTimestampMs = sample.detection.timestampMs;
     if (_isClockLoose && !_paused) {
       _captureTimeOffsetMs = _lastTimestampMs + 1 - _lastSampleTimestampMs;
       _isClockLoose = false;
+    } else if (silentMs > _silenceMs &&
+        !_paused &&
+        _phase == MotionRoutinePhase.active) {
+      _session?.currentCoach.interruptTracking();
+      _holdClock(silentMs);
     }
     skeleton.value = MotionSkeletonFrame.fromDetection(sample.detection);
     final MotionFramingStatus framing = _updateFraming(sample);
@@ -441,7 +451,8 @@ class MotionRoutineController extends ChangeNotifier {
       final bool usable = framing == MotionFramingStatus.ready;
       if (_phase == MotionRoutinePhase.active &&
           _isOutOfViewFor(_clockStopMs)) {
-        _holdClock(session, sessionTimestampMs);
+        session.currentCoach.addHiddenFrame();
+        _holdClock(sessionTimestampMs - _lastTimestampMs);
       } else if (_phase == MotionRoutinePhase.rest) {
         // The engine starts the next exercise by itself when it gets a frame
         // after the rest. The person decides that here, so it gets none.
@@ -483,11 +494,9 @@ class MotionRoutineController extends ChangeNotifier {
     return since != null && _lastSampleTimestampMs - since > milliseconds;
   }
 
-  /// Keeps session time where it is while the person is out of view, so the
-  /// time of the exercise does not run out meanwhile.
-  void _holdClock(RoutineSession session, int sessionTimestampMs) {
-    session.currentCoach.interruptTracking();
-    final int passedMs = sessionTimestampMs - _lastTimestampMs;
+  /// Keeps session time where it was [passedMs] ago, so the time of the
+  /// exercise does not run out while nobody can be seen.
+  void _holdClock(int passedMs) {
     _captureTimeOffsetMs -= passedMs;
     // The kept samples follow the clock of the camera instead.
     _sampleGapMs += passedMs;

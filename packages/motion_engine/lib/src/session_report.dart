@@ -314,6 +314,10 @@ const double _evenSides = 0.88;
 const double _consistentLow = 0.88;
 const double _consistentHigh = 1.1;
 
+/// The smallest range as a share of the largest from which on the range was
+/// the same throughout. Two measurements of one movement can differ by a fifth.
+const double _evenRange = 0.8;
+
 /// A difference between sides, or between the start and the end of a session,
 /// is described only below this ratio and with at least [_clearRepetitions].
 /// Two measurements of the same movement can differ by a fifth.
@@ -468,7 +472,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
 }
 
 const String _safetySentence = 'Move within a comfortable range, and stop if '
-    'you feel pain, dizziness, or discomfort.';
+    'you feel pain, dizziness, or shortness of breath.';
 
 final class _ReportBuilder {
   _ReportBuilder(this.comparison, this.usualRomDeg)
@@ -784,8 +788,15 @@ final class _ReportBuilder {
         ReportSectionKind.sequence, 'First to last repetition');
   }
 
-  bool get _isConsistent =>
-      sequence! >= _consistentLow && sequence! <= _consistentHigh;
+  /// Two halves with the same average can still hold very different
+  /// repetitions, so each repetition counts as well.
+  bool get _isConsistent {
+    final Iterable<double> ranges =
+        reps.map((RepetitionComparison rep) => rep.rangeRatio);
+    return sequence! >= _consistentLow &&
+        sequence! <= _consistentHigh &&
+        ranges.reduce(math.min) >= _evenRange * ranges.reduce(math.max);
+  }
 
   void _describeSequence(_Prose prose) {
     if (_isConsistent) {
@@ -812,7 +823,8 @@ final class _ReportBuilder {
         _describeForm(prose, form);
       }
     }
-    if (comparison.form.isEmpty) {
+    // [comparison.form] leaves out what fewer than half of the repetitions show.
+    if (reps.every((RepetitionComparison rep) => rep.form.isEmpty)) {
       final bool elbows = comparison.reference.series.keys.any(
             (String name) => name.startsWith('elbow_angle'),
           ) &&

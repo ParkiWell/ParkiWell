@@ -368,6 +368,13 @@ final class LiveExerciseCoach {
   /// Completed repetitions and the measured tracking coverage are retained.
   void interruptTracking() => _invalidateTracking();
 
+  /// Count a frame without the person while the time of the exercise stands
+  /// still. Someone who was away was out of view all the same.
+  void addHiddenFrame() {
+    _totalFrames += 1;
+    _invalidateTracking();
+  }
+
   void reset() {
     _phase = LiveExercisePhase.idle;
     _lastTimestampMs = null;
@@ -1004,7 +1011,8 @@ final class LiveExerciseCoach {
   ///
   /// It needs no correction at this point. That alone can also mean that the
   /// camera missed the part in question, so each improvement checks that it
-  /// was measured.
+  /// was measured. How far each side moves is compared, and their timing is not,
+  /// so no praise says that they moved together.
   String _praiseFor(
     LiveExerciseRepetition repetition,
     MovementMeasurement measurement,
@@ -1027,9 +1035,6 @@ final class LiveExerciseCoach {
         ExerciseCueKind.straighterElbows
             when measurement.checkedForm.contains(FormIssue.bentElbow) =>
           'Your arms were straighter this time.',
-        ExerciseCueKind.bothSides ||
-        ExerciseCueKind.symmetry when repetition.score.symmetryScore != null =>
-          'Both sides moved together.',
         _ => null,
       };
       if (improvement != null) {

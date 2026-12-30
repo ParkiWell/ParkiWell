@@ -141,12 +141,18 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       body.wait(4, wellFramed: false);
       await tester.pump();
-      expect(find.text('Move back to show your face'), findsOneWidget);
+      expect(
+        find.text('Move farther from the phone to show your face'),
+        findsOneWidget,
+      );
       expect(find.text('2'), findsNothing);
 
       await tester.pump(const Duration(seconds: 5));
       expect(driver.startCalls, 0);
-      expect(speaker.spoken, contains('Move back to show your face'));
+      expect(
+        speaker.spoken,
+        contains('Move farther from the phone to show your face'),
+      );
 
       // The countdown begins again from three once the person is back.
       body.wait(30);
@@ -254,6 +260,31 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       expect(problem.remedy, MotionRemedy.settings);
     });
+  });
+
+  testWidgets('two people in view see and hear where to stand', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await open(tester);
+    body.wait(6, people: 2);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Stay in the middle'), findsOneWidget);
+    expect(find.text('A helper can stand at your side.'), findsOneWidget);
+    expect(speaker.spoken, <String>['Stay in the middle']);
+
+    await startByHand(tester, body);
+    final int said = speaker.spoken.length;
+    body.wait(6, people: 2);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Stay in the middle'), findsOneWidget);
+    expect(find.text('Counting is paused.'), findsOneWidget);
+    expect(speaker.spoken.skip(said), <String>['Stay in the middle']);
+    expect(
+      find.bySemanticsLabel('Stay in the middle. Counting is paused.'),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 
   group('recording', () {
@@ -607,7 +638,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       expect(find.text('Paused'), findsOneWidget);
-      expect(speaker.spoken.last, 'Paused. Step back into view to continue.');
+      expect(speaker.spoken.last, 'Paused. Come back into view to continue.');
       expect(
         speaker.spoken.where((String line) => line.startsWith('Paused')),
         hasLength(1),
@@ -1027,20 +1058,44 @@ void main() {
         ..raise()
         ..wait(6, wellFramed: false);
       await tester.pump();
-      expect(find.text('Move back'), findsOneWidget);
+      expect(find.text('Farther away'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'Move back to show your face Counting is paused.',
+          'Move farther from the phone to show your face. '
+          'Counting is paused.',
         ),
         findsOneWidget,
       );
+      expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(speaker.spoken.last, 'Move back to show your face');
+      expect(
+        speaker.spoken.last,
+        'Move farther from the phone to show your face',
+      );
 
       body.wait(8);
       await tester.pump();
-      expect(find.text('Move back'), findsNothing);
+      expect(find.text('Farther away'), findsNothing);
+      expect(find.text('Counting is paused.'), findsNothing);
       expect(find.text('1'), findsOneWidget);
+    });
+
+    testWidgets('shows the coming end when the voice is off', (tester) async {
+      final MotionCoachPreferences silent = MotionCoachPreferences();
+      await silent.setSpeechEnabled(false);
+      await open(tester, preferences: silent);
+      await startByHand(tester, body);
+      body.wait(2400);
+      await tester.pump();
+      expect(find.text('Ending'), findsNothing);
+      body.wait(120);
+      await tester.pump();
+      expect(find.text('Ending'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('This exercise will end soon'),
+        findsOneWidget,
+      );
+      expect(speaker.spoken, isEmpty);
     });
 
     testWidgets('warns before the time limit ends the recording', (
@@ -1048,15 +1103,14 @@ void main() {
     ) async {
       await open(tester);
       await startByHand(tester, body);
-      body.timestampMs += 151000;
-      body.wait(3);
+      // The clock runs on frames, and a gap between them stops it.
+      body.wait(2520);
       await tester.pump();
       expect(
         speaker.spoken.where((String line) => line.startsWith('Thirty')),
         hasLength(1),
       );
-      body.timestampMs += 31000;
-      body.wait(2);
+      body.wait(520);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
@@ -1141,6 +1195,43 @@ void main() {
       await reopening;
       expect(drivers, hasLength(2));
       expect(camera.live, same(drivers.last));
+    });
+
+    testWidgets('no wait for a camera that stopped answering goes on forever', (
+      tester,
+    ) async {
+      await start();
+      await camera.record();
+      drivers.single
+        ..holdGate = Completer<void>()
+        ..stopGate = Completer<void>()
+        ..disposeGate = Completer<void>();
+      bool? held;
+      String? file;
+      unawaited(camera.hold().then((bool value) => held = value));
+      await tester.pump(const Duration(seconds: 5));
+      expect(held, isFalse);
+
+      unawaited(camera.finish().then((String path) => file = path));
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pump(const Duration(seconds: 5));
+      expect(file, isEmpty);
+    });
+
+    testWidgets('a recording that starts too late asks for a new camera', (
+      tester,
+    ) async {
+      await start();
+      drivers.single.startGate = Completer<void>();
+      bool? ready;
+      unawaited(camera.record().then((bool value) => ready = value));
+      await tester.pump(const Duration(seconds: 9));
+      expect(ready, isFalse);
+      expect(camera.isRecording, isFalse);
+
+      await start();
+      expect(await camera.record(), isTrue);
+      expect(drivers.last.startCalls, 0);
     });
 
     test('goes on with a recording whose pause was still under way', () async {

@@ -48,6 +48,34 @@ void main() {
     expect(DoseLog.read(const [], earlier: second).all, isEmpty);
   });
 
+  test('two events are one dose up to 12 hours apart', () {
+    /// The 12:00 PM dose of one day, recorded [hours] to the west.
+    Map<String, dynamic> noon(String id, int hours, {String status = 'taken'}) {
+      final moment = DateTime(2026, 12, 23, 12).add(Duration(hours: hours));
+      return {
+        ...event(12, status: status),
+        'id': id,
+        'scheduled_at': moment.toUtc().toIso8601String(),
+        'scheduled_local': '2026-12-23T12:00:00.000',
+        'client_updated_at': '2026-12-23T00:00:0${id.length}.000Z',
+      };
+    }
+
+    List<String?> ids(List<Map<String, dynamic>> events) => [
+      for (final dose in DoseLog.read(events).all) dose.record.id,
+    ];
+    // Two devices in time zones that are some hours apart.
+    expect(ids([noon('a', 0), noon('bb', 3)]), ['bb']);
+    expect(ids([noon('bb', -12), noon('a', 0)]), ['bb']);
+    // Noon in Tokyo and noon in Los Angeles.
+    expect(ids([noon('a', 0), noon('bb', -17)]), ['a', 'bb']);
+    // A cleared answer clears only its own dose.
+    expect(
+      ids([noon('a', 0), noon('bb', -17), noon('ccc', -15, status: 'open')]),
+      ['a'],
+    );
+  });
+
   test('the store shares one reading and follows each change', () async {
     SharedPreferences.setMockInitialValues({});
     final store = Singleton();

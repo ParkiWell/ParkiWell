@@ -53,6 +53,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// Leaves the session and waits as long as the camera may take to close.
+  Future<void> leave(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
+  }
+
   testWidgets('says what happens to video, results, and data that is sent', (
     tester,
   ) async {
@@ -108,6 +114,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(MotionSessionScreen), findsOneWidget);
     expect(acceptance.has(LegalConsent.motionCoach), isTrue);
+    await leave(tester);
   });
 
   testWidgets('does not ask twice', (tester) async {
@@ -115,6 +122,7 @@ void main() {
     await tapStart(tester);
     expect(find.text('Agree and continue'), findsNothing);
     expect(find.byType(MotionSessionScreen), findsOneWidget);
+    await leave(tester);
   });
 
   testWidgets('keeps the button in reach on a small phone with large text', (

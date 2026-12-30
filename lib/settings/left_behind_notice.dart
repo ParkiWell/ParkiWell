@@ -36,15 +36,15 @@ class LeftBehindNotice extends StatelessWidget {
             lines: [
               switch (leftBehind) {
                 LeftBehind.records =>
-                  'They are encrypted with a key that this phone does not '
-                      'have. When you move to a new phone, the key stays on '
+                  'They are encrypted with a key that this device does not '
+                      'have. When you move to a new device, the key stays on '
                       'the earlier one.',
                 LeftBehind.changes =>
                   'Your records return when you sign in to your account. '
                       'Changes that were not backed up are encrypted with a '
-                      'key that stays on your earlier phone.',
+                      'key that stays on your earlier device.',
               },
-              'If you still have your earlier phone, export a backup file '
+              'If you still have your earlier device, export a backup file '
                   'there and restore it here.',
             ],
             actions: [

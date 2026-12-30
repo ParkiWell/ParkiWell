@@ -151,12 +151,23 @@ Duration repeatWindowOf(String times) {
   return Duration(minutes: shortest ~/ 2);
 }
 
-/// The first moment for which a schedule that is entered at [now] may ask.
+/// The first moment for which a schedule with [times] that is entered at [now]
+/// may ask.
 ///
-/// [lastRecorded] is the scheduled time of the last dose recorded today. A dose
-/// up to there has its record, so the new schedule starts after it.
-DateTime scheduleStart(DateTime now, {DateTime? lastRecorded}) {
-  final lead = now.subtract(scheduleLead);
+/// Without set times a dose belongs to a whole day, so shortly after midnight
+/// the schedule does not reach back to the day before. [lastRecorded] is the
+/// scheduled time of the last dose recorded today. A dose up to there has its
+/// record, so the new schedule starts after it.
+DateTime scheduleStart(
+  DateTime now, {
+  required String times,
+  DateTime? lastRecorded,
+}) {
+  final hourAgo = now.subtract(scheduleLead);
+  final midnight = DateTime(now.year, now.month, now.day);
+  final lead = _minutesOf(times).isEmpty && hourAgo.isBefore(midnight)
+      ? midnight
+      : hourAgo;
   final after = lastRecorded?.add(const Duration(minutes: 1));
   return after != null && after.isAfter(lead) ? after : lead;
 }
@@ -261,9 +272,17 @@ bool reachesFurtherBack(MedicationRow row, MedicationRow other) {
   return start != null && otherStart != null && start.isBefore(otherStart);
 }
 
-/// [row] after the person stopped the medication at [now].
+/// [row] after the person stopped the medication at [now]. One that is already
+/// stopped, for example on another device, keeps its end.
 MedicationRow stoppedMedication(MedicationRow row, DateTime now) =>
-    _withDates(row, startsAt: row.startsAt, earlier: row.earlier, endsAt: now);
+    row.isStopped
+    ? row
+    : _withDates(
+        row,
+        startsAt: row.startsAt,
+        earlier: row.earlier,
+        endsAt: now,
+      );
 
 /// [row] after the person started a stopped medication again at [now]. The
 /// days in between stay without doses. Shortly after the stop there are none,
@@ -271,8 +290,7 @@ MedicationRow stoppedMedication(MedicationRow row, DateTime now) =>
 MedicationRow restartedMedication(MedicationRow row, DateTime now) {
   final endsAt = row.endsAt;
   if (endsAt == null) return row;
-  final again = now.subtract(scheduleLead);
-  if (!again.isAfter(endsAt)) {
+  if (!now.subtract(scheduleLead).isAfter(endsAt)) {
     return _withDates(
       row,
       startsAt: row.startsAt,
@@ -288,6 +306,6 @@ MedicationRow restartedMedication(MedicationRow row, DateTime now) {
         times: item.times,
       ),
     (until: endsAt, days: row.days, times: row.times),
-    (until: again, days: '', times: ''),
+    (until: scheduleStart(now, times: row.times), days: '', times: ''),
   ], endsAt: null);
 }

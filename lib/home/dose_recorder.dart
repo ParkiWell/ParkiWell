@@ -60,9 +60,8 @@ class DoseQuestion {
   /// The answer, with the doses of it that were saved.
   final DoseReceipt answer;
 
-  /// The doses that were not saved, with the time at which the medication is
-  /// already recorded as taken.
-  final Map<PlannedDose, DateTime> takenNearby;
+  /// The doses that were not saved, with the one that is already recorded.
+  final Map<PlannedDose, TakenNearby> takenNearby;
 
   const DoseQuestion(this.answer, this.takenNearby);
 }
@@ -241,6 +240,7 @@ class DoseRecorder extends ChangeNotifier {
       final outcome = await _store.keepOneDose(
         dose.scheduleId,
         slot: dose.slot,
+        now: answer.at,
         time: answer.takenAt ?? answer.at,
         savedTogether: {for (final change in answer.changes) change.eventId},
       );
@@ -283,7 +283,7 @@ class DoseRecorder extends ChangeNotifier {
     final saved = <PlannedDose>[];
     final changes = <DoseChange>[];
     final refused = <DoseResult, List<PlannedDose>>{};
-    final takenNearby = <PlannedDose, DateTime>{};
+    final takenNearby = <PlannedDose, TakenNearby>{};
     DoseReceipt all() => DoseReceipt(
       doses: [...answer.doses, ...saved],
       mark: answer.mark,
@@ -297,8 +297,8 @@ class DoseRecorder extends ChangeNotifier {
         if (outcome.change case final change?) {
           saved.add(dose);
           changes.add(change);
-        } else if (outcome.takenNearby case final time?) {
-          takenNearby[dose] = time;
+        } else if (outcome.takenNearby case final near?) {
+          takenNearby[dose] = near;
         } else {
           refused.putIfAbsent(outcome.result, () => []).add(dose);
         }
