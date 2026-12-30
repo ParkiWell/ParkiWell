@@ -1143,6 +1143,43 @@ void main() {
       expect(camera.live, same(drivers.last));
     });
 
+    testWidgets('no wait for a camera that stopped answering goes on forever', (
+      tester,
+    ) async {
+      await start();
+      await camera.record();
+      drivers.single
+        ..holdGate = Completer<void>()
+        ..stopGate = Completer<void>()
+        ..disposeGate = Completer<void>();
+      bool? held;
+      String? file;
+      unawaited(camera.hold().then((bool value) => held = value));
+      await tester.pump(const Duration(seconds: 5));
+      expect(held, isFalse);
+
+      unawaited(camera.finish().then((String path) => file = path));
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pump(const Duration(seconds: 5));
+      expect(file, isEmpty);
+    });
+
+    testWidgets('a recording that starts too late asks for a new camera', (
+      tester,
+    ) async {
+      await start();
+      drivers.single.startGate = Completer<void>();
+      bool? ready;
+      unawaited(camera.record().then((bool value) => ready = value));
+      await tester.pump(const Duration(seconds: 9));
+      expect(ready, isFalse);
+      expect(camera.isRecording, isFalse);
+
+      await start();
+      expect(await camera.record(), isTrue);
+      expect(drivers.last.startCalls, 0);
+    });
+
     test('goes on with a recording whose pause was still under way', () async {
       await start();
       await camera.record();

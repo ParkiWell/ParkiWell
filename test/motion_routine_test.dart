@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -653,6 +654,35 @@ void main() {
       expect(history.entries.single.steps.single.repetitions, isNotEmpty);
       expect(drivers.single.startCalls, 0);
       expect(drivers.single.disposeCalls, 1);
+    });
+
+    testWidgets('a camera that stopped answering keeps no results back', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 3, 0), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body
+        ..raise()
+        ..raise();
+      await tester.pump();
+      drivers.single
+        ..disposeGate = Completer<void>()
+        ..reportPersistentFailure!();
+      await tester.pump();
+      expect(find.text('Movement tracking stopped'), findsOneWidget);
+
+      await tester.tap(find.text('End session and save results'));
+      await tester.pump();
+      await tester.pump();
+      expect(history.entries.single.completedRepetitions, 2);
+      expect(logged, hasLength(1));
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Routine results'), findsOneWidget);
     });
 
     testWidgets('leaving without saving keeps nothing', (tester) async {

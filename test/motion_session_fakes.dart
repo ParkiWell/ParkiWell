@@ -39,8 +39,10 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   /// Set to make [stopRecording] wait until it completes.
   Completer<void>? stopGate;
 
-  /// The same for [initialize], [pauseRecording], and [dispose].
+  /// The same for [initialize], [startRecording], [pauseRecording], and
+  /// [dispose].
   Completer<void>? initializeGate;
+  Completer<void>? startGate;
   Completer<void>? holdGate;
   Completer<void>? disposeGate;
 
@@ -83,6 +85,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   Future<void> startRecording() async {
     startCalls += 1;
     if (recordingError case final Object error) throw error;
+    await startGate?.future;
     _recording = true;
   }
 

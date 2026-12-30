@@ -737,8 +737,9 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_stage == MotionSessionStage.finishing) return;
     _enterFinishing();
     final Map<String, Object?>? evaluation = _controller.evaluation;
-    await _camera.turnOff();
-    if (evaluation == null || !mounted) return;
+    // The results are saved first. They do not depend on the camera.
+    final Future<void> cameraOff = _camera.turnOff();
+    if (evaluation == null) return;
 
     // The evaluation is parsed exactly once. If the document itself cannot
     // be parsed there is nothing to show. Anything downstream of a
@@ -772,6 +773,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       history: widget.history ?? MotionSessionHistory.shared,
       onLogged: widget.onSessionLogged,
     );
+    await cameraOff;
     if (!mounted) return;
     final Future<void> closed = Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(

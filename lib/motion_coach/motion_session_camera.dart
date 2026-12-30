@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart' show CameraException;
@@ -118,7 +119,12 @@ class MotionSessionCamera {
     required bool wantsRecording,
   }) : _mayRecord = wantsRecording;
 
-  static const Duration _closeLimit = Duration(seconds: 4);
+  /// How long to wait for the camera. One that stopped answering may never do
+  /// what it was told, and neither the results nor the way out can wait for it.
+  static const Duration _limit = Duration(seconds: 4);
+
+  /// The same for the start and the end of a recording, which take longer.
+  static const Duration _fileLimit = Duration(seconds: 8);
 
   final MotionCaptureDriverFactory createDriver;
   final AppLogger _logger = AppLogger();
@@ -151,9 +157,7 @@ class MotionSessionCamera {
   }) async {
     final Future<void> previous = turnOff();
     final int request = _turnedOff;
-    // A camera that stopped answering may never close, and the person can
-    // still try again.
-    await previous.timeout(_closeLimit, onTimeout: () {});
+    await previous;
     if (request != _turnedOff) return;
     final MotionCaptureDriver driver = createDriver();
     _driver = driver;
@@ -170,9 +174,9 @@ class MotionSessionCamera {
 
   /// Starts the recording, or goes on with one that was held.
   ///
-  /// Returns false when a held recording cannot go on. The camera has to be
-  /// opened again then. A recording that cannot start at all is no failure,
-  /// because the session is coached either way.
+  /// Returns false when a held recording cannot go on or the camera does not
+  /// answer. The camera has to be opened again then. A recording that cannot
+  /// start at all is no failure, because the session is coached either way.
   Future<bool> record() async {
     await _holding;
     final MotionCaptureDriver? driver = _driver;
@@ -180,7 +184,7 @@ class MotionSessionCamera {
     if (_recording) {
       if (!_held) return true;
       try {
-        await driver.resumeRecording();
+        await driver.resumeRecording().timeout(_limit);
         _held = false;
         return true;
       } on Object catch (error, stackTrace) {
@@ -189,11 +193,14 @@ class MotionSessionCamera {
       }
     }
     try {
-      await driver.startRecording();
+      await driver.startRecording().timeout(_fileLimit);
       if (_driver == driver) _recording = true;
     } on Object catch (error, stackTrace) {
       _mayRecord = false;
       _logger.warning('Recording could not start', error, stackTrace);
+      // A start that is only late would record behind a session without a
+      // recording.
+      return error is! TimeoutException;
     }
     return true;
   }
@@ -207,7 +214,7 @@ class MotionSessionCamera {
     if (driver == null || !_recording) return false;
     if (_held) return true;
     try {
-      await driver.pauseRecording();
+      await driver.pauseRecording().timeout(_limit);
       _held = true;
       return true;
     } on Object catch (error, stackTrace) {
@@ -230,8 +237,13 @@ class MotionSessionCamera {
     if (_recording) {
       _recording = false;
       if (tail > Duration.zero) await Future<void>.delayed(tail);
+      final Future<String> stopped = driver.stopRecording();
       try {
-        path = await driver.stopRecording();
+        path = await stopped.timeout(_fileLimit);
+      } on TimeoutException catch (error, stackTrace) {
+        _logger.warning('Recording took too long to save', error, stackTrace);
+        // Nobody asks for a file that arrives after this.
+        unawaited(stopped.then(deleteRecording, onError: (Object _) {}));
       } on Object catch (error, stackTrace) {
         _logger.warning('Recording could not be saved', error, stackTrace);
       }
@@ -254,7 +266,11 @@ class MotionSessionCamera {
     return _cleanup = _dispose(driver);
   }
 
-  Future<void> _dispose(MotionCaptureDriver driver) async {
+  /// Closes [driver], and stops waiting for it after [_limit].
+  Future<void> _dispose(MotionCaptureDriver driver) =>
+      _close(driver).timeout(_limit, onTimeout: () {});
+
+  Future<void> _close(MotionCaptureDriver driver) async {
     try {
       if (driver.isRecording) await driver.cancelRecording();
     } on Object catch (error, stackTrace) {
