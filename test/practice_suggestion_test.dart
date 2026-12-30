@@ -65,7 +65,6 @@ void main() {
     );
     final next = suggestExercise(all);
     expect(next.exercise, suggestedExercises[1]);
-    expect(next.lastDone, DateTime(2026, 12, 11));
     // The order of the records does not matter, and neither does a routine.
     expect(
       suggestExercise([
@@ -73,6 +72,32 @@ void main() {
         ...all.reversed,
       ]).exercise,
       suggestedExercises[1],
+    );
+  });
+
+  test('Motion Coach offers an exercise once it was used, and names the last '
+      'one of today', () {
+    final now = DateTime(2026, 12, 23, 18);
+    final walk = {
+      ...exercise('x', DateTime(2026, 12, 23, 12)),
+      'video_id': motionVideoId(otherMovementId('Walk')),
+      'title': 'Walk',
+    };
+    expect(coachPracticeOf([walk], now), (next: null, doneToday: null));
+
+    Map<String, dynamic> done(MotionExerciseDefinition item, DateTime at) => {
+      ...exercise(item.exerciseId, at),
+      'title': 'Motion Coach: ${item.title}',
+    };
+    final [first, second, third, ...] = suggestedExercises;
+    expect(
+      coachPracticeOf([
+        done(second, DateTime(2026, 12, 23, 10)),
+        done(first, DateTime(2026, 12, 23, 9)),
+        done(third, DateTime(2026, 12, 22, 20)),
+        walk,
+      ], now),
+      (next: suggestedExercises[3], doneToday: second.shortTitle),
     );
   });
 

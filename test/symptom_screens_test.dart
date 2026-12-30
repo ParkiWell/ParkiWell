@@ -201,7 +201,6 @@ void main() {
               child: SymptomTrendCard(
                 entries: SymptomEntry.parse(log),
                 now: now,
-                onOpenLog: () {},
               ),
             ),
           ),

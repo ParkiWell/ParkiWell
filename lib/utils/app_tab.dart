@@ -12,4 +12,10 @@ enum TabView {
   const TabView(this.tab);
 
   final AppTab tab;
+
+  /// The views of [tab], in the order in which its control shows them.
+  static List<TabView> of(AppTab tab) => [
+    for (final view in values)
+      if (view.tab == tab) view,
+  ];
 }

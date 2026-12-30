@@ -10,22 +10,8 @@ import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The interface has the in-memory store that a failing one can extend.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-/// A device whose storage refuses to write keys that contain [refused].
-class _FullStore extends InMemorySharedPreferencesStore {
-  _FullStore(this.refused) : super.empty();
-
-  String refused;
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async =>
-      key.contains(refused)
-      ? throw StateError('The storage is full')
-      : super.setValue(valueType, key, value);
-}
+import 'stores.dart';
 
 /// The rules for recording, correcting, clearing, and undoing a dose.
 void main() {
@@ -731,7 +717,7 @@ void main() {
       final receipt = recorder.receipt!;
       final pending = store.pendingMutationCount;
 
-      SharedPreferencesStorePlatform.instance = _FullStore('mutations');
+      FullStore.install(refused: 'mutations');
       final changed = await recorder.save(
         [dosesAt(at(10)).first],
         DoseMark.skipped,
@@ -747,6 +733,10 @@ void main() {
         expect(report.refused.keys, [DoseResult.notSaved]);
       }
       expect(added.refusal, contains('Rasagiline'));
+      expect(
+        undone.refusal,
+        "Couldn't undo. Levodopa is still recorded as taken.",
+      );
       expect(retry, isNotNull);
       expect(stored(), before);
       expect(dosesAt(at(10)).last.isOpen, isTrue);
@@ -777,7 +767,7 @@ void main() {
     test('a failed cache leaves the change in the queue and says so', () async {
       addMedication('Levodopa', '08:00');
       final pending = store.pendingMutationCount;
-      SharedPreferencesStorePlatform.instance = _FullStore('local_cache');
+      FullStore.install(refused: 'local_cache');
       final report = await recorder.save(
         dosesAt(at(9)),
         DoseMark.taken,

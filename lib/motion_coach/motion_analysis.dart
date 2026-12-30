@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:motion_engine/motion_engine.dart';
@@ -151,18 +150,11 @@ class MotionAnalysisResult {
     required this.reasonCodes,
     required this.flags,
     required this.coverage,
-    required this.durationSeconds,
     required this.repCount,
     required this.rangeDegrees,
     required this.rangePercentOfReference,
-    required this.tempoSeconds,
-    required this.sideRangeRatio,
-    required this.amplitudeSequenceLastFirstRatio,
-    required this.repetitions,
-    required this.referenceRomDegrees,
-    required this.referenceTempoSeconds,
-    this.comparison,
-    this.report,
+    required this.comparison,
+    required this.report,
   });
 
   /// Build the result from the per-repetition comparison.
@@ -178,8 +170,6 @@ class MotionAnalysisResult {
     final bool insufficient =
         comparison.confidence == ConfidenceLevel.insufficient;
     final double? range = comparison.rangeRatio;
-    final (double, double)? sides = comparison.sideRangesDeg;
-    final List<RepetitionComparison> reps = comparison.repetitions;
     return MotionAnalysisResult(
       document: document,
       sessionConfidence: comparison.confidence.name,
@@ -190,75 +180,11 @@ class MotionAnalysisResult {
       ],
       flags: List<String>.from(document['flags']! as List<Object?>),
       coverage: comparison.coverage,
-      durationSeconds: comparison.durationS,
-      repCount: insufficient ? null : reps.length,
+      repCount: insufficient ? null : comparison.repetitions.length,
       rangeDegrees: range == null ? null : range * comparison.reference.romDeg,
       rangePercentOfReference: range == null ? null : 100 * range,
-      tempoSeconds: comparison.durationPerRepetitionS,
-      sideRangeRatio: sides == null
-          ? null
-          : math.min(sides.$1, sides.$2) / math.max(sides.$1, sides.$2),
-      amplitudeSequenceLastFirstRatio: reps.length < 3
-          ? null
-          : reps.last.romDeg / reps.first.romDeg,
-      repetitions: <MotionRepObservation>[
-        for (final RepetitionComparison rep in reps)
-          MotionRepObservation.fromComparison(rep, comparison.confidence),
-      ],
-      referenceRomDegrees: comparison.reference.romDeg,
-      referenceTempoSeconds: comparison.reference.tempoS,
       comparison: comparison,
       report: buildSessionReport(comparison, usualRomDeg: usualRomDeg),
-    );
-  }
-
-  factory MotionAnalysisResult.fromDocument(
-    AnalysisDocument document, {
-    required double referenceRomDegrees,
-    required double referenceTempoSeconds,
-  }) {
-    final Map<String, Object?> session =
-        document['session']! as Map<String, Object?>;
-    final Map<String, Object?> metrics =
-        document['metrics']! as Map<String, Object?>;
-    final Map<String, Object?> repCountMetric =
-        metrics['rep_count']! as Map<String, Object?>;
-    final Map<String, Object?> range =
-        metrics['rom_pct']! as Map<String, Object?>;
-    final Map<String, Object?> tempo =
-        metrics['tempo_s']! as Map<String, Object?>;
-    final Map<String, Object?> side =
-        metrics['symmetry_lr_rom_ratio']! as Map<String, Object?>;
-    final Map<String, Object?>? sequence =
-        metrics['amplitude_sequence_last_first_ratio'] as Map<String, Object?>?;
-    final List<MotionRepObservation> repetitions =
-        (metrics['repetitions'] as List<Object?>? ?? const <Object?>[])
-            .map(
-              (Object? value) => MotionRepObservation.fromDocument(
-                value! as Map<String, Object?>,
-              ),
-            )
-            .toList(growable: false);
-    final double? rangePercent = (range['median'] as num?)?.toDouble();
-
-    return MotionAnalysisResult(
-      document: document,
-      sessionConfidence: session['confidence']! as String,
-      reasonCodes: List<String>.from(session['reason_codes']! as List<Object?>),
-      flags: List<String>.from(document['flags']! as List<Object?>),
-      coverage: (session['coverage']! as num).toDouble(),
-      durationSeconds: (session['duration_s']! as num).toDouble(),
-      repCount: (repCountMetric['value'] as num?)?.toInt(),
-      rangeDegrees: rangePercent == null
-          ? null
-          : rangePercent * referenceRomDegrees / 100,
-      rangePercentOfReference: rangePercent,
-      tempoSeconds: (tempo['median'] as num?)?.toDouble(),
-      sideRangeRatio: (side['value'] as num?)?.toDouble(),
-      amplitudeSequenceLastFirstRatio: (sequence?['value'] as num?)?.toDouble(),
-      repetitions: repetitions,
-      referenceRomDegrees: referenceRomDegrees,
-      referenceTempoSeconds: referenceTempoSeconds,
     );
   }
 
@@ -267,97 +193,16 @@ class MotionAnalysisResult {
   final List<String> reasonCodes;
   final List<String> flags;
   final double coverage;
-  final double durationSeconds;
   final int? repCount;
   final double? rangeDegrees;
   final double? rangePercentOfReference;
-  final double? tempoSeconds;
-  final double? sideRangeRatio;
-  final double? amplitudeSequenceLastFirstRatio;
-  final List<MotionRepObservation> repetitions;
-  final double referenceRomDegrees;
-  final double referenceTempoSeconds;
 
-  /// Per-repetition measurements against the reference. Null only for results
-  /// restored from a raw engine document.
-  final MovementComparison? comparison;
+  /// Per-repetition measurements against the reference.
+  final MovementComparison comparison;
 
   /// The written feedback for this recording, with its evidence.
-  final SessionReport? report;
+  final SessionReport report;
 
   bool get needsSetupHelp =>
       sessionConfidence == 'insufficient' || repCount == null || repCount == 0;
-}
-
-class MotionRepObservation {
-  const MotionRepObservation({
-    required this.index,
-    required this.side,
-    required this.startSeconds,
-    required this.peakSeconds,
-    required this.endSeconds,
-    required this.romDegrees,
-    required this.romPercentOfReference,
-    required this.tempoSeconds,
-    required this.leftRomDegrees,
-    required this.rightRomDegrees,
-    required this.sideRangeRatio,
-    required this.confidence,
-    required this.reasonCodes,
-  });
-
-  factory MotionRepObservation.fromComparison(
-    RepetitionComparison rep,
-    ConfidenceLevel confidence,
-  ) => MotionRepObservation(
-    index: rep.index,
-    side: rep.side,
-    startSeconds: rep.startMs / 1000,
-    peakSeconds: rep.peakMs / 1000,
-    endSeconds: rep.endMs / 1000,
-    romDegrees: rep.romDeg,
-    romPercentOfReference: 100 * rep.rangeRatio,
-    tempoSeconds: rep.durationS,
-    leftRomDegrees: rep.leftDeg,
-    rightRomDegrees: rep.rightDeg,
-    sideRangeRatio: rep.sideRatio,
-    confidence: confidence.name,
-    reasonCodes: const <String>[],
-  );
-
-  factory MotionRepObservation.fromDocument(Map<String, Object?> document) =>
-      MotionRepObservation(
-        index: (document['index']! as num).toInt(),
-        side: document['side'] as String? ?? 'both',
-        startSeconds: (document['start_s']! as num).toDouble(),
-        peakSeconds: (document['peak_s']! as num).toDouble(),
-        endSeconds: (document['end_s']! as num).toDouble(),
-        romDegrees: (document['rom_deg']! as num).toDouble(),
-        romPercentOfReference: (document['rom_pct_of_reference']! as num)
-            .toDouble(),
-        tempoSeconds: (document['tempo_s']! as num).toDouble(),
-        leftRomDegrees: (document['left_rom_deg'] as num?)?.toDouble(),
-        rightRomDegrees: (document['right_rom_deg'] as num?)?.toDouble(),
-        sideRangeRatio: (document['symmetry_lr_rom_ratio'] as num?)?.toDouble(),
-        confidence: document['confidence']! as String,
-        reasonCodes: List<String>.from(
-          document['reason_codes']! as List<Object?>,
-        ),
-      );
-
-  final int index;
-
-  /// Which side performed the movement: 'left', 'right', or 'both'.
-  final String side;
-  final double startSeconds;
-  final double peakSeconds;
-  final double endSeconds;
-  final double romDegrees;
-  final double romPercentOfReference;
-  final double tempoSeconds;
-  final double? leftRomDegrees;
-  final double? rightRomDegrees;
-  final double? sideRangeRatio;
-  final String confidence;
-  final List<String> reasonCodes;
 }

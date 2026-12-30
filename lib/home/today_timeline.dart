@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../Manage/saved_symptom.dart' show Severity, splitSymptom;
-import '../motion_coach/motion_exercise_catalog.dart' show motionSessionTitle;
+import '../Recovery/recovery_data.dart' show HistoryEntry, historyTime;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -184,23 +184,17 @@ class _TodayTimelineState extends State<TodayTimeline> {
       );
     }
     final session = item.practice!;
-    final title = motionSessionTitle(session.title);
-    final kind = session.isSpeech ? 'Speech session' : 'Movement session';
+    final HistoryEntry(:kind, :title) = HistoryEntry.of(session.record);
     return _Line(
-      time: time,
+      time: historyTime(
+        at,
+        is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
       isFirst: isFirst,
       isLast: isLast,
-      node: _GlyphNode(
-        icon: session.isSpeech ? AppIcons.speech : AppIcons.movement,
-        color: session.isSpeech ? colors.speech : colors.movement,
-      ),
-      title: title.isEmpty ? kind : title,
-      facts: [
-        if (session.isMotionCoach)
-          'Motion Coach session'
-        else if (title.isNotEmpty)
-          kind,
-      ],
+      node: _GlyphNode(icon: kind.icon, color: kind.colorOf(colors)),
+      title: title,
+      facts: [if (title != kind.label) kind.label],
       onTap: () => widget.onOpenSession(session),
     );
   }

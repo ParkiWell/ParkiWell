@@ -141,6 +141,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     return LeaveGuard(
       changes: Listenable.merge([_name, _email]),
       isChanged: () => _name.text != _openedName || _email.text != _openedEmail,
+      isSaving: _saving,
       title: 'Save your changes?',
       message: "Your changes to your profile haven't been saved.",
       saveLabel: 'Save changes',

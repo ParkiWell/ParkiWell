@@ -64,14 +64,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _backUpNow() async {
-    var done = false;
-    try {
-      // Refused changes go back in the queue, or the backup skips them.
-      if (_account.refused > 0) await _singleton.retryDeadLetteredMutations();
-      done = await _singleton.syncNow();
-    } catch (_) {
-      // The queue could not be written, and is what it was before.
-    }
+    final done = await _singleton.backUpNow();
     if (!mounted) return;
     done ? HapticUtils.success() : HapticUtils.error();
     // The status card announces the result.

@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
-import '../widgets/app_page.dart';
-import '../widgets/date_time_controls.dart';
-import '../widgets/day_chooser.dart';
+import 'app_page.dart';
+import 'date_time_controls.dart';
+import 'day_chooser.dart';
 
 /// The date and time a dose was taken, each with its own picker. Neither can
 /// lead to a time in the future. Another record names the two in its own words.
@@ -69,19 +69,20 @@ class DoseTimeFields extends StatelessWidget {
     if (time != null) _set(value, time);
   }
 
+  /// The two rows alone, for a [GroupedSection] that has other rows too.
+  List<Widget> rows(BuildContext context) => [
+    ParkiWellDateTimeField(
+      label: dateLabel,
+      value: shortDayLabel(value, DateTime.now()),
+      onTap: () => _pickDate(context),
+    ),
+    ParkiWellDateTimeField(
+      label: timeLabel,
+      value: clockTime(context, value),
+      onTap: () => _pickTime(context),
+    ),
+  ];
+
   @override
-  Widget build(BuildContext context) => GroupedSection(
-    children: [
-      ParkiWellDateTimeField(
-        label: dateLabel,
-        value: shortDayLabel(value, DateTime.now()),
-        onTap: () => _pickDate(context),
-      ),
-      ParkiWellDateTimeField(
-        label: timeLabel,
-        value: clockTime(context, value),
-        onTap: () => _pickTime(context),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => GroupedSection(children: rows(context));
 }

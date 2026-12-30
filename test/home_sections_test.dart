@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
+import 'package:parkiwell/Recovery/recovery_data.dart';
+import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/medication_rows.dart';
-import 'package:parkiwell/home/motion_coach_card.dart';
+import 'package:parkiwell/widgets/motion_coach_card.dart';
 import 'package:parkiwell/home/quick_actions.dart';
 import 'package:parkiwell/home/symptom_section.dart';
 import 'package:parkiwell/home/today_timeline.dart';
@@ -18,10 +20,13 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionVideoId, otherMovementId;
 import 'package:parkiwell/utils/app_tab.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/status_card.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_bench.dart';
@@ -338,7 +343,7 @@ void main() {
             tester,
             home.inCard(find.text('Mark as taken')),
           );
-          await home.waitFor(
+          await waitUntil(
             tester,
             () =>
                 home.store.medicationEvents.length == answers + 1 &&
@@ -349,16 +354,16 @@ void main() {
             await tester.pump(const Duration(milliseconds: 50));
             expect(places(tester), before, reason: 'answer $answers');
           }
-          await home.wait(tester, MedicationCard.hold + MedicationCard.settle);
+          await home.wait(tester, MedicationCard.hold + kTouchSettle);
           expect(places(tester), before, reason: 'answer $answers');
         }
 
         await home.tapAndSave(tester, home.inCard(find.text('Undo')));
-        await home.waitFor(
+        await waitUntil(
           tester,
           () => home.inCard(find.text('Mark as taken')).evaluate().isNotEmpty,
         );
-        await home.wait(tester, MedicationCard.settle);
+        await home.wait(tester, kTouchSettle);
         expect(places(tester), before, reason: 'undo');
       });
     }
@@ -372,7 +377,7 @@ void main() {
       final handle = tester.ensureSemantics();
       final button = find.bySemanticsLabel('Mark Vitamin D as taken');
       await home.tapAndSave(tester, button);
-      await home.waitFor(tester, () => home.shows('Undo'));
+      await waitUntil(tester, () => home.shows('Undo'));
       await tester.pump(const Duration(seconds: 1));
       expect(button, findsNothing);
       expect(places(tester), before);
@@ -386,7 +391,7 @@ void main() {
       await home.pump(tester);
       final before = places(tester);
       await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
-      await home.waitFor(tester, () => home.shows('Undo'));
+      await waitUntil(tester, () => home.shows('Undo'));
       await tester.pump(const Duration(seconds: 1));
       expect(places(tester), before);
 
@@ -468,8 +473,8 @@ void main() {
         double top() => tester.getTopLeft(find.byType(SymptomSection)).dy;
         final before = top();
         await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
-        await home.waitFor(tester, () => home.shows('Undo'));
-        await home.wait(tester, MedicationCard.settle);
+        await waitUntil(tester, () => home.shows('Undo'));
+        await home.wait(tester, DoseRecorder.defaultSettle);
         expect(home.inCard(find.text('Mark both as taken')), findsOneWidget);
         expect(top() - before, inInclusiveRange(0, move));
       });
@@ -485,6 +490,33 @@ void main() {
       );
       expect(footer.top - answers.bottom, lessThan(60));
     });
+  });
+
+  testWidgets('every tile keeps its words away from the edges', (tester) async {
+    for (final (width, margin) in const [
+      (375.0, 10.0),
+      (393.0, 13.0),
+      (402.0, 15.0),
+      (430.0, 16.0),
+      (440.0, 16.0),
+    ]) {
+      await home.pump(tester, size: Size(width, 2600));
+      final lines = <double>{};
+      for (final label in [
+        'Log a symptom',
+        'Movement videos',
+        'Speech videos',
+      ]) {
+        final text = find.text(label);
+        final tile = find.ancestor(of: text, matching: find.byType(InkWell));
+        final words = tester.getRect(text);
+        final edges = tester.getRect(tile.first);
+        expect(words.left - edges.left, greaterThanOrEqualTo(margin));
+        expect(edges.right - words.right, greaterThanOrEqualTo(margin));
+        lines.add(words.height);
+      }
+      expect(lines, hasLength(1), reason: 'The labels wrap alike at $width.');
+    }
   });
 
   group('with large text', () {
@@ -523,7 +555,7 @@ void main() {
         );
 
         await home.tapAndSave(tester, button);
-        await home.waitFor(tester, () => home.shows('Undo'));
+        await waitUntil(tester, () => home.shows('Undo'));
         await tester.pump(const Duration(seconds: 1));
         final undo = find.widgetWithText(ModernButton, 'Undo');
         expect(tester.getRect(undo).bottom, lessThanOrEqualTo(bar.top));
@@ -589,7 +621,7 @@ void main() {
         isBlocked: true,
       );
       await tester.pump();
-      final notice = find.text("Medication reminders can't arrive");
+      final notice = find.text('Notifications are turned off');
       expect(notice, findsOneWidget);
       expect(
         tester.getTopLeft(notice).dy,
@@ -659,6 +691,37 @@ void main() {
   });
 
   group('the way on', () {
+    testWidgets('a session has the words of the practice history', (
+      tester,
+    ) async {
+      home.addVideo(at(8, 5), isSpeech: false);
+      home.addVideo(at(8, 6), isSpeech: true);
+      home.addCoachSession(at(8, 7));
+      home.store.recoverySessions.add({
+        'id': 'walk',
+        'type': 'physical',
+        'video_id': motionVideoId(otherMovementId('Walk')),
+        'title': 'Walk',
+        'completed_at': at(8, 8).toUtc().toIso8601String(),
+      });
+      await home.pump(tester);
+      final entries = RecoverySnapshot.read(home.store).entries;
+      expect(
+        [for (final entry in entries) entry.kind.label],
+        [
+          'Other movement',
+          'Motion Coach exercise',
+          'Speech video',
+          'Movement video',
+        ],
+      );
+      for (final entry in entries) {
+        expect(home.inDay(find.text(entry.title)), findsOneWidget);
+        expect(home.inDay(find.text(entry.kind.label)), findsOneWidget);
+        expect(home.inDay(find.byIcon(entry.kind.icon)), findsOneWidget);
+      }
+    });
+
     testWidgets('a session of the day opens the practice history', (
       tester,
     ) async {

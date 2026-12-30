@@ -152,21 +152,6 @@ class HomeBench {
 
   Finder visible(String text) => _Visible(find.text(text));
 
-  /// Runs in real time until [done], up to five seconds.
-  ///
-  /// The mutation journal and the encrypted cache are shared by all tests,
-  /// so their work cannot run on the fake clock of one test. Timers started
-  /// after a save are real for the same reason.
-  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 250 && !done(); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(done(), isTrue, reason: 'The expected change must arrive.');
-  }
-
   /// Lets [time] pass on both clocks, because a pause can start on either one.
   Future<void> wait(WidgetTester tester, Duration time) async {
     await tester.runAsync(() => Future<void>.delayed(time));

@@ -132,6 +132,23 @@ void main() {
     expect(told, 0, reason: 'The save tells the screens after it is stored.');
   });
 
+  test(
+    'entries of one minute keep their order, and unreadable ones go last',
+    () {
+      singleton.log.add(['some day', 'Pain', 'Mild']);
+      singleton.logIDs.add('unreadable');
+      for (var i = 0; i < 60; i++) {
+        singleton.log.add(['09:00, 1 July 2026', 'Tremor', 'Mild']);
+        singleton.logIDs.add('$i');
+      }
+      singleton.sortTime();
+      expect(singleton.logIDs, [
+        for (var i = 0; i < 60; i++) '$i',
+        'unreadable',
+      ]);
+    },
+  );
+
   group('two changes at the same time', () {
     setUp(() {
       for (final (index, name) in ['A', 'B', 'C'].indexed) {

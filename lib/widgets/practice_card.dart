@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
-import '../widgets/liquid_glass.dart' show raisedDecoration;
-import '../widgets/modern_button.dart';
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
+import 'liquid_glass.dart' show raisedDecoration;
+import 'modern_button.dart';
 
 /// One button of a [PracticeCard].
 class PracticeAction {

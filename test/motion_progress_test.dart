@@ -27,7 +27,7 @@ void main() {
       width: 480,
       height: 640,
       template: await MotionReferenceLibrary().templateFor(_reach),
-    )).report!;
+    )).report;
   });
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));

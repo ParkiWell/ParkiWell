@@ -134,6 +134,7 @@ void main() {
               onPressed: () async => time = await showParkiWellTimePicker(
                 context: context,
                 initialTime: const TimeOfDay(hour: 8, minute: 0),
+                title: 'Time',
               ),
               child: const Text('Open'),
             ),

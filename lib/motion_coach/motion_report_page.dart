@@ -5,6 +5,7 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
@@ -322,13 +323,11 @@ class _Summary extends StatelessWidget {
   final MotionSessionRecord record;
 
   static String _duration(int seconds) {
-    String count(int value, String unit) =>
-        '$value $unit${value == 1 ? '' : 's'}';
     final int minutes = seconds ~/ 60;
     final int rest = seconds % 60;
     return <String>[
-      if (minutes > 0) count(minutes, 'minute'),
-      if (rest > 0 || minutes == 0) count(rest, 'second'),
+      if (minutes > 0) counted(minutes, 'minute'),
+      if (rest > 0 || minutes == 0) counted(rest, 'second'),
     ].join(' ');
   }
 

@@ -19,7 +19,6 @@ import '../home/today_timeline.dart';
 import '../home/video_card.dart';
 import '../home/week_rows.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_report_launcher.dart' show openStoredSession;
 import '../motion_coach/motion_session_history.dart';
 import '../profile/care_focus_view.dart';
@@ -70,6 +69,7 @@ class _HomeData {
     required this.plan,
     required this.symptomsThisWeek,
     required this.suggestion,
+    required this.coach,
   });
 
   factory _HomeData.read(Singleton store, DateTime now) {
@@ -96,6 +96,7 @@ class _HomeData {
             at,
       ],
       suggestion: practiceSuggestionOf(store),
+      coach: coachPracticeOf(store.recoverySessions, now),
     );
   }
 
@@ -105,14 +106,14 @@ class _HomeData {
 
   /// The practice to lead with.
   final PracticeSuggestion? suggestion;
+  final CoachPractice coach;
 
   /// The name of the last session of this kind today.
   String? doneToday({required bool isSpeech}) {
     final done =
         plan.practice.where((session) => session.isSpeech == isSpeech).toList()
           ..sort((a, b) => a.at.compareTo(b.at));
-    final title = motionSessionTitle(done.lastOrNull?.title ?? '');
-    return title.isEmpty ? null : title;
+    return done.isEmpty ? null : HistoryEntry.of(done.last.record).title;
   }
 
   SymptomMoment? get latestSymptom => plan.symptoms.isEmpty
@@ -126,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   late final HomeClock _clock = HomeClock(widget.readClock);
   late final AppLifecycleListener _lifecycle;
   late _HomeData _data = _HomeData.read(_store, _clock.now());
-  late String _phaseKey = _data.plan.phaseKeyAt(_clock.now());
+  late String _phaseKey;
 
   /// True after an answer about a dose, until the person leaves Home. Nothing
   /// gets shorter in that time, so nothing moves under the finger.
@@ -141,6 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   @override
   void initState() {
     super.initState();
+    _phaseKey = _data.plan.phaseKeyAt(_clock.now());
     _store.addListener(_onRecords);
     _recorder.addListener(_onRecords);
     CareFocusStore.shared.addListener(updateWhenShown);
@@ -277,7 +279,8 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   Future<void> _openSession(PracticeMoment session) async {
     if (_isOpeningResult) return;
     HapticUtils.selectionClick();
-    if (session.isMotionCoach) {
+    final entry = HistoryEntry.of(session.record);
+    if (entry.kind.isMeasured) {
       final history = MotionSessionHistory.shared;
       _isOpeningResult = true;
       try {
@@ -288,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         _isOpeningResult = false;
       }
       if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
-      if (history.byId(session.id) case final result?) {
+      if (history.byId(entry.id) case final result?) {
         await openStoredSession(context, result);
         return;
       }
@@ -476,7 +479,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
 
   Widget _motionCoach({required bool isFilled, bool showsGoal = false}) =>
       MotionCoachEntry(
-        now: _clock.now(),
+        practice: _data.coach,
         progress: showsGoal ? _progress(isSpeech: false) : null,
         isFilled: isFilled,
       );

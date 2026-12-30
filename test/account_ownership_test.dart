@@ -24,6 +24,7 @@ import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_fixture.dart';
+import 'stores.dart';
 
 /// Which account the records on this device belong to, and what happens to
 /// them when it is deleted, when its session ends, and when someone else signs

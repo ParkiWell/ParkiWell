@@ -47,12 +47,32 @@ class _MotionManualPageState extends State<MotionManualPage> {
       return;
     }
     HapticUtils.success();
-    navigator.pop();
+    if (mounted) navigator.pop();
     showAppMessageOn(
       messenger,
       '${widget.exercise.shortTitle} added to your practice history',
-      onUndo: () => unawaited(Singleton().deleteRecoverySessionById(id)),
+      onUndo: () => unawaited(_undo(messenger, id, widget.exercise)),
     );
+  }
+
+  static Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    String id,
+    MotionExerciseDefinition exercise,
+  ) async {
+    try {
+      await Singleton().deleteRecoverySessionById(id);
+      HapticUtils.mediumImpact();
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Practice could not be removed', error, stackTrace);
+      HapticUtils.error();
+      if (!messenger.mounted) return;
+      showAppMessageOn(
+        messenger,
+        "Couldn't undo. ${exercise.shortTitle} is still in your practice "
+        'history.',
+      );
+    }
   }
 
   @override
@@ -63,7 +83,7 @@ class _MotionManualPageState extends State<MotionManualPage> {
         (MediaQuery.sizeOf(context).height *
                 (usesLargeText(context) ? 0.24 : 0.34))
             .clamp(150.0, 560.0);
-    return AppPage(
+    final Widget page = AppPage(
       title: exercise.shortTitle,
       dock: ModernButton(
         text: 'Mark as complete',
@@ -118,5 +138,8 @@ class _MotionManualPageState extends State<MotionManualPage> {
         ),
       ),
     );
+    // The page closes itself after the save. A person who goes back meanwhile
+    // would leave the page below it as well.
+    return PopScope<Object?>(canPop: !_saving, child: page);
   }
 }

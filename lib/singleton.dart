@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
@@ -20,7 +21,6 @@ import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
-import 'package:parkiwell/services/practice_week.dart' as practice;
 import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
@@ -550,8 +550,7 @@ class Singleton extends ChangeNotifier {
   int get healthDataVersion => _records.healthDataVersion;
   LongitudinalAnalyticsResult get longitudinalInsights =>
       _records.longitudinalInsights;
-  void sortTime({bool descending = true}) =>
-      _records.sortTime(descending: descending);
+  void sortTime() => _records.sortTime();
 
   Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
@@ -740,7 +739,6 @@ class Singleton extends ChangeNotifier {
 
   static const String recoveryTypePhysical = PracticeLog.recoveryTypePhysical;
   static const String recoveryTypeSpeech = PracticeLog.recoveryTypeSpeech;
-  static const String motionSessionIdPrefix = practice.motionSessionIdPrefix;
 
   Map<String, List<String>> get speeches => _practice.speeches;
   Map<String, List<String>> get exercises => _practice.exercises;
@@ -751,7 +749,6 @@ class Singleton extends ChangeNotifier {
   int get weeklyPhysicalExerciseGoal => _practice.weeklyPhysicalExerciseGoal;
   set weeklyPhysicalExerciseGoal(int value) =>
       _practice.weeklyPhysicalExerciseGoal = value;
-  int get totalRecoverySessions => _practice.totalRecoverySessions;
   int exerciseSessionCountForVideo(String videoId) =>
       _practice.exerciseSessionCountForVideo(videoId);
   int speechSessionCountForVideo(String videoId) =>
@@ -812,6 +809,10 @@ class Singleton extends ChangeNotifier {
   DateTime? get lastSyncAt => _status.lastSyncAt;
   bool get isSyncInProgress => _sync.isSyncInProgress;
 
+  /// See [RecordSync.isSaving].
+  @visibleForTesting
+  bool get isSaving => _sync.isSaving;
+
   /// See [RecordSync.localPersistenceFailed].
   bool get localPersistenceFailed => _sync.localPersistenceFailed;
   set localPersistenceFailed(bool value) =>
@@ -842,6 +843,9 @@ class Singleton extends ChangeNotifier {
 
   /// See [RecordSync.isAccountFresh].
   bool get isAccountFresh => _sync.isAccountFresh;
+
+  /// See [RecordSync.backUpNow].
+  Future<bool> backUpNow() => _sync.backUpNow();
   Future<bool> syncNow({bool includeCommunity = true}) =>
       _sync.syncNow(includeCommunity: includeCommunity);
 

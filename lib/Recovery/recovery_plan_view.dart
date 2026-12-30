@@ -26,7 +26,6 @@ class RecoveryPlanView extends StatelessWidget {
   final ValueChanged<GuidedSession> onOpen;
   final VoidCallback onEditGoal;
   final VoidCallback onLog;
-  final GlobalKey? editGoalKey;
 
   /// True on the first visit, when the page brings its content in once.
   final bool animateIn;
@@ -38,7 +37,6 @@ class RecoveryPlanView extends StatelessWidget {
     required this.onEditGoal,
     required this.onLog,
     required this.animateIn,
-    this.editGoalKey,
   });
 
   Widget _entrance(Widget child, {Duration delay = Duration.zero}) =>
@@ -73,6 +71,7 @@ class RecoveryPlanView extends StatelessWidget {
                 if (motionCoachAvailable) ...[
                   _entrance(
                     MotionCoachEntry(
+                      practice: data.coach,
                       isFilled: lead == null,
                       reason: lead == null ? data.reason : null,
                     ),
@@ -90,7 +89,6 @@ class RecoveryPlanView extends StatelessWidget {
                     kinds: data.kinds,
                     onEditGoal: onEditGoal,
                     onLog: onLog,
-                    editGoalKey: editGoalKey,
                   ),
                   delay: const Duration(milliseconds: 90),
                 ),

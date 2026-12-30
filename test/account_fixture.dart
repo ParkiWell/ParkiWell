@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parkiwell/config/backend_config.dart';
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'stores.dart';
 
 /// The way Postgres reads a time in a session that uses UTC. A time without a
 /// zone becomes another moment there, unless this device is in UTC too.
@@ -269,22 +269,6 @@ class AccountServer {
           .toList(growable: false),
     );
   }
-}
-
-/// A device that has no room left.
-class FullStore extends SharedPreferencesStorePlatform {
-  FullStore(this.inner);
-
-  final SharedPreferencesStorePlatform inner;
-
-  @override
-  Future<bool> setValue(String type, String key, Object value) async => false;
-  @override
-  Future<bool> clear() => inner.clear();
-  @override
-  Future<Map<String, Object>> getAll() => inner.getAll();
-  @override
-  Future<bool> remove(String key) => inner.remove(key);
 }
 
 const adaId = '00000000-0000-0000-0000-000000000001';

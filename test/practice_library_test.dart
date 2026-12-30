@@ -6,7 +6,7 @@ import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
-import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
+import 'package:parkiwell/widgets/choice_pill.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/services/practice_week.dart' show speechTalks;
@@ -55,15 +55,39 @@ void main() {
   RecoveryLibraryScreen library(
     Map<String, List<String>> catalog, {
     bool Function(String)? hasMotionCoach,
+    int Function(String)? count,
   }) => RecoveryLibraryScreen(
     kind: PracticeKind.movement,
     title: 'Movement videos',
     guideTitle: 'About',
     guideBody: 'About.',
     catalog: catalog,
-    sessionCountForVideo: (_) => 0,
+    sessionCountForVideo: count ?? (_) => 0,
     hasMotionCoach: hasMotionCoach,
   );
+
+  testWidgets('a video completed meanwhile says so on return', (tester) async {
+    var count = 0;
+    await pumpPage(
+      tester,
+      library(const {
+        'c': ['Walk', '', '12:00'],
+      }, count: (_) => count),
+    );
+    int shownCount() => tester
+        .widget<RecoveryLessonCard>(find.byType(RecoveryLessonCard))
+        .sessionCount;
+    expect(shownCount(), 0);
+    count = 1;
+    // A new goal changes the version of the records as a new session does.
+    await tester.runAsync(
+      () => singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 1),
+    );
+    // The store tells its listeners after a frame.
+    await tester.pump();
+    await tester.pump();
+    expect(shownCount(), 1);
+  });
 
   testWidgets('each length starts with its shortest video', (tester) async {
     await pumpPage(

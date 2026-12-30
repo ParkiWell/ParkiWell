@@ -22,24 +22,21 @@ class PageScroll extends StatelessWidget {
     super.key,
     required Widget child,
     this.padding,
-    this.controller,
     this.physics,
     this.keyboardDismissBehavior,
   }) : slivers = [SliverToBoxAdapter(child: child)],
+       controller = null,
        _isWhole = true,
        _isPadded = true;
 
-  /// Scrolls [slivers], such as a list that builds its items on demand. Without
-  /// a [padding] each sliver sets its own with [pagePadding].
-  const PageScroll.slivers({
-    super.key,
-    required this.slivers,
-    this.padding,
-    this.controller,
-    this.physics,
-    this.keyboardDismissBehavior,
-  }) : _isWhole = false,
-       _isPadded = false;
+  /// Scrolls [slivers], such as a list that builds its items on demand. Each
+  /// sliver sets its own padding with [pagePadding].
+  const PageScroll.slivers({super.key, required this.slivers, this.physics})
+    : padding = null,
+      controller = null,
+      keyboardDismissBehavior = null,
+      _isWhole = false,
+      _isPadded = false;
 
   /// Scrolls items that are built on demand, with [pagePadding] around them.
   PageScroll.builder({

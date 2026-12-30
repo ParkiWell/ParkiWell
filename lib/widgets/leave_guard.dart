@@ -9,6 +9,8 @@ import 'app_feedback.dart';
 /// closes it without asking. Without changes everything closes at once.
 ///
 /// The form closes itself after a save with `Navigator.pop`, which does not ask.
+/// While [isSaving] nothing else closes it, because that pop would then close
+/// the page below it or the question in front of it.
 class LeaveGuard extends StatelessWidget {
   const LeaveGuard({
     super.key,
@@ -17,6 +19,7 @@ class LeaveGuard extends StatelessWidget {
     required this.message,
     required this.discardLabel,
     required this.child,
+    this.isSaving = false,
     this.changes,
     this.saveLabel,
     this.onSave,
@@ -26,6 +29,7 @@ class LeaveGuard extends StatelessWidget {
   /// Whether closing now would lose something. A choice that the app made for the
   /// person does not count.
   final bool Function() isChanged;
+  final bool isSaving;
 
   /// Tells that [isChanged] may have a new answer, for text that changes without
   /// a rebuild of the form. Merge several controllers with [Listenable.merge].
@@ -72,16 +76,16 @@ class LeaveGuard extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: changes ?? const AlwaysStoppedAnimation(0),
     builder: (context, _) {
-      final changed = isChanged();
+      final stays = isSaving || isChanged();
       return PopScope<Object?>(
-        canPop: !changed,
+        canPop: !stays,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _ask(context);
+          if (!didPop && !isSaving) _ask(context);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onVerticalDragStart: changed ? (_) {} : null,
+          onVerticalDragStart: stays ? (_) {} : null,
           child: child,
         ),
       );

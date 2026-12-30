@@ -5,6 +5,8 @@ import 'package:parkiwell/Recovery/recovery_data.dart' show practiceWeekOf;
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,10 +50,7 @@ void main() {
       expect(singleton.recoverySessions, hasLength(1));
       final Map<String, dynamic> session = singleton.recoverySessions.single;
       expect(session['type'], Singleton.recoveryTypePhysical);
-      expect(
-        session['video_id'],
-        '${Singleton.motionSessionIdPrefix}seated_foundation',
-      );
+      expect(session['video_id'], '${motionSessionIdPrefix}seated_foundation');
       expect(session['title'], 'Motion coach: Seated foundation');
       expect(practiceWeekOf(singleton, DateTime.now()).movementDone, 1);
     });
@@ -81,7 +80,7 @@ void main() {
         ];
         for (final String id in ids) {
           expect(id.length, lessThanOrEqualTo(32));
-          expect(id, startsWith('${Singleton.motionSessionIdPrefix}h:'));
+          expect(id, startsWith('${motionSessionIdPrefix}h:'));
         }
         // Deterministic for the same routine, distinct across routines.
         expect(ids[0], ids[1]);
@@ -125,10 +124,7 @@ void main() {
           (Map<String, dynamic> session) => session['id'] == id,
         ),
         allOf(
-          containsPair(
-            'video_id',
-            '${Singleton.motionSessionIdPrefix}full_body',
-          ),
+          containsPair('video_id', '${motionSessionIdPrefix}full_body'),
           containsPair('type', Singleton.recoveryTypePhysical),
         ),
       );

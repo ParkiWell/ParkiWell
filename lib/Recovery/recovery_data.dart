@@ -248,6 +248,24 @@ class HistoryEntry {
     required this.title,
     required this.completedAt,
   });
+
+  /// Reads a stored practice record.
+  factory HistoryEntry.of(Map<String, dynamic> session) {
+    final kind = HistoryKind.of(session);
+    final title = session['title']?.toString().trim() ?? '';
+    return HistoryEntry(
+      id: session['id']?.toString() ?? '',
+      kind: kind,
+      title: title.isEmpty
+          ? kind.label
+          : kind.isMeasured || kind == HistoryKind.manualExercise
+          ? motionSessionTitle(title)
+          : title,
+      completedAt: DateTime.tryParse(
+        session['completed_at']?.toString() ?? '',
+      )?.toLocal(),
+    );
+  }
 }
 
 /// The completed sessions of one day, newest first.
@@ -288,6 +306,8 @@ class RecoverySnapshot {
   /// The video to lead with, or null while a Motion Coach exercise leads.
   final GuidedSession? leadVideo;
 
+  final CoachPractice coach;
+
   /// Why it is worth doing the suggested practice now, or null when the records
   /// give no reason.
   final String? reason;
@@ -306,6 +326,7 @@ class RecoverySnapshot {
     required this.version,
     required this.weeks,
     required this.leadVideo,
+    required this.coach,
     required this.reason,
     required this.kinds,
     required this.videos,
@@ -329,7 +350,7 @@ class RecoverySnapshot {
     final version = versionOf(singleton);
     final today = version.$5;
     final sessions = singleton.recoverySessions;
-    final entries = [for (final session in sessions) _entryOf(session)]
+    final entries = [for (final session in sessions) HistoryEntry.of(session)]
       ..sort(_newestFirst);
 
     final weeks = [
@@ -352,6 +373,7 @@ class RecoverySnapshot {
       version: version,
       weeks: weeks,
       leadVideo: lead,
+      coach: coachPracticeOf(sessions, today),
       reason: _reasonFor(lead?.kind, weeks.last, entries, today),
       kinds: kinds,
       videos: [
@@ -394,23 +416,6 @@ class RecoverySnapshot {
     return week.movementLeft > 0 && !countedToday
         ? 'Counts toward your weekly movement goal.'
         : null;
-  }
-
-  static HistoryEntry _entryOf(Map<String, dynamic> session) {
-    final kind = HistoryKind.of(session);
-    final title = session['title']?.toString().trim() ?? '';
-    return HistoryEntry(
-      id: session['id']?.toString() ?? '',
-      kind: kind,
-      title: title.isEmpty
-          ? kind.label
-          : kind.isMeasured || kind == HistoryKind.manualExercise
-          ? motionSessionTitle(title)
-          : title,
-      completedAt: DateTime.tryParse(
-        session['completed_at']?.toString() ?? '',
-      )?.toLocal(),
-    );
   }
 
   /// Sessions with no date go last.

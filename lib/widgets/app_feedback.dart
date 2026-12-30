@@ -6,6 +6,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
 import 'app_modal.dart';
+import 'app_page.dart' show scaledIconSize;
 import 'modern_button.dart' show buttonTextScaler;
 
 /// Shows a short confirmation at the bottom of the screen, in place of any
@@ -107,8 +108,12 @@ class SaveErrorLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(AppIcons.warning, size: 22, color: color),
-          const SizedBox(width: 10),
+          Icon(
+            AppIcons.warning,
+            size: scaledIconSize(context, 22),
+            color: color,
+          ),
+          const SizedBox(width: AppSpace.s2),
           Expanded(
             child: Text(
               message,
@@ -122,6 +127,19 @@ class SaveErrorLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// An error under the control it is about, announced when it appears.
+class FieldError extends StatelessWidget {
+  const FieldError(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpace.s2),
+    child: SaveErrorLine(message),
+  );
 }
 
 /// One answer of [showChoiceDialog].

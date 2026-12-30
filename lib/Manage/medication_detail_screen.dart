@@ -164,17 +164,25 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       primary: const DialogChoice('Stop medication', true),
     );
     if (stops != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final id = widget.scheduleId;
     await _change(
-      singleton.stopMedication(widget.scheduleId),
+      messenger,
+      singleton.stopMedication(id),
       done: '$name stopped',
       failed: "Couldn't stop the medication. Try again.",
-      undo: singleton.restartMedication,
+      onUndo: () => _change(
+        messenger,
+        singleton.restartMedication(id),
+        failed: "Couldn't undo. $name is still stopped.",
+      ),
     );
   }
 
   Future<void> _restart(String name) async {
     HapticUtils.lightImpact();
     await _change(
+      ScaffoldMessenger.of(context),
       singleton.restartMedication(widget.scheduleId),
       done: '$name started again',
       failed: "Couldn't start the medication again. Try again.",
@@ -182,22 +190,22 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   }
 
   /// Says what became of a change to the medication, and stays on the page,
-  /// which shows it.
-  Future<void> _change(
+  /// which shows it. An undo can come after the page has closed.
+  static Future<void> _change(
+    ScaffoldMessengerState messenger,
     Future<bool> change, {
-    required String done,
     required String failed,
-    Future<bool> Function(String id)? undo,
+    String? done,
+    VoidCallback? onUndo,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final id = widget.scheduleId;
     final isDone = await change;
     if (!messenger.mounted) return;
     isDone ? HapticUtils.mediumImpact() : HapticUtils.error();
+    if (isDone && done == null) return;
     showAppMessageOn(
       messenger,
-      isDone ? done : failed,
-      onUndo: isDone && undo != null ? () => undo(id) : null,
+      isDone ? done! : failed,
+      onUndo: isDone ? onUndo : null,
     );
   }
 

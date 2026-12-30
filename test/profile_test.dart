@@ -240,17 +240,44 @@ void main() {
   testWidgets('reminders that were turned on elsewhere show here', (
     tester,
   ) async {
-    singleton.page = AppTab.health;
-    await pump(tester, profile());
+    // The tab bar pauses the tabs that are out of sight.
+    final isShown = ValueNotifier(false);
+    addTearDown(isShown.dispose);
+    await pump(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: isShown,
+        builder: (context, shown, child) =>
+            TickerMode(enabled: shown, child: child!),
+        child: profile(),
+      ),
+    );
     final reminders = MedicationReminderService();
     await reminders.setRemindersEnabled(true);
     addTearDown(() => reminders.setRemindersEnabled(false));
     expect(valueOf(tester, 'Medication reminders'), 'Off');
 
-    singleton.setPage(AppTab.profile);
+    isShown.value = true;
     await tester.pump();
     await settle(tester);
     expect(valueOf(tester, 'Medication reminders'), 'On');
+
+    // The rest is known after the reminders were set on this device.
+    addTearDown(() => reminders.status.value = null);
+    const reminder = (
+      names: ['Levodopa'],
+      weekday: null,
+      time: TimeOfDay(hour: 8, minute: 0),
+    );
+    for (final (status, value) in const [
+      (ReminderStatus(planned: 1, notSet: [reminder]), 'Incomplete'),
+      (ReminderStatus(planned: 1, isBlocked: true), 'Blocked'),
+      (ReminderStatus(planned: 1), 'On'),
+    ]) {
+      reminders.status.value = status;
+      await settle(tester);
+      expect(valueOf(tester, 'Medication reminders'), value);
+    }
   });
 
   testWidgets('meets tap target and contrast guidelines', (tester) async {

@@ -23,10 +23,7 @@ import '../widgets/updates_while_shown.dart';
 /// The Practice tab: suggestions and goals for the week, and the history of
 /// completed sessions.
 class RecoveryScreen extends StatefulWidget {
-  /// Tour target on the Edit goals button.
-  final GlobalKey? planCardKey;
-
-  const RecoveryScreen({super.key, this.planCardKey});
+  const RecoveryScreen({super.key});
 
   @override
   State<RecoveryScreen> createState() => _RecoveryScreenState();
@@ -34,23 +31,20 @@ class RecoveryScreen extends StatefulWidget {
 
 class _RecoveryScreenState extends State<RecoveryScreen>
     with WidgetsBindingObserver, UpdatesWhileShown {
-  static const int _planView = 0;
-  static const int _historyView = 1;
+  static final List<TabView> _views = TabView.of(AppTab.practice);
 
   final singleton = Singleton();
   final _motionHistory = MotionSessionHistory.shared;
   late RecoverySnapshot _data = RecoverySnapshot.read(singleton);
-  int _view = _planView;
+  TabView _view = TabView.practicePlan;
   bool _playEntrance = true;
   bool _loadingMotionHistory = false;
 
   @override
   void initState() {
     super.initState();
-    if (singleton.takeView(AppTab.practice) == TabView.practiceHistory) {
-      _view = _historyView;
-      unawaited(_loadMotionHistory());
-    }
+    _view = singleton.takeView(AppTab.practice) ?? _view;
+    if (_view == TabView.practiceHistory) unawaited(_loadMotionHistory());
     singleton.addListener(_showWantedView);
     singleton.addListener(_refresh);
     CareFocusStore.shared.addListener(_refresh);
@@ -88,29 +82,27 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   @override
   void applyUpdate() {
     _data = RecoverySnapshot.read(singleton);
-    if (_view == _historyView) unawaited(_loadMotionHistory());
+    if (_view == TabView.practiceHistory) unawaited(_loadMotionHistory());
   }
 
   /// Updates the rows that link to a Motion Coach result.
   void _showResults() {
-    if (mounted && _view == _historyView) setState(() {});
+    if (mounted && _view == TabView.practiceHistory) setState(() {});
   }
 
   /// Follows a link from another tab to one of the two views.
   void _showWantedView() {
-    final wanted = singleton.takeView(AppTab.practice);
-    if (wanted == null) return;
-    _showView(wanted == TabView.practiceHistory ? _historyView : _planView);
+    if (singleton.takeView(AppTab.practice) case final view?) _showView(view);
   }
 
-  void _showView(int view) {
+  void _showView(TabView view) {
     if (!mounted || view == _view) return;
     setState(() {
       _view = view;
       _playEntrance = false;
     });
     _refresh();
-    if (view == _historyView) unawaited(_loadMotionHistory());
+    if (view == TabView.practiceHistory) unawaited(_loadMotionHistory());
   }
 
   /// Loads the Motion Coach results that some history rows link to.
@@ -198,7 +190,12 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   }
 
   Future<void> _removeSession(String id) async {
-    final removed = await singleton.deleteRecoverySessionById(id);
+    var removed = false;
+    try {
+      removed = await singleton.deleteRecoverySessionById(id);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Practice could not be removed', error, stackTrace);
+    }
     if (!mounted) return;
     removed ? HapticUtils.mediumImpact() : HapticUtils.error();
     showAppMessage(
@@ -214,9 +211,9 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       child: FloatingTabsView(
         labels: const ['Plan', 'History'],
         semanticLabel: 'Practice view',
-        index: _view,
-        onChanged: _showView,
-        child: _view == _planView
+        index: _views.indexOf(_view),
+        onChanged: (index) => _showView(_views[index]),
+        child: _view == TabView.practicePlan
             ? RecoveryPlanView(
                 key: const ValueKey('recovery-plan'),
                 data: _data,
@@ -224,14 +221,13 @@ class _RecoveryScreenState extends State<RecoveryScreen>
                 onOpen: _openSession,
                 onEditGoal: _editGoal,
                 onLog: _logSession,
-                editGoalKey: widget.planCardKey,
               )
             : RecoveryHistoryView(
                 key: const ValueKey('recovery-history'),
                 data: _data,
                 motionHistory: _motionHistory,
                 onDelete: _deleteEntry,
-                onShowPlan: () => _showView(_planView),
+                onShowPlan: () => _showView(TabView.practicePlan),
               ),
       ),
     );

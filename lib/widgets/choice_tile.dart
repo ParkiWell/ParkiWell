@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
 
 /// A large choice that fills with blue when selected.
 class ChoiceTile extends StatelessWidget {
@@ -263,43 +263,6 @@ class ChoiceGrid extends StatelessWidget {
           child: rows,
         );
       },
-    );
-  }
-}
-
-/// An error under the control it is about, announced when it appears.
-class FieldError extends StatelessWidget {
-  final String message;
-
-  const FieldError(this.message, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.s2),
-      child: Semantics(
-        liveRegion: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              AppIcons.warning,
-              size: scaledIconSize(context, 22),
-              color: colors.error,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: colors.error),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/dose_changes.dart';
+import '../services/open_work.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
@@ -76,10 +77,14 @@ class DoseReport {
   /// The doses that can be repeats of recorded ones. Null when there are none.
   final DoseQuestion? question;
 
+  /// The answer that an undo was to take back. Null for a new answer.
+  final DoseMark? undoing;
+
   const DoseReport({
     required this.receipt,
     required this.refused,
     this.question,
+    this.undoing,
   });
 
   bool get isComplete => refused.isEmpty && question == null;
@@ -99,7 +104,7 @@ class DoseReport {
     return isComplete ? saved : '$saved. $refusal';
   }
 
-  static String _refusal(DoseResult reason, List<PlannedDose> doses) {
+  String _refusal(DoseResult reason, List<PlannedDose> doses) {
     final names = doseNames(doses);
     final one = doses.length == 1;
     final was = one ? "wasn't" : "weren't";
@@ -123,10 +128,23 @@ class DoseReport {
       DoseResult.changedSince =>
         "The change to $names $was undone because "
             '${one ? 'the record was' : 'the records were'} edited later.',
+      DoseResult.notSaved when undoing != null =>
+        "Couldn't undo. ${_unchanged(undoing!, names, one: one)}",
       DoseResult.saved ||
       DoseResult.notSaved => "Couldn't save the change to $names. Try again.",
     };
   }
+
+  /// What the records still say after an undo that failed.
+  static String _unchanged(DoseMark mark, String names, {required bool one}) =>
+      switch (mark) {
+        DoseMark.taken =>
+          '$names ${one ? 'is' : 'are'} still recorded as taken.',
+        DoseMark.skipped =>
+          '$names ${one ? 'is' : 'are'} still recorded as skipped.',
+        DoseMark.open when one => "The dose record for $names hasn't changed.",
+        DoseMark.open => "The dose records for $names haven't changed.",
+      };
 }
 
 /// Records answers about doses for one screen, and ignores taps that follow
@@ -140,7 +158,7 @@ class DoseRecorder extends ChangeNotifier {
     _store.addListener(_dropOldReceipt);
   }
 
-  static const Duration defaultSettle = Duration(milliseconds: 1200);
+  static const Duration defaultSettle = OpenWork.settleTime;
 
   /// How long the next answer is ignored after one was given.
   final Duration settle;
@@ -404,7 +422,7 @@ Future<(DoseReport, DoseReceipt?)> undoDoses(DoseReceipt receipt) async {
     }
   }
   return (
-    DoseReport(receipt: null, refused: refused),
+    DoseReport(receipt: null, refused: refused, undoing: receipt.mark),
     retryDoses.isEmpty
         ? null
         : DoseReceipt(
@@ -415,6 +433,21 @@ Future<(DoseReport, DoseReceipt?)> undoDoses(DoseReceipt receipt) async {
             changes: retryChanges,
           ),
   );
+}
+
+/// Undoes [receipt] from a message, which can outlive the screen of the answer.
+/// It says so when the records stay as they are.
+Future<void> undoFromMessage(
+  ScaffoldMessengerState messenger,
+  DoseReceipt receipt,
+) async {
+  final (report, _) = await undoDoses(receipt);
+  if (report.isComplete) {
+    HapticUtils.mediumImpact();
+    return;
+  }
+  HapticUtils.error();
+  if (messenger.mounted) showAppMessageOn(messenger, report.refusal);
 }
 
 /// Says which doses were not saved, and why.

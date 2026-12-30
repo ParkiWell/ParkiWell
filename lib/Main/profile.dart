@@ -9,7 +9,6 @@ import '../profile/profile_sections.dart';
 import '../services/auth_message.dart';
 import '../services/care_focus.dart';
 import '../services/cloud_backend_service.dart';
-import '../services/medication_reminder_service.dart';
 import '../settings/account_page.dart';
 import '../settings/account_snapshot.dart';
 import '../settings/appearance_page.dart';
@@ -18,7 +17,7 @@ import '../settings/coaching_page.dart';
 import '../settings/community_privacy_page.dart';
 import '../settings/erase_page.dart';
 import '../settings/help_page.dart';
-import '../settings/reminders_page.dart';
+import '../settings/reminder_state.dart';
 import '../settings/settings_widgets.dart';
 import '../settings/theme_preview.dart';
 import '../singleton.dart';
@@ -58,20 +57,17 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
   final _singleton = Singleton();
-  final _reminders = MedicationReminderService();
   final _coaching = MotionCoachPreferences.shared;
   late final Listenable _stores = Listenable.merge([
     _singleton,
     _coaching,
     CareFocusStore.shared,
   ]);
-  late final AppLifecycleListener _lifecycle;
   late _Shown _shown = _read();
 
   // These are stored outside the memory of the app, and are read again when the
   // person comes back to this tab.
   bool _isOnTab = false;
-  String? _reminderValue;
   bool? _realName;
   bool? _emailConfirmed;
   bool _isSendingEmail = false;
@@ -91,16 +87,13 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     super.initState();
     _isOnTab = _singleton.page == AppTab.profile;
     _stores.addListener(_onChange);
-    // Notifications can be turned off in the device settings meanwhile.
-    _lifecycle = AppLifecycleListener(onResume: _loadValues);
     if (!_coaching.isLoaded) _coaching.load();
-    _loadValues();
+    _readRealName();
     _checkEmail();
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
     _stores.removeListener(_onChange);
     super.dispose();
   }
@@ -108,7 +101,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
   void _onChange() {
     if (!mounted) return;
     final isOnTab = _singleton.page == AppTab.profile;
-    if (isOnTab && !_isOnTab) _loadValues();
+    if (isOnTab && !_isOnTab) _readRealName();
     _isOnTab = isOnTab;
 
     final before = _shown.account;
@@ -124,27 +117,11 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
   @override
   void applyUpdate() => _shown = _read();
 
-  Future<void> _loadValues() async {
-    final enabled = await _reminders.remindersEnabled();
+  Future<void> _readRealName() async {
     final realName = await _singleton.getCommunityUseRealName();
-    if (!mounted) return;
-    void show(String? reminders) {
-      if (reminders == _reminderValue && realName == _realName) return;
-      _reminderValue = reminders;
-      _realName = realName;
-      updateWhenShown();
-    }
-
-    // The device answers through a plugin, which can take longer. The value from
-    // before stays until then.
-    if (!enabled || _reminderValue == null) {
-      show(describeReminders(enabled: enabled, allowed: true));
-    } else {
-      show(_reminderValue);
-    }
-    if (!enabled) return;
-    final allowed = await notificationsAllowed();
-    if (mounted) show(describeReminders(enabled: true, allowed: allowed));
+    if (!mounted || realName == _realName) return;
+    _realName = realName;
+    updateWhenShown();
   }
 
   Future<void> _checkEmail() async {
@@ -187,7 +164,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
 
   Future<void> _open(Widget page) async {
     await openSettingsPage<void>(context, page);
-    if (mounted) await _loadValues();
+    if (mounted) await _readRealName();
   }
 
   void _openBackup() => _open(BackupPage(readAccount: widget.readAccount));
@@ -288,11 +265,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
           GroupedSection(
             header: 'Preferences',
             children: [
-              ValueRow(
-                title: 'Medication reminders',
-                value: _reminderValue,
-                onTap: () => _open(const RemindersPage()),
-              ),
+              const RemindersRow(),
               ValueRow(
                 title: 'Appearance',
                 value: _shown.appearance.label,

@@ -46,15 +46,11 @@ class SymptomTrendCard extends StatefulWidget {
   /// out when there are too few records to compare.
   final String? comparison;
 
-  /// Opens the symptom history. Leave it out on a page that has its own way.
-  final VoidCallback? onOpenLog;
-
   const SymptomTrendCard({
     super.key,
     required this.entries,
     required this.now,
     this.comparison,
-    this.onOpenLog,
   });
 
   @override
@@ -238,11 +234,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
               ..._buildChart(symptom, textTheme),
             if (widget.comparison case final comparison?)
               ..._buildComparison(comparison, textTheme),
-            if (widget.onOpenLog case final open?) ...[
-              const SizedBox(height: AppSpace.s1),
-              TextActionButton(text: 'View symptom history', onPressed: open),
-            ] else
-              const SizedBox(height: AppSpace.s3),
+            const SizedBox(height: AppSpace.s3),
           ],
         ),
       ),

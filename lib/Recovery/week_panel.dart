@@ -21,16 +21,12 @@ class WeekPanel extends StatelessWidget {
   /// Records a session done away from the app.
   final VoidCallback onLog;
 
-  /// Tour target on the Edit goals button.
-  final GlobalKey? editGoalKey;
-
   const WeekPanel({
     super.key,
     required this.week,
     required this.kinds,
     required this.onEditGoal,
     required this.onLog,
-    this.editGoalKey,
   });
 
   @override
@@ -65,7 +61,6 @@ class WeekPanel extends StatelessWidget {
               ),
               _EdgeAligned(
                 child: TextActionButton(
-                  key: editGoalKey,
                   text: hasGoal ? 'Edit goals' : 'Set goals',
                   onPressed: onEditGoal,
                 ),

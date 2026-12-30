@@ -87,20 +87,14 @@ class SymptomMoment {
 
 /// A practice session finished today.
 class PracticeMoment {
-  /// The id of its record. A Motion Coach result has the same one.
-  final String id;
   final DateTime at;
-  final String title;
-  final bool isSpeech;
-  final bool isMotionCoach;
 
-  const PracticeMoment(
-    this.at,
-    this.title, {
-    this.id = '',
-    required this.isSpeech,
-    this.isMotionCoach = false,
-  });
+  /// As it is stored. The practice history has the words for it.
+  final Map<String, dynamic> record;
+
+  const PracticeMoment(this.at, this.record);
+
+  bool get isSpeech => record['type'] == 'speech';
 }
 
 /// One line of the day: a dose, a symptom, or a practice session.
@@ -391,15 +385,7 @@ class TodayPlan {
     for (final session in recoverySessions) {
       final at = readMoment(session['completed_at'])?.toLocal();
       if (at == null || !_sameDay(at, today)) continue;
-      practice.add(
-        PracticeMoment(
-          at,
-          session['title']?.toString() ?? '',
-          id: session['id']?.toString() ?? '',
-          isSpeech: session['type'] == 'speech',
-          isMotionCoach: isMotionCoachSession(session),
-        ),
-      );
+      practice.add(PracticeMoment(at, session));
     }
 
     final stopped = {
@@ -494,20 +480,6 @@ class TodayPlan {
   /// The dose to ask about at [now], or the next one of today. Home and Health
   /// both show this answer.
   DoseMoment? doseMomentAt(DateTime now) => doseMomentOf(dosesAt(now), now);
-
-  /// The next scheduled dose of today that needs no record yet at [now]. It
-  /// stays the next one while the app confirms the dose before it.
-  DoseMoment? nextDoseAt(DateTime now) {
-    final waiting = doseMomentAt(now);
-    final coming = doses.where(
-      (dose) =>
-          (dose.slot?.isAfter(now) ?? false) &&
-          !(waiting != null &&
-              waiting.isWaiting &&
-              waiting.doses.contains(dose)),
-    );
-    return doseMomentOf(coming, now);
-  }
 
   MedicationSlot medicationSlotAt(DateTime now) {
     final moment = doseMomentAt(now);

@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/custom_symptom_sheet.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/editSchedule.dart';
+import 'package:parkiwell/Recovery/other_movement_sheet.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/edit_profile_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
+import 'stores.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -170,21 +172,115 @@ void main() {
     await tester.tap(find.text('Tremor'));
     await tester.tap(find.text('Mild'));
     await tester.pump();
-    await goBack(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Save symptom'));
-    // The store works in real time, and the button turns until it has answered.
-    await tester.pump();
-    bool isSaving() =>
-        find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
-    for (var i = 0; i < 100 && (singleton.log.isEmpty || isSaving()); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.byTooltip('Back'));
+    await tapAndSettle(
+      tester,
+      find.widgetWithText(FilledButton, 'Save symptom'),
+    );
     expect(find.byType(EditLogScreen), findsNothing);
     expect(singleton.log.single[1], 'Tremor');
     await tester.pump(const Duration(seconds: 12));
   });
+
+  group('going back during a slow save', () {
+    /// Goes back, which must neither ask nor close anything, and then lets the
+    /// save finish.
+    Future<void> goBackAndFinish(
+      WidgetTester tester,
+      SlowStore store,
+      Finder form,
+    ) async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Keep editing'), findsNothing);
+      expect(form, findsOneWidget);
+      store.release();
+      await waitUntil(tester, () => form.evaluate().isEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('closes the form and not the page below it', (tester) async {
+      await open(tester, const _PageBelow(EditLogScreen()));
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tremor'));
+      await tester.tap(find.text('Mild'));
+      await tester.pump();
+      final store = await SlowStore.install();
+      await tester.runAsync(() => tester.tap(find.text('Save symptom')));
+      await tester.pump();
+      await goBackAndFinish(tester, store, find.byType(EditLogScreen));
+      expect(singleton.log.single[1], 'Tremor');
+      expect(find.byType(_PageBelow), findsOneWidget);
+      await tester.pump(const Duration(seconds: 12));
+    });
+
+    testWidgets('adds a named movement once and says so', (tester) async {
+      singleton.recoverySessions.clear();
+      Object? added;
+      await open(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  added = await showOtherMovementSheet(context, singleton),
+              child: const Text('Next'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Walk'));
+      await tester.pump();
+      final store = await SlowStore.install();
+      await tester.runAsync(() => tester.tap(find.text('Add to history')));
+      await tester.pump();
+      await goBackAndFinish(tester, store, find.text('Other movement'));
+      expect(added, isNotNull);
+      expect(singleton.recoverySessions, hasLength(1));
+    });
+
+    testWidgets('selects a new custom symptom', (tester) async {
+      String? added;
+      await open(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  added = await showCustomSymptomSheet(context),
+              child: const Text('Next'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Hand cramps');
+      await tester.pump();
+      final store = await SlowStore.install();
+      await tester.runAsync(() => tester.tap(find.text('Add symptom')));
+      await tester.pump();
+      await goBackAndFinish(tester, store, find.text('Custom symptoms'));
+      expect(added, 'Hand cramps');
+    });
+  });
+}
+
+/// A page that leads on to [next].
+class _PageBelow extends StatelessWidget {
+  const _PageBelow(this.next);
+
+  final Widget next;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: () => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => next)),
+    child: const Text('Next'),
+  );
 }
