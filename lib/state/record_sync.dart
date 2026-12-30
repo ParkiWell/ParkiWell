@@ -593,6 +593,20 @@ class RecordSync {
     await _load(isInBackground: true);
   }
 
+  /// How often a device that stays open reads the account.
+  static const Duration openInterval = Duration(minutes: 15);
+
+  /// When the last load of this start of the app began, also one that failed.
+  DateTime? _lastAttempt;
+
+  /// Like [refreshIfStale], for a call every minute. It asks at most once in
+  /// [openInterval], also when the server does not answer.
+  Future<void> refreshWhileOpen() async {
+    final last = _lastAttempt ?? accountCheckedAt;
+    if (last != null && clock().difference(last).abs() < openInterval) return;
+    await refreshIfStale();
+  }
+
   /// Waits until the rows can replace the lists without moving a page under a
   /// finger. Returns false when the person has begun something meanwhile. The
   /// account is then read again after that.
@@ -623,6 +637,7 @@ class RecordSync {
       await running.result;
       if (identical(_accountLoad, running)) _accountLoad = null;
     }
+    _lastAttempt = clock();
     final load = _accountLoad = _AccountLoad(key, isInBackground);
     load.result = _loadUser(load);
     try {

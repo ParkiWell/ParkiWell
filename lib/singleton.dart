@@ -302,6 +302,14 @@ class Singleton extends ChangeNotifier {
     unawaited(syncPendingMutations().then((_) => _sync.refreshIfStale()));
   }
 
+  /// Reads the account again on a device that stays open, such as a tablet on a
+  /// table. The clock on Home calls this every minute.
+  void refreshWhileOpen() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_initialized || state != AppLifecycleState.resumed) return;
+    unawaited(_sync.refreshWhileOpen());
+  }
+
   AppLifecycleListener? _reminderLifecycle;
   String? _remindedSchedule;
 
