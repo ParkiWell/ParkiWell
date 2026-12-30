@@ -24,7 +24,7 @@ import 'recovery_data.dart';
 /// same ranges.
 enum SessionLength {
   short('Under 15 minutes', 'Under 15 min', 0, 15),
-  medium('15–30 minutes', '15–30 min', 15, 31),
+  medium('15 to 30 minutes', '15 to 30 min', 15, 31),
   long('Over 30 minutes', 'Over 30 min', 31, 1 << 30);
 
   const SessionLength(this.label, this.shortLabel, this._from, this._to);

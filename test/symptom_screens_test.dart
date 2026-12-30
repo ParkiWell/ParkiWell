@@ -25,9 +25,6 @@ void main() {
     singleton.logIDs.clear();
   });
 
-  // The test font is wide, so the severity bars need more than a phone.
-  const wide = Size(760, 1400);
-
   Future<void> pumpScreen(
     WidgetTester tester,
     Widget screen, {
@@ -109,12 +106,10 @@ void main() {
   });
 
   testWidgets('the severity says which level is selected', (tester) async {
-    await pumpScreen(tester, const EditLogScreen(), size: wide);
-    expect(find.text('No severity selected'), findsOneWidget);
+    await pumpScreen(tester, const EditLogScreen());
     await tester.tap(find.text('Moderate'));
     await tester.pump();
-    expect(find.text('Moderate, 3 of 5'), findsOneWidget);
-    expect(find.text('Hard to ignore'), findsOneWidget);
+    expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
     final handle = tester.ensureSemantics();
     expect(
       tester.getSemantics(find.bySemanticsLabel('Moderate, severity 3 of 5')),
@@ -159,15 +154,21 @@ void main() {
       expect(find.text('3 symptom entries'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'Tremor');
-      expect(find.text('2 symptom entries'), findsOneWidget);
+      expect(find.text('2 matching entries'), findsOneWidget);
       expect(find.byType(SymptomRow), findsNWidgets(2));
 
       await choose(tester, 'Period', 'Last 14 days');
-      expect(find.text('1 symptom entry'), findsOneWidget);
+      expect(find.text('1 matching entry'), findsOneWidget);
       expect(find.text('left hand'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'All symptoms');
-      expect(find.text('2 symptom entries'), findsOneWidget);
+      expect(find.text('2 matching entries'), findsOneWidget);
+
+      // One tap leads back to all entries from a list that has matches.
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 symptom entries'), findsOneWidget);
+      expect(find.text('Clear filters'), findsNothing);
     });
 
     testWidgets('no match and no entry at all are different', (tester) async {
@@ -204,7 +205,6 @@ void main() {
               ),
             ),
           ),
-          size: wide,
         );
 
     testWidgets('charts one symptom, and another one on request', (
@@ -280,7 +280,7 @@ void main() {
             ),
           ),
         ),
-        size: wide,
+        size: const Size(760, 1400),
       );
       expect(find.text('Tremor was rated the same.'), findsOneWidget);
       expect(find.textContaining('what causes a symptom'), findsOneWidget);

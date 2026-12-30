@@ -25,6 +25,7 @@ ParkiWell stores the following on your device, whether or not you have an accoun
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
+- **An unfinished symptom entry:** what you had filled in when the app went to the background, so that you can finish it later. It is encrypted. It is removed when you continue it or start a new entry instead, and when you sign out.
 
 Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Profile, under "Medication reminders", and are not encrypted by ParkiWell either.
 
@@ -102,7 +103,7 @@ You can delete your posts and comments in the app. Automated filters check for c
 
 ## 9. How long we keep information
 
-- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. Movement progress tells you before this happens. Export a backup file if you want to keep them.
+- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. The Motion Coach results page tells you before this happens. Export a backup file if you want to keep them.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
 - **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, open Profile, then "Backup and data", and choose "Stop storing health data online" instead. That also deletes the account.

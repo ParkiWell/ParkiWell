@@ -648,7 +648,9 @@ class _RestingWords {
       DosesComplete(:final taken, :final skipped, :final next) => _RestingWords(
         "All of today's doses are recorded",
         line: later(next),
-        detail: doseCounts(taken: taken, skipped: skipped),
+        detail: taken + skipped == 0
+            ? null
+            : doseCounts(taken: taken, skipped: skipped),
         isDone: true,
       ),
       NoDosesToday(:final next) => _RestingWords(

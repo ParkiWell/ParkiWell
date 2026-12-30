@@ -272,6 +272,8 @@ class NextDoseToday extends MedicationSlot {
 
 /// Every dose of today has a record.
 class DosesComplete extends MedicationSlot {
+  /// This and [skipped] are zero when the records belong to another day or
+  /// another medication.
   final int taken;
   final int skipped;
   final LaterDose? next;
@@ -319,6 +321,10 @@ class TodayPlan {
   /// The first dose of the days after [day].
   final LaterDose? nextLaterDose;
 
+  /// Whether the person said that a dose of [day] is one with a record of
+  /// another day or another medication. It is then not in [doses].
+  final bool isRecordedElsewhere;
+
   /// False when the person has none, or has stopped all of them.
   final bool hasMedications;
 
@@ -335,6 +341,7 @@ class TodayPlan {
     required this.week,
     required this.doseWeek,
     required this.nextLaterDose,
+    required this.isRecordedElsewhere,
     required this.hasMedications,
     required this.hasHistory,
     required this.priorities,
@@ -420,6 +427,9 @@ class TodayPlan {
       ),
       doseWeek: book.chart(monday, 7, now),
       nextLaterDose: book.firstAfter(today),
+      isRecordedElsewhere: scheduleIds.any(
+        (id) => doses.hasRecordElsewhere(id, today),
+      ),
       hasMedications: schedule.any(
         (entry) => entry.isNotEmpty && !MedicationRow(entry).isStoppedAt(now),
       ),
@@ -515,7 +525,9 @@ class TodayPlan {
             !hasHistory && (first == null || first == CareFocus.medications),
       );
     }
-    if (recorded.isEmpty) return NoDosesToday(nextLaterDose);
+    if (recorded.isEmpty && !isRecordedElsewhere) {
+      return NoDosesToday(nextLaterDose);
+    }
     final taken = recorded.where((dose) => dose.record!.taken).length;
     return DosesComplete(
       taken: taken,
@@ -584,6 +596,7 @@ class _DoseBook {
   /// does not have. The schedule is newer than that day.
   final Map<String, int> _lastOnOldSchedule = {};
   final Map<String, _Medication> _medications = {};
+  final DoseLog _log;
 
   /// Keeps the records between [from] and [to], and with [only] those of one
   /// medication.
@@ -594,7 +607,7 @@ class _DoseBook {
     required DateTime from,
     required DateTime to,
     String? only,
-  }) {
+  }) : _log = log {
     for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++) {
       final entry = schedule[i];
       if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
@@ -657,11 +670,20 @@ class _DoseBook {
         for (final candidate in records) {
           if (candidate.scheduledAt.isAtSameMomentAs(slot)) record = candidate;
         }
-        if (record != null) matched.add(record);
+        if (record != null) {
+          matched.add(record);
+        } else if (_log.isRecordedElsewhere(
+          medication.id,
+          slot: slot,
+          day: day,
+        )) {
+          continue;
+        }
         timed.add(medication.dose(slot: slot, record: record));
       }
       if (medication.schedule.hasAnytimeOn(day) &&
-          !records.any((record) => _sameDay(record.scheduledAt, day))) {
+          !records.any((record) => _sameDay(record.scheduledAt, day)) &&
+          !_log.isRecordedElsewhere(medication.id, day: day)) {
         untimed.add(medication.dose());
       }
     }

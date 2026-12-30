@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/dose_changes.dart' show isSameMedicationName;
 import '../services/medication_reminder_service.dart';
 import '../services/record_rows.dart';
 import '../services/today_plan.dart';
@@ -11,7 +12,10 @@ import '../utils/words.dart';
 class MedicationDay {
   final List<PlannedDose> doses;
 
-  const MedicationDay(this.doses);
+  /// Monday to Sunday of this week, with all medications.
+  final List<DoseDay> week;
+
+  const MedicationDay(this.doses, {this.week = const []});
 
   /// Reads the same plan that Home shows, so both agree on every dose.
   factory MedicationDay.of(Singleton singleton, DateTime now) {
@@ -25,11 +29,19 @@ class MedicationDay {
       speechGoal: 0,
       now: now,
     );
-    return MedicationDay([for (final item in plan.timelineAt(now)) ?item.dose]);
+    return MedicationDay([
+      for (final item in plan.timelineAt(now)) ?item.dose,
+    ], week: plan.doseWeek);
   }
 
   int get takenCount => doses.where((dose) => dose.isTaken).length;
   int get skippedCount => doses.where((dose) => dose.isSkipped).length;
+
+  /// The doses that need a record at [now].
+  List<PlannedDose> waitingAt(DateTime now) => [
+    for (final dose in doses)
+      if (dose.isOpen && dose.phaseAt(now) != DosePhase.later) dose,
+  ];
 
   bool get isComplete =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
@@ -60,6 +72,21 @@ class MedicationDay {
 extension DoseOutcome on PlannedDose {
   bool get isTaken => record?.taken ?? false;
   bool get isSkipped => !(record?.taken ?? true);
+}
+
+/// Whether [dose] was taken in addition to the other doses of its day, [doses].
+/// It has no scheduled time, and the day has one that is scheduled or an earlier
+/// one without a time.
+bool isAdditionalDose(PlannedDose dose, Iterable<PlannedDose> doses) {
+  final record = dose.record;
+  if (record == null || !record.taken || dose.slot != null) return false;
+  return doses.any(
+    (other) =>
+        !identical(other, dose) &&
+        other.scheduleId == dose.scheduleId &&
+        (other.slot != null ||
+            (other.record?.scheduledAt.isBefore(record.scheduledAt) ?? false)),
+  );
 }
 
 /// Recorded doses of one medication, newest first.
@@ -107,6 +134,39 @@ class MedicationEntry {
     )
       MedicationEntry(singleton.scheduleIDs[i], singleton.schedule[i]),
   ];
+}
+
+/// "Every day at 8:00 AM" for a saved medication.
+String describeSchedule(BuildContext context, MedicationEntry entry) =>
+    describeDaysAndTimes(
+      context,
+      weekdays: entry.weekdays,
+      times: entry.times,
+      daysText: entry.daysText,
+    );
+
+/// "Stopped today", "Stopped yesterday", or "Stopped on March 4".
+String stoppedLabel(DateTime at, DateTime now) => switch (daysFrom(at, now)) {
+  0 => 'Stopped today',
+  1 => 'Stopped yesterday',
+  _ => 'Stopped on ${calendarDay(at, now)}',
+};
+
+/// The names that more than one medication in use has, each once.
+List<String> repeatedNames(Iterable<MedicationEntry> entries) {
+  final seen = <String>[];
+  final repeated = <String>[];
+  for (final entry in entries) {
+    if (entry.isStopped) continue;
+    bool isSame(String other) => isSameMedicationName(other, entry.name);
+    final first = seen.where(isSame).firstOrNull;
+    if (first == null) {
+      seen.add(entry.name);
+    } else if (!repeated.contains(first)) {
+      repeated.add(first);
+    }
+  }
+  return repeated;
 }
 
 int compareTimes(TimeOfDay a, TimeOfDay b) =>

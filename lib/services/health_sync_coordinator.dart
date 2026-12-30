@@ -40,25 +40,6 @@ class HealthSyncCoordinator {
     return _snapshotFrom(values);
   }
 
-  Future<HealthSyncSnapshot> loadSequential({
-    required AsyncLoader<Map<String, dynamic>?> user,
-    required AsyncLoader<List<Map<String, dynamic>>> logs,
-    required AsyncLoader<List<Map<String, dynamic>>> schedules,
-    required AsyncLoader<List<Map<String, dynamic>>> recoverySessions,
-    required AsyncLoader<List<Map<String, dynamic>>> medicationEvents,
-    required AsyncLoader<List<Map<String, dynamic>>> motionSessions,
-  }) async {
-    final values = <dynamic>[
-      await user(),
-      await logs(),
-      await schedules(),
-      await recoverySessions(),
-      await medicationEvents(),
-      await motionSessions(),
-    ];
-    return _snapshotFrom(values);
-  }
-
   HealthSyncSnapshot _snapshotFrom(List<dynamic> values) {
     return HealthSyncSnapshot(
       user: values[0] as Map<String, dynamic>?,

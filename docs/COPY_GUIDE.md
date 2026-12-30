@@ -152,6 +152,9 @@ Use one word for one thing, and repeat it.
 | Taken at another time, Edit time taken | Records or corrects the actual time | |
 | Record an earlier dose | Records a dose of another day or time | |
 | Record another dose | A separate record of a dose already taken | Take another |
+| Additional dose | A dose recorded beside the scheduled ones of its day | Extra dose |
+| Keep one record | Says that a dose is the one already recorded | Merge |
+| Stop this medication, Stopped, Start again | Ends a medication without deleting it, and brings it back | Archive, pause, discontinue |
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | health priorities | What Home shows first | what matters to you |
@@ -198,6 +201,7 @@ before you change a sentence that depends on them.
 | Health summary | A readable text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
 | Reminders | Name a medication on the lock screen only if the person allows it. |
 | Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
+| An unfinished symptom entry | Encrypted on the device when the app goes to the background, and offered once when the form is opened again. Continuing, starting a new entry, and signing out remove it. |
 | Live camera frames, body positions | Processed on the device and discarded. |
 | Motion Coach recording | A single exercise is recorded on the device for its report and deleted when the report closes. A routine is not recorded. |
 | Video chosen from the library | The person's original is never deleted. |

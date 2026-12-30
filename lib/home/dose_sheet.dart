@@ -164,9 +164,12 @@ class _DoseSheetState extends State<_DoseSheet> {
     final now = widget.now;
     return [
       if (slot != null || record == null)
-        scheduledLabel(context, slot, now)
+        doseTiming(context, slot, now)
       else if (!DateUtils.isSameDay(record.scheduledAt, now))
         shortDayLabel(record.scheduledAt, now),
+      // A tap on a dose of tonight can be a mistake, and this shows it.
+      if (slot != null && _dose.phaseAt(now) == DosePhase.later)
+        countdownText(slot, now),
       if (_dose.phaseAt(now) case != DosePhase.due && != DosePhase.later)
         doseStatus(context, _dose, now),
     ];
@@ -177,6 +180,10 @@ class _DoseSheetState extends State<_DoseSheet> {
     final textTheme = Theme.of(context).textTheme;
     final time = _time;
     final openMedications = widget.onOpenMedications;
+    final large = usesLargeText(context);
+    final details = _isGroup || _dose.details.isEmpty
+        ? null
+        : Text(_dose.details, style: textTheme.bodyMedium);
 
     // The form for the time takes the place of the answers.
     return SettleTouches(
@@ -187,16 +194,17 @@ class _DoseSheetState extends State<_DoseSheet> {
         children: [
           Semantics(
             header: true,
-            child: Text(
+            child: WholeWordText(
               _isGroup ? '${widget.doses.length} medications' : _dose.name,
               style: textTheme.headlineSmall,
             ),
           ),
           const SizedBox(height: AppSpace.s2),
           MetadataLine(_facts(context), style: textTheme.bodyLarge),
-          if (!_isGroup && _dose.details.isNotEmpty) ...[
+          // With large text the answers come first, and the strength follows.
+          if (details != null && !large) ...[
             const SizedBox(height: AppSpace.s1),
-            Text(_dose.details, style: textTheme.bodyMedium),
+            details,
           ],
           if (_isGroup) ...[
             const SizedBox(height: AppSpace.s3),
@@ -209,7 +217,7 @@ class _DoseSheetState extends State<_DoseSheet> {
                 ),
               ),
           ],
-          const SizedBox(height: AppSpace.s6),
+          SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
           if (_selected.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.s3),
@@ -233,6 +241,10 @@ class _DoseSheetState extends State<_DoseSheet> {
                 openMedications();
               },
             ),
+          if (details != null && large) ...[
+            const SizedBox(height: AppSpace.s2),
+            details,
+          ],
         ],
       ),
     );
@@ -281,7 +293,8 @@ class _DoseSheetState extends State<_DoseSheet> {
   List<Widget> _answers(BuildContext context) {
     final record = _dose.record;
     final slot = _dose.slot;
-    final late = _dose.phaseAt(widget.now) == DosePhase.overdue;
+    final phase = _dose.phaseAt(widget.now);
+    final late = phase == DosePhase.overdue;
 
     final options = <(String, VoidCallback)>[
       if (record == null) ...[
@@ -320,7 +333,9 @@ class _DoseSheetState extends State<_DoseSheet> {
           padding: const EdgeInsets.only(bottom: AppSpace.s3),
           child: ModernButton(
             text: text,
-            isOutlined: index > 0,
+            prefersOneLine: true,
+            // No answer is the likely one before the time of the dose.
+            isOutlined: index > 0 || phase == DosePhase.later,
             onPressed: onPressed,
           ),
         ),
@@ -369,7 +384,7 @@ class _DoseCheck extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(dose.name, style: textTheme.titleSmall),
+                    WholeWordText(dose.name, style: textTheme.titleSmall),
                     if (dose.details.isNotEmpty)
                       Text(dose.details, style: textTheme.bodyMedium),
                   ],

@@ -227,7 +227,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
                 children: [
                   for (final (index, fact) in _trend.facts.indexed) ...[
                     if (index > 0) const SizedBox(height: AppSpace.s1),
-                    Text(fact, style: textTheme.bodyLarge),
+                    WholeWordText(fact, style: textTheme.bodyLarge),
                   ],
                 ],
               ),
@@ -255,9 +255,9 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(comparison, style: textTheme.bodyLarge),
+          WholeWordText(comparison, style: textTheme.bodyLarge),
           const SizedBox(height: AppSpace.s1),
-          Text(
+          WholeWordText(
             'A comparison does not show what causes a symptom.',
             style: textTheme.bodySmall,
           ),
@@ -274,7 +274,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     final best = SymptomTrend.bestRange(widget.entries, widget.now);
     return [
       const SizedBox(height: AppSpace.s1),
-      Text(
+      WholeWordText(
         'The latest entry is from ${logMonthNames[latest.month - 1]} '
         '${latest.day}, ${latest.year}.',
         style: textTheme.bodyMedium,
@@ -297,10 +297,10 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
       if (hasChoice)
         FilterField(label: 'Symptom', value: symptom, onTap: _chooseSymptom)
       else
-        Text('$symptom severity', style: textTheme.titleSmall),
+        WholeWordText('$symptom severity', style: textTheme.titleSmall),
       const SizedBox(height: AppSpace.s2),
       if (_trend.symptomFacts.isEmpty)
-        Text(
+        WholeWordText(
           'No entries for this symptom in this period',
           style: textTheme.bodyMedium,
         )
@@ -322,7 +322,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         const SizedBox(height: AppSpace.s3),
         if (selected == null)
           ExcludeSemantics(
-            child: Text(
+            child: WholeWordText(
               'Dots show the average severity for each $unit, and bars show '
               'the range. Tap the chart for details.',
               style: textTheme.bodySmall,
@@ -379,8 +379,8 @@ class _SelectedBucket extends StatelessWidget {
             ? CrossAxisAlignment.start
             : CrossAxisAlignment.center,
         children: [
-          Text(name, style: textTheme.titleSmall),
-          Text(description, style: textTheme.bodyMedium),
+          WholeWordText(name, style: textTheme.titleSmall),
+          WholeWordText(description, style: textTheme.bodyMedium),
         ],
       ),
     );

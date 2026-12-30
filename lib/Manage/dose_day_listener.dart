@@ -45,9 +45,8 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
   /// Reads the day. A screen calls this from [readRecords].
   void readDoses() {
     final now = DateTime.now();
-    day = MedicationDay(
-      List.unmodifiable(selectDoses(MedicationDay.of(singleton, now))),
-    );
+    final all = MedicationDay.of(singleton, now);
+    day = MedicationDay(List.unmodifiable(selectDoses(all)), week: all.week);
     _clock?.cancel();
     _clock = Timer(day.nextChange(now).difference(now), _refresh);
 

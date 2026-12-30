@@ -74,11 +74,24 @@ class _PageTitleState extends State<PageTitle> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: WholeWordText(
-      widget.text,
-      style: widget.style ?? Theme.of(context).textTheme.headlineMedium,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final style = widget.style ?? Theme.of(context).textTheme.headlineMedium;
+    return Semantics(
+      header: true,
+      // The name of a medication can be one long word, which reaches the edge of
+      // a small phone at ordinary text sizes too.
+      child: LayoutBuilder(
+        builder: (context, box) => Text(
+          widget.text,
+          style: style,
+          textScaler: wholeWordScaler(
+            context,
+            texts: [widget.text],
+            style: style,
+            width: box.maxWidth,
+          ),
+        ),
+      ),
+    );
+  }
 }

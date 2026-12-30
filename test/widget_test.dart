@@ -156,8 +156,10 @@ void main() {
     tester,
   ) async {
     await pumpTestApp(tester, home: const ManageScreen());
-    // With nothing saved, both records invite their first entry.
+    // With nothing saved, each view invites its first entry.
     expect(find.text('Add a medication'), findsOneWidget);
+    await tester.tap(find.text('Symptoms'));
+    await tester.pumpAndSettle();
     expect(find.text('Log a symptom'), findsOneWidget);
     expect(find.text('Recent symptoms'), findsNothing);
 

@@ -13,6 +13,7 @@ import 'package:parkiwell/main.dart';
 import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
+import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -356,6 +357,11 @@ void main() {
     expect(done, isTrue);
     expect(singleton.weeklySpeechExerciseGoal, 0);
     expect(singleton.weeklyPhysicalExerciseGoal, 0);
+    expect(
+      CareFocusStore.shared.asksAgain,
+      isTrue,
+      reason: 'Home asks for the priorities and the goals again.',
+    );
   });
 
   accountTest('an expired link says so and leads to a new one', (tester) async {

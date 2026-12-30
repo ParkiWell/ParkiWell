@@ -186,7 +186,7 @@ void main() {
         ),
         (
           const EditLogScreen(),
-          ['Add a custom symptom', 'Very severe'],
+          ['Other', 'Very severe'],
           find.widgetWithText(ModernButton, 'Save symptom'),
         ),
         (

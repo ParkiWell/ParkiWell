@@ -197,8 +197,10 @@ void main() {
       await pumpShell(tester, size: size, textScale: scale);
       for (final (index, tab) in tabs.indexed) {
         singleton.setPage(AppTab.values[index]);
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.pump(const Duration(milliseconds: 400));
+        // A view that has just appeared ignores touches for a moment.
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
         final layer = find.byWidgetPredicate(
           (widget) => widget is TickerMode && widget.enabled,
         );

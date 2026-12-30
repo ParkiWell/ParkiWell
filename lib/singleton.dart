@@ -706,6 +706,19 @@ class Singleton extends ChangeNotifier {
     isConfirmed: isConfirmed,
     savedTogether: savedTogether,
   );
+
+  /// See [RecordChanges.keepOneDose].
+  Future<DoseWrite?> keepOneDose(
+    String scheduleId, {
+    required DateTime time,
+    DateTime? slot,
+    Set<String> savedTogether = const {},
+  }) => _changes.keepOneDose(
+    scheduleId,
+    time: time,
+    slot: slot,
+    savedTogether: savedTogether,
+  );
   Future<DoseWrite> undoDose(DoseChange change) => _changes.undoDose(change);
   bool isLatestDoseChange(DoseChange change) =>
       _changes.isLatestDoseChange(change);

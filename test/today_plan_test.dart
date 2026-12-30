@@ -273,6 +273,25 @@ void main() {
       expect(slot.next!.at, at(8, 0, 25));
     });
 
+    test('a day whose only dose is a record of yesterday is complete', () {
+      final taken = at(23, 50, 22);
+      final today = plan(
+        schedule: [
+          ['Levodopa', '', 'Everyday', '00:30'],
+        ],
+        events: [
+          event('m0', at(23, 30, 22), takenAt: taken),
+          // The person said that both are one dose.
+          event('m0', at(0, 30), status: 'scheduled')
+            ..['taken_at'] = taken.toUtc().toIso8601String(),
+        ],
+      );
+      expect(today.doses, isEmpty);
+      final slot = today.medicationSlotAt(at(9)) as DosesComplete;
+      expect((slot.taken, slot.skipped), (0, 0));
+      expect(slot.next!.at, at(0, 30, 24));
+    });
+
     test('a day with set times names the first of them', () {
       final later = plan(
         schedule: [

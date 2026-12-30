@@ -54,9 +54,15 @@ class ChoiceTile extends StatelessWidget {
     final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
     final radius = BorderRadius.circular(AppRadius.control);
     final centered = detail == null;
-    final side = centered ? 6.0 : AppSpace.s4;
     // Large text needs the width of the mark, so it moves to the corner.
     final showsMark = !centered && width == null;
+    // A large word reaches the corners. The room is there before the tile is
+    // selected, so the label keeps its size.
+    final corner = width == null || exclusive == null
+        ? 0.0
+        : _Checked.extentOf(context);
+    final start = centered ? math.max(6.0, corner) : AppSpace.s4;
+    final end = centered ? start : math.max(AppSpace.s4, corner);
 
     TextScaler? wholeWords(String text, TextStyle? style) => width == null
         ? null
@@ -64,7 +70,7 @@ class ChoiceTile extends StatelessWidget {
             context,
             texts: [text],
             style: style,
-            width: width - side * 2 - AppEdge.control * 2,
+            width: width - start - end - AppEdge.control * 2,
           );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
@@ -120,9 +126,11 @@ class ChoiceTile extends StatelessWidget {
                   isShown: selected && !showsMark,
                   color: foreground,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: side,
-                      vertical: AppSpace.s3,
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      start,
+                      AppSpace.s3,
+                      end,
+                      AppSpace.s3,
                     ),
                     child: centered
                         ? Center(child: text)
@@ -166,6 +174,12 @@ class _Checked extends StatelessWidget {
     required this.child,
   });
 
+  static const double _inset = 8;
+  static double _sizeOf(BuildContext context) => scaledIconSize(context, 14);
+
+  /// How far the check reaches into the tile from its end.
+  static double extentOf(BuildContext context) => _inset + _sizeOf(context) + 2;
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
@@ -174,12 +188,8 @@ class _Checked extends StatelessWidget {
       if (isShown)
         PositionedDirectional(
           top: 6,
-          end: 8,
-          child: Icon(
-            AppIcons.check,
-            size: scaledIconSize(context, 14),
-            color: color,
-          ),
+          end: _inset,
+          child: Icon(AppIcons.check, size: _sizeOf(context), color: color),
         ),
     ],
   );
