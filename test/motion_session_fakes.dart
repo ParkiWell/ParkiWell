@@ -198,15 +198,27 @@ class ArmRaises {
   FakeCaptureDriver driver;
   int timestampMs = 0;
 
-  void _emit(double angle, int stepMs, {bool wellFramed = true}) {
-    driver.emit(armRaiseSample(angle, timestampMs, wellFramed: wellFramed));
+  void _emit(
+    double angle,
+    int stepMs, {
+    bool wellFramed = true,
+    int people = 1,
+  }) {
+    driver.emit(
+      armRaiseSample(
+        angle,
+        timestampMs,
+        wellFramed: wellFramed,
+        people: people,
+      ),
+    );
     timestampMs += stepMs;
   }
 
   /// Stand still in view for [frames] frames.
-  void wait(int frames, {bool wellFramed = true}) {
+  void wait(int frames, {bool wellFramed = true, int people = 1}) {
     for (int index = 0; index < frames; index += 1) {
-      _emit(10, 60, wellFramed: wellFramed);
+      _emit(10, 60, wellFramed: wellFramed, people: people);
     }
   }
 

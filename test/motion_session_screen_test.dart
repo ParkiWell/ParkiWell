@@ -256,6 +256,38 @@ void main() {
     });
   });
 
+  testWidgets('two people in view see where to stand and hear nothing', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await open(tester);
+    body.wait(6, people: 2);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Stay in the middle'), findsOneWidget);
+    expect(find.text('A helper can stand at your side.'), findsOneWidget);
+    expect(speaker.spoken, isEmpty);
+    // A screen reader says it, because the coach does not.
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel(RegExp('^Stay in the middle')))
+          .getSemanticsData()
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
+
+    await startByHand(tester, body);
+    final int said = speaker.spoken.length;
+    body.wait(6, people: 2);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Stay in the middle'), findsOneWidget);
+    expect(find.text('Counting is paused.'), findsOneWidget);
+    expect(speaker.spoken, hasLength(said));
+    handle.dispose();
+  });
+
   group('recording', () {
     testWidgets('finishes at the target and hands over the recording once', (
       tester,
@@ -1034,13 +1066,33 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(speaker.spoken.last, 'Move back to show your face');
 
       body.wait(8);
       await tester.pump();
       expect(find.text('Move back'), findsNothing);
+      expect(find.text('Counting is paused.'), findsNothing);
       expect(find.text('1'), findsOneWidget);
+    });
+
+    testWidgets('shows the coming end when the voice is off', (tester) async {
+      final MotionCoachPreferences silent = MotionCoachPreferences();
+      await silent.setSpeechEnabled(false);
+      await open(tester, preferences: silent);
+      await startByHand(tester, body);
+      body.wait(2400);
+      await tester.pump();
+      expect(find.text('Ending'), findsNothing);
+      body.wait(120);
+      await tester.pump();
+      expect(find.text('Ending'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('This exercise will end soon'),
+        findsOneWidget,
+      );
+      expect(speaker.spoken, isEmpty);
     });
 
     testWidgets('warns before the time limit ends the recording', (

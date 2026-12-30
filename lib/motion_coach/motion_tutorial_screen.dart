@@ -598,7 +598,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           midMovement: _step != _Step.place,
         );
 
-  String? _readGuidance() => mounted ? _guidance?.text : null;
+  String? _readGuidance() => mounted ? _guidance?.voiced : null;
 
   // The instructor.
 

@@ -411,6 +411,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_warnedStep != _announcedStep && _controller.isNearTimeLimit) {
       // An unannounced end would surprise a slow mover mid-repetition.
       _warnedStep = _announcedStep;
+      // The panel shows the same once nothing newer is there.
+      _tip = null;
       _tap(HapticUtils.mediumImpact);
       _voice.sayNext(
         _controller.timeWarningSeconds == 30
@@ -460,7 +462,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     );
   }
 
-  String? _readGuidance() => mounted ? _guidance?.sentence : null;
+  String? _readGuidance() => mounted ? _guidance?.voiced : null;
 
   // Opening, pausing, and problems.
 
