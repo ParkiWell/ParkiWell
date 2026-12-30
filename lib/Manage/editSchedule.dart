@@ -49,6 +49,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
   bool _choosesDays = false;
   Set<TimeOfDay> _times = {};
 
+  /// What saving would have stored right after the form opened.
+  List<String>? _savedFields;
+
   /// Free text from an earlier version that names no weekday. It is saved
   /// back unchanged until the person chooses days.
   String? _unreadDays;
@@ -72,7 +75,17 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     if (_days.isEmpty && entry.daysText.isNotEmpty) {
       _unreadDays = entry.daysText;
     }
+    _savedFields = _fields;
   }
+
+  /// The name, the instructions, the days, and the dose times as they are
+  /// stored.
+  List<String> get _fields => [
+    _name.text.trim(),
+    _details.text.trim(),
+    _unreadDays ?? storedDays(_days),
+    storedTimes(_times),
+  ];
 
   @override
   void dispose() {
@@ -160,10 +173,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isSaving = true);
     final id = widget.scheduleId;
-    final name = _name.text.trim();
-    final details = _details.text.trim();
-    final days = _unreadDays ?? storedDays(_days);
-    final times = storedTimes(_times);
+    final [name, details, days, times] = _fields;
     final newId = id == null
         ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
         : null;
@@ -175,12 +185,18 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
             details,
             days,
             doseTimes: times,
+            opened: _savedFields,
           );
     if (!mounted) return;
     setState(() => _isSaving = false);
     if (!saved) {
       HapticUtils.error();
-      showAppMessage(context, "Couldn't save the medication. Try again.");
+      showAppMessage(
+        context,
+        id == null || _singleton.scheduleIDs.contains(id)
+            ? "Couldn't save the medication. Try again."
+            : 'This medication was deleted on another device.',
+      );
       return;
     }
     HapticUtils.success();

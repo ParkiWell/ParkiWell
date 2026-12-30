@@ -523,12 +523,40 @@ class Singleton extends ChangeNotifier {
 
   Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
+
+  /// [opened] has the same fields as the form began with. The ones that did not
+  /// change then keep what another device wrote: see [keepOtherChanges].
   Future<bool> updateLogEntryById(
     String logId,
     String time,
     String symptom,
-    String severity,
-  ) => _changes.updateLogEntryById(logId, time, symptom, severity);
+    String severity, {
+    List<String>? opened,
+  }) {
+    final [newTime, newSymptom, newSeverity] = _merged(
+      [time, symptom, severity],
+      opened,
+      _rowOf(logId, logIDs, log),
+    );
+    return _changes.updateLogEntryById(logId, newTime, newSymptom, newSeverity);
+  }
+
+  static List<String>? _rowOf(
+    String id,
+    List<String> ids,
+    List<List<String>> rows,
+  ) {
+    final index = ids.indexOf(id);
+    return index < 0 || index >= rows.length ? null : rows[index];
+  }
+
+  static List<String> _merged(
+    List<String> edited,
+    List<String>? opened,
+    List<String>? current,
+  ) => opened == null || current == null
+      ? edited
+      : keepOtherChanges(edited, opened: opened, current: current);
   Future<bool> deleteLogById(String logId) => _changes.deleteLogById(logId);
 
   Future<String?> saveSchedule(
@@ -543,13 +571,29 @@ class Singleton extends ChangeNotifier {
     String details,
     String days, {
     String doseTimes = '',
-  }) => _changes.updateScheduleEntryById(
-    scheduleId,
-    medName,
-    details,
-    days,
-    doseTimes: doseTimes,
-  );
+    List<String>? opened,
+  }) {
+    final row = _rowOf(scheduleId, scheduleIDs, schedule);
+    final [newName, newDetails, newDays, newTimes] = _merged(
+      [medName, details, days, doseTimes],
+      opened,
+      // A medication without set times has a shorter row.
+      row == null
+          ? null
+          : [
+              for (var i = 0; i < 4; i += 1)
+                if (i < row.length) row[i] else '',
+            ],
+    );
+    return _changes.updateScheduleEntryById(
+      scheduleId,
+      newName,
+      newDetails,
+      newDays,
+      doseTimes: newTimes,
+    );
+  }
+
   Future<bool> deleteScheduleEntryById(String scheduleId) =>
       _changes.deleteScheduleEntryById(scheduleId);
 

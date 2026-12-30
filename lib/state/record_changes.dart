@@ -16,6 +16,21 @@ import 'record_sync.dart';
 /// A finished practice video, and how often it has been done now.
 typedef SavedPractice = ({String id, int count});
 
+/// What a form saves when the record can have changed while it was open.
+///
+/// [edited] has the fields of the form now and [opened] the ones it began with.
+/// A field that the person left alone comes from [current], so that a change of
+/// another device to it stays. In a field that both changed, the person who is
+/// here decides.
+List<String> keepOtherChanges(
+  List<String> edited, {
+  required List<String> opened,
+  required List<String> current,
+}) => <String>[
+  for (final (index, value) in edited.indexed)
+    value == opened[index] && index < current.length ? current[index] : value,
+];
+
 /// Records, changes, and deletes symptoms, medications, doses, and practice
 /// sessions.
 ///

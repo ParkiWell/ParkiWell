@@ -49,6 +49,9 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
   SavedSymptom? _original;
   String? _symptom;
 
+  /// What saving would have stored right after the form opened.
+  late final List<String> _savedFields;
+
   /// Null until the person selects a level, so no rating is saved that nobody
   /// chose.
   Severity? _severity;
@@ -80,6 +83,11 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
       _note.text = parts.note;
       _severity = original.severity;
     }
+    _savedFields = [
+      original?.storedTime ?? '',
+      composeSymptom(_symptom, _note.text),
+      original?.storedSeverity ?? '',
+    ];
     // An imported note can be longer, and it must stay editable.
     _noteLimit = math.max(260, _note.text.length);
   }
@@ -220,12 +228,23 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
         : null;
     final saved = entryId == null
         ? newId != null
-        : await _singleton.updateLogEntryById(entryId, time, text, severity);
+        : await _singleton.updateLogEntryById(
+            entryId,
+            time,
+            text,
+            severity,
+            opened: _savedFields,
+          );
     if (!mounted) return;
     setState(() => _isSaving = false);
     if (!saved) {
       HapticUtils.error();
-      showAppMessage(context, "Couldn't save the symptom. Try again.");
+      showAppMessage(
+        context,
+        entryId == null || _singleton.logIDs.contains(entryId)
+            ? "Couldn't save the symptom. Try again."
+            : 'This entry was deleted on another device.',
+      );
       return;
     }
 

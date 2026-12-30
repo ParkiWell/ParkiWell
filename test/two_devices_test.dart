@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/state/record_sync.dart';
+import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -114,6 +117,92 @@ void main() {
     });
   });
 
+  group('a form that is open while another device changes the record', () {
+    /// Lets another device change the only row of [table], and loads it.
+    Future<void> changeElsewhere(
+      String table,
+      Map<String, Object?> data,
+    ) async {
+      server.rows[table]!.single
+        ..addAll({
+          'data': jsonEncode(data),
+          for (final field in ['details', 'days', 'symptom', 'severity'])
+            if (data.containsKey(field)) field: data[field],
+        })
+        ..['client_updated_at'] = DateTime.now().toUtc().toIso8601String();
+      expect(await singleton.loadUser(), isTrue);
+    }
+
+    test('keeps the new dose time of a medication', () async {
+      await signIn();
+      final id = (await singleton.saveSchedule(
+        'Levodopa',
+        '1 tablet',
+        'Everyday',
+        doseTimes: '08:00',
+      ))!;
+      await sendEverything();
+      await changeElsewhere('schedules', {
+        'name': 'Levodopa',
+        'details': '1 tablet',
+        'days': 'Everyday',
+        'times': '08:00,12:00',
+      });
+      // The person only changed the instructions.
+      expect(
+        await singleton.updateScheduleEntryById(
+          id,
+          'Levodopa',
+          '2 tablets',
+          'Everyday',
+          doseTimes: '08:00',
+          opened: ['Levodopa', '1 tablet', 'Everyday', '08:00'],
+        ),
+        isTrue,
+      );
+      expect(singleton.schedule.single, [
+        'Levodopa',
+        '2 tablets',
+        'Everyday',
+        '08:00,12:00',
+      ]);
+    });
+
+    testWidgets('keeps the new severity of a symptom entry', (tester) async {
+      late String id;
+      await tester.runAsync(() async {
+        await signIn();
+        id = (await singleton.saveLog('09:00, 1 July 2026', 'Tremor', 'Mild'))!;
+        await sendEverything();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: EditLogScreen(entryId: id),
+        ),
+      );
+      await tester.runAsync(
+        () => changeElsewhere('logs', {
+          'time': '09:00, 1 July 2026',
+          'symptom': 'Tremor',
+          'severity': 'Severe',
+        }),
+      );
+      await tester.enterText(find.byType(TextField), 'left hand');
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Save changes'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      expect(singleton.log.single, [
+        '09:00, 1 July 2026',
+        'Tremor: left hand',
+        'Severe',
+      ]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 12));
+    });
+  });
+
   group('what another device recorded', () {
     final binding = WidgetsBinding.instance;
 
@@ -168,6 +257,12 @@ void main() {
     void later(Duration duration) =>
         RecordSync.clock = () => DateTime.now().add(duration);
 
+    // A touch of an earlier test still counts for a moment.
+    setUp(() async {
+      while (OpenWork.shared.isTouched) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
     tearDown(() => RecordSync.clock = DateTime.now);
 
     test('appears when the person comes back to the app', () async {
