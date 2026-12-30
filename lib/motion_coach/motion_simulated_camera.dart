@@ -61,6 +61,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   Duration _lastPosition = Duration.zero;
   bool _firstPass = true;
   bool _recording = false;
+  bool _isMeasuring = true;
   bool _disposed = false;
 
   @override
@@ -118,6 +119,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
     final Duration position = player.value.position;
     if (_recording && position < _lastPosition) _firstPass = false;
     _lastPosition = position;
+    if (!_isMeasuring) return;
     _onSample?.call(
       MotionPoseSample(
         detection: clip.at(
@@ -162,6 +164,9 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
       ],
     ),
   );
+
+  @override
+  void setMeasuring({required bool isOn}) => _isMeasuring = isOn;
 
   @override
   Future<void> startRecording() async => _recording = true;

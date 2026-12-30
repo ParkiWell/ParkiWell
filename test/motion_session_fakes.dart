@@ -44,7 +44,16 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   Completer<void>? holdGate;
   Completer<void>? disposeGate;
 
-  void emit(MotionPoseSample sample) => _onSample?.call(sample);
+  /// Whether camera frames reach the pose model.
+  bool isMeasuring = true;
+
+  /// Delivers one frame, which is dropped while nothing is measured.
+  void emit(MotionPoseSample sample) {
+    if (isMeasuring) _onSample?.call(sample);
+  }
+
+  @override
+  void setMeasuring({required bool isOn}) => isMeasuring = isOn;
 
   @override
   bool get isInitialized => _initialized;

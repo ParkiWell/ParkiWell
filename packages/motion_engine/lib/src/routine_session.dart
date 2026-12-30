@@ -193,6 +193,8 @@ final class RoutineSession {
     this.routine, {
     required String engineVersion,
     required Map<String, Object?> Function(String exerciseId) templateLoader,
+    this.finishesRepetitions = false,
+    double? Function(String exerciseId)? usualRomDeg,
   }) : _engineVersion = engineVersion {
     for (final RoutineStepDefinition step in routine.steps) {
       final ExerciseSpec spec = exerciseSpecById(step.exerciseId);
@@ -202,7 +204,10 @@ final class RoutineSession {
       _coaches.add(
         LiveExerciseCoach(
           spec,
-          LiveExerciseCoachConfig.fromTemplateJson(template),
+          LiveExerciseCoachConfig.fromTemplateJson(
+            template,
+            usualRomDeg: usualRomDeg?.call(step.exerciseId),
+          ),
         ),
       );
       _stepCues.add(<String, int>{});
@@ -210,6 +215,12 @@ final class RoutineSession {
   }
 
   final RoutineDefinition routine;
+
+  /// Whether a repetition that is under way when the time of a step runs out
+  /// may still end. The coach abandons a repetition that takes far too long,
+  /// so the step always ends. The Python engine cuts it off, which is the
+  /// default here.
+  final bool finishesRepetitions;
   final String _engineVersion;
   final List<ExerciseSpec> _specs = <ExerciseSpec>[];
   final List<Map<String, Object?>> _templates = <Map<String, Object?>>[];
@@ -263,11 +274,7 @@ final class RoutineSession {
       if (frame.timestampMs < restUntil) {
         return const <RoutineSessionEvent>[];
       }
-      _stepIndex += 1;
-      _phase = RoutineSessionPhase.active;
-      _stepStartedMs = frame.timestampMs;
-      _restUntilMs = null;
-      events.add(_stepStartedEvent());
+      events.addAll(startNextStep(frame.timestampMs));
     }
 
     final LiveExerciseCoach coach = _coaches[_stepIndex];
@@ -295,10 +302,30 @@ final class RoutineSession {
     final double elapsedS = (frame.timestampMs - _stepStartedMs!) / 1000;
     final bool repsDone =
         coach.completedRepetitions.length >= step.targetRepetitions;
-    if (repsDone || elapsedS >= step.maximumDurationS) {
+    final bool isMoving =
+        finishesRepetitions && coach.phase != LiveExercisePhase.idle;
+    if (repsDone || (elapsedS >= step.maximumDurationS && !isMoving)) {
       events.addAll(_finishStep(frame.timestampMs));
     }
     return events;
+  }
+
+  /// End the rest and start the next step at [timestampMs].
+  List<RoutineSessionEvent> startNextStep(int timestampMs) {
+    if (_phase != RoutineSessionPhase.rest) {
+      throw StateError('startNextStep() requires a rest');
+    }
+    _stepIndex += 1;
+    _phase = RoutineSessionPhase.active;
+    _stepStartedMs = timestampMs;
+    _restUntilMs = null;
+    return <RoutineSessionEvent>[_stepStartedEvent()];
+  }
+
+  /// Leave out the step after the current rest. Its result has no repetitions.
+  List<RoutineSessionEvent> skipNextStep(int timestampMs) {
+    startNextStep(timestampMs);
+    return skipStep(timestampMs);
   }
 
   /// End the active step now, keeping whatever was measured so far.
