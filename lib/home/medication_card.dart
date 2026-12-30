@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
@@ -632,7 +633,7 @@ class _RestingWords {
     return switch (slot) {
       NextDoseToday(:final next, :final recorded, :final total) =>
         _RestingWords(
-          'Next dose at ${titleTime(context, next.slot!)}',
+          'Next dose at ${clockTime(context, next.slot!)}',
           line: doseNames(next.doses),
           countdown: (_, now) => sentence(countdownText(next.slot!, now)),
           detail: '$recorded of ${counted(total, 'dose')} recorded today',

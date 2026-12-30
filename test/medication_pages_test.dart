@@ -194,7 +194,7 @@ void main() {
       addMedication('a', 'Levodopa', endsAt: ago(1));
       addDose('a', 'Levodopa', ago(2));
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      await tapLive(tester, find.text('Taken at 12:00 AM'));
+      await tapLive(tester, find.text('Taken at 12:00\u00A0AM'));
       await tapLive(tester, find.text('Change to skipped'));
       expect(store.medicationEvents.single['status'], 'skipped');
       await settle(tester);
@@ -363,7 +363,7 @@ void main() {
         matching: find.text(text),
       );
       expect(earlier('Additional dose'), findsOneWidget);
-      expect(earlier('Scheduled for 12:00 PM'), findsOneWidget);
+      expect(earlier('Scheduled for 12:00\u00A0PM'), findsOneWidget);
     });
   });
 
@@ -470,7 +470,7 @@ void main() {
       await pump(tester, page);
       for (final label in [
         // The card of Health asks about one dose and names it in its title.
-        if (page is ScheduleScreen) 'Mark Levodopa, 12:00 AM, as taken',
+        if (page is ScheduleScreen) 'Mark Levodopa, 12:00\u00A0AM, as taken',
         'Mark Rasagiline, Any time today, as taken',
       ]) {
         expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$page');

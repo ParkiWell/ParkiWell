@@ -504,7 +504,7 @@ void main() {
       ),
       textScale: 2.4,
     );
-    const message = 'Levodopa marked as taken at 8:05 AM.';
+    const message = 'Levodopa marked as taken at 8:05\u00A0AM.';
     showAppMessage(context, message, onUndo: () {});
     await tester.pumpAndSettle();
     expectWholeWords(tester, message);
@@ -528,7 +528,11 @@ void main() {
           children: [
             const GroupedRow(title: '3 doses', subtitle: 'This week'),
             const GroupedRow(title: '4 symptoms'),
-            GroupedRow(title: 'Default time', value: '8:00 AM', onTap: () {}),
+            GroupedRow(
+              title: 'Default time',
+              value: '8:00\u00A0AM',
+              onTap: () {},
+            ),
             GroupedRow(
               title: 'Health priorities',
               trailing: TextButton(onPressed: () {}, child: const Text('Edit')),
@@ -543,7 +547,7 @@ void main() {
     expect(
       tester.getSemantics(find.text('Default time')),
       matchesSemantics(
-        label: 'Default time\n8:00 AM',
+        label: 'Default time\n8:00\u00A0AM',
         isButton: true,
         isFocusable: true,
         hasTapAction: true,

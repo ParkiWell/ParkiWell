@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoThemeData;
 import 'package:flutter/material.dart';
 
+import '../utils/date_words.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
@@ -44,7 +45,7 @@ class _ReminderTimeSheetState extends State<_ReminderTimeSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ModernButton(
-            text: 'Set to ${_pending.format(context)}',
+            text: 'Set to ${timeOfDayText(context, _pending)}',
             onPressed: () => Navigator.pop(context, _pending),
           ),
           const SizedBox(height: 8),

@@ -22,12 +22,18 @@ const List<String> weekdayNames = [
 String clockTime(BuildContext context, DateTime time) =>
     clockText(time, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context));
 
+/// [clockTime] for a time that was chosen without a day.
+String timeOfDayText(BuildContext context, TimeOfDay time) =>
+    clockTime(context, DateTime(2000, 1, 1, time.hour, time.minute));
+
 /// [clockTime] for code without a context.
+///
+/// The space before "PM" is one where no line can end.
 String clockText(DateTime time, {required bool is24Hour}) {
   final minute = time.minute.toString().padLeft(2, '0');
   if (is24Hour) return '${time.hour.toString().padLeft(2, '0')}:$minute';
   final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-  return '$hour:$minute ${time.hour < 12 ? 'AM' : 'PM'}';
+  return '$hour:$minute\u00A0${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
 /// How many calendar days [day] is after [now].
