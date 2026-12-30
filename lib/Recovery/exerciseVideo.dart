@@ -11,11 +11,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../motion_coach/motion_analysis.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
+import '../motion_coach/motion_exercise_page.dart';
 import '../motion_coach/motion_session_launcher.dart';
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/session_wakelock.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/modern_button.dart';
 import 'exercise_practice_sections.dart';
 import 'recovery_data.dart';
 import 'session_player.dart';
@@ -282,6 +285,23 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
       onLog: _recordSession,
+      next: !kIsWeb && motionCoachAvailable && exercise != null
+          ? ModernButton.tinted(
+              text: 'Practice ${exercise.shortTitle.toLowerCase()}',
+              semanticLabel:
+                  'Practice ${exercise.shortTitle.toLowerCase()} with Motion '
+                  'Coach',
+              icon: AppIcons.motionCoach,
+              trailingIcon: AppIcons.forward,
+              onPressed: () => unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MotionExercisePage(exercise: exercise),
+                  ),
+                ),
+              ),
+            )
+          : null,
       playerKey: _playerKey,
       belowPlayer: _isShowingMotionDemo && segment != null
           ? DemoNotice(
