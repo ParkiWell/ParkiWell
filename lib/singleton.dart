@@ -65,11 +65,7 @@ class Singleton extends ChangeNotifier {
   /// start work in a later part gets a function for it.
   Singleton._internal() {
     _account = AccountState(cloud: _cloud, prefs: _prefs);
-    _records = HealthRecords(
-      account: _account,
-      practice: _practice,
-      notify: notifyListenersSafe,
-    );
+    _records = HealthRecords(account: _account, practice: _practice);
     final setAside = SetAside(_prefs, _cacheStore);
     _queue = ChangeQueue(_prefs, _cacheStore, setAside);
     _status = SyncStatus(
