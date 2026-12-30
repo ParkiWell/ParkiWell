@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart' show minimumScoredRepetitions;
 
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import 'motion_session_history.dart';
 
 /// The match score of a session with what it means and where the last one was,
@@ -116,10 +117,7 @@ String sessionTimeLabel(
   DateTime completedAt, {
   DateTime? now,
 }) {
-  final String time = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(completedAt.toLocal()),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  final String time = clockTime(context, completedAt.toLocal());
   return '${sessionDayLabel(context, completedAt, now: now)}, $time';
 }
 

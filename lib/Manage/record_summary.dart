@@ -323,7 +323,9 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
             sessions: _sessions,
             range: _range,
             now: DateTime.now(),
-            formatTime: (time) => clockTime(context, time),
+            // The text leaves the app, so it has ordinary spaces only.
+            formatTime: (time) =>
+                clockTime(context, time).replaceAll('\u00A0', ' '),
             mayBeIncomplete: singleton.historyMayBeTruncated,
           );
     return AppPage(

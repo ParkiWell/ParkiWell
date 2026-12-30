@@ -191,7 +191,7 @@ class _RemindersPageState extends State<RemindersPage> {
     if (days == 0 && passedToday) days = 7;
     final day = DateTime(now.year, now.month, now.day + days);
     return '${names.join(', ')}\n${sentence(relativeDay(day, now))} at '
-        '${next.time.format(context)}';
+        '${timeOfDayText(context, next.time)}';
   }
 
   static const int _maximumListed = 5;
@@ -214,7 +214,7 @@ class _RemindersPageState extends State<RemindersPage> {
         for (final reminder in missing.take(_maximumListed))
           '${reminder.names.join(', ')}, '
               '${reminder.weekday == null ? 'every day' : _weekdays[reminder.weekday! - 1]} '
-              'at ${reminder.time.format(context)}',
+              'at ${timeOfDayText(context, reminder.time)}',
         if (rest > 0) 'And $rest more',
       ].join('\n'),
       actionLabel: status.exceedsLimit ? null : 'Try again',
@@ -288,7 +288,7 @@ class _RemindersPageState extends State<RemindersPage> {
                     if (_enabled)
                       ValueRow(
                         title: 'Default time',
-                        value: _time.format(context),
+                        value: timeOfDayText(context, _time),
                         subtitle: _defaultTimeNote(hasMedications),
                         onTap: _pickTime,
                       ),

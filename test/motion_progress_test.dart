@@ -353,8 +353,8 @@ void main() {
     );
     final DateTime now = DateTime(2026, 1, 1, 20);
     String label(DateTime at) => sessionTimeLabel(context, at, now: now);
-    expect(label(DateTime(2026, 1, 1, 19, 29)), 'Today, 7:29 PM');
-    expect(label(DateTime(2025, 12, 31, 11, 30)), 'Yesterday, 11:30 AM');
-    expect(label(DateTime(2025, 12, 26, 18, 45)), 'Dec 26, 2025, 6:45 PM');
+    expect(label(DateTime(2026, 1, 1, 19, 29)), 'Today, 7:29\u00A0PM');
+    expect(label(DateTime(2025, 12, 31, 11, 30)), 'Yesterday, 11:30\u00A0AM');
+    expect(label(DateTime(2025, 12, 26, 18, 45)), 'Dec 26, 2025, 6:45\u00A0PM');
   });
 }

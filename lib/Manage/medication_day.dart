@@ -213,6 +213,8 @@ String describeDaysAndTimes(
     final some => joinWords([for (final day in some) weekdayNames[day - 1]]),
   };
   if (times.isEmpty) return days;
-  final clock = joinWords([for (final time in times) time.format(context)]);
+  final clock = joinWords([
+    for (final time in times) timeOfDayText(context, time),
+  ]);
   return '$days at $clock';
 }

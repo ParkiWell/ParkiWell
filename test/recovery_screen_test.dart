@@ -165,14 +165,14 @@ void main() {
   test('a history time is shown only when the person gave one', () {
     String? time(DateTime? at, {bool is24Hour = false}) =>
         historyTime(at, is24Hour: is24Hour);
-    expect(time(DateTime(2026, 12, 28, 7, 5)), '7:05 AM');
-    expect(time(DateTime(2026, 12, 27, 0, 30, 9)), '12:30 AM');
+    expect(time(DateTime(2026, 12, 28, 7, 5)), '7:05\u00A0AM');
+    expect(time(DateTime(2026, 12, 27, 0, 30, 9)), '12:30\u00A0AM');
     expect(time(DateTime(2026, 12, 28, 19, 29), is24Hour: true), '19:29');
     // A session logged for a day has no time, and none is made up.
     expect(time(completionOn(DateTime(2025, 12, 26))), isNull);
-    expect(time(DateTime(2026, 12, 26, 18, 45, 0, 0, 7)), '6:45 PM');
+    expect(time(DateTime(2026, 12, 26, 18, 45, 0, 0, 7)), '6:45\u00A0PM');
     // A chosen time is shown, also when it is noon.
-    expect(time(completionAt(DateTime(2026, 12, 28, 12))), '12:00 PM');
+    expect(time(completionAt(DateTime(2026, 12, 28, 12))), '12:00\u00A0PM');
     expect(time(null), isNull);
   });
 

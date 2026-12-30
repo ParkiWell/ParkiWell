@@ -40,12 +40,6 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
       : '$time on ${shortDate(at, now)}';
 }
 
-/// [clockTime] for a title. With large text it cannot break before "PM".
-String titleTime(BuildContext context, DateTime time) {
-  final text = clockTime(context, time);
-  return usesLargeText(context) ? text.replaceFirst(' ', '\u00A0') : text;
-}
-
 /// "Mark as taken" for a screen reader, on a page with several such buttons.
 String markAsTakenFor(BuildContext context, String name, DateTime? slot) =>
     'Mark $name, '
@@ -60,7 +54,7 @@ String receiptTitle(BuildContext context, DoseReceipt receipt) {
     DoseMark.skipped => 'Marked as skipped',
     DoseMark.taken when time == null => 'Marked as taken',
     DoseMark.taken =>
-      'Taken at ${titleTime(context, time!)}'
+      'Taken at ${clockTime(context, time!)}'
           '${DateUtils.isSameDay(time, receipt.at) ? '' : ' on ${shortDate(time, receipt.at)}'}',
   };
 }
