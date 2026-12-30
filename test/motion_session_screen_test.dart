@@ -720,6 +720,18 @@ void main() {
       expect(camera.isOn, isFalse);
     });
 
+    testWidgets('opens again when the last camera never closes', (
+      tester,
+    ) async {
+      await start();
+      drivers.single.disposeGate = Completer<void>();
+      final Future<void> reopening = start();
+      await tester.pump(const Duration(seconds: 5));
+      await reopening;
+      expect(drivers, hasLength(2));
+      expect(camera.live, same(drivers.last));
+    });
+
     test('goes on with a recording whose pause was still under way', () async {
       await start();
       await camera.record();
