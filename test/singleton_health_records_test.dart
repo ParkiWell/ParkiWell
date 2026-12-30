@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -162,7 +163,12 @@ void main() {
     test('saveSchedule appends aligned entry and id', () async {
       await singleton.saveSchedule('Levodopa', '100mg', 'Everyday');
 
-      expect(singleton.schedule.single, ['Levodopa', '100mg', 'Everyday']);
+      final row = MedicationRow(singleton.schedule.single);
+      expect(
+        (row.name, row.details, row.days),
+        ('Levodopa', '100mg', 'Everyday'),
+      );
+      expect(row.startsAt, isNotNull);
       expect(singleton.scheduleIDs.single, isNotEmpty);
     });
 
@@ -174,12 +180,8 @@ void main() {
         doseTimes: '08:00,13:00,18:00',
       );
 
-      expect(singleton.schedule.single, [
-        'Levodopa',
-        '100mg',
-        'Everyday',
-        '08:00,13:00,18:00',
-      ]);
+      final saved = [...singleton.schedule.single];
+      expect(MedicationRow(saved).times, '08:00,13:00,18:00');
 
       final backup = await singleton.exportBackupJson();
       final id = singleton.scheduleIDs.single;
@@ -188,7 +190,7 @@ void main() {
       expect(await singleton.importBackupJson(backup), isTrue);
       // A restore also brings back what earlier tests left in the queue.
       final row = singleton.schedule[singleton.scheduleIDs.indexOf(id)];
-      expect(row, ['Levodopa', '100mg', 'Everyday', '08:00,13:00,18:00']);
+      expect(row, saved);
     });
 
     test('updateScheduleEntryById rewrites in place, stable id', () async {
@@ -204,7 +206,7 @@ void main() {
       );
 
       expect(updated, isTrue);
-      expect(singleton.schedule[1], [
+      expect(singleton.schedule[1].take(3), [
         'Amantadine',
         '100mg',
         'Every Monday, Friday',
