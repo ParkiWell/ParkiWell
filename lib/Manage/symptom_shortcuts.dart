@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+
+import '../services/custom_symptoms.dart';
+import '../utils/haptic_utils.dart';
+import 'choice_tile.dart';
+import 'editLog.dart';
+
+/// Five symptoms and "Other". A tap opens the symptom form with that symptom
+/// chosen. Home and Health share it.
+class SymptomShortcuts extends StatelessWidget {
+  const SymptomShortcuts({super.key});
+
+  /// Up to two of the shortcuts are symptoms that the person added, the newest
+  /// first.
+  static Iterable<String> _names() {
+    final own = CustomSymptomStore.shared.names.reversed.take(2).toList();
+    return commonSymptoms.take(5 - own.length).followedBy(own);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: CustomSymptomStore.shared,
+    builder: (context, _) => ChoiceGrid(
+      columns: 3,
+      minCellWidth: 100,
+      children: [
+        for (final symptom in _names())
+          ChoiceTile(
+            label: symptom,
+            semanticLabel: 'Log $symptom',
+            exclusive: null,
+            onTap: () => openSymptomForm(context, symptom),
+          ),
+        ChoiceTile(
+          label: 'Other',
+          semanticLabel: 'Log another symptom',
+          exclusive: null,
+          onTap: () => openSymptomForm(context),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Opens the form for a new symptom entry, with [symptom] chosen in it.
+void openSymptomForm(BuildContext context, [String? symptom]) {
+  HapticUtils.lightImpact();
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/editLogScreen'),
+      builder: (_) => EditLogScreen(initialSymptom: symptom),
+    ),
+  );
+}

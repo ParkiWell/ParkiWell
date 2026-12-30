@@ -4,16 +4,15 @@ import '../home/dose_receipt_row.dart';
 import '../home/dose_question.dart';
 import '../home/dose_recorder.dart';
 import '../home/dose_sheet.dart';
-import '../home/dose_week_chart.dart';
 import '../home/home_clock.dart';
 import '../home/next_step_hero.dart';
 import '../home/quick_actions.dart';
-import '../home/symptom_trend_card.dart';
 import '../home/today_timeline.dart';
 import '../home/week_practice_card.dart';
-import '../Manage/saved_symptom.dart' show splitSymptom;
+import '../Manage/dose_days_chart.dart';
+import '../Manage/symptom_shortcuts.dart';
+import '../Manage/symptom_trend_card.dart';
 import '../services/care_focus.dart';
-import '../services/record_rows.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
 import '../settings/left_behind_notice.dart';
@@ -86,18 +85,7 @@ class _HomeData {
         priorities: CareFocusStore.shared.priorities,
         now: now,
       ),
-      // The note after a symptom name would make each entry a symptom of its
-      // own in the counts.
-      SymptomEntry.parse([
-        for (final SymptomRow row in store.log.map(SymptomRow.new))
-          row.length < 2
-              ? row
-              : SymptomRow.of(
-                  time: row.time,
-                  symptom: splitSymptom(row.symptom).symptom ?? row.symptom,
-                  severity: row.severity,
-                ),
-      ]),
+      readSymptomEntries(store.log),
       insights.summary,
       insights.hasMeaningfulData,
     );
@@ -356,11 +344,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
             children: [
               const SectionHeading(title: "This week's doses"),
               const SizedBox(height: AppSpace.s2),
-              DoseWeekChart(
-                days: plan.doseWeek,
-                now: now,
-                onOpen: _openMedications,
-              ),
+              DoseDaysChart(days: plan.doseWeek, now: now),
             ],
           ),
         ),
