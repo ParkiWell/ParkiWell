@@ -1,76 +1,81 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show minimumScoredRepetitions;
 
 import '../theme/app_theme.dart';
-import '../widgets/adaptive_layout.dart';
 
-/// A movement match score with its scale and what it means, straight on the
-/// page.
-class MotionScore extends StatelessWidget {
-  const MotionScore({
+/// The match score of a session with what it means and where the last one was,
+/// or the reason why there is none. It belongs in a closed row, because it says
+/// less than the observations do.
+class MotionScoreDetails extends StatelessWidget {
+  const MotionScoreDetails({
     super.key,
-    required this.label,
     required this.score,
-    this.lines = const <String>[],
-    this.isLarge = false,
+    this.isApproximate = false,
+    this.hasMeasuredReference = true,
+    this.previous,
+    this.isRoutine = false,
   });
 
-  final String label;
-  final double score;
+  final double? score;
 
-  /// Sentences under the number, the most important first.
-  final List<String> lines;
+  /// Whether the camera could measure only part of the session.
+  final bool isApproximate;
 
-  /// Puts a large number under the label, where the score is what the page is
-  /// about. A report keeps the number beside the label, because the
-  /// observations under it say more.
-  final bool isLarge;
+  /// False when the reference comes from a movement model.
+  final bool hasMeasuredReference;
+
+  /// The score of the last session that can be compared with this one.
+  final ({double score, DateTime completedAt})? previous;
+
+  /// Whether [score] covers several exercises. Those with an estimated
+  /// reference are not part of it.
+  final bool isRoutine;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final int value = score.round();
-    final Widget name = Text(label, style: text.titleMedium);
-    final Widget number = Text.rich(
-      TextSpan(
-        text: '$value',
-        children: <InlineSpan>[
-          TextSpan(
-            text: '/100',
-            style: isLarge ? text.headlineSmall : text.titleMedium,
-          ),
-        ],
-      ),
-      style: (isLarge ? text.displayLarge : text.headlineLarge)?.copyWith(
-        color: context.colors.primary,
-      ),
-    );
+    final double? score = this.score;
+    if (score == null) {
+      return Text(
+        hasMeasuredReference
+            ? 'A score needs at least $minimumScoredRepetitions measured '
+                  'repetitions.'
+            : isRoutine
+            ? 'The reference movements in this routine are estimates, so there '
+                  'is no score.'
+            : 'The reference movement for this exercise is an estimate, so '
+                  'there is no score.',
+        style: text.bodyLarge,
+      );
+    }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Semantics(
-          label: '$label, $value out of 100',
-          excludeSemantics: true,
-          child: isLarge
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[name, number],
-                )
-              : AdaptiveRow(stackedGap: 0, trailing: number, child: name),
+        Text(
+          '${score.round()}/100${isApproximate ? ', approximate' : ''}',
+          semanticsLabel:
+              '${score.round()} out of 100${isApproximate ? ', approximate' : ''}',
+          style: text.titleLarge,
         ),
-        for (final (int index, String line) in lines.indexed) ...<Widget>[
-          SizedBox(height: isLarge ? AppSpace.s2 : AppSpace.s1),
+        if (previous case final previous?) ...<Widget>[
+          const SizedBox(height: AppSpace.s1),
           Text(
-            line,
-            style: isLarge && index == 0 ? text.bodyLarge : text.bodyMedium,
+            'Previous session: ${previous.score.round()}/100 '
+            '(${sessionTimeLabel(context, previous.completedAt)})',
+            style: text.bodyLarge,
           ),
         ],
+        const SizedBox(height: AppSpace.s2),
+        Text(
+          '$movementScoreMeaning $movementScoreBasis',
+          style: text.bodyMedium,
+        ),
       ],
     );
   }
 }
 
-/// What a movement match score is, for the first place on a page that shows
-/// one.
+/// What a movement match score is.
 const String movementScoreMeaning =
     'This score describes how closely your movement matched the reference '
     'movement. It is not a measure of health.';

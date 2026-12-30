@@ -120,12 +120,27 @@ void main() {
           endedEarly: true,
           strengths: const [],
           focusAreas: const [],
-          steps: const [],
+          steps: const [
+            MotionSessionStep(
+              exerciseId: 'seated_bilateral_lateral_arm_raise',
+              assessed: true,
+              completedRepetitions: 3,
+              targetRepetitions: 3,
+              overallScore: 81,
+              rangeScore: null,
+              tempoScore: null,
+              smoothnessScore: null,
+              symmetryScore: null,
+            ),
+          ],
         ),
       ),
       scale: 2,
     );
-    expect(find.textContaining('Ended early'), findsOneWidget);
+    // An earlier version stored only the exercises that were reached, so the
+    // page does not say how many there were.
+    expect(find.text('1 exercise done\n3 repetitions'), findsOneWidget);
+    expect(find.text('You ended the routine early.'), findsOneWidget);
     expect(find.text('Done').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

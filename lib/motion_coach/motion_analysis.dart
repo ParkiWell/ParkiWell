@@ -8,7 +8,9 @@ import 'package:motion_engine/motion_engine.dart';
 import '../services/feature_flags.dart';
 import 'motion_pose_bridge.dart';
 
-const String motionCoachEngineVersion = '0.4.0';
+/// Stored with every result. The account compares a summary only with results of
+/// the same version, so a change to a score needs a new one.
+const String motionCoachEngineVersion = '0.5.0';
 const bool motionCoachEnabled = bool.fromEnvironment(
   'PARKIWELL_MOTION_COACH',
   defaultValue: true,
@@ -81,12 +83,14 @@ class MotionCoachAnalyzer {
 
   /// [template] is the exercise's raw `exercise-template.v1` document, as
   /// loaded by `MotionReferenceLibrary.templateFor`. Passing the JSON keeps
-  /// the request isolate-sendable.
+  /// the request isolate-sendable. [usualRangeRatio] is the range that the
+  /// person usually reaches, for [buildSessionReport].
   Future<MotionAnalysisResult> analyze({
     required List<PoseFrame> frames,
     required int width,
     required int height,
     required Map<String, Object?> template,
+    double? usualRangeRatio,
     String? runtime,
   }) {
     final String device = runtime ?? motionPoseRuntime;
@@ -96,6 +100,7 @@ class MotionCoachAnalyzer {
         width: width,
         height: height,
         template: template,
+        usualRangeRatio: usualRangeRatio,
         runtime: device,
       ),
     );
@@ -109,6 +114,7 @@ MotionAnalysisResult analyzeMotion({
   required int height,
   required Map<String, Object?> template,
   required String runtime,
+  double? usualRangeRatio,
 }) {
   final PoseStream stream = PoseStream(
     schemaVersion: 'pose-stream.v1',
@@ -129,6 +135,7 @@ MotionAnalysisResult analyzeMotion({
   );
   return MotionAnalysisResult.fromComparison(
     compareToReference(frames: frames, template: template),
+    usualRangeRatio: usualRangeRatio,
     document: analyzePoseStream(
       stream,
       motionCoachTemplateFromJson(template),
@@ -166,6 +173,7 @@ class MotionAnalysisResult {
   factory MotionAnalysisResult.fromComparison(
     MovementComparison comparison, {
     required AnalysisDocument document,
+    double? usualRangeRatio,
   }) {
     final bool insufficient =
         comparison.confidence == ConfidenceLevel.insufficient;
@@ -200,7 +208,7 @@ class MotionAnalysisResult {
       referenceRomDegrees: comparison.reference.romDeg,
       referenceTempoSeconds: comparison.reference.tempoS,
       comparison: comparison,
-      report: buildSessionReport(comparison),
+      report: buildSessionReport(comparison, usualRangeRatio: usualRangeRatio),
     );
   }
 
@@ -279,49 +287,6 @@ class MotionAnalysisResult {
 
   bool get needsSetupHelp =>
       sessionConfidence == 'insufficient' || repCount == null || repCount == 0;
-
-  String get evidenceSummary {
-    final List<String> observations = <String>[];
-    if (repCount != null) {
-      observations.add(
-        '$repCount complete ${repCount == 1 ? 'repetition was' : 'repetitions were'} measured',
-      );
-    }
-    if (rangeDegrees != null && rangePercentOfReference != null) {
-      observations.add(
-        'the median range of motion was ${rangeDegrees!.round()}° '
-        '(${rangePercentOfReference!.round()}% of the reference range)',
-      );
-    }
-    if (tempoSeconds != null) {
-      observations.add(
-        'the median repetition took ${tempoSeconds!.toStringAsFixed(1)} '
-        'seconds, compared with ${referenceTempoSeconds.toStringAsFixed(1)} '
-        'seconds in the reference movement',
-      );
-    }
-    if (sideRangeRatio != null) {
-      observations.add(
-        'the side with the smaller range reached '
-        '${(sideRangeRatio! * 100).round()}% of the other side',
-      );
-    }
-    if (observations.isEmpty) {
-      return "There wasn't enough movement data for a summary.";
-    }
-    return '${_joinObservations(observations)}.';
-  }
-
-  String? get sequenceSummary {
-    if (repetitions.length < 3 || amplitudeSequenceLastFirstRatio == null) {
-      return null;
-    }
-    final MotionRepObservation first = repetitions.first;
-    final MotionRepObservation last = repetitions.last;
-    return 'The first complete movement measured ${first.romDegrees.round()}° and '
-        'the last measured ${last.romDegrees.round()}° '
-        '(${(amplitudeSequenceLastFirstRatio! * 100).round()}% of the first).';
-  }
 }
 
 class MotionRepObservation {
@@ -395,13 +360,4 @@ class MotionRepObservation {
   final double? sideRangeRatio;
   final String confidence;
   final List<String> reasonCodes;
-}
-
-String _joinObservations(List<String> observations) {
-  if (observations.length == 1) return observations.single;
-  if (observations.length == 2) {
-    return '${observations.first}, and ${observations.last}';
-  }
-  return '${observations.sublist(0, observations.length - 1).join(', ')}, '
-      'and ${observations.last}';
 }

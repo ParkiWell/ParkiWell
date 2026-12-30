@@ -7,6 +7,8 @@
 library;
 
 import 'motion_coach_session.dart';
+import 'motion_exercise_catalog.dart';
+import 'motion_session_history.dart';
 import 'motion_video_analyzer.dart';
 
 /// Plain-language explanation of why a step or session was not measured.
@@ -18,7 +20,7 @@ String? reasonCodeLabel(String code) => switch (code) {
     'Not enough of your body was in view to measure this exercise.',
   'low_sampling_rate' =>
     "The phone couldn't process the video quickly enough to measure this "
-        'exercise. Closing other apps may help.',
+        'exercise.',
   'pose_discontinuity' =>
     'Body tracking was interrupted, so these repetitions were not scored.',
   'bilateral_movement_required' =>
@@ -62,6 +64,72 @@ String? cueLabel(String code) => switch (code) {
   'ready_to_start' => 'start when you are ready',
   _ => null,
 };
+
+/// What the person did in one exercise: "5 repetitions", or "2 of 5
+/// repetitions" when they did fewer than planned.
+String repetitionsDone(MotionSessionStep step, MotionStepStatus? status) {
+  final int done = step.completedRepetitions;
+  final int planned = step.targetRepetitions;
+  return done < planned && status != MotionStepStatus.completed
+      ? '$done of $planned ${planned == 1 ? 'repetition' : 'repetitions'}'
+      : '$done ${done == 1 ? 'repetition' : 'repetitions'}';
+}
+
+/// How an exercise of a routine ended, for its row.
+String? stepStatusLabel(MotionStepStatus? status) => switch (status) {
+  MotionStepStatus.completed => 'Done',
+  MotionStepStatus.endedEarly => 'Ended early',
+  MotionStepStatus.timeLimit => 'Time limit reached',
+  MotionStepStatus.skipped => 'Skipped',
+  MotionStepStatus.notStarted => 'Not started',
+  null => null,
+};
+
+/// Why a single exercise has fewer repetitions than planned, or null when it
+/// was completed.
+String? shortfallText(MotionStepStatus? status) => switch (status) {
+  MotionStepStatus.endedEarly => 'You ended this exercise early.',
+  MotionStepStatus.timeLimit => 'The time limit for this exercise was reached.',
+  _ => null,
+};
+
+/// Why [count] counted repetitions were not measured. [evidence] holds the
+/// counts behind the report's own list of what it left out.
+String leftOutReason(Map<String, num> evidence, {required int count}) {
+  final bool one = count == 1;
+  final String rest = one ? 'the other one' : 'the others';
+  final String first = one ? 'The other one' : 'The others';
+  bool has(String code) => evidence.containsKey('${code}_count');
+  return has('tracking_gap')
+      ? 'Tracking was interrupted during $rest.'
+      : has('recording_edge')
+      ? 'The recording started or stopped during $rest.'
+      : has('one_side_only')
+      ? 'Most of the movement in $rest was on one side.'
+      : has('too_quick')
+      ? '$first ${one ? 'was' : 'were'} too fast to measure.'
+      : has('too_slow')
+      ? '$first took too long to measure.'
+      : has('different_movement')
+      ? '$first looked like a different movement.'
+      : evidence.containsKey('coverage_percent')
+      ? 'You were out of view during part of the recording.'
+      : 'The recording did not show $rest clearly enough.';
+}
+
+/// How the range of motion compares with the person's own earlier sessions.
+/// [exercise] is "this exercise" or a name such as "arm raises".
+String rangeChangeText(RangeComparison change, {required String exercise}) {
+  final String earlier = change.sessions == 1
+      ? 'your last session of $exercise'
+      : 'your last ${change.sessions} sessions of $exercise';
+  return switch (change.change) {
+    RangeChange.similar => 'Your range of motion was similar to $earlier.',
+    RangeChange.larger => 'Your range of motion was larger than in $earlier.',
+    RangeChange.smaller =>
+      'In this session, your range of motion was smaller than in $earlier.',
+  };
+}
 
 /// Headline and next step when a video cannot be checked.
 ///
@@ -113,6 +181,23 @@ String? cueLabel(String code) => switch (code) {
         : 'Your video was not changed. Try again, or choose another video.',
   ),
 };
+
+/// What the camera has to see for [exercise], such as "head to hips, with both
+/// hands".
+String partsInView(MotionExerciseDefinition exercise) {
+  final Set<MotionBodyPart> parts = <MotionBodyPart>{
+    for (final int index in framingLandmarksFor(exercise.engineSpec))
+      MotionBodyPart.ofLandmark(index),
+  };
+  final String lowest = parts.contains(MotionBodyPart.feet)
+      ? 'feet'
+      : parts.contains(MotionBodyPart.knees)
+      ? 'knees'
+      : 'hips';
+  return parts.contains(MotionBodyPart.hands)
+      ? 'head to $lowest, with both hands'
+      : 'head to $lowest';
+}
 
 /// How to fix the most common framing problem of a video, or null when the
 /// framing was fine.

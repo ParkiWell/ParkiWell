@@ -42,6 +42,8 @@ typedef MotionReportOpener =
       required MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample>? liveSamples,
+      int countedRepetitions,
+      bool endedEarly,
       MotionReferenceLibrary? library,
       MotionSessionHistory? history,
     });
@@ -532,6 +534,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       source: MotionVideoSource.inAppFrontCamera,
       replaceRoute: true,
       liveSamples: _controller.takeSamples(),
+      countedRepetitions: _controller.completedRepetitions,
+      endedEarly: !completed,
       library: widget.library,
       history: widget.history,
     );
@@ -566,7 +570,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       if (mounted) {
         showAppMessage(
           context,
-          "Couldn't prepare the results of this session.",
+          "Couldn't prepare your results, so this session was not saved.",
         );
         Navigator.of(context).pop();
       }

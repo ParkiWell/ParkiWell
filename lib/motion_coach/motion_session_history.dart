@@ -3,13 +3,21 @@ import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:isolate';
 
-import 'package:motion_engine/motion_engine.dart' show SessionReport;
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:motion_engine/motion_engine.dart'
+    show
+        SessionReport,
+        combineScores,
+        focusTexts,
+        movementMatchScore,
+        reasonLowCoverage;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../services/encrypted_cache_store.dart';
 import '../services/restore_guard.dart';
+import 'motion_exercise_catalog.dart';
 
 /// On-device history of guided routines and single-exercise reports.
 ///
@@ -19,7 +27,9 @@ import '../services/restore_guard.dart';
 /// signed in and has kept the backup toggle on, the scores and repetition
 /// numbers also sync to their account through the offline mutation journal.
 /// The written report stays on the device. [clear] removes every record.
-class MotionSessionHistory {
+///
+/// It notifies its listeners after every change, wherever the change came from.
+class MotionSessionHistory extends ChangeNotifier {
   /// Shared instance so screens reuse one decoded history instead of
   /// re-reading and re-parsing the store per screen visit.
   static final MotionSessionHistory shared = MotionSessionHistory();
@@ -81,6 +91,7 @@ class MotionSessionHistory {
     if (raw == null) {
       _entries = const <MotionSessionRecord>[];
       _loaded = true;
+      notifyListeners();
       return _entries;
     }
     // Motor-progression scores are health data: sealed like the main
@@ -106,6 +117,7 @@ class MotionSessionHistory {
       backfilledIds = backfilled;
     }
     _loaded = true;
+    notifyListeners();
     final bool rewritePlaintext =
         wasPlaintext && !_store.keystoreUnavailable && opened != null;
     // Records written before ids existed get one assigned exactly once;
@@ -203,6 +215,16 @@ class MotionSessionHistory {
     await _replace(<MotionSessionRecord>[..._entries, entry]);
   });
 
+  /// Stores [entry] in place of the record with its id.
+  Future<void> put(MotionSessionRecord entry) => _serialize(() async {
+    if (!_loaded) await _load();
+    await _replace(<MotionSessionRecord>[
+      for (final MotionSessionRecord other in _entries)
+        if (other.id != entry.id) other,
+      entry,
+    ]);
+  });
+
   /// Versioned export of every stored session, for the person to share or
   /// keep. Contains only what this store holds: derived scores, counts, and
   /// the engine's written reports. Export is always an explicit user action,
@@ -236,116 +258,149 @@ class MotionSessionHistory {
     return removed;
   });
 
-  /// Most recent score for each exercise, newest first, for a trend view.
-  List<double> scoreTrendFor(String exerciseId) {
-    final List<double> scores = <double>[];
+  /// Sessions since Monday, like the weekly goals in Practice.
+  int sessionsThisWeek({DateTime? now}) {
+    final DateTime today = (now ?? DateTime.now()).toLocal();
+    final DateTime monday = DateTime(
+      today.year,
+      today.month,
+      today.day - (today.weekday - DateTime.monday),
+    );
+    return _entries
+        .where(
+          (MotionSessionRecord entry) =>
+              !entry.completedAt.toLocal().isBefore(monday) &&
+              !entry.completedAt.isAfter(today),
+        )
+        .length;
+  }
+
+  int get totalRepetitions => _entries.fold<int>(
+    0,
+    (int total, MotionSessionRecord entry) =>
+        total + entry.completedRepetitions,
+  );
+
+  /// The latest session with a repetition of [exerciseId], or null.
+  ({int repetitions, DateTime completedAt})? lastPracticeOf(String exerciseId) {
     for (final MotionSessionRecord entry in _entries) {
-      for (final MotionSessionStep step in entry.steps) {
-        if (step.exerciseId == exerciseId && step.overallScore != null) {
-          scores.add(step.overallScore!);
-        }
-      }
-    }
-    return scores;
-  }
-
-  /// Consecutive calendar days with at least one completed session, ending
-  /// today or yesterday. A streak survives until a full day is missed, so
-  /// this morning's not-yet-done session does not read as a broken streak.
-  int currentStreakDays({DateTime? now}) {
-    if (_entries.isEmpty) return 0;
-    final Set<DateTime> days = <DateTime>{
-      for (final MotionSessionRecord entry in _entries)
-        DateTime(
-          entry.completedAt.toLocal().year,
-          entry.completedAt.toLocal().month,
-          entry.completedAt.toLocal().day,
-        ),
-    };
-    final DateTime local = (now ?? DateTime.now()).toLocal();
-    // Calendar-safe decrement: the constructor normalizes day 0 to the last
-    // day of the previous month and always lands on that day's real local
-    // midnight. Subtracting a flat 24 hours would drift across daylight
-    // saving transitions and read an unbroken streak as ended.
-    DateTime previousDay(DateTime day) =>
-        DateTime(day.year, day.month, day.day - 1);
-    DateTime cursor = DateTime(local.year, local.month, local.day);
-    if (!days.contains(cursor)) {
-      cursor = previousDay(cursor);
-      if (!days.contains(cursor)) return 0;
-    }
-    int streak = 0;
-    while (days.contains(cursor)) {
-      streak += 1;
-      cursor = previousDay(cursor);
-    }
-    return streak;
-  }
-
-  /// Sessions completed in the seven days ending [now], inclusive.
-  int sessionsInLastWeek({DateTime? now}) {
-    final DateTime end = (now ?? DateTime.now()).toLocal();
-    final DateTime start = end.subtract(const Duration(days: 7));
-    return _entries.where((MotionSessionRecord entry) {
-      final DateTime completed = entry.completedAt.toLocal();
-      return completed.isAfter(start) && !completed.isAfter(end);
-    }).length;
-  }
-
-  /// The most recent assessed appearance of [exerciseId] across sessions,
-  /// or null if it has never been scored.
-  ({double score, int repetitions, DateTime completedAt})? lastResultFor(
-    String exerciseId,
-  ) {
-    for (final MotionSessionRecord entry in _entries) {
-      for (final MotionSessionStep step in entry.steps) {
-        if (step.exerciseId == exerciseId && step.overallScore != null) {
-          return (
-            score: step.overallScore!,
-            repetitions: step.completedRepetitions,
-            completedAt: entry.completedAt,
-          );
-        }
+      final int repetitions = entry.repetitionsOf(exerciseId);
+      if (repetitions > 0) {
+        return (repetitions: repetitions, completedAt: entry.completedAt);
       }
     }
     return null;
   }
 
-  /// The latest score of the exercise in [record] from a session before it, or
-  /// null. Only scores of the same engine version are comparable.
+  /// Sessions and repetitions of every exercise that was practiced, the most
+  /// sessions first and the more recent exercise first on a tie.
+  List<ExercisePractice> get practiceByExercise {
+    final Map<String, ExercisePractice> found = <String, ExercisePractice>{};
+    for (final MotionSessionRecord entry in _entries) {
+      for (final String id in <String>{
+        for (final MotionSessionStep step in entry.steps) step.exerciseId,
+      }) {
+        final int repetitions = entry.repetitionsOf(id);
+        if (repetitions == 0) continue;
+        final ExercisePractice? before = found[id];
+        found[id] = (
+          exerciseId: id,
+          sessions: (before?.sessions ?? 0) + 1,
+          repetitions: (before?.repetitions ?? 0) + repetitions,
+          last: before?.last ?? entry.completedAt,
+        );
+      }
+    }
+    // The insertion order is the order of the latest session, and a stable
+    // sort would keep it. Dart's sort is not stable, so the date decides.
+    return found.values.toList()..sort((a, b) {
+      final int bySessions = b.sessions.compareTo(a.sessions);
+      return bySessions != 0 ? bySessions : b.last.compareTo(a.last);
+    });
+  }
+
+  /// The range that the person usually reaches in [exerciseId], as a share of
+  /// the reference range, or null without an earlier session of three or more
+  /// measured repetitions.
+  ///
+  /// It is the median of up to five sessions of the same engine version. With
+  /// [before], only sessions earlier than that record count.
+  double? usualRangeFor(String exerciseId, {MotionSessionRecord? before}) =>
+      _median(_earlierRanges(exerciseId, before: before));
+
+  /// How the range in [step] of [record] compares with the sessions before it,
+  /// or null when there is nothing clear to say.
+  ///
+  /// A smaller range is named only when the camera saw the whole session, with
+  /// at least four repetitions and a clear difference. Two measurements of the
+  /// same movement can differ by a fifth, and the sentence could worry someone.
+  RangeComparison? rangeComparedWithEarlier(
+    MotionSessionRecord record,
+    MotionSessionStep step,
+  ) {
+    final double? now = step.medianRomPctOfReference;
+    final List<double> earlier = _earlierRanges(
+      step.exerciseId,
+      before: record,
+    );
+    final double? usual = _median(earlier);
+    if (now == null || usual == null || usual <= 0) return null;
+    if (step.repetitions.length < 3) return null;
+    final double ratio = now / 100 / usual;
+    final bool isClear =
+        step.repetitions.length >= 4 && (step.coverage ?? 0) >= 0.95;
+    final RangeChange? change = ratio >= 0.85 && ratio <= 1.2
+        ? RangeChange.similar
+        : ratio > 1.2
+        ? RangeChange.larger
+        : ratio < 0.7 && isClear
+        ? RangeChange.smaller
+        : null;
+    return change == null ? null : (change: change, sessions: earlier.length);
+  }
+
+  List<double> _earlierRanges(
+    String exerciseId, {
+    MotionSessionRecord? before,
+  }) => <double>[
+    for (final MotionSessionRecord entry in _entries)
+      if (before == null ||
+          _isComparable(entry, before) &&
+              entry.completedAt.isBefore(before.completedAt))
+        for (final MotionSessionStep step in entry.steps)
+          if (step.exerciseId == exerciseId && step.repetitions.length >= 3)
+            step.medianRomPctOfReference! / 100,
+  ].take(5).toList(growable: false);
+
+  /// The score of the session before [record], or null.
+  ///
+  /// For a routine it is the last completed session of the same routine, and
+  /// for a single exercise the last session that scored the exercise. Only
+  /// scores of the same engine version are comparable.
   ({double score, DateTime completedAt})? resultBefore(
     MotionSessionRecord record,
   ) {
-    final String exerciseId = record.steps.first.exerciseId;
     for (final MotionSessionRecord entry in _entries) {
-      if (entry.engineVersion != record.engineVersion ||
+      if (!_isComparable(entry, record) ||
           !entry.completedAt.isBefore(record.completedAt)) {
         continue;
       }
+      if (!record.isSingleExercise) {
+        if (entry.routineId == record.routineId &&
+            !entry.endedEarly &&
+            entry.overallScore != null) {
+          return (score: entry.overallScore!, completedAt: entry.completedAt);
+        }
+        continue;
+      }
       for (final MotionSessionStep step in entry.steps) {
-        if (step.exerciseId == exerciseId && step.overallScore != null) {
+        if (step.exerciseId == record.steps.first.exerciseId &&
+            step.overallScore != null) {
           return (score: step.overallScore!, completedAt: entry.completedAt);
         }
       }
     }
     return null;
-  }
-
-  /// The exercise with the most scored results, the more recent one on a
-  /// tie, or null when nothing has been scored.
-  String? get mostPracticedExerciseId {
-    final Map<String, int> counts = <String, int>{};
-    for (final MotionSessionRecord entry in _entries) {
-      for (final MotionSessionStep step in entry.steps) {
-        if (step.overallScore == null) continue;
-        counts.update(step.exerciseId, (int n) => n + 1, ifAbsent: () => 1);
-      }
-    }
-    String? most;
-    for (final MapEntry<String, int> entry in counts.entries) {
-      if (most == null || entry.value > counts[most]!) most = entry.key;
-    }
-    return most;
   }
 
   /// The scored results of [exerciseId] that can be compared with the newest
@@ -354,9 +409,17 @@ class MotionSessionHistory {
     final List<(MotionSessionRecord, double)> scored = _scored(exerciseId);
     return <({double score, DateTime completedAt})>[
       for (final (MotionSessionRecord entry, double score) in scored.reversed)
-        if (entry.engineVersion == scored.first.$1.engineVersion)
+        if (_isComparable(entry, scored.first.$1))
           (score: score, completedAt: entry.completedAt),
     ];
+  }
+
+  /// Whether two sessions measured repetitions in the same way. Version 0.5.0
+  /// changed how repetitions are summed up, and not how each one is scored.
+  static bool _isComparable(MotionSessionRecord a, MotionSessionRecord b) {
+    String scoring(MotionSessionRecord record) =>
+        record.engineVersion == '0.4.0' ? '0.5.0' : record.engineVersion;
+    return scoring(a) == scoring(b);
   }
 
   /// How often [exerciseId] was scored, by any engine version.
@@ -382,6 +445,7 @@ class MotionSessionHistory {
     await _write(next);
     _entries = next;
     _loaded = true;
+    notifyListeners();
   }
 
   Future<void> _write(List<MotionSessionRecord> entries) async {
@@ -451,6 +515,40 @@ class MotionSessionHistory {
   }
 }
 
+/// How often one exercise was practiced, and when last.
+typedef ExercisePractice = ({
+  String exerciseId,
+  int sessions,
+  int repetitions,
+  DateTime last,
+});
+
+enum RangeChange { similar, larger, smaller }
+
+/// A change against the number of earlier [sessions] it was compared with.
+typedef RangeComparison = ({RangeChange change, int sessions});
+
+/// How a planned exercise ended. Whether the camera could measure it is
+/// separate, in [MotionSessionStep.assessed].
+enum MotionStepStatus {
+  completed('completed'),
+  endedEarly('ended_early'),
+  timeLimit('time_limit'),
+  skipped('skipped'),
+  notStarted('not_started');
+
+  const MotionStepStatus(this.code);
+
+  final String code;
+
+  static MotionStepStatus? fromCode(Object? code) {
+    for (final MotionStepStatus status in values) {
+      if (status.code == code) return status;
+    }
+    return null;
+  }
+}
+
 class MotionSessionRecord {
   const MotionSessionRecord({
     required this.id,
@@ -483,32 +581,37 @@ class MotionSessionRecord {
         evaluation['overall']! as Map<String, Object?>;
     final Map<String, Object?> summary =
         evaluation['summary']! as Map<String, Object?>;
+    final List<MotionSessionStep> steps =
+        (evaluation['steps']! as List<Object?>)
+            .map(
+              (Object? value) => MotionSessionStep.fromEvaluation(
+                value! as Map<String, Object?>,
+              ),
+            )
+            .toList(growable: false);
     return MotionSessionRecord(
       id: id ?? const Uuid().v4(),
       completedAt: completedAt,
       routineId: routine['routine_id']! as String,
       routineName: routine['display_name']! as String,
       engineVersion: evaluation['engine_version']! as String,
-      overallScore: (overall['score'] as num?)?.toDouble(),
+      overallScore: _sessionScore(
+        steps,
+        (overall['score'] as num?)?.toDouble(),
+      ),
       endedEarly: endedEarly,
-      assessedSteps: (overall['assessed_steps']! as num).toInt(),
+      assessedSteps: steps.where((step) => step.assessed).length,
       totalSteps: (overall['total_steps']! as num).toInt(),
       strengths: List<String>.from(summary['strengths']! as List<Object?>),
       focusAreas: List<String>.from(summary['focus_areas']! as List<Object?>),
-      steps: (evaluation['steps']! as List<Object?>)
-          .map(
-            (Object? value) => MotionSessionStep.fromEvaluation(
-              value! as Map<String, Object?>,
-            ),
-          )
-          .toList(growable: false),
+      steps: steps,
     );
   }
 
-  /// A single exercise that was measured from a recording.
+  /// A single exercise.
   ///
-  /// [report] supplies the score. Without one the record keeps the measured
-  /// repetitions and carries no score.
+  /// [repetitions] are the measured ones. [completedRepetitions] is what the
+  /// person did, as the live session counted it, and defaults to them.
   factory MotionSessionRecord.fromMotionCheck({
     required String exerciseId,
     required String exerciseTitle,
@@ -518,58 +621,77 @@ class MotionSessionRecord {
     required int targetRepetitions,
     required List<MotionSessionRep> repetitions,
     required String engineVersion,
+    int? completedRepetitions,
+    MotionStepStatus? status,
+    List<String> reasonCodes = const <String>[],
     SessionReport? report,
     String? id,
-  }) => MotionSessionRecord(
-    id: id ?? const Uuid().v4(),
-    completedAt: completedAt,
-    routineId: 'check:$exerciseId',
-    routineName: exerciseTitle,
-    engineVersion: engineVersion,
-    overallScore: report?.score,
-    assessedSteps: assessed ? 1 : 0,
-    totalSteps: 1,
-    strengths: const <String>[],
-    focusAreas: const <String>[],
-    report: report,
-    steps: <MotionSessionStep>[
-      MotionSessionStep(
-        exerciseId: exerciseId,
-        assessed: assessed,
-        coverage: coverage,
-        completedRepetitions: repetitions.length,
-        targetRepetitions: targetRepetitions,
-        overallScore: report?.score,
-        rangeScore: null,
-        tempoScore: null,
-        smoothnessScore: null,
-        symmetryScore: null,
-        repetitions: repetitions,
-      ),
-    ],
-  );
+  }) {
+    final double? score = _repetitionScore(exerciseId, repetitions);
+    return MotionSessionRecord(
+      id: id ?? const Uuid().v4(),
+      completedAt: completedAt,
+      routineId: '$_singlePrefix$exerciseId',
+      routineName: exerciseTitle,
+      engineVersion: engineVersion,
+      overallScore: score,
+      endedEarly: status == MotionStepStatus.endedEarly,
+      assessedSteps: assessed ? 1 : 0,
+      totalSteps: 1,
+      strengths: const <String>[],
+      focusAreas: const <String>[],
+      report: report,
+      steps: <MotionSessionStep>[
+        MotionSessionStep(
+          exerciseId: exerciseId,
+          assessed: assessed,
+          coverage: coverage,
+          completedRepetitions: completedRepetitions ?? repetitions.length,
+          targetRepetitions: targetRepetitions,
+          status: status,
+          overallScore: score,
+          rangeScore: null,
+          tempoScore: null,
+          smoothnessScore: null,
+          symmetryScore: null,
+          repetitions: repetitions,
+          reasonCodes: reasonCodes,
+        ),
+      ],
+    );
+  }
 
-  factory MotionSessionRecord.fromJson(Map<String, Object?> json) =>
-      MotionSessionRecord(
-        id: json['id'] as String? ?? const Uuid().v4(),
-        completedAt: DateTime.parse(json['completed_at']! as String),
-        routineId: json['routine_id']! as String,
-        routineName: json['routine_name']! as String,
-        engineVersion: json['engine_version']! as String,
-        overallScore: (json['overall_score'] as num?)?.toDouble(),
-        endedEarly: json['ended_early'] == true,
-        assessedSteps: (json['assessed_steps']! as num).toInt(),
-        totalSteps: (json['total_steps']! as num).toInt(),
-        strengths: List<String>.from(json['strengths']! as List<Object?>),
-        focusAreas: List<String>.from(json['focus_areas']! as List<Object?>),
-        steps: (json['steps']! as List<Object?>)
-            .map(
-              (Object? value) =>
-                  MotionSessionStep.fromJson(value! as Map<String, Object?>),
-            )
-            .toList(growable: false),
-        report: _reportFromJson(json['report']),
-      );
+  /// Reads a stored record. Its scores are computed again from the repetitions,
+  /// because earlier versions multiplied the score of a routine exercise by the
+  /// share of repetitions that were done.
+  factory MotionSessionRecord.fromJson(Map<String, Object?> json) {
+    final List<MotionSessionStep> steps = (json['steps']! as List<Object?>)
+        .map(
+          (Object? value) =>
+              MotionSessionStep.fromJson(value! as Map<String, Object?>),
+        )
+        .toList(growable: false);
+    return MotionSessionRecord(
+      id: json['id'] as String? ?? const Uuid().v4(),
+      completedAt: DateTime.parse(json['completed_at']! as String),
+      routineId: json['routine_id']! as String,
+      routineName: json['routine_name']! as String,
+      engineVersion: json['engine_version']! as String,
+      overallScore: _sessionScore(
+        steps,
+        (json['overall_score'] as num?)?.toDouble(),
+      ),
+      endedEarly: json['ended_early'] == true,
+      assessedSteps: steps.where((step) => step.assessed).length,
+      totalSteps: (json['total_steps']! as num).toInt(),
+      strengths: List<String>.from(json['strengths']! as List<Object?>),
+      focusAreas: List<String>.from(json['focus_areas']! as List<Object?>),
+      steps: steps,
+      report: _reportFromJson(json['report']),
+    );
+  }
+
+  static const String _singlePrefix = 'check:';
 
   /// Records written before reports were stored have none, and a report from
   /// a newer engine must not cost the person the rest of the record.
@@ -610,15 +732,54 @@ class MotionSessionRecord {
     (int total, MotionSessionStep step) => total + step.completedRepetitions,
   );
 
+  int repetitionsOf(String exerciseId) => steps.fold<int>(
+    0,
+    (int total, MotionSessionStep step) => step.exerciseId == exerciseId
+        ? total + step.completedRepetitions
+        : total,
+  );
+
+  /// Whether this is one exercise that was started on its own.
+  bool get isSingleExercise => routineId.startsWith(_singlePrefix);
+
+  /// How [step] ended, or null when an earlier version stored too little to
+  /// tell.
+  MotionStepStatus? statusOf(MotionSessionStep step) =>
+      step.status ??
+      (step.completedRepetitions >= step.targetRepetitions
+          ? MotionStepStatus.completed
+          : endedEarly && identical(step, steps.last)
+          ? MotionStepStatus.endedEarly
+          : null);
+
+  /// The number of planned exercises, or null for a routine that an earlier
+  /// version ended early. It stored only the exercises that were reached.
+  int? get plannedSteps =>
+      endedEarly && steps.any((step) => step.status == null)
+      ? null
+      : totalSteps;
+
+  /// What to try next time. Advice about the camera is kept only when the
+  /// person was out of view. Earlier versions also gave it for a skipped
+  /// exercise.
+  List<String> get suggestions => <String>[
+    for (final String line in focusAreas)
+      if (focusTexts.containsValue(line) ||
+          steps.any((step) => step.reasonCodes.contains(reasonLowCoverage)))
+        line,
+  ];
+
   /// The record as this device stores it, with the written report.
   Map<String, Object?> toLocalJson() => <String, Object?>{
-    ...toJson(),
+    ..._json(isBackup: false),
     if (report case final SessionReport report) 'report': report.toJson(),
   };
 
   /// The record as account backup sends it. The written report is left out,
   /// because the backup disclosure covers only scores and repetition data.
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => _json(isBackup: true);
+
+  Map<String, Object?> _json({required bool isBackup}) => <String, Object?>{
     'id': id,
     'completed_at': completedAt.toIso8601String(),
     'routine_id': routineId,
@@ -631,10 +792,50 @@ class MotionSessionRecord {
     'strengths': strengths,
     'focus_areas': focusAreas,
     'steps': <Object?>[
-      for (final MotionSessionStep step in steps) step.toJson(),
+      for (final MotionSessionStep step in steps)
+        step.toJson(isBackup: isBackup),
     ],
   };
 }
+
+/// The match score of measured [repetitions], or null when they give none.
+double? _repetitionScore(
+  String exerciseId,
+  List<MotionSessionRep> repetitions,
+) {
+  final List<double> scores = <double>[
+    for (final MotionSessionRep rep in repetitions)
+      if (rep.overallScore case final double score) score,
+  ];
+  return scores.length < repetitions.length
+      ? null
+      : movementMatchScore(
+          scores,
+          isMeasured: hasMeasuredReference(exerciseId),
+        );
+}
+
+/// The match score of a whole session, from every measured repetition in it.
+///
+/// [stored] stands for a session of exercises that this version does not know.
+double? _sessionScore(List<MotionSessionStep> steps, double? stored) {
+  if (!steps.any((step) => _isKnown(step.exerciseId))) return stored;
+  return movementMatchScore(<double>[
+    for (final MotionSessionStep step in steps)
+      if (step.assessed && hasMeasuredReference(step.exerciseId))
+        if (step.repetitions.isEmpty)
+          // Records from before the repetitions were stored.
+          for (int rep = 0; rep < step.completedRepetitions; rep += 1)
+            ?step.overallScore
+        else
+          for (final MotionSessionRep rep in step.repetitions)
+            ?rep.overallScore,
+  ], isMeasured: true);
+}
+
+bool _isKnown(String exerciseId) => motionExerciseCatalog.any(
+  (MotionExerciseDefinition exercise) => exercise.exerciseId == exerciseId,
+);
 
 class MotionSessionStep {
   const MotionSessionStep({
@@ -643,6 +844,7 @@ class MotionSessionStep {
     this.coverage,
     required this.completedRepetitions,
     required this.targetRepetitions,
+    this.status,
     required this.overallScore,
     required this.rangeScore,
     required this.tempoScore,
@@ -655,26 +857,18 @@ class MotionSessionStep {
 
   factory MotionSessionStep.fromEvaluation(Map<String, Object?> step) {
     final Map<String, Object?>? score = step['score'] as Map<String, Object?>?;
-    return MotionSessionStep(
-      exerciseId: step['exercise_id']! as String,
-      assessed: step['assessed']! as bool,
-      coverage: (step['coverage'] as num?)?.toDouble(),
-      completedRepetitions: (step['completed_repetitions']! as num).toInt(),
-      targetRepetitions: (step['target_repetitions']! as num).toInt(),
-      overallScore: (score?['overall'] as num?)?.toDouble(),
-      rangeScore: (score?['range'] as num?)?.toDouble(),
-      tempoScore: (score?['tempo'] as num?)?.toDouble(),
-      smoothnessScore: (score?['smoothness'] as num?)?.toDouble(),
-      symmetryScore: (score?['symmetry'] as num?)?.toDouble(),
-      repetitions: (step['repetitions'] as List<Object?>? ?? const <Object?>[])
-          .map(
-            (Object? value) =>
-                MotionSessionRep.fromEvaluation(value! as Map<String, Object?>),
-          )
-          .toList(growable: false),
-      reasonCodes: List<String>.from(
-        step['reason_codes'] as List<Object?>? ?? const <Object?>[],
-      ),
+    return MotionSessionStep._read(
+      step,
+      repetitions: <MotionSessionRep>[
+        for (final Object? value
+            in step['repetitions'] as List<Object?>? ?? const <Object?>[])
+          MotionSessionRep.fromEvaluation(value! as Map<String, Object?>),
+      ],
+      overall: score?['overall'],
+      range: score?['range'],
+      tempo: score?['tempo'],
+      smoothness: score?['smoothness'],
+      symmetry: score?['symmetry'],
       cueCounts: <String, int>{
         for (final Object? cue
             in step['cues'] as List<Object?>? ?? const <Object?>[])
@@ -684,37 +878,105 @@ class MotionSessionStep {
     );
   }
 
-  factory MotionSessionStep.fromJson(
-    Map<String, Object?> json,
-  ) => MotionSessionStep(
-    exerciseId: json['exercise_id']! as String,
-    assessed: json['assessed']! as bool,
-    coverage: (json['coverage'] as num?)?.toDouble(),
-    completedRepetitions: (json['completed_repetitions']! as num).toInt(),
-    targetRepetitions: (json['target_repetitions']! as num).toInt(),
-    overallScore: (json['overall_score'] as num?)?.toDouble(),
-    rangeScore: (json['range_score'] as num?)?.toDouble(),
-    tempoScore: (json['tempo_score'] as num?)?.toDouble(),
-    smoothnessScore: (json['smoothness_score'] as num?)?.toDouble(),
-    symmetryScore: (json['symmetry_score'] as num?)?.toDouble(),
-    // Absent in records written before per-rep evidence was stored.
-    repetitions: (json['repetitions'] as List<Object?>? ?? const <Object?>[])
-        .map(
-          (Object? value) =>
-              MotionSessionRep.fromJson(value! as Map<String, Object?>),
-        )
-        .toList(growable: false),
-    reasonCodes: List<String>.from(
-      json['reason_codes'] as List<Object?>? ?? const <Object?>[],
-    ),
-    cueCounts: <String, int>{
-      for (final MapEntry<String, Object?> entry
-          in (json['cue_counts'] as Map<String, Object?>? ??
-                  const <String, Object?>{})
-              .entries)
-        entry.key: (entry.value as num?)?.toInt() ?? 0,
-    },
-  );
+  factory MotionSessionStep.fromJson(Map<String, Object?> json) =>
+      MotionSessionStep._read(
+        json,
+        // Absent in records written before per-rep evidence was stored.
+        repetitions: <MotionSessionRep>[
+          for (final Object? value
+              in json['repetitions'] as List<Object?>? ?? const <Object?>[])
+            MotionSessionRep.fromJson(value! as Map<String, Object?>),
+        ],
+        overall: json['overall_score'],
+        range: json['range_score'],
+        tempo: json['tempo_score'],
+        smoothness: json['smoothness_score'],
+        symmetry: json['symmetry_score'],
+        cueCounts: <String, int>{
+          for (final MapEntry<String, Object?> entry
+              in (json['cue_counts'] as Map<String, Object?>? ??
+                      const <String, Object?>{})
+                  .entries)
+            entry.key: (entry.value as num?)?.toInt() ?? 0,
+        },
+      );
+
+  /// The parts that an evaluation and a stored record write the same way.
+  factory MotionSessionStep._read(
+    Map<String, Object?> json, {
+    required List<MotionSessionRep> repetitions,
+    required Object? overall,
+    required Object? range,
+    required Object? tempo,
+    required Object? smoothness,
+    required Object? symmetry,
+    required Map<String, int> cueCounts,
+  }) {
+    double? number(Object? value) => (value as num?)?.toDouble();
+    final String exerciseId = json['exercise_id']! as String;
+    final int completed = (json['completed_repetitions']! as num).toInt();
+    final int target = (json['target_repetitions']! as num).toInt();
+    return MotionSessionStep(
+      exerciseId: exerciseId,
+      // Earlier versions refused the repetitions of an exercise when the
+      // person was out of view around them.
+      assessed: json['assessed']! as bool || repetitions.isNotEmpty,
+      coverage: number(json['coverage']),
+      completedRepetitions: completed,
+      targetRepetitions: target,
+      status: MotionStepStatus.fromCode(json['status']),
+      overallScore: !_isKnown(exerciseId)
+          ? number(overall)
+          : repetitions.isNotEmpty
+          ? _repetitionScore(exerciseId, repetitions)
+          : _scoreWithoutRepetitions(
+              exerciseId,
+              completed: completed,
+              isShort: completed < target,
+              overall: number(overall),
+              range: number(range),
+              tempo: number(tempo),
+              smoothness: number(smoothness),
+              symmetry: number(symmetry),
+            ),
+      rangeScore: number(range),
+      tempoScore: number(tempo),
+      smoothnessScore: number(smoothness),
+      symmetryScore: number(symmetry),
+      repetitions: List<MotionSessionRep>.unmodifiable(repetitions),
+      reasonCodes: List<String>.from(
+        json['reason_codes'] as List<Object?>? ?? const <Object?>[],
+      ),
+      cueCounts: cueCounts,
+    );
+  }
+
+  /// The score of a record from before the repetitions were stored. One with
+  /// fewer repetitions than planned was marked down for them, so its score
+  /// comes from its parts, which were not.
+  static double? _scoreWithoutRepetitions(
+    String exerciseId, {
+    required int completed,
+    required bool isShort,
+    required double? overall,
+    required double? range,
+    required double? tempo,
+    required double? smoothness,
+    required double? symmetry,
+  }) {
+    if (overall == null) return null;
+    final double? score = !isShort
+        ? overall
+        : range == null || tempo == null || smoothness == null
+        ? null
+        : combineScores(range, tempo, smoothness, symmetry);
+    return score == null
+        ? null
+        : movementMatchScore(
+            List<double>.filled(completed, score),
+            isMeasured: hasMeasuredReference(exerciseId),
+          );
+  }
 
   final String exerciseId;
   final bool assessed;
@@ -722,8 +984,17 @@ class MotionSessionStep {
   /// Fraction of camera frames the engine could measure for this step, or
   /// null for records stored before coverage was kept.
   final double? coverage;
+
+  /// What the person did. [repetitions] can hold fewer, when the camera could
+  /// not measure all of them.
   final int completedRepetitions;
   final int targetRepetitions;
+
+  /// Null in records from before it was stored. [MotionSessionRecord.statusOf]
+  /// also covers those.
+  final MotionStepStatus? status;
+
+  /// The movement match score, or null when the repetitions give none.
   final double? overallScore;
   final double? rangeScore;
   final double? tempoScore;
@@ -736,24 +1007,14 @@ class MotionSessionStep {
   /// across the set are only visible at this granularity.
   final List<MotionSessionRep> repetitions;
 
-  /// Machine-readable reasons a step went unassessed (engine allowlist,
-  /// e.g. `no_complete_reps`, `low_coverage`). Empty for assessed steps.
+  /// Machine-readable reasons why a step was not measured, or only in part
+  /// (engine allowlist, e.g. `no_complete_reps`, `low_coverage`).
   final List<String> reasonCodes;
 
   /// How often each allowlisted live cue fired during this step, keyed by
   /// cue code. Frequent amplitude cues, for example, are themselves
   /// evidence worth showing.
   final Map<String, int> cueCounts;
-
-  /// Last complete repetition's amplitude as a fraction of the first's, or
-  /// null with fewer than three reps (mirroring the engine's own rule that
-  /// a sequence needs at least three points to be worth reading).
-  double? get amplitudeLastFirstRatio {
-    if (repetitions.length < 3) return null;
-    final double first = repetitions.first.romPctOfReference;
-    if (first <= 0) return null;
-    return repetitions.last.romPctOfReference / first;
-  }
 
   /// Median observed movement size across reps, as percent of the exercise
   /// reference; null with no reps.
@@ -794,35 +1055,32 @@ class MotionSessionStep {
         'You were clearly in view for ${(tracked * 100).round()}% of the exercise.',
       );
     }
-    final double? ratio = amplitudeLastFirstRatio;
-    if (ratio != null) {
-      statements.add(
-        'The first repetition reached '
-        '${repetitions.first.romPctOfReference.round()}% of the reference '
-        'range, and the last reached '
-        '${repetitions.last.romPctOfReference.round()}%.',
-      );
-    }
     return statements;
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'exercise_id': exerciseId,
-    'assessed': assessed,
-    'coverage': coverage,
-    'completed_repetitions': completedRepetitions,
-    'target_repetitions': targetRepetitions,
-    'overall_score': overallScore,
-    'range_score': rangeScore,
-    'tempo_score': tempoScore,
-    'smoothness_score': smoothnessScore,
-    'symmetry_score': symmetryScore,
-    'repetitions': <Object?>[
-      for (final MotionSessionRep rep in repetitions) rep.toJson(),
-    ],
-    'reason_codes': reasonCodes,
-    'cue_counts': cueCounts,
-  };
+  /// The parts of a score explain it, so [isBackup] leaves them out where there
+  /// is no score. The account writes its summary from the numbers it receives.
+  Map<String, Object?> toJson({required bool isBackup}) {
+    final bool hasParts = !isBackup || overallScore != null;
+    return <String, Object?>{
+      'exercise_id': exerciseId,
+      'assessed': assessed,
+      'coverage': coverage,
+      'completed_repetitions': completedRepetitions,
+      'target_repetitions': targetRepetitions,
+      if (status case final MotionStepStatus status) 'status': status.code,
+      'overall_score': overallScore,
+      'range_score': hasParts ? rangeScore : null,
+      'tempo_score': hasParts ? tempoScore : null,
+      'smoothness_score': hasParts ? smoothnessScore : null,
+      'symmetry_score': hasParts ? symmetryScore : null,
+      'repetitions': <Object?>[
+        for (final MotionSessionRep rep in repetitions) rep.toJson(),
+      ],
+      'reason_codes': reasonCodes,
+      'cue_counts': cueCounts,
+    };
+  }
 }
 
 /// One completed repetition's engine measurements.

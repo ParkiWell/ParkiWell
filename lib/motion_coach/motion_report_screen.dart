@@ -197,9 +197,11 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       final bool? leave = await showChoiceDialog<bool>(
         context,
         title: 'Cancel movement analysis?',
-        message:
-            'Your recording will be deleted, and the report will not be '
-            'created.',
+        message: widget.request.countedRepetitions == 0
+            ? 'Your recording will be deleted, and the report will not be '
+                  'created.'
+            : 'Your recording will be deleted, and the report will not be '
+                  'created. The session stays in your practice history.',
         primary: const DialogChoice<bool>(
           'Cancel and delete',
           true,
@@ -318,6 +320,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           ? (label: 'Try again', onPressed: _controller.start)
           : _another,
       secondary: canRetry ? _another : null,
+      countedRepetitions: _controller.isSaved
+          ? widget.request.countedRepetitions
+          : 0,
       onShare: _onShare,
     );
   }
@@ -344,6 +349,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
               onPressed: () => unawaited(_controller.compareWith(likely)),
             ),
       secondary: likely == null ? null : _another,
+      countedRepetitions: _controller.isSaved
+          ? widget.request.countedRepetitions
+          : 0,
       onShare: _onShare,
     );
   }
@@ -356,32 +364,28 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   }
 
   Widget _report(MotionReportReady state) {
-    final MotionSessionRecord? record = _controller.record;
+    // A report with measurements always comes with its record.
+    final MotionSessionRecord record = _controller.record!;
     return MotionReportPage(
       title: state.exercise.shortTitle,
       report: state.report,
+      record: record,
+      history: _controller.history,
       comparison: state.result.comparison,
       playback: _playback,
       exercise: state.exercise,
       guidePose: _controller.library.guidePoses?[state.exercise.exerciseId],
       poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
-      // A video from the library can show an earlier day.
-      date: widget.request.recordedNow ? record?.completedAt : null,
-      previous: record == null
-          ? null
-          : _controller.history.resultBefore(record),
+      showsDate: widget.request.recordedNow,
+      onShare: _onShare,
       actions: MotionReportActions(
         onPractice: () => _practice(state.exercise),
-        onShare: _onShare,
-        onSave: record != null && !_controller.isSaved
-            ? () => unawaited(_saveAgain())
-            : null,
+        onSave: !_controller.isSaved ? () => unawaited(_saveAgain()) : null,
         onDelete: _controller.isSaved ? () => unawaited(_delete()) : null,
-        caption: <String>[
-          if (_onShare != null) motionVideoDeletion,
-          if (_controller.isSaved) 'Your report is saved in Movement progress.',
-        ].join(' '),
+        caption: _controller.isSaved
+            ? 'Your report is saved in Motion Coach results.'
+            : null,
       ),
     );
   }
@@ -399,8 +403,24 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         if (state.video?.trimmed ?? false)
           'Only the first ${MotionVideoAnalyzer.maximumDuration.inMinutes} '
               'minutes of the video were analyzed.',
-        if (framing) ?framingAdvice(state.framingProblem),
+        if (_countNote(state) case final String note) note,
+        // Advice about the camera helps only when it saw too little.
+        if (framing &&
+            state.result.reasonCodes.contains(
+              ReasonCode.lowRequiredLandmarkCoverage.serialized,
+            ))
+          ?framingAdvice(state.framingProblem),
       ];
+
+  /// Explains a count that is higher than the one the person saw while moving.
+  String? _countNote(MotionReportReady state) {
+    final int live = widget.request.countedRepetitions;
+    final int measured = state.report.repetitions.length;
+    return live == 0 || measured <= live
+        ? null
+        : 'The recording shows $measured repetitions. The live session counted '
+              '$live.';
+  }
 }
 
 /// An earlier report, opened from the history.
@@ -423,8 +443,8 @@ class StoredMotionReportScreen extends StatelessWidget {
     return MotionReportPage(
       title: exercise?.shortTitle ?? record.routineName,
       report: report,
-      date: record.completedAt,
-      previous: history.resultBefore(record),
+      record: record,
+      history: history,
       actions: MotionReportActions(
         onPractice: exercise == null
             ? null

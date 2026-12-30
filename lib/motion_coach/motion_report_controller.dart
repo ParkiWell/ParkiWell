@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,8 @@ class MotionReportRequest {
     this.recordedNow = true,
     this.deleteWhenDone = false,
     this.liveSamples,
+    this.countedRepetitions = 0,
+    this.endedEarly = false,
   });
 
   final MotionExerciseDefinition exercise;
@@ -44,6 +47,13 @@ class MotionReportRequest {
 
   /// Poses measured while recording, for a file that cannot be analysed.
   final List<MotionPoseSample>? liveSamples;
+
+  /// What the live session counted. The practice is kept with this number even
+  /// when the report cannot measure it. Zero for a video.
+  final int countedRepetitions;
+
+  /// Whether the person ended the live session themselves.
+  final bool endedEarly;
 
   bool get hasVideo => videoPath.isNotEmpty;
 
@@ -114,13 +124,14 @@ class MotionReportController extends ChangeNotifier {
   MotionReportState _state = const MotionReportWorking(comparing: false);
   MotionReportState get state => _state;
 
-  /// The stored result, or null when nothing was measured.
+  /// The stored session, or null when nothing was counted or measured.
   MotionSessionRecord? get record => _record;
   MotionSessionRecord? _record;
 
   /// Whether [record] is in the history on this device.
   bool get isSaved => _saved;
   bool _saved = false;
+  bool _logged = false;
 
   List<MotionPoseSample> _samples = const <MotionPoseSample>[];
   MotionVideoAnalysis? _video;
@@ -173,6 +184,7 @@ class MotionReportController extends ChangeNotifier {
       return;
     }
     _setAwake(false);
+    unawaited(_keepCount());
     _emit(MotionReportFailed(failure));
   }
 
@@ -210,6 +222,7 @@ class MotionReportController extends ChangeNotifier {
         width: measured.width,
         height: measured.height,
         template: await library.templateFor(exercise.exerciseId),
+        usualRangeRatio: await _usualRange(exercise.exerciseId),
       );
       await _loadGuidePoses();
       if (_disposed) return;
@@ -227,6 +240,7 @@ class MotionReportController extends ChangeNotifier {
     } on Object catch (error, stackTrace) {
       if (_disposed) return;
       AppLogger().error('Movement comparison failed', error, stackTrace);
+      unawaited(_keepCount());
       _emit(const MotionReportFailed(MotionVideoFailure.modelFailed));
     } finally {
       _setAwake(false);
@@ -240,6 +254,17 @@ class MotionReportController extends ChangeNotifier {
       await library.loadGuidePoses();
     } on Object catch (error, stackTrace) {
       AppLogger().error('Guide poses did not load', error, stackTrace);
+    }
+  }
+
+  /// The range from earlier sessions. The report is complete without it.
+  Future<double?> _usualRange(String exerciseId) async {
+    try {
+      if (!history.isLoaded) await history.load();
+      return history.usualRangeFor(exerciseId);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Earlier sessions did not load', error, stackTrace);
+      return null;
     }
   }
 
@@ -260,57 +285,129 @@ class MotionReportController extends ChangeNotifier {
     );
   }
 
-  /// Store a measured result. A result that supports no feedback is shown and
-  /// not kept, and a second comparison of the same video adds no session.
+  /// Store the session once. A second comparison of the same video adds
+  /// nothing, unless the first one could measure nothing.
   Future<void> _save(
     MotionExerciseDefinition exercise,
     MotionAnalysisResult result,
   ) async {
     final SessionReport report = result.report!;
-    if (_record != null || !report.hasMeasurements) return;
-    final MotionSessionRecord record = _record =
-        MotionSessionRecord.fromMotionCheck(
-          exerciseId: exercise.exerciseId,
-          exerciseTitle: exercise.shortTitle,
-          completedAt: DateTime.now(),
-          assessed: true,
-          coverage: result.coverage,
-          targetRepetitions: exercise.minimumRecordingRepetitions,
-          engineVersion: motionCoachEngineVersion,
-          report: report,
-          repetitions: <MotionSessionRep>[
-            for (final RepetitionComparison rep
-                in result.comparison!.repetitions)
-              MotionSessionRep(
-                index: rep.index,
-                side: rep.side,
-                romDeg: rep.romDeg,
-                romPctOfReference: 100 * rep.rangeRatio,
-                tempoSeconds: rep.durationS,
-                overallScore: rep.score.overall,
-              ),
-          ],
-        );
+    if (!report.hasMeasurements) {
+      await _keepCount(
+        reasonCodes: result.reasonCodes,
+        coverage: result.coverage,
+      );
+      return;
+    }
+    if (_record?.report != null) return;
+    final List<MotionSessionRep> repetitions = <MotionSessionRep>[
+      for (final RepetitionComparison rep in result.comparison!.repetitions)
+        MotionSessionRep(
+          index: rep.index,
+          side: rep.side,
+          romDeg: rep.romDeg,
+          romPctOfReference: 100 * rep.rangeRatio,
+          tempoSeconds: rep.durationS,
+          overallScore: rep.score.overall,
+        ),
+    ];
+    final MotionSessionRecord record = _recordOf(
+      exercise,
+      report: report,
+      repetitions: repetitions,
+      reasonCodes: result.reasonCodes,
+      coverage: result.coverage,
+    );
+    _record = record;
     await _write(record);
+    if (_disposed && _state is MotionReportWorking) {
+      // The person canceled while the result was being written, and was told
+      // that there would be no report.
+      await _withdraw(record);
+      return;
+    }
     if (!_disposed) unawaited(_log(record));
+  }
+
+  Future<void> _withdraw(MotionSessionRecord record) async {
+    try {
+      await history.removeById(record.id);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Report could not be removed', error, stackTrace);
+    }
+    _record = null;
+    await _keepCount(id: record.id);
+  }
+
+  /// Keep a session that the live coach counted and no report describes. The
+  /// person did the exercise, whatever the camera could measure.
+  Future<void> _keepCount({
+    List<String> reasonCodes = const <String>[],
+    double coverage = 0,
+    String? id,
+  }) async {
+    if (_record != null || request.countedRepetitions == 0) return;
+    final MotionSessionRecord record = _record = _recordOf(
+      request.exercise,
+      id: id,
+      reasonCodes: reasonCodes,
+      coverage: coverage,
+    );
+    await _write(record);
+    await _log(record);
+  }
+
+  MotionSessionRecord _recordOf(
+    MotionExerciseDefinition exercise, {
+    required List<String> reasonCodes,
+    required double coverage,
+    SessionReport? report,
+    List<MotionSessionRep> repetitions = const <MotionSessionRep>[],
+    String? id,
+  }) {
+    // The recording can show a repetition that the live session missed.
+    final int completed = math.max(
+      request.countedRepetitions,
+      repetitions.length,
+    );
+    return MotionSessionRecord.fromMotionCheck(
+      id: id ?? _record?.id,
+      exerciseId: exercise.exerciseId,
+      exerciseTitle: exercise.shortTitle,
+      completedAt: _record?.completedAt ?? DateTime.now(),
+      assessed: repetitions.isNotEmpty,
+      coverage: coverage,
+      completedRepetitions: completed,
+      targetRepetitions: request.fromCoach
+          ? exercise.maximumRecordingRepetitions
+          : exercise.minimumRecordingRepetitions,
+      // An exercise asks for a range such as 3 to 5 repetitions, so the lower
+      // number completes it. A video has no plan that could be left early.
+      status:
+          !request.fromCoach ||
+              completed >= exercise.minimumRecordingRepetitions
+          ? MotionStepStatus.completed
+          : request.endedEarly
+          ? MotionStepStatus.endedEarly
+          : MotionStepStatus.timeLimit,
+      engineVersion: motionCoachEngineVersion,
+      reasonCodes: reasonCodes,
+      report: report,
+      repetitions: repetitions,
+    );
   }
 
   Future<void> _write(MotionSessionRecord record) async {
     try {
-      await history.add(record);
-      if (_disposed && _state is MotionReportWorking) {
-        // The person canceled while the result was being written, and was told
-        // that there would be no report.
-        await history.removeById(record.id);
-        return;
-      }
+      await history.put(record);
       _saved = true;
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Report could not be saved', error, stackTrace);
       return;
     }
     // Backup runs in the background and honors the person's backup setting.
-    if (onSessionLogged == null) {
+    // A canceled report is withdrawn, so it is not sent.
+    if (onSessionLogged == null && !(_disposed && record.report != null)) {
       unawaited(
         Singleton().queueMotionSessionSync(
           record: record,
@@ -323,6 +420,8 @@ class MotionReportController extends ChangeNotifier {
   /// Count the session toward the weekly goal. The report does not wait for
   /// this, because the write can be slow.
   Future<void> _log(MotionSessionRecord record) async {
+    if (_logged) return;
+    _logged = true;
     try {
       if (onSessionLogged case final log?) {
         await log(record);
@@ -363,6 +462,8 @@ class MotionReportController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // Canceling the analysis gives up the report and not the practice.
+    unawaited(_keepCount());
     _setAwake(false);
     unawaited(_reading?.cancel());
     if (request.deleteWhenDone && request.hasVideo) {

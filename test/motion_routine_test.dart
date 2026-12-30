@@ -13,6 +13,7 @@ import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_pose_fixtures.dart';
+import 'motion_report_fixtures.dart' show openRow;
 import 'motion_session_fakes.dart';
 
 void main() {
@@ -140,7 +141,19 @@ void main() {
           evaluation['overall']! as Map<String, Object?>;
       expect(overall['total_steps'], 1);
       expect(overall['assessed_steps'], 1);
-      expect(overall['score'], isA<double>());
+      expect(overall['score'], isNull, reason: 'A score needs three.');
+    });
+
+    test('gives a session of three repetitions a score', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 3,
+      );
+      addTearDown(controller.dispose);
+      controller.start();
+      _driveRepetitions(controller, count: 3, startMs: 200);
+      final Map<String, Object?> overall =
+          controller.evaluation!['overall']! as Map<String, Object?>;
+      expect(overall['score'], inInclusiveRange(1, 100));
     });
 
     test('reports progress across the whole routine', () async {
@@ -477,12 +490,11 @@ void main() {
         history.entries.single.steps.single.cueCounts['return_to_start'],
         1,
       );
-      expect(find.text('Guidance during the session'), findsOneWidget);
+      await openRow(tester, 'More about this session');
+      expect(find.text('Suggestions during the session'), findsOneWidget);
       expect(
-        find.textContaining(
-          RegExp('return to the starting position', caseSensitive: false),
-        ),
-        findsWidgets,
+        find.text('Return to the starting position (suggested once)'),
+        findsOneWidget,
       );
     });
 
@@ -526,7 +538,7 @@ void main() {
       expect(drivers.last.isInitialized, isFalse);
     });
 
-    testWidgets('a session without an assessment does not update Recovery', (
+    testWidgets('a session without a repetition is saved nowhere', (
       tester,
     ) async {
       await open(
@@ -539,7 +551,12 @@ void main() {
         ..wait(1);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(history.entries.single.assessedSteps, 0);
+      expect(find.text('Routine results'), findsOneWidget);
+      expect(
+        find.textContaining('no repetitions were counted'),
+        findsOneWidget,
+      );
+      expect(history.entries, isEmpty);
       expect(logged, isEmpty);
     });
 
@@ -588,7 +605,7 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
-      expect(find.text('Next: Forward reach'), findsOneWidget);
+      expect(find.text('Next: Forward reaches'), findsOneWidget);
       expect(find.text('40'), findsOneWidget);
       expect(
         speaker.spoken.last,
@@ -614,7 +631,7 @@ void main() {
       await startByHand(tester, body);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
-      expect(find.text('Skip arm raise?'), findsOneWidget);
+      expect(find.text('Skip arm raises?'), findsOneWidget);
 
       // Behind the question the first step completes on its own and, after
       // the one second rest, the second step becomes active.
