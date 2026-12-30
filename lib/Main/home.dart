@@ -15,6 +15,7 @@ import '../services/care_focus.dart';
 import '../services/record_rows.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
+import '../settings/left_behind_notice.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -234,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const LeftBehindNotice(),
                 Reveal(
                   child: Column(
                     children: [

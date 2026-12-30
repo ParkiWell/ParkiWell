@@ -207,7 +207,7 @@ void main() {
         );
         expect(failed.title, 'Backup failed');
         expect(failed.detail, contains('still stored on this device'));
-        expect(failed.detail, endsWith('try again.'));
+        expect(failed.detail, endsWith('Try again in a few minutes.'));
       }
     });
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -29,6 +29,15 @@ import 'health_records.dart';
 import 'motion_backup.dart';
 import 'practice_log.dart';
 import 'sync_status.dart';
+
+/// What stayed on an earlier phone when the person moved to this one.
+enum LeftBehind {
+  /// Every record of a guest.
+  records,
+
+  /// The changes of a member that were not in the account yet.
+  changes,
+}
 
 /// Keeps the four copies of the health records in step: the lists in memory,
 /// the encrypted cache, the queue of changes, and the account.
@@ -109,6 +118,7 @@ class RecordSync {
   Future<void> hydrate() async {
     try {
       final prefs = await _prefs;
+      await _noteLeftBehind(prefs);
       final raw = prefs.getString(localCacheKey);
       if (raw == null || raw.isEmpty) return;
       _unreadCache = raw;
@@ -145,6 +155,38 @@ class RecordSync {
     } catch (e, stackTrace) {
       _logger.warning('Unable to hydrate local cache', e, stackTrace);
     }
+  }
+
+  static const String leftBehindKey = 'parkiwell_left_behind_v1';
+
+  /// What the person should be told about their earlier phone, or null. It is
+  /// stored, because the first new record replaces the text it is known from.
+  final ValueNotifier<LeftBehind?> leftBehind = ValueNotifier(null);
+
+  /// Finds sealed texts without their key, which is what a move to a new phone
+  /// leaves. An empty app would otherwise explain nothing.
+  Future<void> _noteLeftBehind(SharedPreferences prefs) async {
+    leftBehind.value = LeftBehind.values
+        .asNameMap()[prefs.getString(leftBehindKey)];
+    if (leftBehind.value != null || !_account.hasProfile) return;
+    // The records of a member are in the account, except what still waits.
+    final (key, found) = _account.isMember
+        ? (
+            SharedPreferencesMutationJournalStore.defaultStorageKey,
+            LeftBehind.changes,
+          )
+        : (localCacheKey, LeftBehind.records);
+    final isSealed =
+        prefs.getString(key)?.startsWith(EncryptedCacheStore.payloadPrefix) ??
+        false;
+    if (!isSealed || !await _cacheStore.isKeyMissing()) return;
+    leftBehind.value = found;
+    await prefs.setString(leftBehindKey, found.name);
+  }
+
+  Future<void> dismissLeftBehind() async {
+    leftBehind.value = null;
+    await (await _prefs).remove(leftBehindKey);
   }
 
   /// The stored cache while its records are neither in memory nor set aside.
@@ -958,6 +1000,9 @@ class RecordSync {
       return null;
     }
     if (plan.changesAnything) {
+      if (leftBehind.value != null && plan.addedRecords > 0) {
+        await dismissLeftBehind();
+      }
       if (plan.added[RecordKind.medications]!.isNotEmpty) {
         unawaited(syncMedicationReminders());
       }
@@ -1318,6 +1363,7 @@ class RecordSync {
   void forgetStored() {
     hasHydratedLocalCache = false;
     _unreadCache = null;
+    leftBehind.value = null;
     _setAside.hasAny = false;
   }
 }

@@ -775,6 +775,7 @@ class AccountLifecycle {
         for (final key in const <String>[
           'userID',
           RecordSync.localCacheKey,
+          RecordSync.leftBehindKey,
           SharedPreferencesMutationJournalStore.defaultStorageKey,
           ...SetAside.textKeys,
           SetAside.deletedKey,

@@ -667,6 +667,10 @@ class Singleton extends ChangeNotifier {
   /// See [RecordSync.hasUnopenedRecords].
   bool get hasUnopenedRecords => _sync.hasUnopenedRecords;
 
+  /// See [RecordSync.leftBehind].
+  ValueListenable<LeftBehind?> get leftBehind => _sync.leftBehind;
+  Future<void> dismissLeftBehind() => _sync.dismissLeftBehind();
+
   /// See [MotionBackup.keptHereCount].
   int get resultsKeptHere => _motion.keptHereCount;
   bool get profileConfirmedAbsent => _sync.profileConfirmedAbsent;

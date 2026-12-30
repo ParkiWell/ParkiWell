@@ -13,6 +13,7 @@ import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'account_snapshot.dart';
 import 'backup_file.dart';
+import 'left_behind_notice.dart';
 import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
@@ -165,6 +166,7 @@ class _BackupPageState extends State<BackupPage> {
       title: 'Backup and data',
       body: SettingsScroll(
         children: [
+          const LeftBehindNotice(),
           StatusCard(
             title: status.title,
             lines: [status.detail],
@@ -256,7 +258,7 @@ class _BackupPageState extends State<BackupPage> {
             children: [
               ValueRow(
                 title: 'Share a summary',
-                subtitle: 'A readable text for you or your care team.',
+                subtitle: 'A text summary for you or your care team.',
                 onTap: () => openSettingsPage<void>(
                   context,
                   const RecordSummaryScreen(),
