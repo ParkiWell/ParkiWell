@@ -97,20 +97,13 @@ class PrioritiesSection extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: CareFocusStore.shared,
     builder: (context, _) {
-      final chosen = [
-        for (final focus in CareFocus.values)
-          if (CareFocusStore.shared.includes(focus))
-            careFocusWords(focus).label,
-      ];
       return GroupedSection(
         header: 'Priorities and goals',
         children: [
           RecordRow(
             title: 'Health priorities',
-            subtitle: chosen.isEmpty
-                ? "Choose what you'd like to see first on Home"
-                : chosen.join('\n'),
-            onTap: () => showCareFocusSheet(context),
+            subtitle: describePriorities(CareFocusStore.shared.priorities),
+            onTap: () => openHealthPriorities(context, confirms: true),
           ),
           RecordRow(
             title: 'Weekly goals',

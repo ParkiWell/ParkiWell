@@ -51,7 +51,7 @@ void main() {
     await tester.enterText(await see(find.byType(TextField)), 'Janet');
     await tap('Continue');
     await see(find.text('What would you like to focus on?'));
-    await tap('Movement exercises');
+    await tap('Movement');
     await tap('Continue');
     await see(find.text('Set your weekly goals'));
     await tap('Continue');

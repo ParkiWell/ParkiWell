@@ -166,17 +166,19 @@ void main() {
     expect(find.text('/editLogScreen'), findsOneWidget);
   });
 
-  testWidgets('focus choices save on each tap', (tester) async {
+  testWidgets('the priorities open from the profile', (tester) async {
     await pump(tester, profile());
+    expect(find.text('No preference'), findsOneWidget);
     await tester.tap(find.text('Health priorities'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Speech exercises'));
+    await tester.tap(find.text('Speech'));
     await tester.pumpAndSettle();
     expect(CareFocusStore.shared.selected, {CareFocus.speech});
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Speech exercises'), findsOneWidget);
+    expect(find.text('Speech first'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
   });
 
   testWidgets('goals change from the profile', (tester) async {
