@@ -27,15 +27,19 @@ class QuickActions extends StatelessWidget {
     // the row cannot hold it, the tiles become a list.
     final fontSize = Theme.of(context).textTheme.titleSmall?.fontSize ?? 16;
     final tileWidth = (width - AppSpace.s3 * (tiles.length - 1)) / tiles.length;
-    final sideBySide =
-        tileWidth - AppSpace.s2 * 2 >=
-        MediaQuery.textScalerOf(context).scale(fontSize) * 5;
+    final longestWord = MediaQuery.textScalerOf(context).scale(fontSize) * 5;
+    final sideBySide = tileWidth - AppSpace.s2 * 2 >= longestWord;
+    // A narrow tile gives up some of its margin for that word.
+    final margin = ((tileWidth - longestWord) / 2).clamp(
+      AppSpace.s2,
+      AppSpace.s4,
+    );
 
     final children = [
       for (final tile in tiles)
         _ActionTile(
           tile: tile,
-          isUpright: sideBySide,
+          uprightMargin: sideBySide ? margin : null,
           onPressed: () => onOpen(tile),
         ),
     ];
@@ -66,13 +70,14 @@ class QuickActions extends StatelessWidget {
 class _ActionTile extends StatefulWidget {
   final HomeTile tile;
 
-  /// True when the icon sits above the label.
-  final bool isUpright;
+  /// The space beside the label when the icon sits above it. Null when the icon
+  /// sits before the label.
+  final double? uprightMargin;
   final VoidCallback onPressed;
 
   const _ActionTile({
     required this.tile,
-    required this.isUpright,
+    required this.uprightMargin,
     required this.onPressed,
   });
 
@@ -87,7 +92,7 @@ class _ActionTileState extends State<_ActionTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final still = MediaQuery.disableAnimationsOf(context);
-    final upright = widget.isUpright;
+    final margin = widget.uprightMargin;
     final (glyph, tint, text) = switch (widget.tile) {
       HomeTile.logSymptom => (
         AppIcons.symptom,
@@ -128,10 +133,10 @@ class _ActionTileState extends State<_ActionTile> {
                   minHeight: AppSpace.row,
                   minWidth: double.infinity,
                 ),
-                child: upright
+                child: margin != null
                     ? Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.s2,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: margin,
                           vertical: AppSpace.s4,
                         ),
                         child: Column(

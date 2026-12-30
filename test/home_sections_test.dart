@@ -492,6 +492,33 @@ void main() {
     });
   });
 
+  testWidgets('every tile keeps its words away from the edges', (tester) async {
+    for (final (width, margin) in const [
+      (375.0, 10.0),
+      (393.0, 13.0),
+      (402.0, 15.0),
+      (430.0, 16.0),
+      (440.0, 16.0),
+    ]) {
+      await home.pump(tester, size: Size(width, 2600));
+      final lines = <double>{};
+      for (final label in [
+        'Log a symptom',
+        'Movement videos',
+        'Speech videos',
+      ]) {
+        final text = find.text(label);
+        final tile = find.ancestor(of: text, matching: find.byType(InkWell));
+        final words = tester.getRect(text);
+        final edges = tester.getRect(tile.first);
+        expect(words.left - edges.left, greaterThanOrEqualTo(margin));
+        expect(edges.right - words.right, greaterThanOrEqualTo(margin));
+        lines.add(words.height);
+      }
+      expect(lines, hasLength(1), reason: 'The labels wrap alike at $width.');
+    }
+  });
+
   group('with large text', () {
     for (final size in const [smallPhone, Size(375, 667)]) {
       testWidgets('both answers are in the first view on $size', (
