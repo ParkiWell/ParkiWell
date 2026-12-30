@@ -151,7 +151,7 @@ class _DoseRowState extends State<_DoseRow> {
               ),
               child: ModernButton.tinted(
                 text: 'Mark as taken',
-                semanticLabel: 'Mark ${dose.name}, $time, as taken',
+                semanticLabel: markAsTakenFor(context, dose.name, slot),
                 onPressed: widget.onTaken,
               ),
             ),

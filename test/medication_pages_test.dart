@@ -442,6 +442,24 @@ void main() {
     }
   });
 
+  testWidgets('each button that records a dose names it', (tester) async {
+    final handle = tester.ensureSemantics();
+    addMedication('a', 'Levodopa', times: '00:00');
+    addMedication('b', 'Rasagiline', times: '');
+    for (final page in [const ManageScreen(), const ScheduleScreen()]) {
+      await pump(tester, page);
+      for (final label in [
+        // The card of Health asks about one dose and names it in its title.
+        if (page is ScheduleScreen) 'Mark Levodopa, 12:00 AM, as taken',
+        'Mark Rasagiline, Any time today, as taken',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$page');
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+    handle.dispose();
+  });
+
   testWidgets('everything that can be tapped has a role and a name', (
     tester,
   ) async {
