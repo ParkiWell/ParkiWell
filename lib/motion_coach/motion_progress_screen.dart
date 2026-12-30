@@ -151,8 +151,13 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
             onSelected: (bool export) =>
                 unawaited(export ? _export() : _confirmClear()),
             itemBuilder: (BuildContext context) => const <PopupMenuEntry<bool>>[
-              PopupMenuItem<bool>(value: true, child: Text('Export results')),
               PopupMenuItem<bool>(
+                padding: AppSpace.menuItem,
+                value: true,
+                child: Text('Export results'),
+              ),
+              PopupMenuItem<bool>(
+                padding: AppSpace.menuItem,
                 value: false,
                 child: Text('Delete all results'),
               ),
@@ -182,7 +187,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
     final List<MotionSessionRecord> entries = history.entries;
     final List<ExercisePractice> practiced = history.practiceByExercise;
     final EdgeInsets padding = pagePadding(context);
-    return CustomScrollView(
+    return PageScroll.slivers(
       slivers: <Widget>[
         SliverPadding(
           padding: padding.copyWith(bottom: 0),
@@ -316,17 +321,14 @@ class _LoadFailed extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: pagePadding(context),
-    children: <Widget>[
-      StatusCard(
-        title: "Couldn't load your results",
-        lines: const <String>['Your sessions are still stored on this device.'],
-        tone: StatusTone.attention,
-        isLive: true,
-        actions: <Widget>[ModernButton(text: 'Try again', onPressed: onRetry)],
-      ),
-    ],
+  Widget build(BuildContext context) => PageScroll(
+    child: StatusCard(
+      title: "Couldn't load your results",
+      lines: const <String>['Your sessions are still stored on this device.'],
+      tone: StatusTone.attention,
+      isLive: true,
+      actions: <Widget>[ModernButton(text: 'Try again', onPressed: onRetry)],
+    ),
   );
 }
 
@@ -334,18 +336,15 @@ class _Empty extends StatelessWidget {
   const _Empty();
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: pagePadding(context),
-    children: <Widget>[
-      EmptyState(
-        title: 'No results yet',
-        body:
-            'Complete an exercise with Motion Coach to see your score and '
-            'report here.',
-        actionLabel: 'Choose an exercise',
-        onAction: () => Navigator.of(context).maybePop(),
-      ),
-    ],
+  Widget build(BuildContext context) => PageScroll(
+    child: EmptyState(
+      title: 'No results yet',
+      body:
+          'Complete an exercise with Motion Coach to see your score and '
+          'report here.',
+      actionLabel: 'Choose an exercise',
+      onAction: () => Navigator.of(context).maybePop(),
+    ),
   );
 }
 

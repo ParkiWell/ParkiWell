@@ -16,6 +16,9 @@ bool usesLargeText(BuildContext context) =>
 /// The largest scale, up to [scaler], at which every word of [texts] fits a
 /// line [width] wide. A word that is wider than its line breaks in the middle,
 /// and "medication" on one line with "s" on the next is hard to read.
+///
+/// The parts of a compound such as "Carbidopa-Levodopa" are words. Its hyphen
+/// stays at the end of the first part.
 TextScaler wholeWordScaler(
   BuildContext context, {
   required Iterable<String> texts,
@@ -24,15 +27,20 @@ TextScaler wholeWordScaler(
   TextScaler? scaler,
 }) {
   final wanted = scaler ?? MediaQuery.textScalerOf(context);
-  final merged = DefaultTextStyle.of(context).style.merge(style);
+  var merged = DefaultTextStyle.of(context).style.merge(style);
+  // A Text draws this way when no AccessibilityScope handles Bold Text.
+  if (MediaQuery.boldTextOf(context)) {
+    merged = merged.copyWith(fontWeight: FontWeight.bold);
+  }
   double longest = 0;
   for (final text in texts) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: merged),
+      // Each word on a line of its own, so the widest line is the widest word.
+      text: TextSpan(text: text.replaceAll(_wordEnd, '\n'), style: merged),
       textDirection: Directionality.of(context),
       textScaler: wanted,
     )..layout();
-    longest = math.max(longest, painter.minIntrinsicWidth);
+    longest = math.max(longest, painter.width);
     painter.dispose();
   }
   if (longest <= width || width <= 0) return wanted;
@@ -42,6 +50,10 @@ TextScaler wholeWordScaler(
     wanted.scale(size) / size * (width / longest) * 0.99,
   );
 }
+
+/// The places where a line may end: white space, and after a hyphen between
+/// letters.
+final RegExp _wordEnd = RegExp(r'\s+|(?<=\p{L}-)(?=\p{L})', unicode: true);
 
 /// A title that wraps between words. It grows with the text size of the phone
 /// and stops where its longest word fills the line.

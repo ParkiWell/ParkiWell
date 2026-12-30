@@ -8,6 +8,7 @@ import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,7 +57,9 @@ void main() {
 
   group('symptom form on a small phone with the keyboard open', () {
     for (final scale in [1.0, 2.0]) {
-      testWidgets('keeps the save button in view at $scale', (tester) async {
+      testWidgets('keeps the note and the button in reach at $scale', (
+        tester,
+      ) async {
         await pumpScreen(
           tester,
           const EditLogScreen(),
@@ -79,12 +82,26 @@ void main() {
         );
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
-        final button = tester.getRect(
-          find.widgetWithText(ModernButton, 'Save symptom'),
-        );
-        expect(button.bottom, lessThanOrEqualTo(667 - 260));
         final note = tester.getRect(find.byType(TextField));
-        expect(note.top, lessThan(button.top), reason: 'the note is visible');
+        final button = find.widgetWithText(ModernButton, 'Save symptom');
+        if (scale == 1) {
+          expect(tester.getRect(button).bottom, lessThanOrEqualTo(667 - 260));
+          expect(note.top, lessThan(tester.getRect(button).top));
+        } else {
+          // Large text needs the room, so the button follows the form.
+          final line = tester.getRect(find.byType(EditableText));
+          expect(line.top, greaterThanOrEqualTo(kAppTopBarHeight));
+          expect(line.top, lessThan(667 - 260 - 60));
+          await tester.ensureVisible(
+            find.widgetWithText(
+              ModernButton,
+              'Save symptom',
+              skipOffstage: false,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(button.hitTestable(), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
       });
     }

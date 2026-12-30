@@ -465,7 +465,10 @@ class _Suggestion extends StatelessWidget {
         const SectionHeading(title: 'Suggested focus'),
         const SizedBox(height: AppSpace.heading),
         DecoratedBox(
-          decoration: surfaceDecoration(context),
+          // A card with a button stands off the page.
+          decoration: repetition == null
+              ? surfaceDecoration(context)
+              : raisedDecoration(context),
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.card),
             child: Column(

@@ -7,15 +7,16 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
+import 'app_modal.dart';
 import 'labeled_field.dart';
 import 'modern_button.dart';
 
 /// Asks for a new password after a recovery link. Returns true when it was
 /// changed.
 Future<bool?> showPasswordUpdateDialog(BuildContext context) {
-  return showDialog<bool>(
+  return showAppDialog<bool>(
     context: context,
-    barrierDismissible: false,
+    isDismissible: false,
     builder: (_) => const _PasswordUpdateDialog(),
   );
 }

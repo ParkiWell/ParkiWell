@@ -66,6 +66,80 @@ void main() {
     }
   }
 
+  testWidgets('a compound name breaks only at its spaces and hyphens', (
+    tester,
+  ) async {
+    for (final name in ['Carbidopa-Levodopa', 'Extended-release rotigotine']) {
+      for (final (scale, bold) in [
+        (1.0, false),
+        (1.5, false),
+        (2.0, false),
+        (3.12, false),
+        (3.12, true),
+      ]) {
+        await pump(
+          tester,
+          Builder(
+            builder: (context) => Theme(
+              data: AppTheme.lightTheme(bold: bold),
+              child: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 240,
+                    child: WholeWordText(
+                      name,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: bold ? FontWeight.w800 : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          textScale: scale,
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+        for (final part in RegExp(r'[^\s-]+-?').allMatches(name)) {
+          final lines = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: part.start, extentOffset: part.end),
+          );
+          expect(
+            lines.map((box) => box.top).toSet(),
+            hasLength(1),
+            reason: '"${part[0]}" at $scale, bold $bold',
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets('the hyphen lets a compound name stay larger', (tester) async {
+    late BuildContext page;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) {
+          page = context;
+          return const SizedBox();
+        },
+      ),
+      textScale: 3.12,
+    );
+    double sizeOf(String text) => wholeWordScaler(
+      page,
+      texts: [text],
+      style: Theme.of(page).textTheme.titleLarge,
+      width: 240,
+    ).scale(20);
+    expect(sizeOf('Carbidopa-Levodopa'), closeTo(sizeOf('Carbidopa-'), 0.01));
+    expect(
+      sizeOf('Carbidopa-Levodopa'),
+      greaterThan(sizeOf('CarbidopaLevodopa') * 1.5),
+    );
+  });
+
   group('AdaptiveRow', () {
     const name = 'Carbidopa/levodopa extended-release';
     Widget row(double width, {String text = name, String action = 'Undo'}) =>

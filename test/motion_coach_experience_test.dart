@@ -65,6 +65,8 @@ void main() {
         120,
         scrollable: find.byType(Scrollable).last,
       );
+      await tester.ensureVisible(row);
+      await tester.pump();
       await tester.tap(row);
       await tester.pumpAndSettle();
     }

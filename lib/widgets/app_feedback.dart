@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
+import 'app_modal.dart';
 import 'modern_button.dart' show buttonTextScaler;
 
 /// Shows a short confirmation at the bottom of the screen, in place of any
@@ -144,6 +147,9 @@ EdgeInsets dialogTextInset(BuildContext context) => usesLargeText(context)
 /// safe answer when another one loses data: a destructive answer in [others]
 /// then sits last, apart from the rest. Pass a null [cancelLabel] when an
 /// answer already leaves everything as it is.
+///
+/// With large text the question fills the screen and scrolls as one page. The
+/// answers follow the message, so nobody meets them before the warning.
 Future<T?> showChoiceDialog<T>(
   BuildContext context, {
   required String title,
@@ -151,72 +157,164 @@ Future<T?> showChoiceDialog<T>(
   required DialogChoice<T> primary,
   List<DialogChoice<T>> others = const [],
   String? cancelLabel = 'Cancel',
-}) => showDialog<T>(
-  context: context,
-  builder: (dialogContext) {
-    final colors = dialogContext.colors;
-    void answer(T value) => Navigator.pop(dialogContext, value);
-    final ordinary = others.where((choice) => !choice.isDestructive);
-    final destructive = others.where((choice) => choice.isDestructive);
-    return AlertDialog(
-      scrollable: true,
-      title: Padding(
-        padding: dialogTextInset(dialogContext),
-        child: Text(title),
-      ),
-      content: Padding(
-        padding: dialogTextInset(dialogContext),
-        child: Text(message),
-      ),
-      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-      actions: [
-        MediaQuery(
-          data: MediaQuery.of(
-            dialogContext,
-          ).copyWith(textScaler: buttonTextScaler(dialogContext)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(width: double.maxFinite),
-              FilledButton(
-                style: primary.isDestructive
-                    ? FilledButton.styleFrom(
-                        backgroundColor: colors.error,
-                        foregroundColor: Theme.of(
-                          dialogContext,
-                        ).colorScheme.onError,
-                      )
-                    : null,
-                onPressed: () => answer(primary.value),
-                child: Text(primary.label, textAlign: TextAlign.center),
+}) {
+  final fillsScreen = usesLargeText(context);
+  final answers = _ChoiceButtons<T>(
+    primary: primary,
+    others: others,
+    cancelLabel: cancelLabel,
+  );
+  return showAppDialog<T>(
+    context: context,
+    useSafeArea: !fillsScreen,
+    builder: (context) => fillsScreen
+        ? _QuestionPage(title: title, message: message, answers: answers)
+        : AlertDialog(
+            scrollable: true,
+            title: Text(title),
+            content: Text(message),
+            actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+            actions: [answers],
+          ),
+  );
+}
+
+/// A question that takes the whole screen.
+class _QuestionPage extends StatelessWidget {
+  const _QuestionPage({
+    required this.title,
+    required this.message,
+    required this.answers,
+  });
+
+  final String title;
+  final String message;
+  final Widget answers;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: title,
+      child: Material(
+        color: colors.surfaceSheet,
+        child: SafeArea(
+          child: LayoutBuilder(
+            // The answers can start below the screen. The thumb stays visible to
+            // show that the page goes on.
+            builder: (context, box) => RawScrollbar(
+              thumbVisibility: true,
+              thumbColor: colors.border,
+              radius: const Radius.circular(3),
+              child: SingleChildScrollView(
+                primary: true,
+                padding: const EdgeInsets.all(AppSpace.gutter),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: AppSpace.sheetMaxWidth,
+                      minHeight: math.max(
+                        0,
+                        box.maxHeight - AppSpace.gutter * 2,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: WholeWordText(
+                            title,
+                            style: textTheme.headlineMedium,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpace.s4),
+                        Text(
+                          message,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpace.s8),
+                        answers,
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              for (final choice in ordinary) ...[
-                const SizedBox(height: AppSpace.s2),
-                OutlinedButton(
-                  onPressed: () => answer(choice.value),
-                  child: Text(choice.label, textAlign: TextAlign.center),
-                ),
-              ],
-              if (cancelLabel != null) ...[
-                const SizedBox(height: AppSpace.s2),
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(cancelLabel, textAlign: TextAlign.center),
-                ),
-              ],
-              for (final choice in destructive) ...[
-                const SizedBox(height: AppSpace.s4),
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: colors.error),
-                  onPressed: () => answer(choice.value),
-                  child: Text(choice.label, textAlign: TextAlign.center),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
-      ],
+      ),
     );
-  },
-);
+  }
+}
+
+class _ChoiceButtons<T> extends StatelessWidget {
+  const _ChoiceButtons({
+    required this.primary,
+    required this.others,
+    required this.cancelLabel,
+  });
+
+  final DialogChoice<T> primary;
+  final List<DialogChoice<T>> others;
+  final String? cancelLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    void answer(T value) => Navigator.pop(context, value);
+    final ordinary = others.where((choice) => !choice.isDestructive);
+    final destructive = others.where((choice) => choice.isDestructive);
+    return MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: buttonTextScaler(context)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(width: double.maxFinite),
+          FilledButton(
+            style: primary.isDestructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  )
+                : null,
+            onPressed: () => answer(primary.value),
+            child: Text(primary.label, textAlign: TextAlign.center),
+          ),
+          for (final choice in ordinary) ...[
+            const SizedBox(height: AppSpace.s2),
+            OutlinedButton(
+              onPressed: () => answer(choice.value),
+              child: Text(choice.label, textAlign: TextAlign.center),
+            ),
+          ],
+          if (cancelLabel case final label?) ...[
+            const SizedBox(height: AppSpace.s2),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(label, textAlign: TextAlign.center),
+            ),
+          ],
+          for (final choice in destructive) ...[
+            const SizedBox(height: AppSpace.s4),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: colors.error),
+              onPressed: () => answer(choice.value),
+              child: Text(choice.label, textAlign: TextAlign.center),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -7,7 +7,9 @@ import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
 import 'dose_recorder.dart';
 import 'dose_time_fields.dart';
 import 'dose_words.dart';
@@ -49,12 +51,9 @@ Future<DoseAnswer?> showDoseSheet(
 Future<DoseAnswer?> showDoseModal(
   BuildContext context,
   WidgetBuilder builder,
-) => showModalBottomSheet<DoseAnswer>(
+) => showAppSheet<DoseAnswer>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   showDragHandle: true,
-  clipBehavior: Clip.antiAlias,
   builder: (context) => SafeArea(
     top: false,
     child: SingleChildScrollView(
@@ -180,59 +179,63 @@ class _DoseSheetState extends State<_DoseSheet> {
     final time = _time;
     final openMedications = widget.onOpenMedications;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            _isGroup ? '${widget.doses.length} medications' : _dose.name,
-            style: textTheme.headlineSmall,
+    // The form for the time takes the place of the answers.
+    return SettleTouches(
+      trigger: time == null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              _isGroup ? '${widget.doses.length} medications' : _dose.name,
+              style: textTheme.headlineSmall,
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpace.s2),
-        MetadataLine(_facts(context), style: textTheme.bodyLarge),
-        if (!_isGroup && _dose.details.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s1),
-          Text(_dose.details, style: textTheme.bodyMedium),
-        ],
-        if (_isGroup) ...[
-          const SizedBox(height: AppSpace.s3),
-          for (final dose in widget.doses)
-            _DoseCheck(
-              dose: dose,
-              isSelected: _selected.contains(dose),
-              onChanged: (selected) => setState(
-                () => selected ? _selected.add(dose) : _selected.remove(dose),
+          const SizedBox(height: AppSpace.s2),
+          MetadataLine(_facts(context), style: textTheme.bodyLarge),
+          if (!_isGroup && _dose.details.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s1),
+            Text(_dose.details, style: textTheme.bodyMedium),
+          ],
+          if (_isGroup) ...[
+            const SizedBox(height: AppSpace.s3),
+            for (final dose in widget.doses)
+              _DoseCheck(
+                dose: dose,
+                isSelected: _selected.contains(dose),
+                onChanged: (selected) => setState(
+                  () => selected ? _selected.add(dose) : _selected.remove(dose),
+                ),
               ),
+          ],
+          const SizedBox(height: AppSpace.s6),
+          if (_selected.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s3),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Select at least one medication.',
+                  style: textTheme.bodyLarge,
+                ),
+              ),
+            )
+          else if (time != null)
+            ..._timeForm(context, time)
+          else if (_dose.canChange)
+            ..._answers(context),
+          if (time == null && openMedications != null)
+            TextActionButton(
+              text: 'View all medications',
+              onPressed: () {
+                Navigator.pop(context);
+                openMedications();
+              },
             ),
         ],
-        const SizedBox(height: AppSpace.s6),
-        if (_selected.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.s3),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                'Select at least one medication.',
-                style: textTheme.bodyLarge,
-              ),
-            ),
-          )
-        else if (time != null)
-          ..._timeForm(context, time)
-        else if (_dose.canChange)
-          ..._answers(context),
-        if (time == null && openMedications != null)
-          TextActionButton(
-            text: 'View all medications',
-            onPressed: () {
-              Navigator.pop(context);
-              openMedications();
-            },
-          ),
-      ],
+      ),
     );
   }
 

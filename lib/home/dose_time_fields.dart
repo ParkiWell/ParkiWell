@@ -4,6 +4,7 @@ import '../Manage/day_words.dart' show shortDayLabel;
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
+import '../widgets/day_chooser.dart';
 import 'home_clock.dart';
 
 /// The date and time a dose was taken, each with its own picker. Neither can
@@ -44,16 +45,12 @@ class DoseTimeFields extends StatelessWidget {
     final now = DateTime.now();
     final latest = last;
     final end = latest == null || latest.isAfter(now) ? now : latest;
-    final date = await showDatePicker(
+    final date = await showDayChooser(
       context: context,
-      initialDate: value.isBefore(first)
-          ? first
-          : (value.isAfter(end) ? end : value),
-      firstDate: first,
-      lastDate: end,
-      helpText: 'Date taken',
-      cancelText: 'Cancel',
-      confirmText: 'Set date',
+      title: 'Date taken',
+      selected: value,
+      first: first,
+      last: end,
     );
     if (date != null) _set(date, TimeOfDay.fromDateTime(value));
   }
