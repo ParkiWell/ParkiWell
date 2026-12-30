@@ -386,7 +386,7 @@ class MedicationReminderService {
     final what = hidesNames
         ? 'Scheduled medication'
         : 'Scheduled: ${reminder.names.join(', ')}';
-    return '$what. Open ParkiWell to see what you have recorded.';
+    return '$what. Open ParkiWell to check or record your doses.';
   }
 
   /// Sets the reminders again if something they depend on has changed since

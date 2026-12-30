@@ -158,9 +158,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       context,
       title: 'Stop $name?',
       message:
-          "ParkiWell won't ask about its doses or send reminders for it "
-          'anymore. Your dose history stays, and you can start it again at any '
-          'time.',
+          'Use this when you no longer take $name. ParkiWell will stop showing '
+          'its doses and sending reminders. Your dose history stays, and you '
+          'can start it again at any time.',
       primary: const DialogChoice('Stop medication', true),
     );
     if (stops != true || !mounted) return;
@@ -289,8 +289,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               title: stoppedLabel(endsAt, DateTime.now()),
               leadsWithActions: true,
               lines: const [
-                "ParkiWell doesn't ask about its doses or send reminders for "
-                    'it.',
+                'It no longer has scheduled doses or reminders in ParkiWell.',
               ],
               actions: [
                 ModernButton(

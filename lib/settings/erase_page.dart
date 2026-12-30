@@ -124,8 +124,8 @@ class _ErasePageState extends State<ErasePage> {
       // server removes it.
       showAppMessageOn(
         messenger,
-        'Your health records were deleted, but your sign-in record was not. '
-        'Email us at $legalContactEmail to have it removed.',
+        'Your health records were deleted, but your sign-in details were not. '
+        'Email us at $legalContactEmail to have them removed.',
       );
       await Future<void>.delayed(const Duration(seconds: 3));
     }
