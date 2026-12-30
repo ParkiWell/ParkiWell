@@ -23,12 +23,16 @@ import 'tutorial_tooltip.dart';
 class TutorialOverlay extends StatefulWidget {
   final Widget child;
   final List<TutorialStep> steps;
+
+  /// Runs when the tour is over.
+  final VoidCallback? onEnd;
   final bool enabled;
 
   const TutorialOverlay({
     super.key,
     required this.child,
     required this.steps,
+    this.onEnd,
     this.enabled = true,
   });
 
@@ -88,7 +92,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _service.isActive) return;
-      _service.start(widget.steps);
+      _service.start(widget.steps, onEnd: widget.onEnd);
     });
     // A post-frame callback does not request a frame by itself.
     WidgetsBinding.instance.scheduleFrame();
