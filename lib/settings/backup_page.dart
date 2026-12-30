@@ -18,7 +18,7 @@ import 'left_behind_notice.dart';
 import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
-import 'sign_out.dart' show leaveAccount;
+import 'sign_out.dart' show confirmLeaveAccount;
 
 /// Where the records are, the action that keeps them, and the backup files a
 /// person keeps on their own.
@@ -104,24 +104,8 @@ class _BackupPageState extends State<BackupPage> {
     if (mounted) await _backUpNow();
   }
 
-  /// Keeps the records here and stops using the account.
   Future<void> _leaveAccount() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showChoiceDialog<bool>(
-      context,
-      title: 'Continue without an account?',
-      message:
-          'Your records stay on this device, and nothing more is backed up '
-          'online.\n\n'
-          'This does not delete an account that still exists. Its online '
-          'records and community posts stay there, and you can delete them '
-          'after you sign in again.\n\n'
-          'If you sign in to an account later, the records on this device are '
-          'added to that account.',
-      primary: const DialogChoice('Continue without an account', true),
-    );
-    if (confirmed != true || !mounted) return;
-    await leaveAccount(messenger);
+    await confirmLeaveAccount(context);
     if (mounted) setState(() => _account = widget.readAccount());
   }
 

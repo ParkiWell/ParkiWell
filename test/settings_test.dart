@@ -545,6 +545,31 @@ void main() {
       expect(find.text('Welcome back'), findsOneWidget);
     });
 
+    testWidgets('offers no second deletion of an account that is gone', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        AccountPage(
+          readAccount: () =>
+              account(signedIn: false, deletion: DeletionState.gone),
+        ),
+      );
+      expect(find.text('Delete account'), findsNothing);
+      expect(find.text('Sign in again'), findsNothing);
+      await tester.tap(find.text('Continue without an account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continue without an account?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Erase all data'));
+      await tester.pumpAndSettle();
+      expect(find.text('Type DELETE to confirm'), findsOneWidget);
+      expect(find.textContaining('online'), findsNothing);
+      expect(find.text('Sign-in details and community posts'), findsNothing);
+    });
+
     testWidgets('closes once the records go on without the account', (
       tester,
     ) async {
