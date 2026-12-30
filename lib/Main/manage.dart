@@ -228,40 +228,42 @@ class _ManageScreenState extends State<ManageScreen>
               : const SizedBox.shrink(),
         ),
       _buildToday(context),
-      const SizedBox(height: AppSpace.section),
-      GroupedSection(
-        children: [
-          if (_medications.isNotEmpty) ...[
+      // Before the first medication, the card above is the only way on.
+      if (_medications.isNotEmpty || _hasDoseRecords) ...[
+        const SizedBox(height: AppSpace.section),
+        GroupedSection(
+          children: [
+            if (_medications.isNotEmpty)
+              GroupedRow(
+                key: widget.medicationsToolCardKey,
+                title: 'Medications and schedules',
+                subtitle: [
+                  [
+                    if (inUse > 0)
+                      inUse == 1 ? '1 medication' : '$inUse medications',
+                    if (stopped > 0) '$stopped stopped',
+                  ].join(', '),
+                  if (repeated.isNotEmpty)
+                    '${joinWords(repeated)} '
+                        '${repeated.length == 1 ? 'is' : 'are'} listed more than '
+                        'once',
+                ].join('\n'),
+                onTap: () => _open('/scheduleScreen'),
+              ),
+            if (inUse > 0)
+              GroupedRow(
+                key: widget.addMedicationQuickActionKey,
+                title: 'Add a medication',
+                onTap: () => _open('/editScheduleScreen'),
+              ),
             GroupedRow(
-              key: widget.medicationsToolCardKey,
-              title: 'Medications and schedules',
-              subtitle: [
-                [
-                  if (inUse > 0)
-                    inUse == 1 ? '1 medication' : '$inUse medications',
-                  if (stopped > 0) '$stopped stopped',
-                ].join(', '),
-                if (repeated.isNotEmpty)
-                  '${joinWords(repeated)} '
-                      '${repeated.length == 1 ? 'is' : 'are'} listed more than '
-                      'once',
-              ].join('\n'),
-              onTap: () => _open('/scheduleScreen'),
+              title: 'Dose history',
+              onTap: () => _openPage(const DoseHistoryScreen()),
             ),
+            const RemindersRow(),
           ],
-          if (inUse > 0)
-            GroupedRow(
-              key: widget.addMedicationQuickActionKey,
-              title: 'Add a medication',
-              onTap: () => _open('/editScheduleScreen'),
-            ),
-          GroupedRow(
-            title: 'Dose history',
-            onTap: () => _openPage(const DoseHistoryScreen()),
-          ),
-          const RemindersRow(),
-        ],
-      ),
+        ),
+      ],
       if (inUse > 0 || _hasDoseRecords) ...[
         const SizedBox(height: AppSpace.section),
         const SectionHeading(title: "This week's doses"),
@@ -364,8 +366,11 @@ class _ManageScreenState extends State<ManageScreen>
                 title: waiting.length == 1
                     ? '1 dose to record'
                     : '${waiting.length} doses to record',
-                // With large text the symptoms below need the room.
-                subtitle: usesLargeText(context)
+                // On a small phone and with large text, the symptoms below need
+                // the room.
+                subtitle:
+                    usesLargeText(context) ||
+                        MediaQuery.sizeOf(context).width < 360
                     ? null
                     : _describeWaiting(context, waiting),
                 onTap: () {

@@ -183,7 +183,14 @@ class _DoseRowState extends State<_DoseRow> {
                           children: [
                             mark,
                             const SizedBox(width: gap),
-                            Expanded(child: timeText ?? const SizedBox()),
+                            // The time stays on one line beside the mark.
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: timeText,
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: AppSpace.s1),

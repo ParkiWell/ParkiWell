@@ -465,6 +465,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         dock: ModernButton(
           text: _isEditing ? 'Save changes' : 'Save medication',
           icon: AppIcons.check,
+          prefersOneLine: true,
           isLoading: _isSaving,
           onPressed: _save,
         ),
@@ -519,8 +520,11 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
               textCapitalization: TextCapitalization.sentences,
               inputFormatters: [LengthLimitingTextInputFormatter(500)],
               style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                hintText: 'For example, 1 tablet with food',
+              decoration: InputDecoration(
+                // With large text the example would fill the screen.
+                hintText: usesLargeText(context)
+                    ? null
+                    : 'For example, 1 tablet with food',
                 hintMaxLines: 3,
               ),
             ),

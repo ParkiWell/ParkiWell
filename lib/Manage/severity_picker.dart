@@ -176,6 +176,8 @@ class SeverityMeter extends StatelessWidget {
           severity?.level ?? 0,
           fill,
           color == null ? colors.divider : fill.withValues(alpha: 0.35),
+          // The strong gray of high contrast would look filled as well.
+          isRestOutlined: MediaQuery.highContrastOf(context),
         ),
       ),
     );
@@ -186,8 +188,14 @@ class _MeterPainter extends CustomPainter {
   final int level;
   final Color fill;
   final Color rest;
+  final bool isRestOutlined;
 
-  const _MeterPainter(this.level, this.fill, this.rest);
+  const _MeterPainter(
+    this.level,
+    this.fill,
+    this.rest, {
+    required this.isRestOutlined,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -199,11 +207,25 @@ class _MeterPainter extends CustomPainter {
         Rect.fromLTWH(i * (width + gap), size.height - height, width, height),
         const Radius.circular(2.5),
       );
-      canvas.drawRRect(bar, Paint()..color = i < level ? fill : rest);
+      if (i < level) {
+        canvas.drawRRect(bar, Paint()..color = fill);
+      } else if (isRestOutlined) {
+        canvas.drawRRect(
+          bar.deflate(0.5),
+          Paint()
+            ..color = rest
+            ..style = PaintingStyle.stroke,
+        );
+      } else {
+        canvas.drawRRect(bar, Paint()..color = rest);
+      }
     }
   }
 
   @override
   bool shouldRepaint(_MeterPainter old) =>
-      old.level != level || old.fill != fill || old.rest != rest;
+      old.level != level ||
+      old.fill != fill ||
+      old.rest != rest ||
+      old.isRestOutlined != isRestOutlined;
 }

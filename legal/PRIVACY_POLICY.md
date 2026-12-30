@@ -25,6 +25,7 @@ ParkiWell stores the following on your device, whether or not you have an accoun
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
+- **An unfinished symptom entry:** what you had filled in when the app went to the background, so that you can finish it later. It is encrypted. It is removed when you continue it or start a new entry instead, and when you sign out.
 
 Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Settings, and are not encrypted by ParkiWell either.
 
