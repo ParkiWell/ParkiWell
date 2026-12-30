@@ -165,6 +165,7 @@ class _TimeSheetState extends State<_TimeSheet> {
 
     return SheetFrame(
       title: widget.title,
+      showsClose: false,
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -14,7 +14,7 @@ List<String> splitWords(WidgetTester tester) => [
 Iterable<String> _splitIn(RenderParagraph paragraph) sync* {
   final text = paragraph.text.toPlainText();
   // A line may also end after a hyphen, a slash, or a dash.
-  for (final word in RegExp(r'[^\s\-/–]+').allMatches(text)) {
+  for (final word in RegExp(r'[^\s\-/–\u200B]+').allMatches(text)) {
     final lines = paragraph
         .getBoxesForSelection(
           TextSelection(baseOffset: word.start, extentOffset: word.end),

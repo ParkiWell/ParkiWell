@@ -14,6 +14,10 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'real_font.dart';
+import 'semantics_roles.dart';
+import 'whole_words.dart';
+
 /// The community members of [Singleton] without a backend.
 class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
@@ -980,6 +984,40 @@ void main() {
         ..notifyListeners();
       expect(feed.visiblePosts, isEmpty);
       expect(feed.isMember, isFalse);
+    });
+  });
+
+  testWidgets('a screen reader meets the two views before the posts', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpCommunity(tester);
+    for (final (view, first) in [
+      ('Resources', 'Call 988'),
+      ('Feed', 'Write a post'),
+    ]) {
+      await tester.tap(find.text(view));
+      await tester.pumpAndSettle();
+      final order = readingOrder(tester);
+      expect(order.indexOf(first), greaterThan(order.indexOf('Resources')));
+      expect(order.indexOf('Feed'), inInclusiveRange(0, 2));
+    }
+    handle.dispose();
+  });
+
+  group('with the real font', () {
+    setUpAll(loadAppFont);
+
+    testWidgets('no word of the feed breaks at the largest text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 3000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpCommunity(tester, textScale: 3.12);
+      expect(find.text('Comment'), findsWidgets);
+      expect(splitWords(tester), isEmpty);
     });
   });
 

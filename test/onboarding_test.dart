@@ -4,12 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
+import 'package:parkiwell/screens/setup_coach_preview.dart';
+import 'package:parkiwell/screens/setup_records_vault.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/logo_3d.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/silk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'real_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +41,7 @@ void main() {
     Size size = const Size(402, 874),
     double textScale = 1,
     bool reduceMotion = false,
+    double statusBar = 0,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -45,6 +52,7 @@ void main() {
           data: MediaQuery.of(context).copyWith(
             textScaler: AppTextScaler(TextScaler.linear(textScale)),
             disableAnimations: reduceMotion,
+            padding: EdgeInsets.only(top: statusBar),
           ),
           child: child!,
         ),
@@ -353,4 +361,69 @@ void main() {
       }
     });
   }
+
+  group('with the real font', () {
+    setUpAll(loadAppFont);
+
+    for (final size in const [Size(320, 568), Size(375, 667), Size(402, 874)]) {
+      for (final scale in [1.0, 1.12, 1.24, 1.35, 3.12]) {
+        testWidgets('the mark and the cloth leave the words free, '
+            '${size.width.round()} at $scale', (tester) async {
+          Future<void> check(
+            String title,
+            String description, {
+            Type? picture,
+          }) async {
+            await tester.pump(const Duration(seconds: 2));
+            final words = tester.getRect(find.text(title));
+            expect(
+              tester.getRect(find.byType(Logo3D)).overlaps(words),
+              isFalse,
+              reason: '"$title" is free of the mark',
+            );
+            if (picture == null || find.byType(picture).evaluate().isEmpty) {
+              final cloth = tester.widget<SilkBackdrop>(
+                find.byType(SilkBackdrop),
+              );
+              // A title is large enough to read on the edge of the cloth, and
+              // the text under it is not.
+              expect(
+                cloth.horizon * size.height,
+                lessThanOrEqualTo(
+                  tester.getTopLeft(find.textContaining(description)).dy,
+                ),
+                reason: '"$description" is free of the cloth',
+              );
+            }
+          }
+
+          // The box is taller than a small screen at the largest text.
+          await tester.runAsync(LegalAcceptance.shared.acceptTerms);
+          await pumpSetup(
+            tester,
+            size: size,
+            textScale: scale,
+            statusBar: size.width > 400 ? 59 : 20,
+          );
+          await check('Welcome to ParkiWell', 'Support for everyday');
+          await tapText(tester, 'Get started');
+          await check(
+            'Meet Motion Coach',
+            'Motion Coach uses',
+            picture: SetupCoachPreview,
+          );
+          for (final action in ['Continue', 'Skip for now', 'Continue']) {
+            await tapText(tester, action);
+          }
+          await check(
+            'Your records stay on this device',
+            'Your records are encrypted',
+            picture: SetupRecordsVault,
+          );
+          await tapText(tester, 'Finish setup');
+          await check("You're all set.", 'Home shows your doses');
+        });
+      }
+    }
+  });
 }

@@ -84,7 +84,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
               ],
               ModernButton(
                 text: switch (count) {
-                  0 when !feed.isSearching => 'Close',
+                  0 when !feed.isSearching => 'Show feed',
                   // The number is final only when every match is loaded.
                   _ when feed.isSearching || feed.hasMore => 'Show posts',
                   1 => 'Show 1 post',

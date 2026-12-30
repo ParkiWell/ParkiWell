@@ -72,6 +72,30 @@ void main() {
     expect(find.text('Home now shows speech first.'), findsOneWidget);
   });
 
+  testWidgets('the page says what the other areas change', (tester) async {
+    await open(tester);
+    await choose(tester, 'Medications');
+    // Symptoms already come right after the medications.
+    expect(find.text('Symptoms'), findsOneWidget);
+    expect(find.text('Movement'), findsNWidgets(2));
+    expect(
+      find.text(
+        'On Home, their shortcuts and their rows in This week come right after '
+        'your first choice.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('Speech').first);
+    await tester.tap(find.text('Speech').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Symptoms'), findsNWidgets(2));
+    expect(
+      find.textContaining('Medications also show more about your next dose.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a new first area replaces the one before', (tester) async {
     await store.save({
       CareFocus.speech,

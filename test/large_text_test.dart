@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/community/community_resources.dart';
+import 'package:parkiwell/settings/appearance_page.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/adaptive_layout.dart';
@@ -13,6 +15,7 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/sheet_frame.dart';
 
 import 'real_font.dart';
+import 'whole_words.dart';
 
 const _small = Size(320, 640);
 
@@ -66,10 +69,12 @@ void main() {
     }
   }
 
-  testWidgets('a compound name breaks only at its spaces and hyphens', (
-    tester,
-  ) async {
-    for (final name in ['Carbidopa-Levodopa', 'Extended-release rotigotine']) {
+  testWidgets('a compound name breaks only between its parts', (tester) async {
+    for (final name in [
+      'Carbidopa-Levodopa',
+      'Carbidopa/levodopa/entacapone',
+      'Extended-release rotigotine',
+    ]) {
       for (final (scale, bold) in [
         (1.0, false),
         (1.5, false),
@@ -101,7 +106,7 @@ void main() {
           textScale: scale,
         );
         final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
-        for (final part in RegExp(r'[^\s-]+-?').allMatches(name)) {
+        for (final part in RegExp(r'[^\s\-/]+[\-/]?').allMatches(name)) {
           final lines = paragraph.getBoxesForSelection(
             TextSelection(baseOffset: part.start, extentOffset: part.end),
           );
@@ -115,7 +120,9 @@ void main() {
     }
   });
 
-  testWidgets('the hyphen lets a compound name stay larger', (tester) async {
+  testWidgets('a hyphen or a slash lets a compound name stay larger', (
+    tester,
+  ) async {
     late BuildContext page;
     await pump(
       tester,
@@ -138,7 +145,48 @@ void main() {
       sizeOf('Carbidopa-Levodopa'),
       greaterThan(sizeOf('CarbidopaLevodopa') * 1.5),
     );
+    expect(
+      sizeOf('Carbidopa/levodopa/entacapone'),
+      closeTo(sizeOf('entacapone'), 0.01),
+    );
   });
+
+  testWidgets('a no-break space keeps a time in one piece', (tester) async {
+    for (final space in ['\u00A0', '\u202F']) {
+      final text = 'Taken at 12:30${space}PM';
+      await pump(
+        tester,
+        Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 248,
+              child: WholeWordText(text, style: const TextStyle(fontSize: 27)),
+            ),
+          ),
+        ),
+        textScale: 3.12,
+      );
+      final time = tester
+          .renderObject<RenderParagraph>(find.text(text))
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 9, extentOffset: text.length),
+          );
+      expect(time.map((box) => box.top).toSet(), hasLength(1));
+    }
+  });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('the appearance page', const AppearancePage()),
+    (
+      'the community resources',
+      const Scaffold(body: SingleChildScrollView(child: CommunityResources())),
+    ),
+  ]) {
+    testWidgets('no word of $name breaks', (tester) async {
+      await pump(tester, page, textScale: 3.12, size: const Size(320, 4000));
+      expect(splitWords(tester), isEmpty);
+    });
+  }
 
   group('AdaptiveRow', () {
     const name = 'Carbidopa/levodopa extended-release';

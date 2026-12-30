@@ -14,6 +14,7 @@ import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
+import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -446,6 +447,31 @@ void main() {
       expect(await signIn('ben'), isTrue);
       expect(server.rows['logs'], hasLength(4));
     });
+
+    test(
+      'elsewhere can be erased from this device without a session',
+      () async {
+        for (final hasSession in [true, false]) {
+          server.hasProfile = true;
+          expect(await signIn(), isTrue);
+          await saveLogs(2);
+          deleteElsewhere();
+          expect(await singleton.loadUser(), isFalse);
+          expect(singleton.isAccountGone, isTrue);
+          if (!hasSession) await CloudBackendService().endSessionOnDevice();
+
+          final deletions = server.deletions;
+          expect(await singleton.deleteAccount(), isTrue);
+          expect(singleton.log, isEmpty);
+          expect(singleton.isAccountGone, isFalse);
+          expect(
+            server.deletions,
+            deletions,
+            reason: 'Nothing is left online.',
+          );
+        }
+      },
+    );
 
     test('elsewhere is not forgotten by a load that fails', () async {
       expect(await signIn(), isTrue);

@@ -64,7 +64,7 @@ class SymptomRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(entry.title, style: textTheme.titleSmall),
+                        WholeWordText(entry.title, style: textTheme.titleSmall),
                         const SizedBox(height: 2),
                         MetadataLine([
                           if (entry.severityLabel.isNotEmpty)

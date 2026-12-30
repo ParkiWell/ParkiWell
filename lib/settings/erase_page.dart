@@ -31,6 +31,8 @@ bool _hasLeftAccount() => Singleton().hasLeftAccount;
 /// unlocked phone or a tremor tap must never be enough to destroy a medical
 /// history.
 class ErasePage extends StatefulWidget {
+  /// True when there is no account to delete: for a guest, and once the server
+  /// said that the account is gone.
   final bool isGuest;
 
   /// Replaced in tests.

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../Manage/choice_tile.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
+import '../services/home_layout.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -162,6 +163,7 @@ class PriorityChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = value.first;
     final hasChoice = value.chosen.isNotEmpty;
+    final others = HomeLayout.othersBeside(first);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -188,23 +190,27 @@ class PriorityChoices extends StatelessWidget {
         ],
         if (hasChoice) ...[
           const SizedBox(height: AppSpace.section),
-          const SectionHeading(
+          SectionHeading(
             title: 'Also important (optional)',
-            description: 'These come next on Home.',
+            description: [
+              'On Home, their shortcuts and their rows in This week come right '
+                  'after your first choice.',
+              if (others.contains(CareFocus.medications))
+                'Medications also show more about your next dose.',
+            ].join(' '),
           ),
           const SizedBox(height: AppSpace.heading),
           ChoiceGrid(
-            columns: 3,
+            columns: others.length.clamp(1, 3),
             minCellWidth: 104,
             children: [
-              for (final focus in CareFocus.values)
-                if (focus != first)
-                  ChoiceTile(
-                    label: careFocusWords(focus).label,
-                    selected: value.includes(focus),
-                    exclusive: false,
-                    onTap: () => _toggleOther(focus),
-                  ),
+              for (final focus in others)
+                ChoiceTile(
+                  label: careFocusWords(focus).label,
+                  selected: value.includes(focus),
+                  exclusive: false,
+                  onTap: () => _toggleOther(focus),
+                ),
             ],
           ),
         ],

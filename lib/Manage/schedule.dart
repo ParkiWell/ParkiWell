@@ -392,6 +392,11 @@ class _DueCard extends StatelessWidget {
                     width: double.infinity,
                     child: ModernButton(
                       text: 'Mark as taken',
+                      semanticLabel: markAsTakenFor(
+                        context,
+                        item.entry.name,
+                        item.next?.slot,
+                      ),
                       prefersOneLine: true,
                       // The dock holds the one filled button of this page.
                       isOutlined: true,

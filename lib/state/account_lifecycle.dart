@@ -645,11 +645,12 @@ class AccountLifecycle {
     _notify();
   }
 
+  /// Deletes the account with its records and erases this device. Without an
+  /// account, or once the server said that it is gone, only this device has
+  /// records, and the erasure needs no session and no connection.
   Future<bool> deleteAccount() async {
     try {
-      // A guest's records exist only on this device, so there is no server
-      // copy to delete first.
-      if (_account.isGuest) {
+      if (_account.isGuest || _account.isAccountGone) {
         accountDeletionWasPartial = false;
         return await _eraseDevice();
       }
