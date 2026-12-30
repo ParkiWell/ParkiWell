@@ -28,6 +28,23 @@ class FilterField extends StatelessWidget {
     this.isActive = false,
   });
 
+  static TextStyle? _valueStyle(BuildContext context) =>
+      Theme.of(context).textTheme.titleSmall;
+
+  static double _iconSize(BuildContext context) => scaledIconSize(context, 18);
+
+  /// Whether each word of [value] fits a field that is [width] wide.
+  bool _fits(BuildContext context, double width) {
+    final wanted = MediaQuery.textScalerOf(context);
+    final possible = wholeWordScaler(
+      context,
+      texts: [label, value],
+      style: _valueStyle(context),
+      width: width - AppSpace.s4 * 2 - AppSpace.s2 - _iconSize(context),
+    );
+    return possible.scale(10) >= wanted.scale(10);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -68,7 +85,7 @@ class FilterField extends StatelessWidget {
                           WholeWordText(label, style: textTheme.bodySmall),
                           WholeWordText(
                             value,
-                            style: textTheme.titleSmall?.copyWith(
+                            style: _valueStyle(context)?.copyWith(
                               color: isActive ? colors.onPrimaryTint : null,
                             ),
                           ),
@@ -78,7 +95,7 @@ class FilterField extends StatelessWidget {
                     const SizedBox(width: AppSpace.s2),
                     Icon(
                       AppIcons.down,
-                      size: scaledIconSize(context, 18),
+                      size: _iconSize(context),
                       color: colors.textTertiary,
                     ),
                   ],
@@ -90,6 +107,53 @@ class FilterField extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two filters beside each other. One stands below the other with large text, and
+/// where a word of their values would break.
+class FilterBar extends StatelessWidget {
+  final FilterField first;
+  final FilterField second;
+
+  /// The width of [first] for each part of [second].
+  final double ratio;
+
+  const FilterBar({
+    super.key,
+    required this.first,
+    required this.second,
+    this.ratio = 1,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final room = box.maxWidth - AppSpace.s3;
+      final firstWidth = room * ratio / (ratio + 1);
+      if (usesLargeText(context) ||
+          !first._fits(context, firstWidth) ||
+          !second._fits(context, room - firstWidth)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            first,
+            const SizedBox(height: AppSpace.s3),
+            second,
+          ],
+        );
+      }
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: firstWidth, child: first),
+            const SizedBox(width: AppSpace.s3),
+            Expanded(child: second),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// How many records are in view, and the way back to all of them while a filter

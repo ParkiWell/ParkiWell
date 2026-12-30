@@ -22,6 +22,7 @@ import 'dose_history_screen.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
+import 'medication_name.dart';
 import 'record_doses.dart';
 
 /// Every saved medication with its schedule and its next dose, and below them the
@@ -278,13 +279,12 @@ class _StoppedRow extends StatelessWidget {
     stackedGap: 0,
     trailing: Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-      child: Semantics(
-        label: 'Start ${entry.name} again',
-        child: OutlinedButton(
-          onPressed: onRestart,
-          child: ExcludeSemantics(
-            child: Text('Start again', textScaler: buttonTextScaler(context)),
-          ),
+      child: OutlinedButton(
+        onPressed: onRestart,
+        child: Text(
+          'Start again',
+          semanticsLabel: 'Start ${entry.name} again',
+          textScaler: buttonTextScaler(context),
         ),
       ),
     ),
@@ -367,7 +367,7 @@ class _DueCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: WholeWordText(
+                  child: MedicationName(
                     item.entry.name,
                     style: textTheme.titleLarge,
                   ),
@@ -439,7 +439,7 @@ class _LaterRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    WholeWordText(
+                    MedicationName(
                       item.entry.name,
                       style: textTheme.titleMedium,
                     ),

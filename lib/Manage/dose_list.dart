@@ -10,6 +10,7 @@ import '../widgets/modern_button.dart';
 import '../widgets/smooth_size.dart';
 import 'dose_mark.dart';
 import 'medication_day.dart';
+import 'medication_name.dart';
 
 /// The doses of a day in time order.
 ///
@@ -89,6 +90,7 @@ class _DoseRowState extends State<_DoseRow> {
   Widget build(BuildContext context) {
     final dose = widget.dose;
     final showName = widget.showName;
+    final isLarge = usesLargeText(context);
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final now = DateTime.now();
@@ -120,7 +122,11 @@ class _DoseRowState extends State<_DoseRow> {
                 ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           );
     final name = showName
-        ? WholeWordText(dose.name, style: textTheme.titleSmall)
+        ? MedicationName(
+            dose.name,
+            style: textTheme.titleSmall,
+            trailing: isLarge ? null : timeText,
+          )
         : null;
     final status = MetadataLine(
       facts,
@@ -129,7 +135,6 @@ class _DoseRowState extends State<_DoseRow> {
       ),
     );
     final mark = DosePhaseMark(phase, animate: widget.isSettling);
-    final isLarge = usesLargeText(context);
     const gap = AppSpace.s3;
     final button = !_hasRoomForButton
         ? const SizedBox(width: double.infinity)
@@ -194,19 +199,7 @@ class _DoseRowState extends State<_DoseRow> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (name == null)
-                                ?timeText
-                              else if (timeText == null)
-                                name
-                              else
-                                AdaptiveRow(
-                                  stackedGap: 0,
-                                  trailing: timeText,
-                                  child: name,
-                                ),
-                              status,
-                            ],
+                            children: [?name ?? timeText, status],
                           ),
                         ),
                       ],

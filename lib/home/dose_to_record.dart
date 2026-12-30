@@ -89,7 +89,7 @@ class DoseToRecord extends StatelessWidget {
       if (summed) ...[
         const SizedBox(height: AppSpace.s2),
         for (final dose in doses)
-          Text(
+          WholeWordText(
             dose.details.isEmpty ? dose.name : '${dose.name}, ${dose.details}',
             style: line,
           ),

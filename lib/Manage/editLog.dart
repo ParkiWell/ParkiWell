@@ -14,6 +14,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
 import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/day_chooser.dart';
@@ -546,8 +547,12 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
                     setState(() => _symptomError = null);
                   }
                 },
-                decoration: const InputDecoration(
-                  hintText: 'Add any details you want to remember.',
+                decoration: InputDecoration(
+                  // The label says enough, and with large text the hint would
+                  // fill the screen.
+                  hintText: usesLargeText(context)
+                      ? null
+                      : 'Add any details you want to remember.',
                   hintMaxLines: 5,
                 ),
               ),

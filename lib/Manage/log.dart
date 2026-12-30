@@ -4,7 +4,6 @@ import '../services/symptom_trend.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
-import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
@@ -179,21 +178,7 @@ class _LogScreenState extends State<LogScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (usesLargeText(context)) ...[
-          symptom,
-          const SizedBox(height: AppSpace.s3),
-          period,
-        ] else
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: symptom),
-                const SizedBox(width: AppSpace.s3),
-                Expanded(child: period),
-              ],
-            ),
-          ),
+        FilterBar(first: symptom, second: period),
         const SizedBox(height: AppSpace.s2),
         if (_count > 0)
           FilteredCount(

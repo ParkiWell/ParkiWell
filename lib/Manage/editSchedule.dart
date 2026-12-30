@@ -13,7 +13,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart';
-import '../widgets/adaptive_layout.dart' show usesLargeText;
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
@@ -23,6 +23,7 @@ import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
+import 'medication_name.dart';
 import 'reminder_state.dart';
 import '../widgets/smooth_size.dart';
 
@@ -596,7 +597,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (name.isNotEmpty) Text(name, style: textTheme.bodyLarge),
+                if (name.isNotEmpty)
+                  MedicationName(name, style: textTheme.bodyLarge),
                 if (details.isNotEmpty)
                   Text(details, style: textTheme.bodyMedium),
               ],
@@ -605,7 +607,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         ),
         Semantics(
           liveRegion: true,
-          child: Text(_describe(context), style: textTheme.bodyLarge),
+          child: WholeWordText(_describe(context), style: textTheme.bodyLarge),
         ),
         if (_times.isEmpty)
           Text(

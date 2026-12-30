@@ -17,6 +17,7 @@ import '../widgets/updates_while_shown.dart';
 import 'dose_mark.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
+import 'medication_name.dart';
 import 'record_filter.dart';
 import 'record_doses.dart';
 
@@ -294,21 +295,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
           onChoose: _hasEarlier || _hasLater ? _chooseMonth : null,
         ),
         const SizedBox(height: AppSpace.s3),
-        if (usesLargeText(context)) ...[
-          medication,
-          const SizedBox(height: AppSpace.s3),
-          status,
-        ] else
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 3, child: medication),
-                const SizedBox(width: AppSpace.s3),
-                Expanded(flex: 2, child: status),
-              ],
-            ),
-          ),
+        FilterBar(first: medication, second: status, ratio: 1.5),
         const SizedBox(height: AppSpace.s2),
         if (_count > 0)
           FilteredCount(
@@ -483,7 +470,7 @@ class DoseHistoryRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (showsName)
-                        WholeWordText(dose.name, style: textTheme.titleSmall),
+                        MedicationName(dose.name, style: textTheme.titleSmall),
                       if (scheduled != null)
                         Text(
                           scheduled,

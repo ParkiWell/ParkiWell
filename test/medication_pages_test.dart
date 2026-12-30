@@ -1,0 +1,497 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Main/manage.dart';
+import 'package:parkiwell/Manage/dose_history_screen.dart';
+import 'package:parkiwell/Manage/editLog.dart';
+import 'package:parkiwell/Manage/editSchedule.dart';
+import 'package:parkiwell/Manage/log.dart';
+import 'package:parkiwell/Manage/medication_detail_screen.dart';
+import 'package:parkiwell/Manage/record_filter.dart';
+import 'package:parkiwell/Manage/schedule.dart';
+import 'package:parkiwell/home/dose_recorder.dart';
+import 'package:parkiwell/home/dose_sheet.dart';
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
+import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'phone.dart';
+import 'real_font.dart';
+import 'semantics_roles.dart';
+import 'whole_words.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadAppFont);
+
+  late Singleton store;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({
+      'parkiwell_main_tutorial_completed_v1': true,
+    });
+    store = Singleton()
+      ..firstTime = false
+      ..page = AppTab.home;
+    store.log.clear();
+    store.logIDs.clear();
+    store.schedule.clear();
+    store.scheduleIDs.clear();
+    store.medicationEvents.clear();
+  });
+
+  final now = DateTime.now();
+
+  /// Midnight of a day that many days ago.
+  DateTime ago(int days) => DateTime(now.year, now.month, now.day - days);
+
+  void addMedication(
+    String id,
+    String name, {
+    String details = '',
+    String times = '00:00',
+    DateTime? endsAt,
+  }) {
+    store.schedule.add(
+      MedicationRow.of(
+        name: name,
+        details: details,
+        days: 'Everyday',
+        times: times,
+        endsAt: endsAt,
+      ),
+    );
+    store.scheduleIDs.add(id);
+  }
+
+  void addDose(String id, String name, DateTime slot, {bool taken = true}) =>
+      store.medicationEvents.add({
+        'id': 'e${store.medicationEvents.length}',
+        'schedule_id': id,
+        'medication_name': name,
+        'scheduled_at': slot.toUtc().toIso8601String(),
+        'taken_at': taken ? slot.toUtc().toIso8601String() : null,
+        'status': taken ? 'taken' : 'skipped',
+      });
+
+  Future<void> tapLive(WidgetTester tester, Finder finder) async {
+    await tester.runAsync(() async {
+      await tester.tap(finder);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Waits until the recorder accepts the next dose.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(
+        DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget page, {
+    Size size = const Size(402, 2000),
+    double textScale = 1,
+  }) async {
+    await pumpOnPhone(
+      tester,
+      page is ManageScreen ? Scaffold(body: page) : page,
+      size: size,
+      textScale: textScale,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  bool isStopped(String id) =>
+      MedicationRow(store.schedule[store.scheduleIDs.indexOf(id)]).endsAt !=
+      null;
+
+  group('stopping a medication', () {
+    testWidgets('ends its doses and keeps its records', (tester) async {
+      addMedication('a', 'Levodopa');
+      addDose('a', 'Levodopa', ago(1));
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      expect(find.text('Mark as taken'), findsOneWidget);
+
+      await tapLive(tester, find.text('Stop this medication'));
+      expect(find.text('Stop Levodopa?'), findsOneWidget);
+      expect(find.textContaining('Your dose history stays'), findsOneWidget);
+      await tapLive(tester, find.text('Cancel'));
+      expect(isStopped('a'), isFalse);
+
+      await tapLive(tester, find.text('Stop this medication'));
+      await tapLive(tester, find.text('Stop medication'));
+      expect(isStopped('a'), isTrue);
+      expect(find.text('Levodopa stopped'), findsOneWidget);
+      expect(find.text('Stopped today'), findsOneWidget);
+      expect(find.text('Mark as taken'), findsNothing);
+      expect(find.text('Stop this medication'), findsNothing);
+      expect(store.medicationEvents, hasLength(1));
+
+      await tapLive(tester, find.text('Undo'));
+      expect(isStopped('a'), isFalse);
+      expect(find.text('Mark as taken'), findsOneWidget);
+    });
+
+    testWidgets('moves it to its own section, and one button starts it again', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa');
+      addMedication('b', 'Rasagiline', endsAt: ago(3));
+      addMedication('c', 'Pramipexole', endsAt: ago(1));
+      await pump(tester, const ScheduleScreen());
+      final heading = find.text('Stopped medications');
+      double top(Finder finder) => tester.getTopLeft(finder).dy;
+      expect(top(find.text('Levodopa')), lessThan(top(heading)));
+      expect(top(heading), lessThan(top(find.text('Pramipexole'))));
+      // The one that was stopped last comes first.
+      expect(
+        top(find.text('Pramipexole')),
+        lessThan(top(find.text('Rasagiline'))),
+      );
+      expect(find.text('Stopped yesterday'), findsOneWidget);
+
+      await tapLive(tester, find.text('Start again').last);
+      expect(isStopped('b'), isFalse);
+      expect(isStopped('c'), isTrue);
+      expect(find.text('Rasagiline started again'), findsOneWidget);
+      expect(top(find.text('Rasagiline').first), lessThan(top(heading)));
+    });
+
+    testWidgets('is offered before deleting, and deleting says what goes', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa');
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      expect(
+        tester.getTopLeft(find.text('Stop this medication')).dy,
+        lessThan(tester.getTopLeft(find.text('Delete medication')).dy),
+      );
+      await tapLive(tester, find.text('Delete medication'));
+      expect(find.textContaining('for good'), findsOneWidget);
+      expect(find.textContaining('stop the medication instead'), findsOne);
+      expect(
+        tester.getTopLeft(find.text('Keep medication')).dy,
+        lessThan(tester.getTopLeft(find.text('Delete')).dy),
+      );
+      await tapLive(tester, find.text('Keep medication'));
+      expect(store.schedule, hasLength(1));
+    });
+
+    testWidgets('leaves its records open to correction', (tester) async {
+      addMedication('a', 'Levodopa', endsAt: ago(1));
+      addDose('a', 'Levodopa', ago(2));
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      await tapLive(tester, find.text('Taken at 12:00 AM'));
+      await tapLive(tester, find.text('Change to skipped'));
+      expect(store.medicationEvents.single['status'], 'skipped');
+      await settle(tester);
+
+      // The day it was stopped long after its last dose has no empty chart.
+      expect(find.text('Last 7 days'), findsOneWidget);
+      store.medicationEvents.clear();
+      addDose('a', 'Levodopa', ago(40));
+      store.schedule[0] = MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '00:00',
+        endsAt: ago(39),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      expect(find.text('Last 7 days'), findsNothing);
+      expect(find.text('Earlier doses'), findsOneWidget);
+    });
+  });
+
+  testWidgets('two medications with one name are mentioned on their page', (
+    tester,
+  ) async {
+    addMedication('a', 'Levodopa');
+    addMedication('b', 'Levodopa', times: '00:10');
+    addMedication('c', 'Rasagiline');
+    await pump(tester, const ScheduleScreen());
+    expect(
+      find.text(
+        'Levodopa is listed more than once. Check that each schedule is '
+        'right.',
+      ),
+      findsOneWidget,
+    );
+    await tester.runAsync(() => store.stopMedication('b'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('more than once'), findsNothing);
+  });
+
+  group('the dose history', () {
+    String month(int back) {
+      final first = DateTime(now.year, now.month - back);
+      return '${logMonthNames[first.month - 1]} ${first.year}';
+    }
+
+    DateTime inMonth(int back, int day) =>
+        DateTime(now.year, now.month - back, day);
+
+    bool canTap(WidgetTester tester, String tooltip) =>
+        tester
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip(tooltip),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed !=
+        null;
+
+    testWidgets('goes back month by month to the first record', (tester) async {
+      addMedication('a', 'Levodopa', times: '');
+      addDose('a', 'Levodopa', inMonth(2, 5));
+      addDose('a', 'Levodopa', inMonth(1, 7));
+      addDose('a', 'Levodopa', inMonth(1, 8), taken: false);
+      await pump(tester, const DoseHistoryScreen());
+      expect(find.text(month(0)), findsOneWidget);
+      expect(canTap(tester, 'Later month'), isFalse);
+
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      expect(find.text(month(1)), findsOneWidget);
+      expect(find.byType(DoseHistoryRow), findsAtLeastNWidgets(2));
+      expect(canTap(tester, 'Later month'), isTrue);
+
+      // The end of the month leads on as well.
+      final end = find.widgetWithText(ModernButton, 'Earlier month');
+      await tester.scrollUntilVisible(end, 400);
+      await tester.pumpAndSettle();
+      await tester.tap(end);
+      await tester.pumpAndSettle();
+      expect(find.text(month(2)), findsOneWidget);
+      expect(canTap(tester, 'Earlier month'), isFalse);
+      expect(end, findsNothing);
+
+      await tester.tap(find.byTooltip('Later month'));
+      await tester.pumpAndSettle();
+      expect(find.text(month(1)), findsOneWidget);
+    });
+
+    testWidgets('opens any month from its title', (tester) async {
+      addMedication('a', 'Levodopa');
+      addDose('a', 'Levodopa', inMonth(14, 5));
+      await pump(tester, const DoseHistoryScreen());
+      await tester.tap(find.text(month(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a month'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(month(14)),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text(month(14)));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a month'), findsNothing);
+      expect(find.text(month(14)), findsOneWidget);
+      expect(canTap(tester, 'Earlier month'), isFalse);
+    });
+
+    testWidgets('shows which filter is active and keeps it between months', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa', times: '');
+      addMedication('b', 'Rasagiline', times: '');
+      for (final day in [3, 4]) {
+        addDose('a', 'Levodopa', inMonth(1, day));
+        addDose('b', 'Rasagiline', inMonth(1, day));
+      }
+      await pump(tester, const DoseHistoryScreen(scheduleId: 'a'));
+      List<bool> active() => [
+        for (final field in tester.widgetList<FilterField>(
+          find.byType(FilterField),
+        ))
+          field.isActive,
+      ];
+      expect(active(), [true, false]);
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      expect(active(), [true, false]);
+      expect(find.text('Rasagiline'), findsNothing);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(active(), [false, false]);
+      expect(find.text('Rasagiline'), findsWidgets);
+    });
+
+    testWidgets('names an additional dose', (tester) async {
+      addMedication('a', 'Levodopa');
+      addDose('a', 'Levodopa', inMonth(1, 6));
+      final extra = inMonth(
+        1,
+        6,
+      ).add(const Duration(hours: 5, milliseconds: 1));
+      addDose('a', 'Levodopa', extra);
+      await pump(tester, const DoseHistoryScreen());
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Additional dose'), 400);
+      expect(find.text('Additional dose'), findsOneWidget);
+    });
+  });
+
+  // Long names of medications that people with Parkinson's take.
+  const names = [
+    'Carbidopa-Levodopa-Entacapone',
+    'Dihydroergocryptine',
+    'Apomorphine hydrochloride',
+    'Trihexyphenidyl hydrochloride',
+    'Levodopa-Benserazide',
+    'Rotigotine transdermal patch',
+    'Ropinirole extended release',
+    'Amantadine hydrochloride',
+    'Istradefylline',
+    'Foslevodopa-Foscarbidopa',
+  ];
+
+  for (final scale in [1.0, 1.2, 1.35, 1.6, 2.0, 2.4, 2.76, 3.12]) {
+    testWidgets('no word breaks on a small phone at $scale', (tester) async {
+      Future<void> check(String place) async {
+        final position = tester
+            .stateList<ScrollableState>(find.byType(Scrollable))
+            .where((state) => state.position.axis == Axis.vertical)
+            .first
+            .position;
+        for (var i = 0; ; i++) {
+          expect(splitWords(tester), isEmpty, reason: '$place, view $i');
+          expect(tester.takeException(), isNull, reason: place);
+          if (position.extentAfter < 1 || i > 60) break;
+          position.jumpTo(
+            (position.pixels + 400).clamp(0, position.maxScrollExtent),
+          );
+          await tester.pump();
+        }
+      }
+
+      for (final (index, name) in names.indexed) {
+        addMedication(
+          'm$index',
+          name,
+          details: '25/100 mg, 1 tablet with food',
+          times: index.isEven ? '00:00,23:59' : '',
+          endsAt: index > 7 ? ago(2) : null,
+        );
+        addDose('m$index', name, ago(2), taken: index.isOdd);
+      }
+      store.log.add([formatLogTimestamp(ago(1)), 'Tremor: Left hand', 'Mild']);
+      store.logIDs.add('s');
+
+      for (final (place, page) in <(String, Widget)>[
+        ('Health', const ManageScreen()),
+        ('the medications', const ScheduleScreen()),
+        ('the dose history', const DoseHistoryScreen()),
+        ('the symptom history', const LogScreen()),
+        ('the medication form', const EditScheduleScreen(scheduleId: 'm0')),
+        ('the symptom form', const EditLogScreen()),
+        for (var i = 0; i < names.length; i += 3)
+          (names[i], MedicationDetailScreen(scheduleId: 'm$i')),
+      ]) {
+        await pump(tester, page, size: smallPhone, textScale: scale);
+        await check(place);
+        if (page is ManageScreen) {
+          await tester.tap(find.text('Symptoms'));
+          await tester.pumpAndSettle();
+          await check('the symptoms');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
+  testWidgets('no word breaks in the sheet of a dose', (tester) async {
+    for (final scale in [1.0, 1.35, 2.0, 3.12]) {
+      for (final name in names) {
+        await pump(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDoseSheet(context, [
+                  PlannedDose(scheduleId: 'a', name: name, slot: ago(0)),
+                ], now: now),
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+          size: smallPhone,
+          textScale: scale,
+        );
+        await tester.tap(find.text('Go'));
+        await tester.pumpAndSettle();
+        expect(splitWords(tester), isEmpty, reason: '$name at $scale');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('everything that can be tapped has a role and a name', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    addMedication('a', 'Levodopa', times: '00:00,23:59');
+    addMedication('b', 'Rasagiline', times: '');
+    addMedication('c', 'Pramipexole', endsAt: ago(1));
+    addDose('a', 'Levodopa', ago(1));
+    addDose('a', 'Levodopa', ago(2), taken: false);
+    addDose('c', 'Pramipexole', ago(2));
+    store.log.add([formatLogTimestamp(ago(1)), 'Tremor: Left hand', 'Mild']);
+    store.logIDs.add('s');
+
+    for (final (place, page, headings) in <(String, Widget, List<String>)>[
+      ('Health', const ManageScreen(), ["Today's medications"]),
+      (
+        'the medications',
+        const ScheduleScreen(),
+        ['Doses to record', 'Stopped medications'],
+      ),
+      (
+        'a medication',
+        const MedicationDetailScreen(scheduleId: 'a'),
+        ['Levodopa', 'Schedule', 'Last 7 days', 'Earlier doses'],
+      ),
+      (
+        'a stopped one',
+        const MedicationDetailScreen(scheduleId: 'c'),
+        ['Pramipexole', 'Schedule'],
+      ),
+      ('the dose history', const DoseHistoryScreen(), const []),
+      ('the symptom history', const LogScreen(), const []),
+      ('the medication form', const EditScheduleScreen(), ['Dose times']),
+      ('the symptom form', const EditLogScreen(), ['Symptom', 'Severity']),
+    ]) {
+      await pump(tester, page);
+      expect(tapsWithoutRole(tester), isEmpty, reason: place);
+      for (final heading in headings) {
+        expect(
+          tester.getSemantics(find.text(heading).first),
+          isSemantics(isHeader: true),
+          reason: '$heading in $place',
+        );
+      }
+      if (page is ManageScreen) {
+        await tester.tap(find.text('Symptoms'));
+        await tester.pumpAndSettle();
+        expect(tapsWithoutRole(tester), isEmpty, reason: 'the symptoms');
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+    handle.dispose();
+  });
+}
