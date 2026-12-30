@@ -8,6 +8,7 @@ import '../widgets/liquid_glass.dart' show SectionHeading;
 import 'motion_analysis.dart' show motionCoachEngineVersion;
 import 'motion_coach_preferences.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
 
 /// A short summary under the measured results of a routine.
@@ -120,7 +121,7 @@ class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
                 in (generated == null ? measured : <String>[generated]).indexed)
               Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : AppSpace.s2),
-                child: Text(line, style: text.bodyLarge),
+                child: ScoreText(line, style: text.bodyLarge),
               ),
             const SizedBox(height: AppSpace.s2),
             Text(
@@ -197,10 +198,10 @@ String? _exerciseName(MotionSessionStep step) {
 String? _closestAndLeastClose(MotionSessionStep step) {
   final List<(String, int)> scores =
       <(String, double?)>[
-            ('range of motion', step.rangeScore),
-            ('pace', step.tempoScore),
-            ('smoothness', step.smoothnessScore),
-            ('left and right symmetry', step.symmetryScore),
+            ('Range of motion', step.rangeScore),
+            ('Pace', step.tempoScore),
+            ('Smoothness', step.smoothnessScore),
+            ('Left and right symmetry', step.symmetryScore),
           ]
           .where(((String, double?) score) => score.$2 != null)
           .map(((String, double?) score) => (score.$1, score.$2!.round()))
@@ -213,6 +214,6 @@ String? _closestAndLeastClose(MotionSessionStep step) {
   if (name == null) return null;
   // A tie leaves nothing to single out.
   if (high == scores[1].$2 || low == scores[scores.length - 2].$2) return null;
-  return '$name: The closest match to the reference movement was $best '
-      '($high/100). The least close was $least ($low/100).';
+  return '$name: $best matched the reference movement most closely '
+      '($high/100). $least matched it least closely ($low/100).';
 }

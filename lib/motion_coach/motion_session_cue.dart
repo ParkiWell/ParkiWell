@@ -31,7 +31,6 @@ class MotionMessage {
     this.icon,
     this.detail,
     this.spoken,
-    this.isSilent = false,
   });
 
   /// The on-screen form of an engine cue.
@@ -56,7 +55,7 @@ class MotionMessage {
       ExerciseCueKind.amplitude ||
       ExerciseCueKind.symmetry ||
       ExerciseCueKind.straighterElbows ||
-      ExerciseCueKind.straighterKnee => 'Only if comfortable.',
+      ExerciseCueKind.straighterKnee => onlyIfComfortable,
       _ => null,
     },
     spoken: cue.text,
@@ -79,14 +78,19 @@ class MotionMessage {
   /// What speech and screen readers say when it differs from [text].
   final String? spoken;
 
-  /// True for a message that has no recording, so the coach does not say it. A
-  /// screen reader announces it instead.
-  final bool isSilent;
-
   String get sentence => spoken ?? text;
 
-  /// What the coach says, or null for a message that is only shown.
-  String? get voiced => isSilent ? null : sentence;
+  /// What a screen reader says: [sentence] and then [detail], with the condition
+  /// of a suggestion only once.
+  String get label {
+    final String? detail = this.detail;
+    if (detail == null ||
+        (detail == onlyIfComfortable && sentence.contains('if comfortable'))) {
+      return sentence;
+    }
+    // Without a period, both would be read as one sentence.
+    return '$sentence${sentence.endsWith('.') ? '' : '.'} $detail';
+  }
 }
 
 /// The sign beside a cue. Praise always has a check, and only praise has one.
@@ -102,6 +106,9 @@ IconData? _iconFor(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.differentMovement => AppIcons.refresh,
   _ => AppIcons.movement,
 };
+
+/// The condition of a suggestion, on a line of its own.
+const String onlyIfComfortable = 'Only if comfortable.';
 
 /// The engine's encouragement for a movement that did not earn praise.
 const String neutralEncouragement = 'Keep going at your own pace.';
@@ -146,7 +153,7 @@ String cueWords(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.smoothness => 'Smooth',
   ExerciseCueKind.symmetry => 'Evenly',
   ExerciseCueKind.alternation => 'Other side',
-  ExerciseCueKind.returnToStart => 'Go back',
+  ExerciseCueKind.returnToStart => 'Return',
   ExerciseCueKind.bothSides => 'Both sides',
   ExerciseCueKind.sideLean => 'Stay tall',
   ExerciseCueKind.straighterElbows ||
@@ -200,11 +207,10 @@ const MotionMessage motionEndsSoon = MotionMessage(
 const Map<String, String> _praiseWords = <String, String>{
   neutralEncouragement: 'Keep going',
   'Your range of motion increased.': 'More range',
-  'Your pace was slower this time.': 'Good pace',
-  'That repetition was smoother.': 'Smooth',
+  'Your pace was slower this time.': 'Slower pace',
+  'That repetition was smoother.': 'Smoother',
   'Your upper body stayed upright.': 'Upright',
   'Your arms were straighter this time.': 'Straight',
-  'Both sides moved together.': 'Both sides',
   'Your largest range of motion this session.': 'Largest',
   "You reached the guide's full range.": 'Full range',
 };
@@ -253,9 +259,9 @@ class MotionMessageBand extends StatelessWidget {
     final double size = motionHeadlineSize(context);
     final String? detail = message.detail;
     return Semantics(
-      liveRegion: message.isSilent || !MotionSpokenAloud.of(context),
+      liveRegion: !MotionSpokenAloud.of(context),
       container: true,
-      label: <String>[message.sentence, ?detail].join(' '),
+      label: message.label,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(

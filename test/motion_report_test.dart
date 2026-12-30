@@ -905,7 +905,7 @@ void main() {
       platform.complete(analysisOf(replaySamples(_armRaise, clearView: true)));
       await settle(tester);
       expect(find.text('Cancel and delete'), findsNothing);
-      expect(find.text('Session results'), findsOneWidget);
+      expect(find.text('Exercise report'), findsOneWidget);
       expect(history.entries, hasLength(1));
     });
 

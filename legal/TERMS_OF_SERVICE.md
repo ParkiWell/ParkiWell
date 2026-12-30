@@ -51,7 +51,7 @@ If you record information about someone else, such as a person you care for, you
 
 ## 8. Your account
 
-You can use most of ParkiWell without an account. An account is required for backup and the community.
+You can use most of ParkiWell without an account. An account is required for online backup and community posts.
 
 - Give accurate information, keep your sign-in details private, and tell us promptly if you think someone else has used your account.
 - You are responsible for what happens under your account, except where the law says otherwise or the cause was our failure to protect it.

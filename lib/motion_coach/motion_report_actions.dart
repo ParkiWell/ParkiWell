@@ -132,7 +132,8 @@ Future<bool> confirmDeleteReport(
     title: 'Delete this result?',
     message:
         'The score, report, and repetition data will be permanently deleted '
-        'from this device, and from your account if they were backed up.',
+        'from this device, and from your account if they were backed up. '
+        "Your practice history won't change.",
     primary: const DialogChoice<bool>(
       'Delete result',
       true,

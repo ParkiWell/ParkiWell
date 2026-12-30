@@ -472,7 +472,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
 }
 
 const String _safetySentence = 'Move within a comfortable range, and stop if '
-    'you feel pain, dizziness, or discomfort.';
+    'you feel pain, dizziness, or shortness of breath.';
 
 final class _ReportBuilder {
   _ReportBuilder(this.comparison, this.usualRomDeg)

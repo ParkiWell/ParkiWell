@@ -176,8 +176,6 @@ void main() {
         ),
       );
       for (final String text in guidance) {
-        // This one is only shown, because it has no recording.
-        if (text == 'Stay in the middle') continue;
         if (text.contains(r'${_name(hidden)}')) {
           for (final String part in parts) {
             expect(lines, contains(text.replaceAll(r'${_name(hidden)}', part)));

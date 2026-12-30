@@ -87,7 +87,7 @@ void main() {
     await practice(tester);
     expect(find.text('Step 1 of 4'), findsOneWidget);
     for (int step = 0; step < 3; step += 1) {
-      await tester.tap(find.text('Move back'));
+      await tester.tap(find.text('Move farther away'));
       await run(tester, 700);
     }
     await tester.tap(find.text('Next'));
