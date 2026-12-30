@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
@@ -798,6 +799,10 @@ class Singleton extends ChangeNotifier {
   bool get isOnline => _status.isOnline;
   DateTime? get lastSyncAt => _status.lastSyncAt;
   bool get isSyncInProgress => _sync.isSyncInProgress;
+
+  /// See [RecordSync.isSaving].
+  @visibleForTesting
+  bool get isSaving => _sync.isSaving;
 
   /// See [RecordSync.localPersistenceFailed].
   bool get localPersistenceFailed => _sync.localPersistenceFailed;

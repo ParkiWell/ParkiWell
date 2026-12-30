@@ -85,18 +85,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapLive(WidgetTester tester, String text) async {
-    await tester.runAsync(() async {
-      await tester.tap(find.text(text));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-    });
-    await tester.pumpAndSettle();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pumpAndSettle();
-  }
-
   final name = find.byType(TextField).first;
   final details = find.byType(TextField).last;
 
@@ -108,7 +96,7 @@ void main() {
       add('a', 'Levodopa', details: '1 tablet');
       await open(tester, const EditScheduleScreen());
       await tester.enterText(name, ' levodopa');
-      await tapLive(tester, 'Save medication');
+      await tapAndSettle(tester, find.text('Save medication'));
       expect(
         find.text('You already have a medication named Levodopa'),
         findsOneWidget,
@@ -118,7 +106,7 @@ void main() {
         findsOneWidget,
         reason: 'It says which one that is.',
       );
-      await tapLive(tester, 'Open it');
+      await tapAndSettle(tester, find.text('Open it'));
       expect(find.byType(MedicationDetailScreen), findsOneWidget);
       expect(find.byType(EditScheduleScreen), findsNothing);
       expect(store.schedule, hasLength(1));
@@ -128,8 +116,8 @@ void main() {
       add('a', 'Levodopa');
       await open(tester, const EditScheduleScreen());
       await tester.enterText(name, 'Levodopa');
-      await tapLive(tester, 'Save medication');
-      await tapLive(tester, 'Add anyway');
+      await tapAndSettle(tester, find.text('Save medication'));
+      await tapAndSettle(tester, find.text('Add anyway'));
       expect(store.schedule, hasLength(2));
       expect(repeatedNames(MedicationEntry.readAll(store)), ['Levodopa']);
     });
@@ -138,8 +126,8 @@ void main() {
       add('a', 'Levodopa');
       await open(tester, const EditScheduleScreen());
       await tester.enterText(name, 'Levodopa');
-      await tapLive(tester, 'Save medication');
-      await tapLive(tester, 'Keep editing');
+      await tapAndSettle(tester, find.text('Save medication'));
+      await tapAndSettle(tester, find.text('Keep editing'));
       expect(find.byType(EditScheduleScreen), findsOneWidget);
       expect(store.schedule, hasLength(1));
     });
@@ -148,10 +136,10 @@ void main() {
       add('a', 'Levodopa', endsAt: DateTime(2026, 11));
       await open(tester, const EditScheduleScreen());
       await tester.enterText(name, 'Levodopa');
-      await tapLive(tester, 'Save medication');
+      await tapAndSettle(tester, find.text('Save medication'));
       expect(find.textContaining('stopped medications'), findsOneWidget);
       // One that was stopped does not count as a repeated name.
-      await tapLive(tester, 'Add anyway');
+      await tapAndSettle(tester, find.text('Add anyway'));
       expect(repeatedNames(MedicationEntry.readAll(store)), isEmpty);
     });
   });
@@ -185,7 +173,7 @@ void main() {
       await open(tester, const EditScheduleScreen(scheduleId: 'a'));
       await tester.enterText(details, 'with food');
       changeElsewhere('a', times: '08:00,12:00');
-      await tapLive(tester, 'Save changes');
+      await tapAndSettle(tester, find.text('Save changes'));
       expect(find.byType(EditScheduleScreen), findsNothing);
       expect(stored('a'), ['Levodopa', 'with food', 'Everyday', '08:00,12:00']);
     });
@@ -196,7 +184,7 @@ void main() {
       await tester.enterText(details, 'with food');
       await tester.tap(find.text('Noon'));
       changeElsewhere('a', times: '08:00,18:00');
-      await tapLive(tester, 'Save changes');
+      await tapAndSettle(tester, find.text('Save changes'));
       expect(
         find.text('This medication was changed on another device'),
         findsOneWidget,
@@ -209,7 +197,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tapLive(tester, 'Use the other version');
+      await tapAndSettle(tester, find.text('Use the other version'));
       expect(
         stored('a'),
         ['Levodopa', 'with food', 'Everyday', '08:00,18:00'],
@@ -222,9 +210,9 @@ void main() {
       await open(tester, const EditScheduleScreen(scheduleId: 'a'));
       await tester.tap(find.text('Noon'));
       changeElsewhere('a', times: '');
-      await tapLive(tester, 'Save changes');
+      await tapAndSettle(tester, find.text('Save changes'));
       expect(find.textContaining('On the other device: None'), findsOneWidget);
-      await tapLive(tester, 'Keep my changes');
+      await tapAndSettle(tester, find.text('Keep my changes'));
       expect(stored('a').last, '08:00,12:00');
     });
 
@@ -234,12 +222,12 @@ void main() {
       await tester.enterText(details, 'with food');
       store.schedule.clear();
       store.scheduleIDs.clear();
-      await tapLive(tester, 'Save changes');
+      await tapAndSettle(tester, find.text('Save changes'));
       expect(
         find.text('This medication was deleted on another device'),
         findsOneWidget,
       );
-      await tapLive(tester, 'Save as new');
+      await tapAndSettle(tester, find.text('Save as new'));
       expect(store.schedule.single.take(2), ['Levodopa', 'with food']);
       expect(store.scheduleIDs.single, isNot('a'));
       expect(find.text('Levodopa added'), findsOneWidget);

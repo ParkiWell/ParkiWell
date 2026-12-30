@@ -37,7 +37,7 @@ void main() {
     expect(find.text('Scheduled for 8:00 AM, in 40 minutes'), findsOneWidget);
 
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
 
     expect(
       tester.getSize(find.byType(MedicationCard)).width,
@@ -67,18 +67,18 @@ void main() {
     home.addMedication('m1', 'Levodopa', '08:00');
     await home.pump(tester);
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     await home.wait(tester, DoseRecorder.defaultSettle);
 
     await home.tapAndSave(tester, find.text('Undo'));
-    await home.waitFor(tester, () => !home.shows('Undo'));
+    await waitUntil(tester, () => !home.shows('Undo'));
     await home.wait(tester, DoseRecorder.defaultSettle);
 
     expect(home.statuses, ['scheduled']);
     expect(take(), findsOneWidget);
 
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     expect(home.statuses, ['taken']);
   });
 
@@ -86,7 +86,7 @@ void main() {
     home.addMedication('m1', 'Levodopa', '08:00,12:00');
     await home.pump(tester);
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     await tester.pump(const Duration(milliseconds: 400));
     final height = tester.getSize(find.byType(MedicationCard)).height;
 
@@ -103,7 +103,7 @@ void main() {
     home.addMedication('m1', 'Levodopa', '08:00');
     await home.pump(tester);
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     await tester.pump(const Duration(milliseconds: 400));
 
     final undo = tester.getCenter(find.text('Undo'));
@@ -129,7 +129,7 @@ void main() {
       await tester.tapAt(button);
       await tester.tapAt(button);
     });
-    await home.waitFor(
+    await waitUntil(
       tester,
       () => home.inCard(find.text('Taken at 7:20 AM')).evaluate().isNotEmpty,
     );
@@ -137,7 +137,7 @@ void main() {
     expect(home.store.medicationEvents, hasLength(1));
 
     // The next dose has just rolled in and is still settling.
-    await home.waitFor(
+    await waitUntil(
       tester,
       () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
     );
@@ -150,7 +150,7 @@ void main() {
     );
 
     await tester.runAsync(() => tester.tapAt(button));
-    await home.waitFor(tester, () => home.store.medicationEvents.length == 2);
+    await waitUntil(tester, () => home.store.medicationEvents.length == 2);
   });
 
   testWidgets('a screen reader hears only the question on the card', (
@@ -173,14 +173,14 @@ void main() {
     await home.pump(tester);
     final button = tester.getCenter(take());
     await home.tapAndSave(tester, take());
-    await home.waitFor(
+    await waitUntil(
       tester,
       () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
     );
     await home.wait(tester, MedicationCard.settle);
 
     await tester.runAsync(() => tester.tapAt(button));
-    await home.waitFor(tester, () => home.shows('Record another dose?'));
+    await waitUntil(tester, () => home.shows('Record another dose?'));
     expect(
       find.text('Levodopa is already recorded as taken at 7:20 AM.'),
       findsOneWidget,
@@ -188,9 +188,9 @@ void main() {
     expect(home.store.medicationEvents, hasLength(1));
     await tester.pump(kTouchSettle * 2);
     await home.tapAndSave(tester, find.text('Record another dose'));
-    await home.waitFor(tester, () => home.store.medicationEvents.length == 2);
+    await waitUntil(tester, () => home.store.medicationEvents.length == 2);
     expect(home.statuses, ['taken', 'taken']);
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
   });
 
   // Large text puts the button of one medication where the button of another
@@ -235,7 +235,7 @@ void main() {
         final point =
             tester.getTopLeft(buttons.at(index)) + const Offset(60, 8);
         await tester.runAsync(() => tester.tapAt(point));
-        await home.waitFor(tester, () => home.shows('Undo'));
+        await waitUntil(tester, () => home.shows('Undo'));
         for (var i = 0; i < 12; i++) {
           await tester.pump(const Duration(milliseconds: 20));
         }
@@ -270,7 +270,7 @@ void main() {
     expect(home.inCard(find.text('Levodopa')), findsOneWidget);
     expect(home.inCard(find.text('Rasagiline')), findsOneWidget);
     await home.tapAndSave(tester, find.text('Mark both as taken'));
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
 
     expect(home.statuses, ['taken', 'taken']);
     expect(home.inCard(find.text('Levodopa and Rasagiline')), findsOneWidget);
@@ -288,7 +288,7 @@ void main() {
     await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Taken at 8:00 AM'));
-    await home.waitFor(tester, () => home.store.medicationEvents.isNotEmpty);
+    await waitUntil(tester, () => home.store.medicationEvents.isNotEmpty);
     await tester.pump(MedicationCard.settle);
 
     final event = home.store.medicationEvents.single;
@@ -307,7 +307,7 @@ void main() {
     await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Mark as skipped'));
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(home.inCard(find.text('Marked as skipped')), findsOneWidget);
     expect(find.textContaining('Taken at'), findsNothing);
@@ -323,7 +323,7 @@ void main() {
     expect(find.text('Mark as taken'), findsOneWidget);
 
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     expect(home.inDay(find.text('Levodopa')), findsOneWidget);
     expect(home.inDay(find.textContaining('Taken at')), findsOneWidget);
   });
@@ -342,11 +342,11 @@ void main() {
     await tester.tap(find.text('Levodopa').last);
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Mark as skipped'));
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
 
     expect(home.store.medicationEvents.single['schedule_id'], 'm2');
     expect(home.statuses, ['skipped']);
-    await home.waitFor(
+    await waitUntil(
       tester,
       () => home.inCard(find.text('Rasagiline')).evaluate().isEmpty,
     );
@@ -381,7 +381,7 @@ void main() {
     final handle = tester.ensureSemantics();
     final button = find.bySemanticsLabel('Mark Vitamin D as taken');
     await home.tapAndSave(tester, button);
-    await home.waitFor(tester, () => home.shows('Undo'));
+    await waitUntil(tester, () => home.shows('Undo'));
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(button, findsNothing);
@@ -394,7 +394,7 @@ void main() {
 
     await home.wait(tester, DoseRecorder.defaultSettle);
     await home.tapAndSave(tester, find.text('Undo'));
-    await home.waitFor(tester, () => button.evaluate().isNotEmpty);
+    await waitUntil(tester, () => button.evaluate().isNotEmpty);
     expect(home.statuses, ['scheduled']);
     handle.dispose();
   });

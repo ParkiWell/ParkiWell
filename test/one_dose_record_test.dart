@@ -195,24 +195,17 @@ void main() {
     await pumpOnPhone(tester, const Scaffold(body: ManageScreen()));
     await tester.pump(const Duration(seconds: 1));
 
-    Future<void> tapLive(Finder finder) async {
-      await tester.runAsync(() async {
-        await tester.tap(finder);
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-      });
-      await tester.pump();
+    /// Taps and waits until a new dialog accepts touches.
+    Future<void> tapAndRead(Finder finder) async {
+      await tapLive(tester, finder);
       await tester.pump(kTouchSettle * 2);
     }
 
     final take = find.widgetWithText(ModernButton, 'Mark as taken');
-    await tapLive(take);
-    await tapLive(find.text('Keep one record'));
+    await tapAndRead(take);
+    await tapAndRead(find.text('Keep one record'));
     expect(find.textContaining('Kept one record.'), findsOneWidget);
-    await tester.runAsync(
-      () => Future<void>.delayed(
-        DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
-      ),
-    );
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pump(const Duration(seconds: 1));
     expect(take, findsNothing);
     expect(
@@ -220,7 +213,7 @@ void main() {
       hasLength(1),
     );
 
-    await tapLive(find.text('Undo'));
+    await tapAndRead(find.text('Undo'));
     expect(take, findsOneWidget);
     // The message closes on the clock that opened it.
     await tester.pumpAndSettle();

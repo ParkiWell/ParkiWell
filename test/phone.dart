@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/routes.dart';
+import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/accessibility_scope.dart';
 
@@ -53,6 +54,60 @@ Future<void> pumpOnPhone(
     ),
   );
   await tester.pump();
+}
+
+/// Runs in real time until [done], up to five seconds.
+///
+/// The mutation journal and the encrypted cache are shared by all tests, so
+/// their work cannot run on the fake clock of one test. Timers started after a
+/// save are real for the same reason.
+Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 250 && !done(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(done(), isTrue, reason: 'The expected change must arrive.');
+}
+
+/// Waits until nothing is being saved any more.
+///
+/// One save can start the next, but nothing real lies between the two. A few
+/// quiet turns in a row are therefore the end, on a slow machine as well.
+Future<void> waitForSaves(WidgetTester tester) async {
+  var quiet = 0;
+  await waitUntil(tester, () {
+    quiet = Singleton().isSaving ? 0 : quiet + 1;
+    return quiet > 3;
+  });
+}
+
+/// Taps something that saves, or that opens a question whose answer saves.
+///
+/// The store chains its writes across tests. A save on the clock of one test
+/// would leave a link behind that no other test can wait for. For the same
+/// reason `Singleton()` is first called in `setUp`.
+Future<void> tapLive(WidgetTester tester, Finder finder) async {
+  await tester.runAsync(() => tester.tap(finder));
+  await waitForSaves(tester);
+}
+
+/// [tapLive], and then lets every animation end.
+Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+  await tapLive(tester, finder);
+  await tester.pumpAndSettle();
+  // A message that the tap closed is told so on the real clock.
+  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  await tester.pumpAndSettle();
+}
+
+/// Lets [time] pass on the real clock, for a timer that started after a save.
+Future<void> waitInRealTime(WidgetTester tester, Duration time) async {
+  await tester.runAsync(() => Future<void>.delayed(time));
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 10));
+  }
 }
 
 /// Lets [time] pass at 60 frames a second, as on a phone.

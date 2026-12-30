@@ -66,23 +66,6 @@ void main() {
     store.logIDs.add('s${store.logIDs.length}');
   }
 
-  Future<void> waitInRealTime(WidgetTester tester, int milliseconds) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(Duration(milliseconds: milliseconds)),
-    );
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-  }
-
-  Future<void> tapLive(WidgetTester tester, Finder finder) async {
-    await tester.runAsync(() async {
-      await tester.tap(finder);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-    });
-    await waitInRealTime(tester, 20);
-  }
-
   final symptoms = find.text('Log a symptom');
   final take = find.widgetWithText(ModernButton, 'Mark as taken');
 
@@ -394,13 +377,11 @@ void main() {
 
     await tester.runAsync(() => reminders.setRemindersEnabled(true));
     reminders.status.value = const ReminderStatus(planned: 3);
-    await waitInRealTime(tester, 20);
-    expect(find.text('On'), findsOneWidget);
+    await waitUntil(tester, () => find.text('On').evaluate().isNotEmpty);
     expect(find.text('Reminders are blocked'), findsNothing);
 
     reminders.status.value = const ReminderStatus(planned: 3, isBlocked: true);
-    await waitInRealTime(tester, 20);
-    expect(find.text('Blocked'), findsOneWidget);
+    await waitUntil(tester, () => find.text('Blocked').evaluate().isNotEmpty);
     expect(find.text('Reminders are blocked'), findsOneWidget);
     expect(find.text('Open device settings'), findsOneWidget);
   });
@@ -435,12 +416,8 @@ void main() {
     // One tap answers for all doses of one time, and says so.
     await tapLive(tester, find.text('Mark all 12 as taken'));
     expect(store.medicationEvents, hasLength(12));
-    await waitInRealTime(
-      tester,
-      DoseRecorder.defaultSettle.inMilliseconds + 50,
-    );
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pumpAndSettle();
-    await waitInRealTime(tester, 20);
   });
 
   testWidgets('thousands of records build only what is on screen', (

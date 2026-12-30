@@ -361,7 +361,7 @@ class RecordSync {
 
   /// True while a change of the person is on its way to the storage of this
   /// device.
-  bool get _isSaving => _persists > 0 || _queue.engine.isWriting;
+  bool get isSaving => _persists > 0 || _queue.engine.isWriting;
 
   Future<void>? _queuedPersist;
 
@@ -602,7 +602,7 @@ class RecordSync {
         _refreshIsDue = true;
         return false;
       }
-      if (!_work.isTouched && !_isSaving) return true;
+      if (!_work.isTouched && !isSaving) return true;
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     return true;

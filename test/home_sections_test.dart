@@ -338,7 +338,7 @@ void main() {
             tester,
             home.inCard(find.text('Mark as taken')),
           );
-          await home.waitFor(
+          await waitUntil(
             tester,
             () =>
                 home.store.medicationEvents.length == answers + 1 &&
@@ -354,7 +354,7 @@ void main() {
         }
 
         await home.tapAndSave(tester, home.inCard(find.text('Undo')));
-        await home.waitFor(
+        await waitUntil(
           tester,
           () => home.inCard(find.text('Mark as taken')).evaluate().isNotEmpty,
         );
@@ -372,7 +372,7 @@ void main() {
       final handle = tester.ensureSemantics();
       final button = find.bySemanticsLabel('Mark Vitamin D as taken');
       await home.tapAndSave(tester, button);
-      await home.waitFor(tester, () => home.shows('Undo'));
+      await waitUntil(tester, () => home.shows('Undo'));
       await tester.pump(const Duration(seconds: 1));
       expect(button, findsNothing);
       expect(places(tester), before);
@@ -386,7 +386,7 @@ void main() {
       await home.pump(tester);
       final before = places(tester);
       await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
-      await home.waitFor(tester, () => home.shows('Undo'));
+      await waitUntil(tester, () => home.shows('Undo'));
       await tester.pump(const Duration(seconds: 1));
       expect(places(tester), before);
 
@@ -444,7 +444,7 @@ void main() {
         );
 
         await home.tapAndSave(tester, button);
-        await home.waitFor(tester, () => home.shows('Undo'));
+        await waitUntil(tester, () => home.shows('Undo'));
         await tester.pump(const Duration(seconds: 1));
         final undo = find.widgetWithText(ModernButton, 'Undo');
         expect(tester.getRect(undo).bottom, lessThanOrEqualTo(bar.top));
