@@ -250,6 +250,45 @@ void main() {
       );
       expect([for (final day in days) day.doses.length], [2, 2, 1, 0, 0]);
     });
+
+    test('has no dose to come after a flight to the west', () {
+      // The stop at 10:00 AM tomorrow has already happened, in another time
+      // zone.
+      final now = at(29, 18);
+      for (final times in ['08:00', '']) {
+        final schedule = [
+          stoppedMedication(medication(times, since: at(1, 7)), at(30, 10)),
+          medication('20:00', since: at(1, 7)),
+        ];
+        final plan = TodayPlan.build(
+          schedule: schedule,
+          scheduleIds: const ['stopped', 'other'],
+          doses: DoseLog.empty,
+          log: const [],
+          recoverySessions: const [],
+          movementGoal: 0,
+          speechGoal: 0,
+          now: now,
+        );
+        expect(plan.nextLaterDose!.at, at(30, 20));
+        final late = [
+          for (final day in plan.doseWeek)
+            for (final dose in day.doses)
+              if (dose.scheduleId == 'stopped') day.day.day,
+        ];
+        // The gaps of the past stay, and today has the one that was due.
+        expect(late, times.isEmpty ? [28] : [28, 29]);
+        expect(
+          laterDose(
+            schedule: schedule,
+            scheduleIds: const ['stopped', 'other'],
+            now: now,
+            scheduleId: 'stopped',
+          ),
+          isNull,
+        );
+      }
+    });
   });
 
   group('the start of a schedule', () {
