@@ -15,6 +15,7 @@ import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/splash_screen.dart';
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
+import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/config/environment.dart';
 import 'package:parkiwell/widgets/accessibility_scope.dart';
@@ -139,6 +140,7 @@ enum AppScreen { splash, onboarding, legalUpdate, home }
 
 class _MyAppState extends State<MyApp> {
   final singleton = Singleton();
+  final _reminders = MedicationReminderService();
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _openRoutes = OpenWork.shared.observer();
   StreamSubscription<void>? _passwordRecoverySubscription;
@@ -159,6 +161,7 @@ class _MyAppState extends State<MyApp> {
       (_) => _showPasswordRecovery(),
     );
     singleton.accountLink.addListener(_onAccountLink);
+    _reminders.opened.addListener(_onReminderOpened);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (singleton.isPasswordRecoveryPending) _showPasswordRecovery();
     });
@@ -187,6 +190,7 @@ class _MyAppState extends State<MyApp> {
     singleton.removeListener(_onSingletonChange);
     _passwordRecoverySubscription?.cancel();
     singleton.accountLink.removeListener(_onAccountLink);
+    _reminders.opened.removeListener(_onReminderOpened);
     super.dispose();
   }
 
@@ -209,6 +213,14 @@ class _MyAppState extends State<MyApp> {
     final messengerContext = _navigatorKey.currentContext;
     if (messengerContext == null || !messengerContext.mounted) return;
     showAppMessage(messengerContext, 'Your password has been updated.');
+  }
+
+  /// Shows Home after a tap on a reminder, because the dose can be recorded
+  /// there. Something the person has not finished stays as it is.
+  void _onReminderOpened() {
+    if (_currentScreen != AppScreen.home || OpenWork.shared.isOpen) return;
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    singleton.setPage(0);
   }
 
   /// Opens the account screen for a link from an email that arrives while no

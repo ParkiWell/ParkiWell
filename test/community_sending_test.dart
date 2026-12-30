@@ -308,7 +308,9 @@ void main() {
     for (var i = 0; i < 50 && scheduled.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    expect(scheduled, ['Scheduled: Levodopa']);
+    expect(scheduled, [
+      'Scheduled: Levodopa. Open ParkiWell to see what you have recorded.',
+    ]);
     singleton.notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(scheduled, hasLength(1));
