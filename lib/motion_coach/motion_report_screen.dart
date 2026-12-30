@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
+import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import 'motion_exercise_catalog.dart';
@@ -51,7 +52,7 @@ class MotionReportScreen extends StatefulWidget {
 }
 
 class _MotionReportScreenState extends State<MotionReportScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, OpenWorkPage {
   /// How often the still picture moves on while the video is read. A seek
   /// decodes a frame, and the pose model needs the phone more.
   static const Duration _stillInterval = Duration(milliseconds: 1500);

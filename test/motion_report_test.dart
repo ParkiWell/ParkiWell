@@ -23,6 +23,7 @@ import 'package:parkiwell/motion_coach/motion_report_tools.dart';
 import 'package:parkiwell/motion_coach/motion_report_track.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -797,7 +798,10 @@ void main() {
       expect(platform.shared, <String>[path]);
       expect(File(path).existsSync(), isTrue);
 
+      // Nothing else closes the page, because that would delete the video.
+      expect(OpenWork.shared.isOpen, isTrue);
       await leave(tester);
+      expect(OpenWork.shared.isOpen, isFalse);
       expect(File(path).existsSync(), isFalse);
     });
 
