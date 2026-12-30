@@ -399,6 +399,32 @@ void main() {
       });
     });
 
+    test('the hour that the clocks skip keeps its dose', () {
+      // In the United States, 2:30 AM on March 14 is stored as 3:30 AM. The
+      // schedule has no 3:30 AM, and the record still belongs to it.
+      final skipped = DateTime(2027, 3, 14, 2, 30);
+      final days = doseDays(
+        schedule: const [
+          ['Levodopa', '', 'Everyday', '02:30'],
+        ],
+        scheduleIds: const ['m0'],
+        medicationEvents: [
+          event('m0', DateTime(2027, 2, 28, 2, 30)),
+          event('m0', skipped),
+        ],
+        first: DateTime(2027, 2, 28),
+        count: 15,
+        now: DateTime(2027, 3, 15, 12),
+      );
+      expect(days.last.doses.single.slot, skipped);
+      expect(
+        [for (final day in days) ...day.statesAt(DateTime(2027, 3, 15, 12))],
+        // The three Sundays. The one in between has no record.
+        [DoseState.taken, DoseState.notRecorded, DoseState.taken],
+        reason: 'The record of the changed hour is no change of the schedule.',
+      );
+    });
+
     test('shows no gaps before the first record of a medication', () {
       expect(statesOn(21, [event('m0', at(8, 0, 22))]), isEmpty);
       expect(statesOn(22, const []), isEmpty);

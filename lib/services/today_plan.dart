@@ -590,12 +590,12 @@ class _DoseBook {
 
   /// The day of the first record for each weekday and scheduled time of a
   /// medication. The time is null for a medication without set times.
-  final Map<(String, int, (int, int)?), DateTime> _firstRecorded = {};
+  final Map<(String, int, (int, int)?), int> _firstRecorded = {};
 
   /// The last day with a record at a time that the current schedule of the
   /// medication does not have. The schedule is newer than that day.
-  final Map<String, DateTime> _lastOnOldSchedule = {};
-  final List<_Medication> _medications = [];
+  final Map<String, int> _lastOnOldSchedule = {};
+  final Map<String, _Medication> _medications = {};
 
   /// Keeps the records between [from] and [to], and with [only] those of one
   /// medication.
@@ -611,21 +611,19 @@ class _DoseBook {
       final entry = schedule[i];
       if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
       final row = MedicationRow(entry);
-      _medications.add(
-        _Medication(
-          id: scheduleIds[i],
-          name: row.name.trim().isEmpty ? 'Medication' : row.name.trim(),
-          details: row.details.trim(),
-          weekdays: MedicationReminderService.weekdaysFromScheduleText(
-            entry.length > 2 ? row.days : 'Everyday',
-          ),
-          times: {
-            for (final time in MedicationReminderService.doseTimesFromText(
-              row.times,
-            ))
-              time.hour * 60 + time.minute,
-          }.toList()..sort(),
+      _medications[scheduleIds[i]] = _Medication(
+        id: scheduleIds[i],
+        name: row.name.trim().isEmpty ? 'Medication' : row.name.trim(),
+        details: row.details.trim(),
+        weekdays: MedicationReminderService.weekdaysFromScheduleText(
+          entry.length > 2 ? row.days : 'Everyday',
         ),
+        times: {
+          for (final time in MedicationReminderService.doseTimesFromText(
+            row.times,
+          ))
+            time.hour * 60 + time.minute,
+        }.toList()..sort(),
       );
     }
 
@@ -641,25 +639,34 @@ class _DoseBook {
   /// Learns from [record] since when the current schedule applies. The app does
   /// not store the date of a change.
   void _noteSchedule(String id, DoseRecord record) {
-    final medication = _medications
-        .where((medication) => medication.id == id)
-        .firstOrNull;
+    final medication = _medications[id];
     if (medication == null) return;
     final at = record.scheduledAt;
-    final day = DateTime(at.year, at.month, at.day);
+    final day = _dayNumber(at);
     final slot = record.slot;
+    // Making a local date is slow on iOS, so the dates of a day are made only
+    // for a time that the schedule does not have. It can be one that the clocks
+    // skipped, which is stored as the hour after it.
     final isPlanned = slot == null
         ? medication.times.isEmpty
-        : medication.slotsOn(day).contains(slot);
+        : medication.weekdays.contains(slot.weekday) &&
+              (medication.times.contains(slot.hour * 60 + slot.minute) ||
+                  medication
+                      .slotsOn(DateTime(at.year, at.month, at.day))
+                      .contains(slot));
     if (isPlanned) {
-      final key = (id, day.weekday, _clock(slot));
+      final key = (id, at.weekday, _clock(slot));
       final known = _firstRecorded[key];
-      if (known == null || day.isBefore(known)) _firstRecorded[key] = day;
+      if (known == null || day < known) _firstRecorded[key] = day;
     } else if (slot != null) {
       final known = _lastOnOldSchedule[id];
-      if (known == null || day.isAfter(known)) _lastOnOldSchedule[id] = day;
+      if (known == null || day > known) _lastOnOldSchedule[id] = day;
     }
   }
+
+  /// A calendar day as an ordered number, such as 20261228.
+  static int _dayNumber(DateTime at) =>
+      at.year * 10000 + at.month * 100 + at.day;
 
   static (int, int)? _clock(DateTime? slot) =>
       slot == null ? null : (slot.hour, slot.minute);
@@ -671,7 +678,7 @@ class _DoseBook {
     final untimed = <PlannedDose>[];
     final matched = <DoseRecord>{};
 
-    for (final medication in _medications) {
+    for (final medication in _medications.values) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
       if (!medication.weekdays.contains(day.weekday)) continue;
       for (final slot in medication.slotsOn(day)) {
@@ -689,9 +696,8 @@ class _DoseBook {
     }
 
     if (includeUnplanned) {
-      final byId = {for (final item in _medications) item.id: item};
       for (final MapEntry(key: id, value: records) in _records.entries) {
-        final medication = byId[id];
+        final medication = _medications[id];
         for (final record in records) {
           if (matched.contains(record) || !_sameDay(record.scheduledAt, day)) {
             continue;
@@ -726,9 +732,8 @@ class _DoseBook {
       final since =
           _firstRecorded[(dose.scheduleId, day.weekday, _clock(dose.slot))];
       final old = _lastOnOldSchedule[dose.scheduleId];
-      return since != null &&
-          !day.isBefore(since) &&
-          (old == null || day.isAfter(old));
+      final number = _dayNumber(day);
+      return since != null && number >= since && (old == null || number > old);
     }
 
     return [
