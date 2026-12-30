@@ -86,6 +86,10 @@ local.properties
 # Secrets (never commit)
 secrets/
 *.secret
+*.key
+*.p8
+/key
+/key.txt
 
 # Internal working documents. Everything committed here is public, so market
 # research, release checklists, and store copy stay out of the repository.
