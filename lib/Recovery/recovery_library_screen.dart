@@ -155,11 +155,12 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
 
   LibraryFilter _filter = const LibraryFilter();
   late Map<String, int> _counts = _readCounts();
-  late int _version = singleton.healthDataVersion;
+  late int _version;
 
   @override
   void initState() {
     super.initState();
+    _version = singleton.healthDataVersion;
     singleton.addListener(_onSingletonUpdate);
   }
 

@@ -124,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   late final HomeClock _clock = HomeClock(widget.readClock);
   late final AppLifecycleListener _lifecycle;
   late _HomeData _data = _HomeData.read(_store, _clock.now());
-  late String _phaseKey = _data.plan.phaseKeyAt(_clock.now());
+  late String _phaseKey;
 
   /// True after an answer about a dose, until the person leaves Home. Nothing
   /// gets shorter in that time, so nothing moves under the finger.
@@ -139,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   @override
   void initState() {
     super.initState();
+    _phaseKey = _data.plan.phaseKeyAt(_clock.now());
     _store.addListener(_onRecords);
     _recorder.addListener(_onRecords);
     CareFocusStore.shared.addListener(updateWhenShown);

@@ -28,13 +28,14 @@ class _CommunityScreenState extends State<CommunityScreen>
   static const int _feedView = 0;
 
   late final _feed = CommunityFeedController(singleton: widget.singleton);
-  late bool _isMember = _feed.isMember;
+  late bool _isMember;
   int _view = _feedView;
   bool _isShowing = false;
 
   @override
   void initState() {
     super.initState();
+    _isMember = _feed.isMember;
     _feed.addListener(_onFeedChange);
     WidgetsBinding.instance.addObserver(this);
   }

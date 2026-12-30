@@ -443,6 +443,20 @@ void main() {
     expect(home.inDay(find.text('Entry 0')), findsOneWidget);
   });
 
+  testWidgets('a dose becomes due in the first minute after the start', (
+    tester,
+  ) async {
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.now = DateTime(2026, 12, 23, 6, 59);
+    await home.pump(tester);
+    expect(take(), findsNothing);
+
+    home.now = DateTime(2026, 12, 23, 7);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(take(), findsOneWidget);
+  });
+
   testWidgets('a new minute updates the countdown and nothing else', (
     tester,
   ) async {
