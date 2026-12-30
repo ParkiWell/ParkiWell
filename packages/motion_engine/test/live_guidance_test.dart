@@ -24,10 +24,14 @@ _Run _coach(
   List<PoseFrame> frames,
   String exerciseId, {
   void Function(LiveMotionState)? onFrame,
+  double? usualRomDeg,
 }) {
   final LiveExerciseCoach coach = LiveExerciseCoach(
     exerciseSpecById(exerciseId),
-    LiveExerciseCoachConfig.fromTemplateJson(templateFor(exerciseId)),
+    LiveExerciseCoachConfig.fromTemplateJson(
+      templateFor(exerciseId),
+      usualRomDeg: usualRomDeg,
+    ),
   );
   final _Run run = _Run()..coach = coach;
   for (final PoseFrame frame in frames) {
@@ -289,6 +293,20 @@ void main() {
         _coach(armRaises(_reps(2, const ArmRep(right: 2))), armRaise);
     expect(run.kinds.first, ExerciseCueKind.bothSides);
     expect(run.repetitions.first.score.overall, lessThan(60));
+  });
+
+  test('a repetition near the usual range is not asked to be larger', () {
+    List<ExerciseCueKind> kinds(double usual) => _coach(
+          armRaises(
+            _reps(3, const ArmRep(left: 36, right: 36, elbowBend: 70)),
+          ),
+          armRaise,
+          usualRomDeg: usual,
+        ).kinds;
+    expect(kinds(60).first, ExerciseCueKind.amplitude);
+    // Something else can be suggested in its place.
+    expect(kinds(34).first, ExerciseCueKind.straighterElbows);
+    expect(kinds(34), isNot(contains(ExerciseCueKind.amplitude)));
   });
 
   test('a correction that has to wait is replaced by silence', () {

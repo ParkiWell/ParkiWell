@@ -321,7 +321,13 @@ class MotionPoseLandmark {
 
 /// Torso position and size of one detected person, in units of image height.
 class MotionTorsoBox {
-  const MotionTorsoBox._(this._x, this._y, this.size, this.visibility);
+  const MotionTorsoBox._(
+    this._x,
+    this._y,
+    this.size,
+    this.visibility, {
+    required this.offCenter,
+  });
 
   /// Return null when the detection has no landmarks.
   static MotionTorsoBox? of(
@@ -345,6 +351,7 @@ class MotionTorsoBox {
               points[23].visibility +
               points[24].visibility) /
           4,
+      offCenter: ((shoulderX + hipX) / 2 / aspectRatio - 0.5).abs(),
     );
   }
 
@@ -352,6 +359,9 @@ class MotionTorsoBox {
   final double _y;
   final double size;
   final double visibility;
+
+  /// Distance from the middle of the picture, as a share of its width.
+  final double offCenter;
 
   /// How unlike the same person two boxes are. Zero is identical, and 1 is
   /// roughly one torso length of movement.
@@ -370,12 +380,17 @@ class MotionTorsoBox {
 /// Follows one person through live detections when others are in shot.
 ///
 /// The clearly larger person is chosen first and then followed by position.
-/// When nobody is clearly larger, the detection keeps its full pose count so
-/// the capture screen can ask for one person.
+/// Between people of similar size, it is the one in the middle, where the
+/// outline is, so a helper can stay beside the person. When that does not
+/// decide it, the detection keeps its full pose count so the capture screen
+/// can ask for one person.
 class MotionMainPersonLock {
   static const int _releaseAfterMs = 1500;
   static const double _clearlyLarger = 1.15;
   static const double _samePersonTwice = 0.2;
+
+  /// Two people at arm's length are about 0.3 apart at the usual distance.
+  static const double _middle = 0.17;
 
   MotionTorsoBox? _last;
   int _lastSeenMs = 0;
@@ -410,9 +425,17 @@ class MotionMainPersonLock {
       }
     } else {
       people.sort((a, b) => b.$2.size.compareTo(a.$2.size));
-      if (people.length > 1 &&
-          people[0].$2.size < people[1].$2.size * _clearlyLarger) {
-        return people.first.$1._copy(poseCount: people.length);
+      final double largest = people.first.$2.size;
+      final int count = people.length;
+      people.removeWhere(
+        (person) => largest >= person.$2.size * _clearlyLarger,
+      );
+      if (people.length > 1) {
+        people.sort((a, b) => a.$2.offCenter.compareTo(b.$2.offCenter));
+        if (people[0].$2.offCenter > _middle ||
+            people[1].$2.offCenter <= _middle) {
+          return people.first.$1._copy(poseCount: count);
+        }
       }
     }
     _last = people.first.$2;

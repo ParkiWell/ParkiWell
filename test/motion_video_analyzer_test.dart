@@ -507,12 +507,45 @@ void main() {
       expect(noseX(await detect(subject, 2500)), 0.1);
     });
 
-    test('two people of similar size are still reported as two', () async {
-      final subject = await bridge([
-        _frame(0, [_person(x: 0.2), _person(x: 0.8, torso: 0.29)]),
-      ]);
-      final MotionPoseDetection detection = await detect(subject, 0);
-      expect(assessFraming(detection), MotionFramingStatus.multiplePeople);
+    test('two people of similar size are reported as two when both or neither '
+        'are in the middle', () async {
+      for (final (double, double) places in <(double, double)>[
+        (0.2, 0.8),
+        (0.4, 0.62),
+      ]) {
+        final subject = await bridge([
+          _frame(0, [
+            _person(x: places.$1),
+            _person(x: places.$2, torso: 0.29),
+          ]),
+        ]);
+        final MotionPoseDetection detection = await detect(subject, 0);
+        expect(assessFraming(detection), MotionFramingStatus.multiplePeople);
+      }
     });
+
+    test(
+      'follows the person in the middle and not a helper beside them',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final person = _person(x: 0.45);
+        final helper = _person(x: 0.85, torso: 0.32);
+        final subject = await bridge([
+          _frame(0, [helper, person]),
+          _frame(66, [person, helper]),
+          // The helper reaches over. The person is still the one to follow.
+          _frame(132, [_person(x: 0.66, torso: 0.32), person]),
+          _frame(198, [helper]),
+        ]);
+        double? noseX(MotionPoseDetection d) => d.normalizedLandmarks?[0].x;
+        for (final int ms in <int>[0, 66, 132]) {
+          final MotionPoseDetection detection = await detect(subject, ms);
+          expect(noseX(detection), 0.45);
+          expect(detection.poseCount, 1);
+        }
+        expect(noseX(await detect(subject, 198)), isNull);
+      },
+    );
   });
 }

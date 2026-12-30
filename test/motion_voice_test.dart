@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_cue_speaker.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_session_cue.dart';
 import 'package:parkiwell/motion_coach/motion_voice_clips.dart';
 import 'package:parkiwell/motion_coach/motion_voice_lines.dart';
 import 'package:video_player/video_player.dart';
@@ -113,37 +115,46 @@ void main() {
     // reworded sentence cannot ship without a recording.
 
     test('covers what the session screen says', () {
-      const Map<String, String Function(MotionExerciseDefinition)> composed =
-          <String, String Function(MotionExerciseDefinition)>{
-            '_exercise.instructions': _instructions,
-            'restLine(_exercise)': restLine,
-          };
+      final Map<String, Iterable<String>> composed = <String, Iterable<String>>{
+        '_exercise.instructions': motionExerciseCatalog.map(
+          (MotionExerciseDefinition exercise) => exercise.instructions,
+        ),
+        '_exercise.setupHint': motionExerciseCatalog.map(
+          (MotionExerciseDefinition exercise) => exercise.setupHint,
+        ),
+        'restLine(_exercise)': motionExerciseCatalog.map(restLine),
+        'countLine(_controller.completedRepetitions)': <String>[
+          for (int count = 1; count <= _mostRepetitions; count += 1)
+            countLine(count),
+        ],
+        'tip.sentence': <String>[
+          for (final MotionMessage tip in <MotionMessage>[
+            ...motionPictureTips,
+            motionMayStop,
+          ])
+            tip.sentence,
+        ],
+      };
       final String source = File(
         'lib/motion_coach/motion_session_screen.dart',
       ).readAsStringSync();
-      final Iterable<String> said = RegExp(r'\.say\(((?:[^()]|\([^()]*\))*)\)')
-          .allMatches(source)
-          .expand((Match call) {
+      final Iterable<String> said =
+          RegExp(
+            r'\.say(?:Next)?\(((?:[^()]|\([^()]*\))*)\)',
+          ).allMatches(source).expand((Match call) {
             for (final String expression in composed.keys) {
-              if (call[1]!.contains(expression)) return <String>[expression];
+              if (call[1]!.contains(expression)) return composed[expression]!;
             }
             final Iterable<String> strings = _stringsIn(call[1]!);
             expect(
-              strings.isNotEmpty || call[1] == 'cue.text',
+              strings.isNotEmpty || call[1]!.trim() == 'cue.text',
               isTrue,
               reason: 'This test cannot tell what ${call[0]} says.',
             );
             return strings;
           });
       expect(said, isNotEmpty);
-      for (final String text in said) {
-        final build = composed[text];
-        if (build == null) {
-          expect(lines, contains(text));
-        } else {
-          expect(lines, containsAll(motionExerciseCatalog.map(build)));
-        }
-      }
+      expect(lines, containsAll(said.toSet()));
     });
 
     test('covers the framing guidance', () {
@@ -158,6 +169,12 @@ void main() {
       );
       expect(parts, isNotEmpty);
       expect(guidance, isNotEmpty);
+      expect(
+        lines,
+        containsAll(
+          RegExp(r"spoken: '([^']+)'").allMatches(source).map((m) => m[1]),
+        ),
+      );
       for (final String text in guidance) {
         if (text.contains(r'${_name(hidden)}')) {
           for (final String part in parts) {
@@ -329,5 +346,7 @@ void main() {
   });
 }
 
-String _instructions(MotionExerciseDefinition exercise) =>
-    exercise.instructions;
+/// The longest exercise, alone or in a routine.
+final int _mostRepetitions = motionExerciseCatalog
+    .map((MotionExerciseDefinition e) => e.maximumRecordingRepetitions)
+    .reduce(math.max);

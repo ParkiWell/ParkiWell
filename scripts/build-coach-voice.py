@@ -88,7 +88,7 @@ COUNT = "Three. Two. One."
 COUNT_SPEED = 0.85
 # "Two" has a dark vowel that needs a high peak to sound as loud as the others.
 # It goes into the limiter 5 dB above them, and the clip is 2 dB softer than
-# the rest, which leaves it room.
+# the rest, which leaves it room. The numbers after each repetition match it.
 WORD_LOUDNESS = [-25.0, -20.0, -25.0]
 COUNT_LOUDNESS = -18.0
 COUNT_MASTER = "acompressor=threshold=-24dB:ratio=2.5,alimiter=limit=-14dB:level=0"
@@ -172,7 +172,7 @@ def raw_digest(line: str) -> str:
 def file_name(line: str) -> str:
     name = digest(
         line, raw_digest(line), MASTER, SOFTEN,
-        LOUDNESS, PEAK_LIMIT, PEAK, ENCODERS,
+        target_loudness(line), PEAK_LIMIT, PEAK, ENCODERS,
     )
     slug = re.sub(r"[^a-z0-9]+", "-", line.lower().replace("'", ""))
     return f"{slug.strip('-')[:40].strip('-')}-{name}.m4a"
@@ -415,7 +415,8 @@ def loudness(source: list[str], data: bytes | None = None) -> tuple[float, float
 
 
 def target_loudness(line: str) -> float:
-    return COUNT_LOUDNESS if line == COUNT else LOUDNESS
+    is_number = line == COUNT or " " not in line
+    return COUNT_LOUDNESS if is_number else LOUDNESS
 
 
 def momentary(word: np.ndarray) -> float:
@@ -435,7 +436,7 @@ def master(samples: np.ndarray, path: pathlib.Path, target: float) -> None:
     )
     # The limiter lowers the loudness a little, so the gain settles in steps.
     gain = 0.0
-    for _ in range(4):
+    for _ in range(8):
         chain = f"volume={gain:.2f}dB,alimiter=limit={PEAK_LIMIT}dB:level=0,{SOFTEN}"
         leveled, _ = ffmpeg(*RAW, "-i", "-", "-af", chain, *RAW, "-", data=data)
         measured, _ = loudness([*RAW, "-i", "-"], leveled)

@@ -28,7 +28,7 @@ Without an account, we do not receive your health records. YouTube and Google st
 ## 4. Health data we share
 
 - posts and comments, which you ask us to publish
-- the scores, the number of exercises and repetitions, and up to 10 earlier scores of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease, if you turn on AI session summaries
+- the scores, the number of exercises and repetitions, and the previous score of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease, if you turn on AI session summaries
 - technical requests that show the use of ParkiWell, when Motion Coach runs or YouTube content loads. Google uses them to provide, measure, and improve its services.
 
 We do not sell consumer health data.

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/slow_ticker.dart';
 import 'motion_body_painter.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
@@ -30,52 +32,48 @@ class MotionDemonstrationView extends StatefulWidget {
       _MotionDemonstrationViewState();
 }
 
-class _MotionDemonstrationViewState extends State<MotionDemonstrationView>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.loop.duration,
-  );
+class _MotionDemonstrationViewState extends State<MotionDemonstrationView> {
+  /// Position in the loop, from 0 to 1.
+  final ValueNotifier<double> _position = ValueNotifier<double>(0);
 
-  bool _reduceMotion = false;
+  /// The figure moves slowly. A display ticker would draw every frame that the
+  /// display can show, next to the camera and the pose model.
+  late final SlowTicker _clock = SlowTicker((Duration elapsed) {
+    _position.value =
+        elapsed.inMicroseconds / widget.loop.duration.inMicroseconds % 1;
+  });
+
+  void _syncPlayback() => _clock.run(
+    widget.playing &&
+        // With reduce-motion on, hold a single reference pose instead of
+        // looping. The written instructions carry the movement description.
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled,
+  );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // With reduce-motion on, hold a single reference pose instead of
-    // looping; the written instructions carry the movement description.
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _syncPlayback();
-  }
-
-  void _syncPlayback() {
-    final bool shouldPlay = widget.playing && !_reduceMotion;
-    if (shouldPlay && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!shouldPlay && _controller.isAnimating) {
-      _controller.stop();
-    }
   }
 
   @override
   void didUpdateWidget(MotionDemonstrationView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A routine swaps in a different exercise's loop mid-flight; without
-    // this, the controller would keep the first loop's duration and every
-    // later demonstration would play at the wrong speed.
+    // A routine swaps in a different exercise's loop mid-flight, which starts
+    // at its own beginning.
     if (widget.loop.exerciseId != oldWidget.loop.exerciseId ||
         widget.loop.duration != oldWidget.loop.duration) {
-      _controller
-        ..stop()
-        ..duration = widget.loop.duration
-        ..value = 0;
+      _clock.restart();
+      _position.value = 0;
     }
     _syncPlayback();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _clock.dispose();
+    _position.dispose();
     super.dispose();
   }
 
@@ -86,7 +84,7 @@ class _MotionDemonstrationViewState extends State<MotionDemonstrationView>
         size: Size.infinite,
         painter: _DemonstrationPainter(
           loop: widget.loop,
-          animation: _controller,
+          position: _position,
           bounds: _boundsOf(widget.loop),
           exercise: motionExerciseById(widget.loop.exerciseId),
           tones: GuideFigureTones.of(context, onDark: widget.onDark),
@@ -163,14 +161,14 @@ Rect _boundsOf(MotionDemonstrationLoop loop) {
 class _DemonstrationPainter extends CustomPainter {
   _DemonstrationPainter({
     required this.loop,
-    required this.animation,
+    required this.position,
     required this.bounds,
     required this.exercise,
     required this.tones,
-  }) : super(repaint: animation);
+  }) : super(repaint: position);
 
   final MotionDemonstrationLoop loop;
-  final Animation<double> animation;
+  final ValueListenable<double> position;
   final Rect bounds;
   final MotionExerciseDefinition exercise;
   final GuideFigureTones tones;
@@ -189,10 +187,10 @@ class _DemonstrationPainter extends CustomPainter {
         bounds.center * scale;
 
     // Neighboring frames are blended so slow movements stay smooth.
-    final double position = animation.value * loop.frameCount;
-    final int first = position.floor() % loop.frameCount;
+    final double at = position.value * loop.frameCount;
+    final int first = at.floor() % loop.frameCount;
     final int second = (first + 1) % loop.frameCount;
-    final double mix = position - position.floor();
+    final double mix = at - at.floor();
     final List<double> points = loop.pointsXy;
     Offset read(int frame, int landmark) {
       final int at = frame * 66 + landmark * 2;

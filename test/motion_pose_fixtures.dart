@@ -106,6 +106,13 @@ MotionPoseSample armRaiseSample(
   );
 }
 
+/// A camera frame with nobody in it.
+MotionPoseSample emptySample(int timestampMs) => MotionPoseSample(
+  detection: MotionPoseDetection.empty(timestampMs: timestampMs),
+  frameWidth: 480,
+  frameHeight: 640,
+);
+
 /// Normalized landmarks that satisfy the framing check: everything visible,
 /// inside the frame, and far enough apart to read as close enough.
 List<MotionPoseLandmark> _framedNormalizedLandmarks() {
