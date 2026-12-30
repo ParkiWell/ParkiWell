@@ -18,6 +18,7 @@ import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/services/set_aside.dart';
@@ -242,6 +243,7 @@ class Singleton extends ChangeNotifier {
 
   /// Connects to the account, after the records of this device are in memory.
   Future<void> _connect() async {
+    OpenWork.shared.watchTouch();
     await _step('reminders', () async => _watchMedicationReminders());
     if (_queue.engine.pendingCount > 0) {
       await _sync.persist();
@@ -292,7 +294,8 @@ class Singleton extends ChangeNotifier {
   }
 
   void _onReconnected() {
-    if (_initialized && _cloud.isEnabled) unawaited(syncPendingMutations());
+    if (!_initialized || !_cloud.isEnabled) return;
+    unawaited(syncPendingMutations().then((_) => _sync.refreshIfStale()));
   }
 
   AppLifecycleListener? _reminderLifecycle;
@@ -305,7 +308,11 @@ class Singleton extends ChangeNotifier {
     _reminderLifecycle ??= AppLifecycleListener(
       onResume: () {
         _refreshReminders();
-        unawaited(_step('set aside records', _sync.recoverSetAside));
+        unawaited(
+          _step('set aside records', _sync.recoverSetAside).then((_) {
+            if (_initialized) return _sync.refreshIfStale();
+          }),
+        );
       },
     );
     addListener(() {

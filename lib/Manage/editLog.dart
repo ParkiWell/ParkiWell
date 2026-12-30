@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/custom_symptoms.dart';
+import '../services/open_work.dart';
 import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -36,7 +37,7 @@ class EditLogScreen extends StatefulWidget {
   State<EditLogScreen> createState() => _EditLogScreenState();
 }
 
-class _EditLogScreenState extends State<EditLogScreen> {
+class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
   final _singleton = Singleton();
   final _note = TextEditingController();
   final _noteFocus = FocusNode();

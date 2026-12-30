@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
+import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/orientation_policy.dart';
 import '../utils/session_wakelock.dart';
@@ -111,7 +112,7 @@ class MotionSessionScreen extends StatefulWidget {
 }
 
 class _MotionSessionScreenState extends State<MotionSessionScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin, OpenWorkPage {
   static const int _countdownFrom = 3;
 
   /// The recording goes on this long after the last repetition, so the file

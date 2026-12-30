@@ -1,8 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/state/record_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_fixture.dart';
@@ -105,6 +109,155 @@ void main() {
       await sendEverything();
       expect(await singleton.loadUser(), isTrue);
       expectSameTime();
+    });
+  });
+
+  group('what another device recorded', () {
+    final binding = WidgetsBinding.instance;
+
+    void comeBack() {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    int loads() => server.requests
+        .where((request) => request.url.path == '/rest/v1/medication_events')
+        .length;
+
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 400));
+
+    /// Signs in with one medication, and lets another device record its dose
+    /// of this morning.
+    Future<void> takeADoseElsewhere() async {
+      await signIn();
+      await singleton.saveSchedule(
+        'Levodopa',
+        '',
+        'Everyday',
+        doseTimes: '08:00',
+      );
+      await sendEverything();
+      final now = DateTime.now();
+      final slot = DateTime(now.year, now.month, now.day, 8);
+      server.rows['medication_events'] = [
+        {
+          'id': 'other-device',
+          'schedule_id': singleton.scheduleIDs.single,
+          'medication_name': 'Levodopa',
+          'scheduled_at': slot.toUtc().toIso8601String(),
+          'scheduled_local': slot.toIso8601String(),
+          'taken_at': slot.toUtc().toIso8601String(),
+          'status': 'taken',
+          'client_updated_at': now.toUtc().toIso8601String(),
+        },
+      ];
+      server.requests.clear();
+    }
+
+    void later(Duration duration) =>
+        RecordSync.clock = () => DateTime.now().add(duration);
+
+    tearDown(() => RecordSync.clock = DateTime.now);
+
+    test('appears when the person comes back to the app', () async {
+      await takeADoseElsewhere();
+      later(const Duration(minutes: 6));
+      comeBack();
+      await settle();
+      expect(singleton.medicationEvents, hasLength(1));
+    });
+
+    test('is not asked for again within five minutes', () async {
+      await takeADoseElsewhere();
+      later(const Duration(minutes: 4));
+      comeBack();
+      await settle();
+      expect(loads(), 0);
+    });
+
+    testWidgets('waits while a sheet is open', (tester) async {
+      await tester.runAsync(takeADoseElsewhere);
+      later(const Duration(minutes: 6));
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [OpenWork.shared.observer()],
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => const Text('When did you take it?'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        comeBack();
+        await settle();
+      });
+      expect(loads(), 0);
+
+      await tester.runAsync(() async {
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await Future<void>.delayed(OpenWork.settleTime * 2);
+      });
+      await tester.pumpAndSettle();
+      expect(singleton.medicationEvents, hasLength(1));
+    });
+
+    testWidgets('does not change the lists under a finger', (tester) async {
+      OpenWork.shared.watchTouch();
+      await tester.runAsync(takeADoseElsewhere);
+      later(const Duration(minutes: 6));
+      final finger = await tester.startGesture(const Offset(10, 10));
+      await tester.runAsync(() async {
+        comeBack();
+        await settle();
+      });
+      expect(loads(), greaterThan(0));
+      expect(singleton.medicationEvents, isEmpty);
+
+      await finger.up();
+      await tester.runAsync(
+        () => Future<void>.delayed(OpenWork.settleTime * 2),
+      );
+      expect(singleton.medicationEvents, hasLength(1));
+    });
+
+    testWidgets('waits for the end of a form that opened while it was on its '
+        'way', (tester) async {
+      await tester.runAsync(takeADoseElsewhere);
+      later(const Duration(minutes: 6));
+      server.hold('medication_events');
+      await tester.runAsync(() async {
+        comeBack();
+        await settle();
+      });
+      expect(server.isHolding, isTrue);
+      await tester.pumpWidget(const MaterialApp(home: EditLogScreen()));
+      await tester.runAsync(() async {
+        server.release();
+        await settle();
+      });
+      expect(singleton.medicationEvents, isEmpty);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        await settle();
+      });
+      expect(singleton.medicationEvents, hasLength(1));
     });
   });
 }

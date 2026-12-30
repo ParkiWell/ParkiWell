@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/open_work.dart';
 import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -36,7 +37,8 @@ class EditScheduleScreen extends StatefulWidget {
   State<EditScheduleScreen> createState() => _EditScheduleScreenState();
 }
 
-class _EditScheduleScreenState extends State<EditScheduleScreen> {
+class _EditScheduleScreenState extends State<EditScheduleScreen>
+    with OpenWorkPage {
   final _singleton = Singleton();
   final _name = TextEditingController();
   final _details = TextEditingController();

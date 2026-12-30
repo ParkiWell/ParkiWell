@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -13,6 +14,7 @@ import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/health_sync_coordinator.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
@@ -67,7 +69,11 @@ class RecordSync {
        _motion = motion,
        _community = community,
        _settleAccountDeletion = settleAccountDeletion,
-       _notify = notify;
+       _notify = notify {
+    _work.addListener(() {
+      if (_refreshIsDue && !_work.isOpen) unawaited(refreshIfStale());
+    });
+  }
 
   static const String localCacheKey = 'parkiwell_local_cache_v1';
 
@@ -82,6 +88,8 @@ class RecordSync {
   final SyncStatus _status;
   final MotionBackup _motion;
   final CommunityStore _community;
+
+  final OpenWork _work = OpenWork.shared;
 
   /// Finds out how an unanswered deletion of the account ended. It comes first,
   /// because nothing may go to an account that is being deleted.
@@ -253,8 +261,16 @@ class RecordSync {
         });
     _queuedPersist = next;
     _persistTail = next;
+    _persists += 1;
+    unawaited(next.whenComplete(() => _persists -= 1));
     return next;
   }
+
+  int _persists = 0;
+
+  /// True while a change of the person is on its way to the storage of this
+  /// device.
+  bool get _isSaving => _persists > 0 || _queue.engine.isWriting;
 
   Future<void>? _queuedPersist;
 
@@ -416,29 +432,87 @@ class RecordSync {
   /// false so boot logic never discards a stored user ID on a flaky call.
   bool profileConfirmedAbsent = false;
 
-  Future<bool> loadUser() async {
+  /// Age at which the app reads the account again by itself.
+  static const Duration staleAfter = Duration(minutes: 5);
+
+  /// Replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// When the rows of the account last came to this device.
+  DateTime? _loadedAt;
+
+  /// True when the account should be read once the person has finished what
+  /// they are doing.
+  bool _refreshIsDue = false;
+
+  /// Brings in what another device recorded, for the return to the app and for
+  /// a new connection.
+  ///
+  /// It never changes the lists under an open form, sheet, or camera session,
+  /// or while the person touches the screen or saves something.
+  Future<void> refreshIfStale() async {
+    _refreshIsDue = false;
+    final loadedAt = _loadedAt;
+    // The clock can have been set back, so the distance counts.
+    final isFresh =
+        loadedAt != null && clock().difference(loadedAt).abs() < staleAfter;
+    if (_account.loadOwner == null ||
+        !_status.isOnline ||
+        isFresh ||
+        _accountLoad != null) {
+      return;
+    }
+    if (_work.isOpen) {
+      _refreshIsDue = true;
+      return;
+    }
+    await _load(isInBackground: true);
+  }
+
+  /// Waits until the rows can replace the lists without moving a page under a
+  /// finger. Returns false when the person has begun something meanwhile. The
+  /// account is then read again after that.
+  Future<bool> _mayReplaceLists(_AccountLoad load) async {
+    while (load.isInBackground) {
+      if (_work.isOpen) {
+        _refreshIsDue = true;
+        return false;
+      }
+      if (!_work.isTouched && !_isSaving) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return true;
+  }
+
+  Future<bool> loadUser() => _load(isInBackground: false);
+
+  Future<bool> _load({required bool isInBackground}) async {
     final key = '${_account.epoch}:${_account.backupOwner}';
     while (true) {
       final running = _accountLoad;
       if (running == null) break;
-      if (running.key == key) return running.result;
+      if (running.key == key) {
+        if (!isInBackground) running.isInBackground = false;
+        return running.result;
+      }
       // It belongs to an account that is not in use anymore.
       await running.result;
-      if (identical(_accountLoad?.result, running.result)) _accountLoad = null;
+      if (identical(_accountLoad, running)) _accountLoad = null;
     }
-    final result = _loadUser();
-    final load = _accountLoad = (key: key, result: result);
+    final load = _accountLoad = _AccountLoad(key, isInBackground);
+    load.result = _loadUser(load);
     try {
-      return await result;
+      return await load.result;
     } finally {
-      if (identical(_accountLoad?.result, load.result)) _accountLoad = null;
+      if (identical(_accountLoad, load)) _accountLoad = null;
     }
   }
 
   /// The load in progress. A second call for the same account shares it.
-  ({String key, Future<bool> result})? _accountLoad;
+  _AccountLoad? _accountLoad;
 
-  Future<bool> _loadUser() async {
+  Future<bool> _loadUser(_AccountLoad load) async {
     profileConfirmedAbsent = false;
     accountCopyIsComplete = false;
     // A record can be saved and sent while the rows arrive, and is then
@@ -562,6 +636,7 @@ class RecordSync {
       // The other lists are complete, because the backend service throws when
       // it cannot read every row.
       historyMayBeTruncated = !motionComplete;
+      if (!await _mayReplaceLists(load) || !isCurrent()) return false;
 
       final versions = <String, DateTime?>{
         for (final (type, rows) in [
@@ -657,6 +732,7 @@ class RecordSync {
         versions: versions,
       );
       _records.invalidateAnalytics();
+      _loadedAt = clock();
       await persist();
       if (!isCurrent()) return false;
       await _addSymptomNames(customSymptoms);
@@ -1234,6 +1310,8 @@ class RecordSync {
     _account.epoch += 1;
     _persistGeneration += 1;
     historyMayBeTruncated = false;
+    _loadedAt = null;
+    _refreshIsDue = false;
   }
 
   /// Forgets what is known about the stored records, when they are removed.
@@ -1242,4 +1320,14 @@ class RecordSync {
     _unreadCache = null;
     _setAside.hasAny = false;
   }
+}
+
+class _AccountLoad {
+  _AccountLoad(this.key, this.isInBackground);
+
+  final String key;
+
+  /// True while nobody waits for the result.
+  bool isInBackground;
+  late final Future<bool> result;
 }

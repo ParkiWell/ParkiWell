@@ -15,6 +15,7 @@ import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/splash_screen.dart';
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/config/environment.dart';
 import 'package:parkiwell/widgets/accessibility_scope.dart';
 import 'package:parkiwell/widgets/app_feedback.dart';
@@ -139,6 +140,7 @@ enum AppScreen { splash, onboarding, legalUpdate, home }
 class _MyAppState extends State<MyApp> {
   final singleton = Singleton();
   final _navigatorKey = GlobalKey<NavigatorState>();
+  final _openRoutes = OpenWork.shared.observer();
   StreamSubscription<void>? _passwordRecoverySubscription;
   bool _passwordDialogVisible = false;
   AppScreen _currentScreen = AppScreen.splash;
@@ -317,6 +319,7 @@ class _MyAppState extends State<MyApp> {
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      navigatorObservers: [_openRoutes],
       title: 'ParkiWell',
       routes: namedRoutes,
       onGenerateRoute: onGenerateAppRoute,

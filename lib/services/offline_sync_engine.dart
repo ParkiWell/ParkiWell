@@ -666,18 +666,28 @@ class OfflineSyncEngine {
     await _schedulePersist(encoded);
   }
 
+  int _writes = 0;
+
+  /// True while a change is being stored on this device.
+  bool get isWriting => _writes > 0;
+
   Future<void> _schedulePersist(String? encodedJournal) {
     final previous = _persistTail;
+    _writes += 1;
     final completion = () async {
       try {
-        await previous;
-      } catch (_) {
-        // A later snapshot must still be allowed to repair a failed write.
-      }
-      if (encodedJournal == null) {
-        await _store.clear();
-      } else {
-        await _store.write(encodedJournal);
+        try {
+          await previous;
+        } catch (_) {
+          // A later snapshot must still be allowed to repair a failed write.
+        }
+        if (encodedJournal == null) {
+          await _store.clear();
+        } else {
+          await _store.write(encodedJournal);
+        }
+      } finally {
+        _writes -= 1;
       }
     }();
     _persistTail = completion;
