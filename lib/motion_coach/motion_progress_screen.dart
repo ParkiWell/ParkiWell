@@ -427,7 +427,7 @@ class _SessionRow extends StatelessWidget {
     final List<String> facts = <String>[
       '$count ${count == 1 ? 'repetition' : 'repetitions'}',
       if (record.endedEarly) 'Ended early',
-      if (record.assessedSteps == 0) 'Not measured',
+      if (!record.isMeasured) 'Not measured',
     ];
     final String title = record.isSingleExercise
         ? exerciseName(record.steps.first.exerciseId)

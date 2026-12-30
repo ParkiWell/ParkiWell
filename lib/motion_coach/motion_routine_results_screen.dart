@@ -244,7 +244,7 @@ class _MotionRoutineResultsScreenState
                 MotionCoachPreferences.shared.syncResultsEnabled &&
                 CloudBackendService().hasFullAccount)
               MotionAiSummaryCard(sessionId: record.id),
-            if (record.assessedSteps > 0) ...<Widget>[
+            if (record.isMeasured) ...<Widget>[
               gap,
               const SectionHeading(title: 'Details'),
               const SizedBox(height: AppSpace.heading),
