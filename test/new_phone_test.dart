@@ -80,7 +80,7 @@ void main() {
     await singleton.saveLog('08:00, 2 March 2026', 'Sleep', 'Mild');
     final prefs = await SharedPreferences.getInstance();
     final sealed = prefs.getString(RecordSync.localCacheKey)!;
-    expect(await singleton.deleteAccount(), isTrue);
+    expect(await singleton.eraseDevice(), isTrue);
     expect(singleton.leftBehind.value, isNull);
     expect(await stored(), isNull);
     // The device kept the text, although the app removed it.

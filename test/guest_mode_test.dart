@@ -93,7 +93,7 @@ void main() {
       CareFocus.speech,
     }, first: CareFocus.speech);
 
-    expect(await singleton.deleteAccount(), isTrue);
+    expect(await singleton.eraseDevice(), isTrue);
 
     expect(singleton.hasProfile, isFalse);
     expect(singleton.schedule, isEmpty);

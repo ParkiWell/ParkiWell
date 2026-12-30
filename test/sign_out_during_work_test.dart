@@ -65,7 +65,7 @@ void main() {
 
   for (final (name, leave) in [
     ('signing out', () => singleton.signOut()),
-    ('erasing', () => singleton.deleteAccount()),
+    ('erasing', () => singleton.eraseDevice()),
   ]) {
     test('$name while set aside records are opened', () async {
       await singleton.createLocalOnlyUser(displayName: 'Ada');

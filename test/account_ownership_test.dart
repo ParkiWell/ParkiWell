@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +15,7 @@ import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
+import 'package:parkiwell/settings/erase_page.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -473,6 +475,47 @@ void main() {
         }
       },
     );
+
+    testWidgets('elsewhere and made again there keeps its records when this '
+        'device is erased', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(402, 3000);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        expect(await signIn(), isTrue);
+        await saveLogs(2);
+        deleteElsewhere();
+        expect(await singleton.loadUser(), isFalse);
+        expect(singleton.isAccountGone, isTrue);
+      });
+      await tester.pumpWidget(
+        MaterialApp(home: ErasePage(isGuest: true, restart: () async {})),
+      );
+      final inAccount = find.textContaining('the records in it are not erased');
+      expect(inAccount, findsOneWidget);
+
+      await tester.runAsync(() async {
+        server.hasProfile = true;
+        await singleton.loadUser();
+        expect(singleton.isAccountGone, isFalse);
+      });
+      expect(server.rows['logs'], hasLength(2));
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      expect(inAccount, findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Erase all data'));
+        await settle();
+      });
+      await tester.pumpAndSettle();
+
+      expect(server.deletions, 0);
+      expect(server.rows['logs'], hasLength(2));
+      expect(singleton.log, isEmpty);
+      expect(singleton.hasProfile, isFalse);
+      expect(singleton.hasFullAccount, isFalse);
+    });
 
     test('elsewhere is not forgotten by a load that fails', () async {
       expect(await signIn(), isTrue);
