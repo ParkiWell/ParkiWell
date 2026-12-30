@@ -84,14 +84,12 @@ class MedicationSchedule {
     // for a time that the schedule does not have. It can be one that the clocks
     // skipped, which is stored as the hour after it.
     final minute = slot.hour * 60 + slot.minute;
-    return _periods.any(
-          (period) =>
-              period.times.contains(minute) &&
-              period.weekdays.contains(slot.weekday) &&
-              period.includes(slot),
-        ) ||
-        (_periods.any((period) => period.weekdays.contains(slot.weekday)) &&
-            slotsOn(at).contains(slot));
+    final then = _periods.where(
+      (period) =>
+          period.weekdays.contains(slot.weekday) && period.includes(slot),
+    );
+    return then.any((period) => period.times.contains(minute)) ||
+        (then.isNotEmpty && slotsOn(at).contains(slot));
   }
 }
 
