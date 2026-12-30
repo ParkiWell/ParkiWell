@@ -71,6 +71,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     super.initState();
     FeatureFlags.shared.addListener(_refresh);
     _history.addListener(_refresh);
+    // The suggested exercise follows the practice records.
+    Singleton().addListener(_refresh);
     unawaited(_loadHistory());
     // The app can stay open for several days, so the switch is read again.
     unawaited(FeatureFlags.shared.refresh(CloudBackendService()));
@@ -80,6 +82,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   void dispose() {
     FeatureFlags.shared.removeListener(_refresh);
     _history.removeListener(_refresh);
+    Singleton().removeListener(_refresh);
     super.dispose();
   }
 

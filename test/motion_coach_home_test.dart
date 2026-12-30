@@ -8,6 +8,7 @@ import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_reference_view.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/services/practice_week.dart' show motionVideoId;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final library = MotionReferenceLibrary();
 
+  // The store saves outside of the clock of a widget test, so it is created
+  // outside of all of them.
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    Singleton();
+  });
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   Future<void> pump(
@@ -169,7 +176,19 @@ void main() {
         repetitions: repetitionsOf(3),
       ),
     );
-    // The open page follows the history without being opened again.
+    // A finished exercise is also a practice record.
+    final singleton = Singleton()..recoverySessions.clear();
+    addTearDown(singleton.recoverySessions.clear);
+    singleton
+      ..recoverySessions.add({
+        'id': 'done',
+        'type': Singleton.recoveryTypePhysical,
+        'video_id': motionVideoId('check:${seatedArmRaiseExercise.exerciseId}'),
+        'title': 'Motion coach: ${seatedArmRaiseExercise.shortTitle}',
+        'completed_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      ..setPage(AppTab.practice);
+    // The open page follows both without being opened again.
     await tester.pump();
     expect(find.text('Motion Coach results'), findsOneWidget);
     expect(find.text('1 session · Last session: Today'), findsOneWidget);
@@ -286,9 +305,16 @@ void main() {
       findsOneWidget,
     );
 
+    Future<void> settleSave() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+    }
+
     await tester.tap(find.text('Mark as complete'));
     await tester.tap(find.text('Mark as complete'));
-    await tester.pumpAndSettle();
+    await settleSave();
     expect(find.text('Mark as complete'), findsNothing);
     expect(
       find.text('Arm raises added to your practice history'),
@@ -301,7 +327,7 @@ void main() {
     expect(history.entries, isEmpty);
 
     await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
+    await settleSave();
     expect(singleton.recoverySessions, isEmpty);
   });
 
