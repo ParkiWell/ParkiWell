@@ -21,7 +21,7 @@ If you live in Washington or Nevada, or your health data is collected there, a s
 
 ParkiWell stores the following on your device, whether or not you have an account:
 
-- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions, and weekly goals.
+- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions (including the name of another movement that you type, such as a walk), and weekly goals.
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.

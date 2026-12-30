@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
+import '../Recovery/recovery_data.dart' show exerciseCountRule;
 import '../profile/care_focus_view.dart' show PriorityChoices, careFocusWords;
 import '../services/care_focus.dart';
 import '../services/cloud_backend_service.dart';
@@ -458,7 +459,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       (
         AppIcons.motionCoach,
         colors.movement,
-        'Guided movement and speech sessions',
+        'Motion Coach, movement videos, and speech videos',
       ),
     ];
     return _StageFrame(
@@ -673,8 +674,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       title: 'Would you like a weekly goal?',
       detail:
           "Choose how many sessions you'd like to complete each week, or "
-          'continue without a goal.'
-          '${movement ? ' Motion Coach sessions count as movement.' : ''}',
+          'continue without a goal.${movement ? ' $exerciseCountRule' : ''}',
       leadsWithControl: true,
       child: GroupedSection(
         children: [
