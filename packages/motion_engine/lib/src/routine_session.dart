@@ -194,6 +194,7 @@ final class RoutineSession {
     required String engineVersion,
     required Map<String, Object?> Function(String exerciseId) templateLoader,
     this.finishesRepetitions = false,
+    double? Function(String exerciseId)? usualRomDeg,
   }) : _engineVersion = engineVersion {
     for (final RoutineStepDefinition step in routine.steps) {
       final ExerciseSpec spec = exerciseSpecById(step.exerciseId);
@@ -203,7 +204,10 @@ final class RoutineSession {
       _coaches.add(
         LiveExerciseCoach(
           spec,
-          LiveExerciseCoachConfig.fromTemplateJson(template),
+          LiveExerciseCoachConfig.fromTemplateJson(
+            template,
+            usualRomDeg: usualRomDeg?.call(step.exerciseId),
+          ),
         ),
       );
       _stepCues.add(<String, int>{});

@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart'
+    show motionCoachEngineVersion;
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
@@ -375,6 +379,67 @@ void main() {
       controller.start();
       controller.handleSample(armRaiseSample(10, 100));
       expect(controller.takeSamples(), isEmpty);
+    });
+
+    test('does not ask for more than the usual range of the person', () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      await library.templateFor(seatedArmRaiseExercise.exerciseId);
+      MotionSessionRecord earlier(int day, double range, {String? version}) =>
+          MotionSessionRecord.fromMotionCheck(
+            exerciseId: seatedArmRaiseExercise.exerciseId,
+            exerciseTitle: seatedArmRaiseExercise.title,
+            completedAt: DateTime(2026, 12, day),
+            assessed: true,
+            coverage: 1,
+            targetRepetitions: 1,
+            engineVersion: version ?? motionCoachEngineVersion,
+            repetitions: <MotionSessionRep>[
+              MotionSessionRep(
+                index: 1,
+                side: 'both',
+                romDeg: range,
+                romPctOfReference: range,
+                tempoSeconds: 4,
+                overallScore: 60,
+              ),
+            ],
+          );
+      final List<MotionSessionRecord> records = <MotionSessionRecord>[
+        earlier(4, 40),
+        earlier(3, 90, version: '0.1.0'),
+        earlier(2, 38),
+        earlier(1, 42),
+      ];
+      double? usual(int sessions) => usualRangeOf(
+        seatedArmRaiseExercise.exerciseId,
+        records.take(sessions).toList(),
+      );
+      expect(usual(3), isNull);
+      expect(usual(4), 40);
+
+      ExerciseCueKind? firstCue({double? usual}) {
+        final MotionRoutineController controller = MotionRoutineController(
+          routine: singleExerciseRoutine(seatedArmRaiseExercise),
+          library: library,
+          usualRange: (_) => usual,
+        );
+        addTearDown(controller.dispose);
+        int time = 0;
+        for (; time < 1200; time += 60) {
+          controller.handleSample(armRaiseSample(10, time));
+        }
+        controller.start();
+        for (int frame = 0; frame < 90; frame += 1, time += 60) {
+          final double lift =
+              (1 - math.cos(math.min(frame, 80) / 80 * 2 * math.pi)) / 2;
+          controller.handleSample(armRaiseSample(10 + 45 * lift, time));
+        }
+        expect(controller.completedRepetitions, 1);
+        return controller.cue?.kind;
+      }
+
+      expect(firstCue(), ExerciseCueKind.amplitude);
+      expect(firstCue(usual: 45), isNot(ExerciseCueKind.amplitude));
     });
 
     test('does not notify after it is disposed', () async {

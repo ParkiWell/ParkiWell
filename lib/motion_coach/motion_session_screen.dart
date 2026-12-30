@@ -131,6 +131,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     routine: widget.routine,
     library: widget.library,
     keepsSamples: _isExercise,
+    usualRange: (String exerciseId) => usualRangeOf(
+      exerciseId,
+      (widget.history ?? MotionSessionHistory.shared).entries,
+    ),
   );
   late final MotionSessionCamera _camera = MotionSessionCamera(
     createDriver: widget.driverFactory ?? _createDriver,
