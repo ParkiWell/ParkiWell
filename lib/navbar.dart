@@ -238,6 +238,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
 
     return TutorialOverlay(
       steps: _tutorialSteps,
+      onEnd: () => singleton.setPage(AppTab.home),
       // The canvas sits behind the whole Scaffold, so its glow runs under
       // the title with no seam.
       child: AmbientCanvas(

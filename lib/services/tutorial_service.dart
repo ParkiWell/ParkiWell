@@ -44,6 +44,7 @@ class TutorialService extends ChangeNotifier {
   static const String _completionKey = 'parkiwell_main_tutorial_completed_v1';
 
   List<TutorialStep> _steps = const <TutorialStep>[];
+  VoidCallback? _onEnd;
   int _currentStepIndex = -1;
   int _lastAnnouncedStep = -1;
 
@@ -83,9 +84,12 @@ class TutorialService extends ChangeNotifier {
     _restartRequested = false;
   }
 
-  void start(List<TutorialStep> steps) {
+  /// Shows [steps]. [onEnd] runs after the last step or when the person skips
+  /// the rest.
+  void start(List<TutorialStep> steps, {VoidCallback? onEnd}) {
     if (steps.isEmpty) return;
     _steps = List<TutorialStep>.from(steps);
+    _onEnd = onEnd;
     _currentStepIndex = 0;
     _lastAnnouncedStep = -1;
     _announceStepIfNeeded();
@@ -119,14 +123,14 @@ class TutorialService extends ChangeNotifier {
     if (_steps.isNotEmpty) {
       await markCompleted();
     }
-    _steps = const <TutorialStep>[];
-    _currentStepIndex = -1;
-    _lastAnnouncedStep = -1;
-    notifyListeners();
+    final onEnd = _onEnd;
+    dismiss();
+    onEnd?.call();
   }
 
   void dismiss() {
     _steps = const <TutorialStep>[];
+    _onEnd = null;
     _currentStepIndex = -1;
     _lastAnnouncedStep = -1;
     notifyListeners();

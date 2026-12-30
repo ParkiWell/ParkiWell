@@ -75,6 +75,8 @@ void main() {
         await tester.tap(next);
         await settle(tester);
       }
+      // The tour ends where the day starts, whichever tab came last.
+      expect(singleton.page, AppTab.home);
       expect(tour.isActive, isFalse);
       expect(await tour.shouldShowTutorial(), isFalse);
       expect(tester.takeException(), isNull);
