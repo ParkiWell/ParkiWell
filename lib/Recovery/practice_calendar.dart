@@ -46,7 +46,7 @@ class PracticeCalendar extends StatelessWidget {
         ? 'No sessions in the last $weeks weeks'
         : '${sessionCount(sessions)} in the last $weeks weeks';
 
-    return GlassSurface(
+    return SurfaceCard(
       padding: const EdgeInsets.all(AppSpace.card),
       child: Semantics(
         container: true,

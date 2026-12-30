@@ -5,6 +5,7 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/adaptive_layout.dart';
 import 'package:parkiwell/widgets/app_feedback.dart';
 import 'package:parkiwell/widgets/empty_state.dart';
+import 'package:parkiwell/widgets/labeled_field.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/status_card.dart';
 import 'package:parkiwell/widgets/weekly_goal.dart';
@@ -65,6 +66,35 @@ void main() {
       await pump(tester, goal(done, target));
       expect(find.bySemanticsLabel(label), findsOneWidget);
     }
+    handle.dispose();
+  });
+
+  testWidgets('a label names one field and heads a group of choices', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      const Column(
+        children: [
+          LabeledField(label: 'Medication', child: TextField()),
+          LabeledField(
+            label: 'Severity',
+            isGroup: true,
+            child: Column(children: [Text('Mild'), Text('Severe')]),
+          ),
+        ],
+      ),
+    );
+    expect(
+      tester.getSemantics(find.byType(TextField)),
+      isSemantics(label: 'Medication', isTextField: true, isHeader: false),
+    );
+    expect(find.bySemanticsLabel('Medication'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text('Severity')),
+      isSemantics(label: 'Severity', isHeader: true),
+    );
     handle.dispose();
   });
 

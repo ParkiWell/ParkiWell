@@ -17,8 +17,9 @@ import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
-import '../widgets/liquid_glass.dart' show surfaceShadow;
+import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart';
+import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
 import 'saved_symptom.dart';
 
@@ -271,7 +272,7 @@ class RecordSummaryScreen extends StatefulWidget {
 }
 
 class _RecordSummaryScreenState extends State<RecordSummaryScreen>
-    with HealthRecordsListener {
+    with UpdatesWhileShown, HealthRecordsListener {
   late TrendRange _range = widget.range;
 
   /// Nothing is included until the person selects it.
@@ -345,10 +346,9 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
   }
 
   Widget _buildBody(BuildContext context, RecordSummary? summary) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final padding = pagePadding(context);
-    return CustomScrollView(
+    return PageScroll.slivers(
       slivers: [
         SliverPadding(
           padding: padding.copyWith(bottom: AppSpace.heading),
@@ -406,12 +406,7 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
           SliverPadding(
             padding: padding.copyWith(top: 0),
             sliver: DecoratedSliver(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                border: Border.all(color: colors.hairline),
-                boxShadow: surfaceShadow(context),
-              ),
+              decoration: surfaceDecoration(context),
               sliver: SliverPadding(
                 padding: const EdgeInsets.all(AppSpace.card),
                 // A year of entries can be long, so only visible lines are

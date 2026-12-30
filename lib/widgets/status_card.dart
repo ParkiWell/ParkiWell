@@ -49,6 +49,7 @@ class StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final strong = MediaQuery.highContrastOf(context);
     final (IconData? mark, Color color) = switch (tone) {
       StatusTone.neutral => (icon, colors.primary),
       StatusTone.done => (icon ?? AppIcons.checkCircle, colors.success),
@@ -59,9 +60,11 @@ class StatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpace.card),
       decoration: surfaceDecoration(
         context,
+        // A warning never looks weaker than an ordinary card.
         edge: tone == StatusTone.attention
-            ? colors.warning.withValues(alpha: 0.55)
+            ? colors.warning.withValues(alpha: strong ? 1 : 0.55)
             : null,
+        edgeWidth: tone == StatusTone.attention && strong ? AppEdge.strong : 1,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

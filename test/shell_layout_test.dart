@@ -242,18 +242,15 @@ void main() {
         home: AppPage(
           title: 'Add a medication',
           dock: ModernButton(text: 'Save', onPressed: () {}),
-          body: Builder(
-            builder: (context) => SingleChildScrollView(
-              padding: pagePadding(context),
-              child: Column(
-                children: [
-                  for (var i = 0; i < 8; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: TextField(key: ValueKey(i)),
-                    ),
-                ],
-              ),
+          body: PageScroll(
+            child: Column(
+              children: [
+                for (var i = 0; i < 8; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: TextField(key: ValueKey(i)),
+                  ),
+              ],
             ),
           ),
         ),

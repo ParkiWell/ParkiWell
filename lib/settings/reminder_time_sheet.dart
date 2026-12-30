@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoThemeData;
 import 'package:flutter/material.dart';
 
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
@@ -14,10 +15,8 @@ import '../widgets/sheet_frame.dart';
 Future<TimeOfDay?> showReminderTimeSheet(
   BuildContext context,
   TimeOfDay initialTime,
-) => showModalBottomSheet<TimeOfDay>(
+) => showAppSheet<TimeOfDay>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   builder: (_) => _ReminderTimeSheet(initialTime: initialTime),
 );
 

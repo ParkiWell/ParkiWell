@@ -5,6 +5,8 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
+import 'app_modal.dart';
+import 'day_chooser.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
 import '../utils/date_words.dart';
@@ -26,10 +28,8 @@ Future<int?> showRecoveryLogSheet({
   required RecoveryLogSave onSave,
   int Function(DateTime day)? timesRecorded,
 }) {
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _RecoveryLogSheet(
       title: title,
       onSave: onSave,
@@ -78,14 +78,14 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
 
   Future<void> _chooseDate() async {
     if (_isSaving) return;
-    final picked = await showDatePicker(
+    final picked = await showDayChooser(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: _today,
-      helpText: 'Completion date',
+      title: 'Completion date',
+      selected: _date,
+      first: DateTime(2000),
+      last: _today,
     );
-    if (picked != null && mounted) _select(DateUtils.dateOnly(picked));
+    if (picked != null && mounted) _select(picked);
   }
 
   Future<void> _save() async {

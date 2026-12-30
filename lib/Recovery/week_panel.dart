@@ -33,7 +33,7 @@ class WeekPanel extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final hasGoal = week.goal > 0;
-    return GlassSurface(
+    return SurfaceCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.card,
         AppSpace.s2,

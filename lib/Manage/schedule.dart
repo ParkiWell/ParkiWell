@@ -4,7 +4,6 @@ import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_words.dart';
 import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
-import '../services/tutorial_targets.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -15,6 +14,7 @@ import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/updates_while_shown.dart';
 import 'dose_day_listener.dart';
 import 'dose_history_screen.dart';
 import 'health_records.dart';
@@ -31,7 +31,7 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen>
-    with HealthRecordsListener, DoseDayListener {
+    with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
   List<_Medication> _due = const [];
   List<_Medication> _later = const [];
 
@@ -88,22 +88,17 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   Widget build(BuildContext context) {
     return AppPage(
       title: 'Medications',
-      dock: KeyedSubtree(
-        key: TutorialTargets.scheduleAddMedicationKey,
-        child: ModernButton(
-          text: 'Add a medication',
-          icon: AppIcons.add,
-          // The list stays under the form, so finishing returns here.
-          onPressed: () =>
-              Navigator.of(context).pushNamed('/editScheduleScreen'),
-        ),
+      dock: ModernButton(
+        text: 'Add a medication',
+        icon: AppIcons.add,
+        // The list stays under the form, so finishing returns here.
+        onPressed: () => Navigator.of(context).pushNamed('/editScheduleScreen'),
       ),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
         builder: (context) => _isEmpty
-            ? SingleChildScrollView(
-                padding: pagePadding(context),
+            ? PageScroll(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -128,7 +123,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
 
   Widget _buildList(BuildContext context) {
     final padding = pagePadding(context);
-    return CustomScrollView(
+    return PageScroll.slivers(
       slivers: [
         SliverPadding(
           padding: padding,
@@ -266,7 +261,7 @@ class _DueCard extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
-    return GlassSurface(
+    return SurfaceCard(
       onTap: onOpen,
       padding: const EdgeInsets.all(AppSpace.card),
       child: Column(

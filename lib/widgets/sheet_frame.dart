@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
+import 'liquid_glass.dart' show DockGround;
 
 /// The frame of a bottom sheet: a grab handle, a title, scrolling content,
 /// and an action that stays in view under it.
@@ -39,16 +40,7 @@ class SheetFrame extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: colors.border,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-          ),
-        ),
+        const Center(child: _SheetHandle()),
         const SizedBox(height: AppSpace.s6),
         Semantics(
           header: true,
@@ -68,7 +60,7 @@ class SheetFrame extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpace.card),
-        Flexible(child: child),
+        Flexible(child: _FadedEnd(child: child)),
         if (action != null) ...[const SizedBox(height: AppSpace.card), action!],
       ],
     );
@@ -93,4 +85,76 @@ class SheetFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SheetHandle extends StatelessWidget {
+  const _SheetHandle();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: context.colors.border,
+      shape: const StadiumBorder(),
+    ),
+    child: const SizedBox(width: 40, height: 5),
+  );
+}
+
+/// Fades the last lines of a scroll view while more content follows, in place of
+/// a hard cut above the action. The fade also shows that the sheet scrolls.
+class _FadedEnd extends StatefulWidget {
+  const _FadedEnd({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FadedEnd> createState() => _FadedEndState();
+}
+
+class _FadedEndState extends State<_FadedEnd> {
+  final ValueNotifier<bool> _hasMore = ValueNotifier(false);
+
+  bool _measure(ScrollMetrics metrics, int depth) {
+    // A text field inside the content is a scroll view of its own.
+    if (depth == 0 && metrics.axis == Axis.vertical) {
+      _hasMore.value = metrics.extentAfter > 1;
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _hasMore.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (note) => _measure(note.metrics, note.depth),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (note) => _measure(note.metrics, note.depth),
+          child: widget.child,
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: IgnorePointer(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _hasMore,
+            builder: (context, hasMore, _) => hasMore
+                ? DockGround(
+                    color: context.colors.surfaceSheet,
+                    child: const SizedBox(width: double.infinity),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    ],
+  );
 }

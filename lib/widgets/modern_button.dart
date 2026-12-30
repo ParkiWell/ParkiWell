@@ -12,14 +12,22 @@ TextScaler buttonTextScaler(BuildContext context) =>
 
 /// The app's primary button: a full capsule, 56 pixels high.
 ///
-/// The filled form is for the one main action on a screen. The outlined
-/// form is for the action beside it.
+/// The filled form is for the one main action on a screen. The tinted form is
+/// one step below it, for the action of a card. The outlined form is for the
+/// action beside either.
 class ModernButton extends StatefulWidget {
   final String text;
   final VoidCallback onPressed;
   final bool isLoading;
   final bool isOutlined;
+  final bool isTinted;
   final IconData? icon;
+
+  /// A mark after the label, such as a chevron for an action that opens a page.
+  final IconData? trailingIcon;
+
+  /// Read in place of [text], when it needs the thing that it acts on.
+  final String? semanticLabel;
   final Color? backgroundColor;
   final Color? textColor;
   final double? width;
@@ -32,11 +40,28 @@ class ModernButton extends StatefulWidget {
     this.isLoading = false,
     this.isOutlined = false,
     this.icon,
+    this.trailingIcon,
+    this.semanticLabel,
     this.backgroundColor,
     this.textColor,
     this.width,
     this.padding,
-  });
+  }) : isTinted = false;
+
+  const ModernButton.tinted({
+    super.key,
+    required this.text,
+    required this.onPressed,
+    this.isLoading = false,
+    this.icon,
+    this.trailingIcon,
+    this.semanticLabel,
+    this.width,
+    this.padding,
+  }) : isTinted = true,
+       isOutlined = false,
+       backgroundColor = null,
+       textColor = null;
 
   @override
   State<ModernButton> createState() => _ModernButtonState();
@@ -49,9 +74,13 @@ class _ModernButtonState extends State<ModernButton> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fill = widget.backgroundColor ?? context.filledButtonColor;
+    final fill = widget.isTinted
+        ? colors.primaryTint
+        : widget.backgroundColor ?? context.filledButtonColor;
     final label = widget.isOutlined
         ? colors.textPrimary
+        : widget.isTinted
+        ? colors.onPrimaryTint
         : widget.textColor ?? colors.textOnPrimary;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
@@ -65,7 +94,7 @@ class _ModernButtonState extends State<ModernButton> {
       container: true,
       button: true,
       enabled: !widget.isLoading,
-      label: widget.text,
+      label: widget.semanticLabel ?? widget.text,
       value: widget.isLoading ? 'In progress' : null,
       onTap: widget.isLoading ? null : activate,
       excludeSemantics: true,
@@ -90,16 +119,19 @@ class _ModernButtonState extends State<ModernButton> {
           onTapCancel: () => setState(() => _isPressed = false),
           onTap: widget.isLoading ? null : activate,
           child: AnimatedScale(
-            scale: _isPressed && !reduceMotion ? 0.98 : 1,
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
+            scale: _isPressed && !reduceMotion ? AppMotion.pressScale : 1,
+            duration: AppMotion.press,
+            curve: AppMotion.curve,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
+              duration: AppMotion.press,
               width: widget.width,
               constraints: const BoxConstraints(minHeight: AppSpace.control),
               padding:
                   widget.padding ??
-                  const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
+                  EdgeInsets.symmetric(
+                    horizontal: usesLargeText(context) ? AppSpace.s4 : 24,
+                    vertical: 15,
+                  ),
               decoration: ShapeDecoration(
                 color: widget.isOutlined
                     ? (_isPressed ? colors.surfaceVariant : colors.surface)
@@ -109,9 +141,14 @@ class _ModernButtonState extends State<ModernButton> {
                 shape: StadiumBorder(
                   side: _isFocused
                       // Ink stands out from the fill and from the page.
-                      ? BorderSide(color: colors.textPrimary, width: 3)
+                      ? BorderSide(
+                          color: colors.textPrimary,
+                          width: AppEdge.focus,
+                        )
                       : widget.isOutlined
-                      ? BorderSide(color: colors.border, width: 1.2)
+                      ? BorderSide(color: colors.border, width: AppEdge.control)
+                      : widget.isTinted && MediaQuery.highContrastOf(context)
+                      ? BorderSide(color: colors.border, width: AppEdge.strong)
                       : BorderSide.none,
                 ),
               ),
@@ -159,6 +196,14 @@ class _ModernButtonState extends State<ModernButton> {
           style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
         ),
       ),
+      if (widget.trailingIcon != null && !usesLargeText(context)) ...[
+        const SizedBox(width: AppSpace.s2),
+        Icon(
+          widget.trailingIcon,
+          color: color,
+          size: scaledIconSize(context, 16),
+        ),
+      ],
     ],
   );
 }

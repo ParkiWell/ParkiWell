@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -89,7 +88,6 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           200.0,
           560.0,
         );
-    final bottom = math.max(media.viewPadding.bottom, 16.0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -122,20 +120,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                 ],
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter,
-                8,
-                AppSpace.gutter,
-                bottom,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: motionContentMaxWidth,
-                ),
-                child: _actions(),
-              ),
-            ),
+            ActionDock(maxWidth: motionContentMaxWidth, child: _actions()),
           ],
         ),
       ),

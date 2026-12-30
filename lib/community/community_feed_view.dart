@@ -48,7 +48,7 @@ class CommunityFeedView extends StatelessWidget {
                     MediaQuery.paddingOf(context).horizontal -
                     AppSpace.gutter * 2,
               ),
-          child: CustomScrollView(
+          child: PageScroll.slivers(
             key: const PageStorageKey('community-feed-scroll'),
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
