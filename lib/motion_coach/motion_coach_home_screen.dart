@@ -20,6 +20,7 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/sheet_frame.dart' show SheetTitle;
+import '../widgets/settle_touches.dart';
 import '../widgets/silk.dart' show HeroSurface, SilkPalette;
 import 'guide_pose_picture.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
@@ -230,58 +231,67 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.tight),
-            if (_showsRoutines)
-              GroupedSection(
+            // The two lists have different rows in one place.
+            SettleTouches(
+              trigger: _showsRoutines,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final routine in motionRoutineCatalog)
-                    _HomeRow(
-                      title: routine.title,
-                      facts: routine.facts,
-                      onTap: available
-                          ? () => unawaited(
-                              _visit(
-                                () => startMotionRoutine(
-                                  context,
-                                  routine,
-                                  library: _library,
-                                  history: _history,
-                                ),
+                  if (_showsRoutines)
+                    GroupedSection(
+                      children: [
+                        for (final routine in motionRoutineCatalog)
+                          _HomeRow(
+                            title: routine.title,
+                            facts: routine.facts,
+                            onTap: available
+                                ? () => unawaited(
+                                    _visit(
+                                      () => startMotionRoutine(
+                                        context,
+                                        routine,
+                                        library: _library,
+                                        history: _history,
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                      ],
+                    )
+                  else ...[
+                    Wrap(
+                      spacing: AppSpace.s2,
+                      runSpacing: AppSpace.s2,
+                      children: [
+                        for (final posture in MotionExercisePosture.values)
+                          ChoicePill(
+                            label: _postureName(posture),
+                            selected: posture == _posture,
+                            onTap: () => setState(() => _posture = posture),
+                          ),
+                      ],
+                    ),
+                    for (final area in MotionBodyArea.values)
+                      if (_exercisesFor(area) case final exercises
+                          when exercises.isNotEmpty) ...[
+                        const SizedBox(height: AppSpace.s6),
+                        GroupedSection(
+                          header: area.label,
+                          children: [
+                            for (final exercise in exercises)
+                              _ExerciseRow(
+                                exercise: exercise,
+                                library: _library,
+                                onTap: () => _openExercise(exercise),
                               ),
-                            )
-                          : null,
-                    ),
-                ],
-              )
-            else ...[
-              Wrap(
-                spacing: AppSpace.s2,
-                runSpacing: AppSpace.s2,
-                children: [
-                  for (final posture in MotionExercisePosture.values)
-                    ChoicePill(
-                      label: _postureName(posture),
-                      selected: posture == _posture,
-                      onTap: () => setState(() => _posture = posture),
-                    ),
+                          ],
+                        ),
+                      ],
+                  ],
                 ],
               ),
-              for (final area in MotionBodyArea.values)
-                if (_exercisesFor(area) case final exercises
-                    when exercises.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s6),
-                  GroupedSection(
-                    header: area.label,
-                    children: [
-                      for (final exercise in exercises)
-                        _ExerciseRow(
-                          exercise: exercise,
-                          library: _library,
-                          onTap: () => _openExercise(exercise),
-                        ),
-                    ],
-                  ),
-                ],
-            ],
+            ),
             if (!hasHistory) ...[
               const SizedBox(height: AppSpace.section),
               const _HowItWorks(),

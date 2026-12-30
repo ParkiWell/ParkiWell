@@ -10,8 +10,8 @@ import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart';
 import '../widgets/app_page.dart';
+import '../widgets/date_time_controls.dart';
 import '../widgets/empty_state.dart';
-import 'reminder_time_sheet.dart';
 import 'settings_widgets.dart';
 
 typedef _ReminderSlot = ({String name, int weekday, TimeOfDay time});
@@ -156,7 +156,11 @@ class _RemindersPageState extends State<RemindersPage> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showReminderTimeSheet(context, _time);
+    final picked = await showParkiWellTimePicker(
+      context: context,
+      initialTime: _time,
+      title: 'Default reminder time',
+    );
     if (picked == null) return;
     await _reminders.setReminderTime(picked);
     await _reminders.syncFromSchedule(_singleton.schedule);

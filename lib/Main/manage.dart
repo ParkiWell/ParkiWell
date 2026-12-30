@@ -36,7 +36,6 @@ import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/settle_touches.dart';
 import '../widgets/status_card.dart';
 import '../widgets/updates_while_shown.dart';
 
@@ -163,9 +162,7 @@ class _ManageScreenState extends State<ManageScreen>
         semanticLabel: 'Health view',
         index: view.index,
         onChanged: (index) => _showView(HealthView.values[index]),
-        // The two views have different controls in one place, so a second tap
-        // on the way here must not reach them.
-        child: SettleTouches(
+        child: KeyedSubtree(
           key: ValueKey(view),
           child: PageScroll.slivers(
             key: PageStorageKey('health-${view.name}'),

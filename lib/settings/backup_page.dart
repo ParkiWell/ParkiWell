@@ -122,7 +122,11 @@ class _BackupPageState extends State<BackupPage> {
           'results, and you can keep using ParkiWell without an account. '
           'ParkiWell first copies the records in your account to this device, '
           'and deletes nothing if that fails.',
-      primary: const DialogChoice('Delete account and keep records', true),
+      primary: const DialogChoice(
+        'Delete account and keep records',
+        true,
+        isDestructive: true,
+      ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _stopping = true);

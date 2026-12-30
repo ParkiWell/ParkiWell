@@ -6,6 +6,7 @@ import '../utils/haptic_utils.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart';
 import 'liquid_glass.dart';
+import 'settle_touches.dart';
 
 /// Space between the top inset and the floating control.
 const double _controlTop = 4;
@@ -84,11 +85,16 @@ class FloatingTabsView extends StatelessWidget {
                 child: _FloatingTabsScope(
                   visibleTop:
                       visibleTop - (usesLargeText(context) ? AppSpace.s2 : 0),
-                  child: AnimatedSwitcher(
-                    duration: reduceMotion ? Duration.zero : AppMotion.quick,
-                    switchInCurve: AppMotion.curve,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: child,
+                  // The views have different controls in one place, so a second
+                  // tap on the way here must not reach them.
+                  child: SettleTouches(
+                    trigger: index,
+                    child: AnimatedSwitcher(
+                      duration: reduceMotion ? Duration.zero : AppMotion.quick,
+                      switchInCurve: AppMotion.curve,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: child,
+                    ),
                   ),
                 ),
               ),
