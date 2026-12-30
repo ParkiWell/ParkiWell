@@ -8,13 +8,14 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
-import '../widgets/liquid_glass.dart';
+import '../widgets/modern_button.dart';
+import '../widgets/smooth_size.dart';
 
 /// The range of every repetition next to the reference, one row each.
 ///
-/// All bars share one scale and one dashed reference line. Each row also states
-/// its range, its time, and its sides in text, so no value needs the drawing.
+/// All bars share one scale and one dashed reference line. A row shows its bar
+/// and one remark. The numbers behind them open with a tap, together with the
+/// way to the repetition in the video.
 class MotionReportRepetitions extends StatelessWidget {
   const MotionReportRepetitions({
     super.key,
@@ -36,335 +37,204 @@ class MotionReportRepetitions extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
-    // The engine describes pace and sides in a section or in a focus point,
-    // and sides only when it could compare them.
-    final num? referenceSeconds = _evidence('reference_s');
-    final bool sides = _evidence('left_deg') != null;
-    final List<_Row> rows = <_Row>[
-      for (final ReportRepetition rep in report.repetitions)
-        _Row(rep, sides: sides),
-    ];
-    final double scale =
-        1.04 *
-        rows.fold<double>(
-          1.1,
-          (double most, _Row row) => math.max(most, row.rep.rangeRatio),
-        );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colors.hairline),
-        boxShadow: surfaceShadow(context),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 20, 8, 12),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: CustomPaint(
-                        size: const Size(12, 20),
-                        painter: _GuideKeyPainter(colors.textSecondary),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        referenceSeconds == null
-                            ? 'Dashed line: reference range, 100%'
-                            : 'Dashed line: reference range, 100% in '
-                                  '${referenceSeconds.toStringAsFixed(1)} '
-                                  'seconds',
-                        style: text.bodyMedium?.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (int index = 0; index < rows.length; index += 1)
-                _RepetitionRow(
-                  row: rows[index],
-                  scale: scale,
-                  index: index,
-                  current: current,
-                  onTap: onShow == null
-                      ? null
-                      : () {
-                          HapticUtils.selectionClick();
-                          onShow!(index);
-                        },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  num? _evidence(String key) {
-    for (final Map<String, num> evidence in <Map<String, num>>[
+    // The report states the sides only when it could compare them.
+    final bool sides = <Map<String, num>>[
       for (final ReportSection section in report.sections) section.evidence,
       for (final ReportFocus focus in report.focusPoints) focus.evidence,
-    ]) {
-      if (evidence[key] case final num value) return value;
-    }
-    return null;
+    ].any((Map<String, num> evidence) => evidence.containsKey('left_deg'));
+    final double scale =
+        1.04 *
+        report.repetitions.fold<double>(
+          1.1,
+          (double most, ReportRepetition rep) => math.max(most, rep.rangeRatio),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: CustomPaint(
+                size: const Size(12, 20),
+                painter: _GuideKeyPainter(colors.textSecondary),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Each bar is your range of motion. The dashed line is the '
+                'reference range.',
+                style: text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s2),
+        for (final (int index, ReportRepetition rep)
+            in report.repetitions.indexed)
+          _RepetitionRow(
+            rep: rep,
+            sides: sides,
+            scale: scale,
+            index: index,
+            current: current,
+            onShow: onShow == null ? null : () => onShow!(index),
+          ),
+      ],
+    );
   }
 }
 
-/// The words and numbers of one row.
-class _Row {
-  const _Row(this.rep, {required this.sides});
+class _RepetitionRow extends StatefulWidget {
+  const _RepetitionRow({
+    required this.rep,
+    required this.sides,
+    required this.scale,
+    required this.index,
+    required this.current,
+    required this.onShow,
+  });
 
   final ReportRepetition rep;
 
   /// Whether left and right could be compared.
   final bool sides;
+  final double scale;
+  final int index;
+  final ValueListenable<int?>? current;
+  final VoidCallback? onShow;
+
+  @override
+  State<_RepetitionRow> createState() => _RepetitionRowState();
+}
+
+class _RepetitionRowState extends State<_RepetitionRow> {
+  bool _open = false;
 
   /// The side that moved, in an exercise that switches sides.
-  String? get side => switch (rep.side) {
+  String? get _side => switch (widget.rep.side) {
     'left' => 'Left',
     'right' => 'Right',
     _ => null,
   };
 
-  /// How far each side moved, in an exercise that uses both together. These
-  /// angles are measured differently from the overall size, so they are
-  /// stated in degrees and not drawn against the guide.
-  String? get bothSides {
+  /// The numbers behind the row. How far each side moved is measured
+  /// differently from the range, so it is stated in degrees.
+  List<String> get _numbers {
+    final ReportRepetition rep = widget.rep;
     final double? left = rep.leftDeg;
     final double? right = rep.rightDeg;
-    if (!sides || side != null || left == null || right == null) return null;
-    return 'Left ${left.round()}°, right ${right.round()}°';
+    return <String>[
+      '${(100 * rep.rangeRatio).round()}% of the reference range',
+      '${rep.durationS.toStringAsFixed(1)} seconds',
+      if (widget.sides && _side == null && left != null && right != null)
+        'Left ${left.round()}°, right ${right.round()}°',
+    ];
   }
-
-  String get percent => '${(100 * rep.rangeRatio).round()}%';
-  String get seconds => '${rep.durationS.toStringAsFixed(1)} s';
-
-  String get spoken => <String>[
-    'Repetition ${rep.index}',
-    if (side case final String side) '$side side',
-    '${(100 * rep.rangeRatio).round()} percent of the reference range',
-    ?bothSides,
-    '${rep.durationS.toStringAsFixed(1)} seconds',
-    if (rep.isBest) 'Highest-scoring repetition',
-    if (rep.needsAttention) 'Repetition to review',
-    rep.note,
-  ].join('. ');
-}
-
-class _RepetitionRow extends StatelessWidget {
-  const _RepetitionRow({
-    required this.row,
-    required this.scale,
-    required this.index,
-    required this.current,
-    required this.onTap,
-  });
-
-  final _Row row;
-  final double scale;
-  final int index;
-  final ValueListenable<int?>? current;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
-    const List<FontFeature> tabular = <FontFeature>[
-      FontFeature.tabularFigures(),
-    ];
-    final TextStyle? number = text.titleMedium?.copyWith(fontFeatures: tabular);
-    final TextStyle? quiet = text.bodySmall?.copyWith(
-      color: colors.textSecondary,
-      fontFeatures: tabular,
-    );
-    final Widget chart = Row(
-      children: <Widget>[
-        if (row.side case final String side)
-          SizedBox(
-            width: MediaQuery.textScalerOf(context).scale(48),
-            child: Text(side, style: quiet),
-          ),
-        Expanded(
-          child: CustomPaint(
-            size: const Size.fromHeight(34),
-            painter: _BarPainter(
-              ratio: row.rep.rangeRatio,
-              scale: scale,
-              bar: colors.primary,
-              track: colors.surfaceVariant,
-              guide: colors.textSecondary,
-            ),
-          ),
-        ),
-      ],
-    );
-    final Widget note = Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        if (row.rep.isBest)
-          MotionReportTag(
-            label: 'Highest-scoring rep',
-            icon: AppIcons.checkCircle,
-            color: colors.movement,
-          ),
-        if (row.rep.needsAttention)
-          MotionReportTag(
-            label: 'Rep to review',
-            icon: AppIcons.play,
-            color: colors.warning,
-          ),
-        Text(row.rep.note, style: quiet),
-      ],
-    );
-    final Widget words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        note,
-        if (row.bothSides case final String sides) ...<Widget>[
-          const SizedBox(height: 2),
-          Text(sides, style: quiet),
-        ],
-      ],
-    );
-    // At large text sizes the numbers move above the bars, which then get
-    // the full width.
-    final bool stacked = usesLargeText(context);
-    final Widget content = Column(
+    final ReportRepetition rep = widget.rep;
+    final Widget header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: stacked
-          ? <Widget>[
-              Wrap(
-                spacing: 16,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  Text('Repetition ${row.rep.index}', style: number),
-                  Text(row.percent, style: number),
-                  Text(row.seconds, style: quiet),
-                ],
-              ),
-              const SizedBox(height: 4),
-              chart,
-              const SizedBox(height: 4),
-              words,
-            ]
-          : <Widget>[
-              Row(
-                children: <Widget>[
-                  SizedBox(
-                    width: 32,
-                    child: Text('${row.rep.index}', style: number),
-                  ),
-                  Expanded(child: chart),
-                  SizedBox(
-                    width: 62,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        Text(row.percent, style: number),
-                        Text(row.seconds, style: quiet),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 32, top: 4),
-                child: words,
-              ),
-            ],
-    );
-    final Widget padded = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
-      child: Padding(padding: const EdgeInsets.all(12), child: content),
-    );
-    final BorderRadius radius = BorderRadius.circular(AppRadius.chip);
-    final ValueListenable<int?>? current = this.current;
-    return Semantics(
-      container: true,
-      button: onTap != null,
-      label: row.spoken,
-      onTapHint: onTap == null ? null : 'watch it',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: current == null
-            ? padded
-            : ValueListenableBuilder<int?>(
-                valueListenable: current,
-                child: padded,
-                builder: (_, int? now, Widget? child) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    color: now == index
-                        ? colors.primary.withValues(alpha: 0.09)
-                        : Colors.transparent,
-                  ),
-                  child: child,
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-/// A short label with an icon, so its meaning does not rest on color.
-class MotionReportTag extends StatelessWidget {
-  const MotionReportTag({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: color.withValues(alpha: 0.12),
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Row(
           children: <Widget>[
-            Icon(icon, size: scaledIconSize(context, 16), color: color),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: context.colors.textPrimary,
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(24),
+              child: Text('${rep.index}', style: text.titleMedium),
+            ),
+            if (_side case final String side)
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(48),
+                child: Text(side, style: text.bodyMedium),
+              ),
+            Expanded(
+              child: CustomPaint(
+                size: const Size.fromHeight(34),
+                painter: _BarPainter(
+                  ratio: rep.rangeRatio,
+                  scale: widget.scale,
+                  bar: colors.primary,
+                  track: colors.surfaceVariant,
+                  guide: colors.textSecondary,
                 ),
               ),
             ),
           ],
         ),
+        const SizedBox(height: AppSpace.s1),
+        Text(rep.note, style: text.bodyMedium),
+      ],
+    );
+    final Widget row = Semantics(
+      container: true,
+      button: true,
+      expanded: _open,
+      label: <String>[
+        'Repetition ${rep.index}',
+        if (_side case final String side) '$side side',
+        rep.note,
+      ].join('. '),
+      onTap: _toggle,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: _toggle,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+          child: header,
+        ),
       ),
     );
+    final Widget whole = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        row,
+        SmoothSize(
+          child: !_open
+              ? const SizedBox(width: double.infinity)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    MetadataLine(_numbers),
+                    if (widget.onShow case final VoidCallback onShow)
+                      TextActionButton(
+                        text: 'Watch this repetition',
+                        icon: AppIcons.play,
+                        onPressed: onShow,
+                      )
+                    else
+                      const SizedBox(height: AppSpace.s2),
+                  ],
+                ),
+        ),
+      ],
+    );
+    final ValueListenable<int?>? current = widget.current;
+    if (current == null) return whole;
+    return ValueListenableBuilder<int?>(
+      valueListenable: current,
+      child: whole,
+      builder: (_, int? now, Widget? child) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: now == widget.index
+              ? colors.primary.withValues(alpha: 0.09)
+              : Colors.transparent,
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  void _toggle() {
+    HapticUtils.selectionClick();
+    setState(() => _open = !_open);
   }
 }
 

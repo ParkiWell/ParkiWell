@@ -28,6 +28,8 @@ import 'motion_video_analyzer.dart';
 /// The call takes ownership of a recording made by the coach: the file is
 /// deleted when the report closes. An empty [videoPath] means that nothing
 /// was recorded, and the report then comes from [liveSamples].
+/// [countedRepetitions] is what the live session counted, and the practice is
+/// kept with it whatever the report can measure.
 Future<void> openRecordingReport(
   BuildContext context, {
   required MotionExerciseDefinition exercise,
@@ -35,6 +37,8 @@ Future<void> openRecordingReport(
   required MotionVideoSource source,
   bool replaceRoute = false,
   List<MotionPoseSample>? liveSamples,
+  int countedRepetitions = 0,
+  bool endedEarly = false,
   MotionReferenceLibrary? library,
   MotionSessionHistory? history,
 }) => _open(
@@ -45,6 +49,8 @@ Future<void> openRecordingReport(
     source: source,
     deleteWhenDone: source == MotionVideoSource.inAppFrontCamera,
     liveSamples: liveSamples,
+    countedRepetitions: countedRepetitions,
+    endedEarly: endedEarly,
   ),
   replaceRoute: replaceRoute,
   library: library,

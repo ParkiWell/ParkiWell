@@ -17,7 +17,6 @@ class MotionReportActions extends StatelessWidget {
   const MotionReportActions({
     super.key,
     this.onPractice,
-    this.onShare,
     this.onDelete,
     this.onSave,
     this.caption,
@@ -26,14 +25,12 @@ class MotionReportActions extends StatelessWidget {
   /// Null for an exercise that the app no longer has.
   final VoidCallback? onPractice;
 
-  /// Opens the share sheet from the button at this position.
-  final ValueChanged<Rect?>? onShare;
   final VoidCallback? onDelete;
 
   /// Set when the result could not be stored.
   final VoidCallback? onSave;
 
-  /// What happens to the video and the report afterwards.
+  /// Where the report is afterwards.
   final String? caption;
 
   @override
@@ -63,10 +60,6 @@ class MotionReportActions extends StatelessWidget {
         ],
         if (onPractice case final VoidCallback onPractice)
           ModernButton(text: 'Practice again', onPressed: onPractice),
-        if (onShare case final ValueChanged<Rect?> onShare) ...<Widget>[
-          const SizedBox(height: AppSpace.s3),
-          MotionShareVideoButton(onShare: onShare),
-        ],
         if (caption case final String caption
             when caption.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpace.s4),

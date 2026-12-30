@@ -6,6 +6,7 @@ import '../services/app_logger.dart';
 import '../services/cloud_backend_service.dart';
 import '../services/feature_flags.dart';
 import '../services/practice_suggestion.dart' show suggestExercise;
+import '../community/community_widgets.dart' show ChoicePill;
 import '../settings/coaching_page.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -37,8 +38,8 @@ import 'motion_session_launcher.dart';
 /// The front page of Motion Coach.
 ///
 /// It leads with one suggested exercise. Below that are the results so far,
-/// one place to choose an exercise or a routine, the analysis of an existing
-/// video, and the tutorial.
+/// the exercises by position and body area or the routines, the analysis of an
+/// existing video, and the tutorial.
 class MotionCoachHomeScreen extends StatefulWidget {
   const MotionCoachHomeScreen({super.key, this.library, this.history});
 
@@ -55,10 +56,11 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
 
-  /// The list on screen: one for each [MotionExercisePosture], then the
-  /// routines.
-  int _list = MotionExercisePosture.seated.index;
-  bool get _showsRoutines => _list == MotionExercisePosture.values.length;
+  bool _showsRoutines = false;
+
+  /// Seated comes first, because the app cannot know whether someone is steady
+  /// on their feet.
+  MotionExercisePosture _posture = MotionExercisePosture.seated;
 
   /// True while another page covers this one, so the clip does not play
   /// behind it.
@@ -68,6 +70,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   void initState() {
     super.initState();
     FeatureFlags.shared.addListener(_refresh);
+    _history.addListener(_refresh);
     unawaited(_loadHistory());
     // The app can stay open for several days, so the switch is read again.
     unawaited(FeatureFlags.shared.refresh(CloudBackendService()));
@@ -76,6 +79,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   @override
   void dispose() {
     FeatureFlags.shared.removeListener(_refresh);
+    _history.removeListener(_refresh);
     super.dispose();
   }
 
@@ -84,23 +88,19 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   Future<void> _loadHistory() async {
     try {
       if (!_history.isLoaded) await _history.load();
-      if (mounted) setState(() {});
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Could not load motion history', error, stackTrace);
     }
   }
 
-  /// Runs [open] and reads the history again when the person comes back.
+  /// Runs [open] with the clip on this page stopped.
   Future<void> _visit(Future<void> Function() open) async {
     if (_covered) return;
     setState(() => _covered = true);
     try {
       await open();
     } finally {
-      if (mounted) {
-        setState(() => _covered = false);
-        unawaited(_loadHistory());
-      }
+      if (mounted) setState(() => _covered = false);
     }
   }
 
@@ -141,14 +141,15 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   MotionExerciseDefinition get _suggested =>
       suggestExercise(Singleton().recoverySessions).exercise;
 
+  List<MotionExerciseDefinition> _exercisesFor(MotionBodyArea area) => [
+    for (final exercise in motionExerciseCatalog)
+      if (exercise.posture == _posture && exercise.bodyArea == area) exercise,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final available = motionCoachAvailable;
     final hasHistory = _history.entries.isNotEmpty;
-    final exercises = [
-      for (final exercise in measurableExercises)
-        if (exercise.posture.index == _list) exercise,
-    ];
     return AppPage(
       title: 'Motion Coach',
       actions: [
@@ -202,20 +203,19 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
               ),
             ],
             const SizedBox(height: AppSpace.section),
-            SectionHeading(
-              title: 'Exercises and routines',
-              description: _showsRoutines
-                  ? 'Several exercises in sequence, with rest periods and no '
-                        'recording.'
-                  : 'One exercise at a time. It is recorded on your device '
-                        'for the report, and the recording is deleted '
-                        'afterward.',
-            ),
-            const SizedBox(height: AppSpace.heading),
             SegmentedTabs(
-              labels: const ['Seated', 'Standing', 'Routines'],
-              index: _list,
-              onChanged: (index) => setState(() => _list = index),
+              labels: const ['Exercises', 'Routines'],
+              index: _showsRoutines ? 1 : 0,
+              onChanged: (index) => setState(() => _showsRoutines = index == 1),
+            ),
+            const SizedBox(height: AppSpace.tight),
+            Text(
+              _showsRoutines
+                  ? 'Several exercises with rests in between. Routines are not '
+                        'recorded.'
+                  : 'Each exercise is recorded on your device for its report. '
+                        'The recording is deleted when you close the report.',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.tight),
             if (_showsRoutines)
@@ -240,17 +240,36 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                     ),
                 ],
               )
-            else
-              GroupedSection(
+            else ...[
+              Wrap(
+                spacing: AppSpace.s2,
+                runSpacing: AppSpace.s2,
                 children: [
-                  for (final exercise in exercises)
-                    _ExerciseRow(
-                      exercise: exercise,
-                      library: _library,
-                      onTap: () => _openExercise(exercise),
+                  for (final posture in MotionExercisePosture.values)
+                    ChoicePill(
+                      label: _postureName(posture),
+                      selected: posture == _posture,
+                      onTap: () => setState(() => _posture = posture),
                     ),
                 ],
               ),
+              for (final area in MotionBodyArea.values)
+                if (_exercisesFor(area) case final exercises
+                    when exercises.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.s6),
+                  GroupedSection(
+                    header: area.label,
+                    children: [
+                      for (final exercise in exercises)
+                        _ExerciseRow(
+                          exercise: exercise,
+                          library: _library,
+                          onTap: () => _openExercise(exercise),
+                        ),
+                    ],
+                  ),
+                ],
+            ],
             if (!hasHistory) ...[
               const SizedBox(height: AppSpace.section),
               const _HowItWorks(),
@@ -289,6 +308,9 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   }
 }
 
+String _postureName(MotionExercisePosture posture) =>
+    posture == MotionExercisePosture.seated ? 'Seated' : 'Standing';
+
 /// The exercise to start with: its demonstration, what it takes, and one
 /// button.
 class _SuggestedExercise extends StatelessWidget {
@@ -324,7 +346,7 @@ class _SuggestedExercise extends StatelessWidget {
               onTap: onOpen,
               child: SizedBox(
                 // Large text needs the room more than the picture does.
-                height: usesLargeText(context) ? 150 : 172,
+                height: usesLargeText(context) ? 150 : 200,
                 child: MotionReferenceView(
                   key: ValueKey<String>(exercise.exerciseId),
                   exercise: exercise,
@@ -368,8 +390,10 @@ class _SuggestedExercise extends StatelessWidget {
                   textColor: SilkPalette.card.deep,
                   onPressed: available ? onStart : onOpen,
                 ),
-                const SizedBox(height: AppSpace.s3),
-                SourceCredit(motionClipSource, color: quiet),
+                if (exercise.demoVideoAsset != null) ...[
+                  const SizedBox(height: AppSpace.s3),
+                  SourceCredit(motionClipSource, color: quiet),
+                ],
               ],
             ),
           ),
@@ -439,7 +463,7 @@ class _ProgressLine extends StatelessWidget {
     return GroupedSection(
       children: [
         _HomeRow(
-          title: 'Movement progress',
+          title: 'Motion Coach results',
           facts: [
             // The history drops the oldest session once it is full.
             if (count >= MotionSessionHistory.maximumEntries)
@@ -471,7 +495,14 @@ class _ExerciseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return _HomeRow(
       title: exercise.shortTitle,
-      facts: [exercise.facts.first],
+      // Each fact stays on one line, unless large text needs the space to break.
+      facts: usesLargeText(context)
+          ? exercise.rowFacts
+          : [
+              for (final fact in exercise.rowFacts)
+                fact.replaceAll(' ', '\u00A0'),
+            ],
+      note: exercise.cameraFeedback.label,
       picture: DecoratedBox(
         decoration: BoxDecoration(
           color: context.colors.surfaceVariant,
@@ -495,10 +526,14 @@ class _HomeRow extends StatelessWidget {
     required this.facts,
     required this.onTap,
     this.picture,
+    this.note,
   });
 
   final String title;
   final List<String> facts;
+
+  /// A quiet line under the facts.
+  final String? note;
   final Widget? picture;
 
   /// Null while Motion Coach is unavailable.
@@ -540,6 +575,11 @@ class _HomeRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       MetadataLine(facts),
+                      if (note case final String note)
+                        Text(
+                          note,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),
@@ -578,9 +618,7 @@ class _ExercisePicker extends StatelessWidget {
         const SizedBox(height: AppSpace.s6),
         for (final posture in MotionExercisePosture.values) ...[
           GroupedSection(
-            header: posture == MotionExercisePosture.seated
-                ? 'Seated'
-                : 'Standing',
+            header: _postureName(posture),
             children: [
               for (final exercise in measurableExercises)
                 if (exercise.posture == posture)

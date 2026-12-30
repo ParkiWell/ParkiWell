@@ -12,12 +12,11 @@ Two product modes, per the engine repo's design docs:
 1. Realtime coaching: while the person moves, count repetitions, score each
    one for range, tempo, smoothness, and symmetry where supported, and deliver
    adjustments by text and speech. Optional haptics mark a counted movement.
-2. Evidence-based feedback: after a session, show what was measured, per
-   repetition, against the reference, with a recap of live adjustments. A
-   report starts with what was completed, the score, up to two key
-   observations, and one suggested focus. The video, the measurements, and the
-   method follow. It states each observation once: the measurements leave out
-   what the key observations and the focus already say.
+2. Evidence-based feedback: after a session, show what was done and what was
+   measured. A report starts with the counted repetitions. Reliability follows
+   only when it is limited, then one observation, one optional suggestion, and
+   the video. Repetitions, sides, pace, and the score are in closed rows under
+   "Details".
 
 ## Architecture invariants
 
@@ -46,7 +45,12 @@ Two product modes, per the engine repo's design docs:
   sentences) are stored in encrypted history and can be deleted in the app.
   Signed-in users can back up these results.
 - One save per session. The report saves a single exercise, and
-  `saveMotionRoutine` saves a routine.
+  `saveMotionRoutine` saves a routine. A practice is saved when at least one
+  repetition was counted live, even if the video could not be measured.
+- One match score. `movementMatchScore` in the engine is the mean of the
+  measured repetition scores. It needs three repetitions and a reference that
+  was measured from a video. Stored sessions of earlier versions are corrected
+  when they are read. Completion is shown apart, as "2 of 5 repetitions".
 - Session time comes from camera frames, and it stops while the person is out
   of view. Coverage is therefore a share of the exercise time only. The pose
   model does not run during a pause or behind a question, and
@@ -62,8 +66,9 @@ Two product modes, per the engine repo's design docs:
 | File | Role |
 | --- | --- |
 | `motion_reference_library.dart` | Loads template/routine/demonstration assets; the engine's IO adapter |
-| `motion_exercise_catalog.dart` | App-facing exercise copy; must cover exactly the engine's registry |
-| `motion_routine_catalog.dart` | Routine descriptions for the committed `routine.v1` assets |
+| `motion_exercise_catalog.dart` | App-facing exercise copy, body areas, and what the camera can do for each exercise. Covers exactly the engine's registry |
+| `motion_exercise_page.dart`, `motion_manual_page.dart` | One exercise before it starts, and the same exercise without the camera |
+| `motion_routine_catalog.dart` | Routine descriptions and lengths for the committed `routine.v1` assets |
 | `motion_capture_driver.dart` | Camera + pose bridge; detects persistent detector failure |
 | `motion_pose_bridge.dart` | Platform channel to the MediaPipe pose landmarker |
 | `motion_coach_session.dart` | Pose samples and framing checks |
@@ -80,11 +85,12 @@ Two product modes, per the engine repo's design docs:
 | `motion_skeleton_overlay.dart` | Live tracking overlay on the camera preview |
 | `motion_demonstration_view.dart` | Stick-figure reference loop; honors reduce-motion |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
-| `motion_routine_results_screen.dart` | Results of a routine, with the evidence for each repetition |
-| `motion_session_history.dart` | Encrypted session store, backup reconciliation, trends, streaks. Keeps the latest 1,000 sessions, compressed |
-| `motion_progress_screen.dart` | History, per-exercise trends, drill-down, delete |
+| `motion_routine_results_screen.dart` | Results of a routine, or of an exercise that could not be measured |
+| `motion_session_history.dart` | Encrypted session store that announces its changes, comparisons with earlier sessions, and backup reconciliation. Keeps the latest 1,000 sessions, compressed |
+| `motion_progress_screen.dart` | "Motion Coach results": totals, exercises, past sessions, export, delete |
 | `motion_coach_preferences.dart` | Spoken cues, haptics, result backup, and AI summary preferences |
-| `motion_score.dart` | The movement match score and what it means, shared by reports, results, and progress |
+| `motion_score.dart` | The movement match score and what it means, shared by the results pages |
+| `motion_disclosure.dart` | A row that opens to show more, shared by the results and exercise pages |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
 | `motion_tutorial_launcher.dart` | Loads the tutorial and opens it on request. It never comes before a session |
@@ -92,7 +98,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
 | `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
-| `motion_coach_home_screen.dart` | Entry point: exercises and routines, progress, video analysis, tutorial, preferences |
+| `motion_coach_home_screen.dart` | Entry point: exercises and routines, results, video analysis, tutorial, preferences |
 | `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |
@@ -130,8 +136,9 @@ The native pose bridges switch to CPU inference when the GPU delegate fails
 to initialize or process a frame. The replacement still uses the bundled model.
 The iOS simulator starts with CPU inference to avoid a Metal process abort.
 
-Home and Recovery link to the coach on Android and iOS. Guided sessions with
-at least one assessed exercise count toward the weekly physical goal. New
+Home and Recovery link to the coach on Android and iOS. Sessions with at least
+one counted repetition count toward the weekly physical goal, and so does an
+exercise that the person did without the camera and marked as complete. New
 Recovery history entries share an ID with the coach result, so users can open
 that result from either history while it is available on the device.
 

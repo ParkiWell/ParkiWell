@@ -8,6 +8,7 @@ import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_actions.dart';
 import 'motion_report_framing.dart';
@@ -25,6 +26,7 @@ class MotionReportProblem extends StatelessWidget {
     required this.title,
     required this.explanation,
     required this.primary,
+    this.countedRepetitions = 0,
     this.advice = const <String>[],
     this.notes = const <String>[],
     this.secondary,
@@ -36,6 +38,10 @@ class MotionReportProblem extends StatelessWidget {
   final MotionExerciseDefinition exercise;
   final String title;
   final String explanation;
+
+  /// The repetitions that are in the practice history although the video gave
+  /// no report. Zero when nothing was saved.
+  final int countedRepetitions;
 
   /// What to change next time, most useful first.
   final List<String> advice;
@@ -64,7 +70,12 @@ class MotionReportProblem extends StatelessWidget {
                 title: title,
                 lines: <String>[
                   explanation,
-                  'No result was saved.',
+                  if (countedRepetitions == 0)
+                    'No result was saved.'
+                  else
+                    'Your session with $countedRepetitions '
+                        '${countedRepetitions == 1 ? 'repetition' : 'repetitions'} '
+                        'is saved in your practice history.',
                   if (onShare != null) motionVideoDeletion,
                 ],
                 tone: StatusTone.attention,
@@ -102,8 +113,8 @@ class MotionReportProblem extends StatelessWidget {
               MotionReportFraming(
                 exercise: exercise,
                 library: library,
-                lines: const <String>[
-                  'Keep your whole body in view.',
+                lines: <String>[
+                  'Stay in view from ${partsInView(exercise)}.',
                   'Face the camera, with light in front of you.',
                   'Place the phone on a stable surface.',
                 ],

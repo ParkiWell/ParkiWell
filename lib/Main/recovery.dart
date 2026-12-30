@@ -46,12 +46,14 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     super.initState();
     singleton.addListener(_refresh);
     CareFocusStore.shared.addListener(_refresh);
+    _motionHistory.addListener(_showResults);
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _motionHistory.removeListener(_showResults);
     CareFocusStore.shared.removeListener(_refresh);
     singleton.removeListener(_refresh);
     super.dispose();
@@ -78,6 +80,11 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     if (_view == _historyView) unawaited(_loadMotionHistory());
   }
 
+  /// Updates the rows that link to a Motion Coach result.
+  void _showResults() {
+    if (mounted && _view == _historyView) setState(() {});
+  }
+
   void _showView(int view) {
     if (!mounted || view == _view) return;
     setState(() {
@@ -102,7 +109,6 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     _loadingMotionHistory = true;
     try {
       await _motionHistory.load();
-      if (mounted) setState(() {});
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Unable to load motion results', error, stackTrace);
     } finally {

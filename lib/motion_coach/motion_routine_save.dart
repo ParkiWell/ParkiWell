@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:uuid/uuid.dart';
+
 import '../services/app_logger.dart';
 import '../singleton.dart';
+import 'motion_exercise_catalog.dart';
 import 'motion_session_history.dart';
 
 /// Saves a finished routine once in each place that keeps it.
@@ -10,12 +13,17 @@ import 'motion_session_history.dart';
 /// the account backup are best effort, because a failure there must not keep
 /// the person from their results. [onLogged] replaces the recovery log and
 /// the backup in tests.
+///
+/// A routine without a single repetition is no practice and is saved nowhere.
+/// How well the camera could measure it makes no difference. Saving the same
+/// record again adds nothing twice, so a failed attempt can be repeated.
 Future<bool> saveMotionRoutine(
   MotionSessionRecord record,
   Map<String, Object?> evaluation, {
   required MotionSessionHistory history,
   Future<void> Function(MotionSessionRecord record)? onLogged,
 }) async {
+  if (record.completedRepetitions == 0) return false;
   final AppLogger logger = AppLogger();
   bool saved = true;
   try {
@@ -24,13 +32,10 @@ Future<bool> saveMotionRoutine(
     logger.warning('Session history write failed', error, stackTrace);
     saved = false;
   }
-  // A session that measured nothing does not count as practice.
-  if (record.assessedSteps > 0) {
-    try {
-      await (onLogged ?? _logPractice)(record);
-    } on Object catch (error, stackTrace) {
-      logger.warning('Recovery tracking log failed', error, stackTrace);
-    }
+  try {
+    await (onLogged ?? _logPractice)(record);
+  } on Object catch (error, stackTrace) {
+    logger.warning('Recovery tracking log failed', error, stackTrace);
   }
   // Account backup respects the sync preference internally.
   if (saved && onLogged == null) {
@@ -51,3 +56,16 @@ Future<void> _logPractice(MotionSessionRecord record) =>
       title: 'Motion coach: ${record.routineName}',
       completedAt: record.completedAt,
     );
+
+/// Adds an exercise that someone did without the camera to the practice
+/// history, and returns the id of that entry. It has no Motion Coach result,
+/// because nothing was measured.
+Future<String> logManualExercise(MotionExerciseDefinition exercise) async {
+  final String id = const Uuid().v4();
+  await Singleton().recordMotionCoachSession(
+    recordId: id,
+    routineId: manualExerciseId(exercise),
+    title: 'Motion coach: ${exercise.shortTitle}',
+  );
+  return id;
+}

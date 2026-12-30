@@ -82,17 +82,7 @@ void main() {
       expect(step.repetitions.last.romPctOfReference, 72);
       expect(step.repetitions.first.side, 'both');
       expect(step.repetitions.first.tempoSeconds, 3.1);
-      expect(step.repetitions.first.overallScore, 84);
-      expect(step.amplitudeLastFirstRatio, closeTo(0.75, 1e-9));
-      // The unassessed step has no reps and therefore no sequence reading.
-      expect(
-        (await MotionSessionHistory().load())
-            .single
-            .steps
-            .last
-            .amplitudeLastFirstRatio,
-        isNull,
-      );
+      expect(step.repetitions.first.overallScore, 82);
     });
 
     test('states evidence deterministically from engine numbers', () async {
@@ -107,7 +97,7 @@ void main() {
       expect(step.coverage, closeTo(0.97, 1e-9));
       expect(step.medianTempoSeconds, closeTo(3.1, 1e-9));
       final List<String> statements = step.evidenceStatements;
-      expect(statements, hasLength(4));
+      expect(statements, hasLength(3));
       expect(
         statements[2],
         'You were clearly in view for 97% of the exercise.',
@@ -117,11 +107,6 @@ void main() {
         'Your typical range of motion was 88% of the reference range.',
       );
       expect(statements[1], 'A typical repetition took 3.1 seconds.');
-      expect(
-        statements[3],
-        'The first repetition reached 96% of the reference range, and the last '
-        'reached 72%.',
-      );
       // No reps means no invented evidence.
       expect(history.entries.single.steps.last.evidenceStatements, isEmpty);
     });
@@ -161,61 +146,54 @@ void main() {
       expect(history.entries.last.overallScore, 5);
     });
 
-    test('builds a per-exercise trend, newest first', () async {
+    test('counts sessions since Monday, like the weekly goals', () async {
       final MotionSessionHistory history = MotionSessionHistory();
-      await history.record(
-        _evaluation(score: 70, stepScore: 65),
-        completedAt: DateTime.utc(2026, 7, 29),
-      );
-      await history.record(
-        _evaluation(score: 90, stepScore: 88),
-        completedAt: DateTime.utc(2026, 7, 30),
-      );
-
-      expect(
-        history.scoreTrendFor('seated_bilateral_lateral_arm_raise'),
-        <double>[88, 65],
-      );
-      expect(history.scoreTrendFor('sit_to_stand'), isEmpty);
+      // November 1, 2026 is a Sunday, and the clocks change on it in the
+      // United States.
+      final DateTime sunday = DateTime(2026, 11, 1, 20);
+      for (final DateTime day in <DateTime>[
+        DateTime(2026, 10, 25, 23, 59),
+        DateTime(2026, 10, 26, 0, 1),
+        DateTime(2026, 11, 1, 8),
+      ]) {
+        await history.record(_evaluation(score: 80), completedAt: day);
+      }
+      expect(history.sessionsThisWeek(now: sunday), 2);
+      expect(history.sessionsThisWeek(now: DateTime(2026, 11, 2, 7)), 0);
+      expect(history.totalRepetitions, 9);
     });
 
-    test('computes day streaks that survive an incomplete today', () async {
+    test('tells its listeners about every change', () async {
       final MotionSessionHistory history = MotionSessionHistory();
-      final DateTime now = DateTime(2026, 7, 31, 9);
-      for (int daysAgo = 1; daysAgo <= 3; daysAgo += 1) {
-        await history.record(
-          _evaluation(score: 80),
-          completedAt: now.subtract(Duration(days: daysAgo)),
-        );
+      int changes = 0;
+      history.addListener(() => changes += 1);
+      Future<void> expectChange(Future<Object?> Function() act) async {
+        final int before = changes;
+        await act();
+        expect(changes, greaterThan(before));
       }
 
-      // Yesterday through three days ago: streak holds at 3 before today's
-      // session, grows to 4 after it, and a two-day-old gap breaks it.
-      expect(history.currentStreakDays(now: now), 3);
-      await history.record(_evaluation(score: 90), completedAt: now);
-      expect(history.currentStreakDays(now: now), 4);
-      expect(
-        history.currentStreakDays(now: now.add(const Duration(days: 2))),
-        0,
+      await expectChange(history.load);
+      final MotionSessionRecord entry = _reported();
+      await expectChange(() async {
+        await history.add(entry);
+        return null;
+      });
+      await expectChange(() async {
+        await history.put(entry);
+        return null;
+      });
+      await expectChange(
+        () => history.mergeFromCloud(<MotionSessionRecord>[_reported(day: 2)]),
       );
-      expect(history.sessionsInLastWeek(now: now), 4);
-      expect(MotionSessionHistory().currentStreakDays(now: now), 0);
-    });
-
-    test('streaks span a month boundary with calendar arithmetic', () async {
-      final MotionSessionHistory history = MotionSessionHistory();
-      final DateTime now = DateTime(2026, 8, 1, 8);
-      await history.record(_evaluation(score: 80), completedAt: now);
-      await history.record(
-        _evaluation(score: 80),
-        completedAt: DateTime(2026, 7, 31, 21),
-      );
-      await history.record(
-        _evaluation(score: 80),
-        completedAt: DateTime(2026, 7, 30, 7),
-      );
-
-      expect(history.currentStreakDays(now: now), 3);
+      await expectChange(() => history.removeById(entry.id));
+      await expectChange(() async {
+        await history.clear();
+        return null;
+      });
+      final int before = changes;
+      expect(await history.removeById('missing'), isFalse);
+      expect(changes, before);
     });
 
     test('exports a versioned document of stored sessions only', () async {
@@ -467,13 +445,20 @@ void main() {
       }
     });
 
-    test('finds the exercise practiced most, with its results', () async {
+    test('sums up the practice of each exercise', () async {
       final MotionSessionHistory history = MotionSessionHistory();
-      expect(history.mostPracticedExerciseId, isNull);
+      expect(history.practiceByExercise, isEmpty);
       await history.add(_reported(day: 3, exerciseId: 'sit_to_stand'));
       await history.add(_reported(day: 1, score: 60));
       await history.add(_reported(day: 2, score: 70));
-      expect(history.mostPracticedExerciseId, _exerciseId);
+      final List<ExercisePractice> practice = history.practiceByExercise;
+      expect(practice.map((entry) => entry.exerciseId), <String>[
+        _exerciseId,
+        'sit_to_stand',
+      ]);
+      expect(practice.first.sessions, 2);
+      expect(practice.first.repetitions, 6);
+      expect(practice.first.last, DateTime.utc(2026, 12, 2));
       expect(
         history.resultsFor(_exerciseId).map((result) => result.score),
         <double>[60, 70],
@@ -486,8 +471,9 @@ void main() {
           in <(int, double, String)>[
             (1, 40, '0.3.0'),
             (2, 42, '0.3.0'),
+            // These two score a repetition in the same way.
             (3, 80, '0.4.0'),
-            (4, 90, '0.4.0'),
+            (4, 90, '0.5.0'),
           ]) {
         await history.add(
           _reported(day: day, score: score, engineVersion: version),
@@ -535,6 +521,315 @@ void main() {
       expect(await reloaded.load(), hasLength(2));
     });
   });
+
+  group('The match score', () {
+    /// A record as version 0.4.0 stored it, where the score of an exercise was
+    /// multiplied by the share of repetitions that were done.
+    Map<String, Object?> stored(
+      List<Map<String, Object?>> steps, {
+      double? overall,
+      bool endedEarly = false,
+    }) => <String, Object?>{
+      'id': 'old',
+      'completed_at': '2026-12-01T10:00:00.000Z',
+      'routine_id': 'seated_foundation',
+      'routine_name': 'Seated foundation routine',
+      'engine_version': '0.4.0',
+      'overall_score': overall,
+      if (endedEarly) 'ended_early': true,
+      'assessed_steps': 1,
+      'total_steps': steps.length,
+      'strengths': <Object?>[],
+      'focus_areas': <Object?>[],
+      'steps': steps,
+    };
+    Map<String, Object?> step(
+      String id,
+      List<double> scores, {
+      int target = 3,
+      double? overall,
+      bool assessed = true,
+      bool keepsRepetitions = true,
+    }) => <String, Object?>{
+      'exercise_id': id,
+      'assessed': assessed,
+      'coverage': 0.7,
+      'completed_repetitions': scores.length,
+      'target_repetitions': target,
+      'overall_score': overall,
+      'range_score': 90.0,
+      'tempo_score': 90.0,
+      'smoothness_score': 90.0,
+      'symmetry_score': 90.0,
+      if (keepsRepetitions)
+        'repetitions': <Object?>[
+          for (final MotionSessionRep rep in _reps(scores)) rep.toJson(),
+        ],
+      'reason_codes': <Object?>[],
+      'cue_counts': <String, Object?>{},
+    };
+
+    test('of an old record is not marked down for stopping early', () {
+      final MotionSessionRecord record = MotionSessionRecord.fromJson(
+        stored(<Map<String, Object?>>[
+          step(_exerciseId, <double>[90, 80, 100], target: 5, overall: 54),
+        ], overall: 54),
+      );
+      expect(record.steps.single.overallScore, 90);
+      expect(record.overallScore, 90);
+      // Reading what this version writes changes nothing more.
+      final MotionSessionRecord again = MotionSessionRecord.fromJson(
+        record.toLocalJson(),
+      );
+      expect(again.toLocalJson(), record.toLocalJson());
+    });
+
+    test('of a record without repetitions comes from its parts', () {
+      Map<String, Object?> old(int target) => stored(<Map<String, Object?>>[
+        step(
+          _exerciseId,
+          <double>[0, 0, 0],
+          target: target,
+          overall: 54,
+          keepsRepetitions: false,
+        ),
+      ], overall: 54);
+      final MotionSessionRecord short = MotionSessionRecord.fromJson(old(5));
+      expect(short.steps.single.overallScore, closeTo(90, 1e-9));
+      expect(short.overallScore, closeTo(90, 1e-9));
+      expect(
+        MotionSessionRecord.fromJson(short.toLocalJson()).overallScore,
+        closeTo(90, 1e-9),
+      );
+      // A complete exercise was never marked down.
+      expect(MotionSessionRecord.fromJson(old(3)).overallScore, 54);
+    });
+
+    test('needs three repetitions and a measured reference', () {
+      final MotionSessionRecord record = MotionSessionRecord.fromJson(
+        stored(<Map<String, Object?>>[
+          step(_exerciseId, <double>[90, 80], overall: 57),
+          step('seated_alternating_march', <double>[70, 70, 70], overall: 70),
+          step('sit_to_stand', <double>[100], overall: 33),
+        ], overall: 53),
+      );
+      expect(
+        record.steps.map((MotionSessionStep step) => step.overallScore),
+        <double?>[null, null, null],
+      );
+      // The three measured repetitions together do support one.
+      expect(record.overallScore, 90);
+    });
+
+    test('is the same number in the backup, without parts that have none', () {
+      final MotionSessionRecord record = MotionSessionRecord.fromJson(
+        stored(<Map<String, Object?>>[
+          step(_exerciseId, <double>[90, 80, 100], target: 5, overall: 54),
+          step('seated_alternating_march', <double>[70, 70, 70], overall: 70),
+        ], overall: 62),
+      );
+      final Map<String, Object?> backup = record.toJson();
+      final List<Map<String, Object?>> steps =
+          (backup['steps']! as List<Object?>).cast<Map<String, Object?>>();
+      expect(backup['overall_score'], 90);
+      expect(steps.first['overall_score'], 90);
+      expect(steps.first['range_score'], 90);
+      expect(steps.last['overall_score'], isNull);
+      expect(steps.last['range_score'], isNull);
+      // This device keeps them.
+      final Map<String, Object?> local =
+          (record.toLocalJson()['steps']! as List<Object?>).last!
+              as Map<String, Object?>;
+      expect(local['range_score'], 90);
+    });
+
+    test('of an exercise from a newer version stays as it was stored', () {
+      final MotionSessionRecord record = MotionSessionRecord.fromJson(
+        stored(<Map<String, Object?>>[
+          step('seated_ankle_circles', <double>[40, 40], overall: 77),
+        ], overall: 77),
+      );
+      expect(record.steps.single.overallScore, 77);
+      expect(record.overallScore, 77);
+    });
+
+    test('repetitions refused for low coverage count as measured', () {
+      final MotionSessionRecord record = MotionSessionRecord.fromJson(
+        stored(<Map<String, Object?>>[
+          step(_exerciseId, <double>[90, 80, 100], assessed: false),
+        ]),
+      );
+      expect(record.steps.single.assessed, isTrue);
+      expect(record.assessedSteps, 1);
+      expect(record.overallScore, 90);
+    });
+
+    test('of a routine is compared with the last completed one', () async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      MotionSessionRecord at(int day, double score, {bool early = false}) =>
+          MotionSessionRecord.fromJson(<String, Object?>{
+            ...stored(<Map<String, Object?>>[
+              step(_exerciseId, <double>[score, score, score], overall: score),
+            ], endedEarly: early),
+            'id': '$day',
+            'completed_at': DateTime.utc(2026, 12, day).toIso8601String(),
+          });
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        at(1, 60),
+        at(2, 70),
+        at(3, 20, early: true),
+        _reported(day: 4, score: 95),
+      ]);
+      expect(history.resultBefore(at(5, 80))!.score, 70);
+      expect(history.resultBefore(_reported(day: 6))!.score, 95);
+    });
+  });
+
+  group('How an exercise ended', () {
+    MotionSessionStep step(int done, {MotionStepStatus? status}) =>
+        MotionSessionStep(
+          exerciseId: _exerciseId,
+          assessed: done > 0,
+          completedRepetitions: done,
+          targetRepetitions: 3,
+          status: status,
+          overallScore: null,
+          rangeScore: null,
+          tempoScore: null,
+          smoothnessScore: null,
+          symmetryScore: null,
+        );
+    MotionSessionRecord record(
+      List<MotionSessionStep> steps, {
+      bool endedEarly = false,
+      List<String> focus = const <String>[],
+    }) => MotionSessionRecord(
+      id: '1',
+      completedAt: DateTime.utc(2026, 12),
+      routineId: 'seated_foundation',
+      routineName: 'Seated foundation',
+      engineVersion: '0.5.0',
+      overallScore: null,
+      endedEarly: endedEarly,
+      assessedSteps: 1,
+      totalSteps: steps.length,
+      strengths: const <String>[],
+      focusAreas: focus,
+      steps: steps,
+    );
+
+    test('survives storage and stays out of older records', () {
+      final MotionSessionRecord saved = MotionSessionRecord.fromJson(
+        record(<MotionSessionStep>[
+          for (final MotionStepStatus status in MotionStepStatus.values)
+            step(0, status: status),
+        ]).toLocalJson(),
+      );
+      expect(
+        saved.steps.map((MotionSessionStep step) => step.status),
+        MotionStepStatus.values,
+      );
+      expect(step(0).toJson(isBackup: false), isNot(contains('status')));
+    });
+
+    test('is read from the counts of an older record', () {
+      final MotionSessionRecord old = record(<MotionSessionStep>[
+        step(3),
+        step(1),
+        step(2),
+      ], endedEarly: true);
+      expect(old.steps.map(old.statusOf), <MotionStepStatus?>[
+        MotionStepStatus.completed,
+        null,
+        MotionStepStatus.endedEarly,
+      ]);
+      // It stored only the exercises that were reached.
+      expect(old.plannedSteps, isNull);
+      expect(record(<MotionSessionStep>[step(3)]).plannedSteps, 1);
+    });
+
+    test('decides whether camera advice is shown', () {
+      const String advice =
+          'Some exercises could not be measured. Keep your whole body in view '
+          'of the camera.';
+      final String range = focusTexts['range']!;
+      expect(
+        record(
+          <MotionSessionStep>[step(3)],
+          focus: <String>[range, advice],
+        ).suggestions,
+        <String>[range],
+      );
+    });
+  });
+
+  group('Earlier sessions of the person', () {
+    MotionSessionRecord at(
+      int day,
+      double range, {
+      int count = 4,
+      double coverage = 1,
+    }) => MotionSessionRecord.fromMotionCheck(
+      id: '$day',
+      exerciseId: _exerciseId,
+      exerciseTitle: 'Arm raises',
+      completedAt: DateTime.utc(2026, 12, day),
+      assessed: true,
+      coverage: coverage,
+      targetRepetitions: 5,
+      engineVersion: '0.5.0',
+      repetitions: _reps(List<double>.filled(count, 80), range: range),
+    );
+    late MotionSessionHistory history;
+    setUp(() async {
+      history = MotionSessionHistory();
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        for (final (int index, double range) in <double>[
+          10,
+          60,
+          62,
+          58,
+          90,
+          60,
+        ].indexed)
+          at(index + 1, range),
+        at(7, 10, count: 2),
+      ]);
+    });
+    RangeComparison? compare(MotionSessionRecord record) =>
+        history.rangeComparedWithEarlier(record, record.steps.single);
+
+    test('give the usual range, from the last three with a repetition', () {
+      // Sessions 5 to 7 have ranges of 90, 60, and 10 percent.
+      expect(
+        usualRangeOf(_exerciseId, history.entries),
+        closeTo(60 * 0.7, 1e-9),
+      );
+      expect(
+        history.usualRangeBefore(at(5, 60), _exerciseId),
+        closeTo(60 * 0.7, 1e-9),
+      );
+      expect(
+        history.usualRangeBefore(at(3, 60), _exerciseId),
+        isNull,
+        reason: 'Two sessions show no habit.',
+      );
+      expect(usualRangeOf('sit_to_stand', history.entries), isNull);
+    });
+
+    test('are compared in words that the measurement supports', () {
+      expect(compare(at(9, 64))!.change, RangeChange.similar);
+      expect(compare(at(9, 64))!.sessions, 5);
+      expect(compare(at(9, 80))!.change, RangeChange.larger);
+      expect(compare(at(9, 30))!.change, RangeChange.smaller);
+      // A smaller range needs a clear view, four repetitions, and a clear
+      // difference.
+      expect(compare(at(9, 46)), isNull);
+      expect(compare(at(9, 30, count: 3)), isNull);
+      expect(compare(at(9, 30, coverage: 0.9)), isNull);
+      expect(compare(at(1, 60)), isNull);
+    });
+  });
 }
 
 const String _exerciseId = 'seated_bilateral_lateral_arm_raise';
@@ -557,9 +852,24 @@ const Map<String, Object?> _report = <String, Object?>{
   'match': 'match',
   'likely_exercise_id': null,
   'provenance': 'measuredFootage',
-  'provenance_label': 'Compared with measurements from the exercise video',
+  'provenance_label':
+      'Your movement was compared with measurements from the reference video',
   'score': 77.0,
 };
+
+/// Measured repetitions with these scores, all at [range] percent.
+List<MotionSessionRep> _reps(List<double> scores, {double range = 95}) =>
+    <MotionSessionRep>[
+      for (final (int index, double score) in scores.indexed)
+        MotionSessionRep(
+          index: index + 1,
+          side: 'both',
+          romDeg: range * 0.7,
+          romPctOfReference: range,
+          tempoSeconds: 4,
+          overallScore: score,
+        ),
+    ];
 
 MotionSessionRecord _reported({
   int day = 1,
@@ -574,16 +884,13 @@ MotionSessionRecord _reported({
   coverage: 1,
   targetRepetitions: 3,
   engineVersion: engineVersion,
-  repetitions: const <MotionSessionRep>[],
+  repetitions: _reps(<double>[score, score, score]),
   report: SessionReport.fromJson(<String, Object?>{..._report, 'score': score}),
 );
 
 /// A `session-evaluation.v1` document with one assessed and one unassessed
 /// step, matching what the engine emits.
-Map<String, Object?> _evaluation({
-  required double? score,
-  double stepScore = 82,
-}) => <String, Object?>{
+Map<String, Object?> _evaluation({required double score}) => <String, Object?>{
   'schema_version': 'session-evaluation.v1',
   'engine_version': '0.3.0',
   'routine': <String, Object?>{
@@ -602,7 +909,7 @@ Map<String, Object?> _evaluation({
       'coverage': 0.97,
       'reason_codes': <Object?>[],
       'score': <String, Object?>{
-        'overall': stepScore,
+        'overall': score,
         'range': 78.0,
         'tempo': 91.0,
         'smoothness': 100.0,
@@ -624,7 +931,7 @@ Map<String, Object?> _evaluation({
             'left_rom_deg': rom * 0.7,
             'right_rom_deg': rom * 0.68,
             'score': <String, Object?>{
-              'overall': 84.0,
+              'overall': score,
               'range': 80.0,
               'tempo': 95.0,
               'smoothness': 100.0,

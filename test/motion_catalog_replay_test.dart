@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
@@ -25,21 +26,18 @@ const Map<String, int> _originalExercises = <String, int>{
 
 // Repetitions that were under way before tracking came back are left out, so
 // the clips with low coverage count fewer movements than the person performed.
-// Coverage is a share of the exercise time, which stops while the person is
-// out of view for longer than a moment.
-const _niaExpected = <String, ({int reps, double coverage, bool assessed})>{
-  'seated_bilateral_lateral_arm_raise': (
-    reps: 2,
-    coverage: 0.85,
-    assessed: true,
-  ),
-  'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99, assessed: true),
-  'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99, assessed: true),
-  'sit_to_stand': (reps: 1, coverage: 1, assessed: true),
-  'standing_hip_flexion': (reps: 1, coverage: 0.83, assessed: true),
-  'standing_knee_flexion': (reps: 1, coverage: 0.78, assessed: false),
-  'standing_side_leg_raise': (reps: 1, coverage: 0.80, assessed: true),
-  'standing_heel_raise': (reps: 0, coverage: 0.58, assessed: false),
+// Those that were counted are measured, and the coverage limits only how far to
+// trust them. Coverage is a share of the exercise time, which stops while the
+// person is out of view for longer than a moment.
+const _niaExpected = <String, ({int reps, double coverage})>{
+  'seated_bilateral_lateral_arm_raise': (reps: 2, coverage: 0.85),
+  'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99),
+  'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99),
+  'sit_to_stand': (reps: 1, coverage: 1),
+  'standing_hip_flexion': (reps: 1, coverage: 0.83),
+  'standing_knee_flexion': (reps: 1, coverage: 0.78),
+  'standing_side_leg_raise': (reps: 1, coverage: 0.80),
+  'standing_heel_raise': (reps: 0, coverage: 0.58),
 };
 
 void main() {
@@ -80,7 +78,12 @@ void main() {
         expect(controller.repSerial, exercise.value);
         expect(controller.finishEarly(), isTrue);
         final MotionSessionRecord record = _record(controller);
-        expect(record.overallScore, inInclusiveRange(1, 100));
+        expect(
+          record.overallScore,
+          hasMeasuredReference(exercise.key)
+              ? inInclusiveRange(1, 100)
+              : isNull,
+        );
         _verifyEvidence(record.steps.single, exercise.value);
         if (exerciseSpecById(exercise.key).laterality ==
             ExerciseLaterality.alternating) {
@@ -113,14 +116,20 @@ void main() {
       final expected = _niaExpected[exerciseId]!;
       expect(step.completedRepetitions, expected.reps);
       expect(step.coverage, closeTo(expected.coverage, 0.03));
-      expect(step.assessed, expected.assessed);
-      if (expected.assessed) {
+      if (expected.reps > 0) {
         _verifyEvidence(step, expected.reps);
       } else {
-        expect(step.reasonCodes, contains(reasonLowCoverage));
-        expect(step.overallScore, isNull);
-        expect(record.overallScore, isNull);
+        expect(step.assessed, isFalse);
       }
+      expect(
+        step.reasonCodes.contains(reasonLowCoverage),
+        expected.coverage < 0.8,
+      );
+      final Matcher score = expected.reps >= minimumScoredRepetitions
+          ? inInclusiveRange(1, 100)
+          : isNull;
+      expect(step.overallScore, score);
+      expect(record.overallScore, score);
     });
   }
 
@@ -328,7 +337,6 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
   expect(step.assessed, isTrue);
   expect(step.completedRepetitions, expectedRepetitions);
   expect(step.repetitions, hasLength(expectedRepetitions));
-  expect(step.coverage, greaterThanOrEqualTo(0.8));
   expect(step.evidenceStatements, isNotEmpty);
   for (final MotionSessionRep rep in step.repetitions) {
     expect(rep.romDeg, greaterThan(0));

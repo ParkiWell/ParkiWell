@@ -278,6 +278,8 @@ void main() {
       expect(call.videoPath, FakeCaptureDriver.videoPath);
       expect(call.source, MotionVideoSource.inAppFrontCamera);
       expect(call.replaceRoute, isTrue);
+      expect(call.counted, 5);
+      expect(call.endedEarly, isFalse);
       expect(call.samples.length, greaterThan(5 * repPhase.length));
       expect(driver.stopCalls, 1);
       expect(driver.cancelCalls, 0);
@@ -293,6 +295,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
       expect(reports.all.single.samples, hasLength(repPhase.length));
+      expect(reports.all.single.counted, 1);
+      expect(reports.all.single.endedEarly, isTrue);
     });
 
     testWidgets('still coaches when the recording cannot start', (

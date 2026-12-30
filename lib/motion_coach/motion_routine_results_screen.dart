@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart'
+    show focusTexts, usualRangeShare, wordingFor;
 
 import '../services/cloud_backend_service.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -12,17 +16,25 @@ import '../widgets/status_card.dart';
 import 'motion_ai_summary_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_coach_preferences.dart';
+import 'motion_disclosure.dart';
+import 'motion_exercise_catalog.dart';
+import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
+import 'motion_report_page.dart' show MotionFacts;
 import 'motion_routine_exercise_result.dart';
+import 'motion_routine_save.dart';
 import 'motion_score.dart';
 import 'motion_session_history.dart';
 
-/// The results of a routine: what was completed, what to try next, and each
-/// exercise.
+/// The results of a routine: how many of its exercises were done, one
+/// observation, one optional suggestion, and each planned exercise. The match
+/// score is in a closed row under "Details".
+///
+/// It also shows a single exercise that was counted and could not be measured.
 ///
 /// Every number is an engine measurement and every sentence is one that the
 /// engine or the app's fixed wording provides.
-class MotionRoutineResultsScreen extends StatelessWidget {
+class MotionRoutineResultsScreen extends StatefulWidget {
   /// Takes an already-parsed record on purpose: parsing the raw evaluation
   /// here would repeat, unguarded, exactly the parse the caller just
   /// protected with a try/catch, and crash the results route on the one
@@ -32,9 +44,9 @@ class MotionRoutineResultsScreen extends StatelessWidget {
     required this.title,
     required this.record,
     this.saved = true,
-    MotionSessionHistory? history,
+    this.history,
     this.library,
-  }) : _history = history;
+  });
 
   /// Name of the routine. A full routine description is deliberately not
   /// required, because history entries may outlive the catalog.
@@ -44,48 +56,118 @@ class MotionRoutineResultsScreen extends StatelessWidget {
   /// False when the session finished but could not be written to history.
   final bool saved;
 
-  final MotionSessionHistory? _history;
+  final MotionSessionHistory? history;
   final MotionReferenceLibrary? library;
 
-  /// Signed difference between this session's score and the mean of the
-  /// most recent previous scored sessions, or null when this is the first.
-  double? get _trendDelta {
-    final double? score = record.overallScore;
-    if (score == null || record.endedEarly) return null;
-    final MotionSessionHistory history =
-        _history ?? MotionSessionHistory.shared;
-    final List<double> previous = <double>[
-      for (final MotionSessionRecord entry in history.entries)
-        if (entry.routineId == record.routineId &&
-            entry.engineVersion == record.engineVersion &&
-            entry.completedAt.isBefore(record.completedAt) &&
-            !entry.endedEarly &&
-            entry.overallScore != null)
-          entry.overallScore!,
-    ];
-    if (previous.isEmpty) return null;
-    final List<double> window = previous.take(5).toList(growable: false);
-    final double mean =
-        window.reduce((double a, double b) => a + b) / window.length;
-    return score - mean;
+  @override
+  State<MotionRoutineResultsScreen> createState() =>
+      _MotionRoutineResultsScreenState();
+}
+
+class _MotionRoutineResultsScreenState
+    extends State<MotionRoutineResultsScreen> {
+  late bool _saved = widget.saved;
+
+  MotionSessionRecord get _record => widget.record;
+  MotionSessionHistory get _history =>
+      widget.history ?? MotionSessionHistory.shared;
+
+  Future<void> _saveAgain() async {
+    final bool saved = await saveMotionRoutine(
+      _record,
+      const <String, Object?>{},
+      history: _history,
+    );
+    if (!mounted) return;
+    setState(() => _saved = saved);
+    showAppMessage(
+      context,
+      saved ? 'Results saved' : "Couldn't save the results. Try again.",
+    );
+  }
+
+  /// How the range in one exercise compares with earlier sessions, the most
+  /// noticeable change first.
+  String? get _comparedWithEarlier {
+    for (final RangeChange wanted in const <RangeChange>[
+      RangeChange.larger,
+      RangeChange.smaller,
+      RangeChange.similar,
+    ]) {
+      for (final MotionSessionStep step in _record.steps) {
+        if (_history.rangeComparedWithEarlier(_record, step)
+            case final RangeComparison change when change.change == wanted) {
+          return rangeChangeText(change, exercise: _plural(step.exerciseId));
+        }
+      }
+    }
+    return null;
+  }
+
+  static String _plural(String exerciseId) {
+    try {
+      return wordingFor(exerciseId).plural;
+    } on Object {
+      // A newer version of the app can have stored another exercise.
+      return 'this exercise';
+    }
+  }
+
+  /// Whether every exercise came close to the range that the person usually
+  /// reaches in it. More range is not suggested then.
+  bool get _isUsualRange {
+    bool known = false;
+    for (final MotionSessionStep step in _record.steps) {
+      final double? range = step.medianRomDeg;
+      if (range == null) continue;
+      final double? usual = _history.usualRangeBefore(_record, step.exerciseId);
+      if (usual == null || range < usualRangeShare * usual) return false;
+      known = true;
+    }
+    return known;
   }
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final MotionSessionRecord record = _record;
     const Widget gap = SizedBox(height: AppSpace.section);
-    final List<MapEntry<String, int>> guidance = guidanceCounts(record.steps);
+    final bool usual = _isUsualRange;
+    final List<MapEntry<String, int>> cues = guidanceCounts(record.steps);
+    final List<String> suggestions = <String>[
+      for (final String line in record.suggestions)
+        if (!usual || line != focusTexts['range']) line,
+    ];
     final String? next =
-        record.focusAreas.firstOrNull ??
-        (guidance.isEmpty
-            ? null
-            : 'If comfortable, try to ${guidance.first.key}.');
-    // The one thing for next time is not repeated in the list under it.
-    final List<String> alsoNext = record.focusAreas.skip(1).toList();
+        suggestions.firstOrNull ??
+        cues
+            .where((cue) => !usual || cue.key != cueLabel('amplitude'))
+            .map((cue) => 'If comfortable, try to ${cue.key}.')
+            .firstOrNull;
+    final String? compared = _comparedWithEarlier;
+    final String? observation = compared ?? record.strengths.firstOrNull;
+    final List<(String, String)> more = <(String, String)>[
+      if (record.strengths.where((line) => line != observation).join(' ')
+          case final String lines when lines.isNotEmpty)
+        ('Close to the reference movement', lines),
+      if (suggestions.skip(1).join(' ') case final String lines
+          when lines.isNotEmpty)
+        ('Also for next time', lines),
+      if (cues.isNotEmpty)
+        (
+          'Suggestions during the session',
+          <String>[
+            for (final MapEntry<String, int> cue in cues)
+              '${_capitalized(cue.key)} ${switch (cue.value) {
+                1 => '(suggested once)',
+                2 => '(suggested twice)',
+                final int times => '(suggested $times times)',
+              }}',
+          ].join('\n'),
+        ),
+    ];
     return AppPage(
-      title: record.routineId.startsWith('check:')
-          ? 'Session results'
-          : 'Routine results',
+      title: record.isSingleExercise ? 'Session results' : 'Routine results',
       dock: ModernButton(
         text: 'Done',
         onPressed: () => Navigator.of(context).pop(),
@@ -95,94 +177,111 @@ class MotionRoutineResultsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Reveal(
-              child: _Done(title: title, record: record),
+              child: _Done(title: widget.title, record: record),
             ),
-            const SizedBox(height: AppSpace.s6),
-            _Score(record: record, trend: _trendDelta),
-            if (!saved) ...<Widget>[
+            if (!_saved && record.completedRepetitions == 0) ...<Widget>[
+              const SizedBox(height: AppSpace.s4),
+              Text(
+                'This session was not saved because no repetitions were '
+                'counted.',
+                style: text.bodyLarge,
+              ),
+            ] else if (!_saved) ...<Widget>[
               const SizedBox(height: AppSpace.s6),
-              const StatusCard(
+              StatusCard(
                 title: 'Results not saved',
-                lines: <String>[
+                lines: const <String>[
                   "These results couldn't be saved on this device. They will "
                       'be lost when you leave this page.',
                 ],
                 tone: StatusTone.attention,
                 isLive: true,
+                actions: <Widget>[
+                  ModernButton(
+                    text: 'Try saving again',
+                    isOutlined: true,
+                    onPressed: () => unawaited(_saveAgain()),
+                  ),
+                ],
               ),
+            ],
+            if (observation != null) ...<Widget>[
+              gap,
+              SectionHeading(
+                title: compared == null
+                    ? 'Observation'
+                    : 'Compared with your earlier sessions',
+              ),
+              const SizedBox(height: AppSpace.heading),
+              Text(observation, style: text.bodyLarge),
             ],
             if (next != null) ...<Widget>[
               gap,
               const SectionHeading(title: 'Suggested focus'),
               const SizedBox(height: AppSpace.heading),
               Text(next, style: text.bodyLarge),
-              for (final String line in alsoNext)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.s2),
-                  child: Text(line, style: text.bodyLarge),
-                ),
-            ],
-            if (record.strengths.isNotEmpty) ...<Widget>[
-              gap,
-              const SectionHeading(title: 'What went well'),
-              const SizedBox(height: AppSpace.heading),
-              for (final String line in record.strengths) _Line(text: line),
             ],
             if (record.steps.isNotEmpty) ...<Widget>[
               gap,
+              SectionHeading(
+                title: record.steps.length == 1 ? 'Exercise' : 'Exercises',
+              ),
+              const SizedBox(height: AppSpace.heading),
               GroupedSection(
-                header: record.steps.length == 1 ? 'Exercise' : 'Exercises',
                 children: <Widget>[
                   for (final MotionSessionStep step in record.steps)
                     MotionRoutineExerciseResult(
                       step: step,
-                      library: library,
-                      startsOpen: record.steps.length == 1,
+                      status: record.statusOf(step),
+                      library: widget.library,
                     ),
                 ],
               ),
             ],
-            if (guidance.isNotEmpty) ...<Widget>[
-              gap,
-              const SectionHeading(title: 'Guidance during the session'),
-              const SizedBox(height: AppSpace.heading),
-              for (final MapEntry<String, int> entry in guidance)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpace.s2),
-                  child: Text(
-                    '${_capitalized(entry.key)}, '
-                    '${switch (entry.value) {
-                      1 => 'once',
-                      2 => 'twice',
-                      final int times => '$times times',
-                    }}',
-                    style: text.bodyLarge,
-                  ),
-                ),
-            ],
-            if (saved &&
+            if (_saved &&
                 record.overallScore != null &&
                 MotionCoachPreferences.shared.aiSummaryEnabled &&
                 MotionCoachPreferences.shared.syncResultsEnabled &&
                 CloudBackendService().hasFullAccount)
               MotionAiSummaryCard(sessionId: record.id),
-            gap,
-            const SectionHeading(title: 'About these results'),
-            const SizedBox(height: AppSpace.heading),
-            Text(
-              '${record.overallScore == null ? '' : '$movementScoreBasis '}'
-              'These results are not a diagnosis. Move within a comfortable '
-              'range, and stop if you feel pain, dizziness, or discomfort.',
-              style: text.bodyMedium,
-            ),
-            if (saved) ...<Widget>[
-              const SizedBox(height: AppSpace.s4),
-              Text(
-                'Saved on this device. If you are signed in and result backup '
-                'is on, your results are also backed up to your account.',
-                style: text.bodyMedium,
+            if (record.assessedSteps > 0) ...<Widget>[
+              gap,
+              const SectionHeading(title: 'Details'),
+              const SizedBox(height: AppSpace.heading),
+              GroupedSection(
+                children: <Widget>[
+                  if (more.isNotEmpty)
+                    MotionDisclosure.titled(
+                      'More about this session',
+                      child: MotionFacts(more),
+                    ),
+                  MotionDisclosure.titled(
+                    'Movement match score',
+                    child: MotionScoreDetails(
+                      score: record.overallScore,
+                      hasMeasuredReference: record.steps.any(
+                        (step) => hasMeasuredReference(step.exerciseId),
+                      ),
+                      previous: _history.resultBefore(record),
+                      isRoutine: !record.isSingleExercise,
+                    ),
+                  ),
+                ],
               ),
             ],
+            gap,
+            Text(
+              <String>[
+                if (_saved)
+                  'Saved on this device. If you are signed in and result '
+                      'backup is on, your results are also backed up to your '
+                      'account.',
+                'These results are not a diagnosis. Move within a comfortable '
+                    'range, and stop if you feel pain, dizziness, or '
+                    'discomfort.',
+              ].join(' '),
+              style: text.bodySmall,
+            ),
           ],
         ),
       ),
@@ -200,112 +299,59 @@ class _Done extends StatelessWidget {
   final String title;
   final MotionSessionRecord record;
 
+  /// "2 of 5 exercises done", or without the total for a routine that an
+  /// earlier version ended early.
+  String get _exercises {
+    final int done = record.steps
+        .where((step) => record.statusOf(step) == MotionStepStatus.completed)
+        .length;
+    final int? planned = record.plannedSteps;
+    return planned == null
+        ? '$done ${done == 1 ? 'exercise' : 'exercises'} done'
+        : '$done of $planned ${planned == 1 ? 'exercise' : 'exercises'} done';
+  }
+
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final int count = record.completedRepetitions;
-    final String exercises = switch ((
-      record.assessedSteps,
-      record.totalSteps,
-    )) {
-      (_, 1) =>
-        record.assessedSteps == 1
-            ? '1 exercise measured'
-            : 'Exercise not measured',
-      (0, _) => 'No exercises measured',
-      (final int assessed, final int total) =>
-        '$assessed of $total exercises measured',
-    };
+    final MotionSessionStep? only = record.isSingleExercise
+        ? record.steps.firstOrNull
+        : null;
+    final MotionStepStatus? status = only == null
+        ? null
+        : record.statusOf(only);
+    final String? early = only != null
+        ? shortfallText(status)
+        : record.endedEarly
+        ? 'You ended the routine early.'
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Semantics(header: true, child: Text(title, style: text.headlineLarge)),
+        Semantics(
+          header: true,
+          child: WholeWordText(title, style: text.headlineLarge),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        MetadataLine(<String>[
+          if (only != null)
+            repetitionsDone(only, status)
+          else ...<String>[
+            _exercises,
+            count == 1 ? '1 repetition' : '$count repetitions',
+          ],
+        ], style: text.titleLarge),
+        if (early != null) ...<Widget>[
+          const SizedBox(height: AppSpace.s1),
+          Text(early, style: text.bodyLarge),
+        ],
         const SizedBox(height: AppSpace.s1),
         Text(
           sessionTimeLabel(context, record.completedAt),
           style: text.bodyMedium,
         ),
-        const SizedBox(height: AppSpace.s1),
-        MetadataLine(<String>[
-          switch (count) {
-            0 => 'No repetitions counted',
-            1 => '1 repetition',
-            _ => '$count repetitions',
-          },
-          exercises,
-        ], style: text.bodyLarge),
-        if (record.endedEarly) ...<Widget>[
-          const SizedBox(height: AppSpace.s1),
-          Text(
-            'Ended early. The results include only the repetitions you '
-            'completed.',
-            style: text.bodyMedium,
-          ),
-        ],
       ],
     );
   }
-}
-
-/// The score with what it means, or why there is none.
-class _Score extends StatelessWidget {
-  const _Score({required this.record, required this.trend});
-
-  final MotionSessionRecord record;
-  final double? trend;
-
-  @override
-  Widget build(BuildContext context) {
-    final double? score = record.overallScore;
-    if (score == null) {
-      return Text(
-        record.assessedSteps > 0
-            ? 'This session was measured without a score.'
-            : "There wasn't enough movement data to calculate a score.",
-        style: Theme.of(context).textTheme.bodyLarge,
-      );
-    }
-    return MotionScore(
-      label: 'Movement match score',
-      score: score,
-      lines: <String>[
-        if (trend case final double delta) _comparedWithRecent(delta),
-        movementScoreMeaning,
-      ],
-    );
-  }
-
-  static String _comparedWithRecent(double delta) {
-    final int points = delta.abs().round();
-    return points == 0
-        ? 'This is the same as your recent average for this routine.'
-        : 'This is $points ${points == 1 ? 'point' : 'points'} '
-              '${delta > 0 ? 'higher' : 'lower'} than your recent average for '
-              'this routine.';
-  }
-}
-
-class _Line extends StatelessWidget {
-  const _Line({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpace.s2),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Icon(
-          AppIcons.checkCircle,
-          size: scaledIconSize(context, 24),
-          color: context.colors.movement,
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
-        ),
-      ],
-    ),
-  );
 }

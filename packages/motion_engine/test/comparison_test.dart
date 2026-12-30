@@ -26,16 +26,26 @@ void main() {
       });
     }
 
-    test('footage with hidden legs is refused', () {
+    test('footage with hidden legs is refused or approximate', () {
+      final MovementComparison hidden =
+          _compare(footage('standing_heel_raise'), 'standing_heel_raise');
+      expect(hidden.confidence, ConfidenceLevel.insufficient);
+      expect(hidden.repetitions, isEmpty);
+      expect(hidden.isMeasurable, isFalse);
+
+      // The legs left the picture between repetitions that were seen whole.
       for (final String id in <String>[
-        'standing_heel_raise',
         'standing_hip_flexion',
         'standing_knee_flexion',
       ]) {
         final MovementComparison comparison = _compare(footage(id), id);
-        expect(comparison.confidence, ConfidenceLevel.insufficient, reason: id);
-        expect(comparison.repetitions, isEmpty, reason: id);
-        expect(comparison.isMeasurable, isFalse, reason: id);
+        expect(comparison.confidence, ConfidenceLevel.partial, reason: id);
+        expect(
+          comparison.reasons,
+          contains(ReasonCode.lowRequiredLandmarkCoverage),
+          reason: id,
+        );
+        expect(comparison.repetitions, isNotEmpty, reason: id);
       }
     });
   });
