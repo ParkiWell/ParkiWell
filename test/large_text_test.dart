@@ -336,7 +336,7 @@ void main() {
         await pump(tester, view(), textScale: scale);
         expect(
           tester.getTopLeft(find.text('First post')).dy,
-          greaterThan(tester.getRect(find.byType(SegmentedTabs)).bottom + 20),
+          greaterThan(tester.getRect(find.byType(SegmentedTabs)).bottom + 16),
           reason: 'at ${scale}x',
         );
       }

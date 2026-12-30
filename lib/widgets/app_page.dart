@@ -558,7 +558,7 @@ class GroupedRow extends StatelessWidget {
         ),
         if (subtitle != null) ...[
           const SizedBox(height: AppSpace.s1),
-          Text(
+          WholeWordText(
             subtitle!,
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           ),
@@ -658,13 +658,14 @@ class SegmentedTabs extends StatelessWidget {
     BuildContext context, {
     required List<String> labels,
     required double width,
-  }) => _SegmentLayout.of(context, labels, width).height;
+    bool floating = false,
+  }) => _SegmentLayout.of(context, labels, width, floating: floating).height;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => _control(
       context,
-      _SegmentLayout.of(context, labels, box.maxWidth),
+      _SegmentLayout.of(context, labels, box.maxWidth, floating: floating),
       box.maxWidth,
     ),
   );
@@ -797,14 +798,19 @@ class _SegmentLayout {
   /// side. A word that would need less than this stacks the options.
   static const double _smallestGrowth = 1.6;
 
+  /// The same for a control that floats above a tab. Two rows of options would
+  /// push the main action of the tab out of the first view of a small phone.
+  static const double _smallestFloatingGrowth = 1.2;
+
   static TextStyle? labelStyle(BuildContext context) =>
       Theme.of(context).textTheme.labelLarge;
 
   factory _SegmentLayout.of(
     BuildContext context,
     List<String> labels,
-    double width,
-  ) {
+    double width, {
+    required bool floating,
+  }) {
     const inset = SegmentedTabs._inset;
     final style = DefaultTextStyle.of(context).style.merge(labelStyle(context));
     // The control stays on screen above a scrolling tab, so its labels stop at
@@ -824,7 +830,11 @@ class _SegmentLayout {
     final size = style.fontSize ?? 17;
     final stacked =
         scaler.scale(size) <
-        math.min(wanted.scale(size), size * _smallestGrowth) - 0.01;
+        math.min(
+              wanted.scale(size),
+              size * (floating ? _smallestFloatingGrowth : _smallestGrowth),
+            ) -
+            0.01;
     if (stacked) {
       room = inner;
       scaler = fit(room);

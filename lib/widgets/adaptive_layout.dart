@@ -51,9 +51,12 @@ TextScaler wholeWordScaler(
   );
 }
 
-/// The places where a line may end: white space, and after a hyphen between
-/// letters.
-final RegExp _wordEnd = RegExp(r'\s+|(?<=\p{L}-)(?=\p{L})', unicode: true);
+/// The places where a line may end: white space, a soft break, and after a hyphen
+/// between letters.
+final RegExp _wordEnd = RegExp(
+  r'[\s\u200B]+|(?<=\p{L}-)(?=\p{L})',
+  unicode: true,
+);
 
 /// A title that wraps between words. It grows with the text size of the phone
 /// and stops where its longest word fills the line.

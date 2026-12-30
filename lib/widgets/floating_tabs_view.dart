@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
 import 'app_page.dart';
 import 'liquid_glass.dart';
 
 /// Space between the top inset and the floating control.
 const double _controlTop = 4;
 
-/// Distance below the control over which scrolling content fades out.
-const double _controlFade = 28;
+/// Distance below the control over which scrolling content fades out. With large
+/// text it is short, because the first action of a tab needs the height.
+double _controlFadeOf(BuildContext context) => usesLargeText(context) ? 12 : 28;
 
 /// Tells the scroll view of a tab how far the floating control reaches.
 class _FloatingTabsScope extends InheritedWidget {
@@ -50,6 +52,7 @@ class FloatingTabsView extends StatelessWidget {
 
   Widget _layout(BuildContext context, BoxConstraints box) {
     final inset = MediaQuery.paddingOf(context);
+    final fade = _controlFadeOf(context);
     final visibleTop =
         inset.top +
         _controlTop +
@@ -57,8 +60,9 @@ class FloatingTabsView extends StatelessWidget {
           context,
           labels: labels,
           width: box.maxWidth - inset.horizontal - AppSpace.gutter * 2,
+          floating: true,
         ) +
-        _controlFade;
+        fade;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Stack(
       children: [
@@ -67,9 +71,10 @@ class FloatingTabsView extends StatelessWidget {
         Positioned.fill(
           child: EdgeFade(
             top: visibleTop,
-            topLength: _controlFade,
+            topLength: fade,
             child: _FloatingTabsScope(
-              visibleTop: visibleTop,
+              visibleTop:
+                  visibleTop - (usesLargeText(context) ? AppSpace.s2 : 0),
               child: AnimatedSwitcher(
                 duration: reduceMotion ? Duration.zero : AppMotion.quick,
                 switchInCurve: AppMotion.curve,

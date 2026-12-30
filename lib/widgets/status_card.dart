@@ -29,6 +29,7 @@ class StatusCard extends StatelessWidget {
     this.tone = StatusTone.neutral,
     this.icon,
     this.actions = const [],
+    this.leadsWithActions = false,
     this.isLive = false,
   });
 
@@ -41,6 +42,11 @@ class StatusCard extends StatelessWidget {
 
   /// Full width buttons, the main one first.
   final List<Widget> actions;
+
+  /// At large text, puts [actions] between the title and [lines]. The lines can
+  /// fill several screens there, and the button would be out of sight. Leave it
+  /// off when a person has to read the lines before they answer.
+  final bool leadsWithActions;
 
   /// Announces a change of the content to a screen reader.
   final bool isLive;
@@ -55,6 +61,14 @@ class StatusCard extends StatelessWidget {
       StatusTone.done => (icon ?? AppIcons.checkCircle, colors.success),
       StatusTone.attention => (icon ?? AppIcons.warning, colors.warning),
     };
+    final large = usesLargeText(context);
+    final leads = large && leadsWithActions && actions.isNotEmpty;
+    final explanation = [
+      for (final line in lines) ...[
+        const SizedBox(height: AppSpace.s1),
+        WholeWordText(line, style: textTheme.bodyMedium),
+      ],
+    ];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.card),
@@ -74,9 +88,7 @@ class StatusCard extends StatelessWidget {
             liveRegion: isLive,
             child: Flex(
               // Large text needs the width of the icon.
-              direction: usesLargeText(context)
-                  ? Axis.vertical
-                  : Axis.horizontal,
+              direction: large ? Axis.vertical : Axis.horizontal,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -90,10 +102,7 @@ class StatusCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       WholeWordText(title, style: textTheme.titleLarge),
-                      for (final line in lines) ...[
-                        const SizedBox(height: AppSpace.s1),
-                        Text(line, style: textTheme.bodyMedium),
-                      ],
+                      if (!leads) ...explanation,
                     ],
                   ),
                 ),
@@ -104,6 +113,7 @@ class StatusCard extends StatelessWidget {
             SizedBox(height: index == 0 ? AppSpace.s4 : AppSpace.s2),
             action,
           ],
+          if (leads) ...[const SizedBox(height: AppSpace.s3), ...explanation],
         ],
       ),
     );
