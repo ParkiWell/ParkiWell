@@ -73,6 +73,7 @@ class RecoveryPlanView extends StatelessWidget {
                 if (motionCoachAvailable) ...[
                   _entrance(
                     MotionCoachEntry(
+                      practice: data.coach,
                       isFilled: lead == null,
                       reason: lead == null ? data.reason : null,
                     ),

@@ -74,13 +74,15 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   /// behind it.
   bool _covered = false;
 
+  int _recordsVersion = Singleton().healthDataVersion;
+  MotionExerciseDefinition _suggested = _readSuggested();
+
   @override
   void initState() {
     super.initState();
     FeatureFlags.shared.addListener(_refresh);
     _history.addListener(_refresh);
-    // The suggested exercise follows the practice records.
-    Singleton().addListener(_refresh);
+    Singleton().addListener(_onRecords);
     unawaited(_loadHistory());
     // The app can stay open for several days, so the switch is read again.
     unawaited(FeatureFlags.shared.refresh(CloudBackendService()));
@@ -90,11 +92,25 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   void dispose() {
     FeatureFlags.shared.removeListener(_refresh);
     _history.removeListener(_refresh);
-    Singleton().removeListener(_refresh);
+    Singleton().removeListener(_onRecords);
     super.dispose();
   }
 
   void _refresh() => setState(() {});
+
+  /// The suggested exercise follows the practice records. The singleton also
+  /// notifies for other reasons.
+  void _onRecords() {
+    final version = Singleton().healthDataVersion;
+    if (version == _recordsVersion) return;
+    setState(() {
+      _recordsVersion = version;
+      _suggested = _readSuggested();
+    });
+  }
+
+  static MotionExerciseDefinition _readSuggested() =>
+      suggestExercise(Singleton().recoverySessions).exercise;
 
   Future<void> _loadHistory() async {
     try {
@@ -148,9 +164,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
       ),
     );
   }
-
-  MotionExerciseDefinition get _suggested =>
-      suggestExercise(Singleton().recoverySessions).exercise;
 
   List<MotionExerciseDefinition> _exercisesFor(MotionBodyArea area) => [
     for (final exercise in motionExerciseCatalog)

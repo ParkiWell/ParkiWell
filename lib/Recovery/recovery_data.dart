@@ -306,6 +306,8 @@ class RecoverySnapshot {
   /// The video to lead with, or null while a Motion Coach exercise leads.
   final GuidedSession? leadVideo;
 
+  final CoachPractice coach;
+
   /// Why it is worth doing the suggested practice now, or null when the records
   /// give no reason.
   final String? reason;
@@ -324,6 +326,7 @@ class RecoverySnapshot {
     required this.version,
     required this.weeks,
     required this.leadVideo,
+    required this.coach,
     required this.reason,
     required this.kinds,
     required this.videos,
@@ -370,6 +373,7 @@ class RecoverySnapshot {
       version: version,
       weeks: weeks,
       leadVideo: lead,
+      coach: coachPracticeOf(sessions, today),
       reason: _reasonFor(lead?.kind, weeks.last, entries, today),
       kinds: kinds,
       videos: [

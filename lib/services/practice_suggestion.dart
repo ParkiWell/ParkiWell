@@ -6,6 +6,8 @@
 /// app cannot know whether someone is steady on their feet.
 library;
 
+import 'package:flutter/material.dart' show DateUtils;
+
 import '../motion_coach/motion_exercise_catalog.dart';
 import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
@@ -61,6 +63,32 @@ ExerciseSuggestion suggestExercise(Iterable<Map<String, dynamic>> sessions) {
     return second == null || second.isBefore(first) ? b : a;
   });
   return ExerciseSuggestion(next, lastDone: last[next.exerciseId]);
+}
+
+/// What the practice records say about Motion Coach: the exercise to offer next,
+/// or null before the first one, and the short name of the last exercise or
+/// routine of today.
+typedef CoachPractice = ({MotionExerciseDefinition? next, String? doneToday});
+
+/// Reads every record, so a page asks once for each change of the records.
+CoachPractice coachPracticeOf(
+  Iterable<Map<String, dynamic>> sessions,
+  DateTime now,
+) {
+  final coached = sessions.where(isMotionCoachSession);
+  DateTime? latest;
+  String? doneToday;
+  for (final session in coached) {
+    final at = readMoment(session['completed_at'])?.toLocal();
+    if (at == null || !DateUtils.isSameDay(at, now)) continue;
+    if (latest != null && at.isBefore(latest)) continue;
+    latest = at;
+    doneToday = motionSessionTitle('${session['title'] ?? ''}');
+  }
+  return (
+    next: coached.isEmpty ? null : suggestExercise(sessions).exercise,
+    doneToday: doneToday,
+  );
 }
 
 /// The practice to lead with.

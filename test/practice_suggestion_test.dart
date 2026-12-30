@@ -76,6 +76,32 @@ void main() {
     );
   });
 
+  test('Motion Coach offers an exercise once it was used, and names the last '
+      'one of today', () {
+    final now = DateTime(2026, 12, 23, 18);
+    final walk = {
+      ...exercise('x', DateTime(2026, 12, 23, 12)),
+      'video_id': motionVideoId(otherMovementId('Walk')),
+      'title': 'Walk',
+    };
+    expect(coachPracticeOf([walk], now), (next: null, doneToday: null));
+
+    Map<String, dynamic> done(MotionExerciseDefinition item, DateTime at) => {
+      ...exercise(item.exerciseId, at),
+      'title': 'Motion Coach: ${item.title}',
+    };
+    final [first, second, third, ...] = suggestedExercises;
+    expect(
+      coachPracticeOf([
+        done(second, DateTime(2026, 12, 23, 10)),
+        done(first, DateTime(2026, 12, 23, 9)),
+        done(third, DateTime(2026, 12, 22, 20)),
+        walk,
+      ], now),
+      (next: suggestedExercises[3], doneToday: second.shortTitle),
+    );
+  });
+
   test('speech leads only for a person who put it first', () {
     for (final first in [null, ...CareFocus.values]) {
       final suggestion = suggest(first);

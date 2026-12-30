@@ -69,6 +69,7 @@ class _HomeData {
     required this.plan,
     required this.symptomsThisWeek,
     required this.suggestion,
+    required this.coach,
   });
 
   factory _HomeData.read(Singleton store, DateTime now) {
@@ -95,6 +96,7 @@ class _HomeData {
             at,
       ],
       suggestion: practiceSuggestionOf(store),
+      coach: coachPracticeOf(store.recoverySessions, now),
     );
   }
 
@@ -104,6 +106,7 @@ class _HomeData {
 
   /// The practice to lead with.
   final PracticeSuggestion? suggestion;
+  final CoachPractice coach;
 
   /// The name of the last session of this kind today.
   String? doneToday({required bool isSpeech}) {
@@ -460,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
 
   Widget _motionCoach({required bool isFilled, bool showsGoal = false}) =>
       MotionCoachEntry(
-        now: _clock.now(),
+        practice: _data.coach,
         progress: showsGoal ? _progress(isSpeech: false) : null,
         isFilled: isFilled,
       );
