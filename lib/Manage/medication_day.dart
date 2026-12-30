@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/dose_changes.dart' show isSameMedicationName;
 import '../services/medication_reminder_service.dart';
 import '../services/record_rows.dart';
 import '../services/today_plan.dart';
@@ -107,6 +108,28 @@ class MedicationEntry {
     )
       MedicationEntry(singleton.scheduleIDs[i], singleton.schedule[i]),
   ];
+}
+
+/// "Every day at 8:00 AM" for a saved medication.
+String describeSchedule(BuildContext context, MedicationEntry entry) =>
+    describeDaysAndTimes(
+      context,
+      weekdays: entry.weekdays,
+      times: entry.times,
+      daysText: entry.daysText,
+    );
+
+/// The names that more than one medication in use has, each once.
+List<String> repeatedNames(Iterable<MedicationEntry> entries) {
+  final seen = <String>[];
+  final repeated = <String>[];
+  for (final entry in entries) {
+    if (entry.isStopped) continue;
+    bool isSame(String other) => isSameMedicationName(other, entry.name);
+    if (seen.any(isSame) && !repeated.any(isSame)) repeated.add(entry.name);
+    seen.add(entry.name);
+  }
+  return repeated;
 }
 
 int compareTimes(TimeOfDay a, TimeOfDay b) =>

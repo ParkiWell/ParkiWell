@@ -274,7 +274,7 @@ void main() {
             ),
           ),
         ),
-        size: wide,
+        size: const Size(760, 1400),
       );
       expect(find.text('Tremor was rated the same.'), findsOneWidget);
       expect(find.textContaining('what causes a symptom'), findsOneWidget);
