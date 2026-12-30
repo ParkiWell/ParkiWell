@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/medication_schedule.dart' show NewTimesStart;
+import '../services/open_work.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -37,7 +38,8 @@ class EditScheduleScreen extends StatefulWidget {
   State<EditScheduleScreen> createState() => _EditScheduleScreenState();
 }
 
-class _EditScheduleScreenState extends State<EditScheduleScreen> {
+class _EditScheduleScreenState extends State<EditScheduleScreen>
+    with OpenWorkPage {
   final _singleton = Singleton();
   final _name = TextEditingController();
   final _details = TextEditingController();
@@ -48,6 +50,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
   Set<int> _days = {..._everyDay};
   bool _choosesDays = false;
   Set<TimeOfDay> _times = {};
+
+  /// What saving would have stored right after the form opened.
+  List<String>? _savedFields;
 
   /// Free text from an earlier version that names no weekday. It is saved
   /// back unchanged until the person chooses days.
@@ -91,7 +96,17 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     if (_days.isEmpty && entry.daysText.isNotEmpty) {
       _unreadDays = entry.daysText;
     }
+    _savedFields = _fields;
   }
+
+  /// The name, the instructions, the days, and the dose times as they are
+  /// stored.
+  List<String> get _fields => [
+    _name.text.trim(),
+    _details.text.trim(),
+    _unreadDays ?? storedDays(_days),
+    storedTimes(_times),
+  ];
 
   @override
   void dispose() {
@@ -179,21 +194,25 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
     FocusManager.instance.primaryFocus?.unfocus();
     final id = widget.scheduleId;
-    final name = _name.text.trim();
-    final details = _details.text.trim();
-    final days = _unreadDays ?? storedDays(_days);
-    final times = storedTimes(_times);
+    final [name, details, days, times] = _fields;
     var start = NewTimesStart.tomorrow;
     if (id != null &&
-        _singleton.asksWhenTimesStart(id, days: days, doseTimes: times)) {
+        _singleton.asksWhenTimesStart(
+          id,
+          days: days,
+          doseTimes: times,
+          opened: _savedFields,
+        )) {
       final answer = await _askForStart();
       if (answer == null || !mounted) return;
       start = answer;
     }
     setState(() => _isSaving = true);
-    final known = {..._singleton.scheduleIDs};
-    final saved = id == null
+    final newId = id == null
         ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
+        : null;
+    final saved = id == null
+        ? newId != null
         : await _singleton.updateScheduleEntryById(
             id,
             name,
@@ -201,12 +220,18 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
             days,
             doseTimes: times,
             start: start,
+            opened: _savedFields,
           );
     if (!mounted) return;
     setState(() => _isSaving = false);
     if (!saved) {
       HapticUtils.error();
-      showAppMessage(context, "Couldn't save the medication. Try again.");
+      showAppMessage(
+        context,
+        id == null || _singleton.scheduleIDs.contains(id)
+            ? "Couldn't save the medication. Try again."
+            : 'This medication was deleted on another device.',
+      );
       return;
     }
     HapticUtils.success();
@@ -214,14 +239,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     if (_isEditing) {
       showAppMessageOn(messenger, 'Changes saved');
     } else {
-      // The store does not return the id of the new medication. Undo is
-      // offered only when a single new one can be told apart.
-      final added = _singleton.scheduleIDs.where((id) => !known.contains(id));
-      final newId = added.length == 1 ? added.single : null;
       showAppMessageOn(
         messenger,
         '$name added',
-        onUndo: newId == null ? null : () => _undo(messenger, newId),
+        onUndo: () => _undo(messenger, newId!),
       );
       if (addsAnother) {
         _startAnother();

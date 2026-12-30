@@ -13,9 +13,11 @@ import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'account_snapshot.dart';
 import 'backup_file.dart';
+import 'left_behind_notice.dart';
 import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
+import 'sign_out.dart' show leaveAccount;
 
 /// The state of the backup with the action it calls for, and backup files the
 /// person keeps on their own.
@@ -95,17 +97,8 @@ class _BackupPageState extends State<BackupPage> {
       primary: const DialogChoice('Continue without an account', true),
     );
     if (confirmed != true || !mounted) return;
-    final done = await _singleton.continueWithoutAccount();
-    if (!mounted) return;
-    done ? HapticUtils.success() : HapticUtils.error();
-    setState(() => _account = widget.readAccount());
-    showAppMessageOn(
-      messenger,
-      done
-          ? 'You are using ParkiWell without an account. Your records are '
-                'stored on this device.'
-          : "Couldn't save your choice. Your records are unchanged. Try again.",
-    );
+    await leaveAccount(messenger);
+    if (mounted) setState(() => _account = widget.readAccount());
   }
 
   /// Ends the consent to store health data in an account.
@@ -166,6 +159,7 @@ class _BackupPageState extends State<BackupPage> {
       title: 'Backup and data',
       body: SettingsScroll(
         children: [
+          const LeftBehindNotice(),
           StatusCard(
             title: status.title,
             lines: [status.detail],
@@ -257,7 +251,7 @@ class _BackupPageState extends State<BackupPage> {
             children: [
               ValueRow(
                 title: 'Share a summary',
-                subtitle: 'A readable text for you or your care team.',
+                subtitle: 'A text summary for you or your care team.',
                 onTap: () => openSettingsPage<void>(
                   context,
                   const RecordSummaryScreen(),

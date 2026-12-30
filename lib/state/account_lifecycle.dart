@@ -139,13 +139,26 @@ class AccountLifecycle {
           normalizedName = existingName;
         }
       }
-      final normalizedEmail = (userEmail != null && userEmail.trim().isNotEmpty)
-          ? userEmail.trim()
-          : null;
+      // The person can have changed the contact address, the age, and the
+      // picture in the account. A sign-in only fills what is empty there.
+      String? inAccount(String field) {
+        final value = existing?[field]?.toString().trim() ?? '';
+        return value.isEmpty ? null : value;
+      }
+
+      final normalizedEmail =
+          inAccount('email') ??
+          (userEmail != null && userEmail.trim().isNotEmpty
+              ? userEmail.trim()
+              : null);
+      final knownAge = (existing?['age'] as num?)?.toInt() ?? 0;
+      final age = knownAge > 0 ? knownAge : _account.age;
+      final knownImage = inAccount('profile_image');
       // A photo stays on the device, so the account gets no path to it.
-      final normalizedImage = _account.effectiveProfileImage(
-        profileImage ?? _account.image,
-      );
+      final normalizedImage =
+          knownImage != null && knownImage != AccountState.defaultImage
+          ? knownImage
+          : _account.effectiveProfileImage(profileImage ?? _account.image);
 
       // The sign-in call has already replaced the session here, so isGuest
       // is false. The stored mode still tells a local profile apart.
@@ -159,7 +172,7 @@ class AccountLifecycle {
         overwrite: true,
         id: uid,
         name: normalizedName,
-        age: _account.age,
+        age: age,
         profileImage: _account.cloudSafeProfileImage(normalizedImage),
         email: normalizedEmail,
       );
@@ -169,6 +182,7 @@ class AccountLifecycle {
       // a guest that is not in the queue by then would be lost. When it cannot
       // be queued, this device stays the one of a guest.
       if (needsRecords) {
+        if (existing != null) await _sync.joinMedications(uid);
         await _sync.queueUnqueuedRecords();
         await _motion.queueGuestSessions();
       }
@@ -181,6 +195,7 @@ class AccountLifecycle {
 
       _account.name = normalizedName;
       _account.email = normalizedEmail ?? '[Email]';
+      _account.age = age;
       _account.image = normalizedImage;
       _account.firstTime = false;
       await _account.setMode(AccountState.memberMode);
@@ -751,6 +766,7 @@ class AccountLifecycle {
   /// Sign out current user while preserving app preferences like theme.
   Future<bool> signOut() async {
     try {
+      await _community.sendBlocks();
       final cloudSignedOut = await _cloud.signOut();
       _sync.endAccountUse();
 
@@ -775,6 +791,8 @@ class AccountLifecycle {
         for (final key in const <String>[
           'userID',
           RecordSync.localCacheKey,
+          RecordSync.leftBehindKey,
+          RecordSync.loadedKey,
           SharedPreferencesMutationJournalStore.defaultStorageKey,
           ...SetAside.textKeys,
           SetAside.deletedKey,

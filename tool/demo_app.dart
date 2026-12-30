@@ -58,7 +58,7 @@ Future<void> _addRecords(Singleton singleton) async {
   );
   await LegalAcceptance.shared.acceptTerms();
   await singleton.createLocalOnlyUser(displayName: 'Jordan');
-  singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
+  await singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
 
   // One dose is due now, so Home has something to do.
   final DateTime due = now.subtract(Duration(minutes: 10 + now.minute % 5));

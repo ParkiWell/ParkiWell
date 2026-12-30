@@ -93,7 +93,7 @@ void main() {
     }
     final taken = {...event(8), 'client_updated_at': '2026-12-23T08:01:00Z'};
     store.medicationEvents.add(taken);
-    store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    await store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
     expect(store.longitudinalInsights.summary, isNotNull);
 
     // Another device cleared the same dose later.
@@ -102,7 +102,7 @@ void main() {
       'id': 'other',
       'client_updated_at': '2026-12-23T09:00:00Z',
     });
-    store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    await store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
     expect(store.doses.all, isEmpty);
     expect(
       store.longitudinalInsights.summary,

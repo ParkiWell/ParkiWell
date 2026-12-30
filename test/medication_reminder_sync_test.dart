@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+String _text(String what) =>
+    '$what. Open ParkiWell to see what you have recorded.';
+
 /// Stands in for the notification service of the device.
 class _Device {
   final Map<int, Map<Object?, Object?>> pending = {};
@@ -266,7 +269,7 @@ void main() {
 
     String? timeOf(String name) =>
         device.pending.values.singleWhere(
-              (item) => item['body'] == 'Scheduled: $name',
+              (item) => item['body'] == _text('Scheduled: $name'),
             )['scheduledDateTime']
             as String?;
 
@@ -320,7 +323,20 @@ void main() {
         ['Ropinirole', '', 'Everyday', '07:00'],
       ]),
     ]);
-    expect(device.texts, ['Scheduled: Ropinirole']);
+    expect(device.texts, [_text('Scheduled: Ropinirole')]);
+  });
+
+  test('says when the device blocks notifications', () async {
+    final status = await service.syncFromSchedule([levodopa]);
+    expect(status!.isBlocked, isFalse);
+
+    device.allowed = false;
+    await service.refresh([levodopa]);
+    expect(service.status.value!.isBlocked, isTrue);
+
+    device.allowed = true;
+    await service.refresh([levodopa]);
+    expect(service.status.value!.isBlocked, isFalse);
   });
 
   group('medication names', () {
@@ -331,10 +347,10 @@ void main() {
 
     test('are left out when the person hides them', () async {
       await service.syncFromSchedule(two);
-      expect(device.texts, ['Scheduled: Levodopa, Ropinirole']);
+      expect(device.texts, [_text('Scheduled: Levodopa, Ropinirole')]);
       await service.setHidesNames(true);
       await service.syncFromSchedule(two);
-      expect(device.texts, ['Scheduled medication']);
+      expect(device.texts, [_text('Scheduled medication')]);
     });
 
     test('are hidden on iOS until the person chooses', () async {
@@ -398,7 +414,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Hide medication names'));
       await settle(tester);
-      expect(device.texts, everyElement('Scheduled medication'));
+      expect(device.texts, everyElement(_text('Scheduled medication')));
     });
   });
 }

@@ -51,6 +51,11 @@ class CommunityStore {
 
   /// Unfinished posts and comments, by what they belong to.
   final Map<String, String> _communityDrafts = {};
+
+  /// The name that each blocked member had when they were blocked. The server
+  /// keeps only their ids, and nobody could tell those apart. A name goes when
+  /// the member is unblocked.
+  final Map<String, String> blockedMemberNames = {};
   String? _lastCommunityError;
   String? _lastCommunitySupportMessage;
 
@@ -82,6 +87,7 @@ class CommunityStore {
         ),
       ),
       'drafts': {..._communityDrafts},
+      'blocked_names': {...blockedMemberNames},
       'unconfirmed': {
         for (final MapEntry(:key, :value) in _unconfirmedIds.entries)
           key: {'id': value.id, 'sent_at': value.sentAt.toIso8601String()},
@@ -89,9 +95,20 @@ class CommunityStore {
     };
   }
 
+  /// True while the stored content cannot be opened. It can hold drafts, so
+  /// nothing replaces it before they were read.
+  bool _isUnread = false;
+
+  /// Reads the stored content once the device gives out its key.
+  Future<void> readUnopened() async {
+    if (_isUnread) await hydrateCache();
+  }
+
   Future<void> persistCache() async {
     final epoch = _account.epoch;
     try {
+      await readUnopened();
+      if (_isUnread) return;
       final prefs = await _prefs;
       final sealed = await _cacheStore.seal(
         jsonEncode(_buildCommunityCacheSnapshot()),
@@ -109,11 +126,26 @@ class CommunityStore {
       final prefs = await _prefs;
       final raw = prefs.getString(_communityCacheKey);
       if (raw == null || raw.isEmpty) return;
+      final epoch = _account.epoch;
       final opened = await _cacheStore.open(raw);
+      if (epoch != _account.epoch) return;
+      _isUnread = opened == null && _cacheStore.keystoreUnavailable;
       if (opened == null) return;
       final decoded = jsonDecode(opened);
       if (decoded is! Map<String, dynamic>) return;
-      applySnapshot(decoded);
+      // What came while the text could not be opened is newer.
+      final since = _buildCommunityCacheSnapshot();
+      applySnapshot(<String, dynamic>{
+        ...decoded,
+        if (communityPosts.isNotEmpty)
+          for (final key in ['community_posts', 'community_comments'])
+            key: since[key],
+        for (final key in ['drafts', 'unconfirmed', 'blocked_names'])
+          key: <String, dynamic>{
+            ...?decoded[key] as Map?,
+            ...since[key] as Map,
+          },
+      });
     } catch (e, stackTrace) {
       _logger.warning('Unable to hydrate community cache', e, stackTrace);
     }
@@ -145,6 +177,10 @@ class CommunityStore {
     _communityDrafts.clear();
     if (snapshot['drafts'] case final Map drafts) {
       _communityDrafts.addAll(drafts.cast<String, String>());
+    }
+    blockedMemberNames.clear();
+    if (snapshot['blocked_names'] case final Map names) {
+      blockedMemberNames.addAll(names.cast<String, String>());
     }
     _unconfirmedIds.clear();
     if (snapshot['unconfirmed'] case final Map unconfirmed) {
@@ -180,6 +216,8 @@ class CommunityStore {
     _blockedUsersSynced = false;
     _lastCommunitySupportMessage = null;
     _communityDrafts.clear();
+    blockedMemberNames.clear();
+    _isUnread = false;
     _unconfirmedIds.clear();
     final prefs = await _prefs;
     for (final key in [
@@ -193,6 +231,8 @@ class CommunityStore {
       await prefs.remove(key);
     }
   }
+
+  bool get hasDrafts => _communityDrafts.isNotEmpty;
 
   /// The unfinished text for [key], or an empty string.
   String communityDraft(String key) => _communityDrafts[key] ?? '';
@@ -441,7 +481,7 @@ class CommunityStore {
 
       if (!await _account.ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, and then retry.";
+            "Couldn't confirm your account. Sign in again, then try again.";
         return false;
       }
 
@@ -462,7 +502,7 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This post does not follow the community guidelines.';
+            'This post does not follow the community rules.';
         return false;
       }
 
@@ -553,7 +593,7 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This post does not follow the community guidelines.';
+            'This post does not follow the community rules.';
         return false;
       }
 
@@ -615,6 +655,11 @@ class CommunityStore {
 
       communityPosts.removeWhere((post) => post['id'] == postId);
       communityComments.remove(postId);
+      // Nothing opens these drafts again once the post is gone.
+      _communityDrafts
+        ..remove('edit:$postId')
+        ..remove('edit:$postId-topic')
+        ..remove('comment:$postId');
       _recalculateOwnPostCount();
       await persistCache();
       await _status.markPending('Community post deletion synced');
@@ -646,7 +691,7 @@ class CommunityStore {
 
       if (!await _account.ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, and then retry.";
+            "Couldn't confirm your account. Sign in again, then try again.";
         return false;
       }
 
@@ -655,7 +700,7 @@ class CommunityStore {
       );
       if (likeResult == null) {
         _lastCommunityError =
-            "Couldn't update your like. Check your connection and try again.";
+            "Couldn't save your like. Check your connection and try again.";
         return false;
       }
       // likeResult false means the like already existed; treat as success
@@ -673,7 +718,7 @@ class CommunityStore {
     } catch (e, stackTrace) {
       _logger.error('Error liking post', e, stackTrace);
       _lastCommunityError =
-          "Couldn't update your like. Check your connection and try again.";
+          "Couldn't save your like. Check your connection and try again.";
       return false;
     }
   }
@@ -727,6 +772,24 @@ class CommunityStore {
     for (final op in prefs.getStringList(_pendingBlockOpsKey) ?? const [])
       _memberOfBlockOp(op),
   };
+
+  /// True while a block or an unblock is only on this device.
+  Future<bool> hasUnsentBlocks() async =>
+      _pendingBlockMembers(await SharedPreferences.getInstance()).isNotEmpty;
+
+  /// Tries to send them before signing out removes them. A connection that
+  /// hangs does not hold up the sign-out.
+  Future<void> sendBlocks() async {
+    if (!await hasUnsentBlocks()) return;
+    try {
+      await Future(() async {
+        await blockedUserIds();
+        await _flushPendingBlockOps();
+      }).timeout(const Duration(seconds: 5));
+    } catch (error, stackTrace) {
+      _logger.warning('The blocks were not sent', error, stackTrace);
+    }
+  }
 
   Future<void>? _blockFlush;
 
@@ -829,9 +892,13 @@ class CommunityStore {
   }
 
   /// Blocks hide the member locally and are stored server-side so they
-  /// follow the account across devices.
-  Future<void> blockCommunityUser(String userId) async {
+  /// follow the account across devices. [name] is the one the person sees now.
+  Future<void> blockCommunityUser(String userId, {String? name}) async {
     final blocked = await blockedUserIds();
+    if (userId.trim().isNotEmpty && name != null) {
+      blockedMemberNames[userId] = name;
+      await persistCache();
+    }
     if (userId.trim().isEmpty || !blocked.add(userId)) return;
     final prefs = await _prefs;
     await prefs.setStringList(_blockedUsersKey, blocked.toList());
@@ -842,6 +909,7 @@ class CommunityStore {
   Future<void> unblockCommunityUser(String userId) async {
     final blocked = await blockedUserIds();
     if (!blocked.remove(userId)) return;
+    if (blockedMemberNames.remove(userId) != null) await persistCache();
     final prefs = await _prefs;
     await prefs.setStringList(_blockedUsersKey, blocked.toList());
     unawaited(_writeBlockOp(userId, blocked: false));
@@ -934,7 +1002,7 @@ class CommunityStore {
       );
       if (result == null) {
         _lastCommunityError =
-            "Couldn't update your like. Check your connection and try again.";
+            "Couldn't save your like. Check your connection and try again.";
         return false;
       }
 
@@ -950,7 +1018,7 @@ class CommunityStore {
     } catch (e, stackTrace) {
       _logger.error('Error unliking post', e, stackTrace);
       _lastCommunityError =
-          "Couldn't update your like. Check your connection and try again.";
+          "Couldn't save your like. Check your connection and try again.";
       return false;
     }
   }
@@ -1031,7 +1099,7 @@ class CommunityStore {
 
       if (!await _account.ensureCloudUserRecord(uid)) {
         _lastCommunityError =
-            "Couldn't confirm your account. Sign in again, and then retry.";
+            "Couldn't confirm your account. Sign in again, then try again.";
         return false;
       }
 
@@ -1046,7 +1114,7 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This comment does not follow the community guidelines.';
+            'This comment does not follow the community rules.';
         return false;
       }
 

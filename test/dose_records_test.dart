@@ -424,7 +424,7 @@ void main() {
           doseTimes: times,
           now: now,
         ),
-        isTrue,
+        isNotNull,
       );
       return store.scheduleIDs.last;
     }
@@ -480,6 +480,22 @@ void main() {
         );
         expect(openSlots(at(9, 0, 24)), [at(8, 30, 24)]);
       }
+    });
+
+    test('on another device is no change of the person here', () async {
+      final id = await add('08:00', at(7));
+      await recorder.save(dosesAt(at(8, 5)), DoseMark.taken, now: at(8, 5));
+      // The form was opened before the other device moved the dose.
+      const opened = ['Levodopa', '', 'Everyday', '07:00'];
+      bool asks(String times) => store.asksWhenTimesStart(
+        id,
+        days: 'Everyday',
+        doseTimes: times,
+        opened: opened,
+        now: at(8, 10),
+      );
+      expect(asks('07:00'), isFalse);
+      expect(asks('09:00'), isTrue);
     });
 
     test('before any record of today applies to the whole day', () async {
@@ -627,7 +643,7 @@ void main() {
         ),
         isFalse,
       );
-      expect(await store.saveSchedule('Another', '', 'Everyday'), isFalse);
+      expect(await store.saveSchedule('Another', '', 'Everyday'), isNull);
       expect(
         [for (final row in store.schedule) row.first],
         ['Levodopa', 'Rasagiline'],

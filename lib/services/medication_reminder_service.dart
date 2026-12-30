@@ -22,6 +22,7 @@ class ReminderStatus {
   const ReminderStatus({
     required this.planned,
     this.notSet = const <Reminder>[],
+    this.isBlocked = false,
   });
 
   /// How many notifications the schedule needs.
@@ -30,6 +31,10 @@ class ReminderStatus {
   /// The ones that the device does not have, because its limit was reached or
   /// it did not accept them.
   final List<Reminder> notSet;
+
+  /// True when the device settings do not let ParkiWell show notifications, so
+  /// no reminder arrives. False when the device did not say.
+  final bool isBlocked;
 
   bool get isComplete => notSet.isEmpty;
 
@@ -73,6 +78,10 @@ class MedicationReminderService {
   /// The result of the last update, or null before the first one and while
   /// reminders are off.
   final ValueNotifier<ReminderStatus?> status = ValueNotifier(null);
+
+  /// Counts the reminders that the person tapped while the app was running. A
+  /// tap that starts the app is not needed here, because that opens Home.
+  final ValueNotifier<int> opened = ValueNotifier(0);
 
   /// Everything the reminders on the device were made from. A change in any
   /// part means that they have to be made again.
@@ -131,7 +140,10 @@ class MedicationReminderService {
           requestSoundPermission: false,
         ),
       );
-      await _plugin.initialize(settings);
+      await _plugin.initialize(
+        settings,
+        onDidReceiveNotificationResponse: (_) => opened.value += 1,
+      );
       _initialized = true;
       return true;
     } catch (e) {
@@ -367,13 +379,16 @@ class MedicationReminderService {
     return [...daily, ...weekly];
   }
 
-  /// The text of a notification. It repeats what the person put in the
-  /// schedule and gives no instruction.
-  static String reminderText(Reminder reminder, {required bool hidesNames}) =>
-      hidesNames
-      ? 'Scheduled medication'
-      // Commas alone, because a name can contain "and" itself.
-      : 'Scheduled: ${reminder.names.join(', ')}';
+  /// The text of a notification. It repeats what the person put in the schedule
+  /// and does not tell them to take anything: the reminder comes at its time
+  /// also when the dose was recorded earlier.
+  static String reminderText(Reminder reminder, {required bool hidesNames}) {
+    // Commas alone, because a name can contain "and" itself.
+    final what = hidesNames
+        ? 'Scheduled medication'
+        : 'Scheduled: ${reminder.names.join(', ')}';
+    return '$what. Open ParkiWell to see what you have recorded.';
+  }
 
   /// Sets the reminders again if something they depend on has changed since
   /// the last time: the schedule, the settings, the time zone, or the
@@ -413,7 +428,7 @@ class MedicationReminderService {
     String payload(Reminder item) =>
         '$clock ${item.weekday} ${item.time.hour}:${item.time.minute}';
     final state = [
-      permissions,
+      '$permissions',
       for (final item in plan)
         '${payload(item)} ${reminderText(item, hidesNames: hides)}',
     ].join('\n');
@@ -470,6 +485,7 @@ class MedicationReminderService {
         for (final (id, item) in plan.indexed)
           if (!accepted.contains(id)) item,
       ],
+      isBlocked: permissions.allowed == false,
     );
   }
 
@@ -509,8 +525,9 @@ class MedicationReminderService {
   }
 
   /// The permissions that decide whether and how a reminder arrives. The
-  /// device can drop reminders while notifications are off.
-  Future<String> _permissions() async {
+  /// device can drop reminders while notifications are off. [allowed] is null
+  /// when the device did not say.
+  Future<({bool? allowed, bool? exact})> _permissions() async {
     try {
       final allowed = switch (defaultTargetPlatform) {
         TargetPlatform.android =>
@@ -527,9 +544,9 @@ class MedicationReminderService {
                   ?.checkPermissions())
               ?.isEnabled,
       };
-      return '$allowed ${await exactRemindersAvailable()}';
+      return (allowed: allowed, exact: await exactRemindersAvailable());
     } catch (_) {
-      return '';
+      return (allowed: null, exact: null);
     }
   }
 
@@ -544,7 +561,13 @@ class MedicationReminderService {
       // drug there discloses the diagnosis to anyone glancing at it.
       visibility: NotificationVisibility.private,
     ),
-    iOS: DarwinNotificationDetails(),
+    // Home already shows a dose that is due, so an open app stays quiet.
+    iOS: DarwinNotificationDetails(
+      presentAlert: false,
+      presentBanner: false,
+      presentSound: false,
+      presentBadge: false,
+    ),
   );
 
   /// Medication timing is clinically minute-sensitive, so exact delivery is

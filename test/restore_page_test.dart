@@ -9,6 +9,7 @@ import 'package:parkiwell/services/backup_format.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/settings/backup_file.dart';
 import 'package:parkiwell/settings/restore_page.dart';
+import 'package:parkiwell/settings/settings_widgets.dart' show SwitchRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -107,12 +108,14 @@ void main() {
     expect(find.text('3 symptom entries'), findsOneWidget);
     expect(
       find.text(
-        'February 1 – February 3\n2 will be added. 1 is already on this '
+        'February 1 to February 3\n2 will be added. 1 is already on this '
         'device.',
       ),
       findsOneWidget,
     );
-    expect(find.text('Levodopa\nIt will be added.'), findsOneWidget);
+    expect(find.text('1 medication'), findsOneWidget);
+    expect(find.text('Levodopa'), findsOneWidget);
+    expect(find.text('Every day'), findsOneWidget);
     expect(find.text('Before you restore'), findsOneWidget);
     expect(find.textContaining('one at a time'), findsOneWidget);
     expect(singleton.log, hasLength(1), reason: 'Nothing is restored yet.');
@@ -133,6 +136,60 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Done'), findsOneWidget);
+  });
+
+  testWidgets('a medication that has the name of another one is added only '
+      'when the person chooses it', (tester) async {
+    singleton.schedule = [
+      ['Levodopa', '1 tablet', 'Everyday', '08:00,12:00'],
+    ];
+    singleton.scheduleIDs = ['new'];
+    await pump(
+      tester,
+      file(
+        logs: [log('a')],
+        meds: [
+          {
+            'id': 'old',
+            'name': 'Levodopa',
+            'details': '',
+            'days': 'Everyday',
+            'times': '08:00',
+          },
+          {
+            'id': 'unwanted',
+            'name': 'Amantadine',
+            'details': '',
+            'days': 'Everyday',
+          },
+        ],
+      ),
+    );
+    await choose(tester);
+    bool isOn(String name) =>
+        tester.widget<SwitchRow>(find.widgetWithText(SwitchRow, name)).value;
+    expect(isOn('Levodopa'), isFalse);
+    expect(isOn('Amantadine'), isTrue);
+    expect(
+      find.textContaining('You already have a medication with this name.'),
+      findsOneWidget,
+    );
+    expect(find.text('1 will be added. 1 will be left out.'), findsOneWidget);
+
+    for (final name in ['Levodopa', 'Amantadine']) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect(isOn('Levodopa'), isTrue);
+    expect(isOn('Amantadine'), isFalse);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Restore records'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(singleton.scheduleIDs, contains('old'));
+    expect(singleton.scheduleIDs, isNot(contains('unwanted')));
+    expect(find.text('1 medication was left out.'), findsOneWidget);
   });
 
   testWidgets('a wrong file is explained and changes nothing', (tester) async {

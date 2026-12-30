@@ -154,9 +154,9 @@ DateTime scheduleStart(DateTime now, {DateTime? lastRecorded}) {
   return after != null && after.isAfter(lead) ? after : lead;
 }
 
-/// More changes than this are not needed to read a history, and the account
-/// limits the size of a record.
-const int _maximumEarlier = 30;
+/// The account stores at most 10,000 characters for a medication and refuses a
+/// longer record. This many changes fit also with a dose every hour.
+const int _maximumEarlier = 20;
 
 DateTime _earliest(DateTime a, DateTime? b) =>
     b == null || a.isBefore(b) ? a : b;
@@ -237,6 +237,21 @@ MedicationRow changedMedication(
       (until: _earliest(item.until, until), days: item.days, times: item.times),
     (until: until, days: row.days, times: row.times),
   ], endsAt: row.endsAt);
+}
+
+/// Whether the dates of [row] say more about the past than those of [other],
+/// when both are the same medication that was entered on two devices.
+///
+/// The dates of one are kept as a whole. A mix of both could describe a schedule
+/// that nobody had. A medication without a start is older than the app can tell,
+/// so a known start does not replace it.
+bool reachesFurtherBack(MedicationRow row, MedicationRow other) {
+  final start = row.startsAt;
+  final otherStart = other.startsAt;
+  if (start == null && otherStart == null) {
+    return row.earlier.length > other.earlier.length;
+  }
+  return start != null && otherStart != null && start.isBefore(otherStart);
 }
 
 /// [row] after the person stopped the medication at [now].

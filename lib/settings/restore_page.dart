@@ -8,7 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../Manage/medication_day.dart' show describeDaysAndTimes;
 import '../services/backup_format.dart';
+import '../services/medication_reminder_service.dart';
+import '../services/record_rows.dart';
 import '../services/restore_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -154,7 +157,7 @@ class _RestorePageState extends State<RestorePage> {
       // The result must stay in view of the person who started it.
       canPop: !_isBusy || preview == null,
       child: AppPage(
-        title: 'Restore from backup',
+        title: 'Restore from a backup file',
         dock: result != null
             ? ModernButton(
                 text: 'Done',
@@ -187,7 +190,13 @@ class _RestorePageState extends State<RestorePage> {
             if (result != null)
               _Result(result)
             else if (preview != null) ...[
-              _Contents(preview),
+              _Contents(
+                preview,
+                onChoose: _isBusy
+                    ? null
+                    : (leftOut) =>
+                          setState(() => _preview = preview.choose(leftOut)),
+              ),
               if (preview.plan.changesAnything) ...[
                 const SizedBox(height: AppSpace.s3),
                 TextActionButton(
@@ -290,10 +299,11 @@ String describeRestore(RestoreCount count) {
         'older results will be left out, because this device has no room '
             'for more.',
       ),
+    if (count.leftOut > 0) '${count.leftOut} will be left out.',
   ].join(' ');
 }
 
-/// "March 4, 2024 – December 3", or null without a date.
+/// "March 4, 2024 to December 3", or null without a date.
 String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
   DateTime? first, last;
   for (final record in records) {
@@ -312,14 +322,48 @@ String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
   final isOneYear = first.year == last.year;
   final from = calendarDay(first, isOneYear ? DateTime.now() : last);
   final to = calendarDay(last, isOneYear ? DateTime.now() : first);
-  return from == to ? from : '$from – $to';
+  return from == to ? from : '$from to $to';
 }
 
 /// What the chosen file has, and what restoring it does.
 class _Contents extends StatelessWidget {
-  const _Contents(this.preview);
+  const _Contents(this.preview, {required this.onChoose});
 
   final RestorePreview preview;
+
+  /// Receives the ids of the medications to leave out. Null while the restore
+  /// runs.
+  final ValueChanged<Set<String>>? onChoose;
+
+  Widget _medication(BuildContext context, Map<String, dynamic> record) {
+    final plan = preview.plan;
+    final id = record['id'] as String;
+    final leftOut = plan.leftOut;
+    final row = MedicationRow.fromRecord(record);
+    final onChoose = this.onChoose;
+    return SwitchRow(
+      title: row.name,
+      subtitle: [
+        if (row.details.trim().isNotEmpty) row.details,
+        describeDaysAndTimes(
+          context,
+          weekdays: MedicationReminderService.weekdaysFromScheduleText(
+            row.days,
+          ),
+          times: MedicationReminderService.doseTimesFromText(row.times),
+          daysText: row.days,
+        ),
+        if (plan.namesHere.contains(id))
+          'You already have a medication with this name.',
+      ].join('\n'),
+      value: !leftOut.contains(id),
+      onChanged: onChoose == null
+          ? null
+          : (isAdded) => onChoose(
+              isAdded ? ({...leftOut}..remove(id)) : {...leftOut, id},
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +375,8 @@ class _Contents extends StatelessWidget {
     final exportedAt = file.exportedAt;
     final goals = plan.usesGoals
         ? 'Weekly goals: ${file.weeklyPhysicalGoal} movement and '
-              '${file.weeklySpeechGoal} speech'
+              '${file.weeklySpeechGoal} speech. These replace the goals on '
+              'this device.'
         : null;
     final profile = [
       if (plan.name case final name?) 'Name: $name',
@@ -345,7 +390,7 @@ class _Contents extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!plan.changesAnything) ...[
+        if (!plan.changesAnything && plan.newMedications.isEmpty) ...[
           const StatusCard(
             title: 'Nothing to restore',
             tone: StatusTone.done,
@@ -379,7 +424,7 @@ class _Contents extends StatelessWidget {
                     'from the file.',
               if (plan.changesAnything)
                 'Its records will be added to the ones on this device. '
-                    'Nothing is replaced or deleted.',
+                    'Records that are already here stay as they are.',
             ].join(' '),
           ),
         ),
@@ -393,17 +438,26 @@ class _Contents extends StatelessWidget {
                   title: countedRecords(kind, plan.counts[kind]!.inFile),
                   subtitle: [
                     ?_period(kind, file.of(kind)),
-                    if (kind == RecordKind.medications && addsMedications)
-                      joinWords([
-                        for (final record in plan.added[kind]!)
-                          record['name'] as String,
-                      ]),
                     describeRestore(plan.counts[kind]!),
                   ].join('\n'),
                 ),
             for (final line in profile) GroupedRow(title: line),
           ],
         ),
+        if (plan.newMedications.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Medications to add',
+            footer: plan.leftOut.isEmpty
+                ? null
+                : 'The dose records of a medication that you leave out are '
+                      'still added to your history.',
+            children: [
+              for (final record in plan.newMedications)
+                _medication(context, record),
+            ],
+          ),
+        ],
         if (plan.changesAnything) ...[
           const SizedBox(height: AppSpace.section),
           StatusCard(
@@ -411,7 +465,7 @@ class _Contents extends StatelessWidget {
             lines: [
               if (addsMedications)
                 'Added medications appear on Home with their scheduled doses, '
-                    'and in your reminders if those are on. Delete the ones '
+                    'and in your reminders if those are on. Turn off the ones '
                     'you no longer take.',
               if (plan.addedRecords > 0)
                 'Records you deleted after the export will be added again. '
@@ -447,20 +501,24 @@ class _Result extends StatelessWidget {
           countedRecords(kind, plan.counts[kind]!.added),
     ];
     final tooMany = plan.counts[RecordKind.motion]!.tooMany;
+    final leftOut = plan.counts[RecordKind.medications]!.leftOut;
     final unreadable = plan.counts.values.fold(
       0,
       (total, count) => total + count.unreadable,
     );
     return StatusCard(
-      title: 'Records restored',
+      title: added.isEmpty ? 'Restore complete' : 'Records restored',
       tone: StatusTone.done,
       isLive: true,
       lines: [
         added.isEmpty
-            ? 'Your profile was updated from the file.'
+            ? 'The other details from the file were restored.'
             : '${sentence(joinWords(added))} '
                   '${plan.addedRecords == 1 ? 'was' : 'were'} added to this '
                   'device.',
+        if (leftOut > 0)
+          '${counted(leftOut, 'medication')} '
+              '${leftOut == 1 ? 'was' : 'were'} left out.',
         if (tooMany > 0)
           '${counted(tooMany, 'older Motion Coach result')} '
               '${tooMany == 1 ? 'was' : 'were'} left out, because this device '

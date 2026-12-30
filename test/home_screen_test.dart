@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
@@ -32,7 +34,7 @@ void main() {
     singleton.recoverySessions.clear();
     // This also drops the comparison that was worked out from the records of
     // the test before.
-    singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    unawaited(singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4));
     // A Wednesday.
     now = DateTime(2026, 12, 23, 7, 20);
     await CareFocusStore.shared.save({CareFocus.medications});
@@ -234,7 +236,9 @@ void main() {
 
       for (var index = 0; index < 3; index++) {
         singleton.medicationEvents.clear();
-        singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+        unawaited(
+          singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4),
+        );
         await tester.pumpWidget(const SizedBox());
         await pumpHome(tester, textScale: scale, size: Size(width, 874));
         // The part of the list that holds the button is built and in view.

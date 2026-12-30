@@ -1,9 +1,11 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/today_plan.dart';
-import 'package:flutter/material.dart' show TimeOfDay;
 
 /// What a medication asks for on a day before, on, and after a change of its
 /// schedule.
@@ -113,7 +115,7 @@ void main() {
           from: DateTime(2027, 1, 1 + i),
         );
       }
-      expect(changed.earlier, hasLength(30));
+      expect(changed.earlier, hasLength(20));
       expect(changed.startsAt, isNull);
       final schedule = MedicationSchedule.read(changed);
       expect(schedule.knownSince, changed.earlier.first.until);
@@ -121,6 +123,46 @@ void main() {
         DateTime(2027, 2, 9, 8, 49),
       ]);
     });
+  });
+
+  test('a medication with many changes still fits in the account', () {
+    String times(int minute) => [
+      for (var hour = 10; hour < 34; hour++)
+        '${(hour % 24).toString().padLeft(2, '0')}:$minute',
+    ].join(',');
+    const days = 'Every Monday, Tuesday, Wednesday, Thursday, Friday, Saturday';
+    var row = MedicationRow.of(
+      name: 'M' * 120,
+      details: 'D' * 500,
+      days: days,
+      times: times(10),
+    );
+    for (var i = 1; i < 40; i++) {
+      row = changedMedication(
+        row,
+        name: row.name,
+        details: row.details,
+        days: days,
+        times: times(10 + i),
+        from: DateTime(2027, 1, i, 8, 15, 0, 123, 456),
+      );
+    }
+    expect(jsonEncode(row.toPayload()).length, lessThan(9000));
+  });
+
+  test('the same medication on two devices keeps the longer past', () {
+    final old = medication('08:00');
+    final first = medication('08:00', since: at(1, 7));
+    final second = medication('08:00', since: at(20, 7));
+    expect(reachesFurtherBack(first, second), isTrue);
+    expect(reachesFurtherBack(second, first), isFalse);
+    expect(reachesFurtherBack(first, first), isFalse);
+    // A medication of an earlier version is older than its date can say.
+    expect(reachesFurtherBack(second, old), isFalse);
+    expect(reachesFurtherBack(old, second), isFalse);
+    final changed = change(medication('07:00'), '08:00', from: at(29, 0));
+    expect(reachesFurtherBack(changed, old), isTrue);
+    expect(reachesFurtherBack(old, changed), isFalse);
   });
 
   group('a stopped medication', () {
