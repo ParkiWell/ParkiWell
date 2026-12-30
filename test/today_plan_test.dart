@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/dose_changes.dart' show readMoment;
+
 import 'package:parkiwell/services/today_plan.dart';
 
 void main() {
@@ -455,6 +457,13 @@ void main() {
         ..['scheduled_local'] = '1999-01-01T08:00:00';
       expect(plan(events: [broken]).doses.first.record!.scheduledAt, at(8));
     });
+  });
+
+  test('a date that is absent, empty, or damaged reads as none', () {
+    for (final value in [null, '', 'soon', 8]) {
+      expect(readMoment(value), isNull);
+    }
+    expect(readMoment('2026-12-23T08:00:00Z'), DateTime.utc(2026, 12, 23, 8));
   });
 
   test('versions are compared as times and not as text', () {

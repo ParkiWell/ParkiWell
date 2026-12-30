@@ -91,15 +91,24 @@ const String scheduledLocalField = 'scheduled_local';
 /// The value of [scheduledLocalField] for the local [time].
 String localDoseTime(DateTime time) => time.toLocal().toIso8601String();
 
+/// Reads a stored date, or returns null for one that is absent or unreadable.
+///
+/// Many dates are absent. `DateTime.tryParse` throws and catches an exception
+/// for those, which is slow for a long history.
+DateTime? readMoment(Object? value) {
+  final text = value?.toString() ?? '';
+  return text.isEmpty ? null : DateTime.tryParse(text);
+}
+
 /// The scheduled time and the time taken of a stored event, on the clock that
 /// the person used. Null for an event without a readable time.
 ({DateTime scheduled, DateTime? taken})? readDoseTimes(
   Map<String, dynamic> event,
 ) {
-  final moment = DateTime.tryParse('${event['scheduled_at']}')?.toLocal();
+  final moment = readMoment(event['scheduled_at'])?.toLocal();
   if (moment == null) return null;
-  final taken = DateTime.tryParse('${event['taken_at']}')?.toLocal();
-  final local = DateTime.tryParse('${event[scheduledLocalField]}');
+  final taken = readMoment(event['taken_at'])?.toLocal();
+  final local = readMoment(event[scheduledLocalField]);
   final asWritten = (scheduled: moment, taken: taken);
   if (local == null || local.isUtc) return asWritten;
   final shift = local.difference(moment);
@@ -115,7 +124,7 @@ String localDoseTime(DateTime time) => time.toLocal().toIso8601String();
 
 /// The moment in [field] of the stored [event], or null when it cannot be read.
 DateTime? doseTime(Map<String, dynamic> event, String field) =>
-    DateTime.tryParse(event[field]?.toString() ?? '');
+    readMoment(event[field]);
 
 /// The fields of a dose record that the account stores.
 Map<String, dynamic> storedDoseFields(Map<String, dynamic> event) => {
@@ -135,8 +144,8 @@ Map<String, dynamic> storedDoseFields(Map<String, dynamic> event) => {
 /// Whether the version stamp [first] is newer than [second]. A record without
 /// a readable stamp counts as the oldest.
 bool isNewerVersion(Object? first, Object? second) {
-  final a = DateTime.tryParse('$first');
-  final b = DateTime.tryParse('$second');
+  final a = readMoment(first);
+  final b = readMoment(second);
   return a != null && (b == null || a.isAfter(b));
 }
 
@@ -151,7 +160,7 @@ List<Map<String, dynamic>> keepLocalDoseTimes(
       if (event[scheduledLocalField] != null) event['id']: event,
   };
   DateTime? moment(Map<String, dynamic>? event) =>
-      DateTime.tryParse('${event?['scheduled_at']}');
+      readMoment(event?['scheduled_at']);
   return [
     for (final row in loaded)
       {

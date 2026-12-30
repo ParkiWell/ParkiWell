@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../Recovery/recovery_data.dart' show WeekProgress;
+import '../services/dose_changes.dart' show readMoment;
 import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
@@ -53,7 +54,8 @@ class ProfileFacts {
     // Doses count toward the oldest record and show no date of their own.
     newestOf([
       for (final event in singleton.medicationEvents)
-        DateTime.tryParse(event['taken_at']?.toString() ?? '')?.toLocal(),
+        // A skipped dose has no time taken.
+        readMoment(event['taken_at'])?.toLocal(),
     ]);
 
     return ProfileFacts(
