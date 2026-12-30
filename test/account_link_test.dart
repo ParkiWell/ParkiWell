@@ -239,7 +239,7 @@ void main() {
     expect(panels.first, contains('If you already have an account with this'));
 
     await tap(tester, 'Send the email again');
-    expect(find.textContaining('still needs to be verified'), findsOneWidget);
+    expect(find.textContaining('still needs to be confirmed'), findsOneWidget);
 
     await tap(tester, 'Reset your password');
     expect(find.text('Send reset link'), findsOneWidget);
@@ -364,7 +364,7 @@ void main() {
     await openExpiredLink(tester);
     expect(find.text('This link has expired'), findsOneWidget);
 
-    await tap(tester, 'Send a new verification link');
+    await tap(tester, 'Send a new confirmation link');
     await tester.enterText(find.byType(TextField).last, 'ada@example.com');
     await tap(tester, 'Send a new link');
     expect(requests.map((r) => r.url.path), contains('/auth/v1/resend'));
