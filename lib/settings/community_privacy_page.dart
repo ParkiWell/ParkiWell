@@ -1,32 +1,55 @@
 import 'package:flutter/material.dart';
 
+import '../community/community_feed_controller.dart' show readBlockedMembers;
 import '../community/community_widgets.dart' show MemberName;
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceDecoration;
+import '../widgets/modern_button.dart' show TextActionButton;
 import '../widgets/profile_avatar.dart';
 import 'settings_widgets.dart';
 
 /// Chooses the name on community posts, with a sample post that shows the
-/// result before anyone else sees it.
+/// result before anyone else sees it, and lists the blocked members.
 class CommunityPrivacyPage extends StatefulWidget {
-  const CommunityPrivacyPage({super.key});
+  /// Replaces the shared instance in a test.
+  @visibleForTesting
+  final Singleton? singleton;
+
+  const CommunityPrivacyPage({super.key, this.singleton});
 
   @override
   State<CommunityPrivacyPage> createState() => _CommunityPrivacyPageState();
 }
 
 class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
-  final _singleton = Singleton();
+  late final _singleton = widget.singleton ?? Singleton();
   bool? _realName;
   String _shownName = '';
+
+  /// Names of blocked members by their id. Null until they were read.
+  Map<String, String>? _blocked;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadBlocked();
+  }
+
+  Future<void> _loadBlocked() async {
+    final blocked = await readBlockedMembers(_singleton);
+    if (mounted) setState(() => _blocked = blocked);
+  }
+
+  Future<void> _unblock(String id, String name) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await _singleton.unblockCommunityUser(id);
+    showAppMessageOn(messenger, '$name unblocked');
+    await _loadBlocked();
   }
 
   Future<void> _load() async {
@@ -86,10 +109,60 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
                       ? Duration.zero
                       : const Duration(milliseconds: 240),
                 ),
+                if (_blocked case final blocked?) ...[
+                  const SizedBox(height: AppSpace.section),
+                  const SettingsHeading('Blocked members'),
+                  const SizedBox(height: AppSpace.heading),
+                  if (blocked.isEmpty)
+                    Text(
+                      "You haven't blocked anyone. To block a member, open "
+                      'the menu of one of their posts or comments.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    )
+                  else
+                    GroupedSection(
+                      footer:
+                          "You don't see posts or comments from these members.",
+                      children: [
+                        for (final MapEntry(key: id, value: name)
+                            in blocked.entries)
+                          _BlockedMember(
+                            name: name,
+                            onUnblock: () => _unblock(id, name),
+                          ),
+                      ],
+                    ),
+                ],
               ],
             ),
     );
   }
+}
+
+class _BlockedMember extends StatelessWidget {
+  final String name;
+  final VoidCallback onUnblock;
+
+  const _BlockedMember({required this.name, required this.onUnblock});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.card,
+      vertical: AppSpace.s2,
+    ),
+    child: AdaptiveRow(
+      stackedGap: 0,
+      trailing: Semantics(
+        button: true,
+        label: 'Unblock $name',
+        excludeSemantics: true,
+        onTap: onUnblock,
+        child: TextActionButton(text: 'Unblock', onPressed: onUnblock),
+      ),
+      child: MemberName(name),
+    ),
+  );
 }
 
 class _SamplePost extends StatelessWidget {

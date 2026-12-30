@@ -5,6 +5,29 @@ import 'package:flutter/foundation.dart';
 import '../singleton.dart';
 import 'community_models.dart';
 
+// The keys of unfinished text.
+const String newPostDraft = 'post';
+String editDraft(CommunityPost post) => 'edit:${post.id}';
+String commentDraft(CommunityPost post) => 'comment:${post.id}';
+
+/// The members whom the person blocked, by id, each with a name that tells them
+/// apart.
+Future<Map<String, String>> readBlockedMembers(Singleton singleton) async {
+  final blocked = await singleton.blockedUserIds();
+  final names = {
+    ...singleton.blockedMemberNames,
+    for (final row in singleton.communityPosts)
+      if (row['user_name'] case final Object name) '${row['user_id']}': '$name',
+  };
+  // Only the id of a member who was blocked on another device is known. A number
+  // then tells two of them apart.
+  var unnamed = 0;
+  return {
+    for (final id in blocked.toList()..sort())
+      id: names[id] ?? 'Blocked member ${unnamed += 1}',
+  };
+}
+
 /// Holds the posts of the feed, the filters on them, and the actions a
 /// member can take.
 ///
@@ -58,8 +81,9 @@ class CommunityFeedController extends ChangeNotifier {
   /// The account the loaded posts belong to.
   late (bool, String?) _account;
 
-  /// The length and first post of the cache the feed was built from.
-  (int, String?) _cacheMark = (0, null);
+  /// What the feed was built from: the length and first post of the cache, and the
+  /// number of blocked members.
+  (int, String?, int) _cacheMark = (0, null, 0);
 
   bool get isMember => singleton.hasFullAccount;
   bool get isOnline => singleton.isOnline;
@@ -102,9 +126,13 @@ class CommunityFeedController extends ChangeNotifier {
   (bool, String?) _readAccount() =>
       (singleton.hasFullAccount, singleton.cloudSessionUserId);
 
-  (int, String?) _readCacheMark() {
+  (int, String?, int) _readCacheMark() {
     final cached = singleton.communityPosts;
-    return (cached.length, cached.firstOrNull?['id']?.toString());
+    return (
+      cached.length,
+      cached.firstOrNull?['id']?.toString(),
+      singleton.knownBlockedIds.length,
+    );
   }
 
   void _onSingletonUpdate() {
@@ -122,7 +150,8 @@ class CommunityFeedController extends ChangeNotifier {
       if (isMember) unawaited(refresh());
       return;
     }
-    // A sync or a new post changes the cache outside this controller.
+    // A sync, a new post, or the page with the blocked members changes this
+    // outside the controller.
     if (isMember && !_isLoading && _readCacheMark() != _cacheMark) {
       unawaited(_readCache());
     }
@@ -248,31 +277,32 @@ class CommunityFeedController extends ChangeNotifier {
   /// Builds the feed from the cache of the singleton, without the posts of
   /// blocked members.
   Future<void> _readCache() async {
-    _cacheMark = _readCacheMark();
     final rows = List<Map<String, dynamic>>.of(singleton.communityPosts);
     final account = _account;
-    final blocked = await singleton.blockedUserIds();
+    final blocked = await readBlockedMembers(singleton);
     if (_isDisposed || account != _account) return;
-    final names = {...singleton.blockedMemberNames};
-    final posts = <CommunityPost>[];
-    for (final row in rows) {
-      final post = CommunityPost.fromRow(row);
-      if (blocked.contains(post.authorId)) {
-        names[post.authorId] = post.authorName;
-      } else {
-        posts.add(post);
-      }
-    }
-    _posts = posts;
-    // Only the id of a member who was blocked on another device is known. A
-    // number then tells two of them apart.
-    var unnamed = 0;
-    _blockedMembers = {
-      for (final id in blocked.toList()..sort())
-        id: names[id] ?? 'Blocked member ${unnamed += 1}',
-    };
+    _cacheMark = _readCacheMark();
+    _blockedMembers = blocked;
+    _posts = [
+      for (final row in rows)
+        if (CommunityPost.fromRow(row) case final post
+            when !blocked.containsKey(post.authorId))
+          post,
+    ];
     _applyFilters();
   }
+
+  /// The text of a post that was not published, or an empty string.
+  String get draft => singleton.communityDraft(newPostDraft).trim();
+
+  bool hasCommentDraft(CommunityPost post) =>
+      singleton.communityDraft(commentDraft(post)).trim().isNotEmpty;
+
+  bool hasEditDraft(CommunityPost post) =>
+      singleton.communityDraft(editDraft(post)).trim().isNotEmpty;
+
+  /// Shows a draft that was just kept or deleted.
+  void noteDrafts() => _notify();
 
   void _applyFilters() {
     final query = _query.trim().toLowerCase();

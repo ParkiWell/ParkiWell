@@ -63,10 +63,6 @@ class _AppearancePageState extends State<AppearancePage> {
       title: 'Appearance',
       body: SettingsScroll(
         children: [
-          const SettingsText(
-            "Choose a theme, or match your device's appearance setting.",
-          ),
-          const SizedBox(height: AppSpace.s6),
           if (stacked)
             for (var i = 0; i < tiles.length; i++) ...[
               if (i > 0) const SizedBox(height: AppSpace.tight),

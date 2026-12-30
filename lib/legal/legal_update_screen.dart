@@ -15,6 +15,15 @@ import '../widgets/modern_button.dart';
 import 'legal_acceptance.dart';
 import 'legal_consent.dart';
 
+/// Notes that a member agreed to storing health data in the account, and to the
+/// Terms if that was missing. The caller then starts the backup.
+Future<void> agreeToAccountStorage() async {
+  final acceptance = LegalAcceptance.shared;
+  if (!acceptance.hasAcceptedTerms) await acceptance.acceptTerms();
+  await acceptance.consentToHealthData();
+  Singleton().saveConsentRecord();
+}
+
 /// Asks someone who already uses ParkiWell to agree to new documents.
 ///
 /// Someone who does not agree can still take their records with them, sign
@@ -52,12 +61,9 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
   }
 
   Future<void> _continueWithAccount() async {
-    final acceptance = LegalAcceptance.shared;
-    if (!acceptance.hasAcceptedTerms) await acceptance.acceptTerms();
-    await acceptance.consentToHealthData();
-    final singleton = Singleton()..saveConsentRecord();
+    await agreeToAccountStorage();
     // Backup waited for this answer.
-    unawaited(singleton.syncNow());
+    unawaited(Singleton().syncNow());
     if (mounted) widget.onComplete();
   }
 

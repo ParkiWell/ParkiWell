@@ -36,6 +36,7 @@ Future<void> openPostComposer(
       builder: (_) => PostComposerScreen(feed: feed, editing: editing),
     ),
   );
+  feed.noteDrafts();
   // The support message of a post in crisis language is already showing, and
   // this confirmation must not take its place.
   if (saved == true) {
@@ -80,7 +81,8 @@ Future<void> reportPost(
     title: 'Report this post?',
     message:
         'Your report is recorded for review. A post reported by three members '
-        'is hidden automatically.',
+        'is hidden automatically. To stop seeing this member, choose Block '
+        'member in the same menu.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -99,7 +101,8 @@ Future<void> reportComment(
     title: 'Report this comment?',
     message:
         'Your report is recorded for review. A comment reported by three '
-        'members is hidden automatically.',
+        'members is hidden automatically. To stop seeing this member, choose '
+        'Block member in the same menu.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -120,7 +123,7 @@ Future<bool> blockMember(
     title: 'Block $name?',
     message:
         'You will no longer see posts or comments from this member. You can '
-        'unblock them later in Search and filter.',
+        'unblock them in Profile, under Community privacy.',
     confirmLabel: 'Block member',
   );
   if (!confirmed) return false;

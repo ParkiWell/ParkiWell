@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
-import 'package:parkiwell/settings.dart';
+import 'package:parkiwell/settings/account_page.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
 import 'package:parkiwell/settings/appearance_page.dart';
 import 'package:parkiwell/settings/backup_page.dart';
@@ -23,41 +23,10 @@ import 'package:parkiwell/utils/soft_breaks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/utils/words.dart';
+import 'package:parkiwell/widgets/app_page.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 
-AccountSnapshot account({
-  bool isGuest = false,
-  bool accountsAvailable = true,
-  bool signedIn = true,
-  bool online = true,
-  bool syncing = false,
-  DateTime? lastBackup,
-  int waiting = 0,
-  int refused = 0,
-  bool saveFailed = false,
-  bool resultsNotBackedUp = false,
-  int resultsKeptHere = 0,
-  bool unopened = false,
-  bool mayLeaveAccount = false,
-  DeletionState deletion = DeletionState.none,
-}) => (
-  isGuest: isGuest,
-  accountsAvailable: accountsAvailable,
-  signedIn: signedIn,
-  name: 'Janet Rivera',
-  email: isGuest ? null : 'janet@example.com',
-  online: online,
-  syncing: syncing,
-  lastBackup: lastBackup,
-  waiting: waiting,
-  refused: refused,
-  olderHistoryHidden: false,
-  saveFailed: saveFailed,
-  resultsNotBackedUp: resultsNotBackedUp,
-  resultsKeptHere: resultsKeptHere,
-  unopened: unopened,
-  mayLeaveAccount: mayLeaveAccount,
-  deletion: deletion,
-);
+import 'account_snapshot_fixture.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -150,8 +119,10 @@ void main() {
 
     test('tells a guest where their records are', () {
       final guest = status(account(isGuest: true));
-      expect(guest.title, 'Records stored on this device');
-      expect(guest.detail, contains('not backed up to an account'));
+      expect(guest.title, 'Saved only on this device');
+      expect(guest.detail, contains('Export a backup file first, or create'));
+      final alone = status(account(isGuest: true, accountsAvailable: false));
+      expect(alone.detail, isNot(contains('account')));
     });
 
     test('gives the time only of a backup that happened', () {
@@ -159,6 +130,36 @@ void main() {
       expect(done.title, 'Records backed up');
       expect(done.detail, 'Your last backup was today at 2:40 PM.');
       expect(status(account()).title, 'Not backed up yet');
+    });
+
+    test('says when this device last read the account', () {
+      final checkedAt = DateTime(2026, 12, 28, 9, 40);
+      final done = status(account(lastBackup: last, checkedAt: checkedAt));
+      expect(done.checked, 'Checked with your account today at 9:40 AM.');
+      // One time is enough for records that are in both places.
+      expect(done.detail, isNot(contains('2:40')));
+      expect(done.detail, contains('on this device and in your account'));
+      expect(
+        status(account(waiting: 1, checkedAt: checkedAt)).checked,
+        isNotNull,
+      );
+      for (final snapshot in [
+        account(signedIn: false, checkedAt: checkedAt),
+        account(isGuest: true, signedIn: false, checkedAt: checkedAt),
+        account(deletion: DeletionState.gone, checkedAt: checkedAt),
+      ]) {
+        expect(status(snapshot).checked, isNull);
+      }
+    });
+
+    test('tells an account without consent that nothing new is sent', () {
+      final off = status(
+        account(storageAllowed: false, waiting: 2, lastBackup: last),
+      );
+      expect(off.state, BackupState.attention);
+      expect(off.short, 'Off');
+      expect(off.title, 'Online backup is off');
+      expect(off.detail, contains('saved only on this device'));
     });
 
     test('never claims a backup while changes are missing from it', () {
@@ -176,29 +177,31 @@ void main() {
     test('counts the changes that are missing, one or many', () {
       final one = status(account(lastBackup: last, waiting: 1));
       expect(one.title, '1 change waiting to be backed up');
-      expect(one.detail, startsWith('It is stored on this device.'));
+      expect(one.detail, startsWith('It is saved on this device.'));
       final many = status(account(lastBackup: last, waiting: 149));
       expect(many.title, '149 changes waiting to be backed up');
-      expect(many.detail, startsWith('They are stored on this device.'));
+      expect(many.detail, startsWith('They are saved on this device.'));
 
       final refused = status(account(refused: 1));
-      expect(refused.title, 'Backup incomplete');
+      expect(refused.title, "Some changes couldn't be backed up");
       expect(
         refused.detail,
-        '1 change has not been backed up. It is still stored on this device.',
+        startsWith('1 change is saved only on this device.'),
       );
       // Waiting changes are not in the account either.
       expect(
         status(account(refused: 100, waiting: 49)).detail,
-        '149 changes have not been backed up. They are still stored on this '
-        'device.',
+        startsWith('149 changes are saved only on this device.'),
       );
     });
 
     test('says what to do when offline, signed out, or failed', () {
       expect(
         status(account(online: false, waiting: 2)).detail,
-        startsWith('2 changes will be backed up when you reconnect'),
+        allOf(
+          startsWith('2 changes are saved only on this device.'),
+          contains('when you reconnect'),
+        ),
       );
       expect(
         status(account(online: false)).detail,
@@ -216,7 +219,7 @@ void main() {
           lastAttemptFailed: true,
         );
         expect(failed.title, 'Backup failed');
-        expect(failed.detail, contains('still stored on this device'));
+        expect(failed.detail, contains('on this device'));
         expect(failed.detail, endsWith('Try again in a few minutes.'));
       }
     });
@@ -229,7 +232,7 @@ void main() {
       ]) {
         expect(status(snapshot).state, BackupState.attention);
         expect(status(snapshot).title, "Changes can't be saved");
-        expect(status(snapshot).detail, isNot(contains('still stored')));
+        expect(status(snapshot).detail, isNot(contains('still saved')));
       }
     });
 
@@ -238,7 +241,7 @@ void main() {
         account(lastBackup: last, resultsNotBackedUp: true),
       );
       expect(current.title, contains('except Motion Coach results'));
-      expect(current.detail, contains('stored only on this device'));
+      expect(current.detail, contains('saved only on this device'));
     });
 
     test('claims no backup while a deletion is not confirmed', () {
@@ -270,10 +273,7 @@ void main() {
     });
 
     test('puts refused changes ahead of being offline', () {
-      expect(
-        status(account(online: false, refused: 3)).title,
-        'Backup incomplete',
-      );
+      expect(status(account(online: false, refused: 3)).short, 'Incomplete');
     });
 
     test('lets a long address and alias wrap at natural places', () {
@@ -293,77 +293,9 @@ void main() {
     });
   });
 
-  group('the settings list', () {
-    testWidgets('offers a guest an account and no account actions', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(isGuest: true)),
-      );
-      expect(find.text('Records stored on this device'), findsOneWidget);
-      expect(find.text('Create an account'), findsOneWidget);
-      expect(find.text('Sign in'), findsOneWidget);
-      expect(find.text('Erase all data'), findsOneWidget);
-      expect(find.text('Sign out'), findsNothing);
-      expect(find.text('Delete account'), findsNothing);
-      expect(find.text('Community privacy'), findsNothing);
-    });
-
-    testWidgets('offers no account in a build without accounts', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SettingsScreen(
-          readAccount: () => account(isGuest: true, accountsAvailable: false),
-        ),
-      );
-      expect(find.text('Create an account'), findsNothing);
-      expect(find.text('Sign in'), findsNothing);
-    });
-
-    testWidgets('shows a member their backup and account actions', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(lastBackup: DateTime.now())),
-      );
-      expect(find.text('janet@example.com'), findsOneWidget);
-      expect(find.text('Backed up'), findsOneWidget);
-      expect(find.text('Community privacy'), findsOneWidget);
-      expect(find.text('Sign out'), findsOneWidget);
-      expect(find.text('Delete account'), findsOneWidget);
-      expect(find.text('Create an account'), findsNothing);
-    });
-
-    testWidgets('gives a backup problem a card and names it in the list', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(refused: 2)),
-      );
-      expect(find.text('Backup incomplete'), findsOneWidget);
-      expect(find.text('Incomplete'), findsOneWidget);
-      expect(find.text('View backup options'), findsOneWidget);
-    });
-
-    testWidgets('meets tap target and contrast guidelines', (tester) async {
-      final handle = tester.ensureSemantics();
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(isGuest: true)),
-      );
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
-      handle.dispose();
-    });
-
+  group('the pages', () {
     for (final (name, page) in <(String, Widget)>[
-      ('settings', SettingsScreen(readAccount: () => account(refused: 2))),
+      ('account', AccountPage(readAccount: () => account(signedIn: false))),
       ('appearance', const AppearancePage()),
       ('reminders', const RemindersPage()),
       ('backup', BackupPage(readAccount: () => account(refused: 2))),
@@ -427,6 +359,120 @@ void main() {
     });
   });
 
+  group('the backup page', () {
+    Finder main(String text) => find.widgetWithText(ModernButton, text);
+    bool isFilled(WidgetTester tester, String text) =>
+        !tester.widget<ModernButton>(main(text)).isOutlined;
+
+    testWidgets('offers a guest both ways to keep the records', (tester) async {
+      await pump(tester, BackupPage(readAccount: () => account(isGuest: true)));
+      expect(isFilled(tester, 'Create an account'), isTrue);
+      expect(isFilled(tester, 'Export a backup file'), isFalse);
+      expect(find.text('Export a backup file'), findsOneWidget);
+    });
+
+    testWidgets('shows the way to keep them first at large text', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        BackupPage(readAccount: () => account(isGuest: true)),
+        size: const Size(375, 667),
+        textScale: 3.12,
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('If this device is lost')).dy,
+        greaterThan(tester.getBottomLeft(main('Create an account')).dy),
+      );
+    });
+
+    testWidgets('leads with the file where there are no accounts', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () => account(isGuest: true, accountsAvailable: false),
+        ),
+      );
+      expect(find.text('Create an account'), findsNothing);
+      expect(isFilled(tester, 'Export a backup file'), isTrue);
+    });
+
+    testWidgets('leads with the file while nothing can be saved', (
+      tester,
+    ) async {
+      for (final isGuest in [true, false]) {
+        await pump(
+          tester,
+          BackupPage(
+            readAccount: () => account(isGuest: isGuest, saveFailed: true),
+          ),
+        );
+        expect(isFilled(tester, 'Export a backup file'), isTrue);
+        expect(find.text('Export a backup file'), findsOneWidget);
+        expect(find.byType(ModernButton), findsOneWidget);
+      }
+    });
+
+    for (final (state, snapshot, action) in [
+      ('changes wait', account(waiting: 2), 'Back up now'),
+      ('changes were refused', account(refused: 2), 'Try again'),
+      ('the session ended', account(signedIn: false), 'Sign in again'),
+      (
+        'the consent is missing',
+        account(storageAllowed: false),
+        'Turn on online backup',
+      ),
+      (
+        'the account is gone',
+        account(deletion: DeletionState.gone),
+        'Continue without an account',
+      ),
+    ]) {
+      testWidgets('has one main action when $state', (tester) async {
+        await pump(tester, BackupPage(readAccount: () => snapshot));
+        expect(find.byType(ModernButton), findsOneWidget);
+        expect(isFilled(tester, action), isTrue);
+        // The file is always here too.
+        expect(find.text('Export a backup file'), findsOneWidget);
+        expect(find.text('Restore from a backup file'), findsOneWidget);
+      });
+    }
+
+    testWidgets('asks for the consent before it sends anything', (
+      tester,
+    ) async {
+      await acceptance.clear();
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () =>
+              account(storageAllowed: acceptance.allowsAccountStorage),
+        ),
+      );
+      await tester.tap(find.text('Turn on online backup'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Agree and continue'));
+      await tester.tap(find.text('Agree and continue'));
+      await tester.pumpAndSettle();
+      expect(acceptance.hasHealthConsent, isFalse);
+
+      for (final box in ['I consent to', 'I am 18 or older']) {
+        await tester.ensureVisible(find.textContaining(box));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining(box));
+        await tester.pump();
+      }
+      await tester.ensureVisible(find.text('Agree and continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agree and continue'));
+      await tester.pumpAndSettle();
+      expect(acceptance.allowsAccountStorage, isTrue);
+      expect(find.text('Turn on online backup'), findsNothing);
+    });
+  });
+
   group('continuing without an account', () {
     const action = 'Continue without an account';
 
@@ -468,15 +514,74 @@ void main() {
     });
   });
 
+  group('the account page', () {
+    testWidgets('keeps the two ways to end the account apart', (tester) async {
+      await pump(tester, const AccountPage(readAccount: account));
+      expect(find.text('Signed in'), findsOneWidget);
+      expect(find.text('janet@example.com'), findsOneWidget);
+      expect(find.text('Sign in again'), findsNothing);
+      // Signing out opens a question, and deleting opens a page.
+      expect(
+        tester.getTopLeft(find.text('Delete account')).dy -
+            tester
+                .getBottomLeft(find.textContaining('Removes your records'))
+                .dy,
+        greaterThan(AppSpace.section),
+      );
+      await tester.tap(find.text('Delete account'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ErasePage), findsOneWidget);
+      expect(find.text('Type DELETE to confirm'), findsOneWidget);
+    });
+
+    testWidgets('helps someone whose session ended', (tester) async {
+      await pump(
+        tester,
+        AccountPage(readAccount: () => account(signedIn: false)),
+      );
+      expect(find.text('Signed out'), findsOneWidget);
+      await tester.tap(find.text('Sign in again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+    });
+
+    testWidgets('closes once the records go on without the account', (
+      tester,
+    ) async {
+      var isGuest = false;
+      await pump(tester, const Scaffold(body: Text('Profile page')));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => AccountPage(
+                  readAccount: () => account(
+                    isGuest: isGuest,
+                    deletion: DeletionState.gone,
+                    mayLeaveAccount: true,
+                  ),
+                ),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No account'), findsOneWidget);
+
+      isGuest = true;
+      singleton.notifyListenersSafe();
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountPage), findsNothing);
+      expect(find.text('Profile page'), findsOneWidget);
+    });
+  });
+
   group('sign out', () {
     testWidgets('offers no backup to someone who has not agreed', (
       tester,
     ) async {
       await acceptance.clear();
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(waiting: 2)),
-      );
+      await pump(tester, AccountPage(readAccount: () => account(waiting: 2)));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(find.text('Back up first'), findsNothing);
@@ -491,7 +596,7 @@ void main() {
     ) async {
       await pump(
         tester,
-        SettingsScreen(
+        AccountPage(
           readAccount: () => account(deletion: DeletionState.unconfirmed),
         ),
       );
@@ -535,7 +640,7 @@ void main() {
       ),
     ]) {
       testWidgets(description, (tester) async {
-        await pump(tester, SettingsScreen(readAccount: () => snapshot));
+        await pump(tester, AccountPage(readAccount: () => snapshot));
         await tester.ensureVisible(find.text('Sign out'));
         await tester.pump();
         await tester.tap(find.text('Sign out'));
@@ -556,7 +661,7 @@ void main() {
     testWidgets('names the changes it would destroy', (tester) async {
       await pump(
         tester,
-        SettingsScreen(readAccount: () => account(waiting: 2, refused: 1)),
+        AccountPage(readAccount: () => account(waiting: 2, refused: 1)),
       );
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
@@ -577,7 +682,7 @@ void main() {
     });
 
     testWidgets('says that reminders and drafts go too', (tester) async {
-      await pump(tester, const SettingsScreen(readAccount: account));
+      await pump(tester, const AccountPage(readAccount: account));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(find.textContaining('will be turned off'), findsNothing);
@@ -593,7 +698,7 @@ void main() {
         await singleton.saveCommunityDraft('post', '');
       });
       await tester.pumpWidget(const SizedBox());
-      await pump(tester, const SettingsScreen(readAccount: account));
+      await pump(tester, const AccountPage(readAccount: account));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(
@@ -609,17 +714,14 @@ void main() {
     testWidgets('names a single change, and none when all are backed up', (
       tester,
     ) async {
-      await pump(
-        tester,
-        SettingsScreen(readAccount: () => account(waiting: 1)),
-      );
+      await pump(tester, AccountPage(readAccount: () => account(waiting: 1)));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(find.text('1 change has not been backed up'), findsOneWidget);
       expect(find.textContaining('This change is not in'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
-      await pump(tester, const SettingsScreen(readAccount: account));
+      await pump(tester, const AccountPage(readAccount: account));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(find.text('Sign out?'), findsOneWidget);
@@ -653,7 +755,7 @@ void main() {
       ]);
       addTearDown(history.clear);
 
-      await pump(tester, const SettingsScreen(readAccount: account));
+      await pump(tester, const AccountPage(readAccount: account));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(
@@ -665,6 +767,55 @@ void main() {
 
   group('erasing', () {
     Finder button(String label) => find.widgetWithText(FilledButton, label);
+
+    testWidgets('offers the file first and the deletion after the word', (
+      tester,
+    ) async {
+      for (final (isGuest, action) in [
+        (true, 'Erase all data'),
+        (false, 'Delete account'),
+      ]) {
+        await pump(tester, ErasePage(isGuest: isGuest));
+        double top(Finder finder) => tester.getTopLeft(finder).dy;
+        final file = top(find.text('Export a backup file first'));
+        expect(file, greaterThan(top(find.text('This cannot be undone'))));
+        expect(file, lessThan(top(find.textContaining('What will be'))));
+        expect(
+          top(button(action)),
+          greaterThan(tester.getBottomLeft(find.byType(TextField)).dy),
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('keeps its button in reach above the keyboard', (tester) async {
+      await pump(
+        tester,
+        const ErasePage(isGuest: true),
+        size: const Size(375, 667),
+      );
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 291);
+      await tester.pumpAndSettle();
+      final field = tester.getRect(find.byType(TextField));
+      final erase = tester.getRect(button('Erase all data'));
+      expect(field.top, greaterThan(kAppTopBarHeight));
+      expect(erase.bottom, lessThanOrEqualTo(667 - 291));
+    });
+
+    testWidgets('sends someone without a session to sign in first', (
+      tester,
+    ) async {
+      await pump(tester, ErasePage(isGuest: false, erase: () async => false));
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      await tester.tap(button('Delete account'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sign in again'), findsOneWidget);
+    });
+
     bool enabled(WidgetTester tester, String label) =>
         tester.widget<FilledButton>(button(label)).onPressed != null;
 
@@ -776,6 +927,23 @@ void main() {
       expect(find.text('Open device settings'), findsOneWidget);
       expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
       expect(await MedicationReminderService().remindersEnabled(), isFalse);
+    });
+
+    testWidgets('have their switch above the explanation at large text', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        RemindersPage(readPermission: () async => true),
+        size: const Size(375, 667),
+        textScale: 3.12,
+      );
+      final toggle = tester.getRect(find.byType(Switch));
+      expect(toggle.bottom, lessThan(667));
+      expect(
+        tester.getTopLeft(find.textContaining('Get a notification')).dy,
+        greaterThanOrEqualTo(toggle.bottom),
+      );
     });
 
     testWidgets('turn on in place and name the next dose', (tester) async {

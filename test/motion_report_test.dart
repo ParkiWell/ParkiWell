@@ -993,7 +993,7 @@ void main() {
       expect(platform.reads, isEmpty);
     });
 
-    testWidgets('denied access leads to Settings', (tester) async {
+    testWidgets('denied access leads to the device settings', (tester) async {
       platform.picks.add(PlatformException(code: 'camera_access_denied'));
       final BuildContext context = await page(tester);
       unawaited(
@@ -1007,7 +1007,7 @@ void main() {
       await tester.tap(find.text('Record a video'));
       await settle(tester);
       expect(find.text('Camera access is turned off'), findsOneWidget);
-      expect(find.text('Open Settings'), findsOneWidget);
+      expect(find.text('Open device settings'), findsOneWidget);
     });
   });
 

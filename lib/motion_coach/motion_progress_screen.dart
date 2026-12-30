@@ -241,7 +241,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
     if (count < limit - 50) return null;
     return 'This device keeps your latest $limit sessions and removes the '
         'oldest ones after that. To keep a copy of them, export a backup file '
-        'in Settings, under Backup and data.';
+        'in Profile, under Backup and data.';
   }
 }
 
