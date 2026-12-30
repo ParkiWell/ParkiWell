@@ -483,7 +483,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           const SizedBox(height: AppSpace.s2),
           Reveal(
             delay: const Duration(milliseconds: 420),
-            child: Text(
+            child: WholeWordText(
               "Support for everyday life with Parkinson's. You don't need an "
               'account to use it.',
               style: _descriptionStyle(),
@@ -568,7 +568,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final leads = leadsWithControl && usesLargeText(context);
     final explanation = Reveal(
       delay: const Duration(milliseconds: 140),
-      child: Text(detail, style: _descriptionStyle()),
+      child: WholeWordText(detail, style: _descriptionStyle()),
     );
     return _StageFrame(
       maxWidth: _maxWidth,
@@ -769,7 +769,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           const SizedBox(height: AppSpace.s2),
           Reveal(
             delay: const Duration(milliseconds: 420),
-            child: Text(switch (_priorities.first) {
+            child: WholeWordText(switch (_priorities.first) {
               null => 'Home shows your doses and activities for today.',
               CareFocus.medications => 'Home starts with your medications.',
               final first =>
@@ -1003,7 +1003,7 @@ class _IconLine extends StatelessWidget {
         Icon(icon, size: scaledIconSize(context, 24), color: color),
         const SizedBox(width: AppSpace.s3),
         Expanded(
-          child: Text(
+          child: WholeWordText(
             text,
             style: isQuiet ? textTheme.bodyMedium : textTheme.titleSmall,
           ),
