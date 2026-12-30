@@ -5,6 +5,7 @@
 /// hand expects it. `TodayPlan` has the part that follows the day.
 library;
 
+import '../utils/app_tab.dart' show TabView;
 import 'care_focus.dart';
 
 /// The section below the medications at the top of Home.
@@ -28,9 +29,6 @@ enum HomeTile {
 
   final CareFocus area;
 }
-
-/// The two views of Health.
-enum HealthView { medications, symptoms }
 
 class HomeLayout {
   const HomeLayout._({
@@ -71,8 +69,8 @@ class HomeLayout {
         CareFocus.speech,
       ], (area) => area),
       healthView: lead == HomeLead.symptoms
-          ? HealthView.symptoms
-          : HealthView.medications,
+          ? TabView.symptoms
+          : TabView.medications,
       detailsNextDose: priorities.includes(CareFocus.medications),
     );
   }
@@ -105,7 +103,7 @@ class HomeLayout {
   final List<CareFocus> practiceKinds;
 
   /// The view with which Health opens.
-  final HealthView healthView;
+  final TabView healthView;
 
   /// Whether the card at the top says more about the next dose while no dose
   /// needs a record.

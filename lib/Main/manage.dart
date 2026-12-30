@@ -50,6 +50,8 @@ class ManageScreen extends StatefulWidget {
 
 class _ManageScreenState extends State<ManageScreen>
     with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
+  static final List<TabView> _views = TabView.of(AppTab.health);
+
   static const int _recentShown = 3;
 
   /// Doses in view before the day is unfolded.
@@ -57,7 +59,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   /// The view that the person or a link chose. Until then the health priorities
   /// decide, and the choice holds for as long as the app runs.
-  HealthView? _chosenView;
+  TabView? _chosenView;
 
   List<MedicationEntry> _medications = const [];
   bool _hasDoseRecords = false;
@@ -74,13 +76,13 @@ class _ManageScreenState extends State<ManageScreen>
   String _plan = '';
   bool _showWholeDay = false;
 
-  HealthView get _view =>
+  TabView get _view =>
       _chosenView ?? HomeLayout.of(CareFocusStore.shared.priorities).healthView;
 
   @override
   void initState() {
     super.initState();
-    _chosenView = _wantedView();
+    _chosenView = singleton.takeView(AppTab.health);
     singleton.addListener(_showWantedView);
     CareFocusStore.shared.addListener(updateWhenShown);
   }
@@ -92,18 +94,12 @@ class _ManageScreenState extends State<ManageScreen>
     super.dispose();
   }
 
-  HealthView? _wantedView() => switch (singleton.takeView(AppTab.health)) {
-    TabView.medications => HealthView.medications,
-    TabView.symptoms => HealthView.symptoms,
-    _ => null,
-  };
-
   /// Follows a link from another tab to one of the two views.
   void _showWantedView() {
-    if (_wantedView() case final view?) _showView(view);
+    if (singleton.takeView(AppTab.health) case final view?) _showView(view);
   }
 
-  void _showView(HealthView view) {
+  void _showView(TabView view) {
     if (mounted) setState(() => _chosenView = view);
   }
 
@@ -161,8 +157,8 @@ class _ManageScreenState extends State<ManageScreen>
       child: FloatingTabsView(
         labels: const ['Medications', 'Symptoms'],
         semanticLabel: 'Health view',
-        index: view.index,
-        onChanged: (index) => _showView(HealthView.values[index]),
+        index: _views.indexOf(view),
+        onChanged: (index) => _showView(_views[index]),
         // The two views have different controls in one place, so a second tap
         // on the way here must not reach them.
         child: SettleTouches(
@@ -176,10 +172,9 @@ class _ManageScreenState extends State<ManageScreen>
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: switch (view) {
-                      HealthView.medications => _medicationSections(context),
-                      HealthView.symptoms => _symptomSections(context),
-                    },
+                    children: view == TabView.symptoms
+                        ? _symptomSections(context)
+                        : _medicationSections(context),
                   ),
                 ),
               ),
@@ -362,7 +357,7 @@ class _ManageScreenState extends State<ManageScreen>
                     : _describeWaiting(context, waiting),
                 onTap: () {
                   HapticUtils.selectionClick();
-                  _showView(HealthView.medications);
+                  _showView(TabView.medications);
                 },
               ),
             ],

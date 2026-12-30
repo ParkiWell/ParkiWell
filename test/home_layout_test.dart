@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/home_layout.dart';
+import 'package:parkiwell/utils/app_tab.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -218,7 +219,7 @@ void main() {
     expect(none.lead, HomeLead.movement);
     expect(none.tiles, HomeTile.values);
     expect(none.weekRows, CareFocus.values);
-    expect(none.healthView, HealthView.medications);
+    expect(none.healthView, TabView.medications);
     expect(none.leadsWithSpeech, isFalse);
 
     final speech = of(CareFocus.speech, {CareFocus.symptoms});
@@ -234,7 +235,7 @@ void main() {
 
     final symptoms = of(CareFocus.symptoms, {CareFocus.speech});
     expect(symptoms.tiles, [HomeTile.speechVideos, HomeTile.movementVideos]);
-    expect(symptoms.healthView, HealthView.symptoms);
+    expect(symptoms.healthView, TabView.symptoms);
     expect(symptoms.practiceKinds.first, CareFocus.speech);
     expect(symptoms.leadsWithSpeech, isFalse);
   });
