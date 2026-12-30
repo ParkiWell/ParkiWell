@@ -843,9 +843,7 @@ double? _sessionScore(List<MotionSessionStep> steps, double? stored) {
   ], isMeasured: true);
 }
 
-bool _isKnown(String exerciseId) => motionExerciseCatalog.any(
-  (MotionExerciseDefinition exercise) => exercise.exerciseId == exerciseId,
-);
+bool _isKnown(String exerciseId) => findMotionExercise(exerciseId) != null;
 
 class MotionSessionStep {
   const MotionSessionStep({

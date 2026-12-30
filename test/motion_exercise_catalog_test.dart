@@ -95,6 +95,9 @@ void main() {
     test('looks exercises up by their engine id', () {
       expect(motionExerciseById('sit_to_stand'), same(sitToStandExercise));
       expect(() => motionExerciseById('not_an_exercise'), throwsArgumentError);
+      // A record of a newer version of the app can name one.
+      expect(findMotionExercise('not_an_exercise'), isNull);
+      expect(exerciseName('not_an_exercise'), 'not an exercise');
     });
 
     test('builds an official bounded YouTube embed URL', () {

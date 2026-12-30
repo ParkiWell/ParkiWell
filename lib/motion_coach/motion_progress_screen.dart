@@ -265,7 +265,7 @@ class _ExerciseResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String id = practice.exerciseId;
-    final MotionExerciseDefinition? exercise = _exerciseById(id);
+    final MotionExerciseDefinition? exercise = findMotionExercise(id);
     return MotionDisclosure(
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,18 +308,6 @@ class _ExerciseResults extends StatelessWidget {
 }
 
 String _count(int count, String unit) => '$count $unit${count == 1 ? '' : 's'}';
-
-MotionExerciseDefinition? _exerciseById(String? id) {
-  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
-    if (exercise.exerciseId == id) return exercise;
-  }
-  return null;
-}
-
-/// Name of an exercise for display. An exercise the app no longer has keeps
-/// a readable form of its identifier.
-String exerciseName(String id) =>
-    _exerciseById(id)?.shortTitle ?? id.replaceAll('_', ' ');
 
 class _LoadFailed extends StatelessWidget {
   const _LoadFailed({required this.onRetry});

@@ -60,7 +60,7 @@ class MotionRoutineExerciseResult extends StatelessWidget {
     final Widget header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(_title(step.exerciseId), style: text.titleMedium),
+        Text(exerciseName(step.exerciseId), style: text.titleMedium),
         const SizedBox(height: 2),
         Row(
           children: <Widget>[
@@ -108,16 +108,6 @@ class MotionRoutineExerciseResult extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpace.card),
             child: MergeSemantics(child: header),
           );
-  }
-
-  static String _title(String exerciseId) {
-    try {
-      return motionExerciseById(exerciseId).shortTitle;
-    } on ArgumentError {
-      // A history entry written by a newer build may name an exercise this
-      // one does not ship; the id is still better than an empty row.
-      return exerciseId.replaceAll('_', ' ');
-    }
   }
 }
 

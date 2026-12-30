@@ -585,12 +585,25 @@ final List<MotionExerciseDefinition> measurableExercises =
       motionExerciseCatalog.where((exercise) => exercise.isMeasurable),
     );
 
-MotionExerciseDefinition motionExerciseById(String exerciseId) {
+/// The exercise with this id, or null when the catalog does not have it. A
+/// record can come from a newer version of the app.
+MotionExerciseDefinition? findMotionExercise(String? exerciseId) {
   for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
     if (exercise.exerciseId == exerciseId) return exercise;
   }
-  throw ArgumentError('unknown catalog exercise: $exerciseId');
+  return null;
 }
+
+/// The exercise with this id, for an id that comes from the app itself.
+MotionExerciseDefinition motionExerciseById(String exerciseId) =>
+    findMotionExercise(exerciseId) ??
+    (throw ArgumentError('unknown catalog exercise: $exerciseId'));
+
+/// Name of an exercise for display. One that the catalog does not have keeps a
+/// readable form of its id.
+String exerciseName(String exerciseId) =>
+    findMotionExercise(exerciseId)?.shortTitle ??
+    exerciseId.replaceAll('_', ' ');
 
 /// Stored titles of Motion Coach sessions start with the feature name, in one
 /// of two spellings.
