@@ -437,7 +437,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         waiting: plan.waitingMomentsAt(now),
         // The room that an answer leaves holds the larger card.
         isExpanded:
-            _answeredOnCard || plan.priorities.includes(CareFocus.medications),
+            _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
         isSaving: _recorder.isSaving,
         visit: _visit,
         roomLimit: cardLimit,

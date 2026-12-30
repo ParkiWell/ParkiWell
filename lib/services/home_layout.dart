@@ -39,6 +39,7 @@ class HomeLayout {
     required this.weekRows,
     required this.practiceKinds,
     required this.healthView,
+    required this.detailsNextDose,
   });
 
   factory HomeLayout.of(Priorities priorities) {
@@ -72,7 +73,25 @@ class HomeLayout {
       healthView: lead == HomeLead.symptoms
           ? HealthView.symptoms
           : HealthView.medications,
+      detailsNextDose: priorities.includes(CareFocus.medications),
     );
+  }
+
+  /// The areas that can be important besides [first]. Each of them changes a
+  /// place on Home. An area that already comes next is left out, because
+  /// choosing it would do nothing.
+  static List<CareFocus> othersBeside(CareFocus? first) {
+    String placesOf(Set<CareFocus> chosen) {
+      final layout = HomeLayout.of(Priorities(chosen: chosen, first: first));
+      return '${layout.tiles} ${layout.weekRows} ${layout.detailsNextDose}';
+    }
+
+    return [
+      for (final area in CareFocus.values)
+        if (area != first &&
+            (first == null || placesOf({first, area}) != placesOf({first})))
+          area,
+    ];
   }
 
   final HomeLead lead;
@@ -87,6 +106,10 @@ class HomeLayout {
 
   /// The view with which Health opens.
   final HealthView healthView;
+
+  /// Whether the card at the top says more about the next dose while no dose
+  /// needs a record.
+  final bool detailsNextDose;
 
   /// Whether Motion Coach has a card of its own below the tiles.
   bool get hasMotionCoachCard => lead != HomeLead.movement;
