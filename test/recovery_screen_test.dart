@@ -12,6 +12,8 @@ import 'package:parkiwell/Recovery/session_player.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
 import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/recovery_lesson_card.dart';
@@ -181,7 +183,7 @@ void main() {
       singleton.recoverySessions.add(<String, dynamic>{
         'id': prefix,
         'type': Singleton.recoveryTypePhysical,
-        'video_id': '${Singleton.motionSessionIdPrefix}seated',
+        'video_id': '${motionSessionIdPrefix}seated',
         'title': '$prefix: Seated foundation',
         'completed_at': DateTime(2026, 3, 4).toIso8601String(),
       });

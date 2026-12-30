@@ -5,7 +5,8 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
-import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -211,7 +212,7 @@ void main() {
     // The server and older versions accept at most 32 characters.
     final Set<String> ids = <String>{
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
-        '${Singleton.motionSessionIdPrefix}${manualExerciseId(exercise)}',
+        '$motionSessionIdPrefix${manualExerciseId(exercise)}',
     };
     expect(ids, hasLength(motionExerciseCatalog.length));
     for (final String id in ids) {

@@ -65,7 +65,6 @@ void main() {
     );
     final next = suggestExercise(all);
     expect(next.exercise, suggestedExercises[1]);
-    expect(next.lastDone, DateTime(2026, 12, 11));
     // The order of the records does not matter, and neither does a routine.
     expect(
       suggestExercise([

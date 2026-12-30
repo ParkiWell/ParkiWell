@@ -5,6 +5,8 @@ import 'package:parkiwell/Main/recovery.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,14 +143,14 @@ void main() {
       {
         'id': record.id,
         'type': Singleton.recoveryTypePhysical,
-        'video_id': '${Singleton.motionSessionIdPrefix}seated_foundation',
+        'video_id': '${motionSessionIdPrefix}seated_foundation',
         'title': 'Motion coach: Seated foundation',
         'completed_at': completedAt.toIso8601String(),
       },
       {
         'id': 'unlinked-motion-row',
         'type': Singleton.recoveryTypePhysical,
-        'video_id': '${Singleton.motionSessionIdPrefix}full_body',
+        'video_id': '${motionSessionIdPrefix}full_body',
         'title': 'Motion coach: Whole-body movement',
         'completed_at': completedAt.toIso8601String(),
       },

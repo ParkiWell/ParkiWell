@@ -23,10 +23,7 @@ import '../widgets/updates_while_shown.dart';
 /// The Practice tab: suggestions and goals for the week, and the history of
 /// completed sessions.
 class RecoveryScreen extends StatefulWidget {
-  /// Tour target on the Edit goals button.
-  final GlobalKey? planCardKey;
-
-  const RecoveryScreen({super.key, this.planCardKey});
+  const RecoveryScreen({super.key});
 
   @override
   State<RecoveryScreen> createState() => _RecoveryScreenState();
@@ -224,7 +221,6 @@ class _RecoveryScreenState extends State<RecoveryScreen>
                 onOpen: _openSession,
                 onEditGoal: _editGoal,
                 onLog: _logSession,
-                editGoalKey: widget.planCardKey,
               )
             : RecoveryHistoryView(
                 key: const ValueKey('recovery-history'),

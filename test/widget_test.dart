@@ -209,7 +209,7 @@ void main() {
     });
     await pumpTestApp(tester, home: const RecoveryScreen());
 
-    expect(singleton.totalRecoverySessions, equals(1));
+    expect(singleton.recoverySessions, hasLength(1));
 
     await tester.tap(find.text('History').first);
     await tester.pump(const Duration(milliseconds: 240));

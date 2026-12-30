@@ -481,20 +481,6 @@ class TodayPlan {
   /// both show this answer.
   DoseMoment? doseMomentAt(DateTime now) => doseMomentOf(dosesAt(now), now);
 
-  /// The next scheduled dose of today that needs no record yet at [now]. It
-  /// stays the next one while the app confirms the dose before it.
-  DoseMoment? nextDoseAt(DateTime now) {
-    final waiting = doseMomentAt(now);
-    final coming = doses.where(
-      (dose) =>
-          (dose.slot?.isAfter(now) ?? false) &&
-          !(waiting != null &&
-              waiting.isWaiting &&
-              waiting.doses.contains(dose)),
-    );
-    return doseMomentOf(coming, now);
-  }
-
   MedicationSlot medicationSlotAt(DateTime now) {
     final moment = doseMomentAt(now);
     final recorded = doses.where((dose) => !dose.isOpen);

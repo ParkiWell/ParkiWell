@@ -244,10 +244,6 @@ class MotionRoutineController extends ChangeNotifier {
   LiveExerciseCue? get cue => _cue;
   ExerciseRepScore? get lastRepScore => _lastRepScore;
 
-  /// The body at the furthest point of the last counted movement: 33
-  /// landmarks in pixels, mirrored like the preview. Null before the first.
-  List<Offset>? get lastRepPose => _lastRepPose;
-
   /// The latest suggestion of the current exercise. It outlives [cue], for
   /// someone who reads it during a pause.
   MotionCorrection? get lastCorrection => _lastCorrection;

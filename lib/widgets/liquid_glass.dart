@@ -368,29 +368,31 @@ class _GlassRimPainter extends CustomPainter {
 class SurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final BorderRadius borderRadius;
   final VoidCallback? onTap;
 
   const SurfaceCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(24),
-    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.card)),
     this.onTap,
   });
+
+  static const BorderRadius _corners = BorderRadius.all(
+    Radius.circular(AppRadius.card),
+  );
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: onTap == null
-        ? surfaceDecoration(context, borderRadius: borderRadius)
-        : raisedDecoration(context, borderRadius: borderRadius),
+        ? surfaceDecoration(context)
+        : raisedDecoration(context),
     child: ClipRRect(
-      borderRadius: borderRadius,
+      borderRadius: _corners,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: borderRadius,
+          borderRadius: _corners,
           child: Padding(padding: padding, child: child),
         ),
       ),
@@ -405,31 +407,28 @@ class SurfaceCard extends StatelessWidget {
 /// makes it strong.
 BoxDecoration surfaceDecoration(
   BuildContext context, {
-  Color? color,
   Color? edge,
   double edgeWidth = 1,
   BorderRadius borderRadius = const BorderRadius.all(
     Radius.circular(AppRadius.card),
   ),
 }) => BoxDecoration(
-  color: color ?? context.colors.surface,
+  color: context.colors.surface,
   borderRadius: borderRadius,
   border: Border.all(color: edge ?? surfaceEdge(context), width: edgeWidth),
 );
 
 /// The look of a card that acts, as a whole or through its button. It stands off
-/// the page by a shadow, and in dark mode by a lighter tone. A [color] fills it,
-/// for the action that the day suggests.
+/// the page by a shadow, and in dark mode by a lighter tone.
 BoxDecoration raisedDecoration(
   BuildContext context, {
-  Color? color,
   BorderRadius borderRadius = const BorderRadius.all(
     Radius.circular(AppRadius.card),
   ),
 }) => BoxDecoration(
-  color: color ?? context.colors.surfaceRaised,
+  color: context.colors.surfaceRaised,
   borderRadius: borderRadius,
-  border: Border.all(color: color ?? surfaceEdge(context)),
+  border: Border.all(color: surfaceEdge(context)),
   boxShadow: surfaceShadow(context),
 );
 
@@ -535,37 +534,28 @@ class DockGround extends StatelessWidget {
   /// The color behind the content. Defaults to the canvas.
   final Color? color;
 
+  const DockGround({super.key, required this.child, this.color});
+
   /// Height of the fade, which is painted above the bounds of this widget.
-  final double fade;
-
-  const DockGround({
-    super.key,
-    required this.child,
-    this.color,
-    this.fade = fadeExtent,
-  });
-
   static const double fadeExtent = 24;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _DockGroundPainter(color ?? context.colors.background, fade),
+    painter: _DockGroundPainter(color ?? context.colors.background),
     child: child,
   );
 }
 
 class _DockGroundPainter extends CustomPainter {
   final Color color;
-  final double fade;
 
-  const _DockGroundPainter(this.color, this.fade);
+  const _DockGroundPainter(this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = color);
-    if (fade <= 0) return;
     // One pixel of overlap hides the seam at a fractional position.
-    final above = Rect.fromLTRB(0, -fade, size.width, 1);
+    final above = Rect.fromLTRB(0, -DockGround.fadeExtent, size.width, 1);
     canvas.drawRect(
       above,
       Paint()
@@ -579,7 +569,7 @@ class _DockGroundPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DockGroundPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.fade != fade;
+      oldDelegate.color != color;
 }
 
 /// The primary action of a screen, pinned above the home indicator on a solid

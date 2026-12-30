@@ -157,7 +157,6 @@ void main() {
           );
           final next = recorded.medicationSlotAt(at(9)) as NextDoseToday;
           expect((next.next.slot, next.recorded, next.total), (at(13), 1, 2));
-          expect(recorded.nextDoseAt(at(9))!.slot, at(13));
         }
 
         final complete = plan(

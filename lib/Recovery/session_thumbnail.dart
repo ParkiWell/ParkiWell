@@ -11,38 +11,26 @@ import 'recovery_data.dart';
 class SessionThumbnail extends StatelessWidget {
   final String videoId;
   final PracticeKind kind;
-  final double borderRadius;
-
-  /// Fill behind the picture. The default suits a page or a white surface.
-  final Color? background;
-  final Color? glyphColor;
 
   const SessionThumbnail({
     super.key,
     required this.videoId,
     required this.kind,
-    this.borderRadius = AppRadius.chip,
-    this.background,
-    this.glyphColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final placeholder = ColoredBox(
-      color: background ?? colors.surfaceVariant,
+      color: colors.surfaceVariant,
       child: Center(
-        child: Icon(
-          kind.icon,
-          size: 26,
-          color: glyphColor ?? kind.colorOf(colors),
-        ),
+        child: Icon(kind.icon, size: 26, color: kind.colorOf(colors)),
       ),
     );
 
     return ExcludeSemantics(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Image.network(
