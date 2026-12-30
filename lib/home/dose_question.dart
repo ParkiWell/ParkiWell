@@ -4,6 +4,7 @@ import '../services/today_plan.dart';
 import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import 'dose_recorder.dart';
+import 'dose_words.dart';
 
 /// Saves [mark] for [doses]. When a medication is already recorded as taken near
 /// that time, the person first says whether this is one more dose.
@@ -23,7 +24,8 @@ Future<DoseReport?> saveDoses(
   // Without a screen to ask on, the report says what was not recorded.
   if (report == null || question == null || !context.mounted) return report;
 
-  if (await _isAnotherDose(context, question, now)) {
+  final isAnother = await _askIfAnother(context, question, now);
+  if (isAnother ?? false) {
     final rest = await recorder.confirm(question);
     return DoseReport(
       receipt: rest.receipt,
@@ -33,24 +35,60 @@ Future<DoseReport?> saveDoses(
       },
     );
   }
+  // A question that was closed without an answer changes nothing.
+  final (kept, open) = isAnother == null
+      ? (null, const <PlannedDose>[])
+      : await recorder.keepOne(question);
   if (report.receipt != null || report.refused.isNotEmpty) {
     return DoseReport(receipt: report.receipt, refused: report.refused);
   }
-  if (context.mounted) showAppMessage(context, 'No other dose was recorded.');
+  if (context.mounted) {
+    showAppMessage(
+      context,
+      _keptMessage(context, question, kept, open, now),
+      onUndo: kept == null ? null : () => undoDoses(kept),
+    );
+  }
   return null;
 }
 
-Future<bool> _isAnotherDose(
+/// Says which dose the one record stands for now, or which dose is still
+/// without one.
+String _keptMessage(
+  BuildContext context,
+  DoseQuestion question,
+  DoseReceipt? kept,
+  List<PlannedDose> open,
+  DateTime now,
+) {
+  String timeOf(DateTime? slot) =>
+      slot == null ? 'today' : clockTime(context, slot);
+  if (open.isNotEmpty) {
+    return 'No other dose was recorded. ${doseNames(open)} still '
+        '${open.length == 1 ? 'has' : 'have'} no record for '
+        '${timeOf(open.first.slot)}.';
+  }
+  if (kept == null || kept.doses.length > 1) {
+    return 'No other dose was recorded.';
+  }
+  final dose = kept.doses.single;
+  return 'Kept one record. The ${dose.name} dose for ${timeOf(dose.slot)} is '
+      'the one taken at ${clockTime(context, question.takenNearby[dose]!)}.';
+}
+
+/// Returns true for one more dose, false for the one that is recorded, and null
+/// without an answer.
+Future<bool?> _askIfAnother(
   BuildContext context,
   DoseQuestion question,
   DateTime now,
-) async {
+) {
   final recorded = [
     for (final MapEntry(key: dose, value: time) in question.takenNearby.entries)
       '${dose.name} is already recorded as taken at ${clockTime(context, time)}'
           '${DateUtils.isSameDay(time, now) ? '' : ' on ${shortDate(time, now)}'}.',
   ];
-  final answer = await showChoiceDialog<bool>(
+  return showChoiceDialog<bool>(
     context,
     title: 'Record another dose?',
     message: recorded.join('\n'),
@@ -58,5 +96,4 @@ Future<bool> _isAnotherDose(
     others: const [DialogChoice('Record another dose', true)],
     cancelLabel: null,
   );
-  return answer ?? false;
 }

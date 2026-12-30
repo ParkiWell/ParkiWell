@@ -33,6 +33,13 @@ class ModernButton extends StatefulWidget {
   final double? width;
   final EdgeInsets? padding;
 
+  /// Shrinks a label that would wrap at large text, but not below
+  /// [_smallestOneLine]. It is for a button that has to be in the first view of
+  /// a small phone. The button cannot stand in a parent that measures it first.
+  final bool prefersOneLine;
+
+  static const double _smallestOneLine = 1.6;
+
   const ModernButton({
     super.key,
     required this.text,
@@ -46,6 +53,7 @@ class ModernButton extends StatefulWidget {
     this.textColor,
     this.width,
     this.padding,
+    this.prefersOneLine = false,
   }) : isTinted = false;
 
   const ModernButton.tinted({
@@ -60,6 +68,7 @@ class ModernButton extends StatefulWidget {
     this.padding,
   }) : isTinted = true,
        isOutlined = false,
+       prefersOneLine = false,
        backgroundColor = null,
        textColor = null;
 
@@ -178,6 +187,32 @@ class _ModernButtonState extends State<ModernButton> {
     );
   }
 
+  Widget _words(BuildContext context, Color color, TextScaler scaler) => Text(
+    widget.text,
+    textAlign: TextAlign.center,
+    textScaler: scaler,
+    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
+  );
+
+  /// The scale at which the label takes one line of [width], if that is large
+  /// enough to read.
+  TextScaler _oneLineScaler(BuildContext context, double width) {
+    final wanted = buttonTextScaler(context);
+    final style = Theme.of(context).textTheme.labelLarge!;
+    final needed = TextPainter.computeMaxIntrinsicWidth(
+      text: TextSpan(text: widget.text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: wanted,
+    );
+    if (needed <= width) return wanted;
+    final size = style.fontSize!;
+    // One percent of slack covers the rounding of glyph widths.
+    final scale = wanted.scale(size) / size * (width / needed) * 0.99;
+    return scale < ModernButton._smallestOneLine
+        ? wanted
+        : TextScaler.linear(scale);
+  }
+
   Widget _label(BuildContext context, Color color) => Row(
     mainAxisSize: MainAxisSize.min,
     mainAxisAlignment: MainAxisAlignment.center,
@@ -189,12 +224,15 @@ class _ModernButtonState extends State<ModernButton> {
         const SizedBox(width: 10),
       ],
       Flexible(
-        child: Text(
-          widget.text,
-          textAlign: TextAlign.center,
-          textScaler: buttonTextScaler(context),
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
-        ),
+        child: widget.prefersOneLine && usesLargeText(context)
+            ? LayoutBuilder(
+                builder: (context, box) => _words(
+                  context,
+                  color,
+                  _oneLineScaler(context, box.maxWidth),
+                ),
+              )
+            : _words(context, color, buttonTextScaler(context)),
       ),
       if (widget.trailingIcon != null && !usesLargeText(context)) ...[
         const SizedBox(width: AppSpace.s2),
