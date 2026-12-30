@@ -299,19 +299,31 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: HomeNotice.changes,
-    builder: (context, _) => PageScroll(
-      padding: pagePadding(context),
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _sections(context),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, box) => PageScroll(
+        padding: pagePadding(context),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _sections(
+            context,
+            cardLimit:
+                box.maxHeight -
+                pagePadding(context, bottom: 0).vertical -
+                _nextSectionStart,
+          ),
+        ),
       ),
     ),
   );
 
-  List<Widget> _sections(BuildContext context) {
+  /// The part of the first view that belongs to the section below the
+  /// medications: the space above it and its title.
+  static const double _nextSectionStart = 56;
+
+  List<Widget> _sections(BuildContext context, {required double cardLimit}) {
     final plan = _data.plan;
     final now = _clock.now();
     final layout = HomeLayout.of(plan.priorities);
@@ -334,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     const section = SizedBox(height: AppSpace.section);
 
     return [
-      Reveal(child: _medications(plan, slot, now)),
+      Reveal(child: _medications(plan, slot, now, cardLimit)),
       if (layout.lead == HomeLead.medications && plan.hasMedications) ...[
         gap,
         KeepsHeight(
@@ -410,34 +422,38 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     ];
   }
 
-  Widget _medications(TodayPlan plan, MedicationSlot slot, DateTime now) =>
-      KeepsHeight(
-        isOn: _keepsHeight,
-        child: ListenableBuilder(
-          listenable: _recorder,
-          builder: (context, _) => MedicationCard(
-            slot: slot,
-            clock: _clock,
-            receipt: _answeredOnCard ? _recorder.receipt : null,
-            waiting: plan.waitingMomentsAt(now),
-            // The room that an answer leaves holds the larger card.
-            isExpanded:
-                _answeredOnCard ||
-                plan.priorities.includes(CareFocus.medications),
-            isSaving: _recorder.isSaving,
-            visit: _visit,
-            onTake: (doses) =>
-                unawaited(_answer(doses, DoseMark.taken, onCard: true)),
-            onMore: (doses) => unawaited(_openDoses(doses, onCard: true)),
-            onUndo: () => unawaited(_undo()),
-            onAddMedication: () => _open('/editScheduleScreen'),
-            onOpen: () {
-              HapticUtils.selectionClick();
-              _store.openView(TabView.medications);
-            },
-          ),
-        ),
-      );
+  Widget _medications(
+    TodayPlan plan,
+    MedicationSlot slot,
+    DateTime now,
+    double cardLimit,
+  ) => KeepsHeight(
+    isOn: _keepsHeight,
+    child: ListenableBuilder(
+      listenable: _recorder,
+      builder: (context, _) => MedicationCard(
+        slot: slot,
+        clock: _clock,
+        receipt: _answeredOnCard ? _recorder.receipt : null,
+        waiting: plan.waitingMomentsAt(now),
+        // The room that an answer leaves holds the larger card.
+        isExpanded:
+            _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
+        isSaving: _recorder.isSaving,
+        visit: _visit,
+        roomLimit: cardLimit,
+        onTake: (doses) =>
+            unawaited(_answer(doses, DoseMark.taken, onCard: true)),
+        onMore: (doses) => unawaited(_openDoses(doses, onCard: true)),
+        onUndo: () => unawaited(_undo()),
+        onAddMedication: () => _open('/editScheduleScreen'),
+        onOpen: () {
+          HapticUtils.selectionClick();
+          _store.openView(TabView.medications);
+        },
+      ),
+    ),
+  );
 
   /// The section for the area that comes first, or null when that is the
   /// medications.

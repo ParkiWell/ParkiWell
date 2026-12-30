@@ -239,7 +239,7 @@ class _PostAction extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(
+              child: WholeWordText(
                 [label, ?note].join(' · '),
                 style: isQuiet
                     ? Theme.of(context).textTheme.bodyMedium?.copyWith(

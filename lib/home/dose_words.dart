@@ -46,6 +46,11 @@ String titleTime(BuildContext context, DateTime time) {
   return usesLargeText(context) ? text.replaceFirst(' ', '\u00A0') : text;
 }
 
+/// "Mark as taken" for a screen reader, on a page with several such buttons.
+String markAsTakenFor(BuildContext context, String name, DateTime? slot) =>
+    'Mark $name, '
+    '${slot == null ? 'Any time today' : clockTime(context, slot)}, as taken';
+
 /// What an answer recorded, without the names: "Taken at 8:02 AM" or "Marked as
 /// skipped".
 String receiptTitle(BuildContext context, DoseReceipt receipt) {

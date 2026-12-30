@@ -10,6 +10,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
+import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'dose_recorder.dart';
 import 'dose_time_fields.dart';
 import 'dose_words.dart';
@@ -192,12 +193,10 @@ class _DoseSheetState extends State<_DoseSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: WholeWordText(
-              _isGroup ? '${widget.doses.length} medications' : _dose.name,
-              style: textTheme.headlineSmall,
-            ),
+          SheetTitle(
+            _isGroup ? '${widget.doses.length} medications' : _dose.name,
+            // The form for the time has a "Back" button.
+            showsClose: time == null || _selected.isEmpty,
           ),
           const SizedBox(height: AppSpace.s2),
           MetadataLine(_facts(context), style: textTheme.bodyLarge),

@@ -13,6 +13,8 @@ import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'semantics_roles.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -177,6 +179,50 @@ void main() {
     }
     handle.dispose();
   });
+
+  testWidgets(
+    'a screen reader meets the title, then the views, then the page',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      // A view that has just appeared ignores touches for a moment.
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+      }
+
+      for (final size in [const Size(320, 568), const Size(834, 1194)]) {
+        await pumpShell(tester, size: size);
+        for (final (tab, views, inPage) in [
+          (
+            'Health',
+            ['Medications', 'Symptoms'],
+            ['Add a medication', 'Log Tremor'],
+          ),
+          (
+            'Practice',
+            ['Plan', 'History'],
+            ['Ways to practice', 'No completed sessions yet'],
+          ),
+        ]) {
+          singleton.setPage(tab == 'Health' ? AppTab.health : AppTab.practice);
+          await settle();
+          for (final (index, view) in views.indexed) {
+            await tester.tap(find.text(view).first);
+            await settle();
+            final order = readingOrder(tester);
+            final places = [
+              for (final label in [tab, ...views, inPage[index]])
+                order.indexOf(label),
+            ];
+            expect(places, isNot(contains(-1)), reason: '$view in $order');
+            expect(places, [...places]..sort(), reason: '$view at $size');
+          }
+        }
+      }
+      handle.dispose();
+    },
+  );
 
   testWidgets('glass is present at the default contrast setting', (
     tester,

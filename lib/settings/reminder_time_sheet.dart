@@ -39,6 +39,7 @@ class _ReminderTimeSheetState extends State<_ReminderTimeSheet> {
 
     return SheetFrame(
       title: 'Default reminder time',
+      showsClose: false,
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

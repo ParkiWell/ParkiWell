@@ -1,17 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/custom_symptom_sheet.dart';
+import 'package:parkiwell/Recovery/goal_editor_sheet.dart';
+import 'package:parkiwell/Recovery/session_picker_sheet.dart';
+import 'package:parkiwell/home/dose_sheet.dart';
+import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_report_source_sheet.dart';
+import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/settings/reminder_time_sheet.dart';
+import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/app_feedback.dart';
 import 'package:parkiwell/widgets/app_modal.dart';
+import 'package:parkiwell/widgets/date_time_controls.dart';
+import 'package:parkiwell/widgets/day_chooser.dart';
+import 'package:parkiwell/widgets/edit_profile_sheet.dart';
 import 'package:parkiwell/widgets/guide_dialog.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
+import 'package:parkiwell/widgets/sheet_frame.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
+import 'whole_words.dart';
 
 void main() {
-  setUpAll(loadAppFont);
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await loadAppFont();
+  });
 
   late List<String> answers;
   setUp(() => answers = []);
@@ -59,6 +78,130 @@ void main() {
       body: 'A guide.',
     ),
   };
+
+  group('the way out of a sheet', () {
+    final now = DateTime(2026, 12, 30, 12);
+    // Each sheet with the name of its own way out, or null for "Close".
+    final sheets = <(String?, void Function(BuildContext))>[
+      (
+        null,
+        (context) => showDoseSheet(context, [
+          PlannedDose(
+            scheduleId: 'a',
+            name: 'Carbidopa/levodopa/entacapone',
+            slot: now,
+          ),
+        ], now: now),
+      ),
+      (null, showCustomSymptomSheet),
+      (null, showLogKindSheet),
+      (
+        null,
+        (context) => showSessionPickerSheet(
+          context,
+          singleton: Singleton(),
+          kind: LogKind.values.first,
+        ),
+      ),
+      (
+        null,
+        (context) => showGoalEditorSheet(
+          context,
+          speechGoal: 0,
+          movementGoal: 3,
+          onSave: (_, _) async => true,
+        ),
+      ),
+      (
+        null,
+        (context) => showDayChooser(
+          context: context,
+          title: 'Completion date',
+          selected: DateTime(2026, 12, 30),
+          first: DateTime(2026),
+          last: DateTime(2026, 12, 30),
+        ),
+      ),
+      (null, showLegalDocuments),
+      (
+        null,
+        (context) => showVideoSourceSheet(context, seatedArmRaiseExercise),
+      ),
+      ('Cancel', showEditProfileSheet),
+      (
+        'Cancel',
+        (context) => showParkiWellTimePicker(
+          context: context,
+          initialTime: const TimeOfDay(hour: 8, minute: 0),
+        ),
+      ),
+      (
+        'Cancel',
+        (context) =>
+            showReminderTimeSheet(context, const TimeOfDay(hour: 8, minute: 0)),
+      ),
+    ];
+
+    for (final (index, (own, open)) in sheets.indexed) {
+      testWidgets('is one button in view, sheet $index', (tester) async {
+        for (final (size, scale) in const [
+          (smallPhone, 1.0),
+          (Size(375, 667), 1.35),
+          (smallPhone, largestText),
+        ]) {
+          await pumpOnPhone(tester, opener(open), size: size, textScale: scale);
+          await tester.tap(find.text('Open'));
+          await tester.pumpAndSettle();
+          final close = find.byTooltip('Close');
+          if (own != null) {
+            expect(close, findsNothing);
+            expect(find.text(own), findsOneWidget);
+          } else {
+            expect(find.text('Cancel'), findsNothing);
+            expect(find.text('Back'), findsNothing);
+            final button = tester.getRect(close.hitTestable());
+            expect(button.shortestSide, greaterThanOrEqualTo(48));
+            final title = find.descendant(
+              of: find.byType(SheetTitle),
+              matching: find.byType(RichText),
+            );
+            expect(tester.getRect(title.first).overlaps(button), isFalse);
+            expect(splitWords(tester), isEmpty, reason: 'at $scale');
+            await tester.tap(close);
+            await tester.pumpAndSettle();
+            expect(find.byType(BottomSheet), findsNothing);
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    testWidgets('is "Back" while the sheet of a dose asks for the time', (
+      tester,
+    ) async {
+      await pumpOnPhone(tester, opener(sheets.first.$2));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Taken at another time'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close'), findsNothing);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close'), findsOneWidget);
+    });
+
+    testWidgets('asks first when a form has changes', (tester) async {
+      await pumpOnPhone(tester, opener(showCustomSymptomSheet));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Hand cramps');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add this symptom?'), findsOneWidget);
+      expect(find.text('Hand cramps'), findsOneWidget);
+    });
+  });
 
   bool isOpen() =>
       find.byType(BottomSheet).evaluate().isNotEmpty ||

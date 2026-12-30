@@ -44,3 +44,25 @@ List<String> tapsWithoutRole(WidgetTester tester) {
   );
   return found;
 }
+
+/// The labels on the screen in the order in which a screen reader goes through
+/// them. Call `ensureSemantics` first.
+List<String> readingOrder(WidgetTester tester) {
+  final labels = <String>[];
+  void visit(SemanticsNode node) {
+    final label = node.getSemanticsData().label;
+    if (label.isNotEmpty && !node.isMergedIntoParent) labels.add(label);
+    node
+        .debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)
+        .forEach(visit);
+  }
+
+  visit(
+    tester
+        .renderObject(find.byType(WidgetsApp))
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!,
+  );
+  return labels;
+}

@@ -281,20 +281,25 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (mounted) widget.onComplete();
   }
 
-  /// The fraction of the screen the cloth covers on each stage. A question
-  /// starts right under the header, so the cloth stays behind the header
-  /// there. Large text needs the same room on every stage.
+  /// The fraction of the screen the cloth covers on each stage. Words on it are
+  /// hard to read, so it stays behind the header on a stage without a picture
+  /// or the mark. Large text needs the same room on every stage.
   double _horizon(MediaQueryData media, bool largeText, bool keyboardOpen) {
     if (_leaving || !_arrived) return 1.4;
     if (largeText || keyboardOpen) return 0.16;
     return switch (_stage) {
+      SetupStage.welcome || SetupStage.ready when _heroSize(media) == 0 => 0.16,
       // A little past the mark, so the cloth ends above the words.
       SetupStage.welcome => _markRoom(media) / media.size.height + 0.17,
-      SetupStage.coach => 0.66,
-      SetupStage.name || SetupStage.focus || SetupStage.goals => 0.18,
-      SetupStage.records => 0.54,
+      SetupStage.ready => _markRoom(media) / media.size.height + 0.11,
+      SetupStage.coach when _coachPicture > 0 => 0.66,
+      SetupStage.records when _recordsPicture > 0 => 0.54,
+      SetupStage.coach ||
+      SetupStage.name ||
+      SetupStage.focus ||
+      SetupStage.goals ||
+      SetupStage.records => 0.18,
       SetupStage.account => 0.10,
-      SetupStage.ready => 0.74,
     };
   }
 
@@ -345,23 +350,36 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     );
   }
 
-  /// The height above the words of the welcome stage, which need about 510
-  /// pixels with the buttons.
+  /// How much taller words are than at the ordinary text size.
+  double get _growth => MediaQuery.textScalerOf(context).scale(16) / 16;
+
+  /// The height above the words of the first and the last stage. With the
+  /// buttons they need about 510 and 300 pixels at the ordinary text size.
   double _markRoom(MediaQueryData media) =>
-      math.max(media.size.height - media.padding.top - 510, 90);
+      media.size.height -
+      media.padding.top -
+      (_stage == SetupStage.ready ? 300 : 510) * _growth;
+
+  /// The size of the mark above the words of the first and the last stage. It is
+  /// 0 when the words need the room.
+  double _heroSize(MediaQueryData media) {
+    final size = _markRoom(media) * 0.80;
+    if (usesLargeText(context) || size < 76) return 0;
+    return math.min(size, _stage == SetupStage.ready ? 270 : 250);
+  }
 
   Widget _buildMark(MediaQueryData media, bool largeText) {
     final height = media.size.height;
     final top = media.padding.top;
     final room = _markRoom(media);
-    final hero = (room * 0.80).clamp(76.0, 250.0);
+    final hero = _heroSize(media);
     // The questions are the main thing on their stages, so the mark is small
     // there and sits at the upper right, level with the back button.
     final (double size, double x, double y) = switch (_stage) {
       _ when !_arrived => (250, 0, height * 0.46),
-      SetupStage.welcome when !largeText => (hero, 0, top + room * 0.52),
-      SetupStage.ready when !largeText => (270, 0, height * 0.32),
-      // The words start at the top of these stages with large text.
+      SetupStage.welcome when hero > 0 => (hero, 0, top + room * 0.52),
+      SetupStage.ready when hero > 0 => (hero, 0, top + room * 0.46),
+      // Without room above them, the words start at the top of these stages.
       SetupStage.account ||
       SetupStage.welcome ||
       SetupStage.ready => (0, 1, top + 38),
@@ -525,16 +543,21 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary);
 
   /// The room for a picture above words and buttons that need [reserved]
-  /// pixels. It is 0 when a picture would be too small to read, and with
-  /// large text, which needs the room.
+  /// pixels at the ordinary text size. It is 0 when a picture would be too small
+  /// to read, and with large text, which needs the room.
   double _pictureHeight({required double reserved}) {
     if (usesLargeText(context)) return 0;
-    final room = (MediaQuery.sizeOf(context).height - reserved) * 0.94;
+    final room =
+        (MediaQuery.sizeOf(context).height - reserved * _growth) * 0.94;
     return room < 130 ? 0 : math.min(room, 440);
   }
 
+  double get _coachPicture => _pictureHeight(reserved: 505);
+  double get _recordsPicture =>
+      _pictureHeight(reserved: _singleton.isCloudConfigured ? 700 : 645);
+
   Widget _buildCoach() {
-    final height = _pictureHeight(reserved: 505);
+    final height = _coachPicture;
     return _buildQuestion(
       picture: height == 0 ? null : SetupCoachPreview(height: height),
       title: 'Meet Motion Coach',
@@ -708,7 +731,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildRecords() {
     final canCreateAccount = _singleton.isCloudConfigured;
-    final height = _pictureHeight(reserved: canCreateAccount ? 700 : 645);
+    final height = _recordsPicture;
     return _buildQuestion(
       picture: height == 0 ? null : SetupRecordsVault(height: height),
       title: canCreateAccount

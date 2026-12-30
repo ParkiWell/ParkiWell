@@ -408,6 +408,82 @@ void main() {
     });
   });
 
+  group('three medications in the app', () {
+    Future<void> pumpApp(
+      WidgetTester tester, {
+      required Size size,
+      double textScale = 1,
+    }) async {
+      SharedPreferences.setMockInitialValues({
+        'parkiwell_main_tutorial_completed_v1': true,
+      });
+      home.store
+        ..firstTime = false
+        ..page = AppTab.home;
+      // Doses just after midnight wait at every time of the day.
+      home.addMedication('m1', 'Levodopa', '00:01', '100 mg');
+      home.addMedication('m2', 'Ropinirole', '00:00', '2 mg');
+      home.addMedication('m3', 'Rasagiline', '00:00', '1 mg');
+      await pumpOnPhone(
+        tester,
+        const Navbar(),
+        size: size,
+        textScale: textScale,
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    for (final (first, title) in const [
+      (CareFocus.symptoms, 'Log a symptom'),
+      (CareFocus.speech, 'Speech practice'),
+      (CareFocus.movement, 'Motion Coach'),
+    ]) {
+      testWidgets('${first.name} starts in the first view of a small phone', (
+        tester,
+      ) async {
+        home.choose({first}, first: first);
+        await pumpApp(tester, size: const Size(375, 667));
+        final bar = tester.getRect(find.byType(LiquidTabBar));
+        expect(
+          tester.getRect(home.visible(title).first).bottom,
+          lessThan(bar.top),
+        );
+      });
+    }
+
+    for (final (size, move) in const [
+      (Size(402, 874), 0.0),
+      // Room for the whole next question would push the section below out of the
+      // first view here, so the card grows a little.
+      (Size(375, 667), 24.0),
+    ]) {
+      testWidgets('an answer moves the page by $move at most on $size', (
+        tester,
+      ) async {
+        home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+        await pumpApp(tester, size: size);
+        double top() => tester.getTopLeft(find.byType(SymptomSection)).dy;
+        final before = top();
+        await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
+        await home.waitFor(tester, () => home.shows('Undo'));
+        await home.wait(tester, MedicationCard.settle);
+        expect(home.inCard(find.text('Mark both as taken')), findsOneWidget);
+        expect(top() - before, inInclusiveRange(0, move));
+      });
+    }
+
+    testWidgets('larger text leaves no empty area in the card', (tester) async {
+      await pumpApp(tester, size: const Size(375, 667), textScale: 1.35);
+      final answers = tester.getRect(
+        home.inCard(find.text('Taken earlier or skipped')),
+      );
+      final footer = tester.getRect(
+        home.inCard(find.text('2 more doses to record')),
+      );
+      expect(footer.top - answers.bottom, lessThan(60));
+    });
+  });
+
   group('with large text', () {
     for (final size in const [smallPhone, Size(375, 667)]) {
       testWidgets('both answers are in the first view on $size', (

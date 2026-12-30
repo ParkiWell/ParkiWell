@@ -76,7 +76,7 @@ class CanvasRow extends StatelessWidget {
                         ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),
-                          Text(subtitle!, style: textTheme.bodyMedium),
+                          WholeWordText(subtitle!, style: textTheme.bodyMedium),
                         ],
                       ],
                     ),
