@@ -925,6 +925,20 @@ class RecordSync {
     }
   }
 
+  /// Backs up now, for a person who asked for it. Returns whether the account
+  /// has every change.
+  Future<bool> backUpNow() async {
+    try {
+      // Refused changes go back in the queue, or the backup skips them.
+      await retryDeadLetteredMutations();
+      return await syncNow();
+    } on Object catch (error, stackTrace) {
+      // The queue could not be written, and is what it was before.
+      _logger.warning('The backup could not start', error, stackTrace);
+      return false;
+    }
+  }
+
   Future<bool> syncNow({bool includeCommunity = true}) async {
     if (_isSyncInProgress) return false;
 

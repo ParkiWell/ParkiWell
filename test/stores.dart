@@ -31,15 +31,29 @@ class SlowStore extends InMemorySharedPreferencesStore {
   void release() => _gate.complete();
 }
 
-/// Preferences without room for the keys that contain [refused].
-class FullStore extends InMemorySharedPreferencesStore {
-  FullStore(this.refused) : super.empty();
+/// A device without room for the keys that contain [refused], which are all of
+/// them by default.
+class FullStore extends SharedPreferencesStorePlatform {
+  FullStore(this.inner, {this.refused = ''});
 
-  String refused;
+  /// Takes the place of the present preferences until the next
+  /// `setMockInitialValues`.
+  static void install({String refused = ''}) =>
+      SharedPreferencesStorePlatform.instance = FullStore(
+        SharedPreferencesStorePlatform.instance,
+        refused: refused,
+      );
+
+  final SharedPreferencesStorePlatform inner;
+  final String refused;
 
   @override
-  Future<bool> setValue(String valueType, String key, Object value) async =>
-      key.contains(refused)
-      ? throw StateError('The storage is full')
-      : super.setValue(valueType, key, value);
+  Future<bool> setValue(String type, String key, Object value) async =>
+      !key.contains(refused) && await inner.setValue(type, key, value);
+  @override
+  Future<bool> clear() => inner.clear();
+  @override
+  Future<Map<String, Object>> getAll() => inner.getAll();
+  @override
+  Future<bool> remove(String key) => inner.remove(key);
 }

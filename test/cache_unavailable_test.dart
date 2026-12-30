@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-import 'account_fixture.dart';
+import 'stores.dart';
 
 /// A launch at which the device cannot give out the encryption key. The
 /// records are intact, and the next save must not replace them.

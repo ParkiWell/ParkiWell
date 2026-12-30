@@ -8,9 +8,6 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The only way to change how the plugin writes.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'phone.dart';
 import 'stores.dart';
@@ -109,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapAndSettle(tester, find.text('Mark as complete'));
 
-    SharedPreferencesStorePlatform.instance = FullStore('mutations');
+    FullStore.install(refused: 'mutations');
     await tapAndSettle(tester, find.text('Undo'));
     expect(
       find.text("Couldn't undo. Arm raises is still in your practice history."),

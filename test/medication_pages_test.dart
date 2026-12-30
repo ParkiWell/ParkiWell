@@ -17,9 +17,6 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The only way to change how the plugin writes.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
@@ -141,7 +138,7 @@ void main() {
       await tapAndSettle(tester, find.text('Stop this medication'));
       await tapAndSettle(tester, find.text('Stop medication'));
 
-      SharedPreferencesStorePlatform.instance = FullStore('mutations');
+      FullStore.install(refused: 'mutations');
       await tapAndSettle(tester, find.text('Undo'));
       expect(
         find.text("Couldn't undo. Levodopa is still stopped."),

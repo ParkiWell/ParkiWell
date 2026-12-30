@@ -10,9 +10,6 @@ import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The only way to change how the plugin writes.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'stores.dart';
 
@@ -720,7 +717,7 @@ void main() {
       final receipt = recorder.receipt!;
       final pending = store.pendingMutationCount;
 
-      SharedPreferencesStorePlatform.instance = FullStore('mutations');
+      FullStore.install(refused: 'mutations');
       final changed = await recorder.save(
         [dosesAt(at(10)).first],
         DoseMark.skipped,
@@ -770,7 +767,7 @@ void main() {
     test('a failed cache leaves the change in the queue and says so', () async {
       addMedication('Levodopa', '08:00');
       final pending = store.pendingMutationCount;
-      SharedPreferencesStorePlatform.instance = FullStore('local_cache');
+      FullStore.install(refused: 'local_cache');
       final report = await recorder.save(
         dosesAt(at(9)),
         DoseMark.taken,

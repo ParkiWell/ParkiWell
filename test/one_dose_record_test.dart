@@ -9,9 +9,6 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The only way to change how the plugin writes.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'phone.dart';
 import 'stores.dart';
@@ -238,7 +235,7 @@ void main() {
     await tapLive(tester, find.text('Keep one record'));
     await tester.pump(kTouchSettle * 2);
 
-    SharedPreferencesStorePlatform.instance = FullStore('mutations');
+    FullStore.install(refused: 'mutations');
     await tapAndSettle(tester, find.text('Undo'));
     expect(find.textContaining("Couldn't undo."), findsOneWidget);
     expect(

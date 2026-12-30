@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-import 'account_fixture.dart';
+import 'stores.dart';
 
 /// The first launch after an update, on a device without room for the lists
 /// that the new version stores in another form.

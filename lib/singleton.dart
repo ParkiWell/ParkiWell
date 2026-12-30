@@ -844,6 +844,9 @@ class Singleton extends ChangeNotifier {
 
   /// See [RecordSync.isAccountFresh].
   bool get isAccountFresh => _sync.isAccountFresh;
+
+  /// See [RecordSync.backUpNow].
+  Future<bool> backUpNow() => _sync.backUpNow();
   Future<bool> syncNow({bool includeCommunity = true}) =>
       _sync.syncNow(includeCommunity: includeCommunity);
 
