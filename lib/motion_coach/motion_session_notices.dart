@@ -27,6 +27,7 @@ class MotionChoice<T> {
 
 /// Asks a question over a session with full-width buttons.
 ///
+/// The first of [choices] is the safe one, because a shaky tap can open this.
 /// Returns null when the person closes the sheet, which always means that
 /// the session goes on.
 Future<T?> showMotionChoice<T>(
@@ -37,40 +38,83 @@ Future<T?> showMotionChoice<T>(
 }) => showAppSheet<T>(
   context: context,
   backgroundColor: motionSheet,
-  builder: (BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 16),
+  builder: (BuildContext context) =>
+      _ChoiceSheet<T>(title: title, body: body, choices: choices),
+);
+
+class _ChoiceSheet<T> extends StatelessWidget {
+  const _ChoiceSheet({
+    required this.title,
+    required this.body,
+    required this.choices,
+  });
+
+  final String title;
+  final String body;
+  final List<MotionChoice<T>> choices;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(MotionChoice<T> choice) => MotionCapsuleButton(
+      label: choice.label,
+      isPrimary: choice.isPrimary,
+      onPressed: () => Navigator.of(context).pop(choice.value),
+    );
+    // At a large text size the question and its answers are taller than the
+    // screen. The first answer then stays in view below them.
+    final bool pinsFirst = usesLargeText(context);
+    final List<MotionChoice<T>> listed = <MotionChoice<T>>[
+      for (final MotionChoice<T> choice in choices.skip(pinsFirst ? 1 : 0))
+        if (!choice.isDestructive) choice,
+    ];
+    return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          MotionNotice(title: title, body: body),
-          const SizedBox(height: 28),
-          MotionButtonStack(
-            buttons: <Widget>[
-              for (final MotionChoice<T> choice in choices)
-                if (!choice.isDestructive)
-                  MotionCapsuleButton(
-                    label: choice.label,
-                    isPrimary: choice.isPrimary,
-                    onPressed: () => Navigator.of(context).pop(choice.value),
-                  ),
-            ],
-          ),
-          for (final MotionChoice<T> choice in choices)
-            if (choice.isDestructive) ...<Widget>[
-              const SizedBox(height: AppSpace.s6),
-              TextActionButton(
-                text: choice.label,
-                color: motionDanger,
-                onPressed: () => Navigator.of(context).pop(choice.value),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 30, 24, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  MotionNotice(title: title, body: body),
+                  if (listed.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 28),
+                    MotionButtonStack(
+                      buttons: <Widget>[
+                        for (final MotionChoice<T> choice in listed)
+                          button(choice),
+                      ],
+                    ),
+                  ],
+                  for (final MotionChoice<T> choice in choices)
+                    if (choice.isDestructive) ...<Widget>[
+                      const SizedBox(height: AppSpace.s6),
+                      TextActionButton(
+                        text: choice.label,
+                        color: motionDanger,
+                        onPressed: () =>
+                            Navigator.of(context).pop(choice.value),
+                      ),
+                    ],
+                ],
               ),
-            ],
+            ),
+          ),
+          if (pinsFirst)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: MotionButtonStack(
+                buttons: <Widget>[button(choices.first)],
+              ),
+            ),
         ],
       ),
-    ),
-  ),
-);
+    );
+  }
+}
 
 /// A title and one explanation on a dark ground.
 class MotionNotice extends StatelessWidget {
@@ -89,7 +133,7 @@ class MotionNotice extends StatelessWidget {
         Semantics(
           header: true,
           liveRegion: true,
-          child: Text(
+          child: WholeWordText(
             title,
             style: theme.headlineMedium!.copyWith(color: Colors.white),
           ),
@@ -108,19 +152,20 @@ class MotionNotice extends StatelessWidget {
 
 /// A session that is not running: paused, or stopped by a problem.
 ///
-/// The buttons stay in view under the text, whatever its size.
+/// The buttons stay in view under the text. At a large text size only the
+/// first one does, and the others follow the text.
 class MotionNoticePage extends StatelessWidget {
   const MotionNoticePage({
     super.key,
-    this.onClose,
+    required this.onClose,
     required this.picture,
     required this.title,
     required this.body,
     required this.actions,
+    this.note,
   });
 
-  /// Null leaves the close button out, when [actions] has the way on.
-  final VoidCallback? onClose;
+  final VoidCallback onClose;
 
   /// Fills the space above the text. It gives way to large text.
   final Widget picture;
@@ -128,10 +173,13 @@ class MotionNoticePage extends StatelessWidget {
   final String body;
   final List<Widget> actions;
 
+  /// A small control beside the close button.
+  final Widget? note;
+
   @override
   Widget build(BuildContext context) {
-    // Several buttons with large text can be taller than the screen.
-    final bool scrollsActions = usesLargeText(context) && actions.length > 1;
+    final int pinned = usesLargeText(context) ? 1 : actions.length;
+    final List<Widget> scrolled = actions.skip(pinned).toList();
     return SafeArea(
       minimum: const EdgeInsets.only(bottom: 16),
       child: Center(
@@ -140,11 +188,16 @@ class MotionNoticePage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (onClose case final VoidCallback close)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: MotionCloseButton(onPressed: close),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Row(
+                  children: <Widget>[
+                    MotionCloseButton(onPressed: onClose),
+                    const Spacer(),
+                    ?note,
+                  ],
                 ),
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints box) =>
@@ -160,26 +213,29 @@ class MotionNoticePage extends StatelessWidget {
                               if (box.maxHeight > 380 &&
                                   !usesLargeText(context))
                                 SizedBox(
-                                  height: box.maxHeight * 0.58,
+                                  height: box.maxHeight * 0.5,
                                   width: double.infinity,
                                   child: ExcludeSemantics(child: picture),
                                 ),
                               const SizedBox(height: 24),
                               MotionNotice(title: title, body: body),
                               const SizedBox(height: 24),
-                              if (scrollsActions)
-                                MotionButtonStack(buttons: actions),
+                              if (scrolled.isNotEmpty) ...<Widget>[
+                                MotionButtonStack(buttons: scrolled),
+                                const SizedBox(height: 24),
+                              ],
                             ],
                           ),
                         ),
                       ),
                 ),
               ),
-              if (!scrollsActions)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: MotionButtonStack(buttons: actions),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                child: MotionButtonStack(
+                  buttons: actions.take(pinned).toList(),
                 ),
+              ),
             ],
           ),
         ),
@@ -218,11 +274,13 @@ enum MotionExit { resume, finish, discard }
 /// Asks before a started session is left.
 ///
 /// [canFinish] is true when at least one repetition was counted, and
-/// [isRecorded] when leaving would delete a recording.
+/// [isRecorded] for a single exercise, which has a recording and a report.
+/// [wasPaused] is true when the question came up over a pause.
 Future<MotionExit?> askHowToLeave(
   BuildContext context, {
   required bool canFinish,
   required bool isRecorded,
+  required bool wasPaused,
 }) => showMotionChoice<MotionExit>(
   context,
   title: 'End this session?',
@@ -240,17 +298,20 @@ Future<MotionExit?> askHowToLeave(
       'No repetitions have been counted yet, so there is nothing to save.',
   },
   choices: <MotionChoice<MotionExit>>[
+    MotionChoice<MotionExit>(
+      wasPaused
+          ? 'Go back'
+          : isRecorded
+          ? 'Continue exercise'
+          : 'Continue routine',
+      MotionExit.resume,
+      isPrimary: true,
+    ),
     if (canFinish)
       MotionChoice<MotionExit>(
         isRecorded ? 'End and view results' : 'End and save results',
         MotionExit.finish,
-        isPrimary: true,
       ),
-    MotionChoice<MotionExit>(
-      'Resume session',
-      MotionExit.resume,
-      isPrimary: !canFinish,
-    ),
     MotionChoice<MotionExit>(
       canFinish ? 'Discard session' : 'End session',
       MotionExit.discard,

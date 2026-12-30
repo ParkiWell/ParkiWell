@@ -5,6 +5,7 @@ import 'package:parkiwell/motion_coach/motion_coach_practice.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_session_stage.dart';
 import 'package:parkiwell/motion_coach/motion_tutorial_instructor.dart';
 import 'package:parkiwell/motion_coach/motion_tutorial_screen.dart';
 import 'package:parkiwell/motion_coach/motion_voice_lines.dart';
@@ -46,7 +47,6 @@ void main() {
 
   Future<void> open(
     WidgetTester tester, {
-    bool leadsToSession = false,
     bool still = false,
     double textScale = 1,
     Size size = const Size(402, 874),
@@ -74,7 +74,6 @@ void main() {
                   instructor: instructor,
                   library: library,
                   loop: loop,
-                  leadsToSession: leadsToSession,
                   driverFactory: () => driver,
                   cueSpeaker: speaker,
                   preferences: MotionCoachPreferences(),
@@ -101,7 +100,7 @@ void main() {
   Future<void> getInPlace(WidgetTester tester) async {
     body.wait(60);
     await run(tester, 100);
-    expect(find.text("You're in view."), findsOneWidget);
+    expect(find.text("You're in view"), findsOneWidget);
     await run(tester, 2400);
     expect(find.text('Watch the instructor'), findsOneWidget);
     await run(tester, 5600);
@@ -135,7 +134,7 @@ void main() {
     await raise(tester);
     expect(find.text('2 repetitions counted'), findsOneWidget);
     await run(tester, 2400);
-    expect(find.text('See how movement feedback works'), findsOneWidget);
+    expect(find.text('See how a suggestion works'), findsOneWidget);
     await run(tester, 5600);
 
     await raise(tester, size: 32);
@@ -195,22 +194,61 @@ void main() {
     expect(find.text('Raise both arms, then lower them'), findsOneWidget);
   });
 
-  testWidgets('every step can be skipped, and a session follows', (
-    tester,
-  ) async {
-    await open(tester, leadsToSession: true);
-    expect(find.text('Skip tutorial'), findsOneWidget);
+  testWidgets('every step can be skipped', (tester) async {
+    await open(tester);
     await start(tester);
     for (int step = 0; step < 4; step += 1) {
       expect(find.text('Step ${step + 1} of 4'), findsOneWidget);
       await tester.tap(find.text('Skip step'));
       await run(tester, 100);
     }
-    expect(find.textContaining('Your exercise starts next.'), findsOneWidget);
     expect(find.textContaining('tap the pause button'), findsOneWidget);
-    await run(tester, 8800);
-    expect(find.text('Open'), findsOneWidget);
     expect(driver.disposeCalls, 1);
+    await run(tester, 8800);
+    expect(find.text('Done'), findsOneWidget);
+  });
+
+  testWidgets('it can start at any topic, with or without the camera', (
+    tester,
+  ) async {
+    Future<void> choose(String topic) async {
+      await tester.tap(find.text('Choose a topic'));
+      await run(tester, 800);
+      await tester.tap(find.text(topic));
+      await run(tester, 600);
+      expect(find.text(topic), findsOneWidget);
+    }
+
+    await open(tester);
+    await choose('Keep pace with the guide');
+    await start(tester);
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+    expect(find.text('Next, move with the instructor'), findsOneWidget);
+    await tester.tap(find.byType(MotionCloseButton));
+    await run(tester, 600);
+
+    await open(tester);
+    await choose('Use a suggestion');
+    await tester.tap(find.text('Practice without the camera'));
+    await run(tester, 3600);
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    expect(find.text('Raise your arms a little higher'), findsOneWidget);
+  });
+
+  testWidgets('a screen reader leaves what the coach says to the voice', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await open(tester);
+    await start(tester);
+    body.wait(60);
+    await run(tester, 100);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel("You're in view")),
+      isNot(isSemantics(isLiveRegion: true)),
+    );
+    handle.dispose();
+    await run(tester, 2400);
   });
 
   testWidgets('the Back button turns the camera off before it leaves', (
