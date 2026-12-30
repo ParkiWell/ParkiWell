@@ -21,6 +21,7 @@ import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_timeline.dart';
 import 'package:parkiwell/motion_coach/motion_report_tools.dart';
 import 'package:parkiwell/motion_coach/motion_report_track.dart';
+import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:parkiwell/services/open_work.dart';
@@ -82,6 +83,27 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  /// Saves what a session counted, as the session does before its report opens.
+  Future<MotionSessionRecord> count(
+    String exercise,
+    int repetitions, {
+    bool endedEarly = false,
+    MotionSessionHistory? into,
+  }) async {
+    final MotionSessionRecord count = countOfExercise(
+      motionExerciseById(exercise),
+      repetitions: repetitions,
+      endedEarly: endedEarly,
+    );
+    await saveMotionRoutine(
+      count,
+      const <String, Object?>{},
+      history: into ?? history,
+      onLogged: (MotionSessionRecord record) async => logged.add(record),
+    );
+    return count;
+  }
+
   /// Opens the report above another page, so that leaving it can be tested.
   Future<void> openReport(
     WidgetTester tester, {
@@ -96,6 +118,9 @@ void main() {
     bool endedEarly = false,
   }) async {
     useTallScreen(tester);
+    final MotionSessionRecord? kept = source == MotionVideoSource.other
+        ? null
+        : await count(exercise, counted, endedEarly: endedEarly, into: into);
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.lightTheme(), home: const Text('Exercise')),
     );
@@ -112,8 +137,7 @@ void main() {
                   deleteWhenDone: deleteWhenDone,
                   recordedNow: recordedNow,
                   liveSamples: live,
-                  countedRepetitions: counted,
-                  endedEarly: endedEarly,
+                  count: kept,
                 ),
                 tools: platform.tools,
                 library: library,
@@ -784,7 +808,7 @@ void main() {
           exercise: motionExerciseById(_reach),
           videoPath: video(),
           source: MotionVideoSource.inAppFrontCamera,
-          countedRepetitions: 4,
+          count: await count(_reach, 4),
         ),
         tools: platform.tools,
         library: library,

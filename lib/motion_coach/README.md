@@ -50,11 +50,10 @@ Two product modes, per the engine repo's design docs:
   and discarded. Only derived numbers (scores, rep measurements, allowlisted
   sentences) are stored in encrypted history and can be deleted in the app.
   Signed-in users can back up these results.
-- One save per session. The report saves a single exercise, and
-  `saveMotionRoutine` saves a routine. A practice is saved when at least one
-  repetition was counted live, even if the video could not be measured. A
-  single exercise is saved with its count before the video is analyzed, and the
-  report then takes the place of that record.
+- One save per session. `saveMotionRoutine` saves a routine, and the count of a
+  single exercise before the camera closes. A practice is saved when at least one
+  repetition was counted live, even if the video could not be measured. The
+  report of a single exercise then takes the place of the count, under its id.
 - One match score. `movementMatchScore` in the engine is the mean of the
   measured repetition scores. It needs three repetitions and a reference that
   was measured from a video. Stored sessions of earlier versions are corrected

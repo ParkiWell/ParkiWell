@@ -4,17 +4,44 @@ import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../singleton.dart';
+import 'motion_analysis.dart' show motionCoachEngineVersion;
 import 'motion_exercise_catalog.dart';
 import 'motion_session_history.dart';
 
-/// Saves a finished routine once in each place that keeps it.
+/// What the live session counted of a single [exercise]. No report describes it
+/// yet, and one that follows takes its id.
+MotionSessionRecord countOfExercise(
+  MotionExerciseDefinition exercise, {
+  required int repetitions,
+  required bool endedEarly,
+}) => MotionSessionRecord.fromMotionCheck(
+  exerciseId: exercise.exerciseId,
+  exerciseTitle: exercise.shortTitle,
+  completedAt: DateTime.now(),
+  assessed: false,
+  coverage: 0,
+  completedRepetitions: repetitions,
+  targetRepetitions: exercise.maximumRecordingRepetitions,
+  // An exercise asks for a range such as 3 to 5 repetitions, so the lower
+  // number completes it.
+  status: repetitions >= exercise.minimumRecordingRepetitions
+      ? MotionStepStatus.completed
+      : endedEarly
+      ? MotionStepStatus.endedEarly
+      : MotionStepStatus.timeLimit,
+  engineVersion: motionCoachEngineVersion,
+  repetitions: const <MotionSessionRep>[],
+);
+
+/// Saves a finished routine, or the count of a single exercise, once in each
+/// place that keeps it.
 ///
 /// Returns whether it is in Motion Coach's own history. The recovery log and
 /// the account backup are best effort, because a failure there must not keep
 /// the person from their results. [onLogged] replaces the recovery log and
 /// the backup in tests.
 ///
-/// A routine without a single repetition is no practice and is saved nowhere.
+/// A session without a single repetition is no practice and is saved nowhere.
 /// How well the camera could measure it makes no difference. Saving the same
 /// record again adds nothing twice, so a failed attempt can be repeated.
 Future<bool> saveMotionRoutine(
