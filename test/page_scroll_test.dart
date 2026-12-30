@@ -330,13 +330,21 @@ void main() {
         );
       }
 
-      // The content reaches the dock, fades above it, and is gone beside the
-      // button.
+      // The content reaches the dock, fades above it, and is gone around the
+      // round ends of the button.
       expect(at(200, button.top - 60), const Color(0xFFFF0000));
       final fading = at(200, button.top - 16);
       expect(fading, isNot(const Color(0xFFFF0000)));
-      for (final y in [button.top + 1, button.center.dy, button.bottom + 4]) {
-        expect(at(4, y), AppTheme.lightColors.background, reason: 'at $y');
+      for (final spot in [
+        button.topLeft + const Offset(2, 2),
+        button.bottomRight + const Offset(-3, -3),
+        button.bottomCenter + const Offset(0, 4),
+      ]) {
+        expect(
+          at(spot.dx, spot.dy),
+          AppTheme.lightColors.background,
+          reason: 'at $spot',
+        );
       }
     });
   }
