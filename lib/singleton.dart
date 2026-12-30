@@ -747,6 +747,8 @@ class Singleton extends ChangeNotifier {
   String? consumeLastCommunityError() => _community.consumeLastCommunityError();
   String? consumeLastCommunitySupportMessage() =>
       _community.consumeLastCommunitySupportMessage();
+  bool get hasCommunityDrafts => _community.hasDrafts;
+  Future<bool> hasUnsentBlocks() => _community.hasUnsentBlocks();
   String communityDraft(String key) => _community.communityDraft(key);
   Future<void> saveCommunityDraft(String key, String text) =>
       _community.saveCommunityDraft(key, text);

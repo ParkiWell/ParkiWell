@@ -194,6 +194,8 @@ class CommunityStore {
     }
   }
 
+  bool get hasDrafts => _communityDrafts.isNotEmpty;
+
   /// The unfinished text for [key], or an empty string.
   String communityDraft(String key) => _communityDrafts[key] ?? '';
 
@@ -727,6 +729,24 @@ class CommunityStore {
     for (final op in prefs.getStringList(_pendingBlockOpsKey) ?? const [])
       _memberOfBlockOp(op),
   };
+
+  /// True while a block or an unblock is only on this device.
+  Future<bool> hasUnsentBlocks() async =>
+      _pendingBlockMembers(await SharedPreferences.getInstance()).isNotEmpty;
+
+  /// Tries to send them before signing out removes them. A connection that
+  /// hangs does not hold up the sign-out.
+  Future<void> sendBlocks() async {
+    if (!await hasUnsentBlocks()) return;
+    try {
+      await Future(() async {
+        await blockedUserIds();
+        await _flushPendingBlockOps();
+      }).timeout(const Duration(seconds: 5));
+    } catch (error, stackTrace) {
+      _logger.warning('The blocks were not sent', error, stackTrace);
+    }
+  }
 
   Future<void>? _blockFlush;
 

@@ -766,6 +766,7 @@ class AccountLifecycle {
   /// Sign out current user while preserving app preferences like theme.
   Future<bool> signOut() async {
     try {
+      await _community.sendBlocks();
       final cloudSignedOut = await _cloud.signOut();
       _sync.endAccountUse();
 
