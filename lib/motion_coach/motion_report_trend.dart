@@ -163,7 +163,7 @@ class _Chart extends StatelessWidget {
                 ],
                 label: text.labelMedium!,
                 line: colors.primary,
-                ground: colors.background,
+                ground: colors.surface,
                 grid: colors.border,
                 // The values sit inside a drawing of a fixed height. The words
                 // above it and the list of sessions repeat them at full size.

@@ -158,12 +158,12 @@ class MotionExerciseDefinition {
   /// What the instructions ask the person to sit on or to hold.
   String get equipment => _usesSupport ? 'a stable support' : 'a stable chair';
 
-  /// The same as a short fact, which stays on one line.
+  /// The same as a short fact.
   String get equipmentLabel => _usesSupport
-      ? 'Support\u00A0to\u00A0hold'
+      ? 'Support to hold'
       : posture == MotionExercisePosture.seated || exerciseId == 'sit_to_stand'
       ? 'Chair'
-      : 'Chair\u00A0to\u00A0hold';
+      : 'Chair to hold';
 
   MotionCameraFeedback get cameraFeedback => !isMeasurable
       ? MotionCameraFeedback.none

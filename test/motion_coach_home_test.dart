@@ -197,7 +197,10 @@ void main() {
     expect(find.text('Leg curls'), findsNothing);
     // One row says how much there is to do, what it takes, and what the
     // camera can do.
-    expect(find.text('3 to 5 repetitions · Chair'), findsNWidgets(3));
+    expect(
+      find.text('3\u00A0to\u00A05\u00A0repetitions · Chair'),
+      findsNWidgets(3),
+    );
     expect(find.text('Counts and compares'), findsNWidgets(3));
     expect(find.text('Without the camera'), findsNothing);
 

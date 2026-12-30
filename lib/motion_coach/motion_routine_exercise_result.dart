@@ -63,7 +63,8 @@ class MotionRoutineExerciseResult extends StatelessWidget {
         const SizedBox(height: 2),
         Row(
           children: <Widget>[
-            if (isDone) ...<Widget>[
+            // Large text needs the width, and the words say the same.
+            if (isDone && !usesLargeText(context)) ...<Widget>[
               Icon(
                 AppIcons.checkCircle,
                 size: scaledIconSize(context, 18),

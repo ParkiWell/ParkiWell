@@ -523,7 +523,13 @@ class _ExerciseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return _HomeRow(
       title: exercise.shortTitle,
-      facts: exercise.rowFacts,
+      // Each fact stays on one line, unless large text needs the space to break.
+      facts: usesLargeText(context)
+          ? exercise.rowFacts
+          : [
+              for (final fact in exercise.rowFacts)
+                fact.replaceAll(' ', '\u00A0'),
+            ],
       note: exercise.cameraFeedback.label,
       picture: DecoratedBox(
         decoration: BoxDecoration(

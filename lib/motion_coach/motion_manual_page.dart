@@ -61,8 +61,8 @@ class _MotionManualPageState extends State<MotionManualPage> {
     final MotionExerciseDefinition exercise = widget.exercise;
     final double height =
         (MediaQuery.sizeOf(context).height *
-                (usesLargeText(context) ? 0.3 : 0.42))
-            .clamp(200.0, 560.0);
+                (usesLargeText(context) ? 0.24 : 0.34))
+            .clamp(150.0, 560.0);
     return AppPage(
       title: exercise.shortTitle,
       dock: ModernButton(
@@ -99,9 +99,9 @@ class _MotionManualPageState extends State<MotionManualPage> {
             Text(exercise.instructions, style: text.bodyLarge),
             const SizedBox(height: AppSpace.s3),
             Text(
-              'Follow the demonstration at your own pace. Repetitions '
-              "won't be counted. When you finish, mark the exercise as "
-              'complete to add it to your practice history.',
+              "Follow along at your own pace. Repetitions won't be counted. "
+              'When you finish, mark the exercise as complete to add it to '
+              'your practice history.',
               style: text.bodyLarge,
             ),
             const SizedBox(height: AppSpace.s3),

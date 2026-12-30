@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/smooth_size.dart';
 
@@ -29,7 +30,7 @@ class MotionDisclosure extends StatefulWidget {
     key: key,
     header: Builder(
       builder: (BuildContext context) =>
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          WholeWordText(title, style: Theme.of(context).textTheme.titleMedium),
     ),
     startsOpen: startsOpen,
     child: child,
