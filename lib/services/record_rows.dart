@@ -111,7 +111,9 @@ extension type const MedicationRow(List<String> _row) implements List<String> {
   /// When the person stopped the medication. Null while it is in use.
   DateTime? get endsAt => _localTime(_cell(_row, 6));
 
-  bool isStoppedAt(DateTime now) => !(endsAt?.isAfter(now) ?? true);
+  /// It does not depend on the time. After a flight to the west, the local time
+  /// of a stop can be hours ahead.
+  bool get isStopped => endsAt != null;
 
   /// The fields that the queue and the account store. The account keeps them as
   /// one text, so a new field needs no change of the database, and an earlier

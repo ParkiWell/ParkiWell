@@ -200,7 +200,11 @@ class RecordChanges {
       details: details,
       days: days,
       times: doseTimes,
-      startsAt: scheduleStart(at, lastRecorded: _lastOfFormer(medName, at)),
+      startsAt: scheduleStart(
+        at,
+        times: doseTimes,
+        lastRecorded: _lastOfFormer(medName, at),
+      ),
     );
     return await _writeSchedule(id, (_) => row, isNew: true) ? id : null;
   }
@@ -225,7 +229,7 @@ class RecordChanges {
     final inUse = {
       for (final (index, id) in _records.scheduleIDs.indexed)
         if (index < _records.schedule.length &&
-            !MedicationRow(_records.schedule[index]).isStoppedAt(now))
+            !MedicationRow(_records.schedule[index]).isStopped)
           id,
     };
     return _lastRecorded([
@@ -248,7 +252,7 @@ class RecordChanges {
     if (index < 0) return false;
     final at = now ?? DateTime.now();
     final row = MedicationRow(_records.schedule[index]);
-    return !row.isStoppedAt(at) &&
+    return !row.isStopped &&
         !isSameSchedule(
           (days: row.days, times: row.times),
           (days: days, times: doseTimes),
@@ -284,7 +288,7 @@ class RecordChanges {
             ? DateTime(at.year, at.month, at.day)
             : start == NewTimesStart.tomorrow
             ? DateTime(at.year, at.month, at.day + 1)
-            : scheduleStart(at, lastRecorded: last),
+            : scheduleStart(at, times: doseTimes, lastRecorded: last),
       ),
     );
   }

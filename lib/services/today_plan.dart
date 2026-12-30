@@ -404,7 +404,7 @@ class TodayPlan {
 
     final stopped = {
       for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++)
-        if (MedicationRow(schedule[i]).isStoppedAt(now)) scheduleIds[i],
+        if (MedicationRow(schedule[i]).isStopped) scheduleIds[i],
     };
     // Nothing asks for a dose of a medication that the person has stopped. The
     // history still shows that the dose has no record.
@@ -434,7 +434,7 @@ class TodayPlan {
         (id) => doses.hasRecordElsewhere(id, today),
       ),
       hasMedications: schedule.any(
-        (entry) => entry.isNotEmpty && !MedicationRow(entry).isStoppedAt(now),
+        (entry) => entry.isNotEmpty && !MedicationRow(entry).isStopped,
       ),
       hasHistory:
           log.isNotEmpty || recoverySessions.isNotEmpty || doses.all.isNotEmpty,
