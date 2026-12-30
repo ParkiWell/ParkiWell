@@ -35,6 +35,8 @@ import 'package:parkiwell/state/record_sync.dart';
 import 'package:parkiwell/state/sync_status.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+export 'package:parkiwell/state/record_changes.dart' show SavedPractice;
+
 /// The state of the app, and the only part of it that screens use.
 ///
 /// It starts everything in the right order and notifies the screens. The work
@@ -519,7 +521,7 @@ class Singleton extends ChangeNotifier {
   void sortTime({bool descending = true}) =>
       _records.sortTime(descending: descending);
 
-  Future<bool> saveLog(String time, String symptom, String severity) =>
+  Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
   Future<bool> updateLogEntryById(
     String logId,
@@ -529,7 +531,7 @@ class Singleton extends ChangeNotifier {
   ) => _changes.updateLogEntryById(logId, time, symptom, severity);
   Future<bool> deleteLogById(String logId) => _changes.deleteLogById(logId);
 
-  Future<bool> saveSchedule(
+  Future<String?> saveSchedule(
     String medName,
     String details,
     String days, {
@@ -609,19 +611,19 @@ class Singleton extends ChangeNotifier {
   String? normalizeYouTubeVideoId(String input) =>
       _practice.normalizeYouTubeVideoId(input);
 
-  void setTherapyGoals({
+  Future<bool> setTherapyGoals({
     required int weeklySpeech,
     required int weeklyPhysical,
   }) => _changes.setTherapyGoals(
     weeklySpeech: weeklySpeech,
     weeklyPhysical: weeklyPhysical,
   );
-  Future<int> recordPhysicalExerciseSession(
+  Future<SavedPractice?> recordPhysicalExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) =>
       _changes.recordPhysicalExerciseSession(videoId, completedAt: completedAt);
-  Future<int> recordSpeechExerciseSession(
+  Future<SavedPractice?> recordSpeechExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) => _changes.recordSpeechExerciseSession(videoId, completedAt: completedAt);
@@ -678,6 +680,9 @@ class Singleton extends ChangeNotifier {
       _sync.discardDeadLetteredMutations();
   Future<bool> syncPendingMutations() => _sync.syncPendingMutations();
   Future<bool> loadUser() => _sync.loadUser();
+
+  /// See [RecordSync.isAccountFresh].
+  bool get isAccountFresh => _sync.isAccountFresh;
   Future<bool> syncNow({bool includeCommunity = true}) =>
       _sync.syncNow(includeCommunity: includeCommunity);
 

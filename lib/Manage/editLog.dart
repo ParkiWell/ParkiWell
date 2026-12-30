@@ -215,9 +215,11 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
         ? original.storedTime
         : formatLogTimestamp(_chosenTime ?? DateTime.now());
     final entryId = widget.entryId;
-    final known = {..._singleton.logIDs};
-    final saved = entryId == null
+    final newId = entryId == null
         ? await _singleton.saveLog(time, text, severity)
+        : null;
+    final saved = entryId == null
+        ? newId != null
         : await _singleton.updateLogEntryById(entryId, time, text, severity);
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -232,14 +234,10 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     if (_isEditing) {
       showAppMessageOn(messenger, 'Changes saved');
     } else {
-      // The store does not return the id of the new entry. Undo is offered
-      // only when a single new entry can be told apart.
-      final added = _singleton.logIDs.where((id) => !known.contains(id));
-      final id = added.length == 1 ? added.single : null;
       showAppMessageOn(
         messenger,
         '${_symptom ?? 'Symptom'} logged',
-        onUndo: id == null ? null : () => _undo(messenger, id),
+        onUndo: () => _undo(messenger, newId!),
       );
     }
     final navigator = Navigator.of(context);

@@ -2,12 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../Manage/choice_tile.dart' show FieldError;
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import '../widgets/weekly_goal.dart';
 
-typedef GoalSave = void Function(int speech, int movement);
+/// Stores the goals. Returns false when the device did not store them.
+typedef GoalSave = Future<bool> Function(int speech, int movement);
 
 /// Opens the weekly goal editor.
 Future<void> showGoalEditorSheet(
@@ -45,6 +48,29 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   late int _speech = widget.speechGoal;
   late int _movement = widget.movementGoal;
 
+  bool _isSaving = false;
+  bool _hasFailed = false;
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _hasFailed = false;
+    });
+    final isSaved = await widget.onSave(_speech, _movement);
+    if (!mounted) return;
+    if (isSaved) {
+      HapticUtils.success();
+      Navigator.pop(context);
+      return;
+    }
+    HapticUtils.error();
+    setState(() {
+      _isSaving = false;
+      _hasFailed = true;
+    });
+  }
+
   /// A restored backup can hold a goal above the usual maximum. The stepper
   /// needs room for it, or neither of its buttons would work.
   static int _maximumFor(int saved) => math.max(14, saved);
@@ -55,10 +81,8 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
       title: 'Weekly goals',
       action: ModernButton(
         text: 'Save goals',
-        onPressed: () {
-          widget.onSave(_speech, _movement);
-          Navigator.pop(context);
-        },
+        isLoading: _isSaving,
+        onPressed: _save,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -87,6 +111,8 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
               maximum: _maximumFor(widget.speechGoal),
               onChanged: (value) => setState(() => _speech = value),
             ),
+            if (_hasFailed)
+              const FieldError("Couldn't save your goals. Try again."),
           ],
         ),
       ),

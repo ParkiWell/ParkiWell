@@ -58,7 +58,12 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
         );
         return;
       }
-      await _store.add(name);
+      try {
+        await _store.add(name);
+      } catch (_) {
+        if (mounted) _fail("Couldn't save the symptom. Try again.");
+        return;
+      }
     }
     if (!mounted) return;
     HapticUtils.mediumImpact();
@@ -72,7 +77,11 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
 
   Future<void> _remove(String name) async {
     HapticUtils.selectionClick();
-    await _store.remove(name);
+    try {
+      await _store.remove(name);
+    } catch (_) {
+      if (mounted) _fail("Couldn't remove the symptom. Try again.");
+    }
   }
 
   @override

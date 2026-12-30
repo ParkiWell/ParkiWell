@@ -8,6 +8,8 @@ import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/state/record_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'account_fixture.dart';
 
@@ -184,6 +186,33 @@ void main() {
       expect(loads(), 0);
     });
 
+    test('is not downloaded again by a start shortly after', () async {
+      await signIn();
+      await sendEverything();
+      expect(await singleton.loadUser(), isTrue);
+      expect(singleton.isAccountFresh, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList(RecordSync.loadedKey)!.first, adaId);
+
+      later(const Duration(minutes: 6));
+      expect(singleton.isAccountFresh, isFalse);
+      RecordSync.clock = DateTime.now;
+      await singleton.signOut();
+      expect(singleton.isAccountFresh, isFalse);
+      expect(prefs.containsKey(RecordSync.loadedKey), isFalse);
+    });
+
+    test('is not written a second time by "Back up now"', () async {
+      await signIn();
+      await sendEverything();
+      final platform = SharedPreferencesStorePlatform.instance;
+      final counter = _CountedWrites(platform);
+      SharedPreferencesStorePlatform.instance = counter;
+      addTearDown(() => SharedPreferencesStorePlatform.instance = platform);
+      expect(await singleton.syncNow(), isTrue);
+      expect(counter.of(RecordSync.localCacheKey), 1);
+    });
+
     testWidgets('waits while a sheet is open', (tester) async {
       await tester.runAsync(takeADoseElsewhere);
       later(const Duration(minutes: 6));
@@ -260,4 +289,18 @@ void main() {
       expect(singleton.medicationEvents, hasLength(1));
     });
   });
+}
+
+class _CountedWrites extends FullStore {
+  _CountedWrites(super.inner);
+
+  final List<String> _keys = [];
+
+  int of(String key) => _keys.where((other) => other.endsWith(key)).length;
+
+  @override
+  Future<bool> setValue(String type, String key, Object value) {
+    _keys.add(key);
+    return inner.setValue(type, key, value);
+  }
 }

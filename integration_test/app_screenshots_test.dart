@@ -61,7 +61,7 @@ Future<void> main() async {
     await singleton.initialize(isProduction: false);
     singleton.setFirstTime(false);
     singleton.setName('Janet');
-    singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 3);
+    await singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 3);
 
     // Local-only demo seeding: writes the public lists directly since the
     // app itself only creates entries through the synced, ID-backed APIs.

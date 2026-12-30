@@ -109,7 +109,7 @@ Future<void> _loadAccount(
     await singleton.initialize(isProduction: isProduction);
     final prefs = await SharedPreferences.getInstance();
     if (!prefs.containsKey('userID')) return;
-    final loaded = await singleton.loadUser();
+    final loaded = singleton.isAccountFresh || await singleton.loadUser();
     // Discard the stored ID only when the cloud definitively said the
     // profile row is absent. A transient failure at launch must not send a
     // real person back to setup.

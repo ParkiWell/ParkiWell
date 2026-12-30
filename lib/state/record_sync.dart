@@ -118,6 +118,10 @@ class RecordSync {
   Future<void> hydrate() async {
     try {
       final prefs = await _prefs;
+      if (prefs.getStringList(loadedKey) case [final uid, final at]) {
+        final time = DateTime.tryParse(at);
+        if (time != null) _loaded = (uid: uid, at: time);
+      }
       await _noteLeftBehind(prefs);
       final raw = prefs.getString(localCacheKey);
       if (raw == null || raw.isEmpty) return;
@@ -464,8 +468,10 @@ class RecordSync {
       return false;
     }
 
+    final mayAsk = _account.backupOwner != null || _account.deletion != null;
     await replayPendingMutations();
-    _notify();
+    // Without an account that may be asked, nothing has changed.
+    if (mayAsk) _notify();
     return _queue.engine.pendingCount == 0 &&
         !_motion.hasSweepPending(await _prefs);
   }
@@ -482,8 +488,39 @@ class RecordSync {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
-  /// When the rows of the account last came to this device.
-  DateTime? _loadedAt;
+  /// The account whose rows were stored on this device last, and when. A new
+  /// start of the app reads it, because opening the app twice in a few minutes
+  /// must not download every record twice.
+  static const String loadedKey = 'parkiwell_account_loaded_v1';
+  ({String uid, DateTime at})? _loaded;
+
+  Future<void> _noteLoaded(String uid) async {
+    final loaded = _loaded = (uid: uid, at: clock());
+    final prefs = await _prefs;
+    // The person can have signed out meanwhile.
+    if (!identical(loaded, _loaded)) return;
+    await prefs.setStringList(loadedKey, <String>[
+      loaded.uid,
+      loaded.at.toIso8601String(),
+    ]);
+  }
+
+  Future<void> _forgetLoaded() async {
+    _loaded = null;
+    await (await _prefs).remove(loadedKey);
+  }
+
+  /// True when the records here came from the account in use less than
+  /// [staleAfter] ago.
+  bool get isAccountFresh {
+    final loaded = _loaded;
+    return loaded != null &&
+        loaded.uid == _account.loadOwner &&
+        !_account.isAccountGone &&
+        hasHydratedLocalCache &&
+        // The clock can have been set back, so the distance counts.
+        clock().difference(loaded.at).abs() < staleAfter;
+  }
 
   /// True when the account should be read once the person has finished what
   /// they are doing.
@@ -496,13 +533,9 @@ class RecordSync {
   /// or while the person touches the screen or saves something.
   Future<void> refreshIfStale() async {
     _refreshIsDue = false;
-    final loadedAt = _loadedAt;
-    // The clock can have been set back, so the distance counts.
-    final isFresh =
-        loadedAt != null && clock().difference(loadedAt).abs() < staleAfter;
     if (_account.loadOwner == null ||
         !_status.isOnline ||
-        isFresh ||
+        isAccountFresh ||
         _accountLoad != null) {
       return;
     }
@@ -765,8 +798,10 @@ class RecordSync {
         versions: versions,
       );
       _records.invalidateAnalytics();
-      _loadedAt = clock();
       await persist();
+      if (!isCurrent()) return false;
+      hasHydratedLocalCache = true;
+      if (!localPersistenceFailed) await _noteLoaded(uid);
       if (!isCurrent()) return false;
       await _addSymptomNames(customSymptoms);
       if (!isCurrent()) return false;
@@ -853,7 +888,8 @@ class RecordSync {
         await _community.loadCommunityPosts(limit: 100);
       }
 
-      await persist();
+      // The load has stored the records, unless the device refused them.
+      if (localPersistenceFailed) await persist();
       // Records that cannot be opened yet may hold changes that no backup has.
       if (_setAside.hasAny) return false;
       // loadUser may have left mutations queued (for example a replay batch
@@ -1415,7 +1451,7 @@ class RecordSync {
     _account.epoch += 1;
     _persistGeneration += 1;
     historyMayBeTruncated = false;
-    _loadedAt = null;
+    unawaited(_forgetLoaded());
     _refreshIsDue = false;
   }
 

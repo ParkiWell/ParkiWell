@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
@@ -28,7 +30,7 @@ void main() {
     singleton.recoverySessions.clear();
     // This also drops the comparison that was worked out from the records of
     // the test before.
-    singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    unawaited(singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4));
     // A Wednesday.
     now = DateTime(2026, 12, 23, 7, 20);
     await CareFocusStore.shared.save({CareFocus.medications});

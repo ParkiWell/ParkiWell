@@ -164,9 +164,11 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     final details = _details.text.trim();
     final days = _unreadDays ?? storedDays(_days);
     final times = storedTimes(_times);
-    final known = {..._singleton.scheduleIDs};
-    final saved = id == null
+    final newId = id == null
         ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
+        : null;
+    final saved = id == null
+        ? newId != null
         : await _singleton.updateScheduleEntryById(
             id,
             name,
@@ -186,14 +188,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     if (_isEditing) {
       showAppMessageOn(messenger, 'Changes saved');
     } else {
-      // The store does not return the id of the new medication. Undo is
-      // offered only when a single new one can be told apart.
-      final added = _singleton.scheduleIDs.where((id) => !known.contains(id));
-      final newId = added.length == 1 ? added.single : null;
       showAppMessageOn(
         messenger,
         '$name added',
-        onUndo: newId == null ? null : () => _undo(messenger, newId),
+        onUndo: () => _undo(messenger, newId!),
       );
       if (addsAnother) {
         _startAnother();

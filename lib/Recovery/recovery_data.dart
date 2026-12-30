@@ -103,8 +103,8 @@ class GuidedSession {
       kind == PracticeKind.speech ? '/speechAudio' : '/exerciseVideoScreen';
 }
 
-/// Saves a completed [session] and returns how often it has been done.
-Future<int> recordGuidedSession(
+/// Saves a completed [session]. Returns null when it was not saved.
+Future<SavedPractice?> recordGuidedSession(
   Singleton singleton,
   GuidedSession session,
   DateTime completedAt,

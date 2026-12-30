@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -278,7 +279,7 @@ void main() {
     await singleton.recordPhysicalExerciseSession('AZV3_NfcpVs');
     await symptoms.add('Old name');
     await symptoms.remove('Old name');
-    singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 7);
+    unawaited(singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 7));
     final backup = await singleton.exportBackupJson();
     final before = memory();
 

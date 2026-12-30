@@ -777,6 +777,7 @@ class AccountLifecycle {
           'userID',
           RecordSync.localCacheKey,
           RecordSync.leftBehindKey,
+          RecordSync.loadedKey,
           SharedPreferencesMutationJournalStore.defaultStorageKey,
           ...SetAside.textKeys,
           SetAside.deletedKey,
