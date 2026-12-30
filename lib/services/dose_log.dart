@@ -42,6 +42,29 @@ class DoseRecord {
   DateTime? get slot => isScheduledTime(scheduledAt) ? scheduledAt : null;
 }
 
+/// The one of [records], all of one medication, that is the dose at [slot].
+/// Null when it has none. Of two with the same local time, it is the one nearest
+/// to this moment.
+DoseRecord? recordOfSlot(
+  DateTime slot,
+  Iterable<DoseRecord> records, {
+  required DateTime now,
+}) {
+  Duration distance(DoseRecord record) =>
+      record.scheduledMoment.difference(slot).abs();
+  DoseRecord? nearest;
+  for (final record in records) {
+    if (!record.scheduledAt.isAtSameMomentAs(slot) ||
+        !isDoseOfSlot(record.scheduledMoment, slot, now: now)) {
+      continue;
+    }
+    if (nearest == null || distance(record) < distance(nearest)) {
+      nearest = record;
+    }
+  }
+  return nearest;
+}
+
 /// A recorded dose with the medication it belongs to.
 ///
 /// The times of [record] are on the clock that the person used then. After a
@@ -83,23 +106,27 @@ class DoseLog {
     DoseLog earlier = empty,
   }) {
     final read = Map<Map<String, dynamic>, _ReadEvent?>.identity();
-    final newest = <(String, DateTime), List<_ReadEvent>>{};
+    final sameTime = <(String, DateTime), List<_ReadEvent>>{};
     for (final event in events) {
       final item = read[event] = earlier._read.containsKey(event)
           ? earlier._read[event]
           : _ReadEvent.of(event);
       if (item == null) continue;
-      final answers = newest[(item.scheduleId, item.scheduled)] ??= [];
-      final index = answers.indexWhere(
-        (other) => isOneDose(other.moment, item.moment),
-      );
-      if (index < 0) {
-        answers.add(item);
-      } else if (!item.isOlderThan(answers[index])) {
-        answers[index] = item;
-      }
+      (sameTime[(item.scheduleId, item.scheduled)] ??= []).add(item);
     }
-    final answers = newest.values.expand((items) => items);
+    final answers = [
+      for (final items in sameTime.values)
+        for (final (index, item) in items.indexed)
+          // Of two events with one version, the later one in the list counts.
+          if (!items.indexed.any(
+            (other) =>
+                isOneDose(other.$2.moment, item.moment) &&
+                (other.$1 > index
+                    ? !other.$2.isOlderThan(item)
+                    : item.isOlderThan(other.$2)),
+          ))
+            item,
+    ];
     final all = [for (final item in answers) ?item.dose];
     return DoseLog._(
       all,

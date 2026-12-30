@@ -357,8 +357,13 @@ void main() {
       store.medicationEvents.last['scheduled_local'] = localDoseTime(noon);
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       await tester.scrollUntilVisible(find.text('Additional dose'), 400);
-      expect(find.text('Additional dose'), findsOneWidget);
-      expect(find.text('Scheduled for 12:00 PM'), findsOneWidget);
+      // The dose of today is above the earlier ones.
+      Finder earlier(String text) => find.descendant(
+        of: find.byType(DoseHistoryRow),
+        matching: find.text(text),
+      );
+      expect(earlier('Additional dose'), findsOneWidget);
+      expect(earlier('Scheduled for 12:00 PM'), findsOneWidget);
     });
   });
 

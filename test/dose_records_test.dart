@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/earlier_dose_sheet.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
@@ -491,6 +493,80 @@ void main() {
         if (dose.isOpen) dose.slot,
     ];
 
+    test('never changes a day before today', () async {
+      const times = ['08:00', '08:00,14:00', '00:30,12:00', '09:00,23:00', ''];
+      const days = ['Everyday', 'Every Monday, Wednesday, Friday'];
+      for (var seed = 0; seed < 30; seed++) {
+        final random = Random(seed);
+        store.schedule.clear();
+        store.scheduleIDs.clear();
+        store.medicationEvents.clear();
+        String any(List<String> values) =>
+            values[random.nextInt(values.length)];
+        var now = DateTime(2026, 10, 20, random.nextInt(24));
+        final id = (await store.saveSchedule(
+          'Levodopa',
+          '',
+          any(days),
+          doseTimes: any(times),
+          now: now,
+        ))!;
+        Map<DateTime, String> past() => {
+          for (final day in doseDays(
+            schedule: store.schedule,
+            scheduleIds: store.scheduleIDs,
+            doses: store.doses,
+            first: DateTime(now.year, now.month, now.day - 30),
+            count: 30,
+            now: now,
+          ))
+            day.day: [
+              for (final dose in day.doses)
+                '${dose.slot} ${day.stateOf(dose, now).name}',
+            ].join(', '),
+        };
+
+        for (var step = 0; step < 20; step++) {
+          now = now.add(Duration(minutes: random.nextInt(30 * 60)));
+          final before = past();
+          switch (random.nextInt(5)) {
+            case 0:
+              await store.updateScheduleEntryById(
+                id,
+                'Levodopa',
+                '',
+                any(days),
+                doseTimes: any(times),
+                start: NewTimesStart.values[random.nextInt(2)],
+                now: now,
+              );
+            case 1:
+              await store.stopMedication(id, now: now);
+            case 2:
+              await store.restartMedication(id, now: now);
+            default:
+              // Home also has the late dose of the evening before.
+              final open = dosesAt(now).where((dose) {
+                final slot = dose.slot;
+                return dose.isOpen &&
+                    (slot == null ||
+                        (slot.day == now.day && !slot.isAfter(now)));
+              });
+              if (open.firstOrNull case final dose?) {
+                await store.recordDose(
+                  id,
+                  mark: DoseMark.taken,
+                  now: now,
+                  slot: dose.slot,
+                  isConfirmed: true,
+                );
+              }
+          }
+          expect(past(), before, reason: 'Seed $seed, step $step, $now');
+        }
+      }
+    });
+
     test('in the afternoon has no dose of this morning', () async {
       await add('08:00,12:00,14:30,18:00', at(15));
       expect(openSlots(at(15)), [at(14, 30), at(18)]);
@@ -884,6 +960,80 @@ void main() {
         expect(here.result, DoseResult.saved);
       },
     );
+
+    test('the plan and a new record agree on every dose', () async {
+      for (var seed = 0; seed < 40; seed++) {
+        final random = Random(seed);
+        store.schedule.clear();
+        store.scheduleIDs.clear();
+        store.medicationEvents.clear();
+        addMedication('Levodopa', '08:00,12:00,20:00');
+        final now = at(random.nextInt(24), random.nextInt(60));
+        for (var i = 0; i < 6; i++) {
+          final local = at(
+            const [8, 12, 20][random.nextInt(3)],
+            0,
+            20 + random.nextInt(4),
+          );
+          final moment = local.add(Duration(hours: random.nextInt(41) - 20));
+          final status = const [
+            'taken',
+            'taken',
+            'skipped',
+            'scheduled',
+          ][random.nextInt(4)];
+          store.medicationEvents.add({
+            'id': 'e$i',
+            'schedule_id': 'Levodopa',
+            'medication_name': 'Levodopa',
+            'scheduled_at': moment.toUtc().toIso8601String(),
+            'scheduled_local': local.toIso8601String(),
+            'taken_at': status == 'taken'
+                ? moment.toUtc().toIso8601String()
+                : null,
+            'status': status,
+            'client_updated_at': '2026-12-23T00:00:0${random.nextInt(10)}Z',
+          });
+        }
+        final doses = [
+          for (var day = 20; day < 24; day++)
+            ...dosesOfMedication(
+              schedule: store.schedule,
+              scheduleIds: store.scheduleIDs,
+              doses: store.doses,
+              scheduleId: 'Levodopa',
+              day: at(0, 0, day),
+              now: now,
+            ),
+        ];
+        expect(
+          [for (final dose in doses) ?dose.record?.id],
+          unorderedEquals([for (final dose in store.doses.all) dose.record.id]),
+          reason: 'Seed $seed: each record is shown once.',
+        );
+        for (final dose in doses) {
+          if (dose.slot?.isAfter(now) ?? true) continue;
+          final count = store.doses.all.length;
+          final write = await store.recordDose(
+            'Levodopa',
+            mark: DoseMark.taken,
+            now: now,
+            slot: dose.slot,
+            isConfirmed: true,
+          );
+          expect(
+            write.result,
+            dose.isOpen ? DoseResult.saved : DoseResult.alreadyRecorded,
+            reason: 'Seed $seed: ${dose.slot}',
+          );
+          if (write.change case final change?) {
+            expect(store.doses.all, hasLength(count + 1));
+            await store.undoDose(change);
+            expect(store.doses.all, hasLength(count));
+          }
+        }
+      }
+    });
 
     test('a row without the local time gets the one of this device', () {
       addFromAfar(3);

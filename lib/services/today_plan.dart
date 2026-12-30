@@ -10,7 +10,7 @@ library;
 import 'dart:math' as math;
 
 import 'care_focus.dart';
-import 'dose_changes.dart' show isDoseOfSlot, readMoment;
+import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
@@ -664,24 +664,6 @@ class _DoseBook {
   static (int, int)? _clock(DateTime? slot) =>
       slot == null ? null : (slot.hour, slot.minute);
 
-  /// The record of the dose at [slot], or null when it has none. Of two with
-  /// the same local time, it is the one nearest to this moment.
-  DoseRecord? _recordOf(DateTime slot, List<DoseRecord> records) {
-    Duration distance(DoseRecord record) =>
-        record.scheduledMoment.difference(slot).abs();
-    DoseRecord? nearest;
-    for (final record in records) {
-      if (!record.scheduledAt.isAtSameMomentAs(slot) ||
-          !isDoseOfSlot(record.scheduledMoment, slot, now: _now)) {
-        continue;
-      }
-      if (nearest == null || distance(record) < distance(nearest)) {
-        nearest = record;
-      }
-    }
-    return nearest;
-  }
-
   /// The doses planned on [day] by the schedule of that time, then doses
   /// recorded on it outside the plan, such as one of a deleted medication.
   List<PlannedDose> dosesOn(DateTime day, {bool includeUnplanned = true}) {
@@ -692,7 +674,7 @@ class _DoseBook {
     for (final medication in _medications.values) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
       for (final slot in medication.schedule.slotsOn(day)) {
-        final record = _recordOf(slot, records);
+        final record = recordOfSlot(slot, records, now: _now);
         if (record != null) {
           matched.add(record);
         } else if (_log.isRecordedElsewhere(

@@ -398,38 +398,31 @@ class RecordChanges {
       .where((event) => event['id']?.toString() == eventId)
       .firstOrNull;
 
-  /// The event of [scheduleId] for the dose at the local time [scheduledAt], as
-  /// the plan of the day reads it. Of two events for one dose it is the newest,
-  /// and of two doses with this local time it is the one nearest to it.
-  Map<String, dynamic>? _doseEventAt(
+  /// The newest cleared event of [scheduleId] for [scheduledAt] in this time
+  /// zone. A new record takes its place.
+  Map<String, dynamic>? _clearedEventAt(
     String scheduleId,
-    DateTime scheduledAt, {
-    required DateTime now,
-  }) {
-    Map<String, dynamic>? found;
-    DateTime? foundAt;
+    DateTime scheduledAt,
+  ) {
+    Map<String, dynamic>? newest;
     for (final event in _records.medicationEvents) {
-      if (event['schedule_id']?.toString() != scheduleId) continue;
+      if (event['schedule_id']?.toString() != scheduleId ||
+          DoseMark.of(event['status']) != DoseMark.open) {
+        continue;
+      }
       final times = readDoseTimes(event);
       if (times == null ||
           !times.scheduled.isAtSameMomentAs(scheduledAt) ||
-          !isDoseOfSlot(times.moment, scheduledAt, now: now)) {
+          !times.moment.isAtSameMomentAs(scheduledAt) ||
+          isNewerVersion(
+            newest?['client_updated_at'],
+            event['client_updated_at'],
+          )) {
         continue;
       }
-      final isBehind =
-          foundAt != null &&
-          (isOneDose(foundAt, times.moment)
-              ? isNewerVersion(
-                  found?['client_updated_at'],
-                  event['client_updated_at'],
-                )
-              : foundAt.difference(scheduledAt).abs() <
-                    times.moment.difference(scheduledAt).abs());
-      if (isBehind) continue;
-      found = event;
-      foundAt = times.moment;
+      newest = event;
     }
-    return found;
+    return newest;
   }
 
   static DoseWrite _refused(DoseResult result, {TakenNearby? takenNearby}) =>
@@ -573,7 +566,7 @@ class RecordChanges {
 
     final scheduledAt = slot ?? unscheduledDoseTime(time);
     return _guardDose('$scheduleId@$slot', () {
-      final cleared = _doseEventAt(scheduleId, scheduledAt, now: now);
+      final cleared = _clearedEventAt(scheduleId, scheduledAt);
       return _writeDoseEvent({
         'id': cleared?['id'] ?? _uuid.v4(),
         'schedule_id': scheduleId,
@@ -653,10 +646,11 @@ class RecordChanges {
       return _refused(DoseResult.recordedNearby);
     }
     final scheduledAt = slot ?? unscheduledDoseTime(time);
-    final cleared = _doseEventAt(scheduleId, scheduledAt, now: now);
-    if (cleared != null && DoseMark.of(cleared['status']) != DoseMark.open) {
+    final records = _records.doses.of(scheduleId);
+    if (recordOfSlot(scheduledAt, records, now: now) != null) {
       return _refused(DoseResult.alreadyRecorded);
     }
+    final cleared = _clearedEventAt(scheduleId, scheduledAt);
     if (mark == DoseMark.taken && !isConfirmed) {
       final near = _takenNear(
         scheduleId,
@@ -726,14 +720,10 @@ class RecordChanges {
       if (!isScheduled) identity = unscheduledDoseTime(time);
       // Two events at one moment count as one dose, so this record would hide
       // the other one.
-      final other = _doseEventAt(
-        event['schedule_id'].toString(),
-        identity,
-        now: now,
-      );
-      if (other != null &&
-          other['id'] != event['id'] &&
-          DoseMark.of(other['status']) != DoseMark.open) {
+      final others = _records.doses
+          .of(event['schedule_id'].toString())
+          .where((record) => record.id != eventId);
+      if (recordOfSlot(identity, others, now: now) != null) {
         return _refused(DoseResult.recordedNearby);
       }
     }
