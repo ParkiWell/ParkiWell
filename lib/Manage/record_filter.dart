@@ -3,22 +3,29 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/modern_button.dart' show TextActionButton;
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart';
 
-/// A control that shows which records are in view and opens the choices.
+/// A control that shows which records are in view and opens the choices. One that
+/// leaves records out looks different from one that shows all of them.
 class FilterField extends StatelessWidget {
   final String label;
   final String value;
   final VoidCallback onTap;
+
+  /// Whether [value] leaves records out.
+  final bool isActive;
 
   const FilterField({
     super.key,
     required this.label,
     required this.value,
     required this.onTap,
+    this.isActive = false,
   });
 
   @override
@@ -27,13 +34,15 @@ class FilterField extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.control),
-      side: BorderSide(color: colors.border, width: 1.2),
+      side: isActive
+          ? BorderSide(color: colors.primary, width: AppEdge.strong)
+          : BorderSide(color: colors.border, width: AppEdge.control),
     );
     return Semantics(
       button: true,
       label: '$label, $value',
       child: Material(
-        color: colors.inputBackground,
+        color: isActive ? colors.primaryTint : colors.inputBackground,
         shape: shape,
         child: InkWell(
           customBorder: shape,
@@ -56,8 +65,13 @@ class FilterField extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: textTheme.bodySmall),
-                          Text(value, style: textTheme.titleSmall),
+                          WholeWordText(label, style: textTheme.bodySmall),
+                          WholeWordText(
+                            value,
+                            style: textTheme.titleSmall?.copyWith(
+                              color: isActive ? colors.onPrimaryTint : null,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -73,6 +87,42 @@ class FilterField extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// How many records are in view, and the way back to all of them while a filter
+/// leaves some out.
+class FilteredCount extends StatelessWidget {
+  final String text;
+
+  /// Null without a filter.
+  final VoidCallback? onClear;
+
+  const FilteredCount(this.text, {super.key, this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    final count = Semantics(
+      liveRegion: true,
+      child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSpace.target),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: onClear == null
+            ? count
+            : AdaptiveRow(
+                stackedGap: 0,
+                trailing: TextActionButton(
+                  text: 'Clear filters',
+                  onPressed: onClear,
+                ),
+                child: count,
+              ),
       ),
     );
   }

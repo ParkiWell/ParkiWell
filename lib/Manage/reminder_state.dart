@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/medication_reminder_service.dart';
@@ -38,25 +39,36 @@ class _RemindersBuilderState extends State<RemindersBuilder> {
   late final AppLifecycleListener _lifecycle;
   Reminders? _reminders;
 
+  /// Tells when this is on screen again. The page of the reminders, and the one
+  /// in Profile, can have changed them in the meantime. It is read through its
+  /// notifier, because a dependency would rebuild this on each tab change.
+  ValueListenable<TickerModeData>? _tickerMode;
+
   @override
   void initState() {
     super.initState();
     _service.status.addListener(_read);
+    _read();
     _lifecycle = AppLifecycleListener(onResume: _read);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The reminders can have changed while another page was on top of this one,
-    // and the tickers of a covered page stop.
-    TickerMode.valuesOf(context);
-    _read();
+    final tickerMode = TickerMode.getValuesNotifier(context);
+    if (identical(tickerMode, _tickerMode)) return;
+    _tickerMode?.removeListener(_onTickerMode);
+    _tickerMode = tickerMode..addListener(_onTickerMode);
+  }
+
+  void _onTickerMode() {
+    if (_tickerMode!.value.enabled) _read();
   }
 
   @override
   void dispose() {
     _service.status.removeListener(_read);
+    _tickerMode?.removeListener(_onTickerMode);
     _lifecycle.dispose();
     super.dispose();
   }

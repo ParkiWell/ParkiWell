@@ -6,17 +6,21 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/canvas_rows.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
+import '../widgets/status_card.dart';
 import '../widgets/updates_while_shown.dart';
 import 'confirm_delete.dart';
 import 'dose_day_listener.dart';
 import 'dose_days_chart.dart';
 import 'dose_hero.dart';
 import 'dose_history_screen.dart';
-import 'dose_thread.dart';
+import 'dose_list.dart';
 import 'earlier_dose_sheet.dart';
 import 'editSchedule.dart';
 import 'health_records.dart';
@@ -41,6 +45,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   /// Null after the medication was deleted, here or on another device.
   MedicationEntry? _entry;
   List<DoseDay> _week = const [];
+
+  /// See [DoseHero.isRecordedElsewhere].
+  bool _isRecordedElsewhere = false;
   LaterDose? _upNext;
 
   /// The recorded doses before today, which has its own section.
@@ -56,6 +63,10 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     final entry = _entry = MedicationEntry.find(singleton, widget.scheduleId);
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
+    _isRecordedElsewhere =
+        entry != null &&
+        singleton.doses.hasRecordElsewhere(entry.id, today) &&
+        day.doses.every((dose) => !dose.isOpen);
     _upNext = laterDose(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
@@ -76,17 +87,20 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             record: record,
           ),
     ];
-    _week = history.isEmpty
+    final week = doseDays(
+      schedule: singleton.schedule,
+      scheduleIds: singleton.scheduleIDs,
+      doses: singleton.doses,
+      scheduleId: widget.scheduleId,
+      first: DateTime(today.year, today.month, today.day - 6),
+      count: 7,
+      now: now,
+    );
+    // Before the first record, and long after the last one, a chart has nothing
+    // to show.
+    _week = history.isEmpty || week.every((day) => day.doses.isEmpty)
         ? const []
-        : doseDays(
-            schedule: singleton.schedule,
-            scheduleIds: singleton.scheduleIDs,
-            doses: singleton.doses,
-            scheduleId: widget.scheduleId,
-            first: DateTime(today.year, today.month, today.day - 6),
-            count: 7,
-            now: now,
-          );
+        : week;
   }
 
   void _markTaken(List<PlannedDose> doses) =>
@@ -135,14 +149,65 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     );
   }
 
+  Future<void> _stop(String name) async {
+    HapticUtils.lightImpact();
+    final stops = await showChoiceDialog<bool>(
+      context,
+      title: 'Stop $name?',
+      message:
+          "ParkiWell won't ask about its doses or send reminders for it "
+          'anymore. Your dose history stays, and you can start it again at any '
+          'time.',
+      primary: const DialogChoice('Stop medication', true),
+    );
+    if (stops != true || !mounted) return;
+    await _change(
+      singleton.stopMedication(widget.scheduleId),
+      done: '$name stopped',
+      failed: "Couldn't stop the medication. Try again.",
+      undo: singleton.restartMedication,
+    );
+  }
+
+  Future<void> _restart(String name) async {
+    HapticUtils.lightImpact();
+    await _change(
+      singleton.restartMedication(widget.scheduleId),
+      done: '$name started again',
+      failed: "Couldn't start the medication again. Try again.",
+    );
+  }
+
+  /// Says what became of a change to the medication, and stays on the page,
+  /// which shows it.
+  Future<void> _change(
+    Future<bool> change, {
+    required String done,
+    required String failed,
+    Future<bool> Function(String id)? undo,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final id = widget.scheduleId;
+    final isDone = await change;
+    if (!messenger.mounted) return;
+    isDone ? HapticUtils.mediumImpact() : HapticUtils.error();
+    showAppMessageOn(
+      messenger,
+      isDone ? done : failed,
+      onUndo: isDone && undo != null ? () => undo(id) : null,
+    );
+  }
+
   Future<void> _delete(String name) async {
     HapticUtils.lightImpact();
     final confirmed = await confirmDelete(
       context,
       title: 'Delete $name?',
       message:
-          'This deletes its schedule and reminders. Doses you recorded stay in '
-          'your dose history, where you can still correct them.',
+          'This deletes its schedule and reminders for good. Doses you '
+          'recorded stay in your dose history, where you can still correct '
+          'them.\n\nTo keep the schedule for later, stop the medication '
+          'instead.',
       keepLabel: 'Keep medication',
     );
     if (!confirmed || !mounted) return;
@@ -182,12 +247,21 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     final hasPlan = day.doses.isNotEmpty;
     // A medication without dose times can be taken again on the same day.
     final canRecordExtra =
+        !entry.isStopped &&
         !recorder.isSettling &&
         (!hasPlan || (entry.times.isEmpty && day.isComplete));
     // The card already shows a dose that needs a record now.
-    final onCard = moment?.phase == DosePhase.later
-        ? const <PlannedDose>[]
-        : moment?.doses ?? const [];
+    final onCard = moment?.isWaiting ?? false
+        ? moment!.doses
+        : const <PlannedDose>[];
+    final endsAt = entry.endsAt;
+    final large = usesLargeText(context);
+    // With large text the strength fills several lines, and the button of the
+    // card has to be in the first view.
+    final detailsLast = large && (onCard.isNotEmpty || entry.isStopped);
+    final details = entry.details.isEmpty
+        ? null
+        : Text(entry.details, style: textTheme.bodyMedium);
     final others = [
       for (final dose in day.doses)
         if (!onCard.any((shown) => shown.key == dose.key)) dose,
@@ -199,22 +273,47 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         children: [
           Semantics(
             header: true,
-            child: Text(entry.name, style: textTheme.headlineMedium),
+            child: WholeWordText(
+              entry.name,
+              style: large ? textTheme.titleLarge : textTheme.headlineMedium,
+            ),
           ),
-          if (entry.details.isNotEmpty) ...[
+          if (details != null && !detailsLast) ...[
             const SizedBox(height: AppSpace.s1),
-            Text(entry.details, style: textTheme.bodyMedium),
+            details,
           ],
-          const SizedBox(height: AppSpace.s6),
-          DoseHero(
-            moment: moment,
-            settled: settled,
-            day: day,
-            upNext: _upNext,
-            showName: false,
-            onTaken: _markTaken,
-            onMore: _askAbout,
-          ),
+          SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
+          if (endsAt != null)
+            StatusCard(
+              title: stoppedLabel(endsAt, DateTime.now()),
+              leadsWithActions: true,
+              lines: const [
+                "ParkiWell doesn't ask about its doses or send reminders for "
+                    'it.',
+              ],
+              actions: [
+                ModernButton(
+                  text: 'Start again',
+                  isOutlined: true,
+                  onPressed: () => _restart(entry.name),
+                ),
+              ],
+            )
+          else
+            DoseHero(
+              moment: moment,
+              settled: settled,
+              day: day,
+              upNext: _upNext,
+              showName: false,
+              isRecordedElsewhere: _isRecordedElsewhere,
+              onTaken: _markTaken,
+              onMore: _askAbout,
+            ),
+          if (details != null && detailsLast) ...[
+            const SizedBox(height: AppSpace.s4),
+            details,
+          ],
           if (canRecordExtra) ...[
             const SizedBox(height: AppSpace.s3),
             ModernButton(
@@ -229,10 +328,10 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: "Today's doses"),
             const SizedBox(height: AppSpace.heading),
-            DoseThread(
+            DoseList(
               doses: others,
               showName: false,
-              animate: recorder.isSettling,
+              isSettling: recorder.isSettling,
               onTaken: (dose) => _markTaken([dose]),
               onOpen: (dose) => _askAbout([dose]),
             ),
@@ -240,15 +339,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           const SizedBox(height: AppSpace.section),
           const SectionHeading(title: 'Schedule'),
           const SizedBox(height: AppSpace.s2),
-          Text(
-            describeDaysAndTimes(
-              context,
-              weekdays: entry.weekdays,
-              times: entry.times,
-              daysText: entry.daysText,
-            ),
-            style: textTheme.bodyLarge,
-          ),
+          Text(describeSchedule(context, entry), style: textTheme.bodyLarge),
           if (_week.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),
@@ -285,30 +376,51 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               DoseHistoryRow(
                 dose,
                 showsName: false,
+                isAdditional: isAdditionalDose(
+                  dose,
+                  _earlier.where(
+                    (other) => DateUtils.isSameDay(
+                      other.record!.scheduledAt,
+                      dose.record!.scheduledAt,
+                    ),
+                  ),
+                ),
                 onOpen: () => askAboutDoses(context, recorder, [dose]),
               ),
             ],
-            const SizedBox(height: AppSpace.s2),
-            Center(
-              child: TextActionButton(
-                text: 'View dose history',
-                onPressed: _openHistory,
-              ),
-            ),
+            CanvasRow(title: 'Dose history', onTap: _openHistory),
           ],
           const SizedBox(height: AppSpace.section),
-          ModernButton(
-            text: 'Edit medication',
-            icon: AppIcons.edit,
-            isOutlined: true,
-            onPressed: _edit,
-          ),
-          const SizedBox(height: AppSpace.tight),
-          TextActionButton(
-            text: 'Delete medication',
-            icon: AppIcons.delete,
-            isDestructive: true,
-            onPressed: () => _delete(entry.name),
+          // The buttons move up when the medication is stopped, and the last one
+          // deletes it.
+          SettleTouches(
+            trigger: entry.isStopped,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ModernButton(
+                  text: 'Edit medication',
+                  icon: AppIcons.edit,
+                  isOutlined: true,
+                  onPressed: _edit,
+                ),
+                if (!entry.isStopped) ...[
+                  const SizedBox(height: AppSpace.s3),
+                  ModernButton(
+                    text: 'Stop this medication',
+                    isOutlined: true,
+                    onPressed: () => _stop(entry.name),
+                  ),
+                ],
+                const SizedBox(height: AppSpace.s6),
+                TextActionButton(
+                  text: 'Delete medication',
+                  icon: AppIcons.delete,
+                  isDestructive: true,
+                  onPressed: () => _delete(entry.name),
+                ),
+              ],
+            ),
           ),
         ],
       ),

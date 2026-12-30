@@ -130,6 +130,8 @@ void main() {
 
   testWidgets('a save rebuilds only the visible tab', (tester) async {
     await openAllTabs(tester);
+    singleton.openView(TabView.symptoms);
+    await tester.pumpAndSettle();
     await show(tester, AppTab.profile);
     final counts = await rebuilds(() async {
       await save(tester, 'Stiffness');

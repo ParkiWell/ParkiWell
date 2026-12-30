@@ -154,15 +154,21 @@ void main() {
       expect(find.text('3 symptom entries'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'Tremor');
-      expect(find.text('2 symptom entries'), findsOneWidget);
+      expect(find.text('2 matching entries'), findsOneWidget);
       expect(find.byType(SymptomRow), findsNWidgets(2));
 
       await choose(tester, 'Period', 'Last 14 days');
-      expect(find.text('1 symptom entry'), findsOneWidget);
+      expect(find.text('1 matching entry'), findsOneWidget);
       expect(find.text('left hand'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'All symptoms');
-      expect(find.text('2 symptom entries'), findsOneWidget);
+      expect(find.text('2 matching entries'), findsOneWidget);
+
+      // One tap leads back to all entries from a list that has matches.
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 symptom entries'), findsOneWidget);
+      expect(find.text('Clear filters'), findsNothing);
     });
 
     testWidgets('no match and no entry at all are different', (tester) async {

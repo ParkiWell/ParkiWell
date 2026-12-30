@@ -11,7 +11,6 @@ import '../widgets/modern_button.dart';
 import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
 import 'record_filter.dart';
-import 'record_summary.dart';
 import 'saved_symptom.dart';
 import 'symptom_row.dart';
 
@@ -138,7 +137,7 @@ class _LogScreenState extends State<LogScreen>
             ? PageScroll(
                 child: const EmptyState(
                   title: 'No symptom entries yet',
-                  body: 'Log a symptom to start building your history.',
+                  body: 'Your recorded symptoms will appear here.',
                 ),
               )
             : _buildList(context),
@@ -168,11 +167,13 @@ class _LogScreenState extends State<LogScreen>
     final symptom = FilterField(
       label: 'Symptom',
       value: _symptom ?? 'All symptoms',
+      isActive: _symptom != null,
       onTap: _chooseSymptom,
     );
     final period = FilterField(
       label: 'Period',
       value: _range?.title ?? 'All time',
+      isActive: _range != null,
       onTap: _chooseRange,
     );
     return Column(
@@ -194,28 +195,19 @@ class _LogScreenState extends State<LogScreen>
             ),
           ),
         const SizedBox(height: AppSpace.s2),
-        AdaptiveRow(
-          stackedGap: 0,
-          trailing: TextActionButton(
-            text: 'Share a summary',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => RecordSummaryScreen(
-                  range: _range ?? TrendRange.threeMonths,
-                ),
-              ),
-            ),
-          ),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              _count == 1 ? '1 symptom entry' : '$_count symptom entries',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-        ),
-        if (_count == 0 && _isFiltered) ...[
-          const SizedBox(height: AppSpace.s4),
+        if (_count > 0)
+          FilteredCount(
+            _isFiltered
+                ? (_count == 1
+                      ? '1 matching entry'
+                      : '$_count matching entries')
+                : _count == 1
+                ? '1 symptom entry'
+                : '$_count symptom entries',
+            onClear: _isFiltered ? _clearFilters : null,
+          )
+        else ...[
+          const SizedBox(height: AppSpace.s2),
           EmptyState(
             title: 'No matching entries',
             body: 'No symptom entries match the selected symptom and period.',

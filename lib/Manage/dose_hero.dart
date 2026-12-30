@@ -9,6 +9,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/silk.dart';
 import '../widgets/smooth_size.dart';
 import '../widgets/status_card.dart';
@@ -27,6 +28,10 @@ class DoseHero extends StatelessWidget {
   /// card confirms this answer before it moves on.
   final DoseMark? settled;
   final bool showName;
+
+  /// True when the doses of today belong to records of another medication or
+  /// another time, so that [day] is empty although they are recorded.
+  final bool isRecordedElsewhere;
   final ValueChanged<List<PlannedDose>> onTaken;
   final ValueChanged<List<PlannedDose>> onMore;
 
@@ -39,6 +44,7 @@ class DoseHero extends StatelessWidget {
     this.upNext,
     this.settled,
     this.showName = true,
+    this.isRecordedElsewhere = false,
   });
 
   @override
@@ -71,9 +77,10 @@ class DoseHero extends StatelessWidget {
   Widget _buildMoment(BuildContext context, DoseMoment moment) {
     final body = DoseToRecord(
       doses: moment.doses,
-      timing: (style) => Text(
-        scheduledLabel(context, moment.slot, DateTime.now()),
-        style: style,
+      timing: (style) => WholeWordText(
+        doseTiming(context, moment.slot, DateTime.now()),
+        // One line of large text needs no room between lines.
+        style: usesLargeText(context) ? style?.copyWith(height: 1.2) : style,
       ),
       isNotRecorded: moment.phase != DosePhase.due,
       showName: showName,
@@ -83,12 +90,14 @@ class DoseHero extends StatelessWidget {
     final mark = settled;
     return HeroSurface(
       seed: 1.3,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.card,
-        AppSpace.s6,
-        AppSpace.card,
-        AppSpace.s4,
-      ),
+      padding: usesLargeText(context)
+          ? const EdgeInsets.all(AppSpace.s4)
+          : const EdgeInsets.fromLTRB(
+              AppSpace.card,
+              AppSpace.s6,
+              AppSpace.card,
+              AppSpace.s4,
+            ),
       child: mark == null
           ? body
           // The confirmation takes the exact place of the content it confirms,
@@ -112,24 +121,19 @@ class DoseHero extends StatelessWidget {
 
   Widget _buildResting(BuildContext context, DoseMoment? later) {
     final following = upNext;
-    final next = later == null
-        ? following == null
-              ? null
-              : laterDoseLabel(context, following, DateTime.now())
-        : 'Next dose today at ${clockTime(context, later.slot!)}';
-    final isComplete = later == null && day.isComplete;
+    final isComplete = later == null && (day.isComplete || isRecordedElsewhere);
     return StatusCard(
-      title: isComplete
-          ? showName
-                ? "Today's medications are recorded"
-                : "Today's doses are recorded"
-          : later != null
-          ? 'No doses to record right now'
+      title: later != null
+          ? 'Next dose today at ${clockTime(context, later.slot!)}'
+          : isComplete
+          ? "All of today's doses are recorded"
           : 'No doses scheduled today',
       lines: [
-        if (isComplete)
+        if (later != null && showName) doseNames(later.doses),
+        if (isComplete && day.doses.isNotEmpty)
           doseCounts(taken: day.takenCount, skipped: day.skippedCount),
-        ?next,
+        if (later == null && following != null)
+          laterDoseLabel(context, following, DateTime.now()),
       ],
       tone: isComplete ? StatusTone.done : StatusTone.neutral,
       icon: isComplete ? null : AppIcons.clock,

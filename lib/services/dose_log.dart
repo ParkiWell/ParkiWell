@@ -124,11 +124,16 @@ class DoseLog {
       (item) =>
           item.$1 == scheduleId &&
           !isScheduledTime(item.$2) &&
-          item.$2.year == day.year &&
-          item.$2.month == day.month &&
-          item.$2.day == day.day,
+          _isOn(item.$2, day),
     );
   }
+
+  /// Whether [isRecordedElsewhere] is true for any dose of [scheduleId] on [day].
+  bool hasRecordElsewhere(String scheduleId, DateTime day) =>
+      _sameDose.any((item) => item.$1 == scheduleId && _isOn(item.$2, day));
+
+  static bool _isOn(DateTime at, DateTime day) =>
+      at.year == day.year && at.month == day.month && at.day == day.day;
 
   /// Whether this log was read from exactly these [events].
   bool isFrom(List<Map<String, dynamic>> events) {

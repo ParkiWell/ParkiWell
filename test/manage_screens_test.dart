@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/manage.dart';
 import 'package:parkiwell/Manage/dose_history_screen.dart';
@@ -15,6 +14,7 @@ import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -131,7 +131,7 @@ void main() {
       expect(singleton.medicationEvents.single['status'], 'taken');
       expect(find.textContaining('Levodopa marked as taken at'), findsOne);
       await settle(tester);
-      expect(find.text("Today's medications are recorded"), findsOneWidget);
+      expect(find.text("All of today's doses are recorded"), findsOneWidget);
       expect(find.text('1 dose taken'), findsOneWidget);
 
       await tapLive(tester, find.text('Undo'));
@@ -151,9 +151,10 @@ void main() {
       addMedication('b', 'Rasagiline', times: '00:00');
       await pumpScreen(tester, const ManageScreen());
 
-      final target = tester.getCenter(
-        find.widgetWithText(ModernButton, 'Mark as taken'),
-      );
+      // The card asks about one dose, and the list below it about the other.
+      final buttons = find.widgetWithText(ModernButton, 'Mark as taken');
+      expect(buttons, findsNWidgets(2));
+      final target = tester.getCenter(buttons.first);
       for (var i = 0; i < 2; i++) {
         await tester.runAsync(() async {
           await tester.tapAt(target);
@@ -237,7 +238,7 @@ void main() {
       addMedication('a', 'Levodopa', times: '00:00');
       await pumpScreen(tester, const ManageScreen());
 
-      await tapLive(tester, find.text('Other recording options'));
+      await tapLive(tester, find.text('Taken earlier or skipped'));
       await tester.pumpAndSettle();
       await tapLive(tester, find.text('Mark as skipped'));
       final event = singleton.medicationEvents.single;
@@ -249,7 +250,8 @@ void main() {
       );
 
       await settle(tester);
-      await tapLive(tester, find.text('Skipped'));
+      // The legend of the week has the same word.
+      await tapLive(tester, find.text('Skipped').first);
       await tester.pumpAndSettle();
       await tapLive(tester, find.textContaining('Change to taken'));
       expect(singleton.medicationEvents.single['status'], 'taken');
@@ -269,6 +271,8 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester, const ManageScreen());
+      await tester.tap(find.text('Symptoms'));
+      await tester.pumpAndSettle();
       expect(find.text('Recent symptoms'), findsNothing);
 
       await tester.runAsync(
@@ -285,6 +289,8 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester, const ManageScreen());
+      await tester.tap(find.text('Symptoms'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Stiffness'));
       await tester.pumpAndSettle();
 
@@ -650,19 +656,30 @@ void main() {
     testWidgets('the dose history filters and keeps deleted medications', (
       tester,
     ) async {
+      final now = DateTime.now();
+      // Days of the last month exist on every day of a test run.
+      DateTime day(int day) => DateTime(now.year, now.month - 1, day);
       addMedication('a', 'Levodopa', times: '00:00');
       addMedication('b', 'Rasagiline', times: '00:00');
-      addRecord('x', on(3, 0), takenAt: on(3, 0));
-      addRecord('y', on(2, 0));
-      // Proves that yesterday's dose was already on the schedule.
-      addRecord('w', on(8, 0), takenAt: on(8, 0));
+      // Proves that the dose of the 11th was already on the schedule.
+      addRecord('w', day(10), takenAt: day(10));
+      addRecord('x', day(12), takenAt: day(12));
+      addRecord('y', day(13));
       singleton.medicationEvents.add({
         ...singleton.medicationEvents.first,
         'id': 'z',
         'schedule_id': 'gone',
         'medication_name': 'Amantadine',
       });
-      await pumpScreen(tester, const DoseHistoryScreen());
+      await pumpScreen(
+        tester,
+        const DoseHistoryScreen(),
+        size: const Size(402, 6000),
+      );
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      final month = '${logMonthNames[day(1).month - 1]} ${day(1).year}';
+      expect(find.text(month), findsOneWidget);
       expect(find.text('Amantadine'), findsOneWidget);
       expect(find.text('Skipped'), findsOneWidget);
       expect(find.text('Not recorded'), findsWidgets);
@@ -675,12 +692,13 @@ void main() {
       }
 
       await filter('Status', 'Skipped');
-      expect(find.text('1 dose in the last 30 days'), findsOneWidget);
+      expect(find.text('1 matching dose in $month'), findsOneWidget);
       expect(find.text('Amantadine'), findsNothing);
       await filter('Medication', 'Amantadine');
       expect(find.text('No matching doses'), findsOneWidget);
       await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
+      expect(find.text('Clear filters'), findsNothing);
 
       // A dose of a deleted medication can be corrected, and no further one
       // can be added to it.
@@ -716,7 +734,7 @@ void main() {
           size: const Size(375, 667),
           textScale: scale,
         );
-        final options = find.text('Other recording options');
+        final options = find.text('Taken earlier or skipped');
         await tester.ensureVisible(options);
         await tester.pumpAndSettle();
         await tapLive(tester, options);

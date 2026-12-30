@@ -243,7 +243,10 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         description:
             'Add your medications and their schedules here. You can also turn '
             'on reminders for scheduled doses.',
-        onStepStarted: () => showTab(AppTab.health),
+        onStepStarted: () {
+          _popToNavbarRoot();
+          singleton.openView(TabView.medications);
+        },
       ),
       TutorialStep(
         targetKey: _planCardKey,
