@@ -123,13 +123,13 @@ void main() {
             actionLabel: 'Browse sessions',
             onAction: () {},
           ),
-          const MetadataLine(['3–5 repetitions', 'Seated']),
+          const MetadataLine(['3 to 5 repetitions', 'Seated']),
         ],
       ),
       textScale: 3.1,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('3–5 repetitions\nSeated'), findsOneWidget);
+    expect(find.text('3 to 5 repetitions\nSeated'), findsOneWidget);
   });
 
   testWidgets('a dialog keeps the answer that loses data last', (tester) async {
