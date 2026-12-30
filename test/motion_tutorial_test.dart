@@ -303,6 +303,27 @@ void main() {
     await run(tester, 2400);
   });
 
+  testWidgets('the camera turns off when nobody comes into view', (
+    tester,
+  ) async {
+    await open(tester);
+    await start(tester);
+    await tester.pump(const Duration(seconds: 110));
+    expect(driver.disposeCalls, 0);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump();
+    expect(driver.disposeCalls, 1);
+    await tester.tap(find.text('Open the camera'));
+    await run(tester, 300);
+    await getInPlace(tester);
+    // The camera stays on for someone in view.
+    for (int second = 0; second < 130; second += 1) {
+      body.wait(4);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(driver.disposeCalls, 1);
+  });
+
   testWidgets('it fits large text, a small phone, and reduced motion', (
     tester,
   ) async {

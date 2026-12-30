@@ -280,8 +280,10 @@ class _ExerciseResults extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text('Last practiced: ${sessionTimeLabel(context, practice.last)}'),
-          const SizedBox(height: AppSpace.s4),
+          if (practice.last case final DateTime last) ...<Widget>[
+            Text('Last practiced: ${sessionTimeLabel(context, last)}'),
+            const SizedBox(height: AppSpace.s4),
+          ],
           MotionReportTrend(
             sessions: history.resultsFor(id),
             scoredCount: history.scoredCountFor(id),
@@ -430,7 +432,7 @@ class _SessionRow extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
     final int count = record.completedRepetitions;
-    final String when = sessionTimeLabel(context, record.completedAt);
+    final String when = recordTimeLabel(context, record);
     final List<String> facts = <String>[
       '$count ${count == 1 ? 'repetition' : 'repetitions'}',
       if (record.endedEarly) 'Ended early',

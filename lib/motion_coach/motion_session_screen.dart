@@ -126,9 +126,6 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// holds its end.
   static const Duration _tail = Duration(milliseconds: 900);
 
-  /// The camera turns off when a session has waited this long.
-  static const Duration _pauseLimit = Duration(minutes: 2);
-
   final AppLogger _logger = AppLogger();
   late final MotionRoutineController _controller = MotionRoutineController(
     routine: widget.routine,
@@ -166,21 +163,33 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   MotionSessionStage get _stage => _currentStage;
   set _stage(MotionSessionStage stage) {
     _currentStage = stage;
-    _syncMeasuring();
+    _syncCamera();
   }
 
   /// Whether a question is open. Nobody has to be seen behind it.
   bool get _asking => _isAsking;
   set _asking(bool asking) {
     _isAsking = asking;
-    _syncMeasuring();
+    _syncCamera();
   }
 
   /// The pose model runs only while its answer is used. That includes the wait
-  /// for someone who left the picture.
-  void _syncMeasuring() => _camera.setMeasuring(
-    isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
-  );
+  /// for someone who left the picture. An exercise belongs to one person, and
+  /// between exercises the camera may choose again.
+  void _syncCamera() {
+    _camera
+      ..setMeasuring(
+        isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
+      )
+      ..keepPerson(
+        isOn:
+            _currentStage == MotionSessionStage.moving &&
+            _controller.phase == MotionRoutinePhase.active,
+      );
+    _absence.isAlone =
+        _currentStage == MotionSessionStage.placing &&
+        _controller.framingStatus == MotionFramingStatus.lookingForPerson;
+  }
 
   /// Changes whenever the camera is opened or turned off, so work that
   /// waited across the change can tell that it is out of date.
@@ -194,11 +203,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   int _announcedStep = -1;
   int _warnedStep = -1;
   Timer? _pauseTimer;
+  late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_turnOffUnused);
 
   /// Whether the session paused by itself because nobody was in view.
   bool _isAway = false;
 
-  /// Whether the camera turned off because the pause was long.
+  /// Whether the camera turned off because it had no use for a long time.
   bool _pausedTooLong = false;
 
   /// How many of [motionPictureTips] are still to come. None after the first
@@ -270,6 +280,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _pauseTimer?.cancel();
+    _absence.isAlone = false;
     _preferences.removeListener(_onPreferences);
     _controller
       ..removeListener(_onControllerChanged)
@@ -308,6 +319,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    _syncCamera();
     final bool newRep = _controller.repSerial > _handledReps;
     _handledReps = _controller.repSerial;
     final bool newCue = _controller.cueSerial > _handledCues;
@@ -403,6 +415,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_warnedStep != _announcedStep && _controller.isNearTimeLimit) {
       // An unannounced end would surprise a slow mover mid-repetition.
       _warnedStep = _announcedStep;
+      // The panel shows the same once nothing newer is there.
+      _tip = null;
       _tap(HapticUtils.mediumImpact);
       _voice.sayNext(
         _controller.timeWarningSeconds == 30
@@ -452,7 +466,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     );
   }
 
-  String? _readGuidance() => mounted ? _guidance?.sentence : null;
+  String? _readGuidance() => mounted ? _guidance?.voiced : null;
 
   // Opening, pausing, and problems.
 
@@ -516,11 +530,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   void _limitPause() {
     _pauseTimer?.cancel();
     if (!_controller.isPaused) return;
-    _pauseTimer = Timer(_pauseLimit, () {
-      if (!_camera.isOn) return;
-      _suspend();
-      setState(() => _pausedTooLong = true);
-    });
+    _pauseTimer = Timer(motionCameraIdleLimit, _turnOffUnused);
+  }
+
+  void _turnOffUnused() {
+    if (!_camera.isOn) return;
+    _suspend();
+    setState(() => _pausedTooLong = true);
   }
 
   /// Turns the camera off when the app leaves the screen.
@@ -737,8 +753,9 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_stage == MotionSessionStage.finishing) return;
     _enterFinishing();
     final Map<String, Object?>? evaluation = _controller.evaluation;
-    await _camera.turnOff();
-    if (evaluation == null || !mounted) return;
+    // The results are saved first. They do not depend on the camera.
+    final Future<void> cameraOff = _camera.turnOff();
+    if (evaluation == null) return;
 
     // The evaluation is parsed exactly once. If the document itself cannot
     // be parsed there is nothing to show. Anything downstream of a
@@ -772,6 +789,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       history: widget.history ?? MotionSessionHistory.shared,
       onLogged: widget.onSessionLogged,
     );
+    await cameraOff;
     if (!mounted) return;
     final Future<void> closed = Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(

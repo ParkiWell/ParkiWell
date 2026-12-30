@@ -6,8 +6,8 @@ import 'motion_session_cue.dart';
 
 /// What to do next so that the coach can see enough, one step at a time.
 ///
-/// The sentence is spoken as well. [isAway] says that the session has paused
-/// because nobody was in view.
+/// The sentence is spoken as well, unless it has no recording. [isAway] says
+/// that the session has paused because nobody was in view.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
@@ -33,7 +33,7 @@ MotionMessage framingMessage(
           : seated
           ? 'Sit where the camera can see you'
           : 'Stand where the camera can see you',
-    MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
+    MotionFramingStatus.multiplePeople => 'Stay in the middle',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       controller.isHiddenPartUnclear
           ? "The camera can't see your ${_name(hidden)} clearly"
@@ -48,7 +48,7 @@ MotionMessage framingMessage(
           : seated
           ? 'Sit here'
           : 'Stand here',
-    MotionFramingStatus.multiplePeople => 'One person',
+    MotionFramingStatus.multiplePeople => 'Stay in the middle',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Move back',
     MotionFramingStatus.moveCloser => 'Closer',
@@ -60,6 +60,7 @@ MotionMessage framingMessage(
     text: text,
     words: words,
     detail: midMovement ? 'Counting is paused.' : null,
+    isSilent: controller.framingStatus == MotionFramingStatus.multiplePeople,
   );
 }
 
@@ -68,7 +69,7 @@ MotionMessage framingMessage(
 /// second one may be there for safety and should not leave.
 String? framingHelp(MotionRoutineController controller) =>
     controller.framingStatus == MotionFramingStatus.multiplePeople
-    ? 'Stay in the middle. A helper can stand at your side.'
+    ? 'A helper can stand at your side.'
     : !controller.isFramingStuck
     ? null
     : switch (controller.framingStatus) {

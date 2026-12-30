@@ -166,6 +166,11 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   );
 
   @override
+  void keepPerson({required bool isOn}) {
+    // The video shows one person.
+  }
+
+  @override
   void setMeasuring({required bool isOn}) => _isMeasuring = isOn;
 
   @override

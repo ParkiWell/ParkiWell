@@ -319,6 +319,38 @@ void main() {
     }
   });
 
+  test('uneven repetitions are not called consistent', () {
+    String sequence(List<double> sizes) => _report(
+          armRaises(<ArmRep>[
+            for (final double size in sizes)
+              ArmRep(left: size, right: size, seconds: 6.6),
+          ]),
+          armRaise,
+        )
+            .sections
+            .where((ReportSection section) =>
+                section.kind == ReportSectionKind.sequence)
+            .map((ReportSection section) => section.text)
+            .join();
+    expect(sequence(<double>[76, 34, 76]), isEmpty);
+    // Both halves have the same average.
+    expect(sequence(<double>[76, 38, 38, 76]), isEmpty);
+    expect(sequence(<double>[76, 68, 70, 74]), contains('stayed consistent'));
+  });
+
+  test('a lean in some repetitions is not denied', () {
+    String form(int leaning) => _report(
+          armRaises(<ArmRep>[
+            for (int index = 0; index < 5; index += 1)
+              ArmRep(sideLean: index < leaning ? 24 : 0, seconds: 6.6),
+          ]),
+          armRaise,
+        ).plainText;
+    expect(form(0), contains('did not lean noticeably'));
+    expect(form(2), isNot(contains('did not lean')));
+    expect(form(3), contains('leaned to'));
+  });
+
   test('different results are described differently', () {
     final Set<String> texts = <String>{
       for (final (List<PoseFrame>, String) session in _sessions.values)

@@ -31,6 +31,7 @@ class MotionMessage {
     this.icon,
     this.detail,
     this.spoken,
+    this.isSilent = false,
   });
 
   /// The on-screen form of an engine cue.
@@ -71,13 +72,21 @@ class MotionMessage {
   final String? words;
   final IconData? icon;
 
-  /// A quieter second line for someone near the phone.
+  /// A quieter second line for someone near the phone. It can hold the condition
+  /// of a suggestion, so it is shown whenever there is one word above it.
   final String? detail;
 
   /// What speech and screen readers say when it differs from [text].
   final String? spoken;
 
+  /// True for a message that has no recording, so the coach does not say it. A
+  /// screen reader announces it instead.
+  final bool isSilent;
+
   String get sentence => spoken ?? text;
+
+  /// What the coach says, or null for a message that is only shown.
+  String? get voiced => isSilent ? null : sentence;
 }
 
 /// The sign beside a cue. Praise always has a check, and only praise has one.
@@ -140,8 +149,8 @@ String cueWords(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.returnToStart => 'Go back',
   ExerciseCueKind.bothSides => 'Both sides',
   ExerciseCueKind.sideLean => 'Stay tall',
-  ExerciseCueKind.straighterElbows => 'Straight arms',
-  ExerciseCueKind.straighterKnee => 'Straight leg',
+  ExerciseCueKind.straighterElbows ||
+  ExerciseCueKind.straighterKnee => 'Straight',
   ExerciseCueKind.smallerRange => 'Smaller',
   ExerciseCueKind.differentMovement => 'Not counted',
   ExerciseCueKind.readyToStart => 'Begin',
@@ -178,6 +187,14 @@ const MotionMessage motionMayStop = MotionMessage(
   tone: MotionMessageTone.notice,
   text: 'Stop here, or continue',
   spoken: 'You can stop here, or continue.',
+);
+
+/// Shown shortly before the time of an exercise is over.
+const MotionMessage motionEndsSoon = MotionMessage(
+  tone: MotionMessageTone.notice,
+  icon: AppIcons.clock,
+  words: 'Ending',
+  text: 'This exercise will end soon',
 );
 
 const Map<String, String> _praiseWords = <String, String>{
@@ -236,7 +253,7 @@ class MotionMessageBand extends StatelessWidget {
     final double size = motionHeadlineSize(context);
     final String? detail = message.detail;
     return Semantics(
-      liveRegion: !MotionSpokenAloud.of(context),
+      liveRegion: message.isSilent || !MotionSpokenAloud.of(context),
       container: true,
       label: <String>[message.sentence, ?detail].join(' '),
       excludeSemantics: true,
@@ -287,13 +304,13 @@ class MotionMessageBand extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Two words fill the band alone.
-                      if (words == null && detail != null)
-                        _buildNear(context, detail, ink)
-                      else if (words != null &&
+                      // More than one word fills the band alone.
+                      if (words != null &&
                           !words.contains(' ') &&
-                          box.maxHeight > 100)
+                          box.maxHeight > (detail == null ? 100 : 120))
                         _buildNear(context, message.text, ink),
+                      if (detail != null && !(words?.contains(' ') ?? false))
+                        _buildNear(context, detail, ink),
                     ],
                   ),
                 ),

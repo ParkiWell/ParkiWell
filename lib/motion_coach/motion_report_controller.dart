@@ -5,6 +5,7 @@ import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../singleton.dart';
@@ -128,6 +129,10 @@ class MotionReportController extends ChangeNotifier {
   MotionSessionRecord? get record => _record;
   MotionSessionRecord? _record;
 
+  /// A report takes the place of the count that was stored before it.
+  final String _id = const Uuid().v4();
+  late final DateTime _completedAt = DateTime.now();
+
   /// Whether [record] is in the history on this device.
   bool get isSaved => _saved;
   bool _saved = false;
@@ -140,6 +145,8 @@ class MotionReportController extends ChangeNotifier {
   bool _disposed = false;
 
   void start() {
+    // The device can close the app during a long analysis.
+    unawaited(_keepCount());
     if (!request.hasVideo) {
       _useLiveSamples(MotionVideoFailure.unreadableFile);
       return;
@@ -184,7 +191,6 @@ class MotionReportController extends ChangeNotifier {
       return;
     }
     _setAwake(false);
-    unawaited(_keepCount());
     _emit(MotionReportFailed(failure));
   }
 
@@ -240,7 +246,6 @@ class MotionReportController extends ChangeNotifier {
     } on Object catch (error, stackTrace) {
       if (_disposed) return;
       AppLogger().error('Movement comparison failed', error, stackTrace);
-      unawaited(_keepCount());
       _emit(const MotionReportFailed(MotionVideoFailure.modelFailed));
     } finally {
       _setAwake(false);
@@ -336,20 +341,25 @@ class MotionReportController extends ChangeNotifier {
       AppLogger().warning('Report could not be removed', error, stackTrace);
     }
     _record = null;
-    await _keepCount(id: record.id);
+    await _keepCount();
   }
 
   /// Keep a session that the live coach counted and no report describes. The
-  /// person did the exercise, whatever the camera could measure.
+  /// person did the exercise, whatever the camera could measure. The first
+  /// analysis that measures nothing adds its [reasonCodes].
   Future<void> _keepCount({
     List<String> reasonCodes = const <String>[],
     double coverage = 0,
-    String? id,
   }) async {
-    if (_record != null || request.countedRepetitions == 0) return;
+    if (request.countedRepetitions == 0) return;
+    if (_record case final MotionSessionRecord kept
+        when kept.report != null ||
+            reasonCodes.isEmpty ||
+            kept.steps.single.reasonCodes.isNotEmpty) {
+      return;
+    }
     final MotionSessionRecord record = _record = _recordOf(
       request.exercise,
-      id: id,
       reasonCodes: reasonCodes,
       coverage: coverage,
     );
@@ -363,7 +373,6 @@ class MotionReportController extends ChangeNotifier {
     required double coverage,
     SessionReport? report,
     List<MotionSessionRep> repetitions = const <MotionSessionRep>[],
-    String? id,
   }) {
     // The recording can show a repetition that the live session missed.
     final int completed = math.max(
@@ -371,10 +380,11 @@ class MotionReportController extends ChangeNotifier {
       repetitions.length,
     );
     return MotionSessionRecord.fromMotionCheck(
-      id: id ?? _record?.id,
+      id: _id,
       exerciseId: exercise.exerciseId,
       exerciseTitle: exercise.shortTitle,
-      completedAt: _record?.completedAt ?? DateTime.now(),
+      completedAt: _completedAt,
+      isDateKnown: request.recordedNow,
       assessed: repetitions.isNotEmpty,
       coverage: coverage,
       completedRepetitions: completed,
@@ -402,6 +412,7 @@ class MotionReportController extends ChangeNotifier {
       await history.put(record);
       _saved = true;
     } on Object catch (error, stackTrace) {
+      _saved = false;
       AppLogger().warning('Report could not be saved', error, stackTrace);
       return;
     }
@@ -462,8 +473,6 @@ class MotionReportController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    // Canceling the analysis gives up the report and not the practice.
-    unawaited(_keepCount());
     _setAwake(false);
     unawaited(_reading?.cancel());
     if (request.deleteWhenDone && request.hasVideo) {
