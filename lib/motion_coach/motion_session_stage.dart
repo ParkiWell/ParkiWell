@@ -249,8 +249,7 @@ String guideSource(
       library.template(exercise.exerciseId),
     ).isMeasured
     ? "The guide's range and pace were measured from a video of an instructor."
-    : "The guide's range and pace come from a movement model, which is less "
-          'precise than measurements of an instructor.';
+    : "The guide's range and pace are estimates.";
 
 /// Says whether the session is being recorded, in one quiet line.
 class MotionRecordingNote extends StatelessWidget {

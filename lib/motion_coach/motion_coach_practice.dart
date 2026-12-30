@@ -342,7 +342,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _Lesson.place => 'Fit the instructor inside the outline',
     _Lesson.ring => "Raise and lower the instructor's arms",
     _Lesson.pace => 'Move in time with the guide',
-    _Lesson.correction => 'See how movement feedback works',
+    _Lesson.correction => 'See how a suggestion works',
   };
 
   /// What to look for in the picture, and what it means in a session.

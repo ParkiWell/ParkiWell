@@ -864,7 +864,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     (_Step.raise, _) => 'Raise both arms, then lower them',
     (_Step.pace, _Moment.watch) => 'Next, move with the instructor',
     (_Step.pace, _) => 'Raise your arms with the instructor',
-    (_Step.suggestion, _Moment.watch) => 'See how movement feedback works',
+    (_Step.suggestion, _Moment.watch) => 'See how a suggestion works',
     (_Step.suggestion, _) => 'Raise your arms only halfway',
   };
 

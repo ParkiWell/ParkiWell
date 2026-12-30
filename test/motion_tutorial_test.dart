@@ -135,7 +135,7 @@ void main() {
     await raise(tester);
     expect(find.text('2 repetitions counted'), findsOneWidget);
     await run(tester, 2400);
-    expect(find.text('See how movement feedback works'), findsOneWidget);
+    expect(find.text('See how a suggestion works'), findsOneWidget);
     await run(tester, 5600);
 
     await raise(tester, size: 32);
