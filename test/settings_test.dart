@@ -668,7 +668,11 @@ void main() {
 
       // These are in no account, so the dialog must not promise them back.
       expect(
-        find.textContaining('weekly goals, health priorities, custom symptoms'),
+        find.textContaining('weekly goals, health priorities, and photo'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Custom symptoms that are not in an entry'),
         findsOneWidget,
       );
       expect(find.text('3 changes have not been backed up'), findsOneWidget);
@@ -786,6 +790,21 @@ void main() {
         );
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('says that an account from before keeps its records', (
+      tester,
+    ) async {
+      final onlyHere = find.textContaining('has no other copy');
+      final inAccount = find.textContaining('the records in it are not erased');
+      await pump(tester, const ErasePage(isGuest: true));
+      expect(onlyHere, findsOneWidget);
+      expect(inAccount, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await pump(tester, ErasePage(isGuest: true, hasLeftAccount: () => true));
+      expect(onlyHere, findsNothing);
+      expect(inAccount, findsOneWidget);
     });
 
     testWidgets('keeps its button in reach above the keyboard', (tester) async {

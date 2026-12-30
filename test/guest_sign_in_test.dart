@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -153,6 +154,56 @@ void main() {
       expect(data['color'], 'blue');
     });
 
+    test('takes no change of the times from the account with it', () async {
+      // The guest has had 9:00 AM since October. The account had 7:00 AM until
+      // December, and starts later.
+      final slot = DateTime(2026, 11, 10, 9);
+      await singleton.createLocalOnlyUser();
+      await singleton.saveSchedule(
+        'Levodopa',
+        '1 tablet',
+        'Everyday',
+        doseTimes: '09:00',
+        now: DateTime(2026, 10, 5, 9),
+      );
+      await singleton.recordDose(
+        singleton.scheduleIDs.single,
+        mark: DoseMark.taken,
+        now: slot,
+        slot: slot,
+      );
+      server.rows['schedules'] = [
+        row(
+          'earlier',
+          times: '09:00',
+          more: {
+            'starts_at': '2026-11-01T06:00:00.000',
+            'earlier': [
+              {
+                'until': '2026-12-01T00:00:00.000',
+                'days': 'Everyday',
+                'times': '07:00',
+              },
+            ],
+          },
+        ),
+      ];
+      expect(await signIn(), isTrue);
+      await sendEverything();
+
+      final day = dosesOfMedication(
+        schedule: singleton.schedule,
+        scheduleIds: singleton.scheduleIDs,
+        doses: singleton.doses,
+        scheduleId: 'earlier',
+        day: slot,
+        now: DateTime(2026, 12, 29),
+      );
+      expect((day.single.slot, day.single.isOpen), (slot, false));
+      final kept = server.rows['schedules']!.single;
+      expect(jsonDecode(kept['data']! as String), isNot(contains('earlier')));
+    });
+
     test('has both when the schedules differ', () async {
       server.rows['schedules'] = [row('earlier', times: '08:00,12:00')];
       await startAsGuest();
@@ -206,6 +257,18 @@ void main() {
     expect(singleton.age, 71);
   });
 
+  test('a photo on this device stays after a sign-in', () async {
+    server.profile['profile_image'] = 'images/avatar-2.png';
+    await singleton.createLocalOnlyUser();
+    await singleton.updateUser(profileImage: '/documents/avatars/me.jpg');
+    expect(await signIn(), isTrue);
+    expect(singleton.image, '/documents/avatars/me.jpg');
+    await singleton.loadUser();
+    expect(singleton.image, '/documents/avatars/me.jpg');
+    // The photo is only on the device, and the account keeps its own picture.
+    expect(server.profile['profile_image'], 'images/avatar-2.png');
+  });
+
   test('a sign-in fills what the account does not have', () async {
     server.profile.addAll({'email': null, 'age': 0});
     await singleton.createLocalOnlyUser();
@@ -220,6 +283,7 @@ void main() {
     Future<void> leave() async {
       await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
       expect(await singleton.continueWithoutAccount(), isTrue);
+      expect(singleton.hasLeftAccount, isTrue);
     }
 
     Map<String, List<Map<String, Object?>>> rows() => {
