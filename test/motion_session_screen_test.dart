@@ -1048,15 +1048,14 @@ void main() {
     ) async {
       await open(tester);
       await startByHand(tester, body);
-      body.timestampMs += 151000;
-      body.wait(3);
+      // The clock runs on frames, and a gap between them stops it.
+      body.wait(2520);
       await tester.pump();
       expect(
         speaker.spoken.where((String line) => line.startsWith('Thirty')),
         hasLength(1),
       );
-      body.timestampMs += 31000;
-      body.wait(2);
+      body.wait(520);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));

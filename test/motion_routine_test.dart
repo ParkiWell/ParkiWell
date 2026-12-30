@@ -301,6 +301,75 @@ void main() {
       expect(controller.completedRepetitions, 1);
     });
 
+    test('counts the time out of view against the time in view', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 4,
+        maximumDurationS: 60,
+      );
+      addTearDown(controller.dispose);
+      int now = 0;
+      int inView = 0;
+      int frames = 0;
+      void feed(double seconds, MotionPoseSample Function(int at) sample) {
+        for (int index = 0; index < seconds * 15; index += 1) {
+          final MotionPoseSample next = sample(now);
+          controller.handleSample(next);
+          if (next.detection.poseCount == 1) inView += 1;
+          frames += 1;
+          now += 66;
+        }
+      }
+
+      void raise() {
+        final int from = now;
+        feed(5, (int at) {
+          final double turn = 2 * math.pi * (at - from) / 4950;
+          return armRaiseSample(10 + 36 * (1 - math.cos(turn)), at);
+        });
+        feed(1, (int at) => armRaiseSample(10, at));
+      }
+
+      controller.start();
+      feed(1, (int at) => armRaiseSample(10, at));
+      raise();
+      raise();
+      // Too short for a pause each, and long enough together to matter.
+      for (int absence = 0; absence < 3; absence += 1) {
+        feed(7, emptySample);
+        feed(1, (int at) => armRaiseSample(10, at));
+      }
+      raise();
+      raise();
+
+      expect(controller.phase, MotionRoutinePhase.complete);
+      final Map<String, Object?> step =
+          (controller.evaluation!['steps']! as List<Object?>).single!
+              as Map<String, Object?>;
+      expect(step['completed_repetitions'], 4);
+      expect(step['coverage'], closeTo(inView / frames, 0.03));
+      expect(step['reason_codes'], contains(reasonLowCoverage));
+    });
+
+    test(
+      'a camera that was away for a minute costs no exercise time',
+      () async {
+        final MotionRoutineController controller = await _controller(
+          targetRepetitions: 3,
+          maximumDurationS: 60,
+        );
+        addTearDown(controller.dispose);
+        controller.start();
+        _driveRepetitions(controller, count: 1, startMs: 200);
+        for (int index = 0; index < 5; index += 1) {
+          controller.handleSample(armRaiseSample(10, 80_000 + index * 300));
+        }
+        _driveRepetitions(controller, count: 1, startMs: 81_500);
+        expect(controller.phase, MotionRoutinePhase.active);
+        expect(controller.isNearTimeLimit, isFalse);
+        expect(controller.completedRepetitions, 2);
+      },
+    );
+
     test('resumes with a new camera clock and keeps measured reps', () async {
       final MotionRoutineController controller = await _controller(
         targetRepetitions: 3,
@@ -621,9 +690,7 @@ void main() {
         _routine(<_Step>[(_armRaise, 1, 0)], maximumDurationS: 1),
       );
       await startByHand(tester, body);
-      body
-        ..timestampMs += 1500
-        ..wait(1);
+      body.wait(25);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Routine results'), findsOneWidget);
