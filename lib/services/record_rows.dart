@@ -96,6 +96,9 @@ extension type const MedicationRow(List<String> _row) implements List<String> {
   /// The dose times, such as "08:00,13:30". Empty without set times.
   String get times => _cell(_row, 3);
 
+  /// The fields with [startsAt], [earlier], and [endsAt].
+  static const Set<String> dateFields = {'starts_at', 'earlier', 'ends_at'};
+
   /// The first moment for which the app may ask for a dose. Null for a
   /// medication that an earlier version added.
   DateTime? get startsAt => _localTime(_cell(_row, 4));

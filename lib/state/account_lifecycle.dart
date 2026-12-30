@@ -197,7 +197,7 @@ class AccountLifecycle {
       _account.name = normalizedName;
       _account.email = normalizedEmail ?? '[Email]';
       _account.age = age;
-      _account.image = normalizedImage;
+      if (!_account.hasDevicePhoto) _account.image = normalizedImage;
       _account.firstTime = false;
       await _account.setMode(AccountState.memberMode);
       if (!isCurrent()) return false;
