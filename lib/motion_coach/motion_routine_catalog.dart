@@ -1,4 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart';
+
+import 'motion_exercise_catalog.dart';
 
 /// App-facing description of a committed `routine.v1` document.
 ///
@@ -18,6 +23,8 @@ class MotionRoutineDescription {
   final String routineAssetId;
   final String title;
   final String summary;
+
+  /// The result of [estimatedRoutineMinutes], which a test compares with it.
   final int approximateMinutes;
   final IconData icon;
 
@@ -40,7 +47,7 @@ seatedFoundationRoutine = MotionRoutineDescription(
   title: 'Seated foundation',
   summary:
       'Arm raises, forward reaches, elbow bends, a seated march, and a side lean.',
-  approximateMinutes: 6,
+  approximateMinutes: 5,
   icon: Icons.event_seat_rounded,
   requiresStanding: false,
 );
@@ -51,7 +58,7 @@ const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   summary:
       'Arm raises, elbow bends, sit-to-stand, and a seated march. Includes '
       'standing, so use a stable chair with space around it.',
-  approximateMinutes: 7,
+  approximateMinutes: 4,
   icon: Icons.accessibility_new_rounded,
   requiresStanding: true,
 );
@@ -84,3 +91,33 @@ const List<MotionRoutineDescription> motionRoutineCatalog =
       seatedMobilityRoutine,
       supportedMovementRoutine,
     ];
+
+/// How long [routine] takes at an unhurried pace, in whole minutes.
+///
+/// It counts a minute to set up, every repetition at twice the length of the
+/// reference with a short stop after it, and the rests with their minimum
+/// length. [referenceSeconds] gives the length of one reference repetition.
+int estimatedRoutineMinutes(
+  RoutineDefinition routine,
+  double Function(String exerciseId) referenceSeconds,
+) {
+  double seconds = 60;
+  for (final (int index, RoutineStepDefinition step) in routine.steps.indexed) {
+    seconds +=
+        step.targetRepetitions * (2 * referenceSeconds(step.exerciseId) + 1.2);
+    if (index + 1 < routine.steps.length) {
+      seconds += math.max(
+        step.restDurationS,
+        minimumRestBefore(routine.steps[index + 1].exerciseId).inSeconds,
+      );
+    }
+  }
+  return (seconds / 60).round();
+}
+
+/// The shortest rest before an exercise of a routine. Getting up to stand takes
+/// more time than staying in the chair.
+Duration minimumRestBefore(String exerciseId) =>
+    motionExerciseById(exerciseId).posture == MotionExercisePosture.standing
+    ? const Duration(seconds: 30)
+    : const Duration(seconds: 20);

@@ -4,6 +4,8 @@ import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
+import 'package:parkiwell/singleton.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,7 +85,7 @@ void main() {
       expect(exercise!.videoSegment!.demoDurationSeconds, 23);
       expect(exercise.videoSegment!.demoTimeRangeLabel, '0:32–0:55');
       expect(exercise.videoSegment!.demonstrationRepetitions, 3);
-      expect(exercise.recordingRepetitionLabel, '3–5');
+      expect(exercise.recordingRepetitionLabel, '3 to 5');
       expect(exercise.clinicalStatus, MotionExerciseClinicalStatus.development);
       expect(motionExerciseForVideo('QbWyxn8XE-I'), isNull);
       expect(motionExerciseForVideo(null), isNull);
@@ -153,11 +155,107 @@ void main() {
     });
   });
 
+  test('groups exercises by the body area that does the work', () {
+    final Map<MotionBodyArea, Set<String>> areas =
+        <MotionBodyArea, Set<String>>{};
+    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+      areas
+          .putIfAbsent(exercise.bodyArea, () => <String>{})
+          .add(exercise.shortTitle);
+    }
+    expect(areas, <MotionBodyArea, Set<String>>{
+      MotionBodyArea.arms: <String>{
+        'Arm raises',
+        'Forward reaches',
+        'Elbow bends',
+        'Chest presses',
+      },
+      MotionBodyArea.upperBody: <String>{'Side leans', 'Upper-body turns'},
+      MotionBodyArea.legs: <String>{
+        'Marching',
+        'Knee extensions',
+        'Sit to stand',
+        'Knee raises',
+        'Leg curls',
+        'Side leg raises',
+        'Backward leg reaches',
+        'Shallow knee bends',
+      },
+      MotionBodyArea.feet: <String>{'Heel raises', 'Toe lifts'},
+    });
+  });
+
+  test('says what the camera can do from the reference data', () async {
+    final MotionReferenceLibrary library = MotionReferenceLibrary();
+    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+      final ReferenceMotion reference = ReferenceMotion.fromTemplate(
+        await library.templateFor(exercise.exerciseId),
+      );
+      expect(
+        hasMeasuredReference(exercise.exerciseId),
+        reference.isMeasured,
+        reason: exercise.exerciseId,
+      );
+      expect(
+        exercise.cameraFeedback,
+        !measurableExercises.contains(exercise)
+            ? MotionCameraFeedback.none
+            : reference.isMeasured
+            ? MotionCameraFeedback.compares
+            : MotionCameraFeedback.approximate,
+      );
+    }
+  });
+
+  test('gives each exercise its own id for practice without the camera', () {
+    // The server and older versions accept at most 32 characters.
+    final Set<String> ids = <String>{
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+        '${Singleton.motionSessionIdPrefix}${manualExerciseId(exercise)}',
+    };
+    expect(ids, hasLength(motionExerciseCatalog.length));
+    for (final String id in ids) {
+      expect(id.length, lessThanOrEqualTo(32));
+      // A measured session has a hash with another prefix.
+      expect(id, startsWith('motion:manual:'));
+    }
+    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+      expect(
+        manualExerciseFor('motion:${manualExerciseId(exercise)}'),
+        same(exercise),
+      );
+    }
+    expect(manualExerciseFor('motion:seated_foundation_v1'), isNull);
+  });
+
+  test('states the length of each routine as its steps add up', () async {
+    final MotionReferenceLibrary library = MotionReferenceLibrary();
+    final Map<String, double> seconds = <String, double>{
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+        exercise.exerciseId: ReferenceMotion.fromTemplate(
+          await library.templateFor(exercise.exerciseId),
+        ).durationS,
+    };
+    for (final MotionRoutineDescription routine in motionRoutineCatalog) {
+      expect(
+        routine.approximateMinutes,
+        estimatedRoutineMinutes(
+          await library.loadRoutine(routine.routineAssetId),
+          (String id) => seconds[id]!,
+        ),
+        reason: routine.title,
+      );
+    }
+  });
+
   test('history shows the short name of an exercise', () {
     for (final (String stored, String shown) in const <(String, String)>[
-      ('Motion coach: Seated bilateral arm raise', 'Arm raise'),
+      ('Motion coach: Seated bilateral arm raise', 'Arm raises'),
+      ('Motion coach: Arm raises', 'Arm raises'),
+      // Earlier versions stored the short name in the singular.
+      ('Motion coach: Arm raise', 'Arm raises'),
       ('Motion Coach: Seated foundation', 'Seated foundation'),
-      ('Seated bilateral arm raise', 'Arm raise'),
+      ('Seated bilateral arm raise', 'Arm raises'),
       ('An exercise that was removed', 'An exercise that was removed'),
     ]) {
       expect(motionSessionTitle(stored), shown);
