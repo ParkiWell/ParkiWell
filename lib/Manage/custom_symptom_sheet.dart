@@ -5,15 +5,18 @@ import '../services/custom_symptoms.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart' show FieldError;
 
 /// Asks for the name of a new symptom and lists the ones added before, which
-/// can be removed here. Returns the name to select, or null.
+/// can be removed here and brought back while the sheet is open. Returns the
+/// name to select, or null.
 Future<String?> showCustomSymptomSheet(BuildContext context) =>
     showAppSheet<String>(
       context: context,
@@ -31,6 +34,10 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
   final _store = CustomSymptomStore.shared;
   final _name = TextEditingController();
   String? _error;
+
+  /// The names when the sheet opened. One that is removed keeps its row, so that
+  /// no other row moves under the finger.
+  late final List<String> _listed = [..._store.names];
 
   @override
   void dispose() {
@@ -83,6 +90,16 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     }
   }
 
+  Future<void> _putBack(String name) async {
+    HapticUtils.selectionClick();
+    final before = _listed.takeWhile((other) => other != name);
+    try {
+      await _store.add(name, index: before.where(_store.names.contains).length);
+    } catch (_) {
+      if (mounted) _fail("Couldn't add the symptom back. Try again.");
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -128,25 +145,18 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
                 ),
               ),
               if (error != null) FieldError(error),
-              if (_store.names.isNotEmpty) ...[
+              if (_listed.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.s6),
                 Semantics(
                   header: true,
                   child: Text('Your symptoms', style: text.titleMedium),
                 ),
-                for (final name in _store.names)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 60),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(name, style: text.bodyLarge)),
-                        IconButton(
-                          onPressed: () => _remove(name),
-                          tooltip: 'Remove $name',
-                          icon: Icon(AppIcons.delete, color: colors.error),
-                        ),
-                      ],
-                    ),
+                for (final name in _listed)
+                  _OwnSymptom(
+                    name,
+                    isRemoved: !_store.names.contains(name),
+                    onRemove: () => _remove(name),
+                    onUndo: () => _putBack(name),
                   ),
                 Text(
                   "Removing a custom symptom won't delete previous entries.",
@@ -156,6 +166,56 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _OwnSymptom extends StatelessWidget {
+  const _OwnSymptom(
+    this.name, {
+    required this.isRemoved,
+    required this.onRemove,
+    required this.onUndo,
+  });
+
+  final String name;
+  final bool isRemoved;
+  final VoidCallback onRemove;
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = Theme.of(context).textTheme.bodyLarge;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              liveRegion: isRemoved,
+              child: WholeWordText(
+                isRemoved ? '$name removed' : name,
+                style: isRemoved
+                    ? style?.copyWith(color: colors.textSecondary)
+                    : style,
+              ),
+            ),
+          ),
+          // The two buttons have one place. A second tap of a tremor must not
+          // undo what the first one did.
+          SettleTouches(
+            trigger: isRemoved,
+            child: isRemoved
+                ? TextActionButton(text: 'Undo', onPressed: onUndo)
+                : IconButton(
+                    onPressed: onRemove,
+                    tooltip: 'Remove $name',
+                    icon: Icon(AppIcons.delete, color: colors.error),
+                  ),
+          ),
+        ],
       ),
     );
   }

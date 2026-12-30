@@ -228,11 +228,10 @@ class RecordChanges {
             !MedicationRow(_records.schedule[index]).isStoppedAt(now))
           id,
     };
-    final sameName = name.trim().toLowerCase();
     return _lastRecorded([
       for (final dose in _records.doses.all)
         if (!inUse.contains(dose.scheduleId) &&
-            dose.name.trim().toLowerCase() == sameName)
+            isSameMedicationName(dose.name, name))
           dose.record,
     ], now);
   }
@@ -425,31 +424,25 @@ class RecordChanges {
             moment.difference(time).abs() < doseRepeatWindow;
       });
 
-  /// The time of the "taken" record that a dose taken at [time] could repeat, or
-  /// null when there is none.
+  /// The "taken" record that a dose taken at [time] could repeat, or null when
+  /// there is none.
   ///
   /// A medication is the same by its id or by its name, because it can have
   /// been deleted and added again, or restored beside itself. [slot] is the
   /// scheduled time of the dose, and [except] has the events that cannot be the
   /// other record.
-  DateTime? _takenNear(
+  RecordedDose? _takenNear(
     String scheduleId, {
     required String name,
     required DateTime time,
     required DateTime? slot,
     required Set<String> except,
   }) {
-    final index = _records.scheduleIDs.indexOf(scheduleId);
-    final window = slot == null
-        ? doseRepeatWindow - const Duration(microseconds: 1)
-        : repeatWindowOf(
-            index < 0 ? '' : MedicationRow(_records.schedule[index]).times,
-          );
-    final sameName = name.trim().toLowerCase();
+    final window = _repeatWindow(scheduleId, slot);
     bool isNear(DateTime? a, DateTime? b) =>
         a != null && b != null && a.difference(b).abs() <= window;
 
-    DateTime? nearest;
+    RecordedDose? nearest;
     Duration? shortest;
     for (final dose in _records.doses.all) {
       final record = dose.record;
@@ -458,17 +451,90 @@ class RecordChanges {
         continue;
       }
       if (dose.scheduleId != scheduleId &&
-          dose.name.trim().toLowerCase() != sameName) {
+          !isSameMedicationName(dose.name, name)) {
         continue;
       }
       if (!isNear(moment, time) && !isNear(record.slot, slot)) continue;
       final distance = moment.difference(time).abs();
       if (shortest == null || distance < shortest) {
         shortest = distance;
-        nearest = record.takenAt;
+        nearest = dose;
       }
     }
     return nearest;
+  }
+
+  Duration _repeatWindow(String scheduleId, DateTime? slot) {
+    if (slot == null) {
+      return doseRepeatWindow - const Duration(microseconds: 1);
+    }
+    final index = _records.scheduleIDs.indexOf(scheduleId);
+    return repeatWindowOf(
+      index < 0 ? '' : MedicationRow(_records.schedule[index]).times,
+    );
+  }
+
+  /// Notes that the dose of [slot] is the one that is already recorded near it,
+  /// after the person said so. The app then does not ask for it again.
+  ///
+  /// The note is an event without an answer that has the time of the other
+  /// record. An earlier version of the app reads it as a dose without a record,
+  /// and so does this one once the other record is gone.
+  ///
+  /// Returns null when the other record cannot be this dose: it belongs to
+  /// another dose of the schedule, or this one is due long after it. The dose
+  /// then stays without a record. [time] and [savedTogether] are the ones that
+  /// [recordDose] was asked with.
+  Future<DoseWrite?> keepOneDose(
+    String scheduleId, {
+    required DateTime time,
+    DateTime? slot,
+    Set<String> savedTogether = const {},
+  }) async {
+    final index = _records.scheduleIDs.indexOf(scheduleId);
+    if (index < 0) return null;
+    final row = MedicationRow(_records.schedule[index]);
+    final near = _takenNear(
+      scheduleId,
+      name: row.name,
+      time: time,
+      slot: slot,
+      except: savedTogether,
+    );
+    final taken = near?.moment;
+    if (near == null || taken == null) return null;
+    final own = near.record.slot;
+    if (near.scheduleId == scheduleId &&
+        own != null &&
+        hasTimeInSchedule((days: row.days, times: row.times), own)) {
+      return null;
+    }
+    if (slot != null) {
+      final window = _repeatWindow(scheduleId, slot);
+      final isLater = slot.isAfter(near.record.takenAt!.add(window));
+      final isOwnTime = own != null && own.difference(slot).abs() <= window;
+      if (isLater && !isOwnTime) return null;
+    }
+    final isUsed = _records.medicationEvents.any(
+      (event) =>
+          DoseMark.of(event['status']) == DoseMark.open &&
+          (doseTime(event, 'taken_at')?.isAtSameMomentAs(taken) ?? false),
+    );
+    if (isUsed) return null;
+
+    final scheduledAt = slot ?? unscheduledDoseTime(time);
+    return _guardDose('$scheduleId@$slot', () {
+      final cleared = _doseEventAt(scheduleId, scheduledAt);
+      return _writeDoseEvent({
+        'id': cleared?['id'] ?? _uuid.v4(),
+        'schedule_id': scheduleId,
+        'medication_name': row.name,
+        'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+        scheduledLocalField: localDoseTime(scheduledAt),
+        'taken_at': taken.toUtc().toIso8601String(),
+        'status': DoseMark.open.status,
+      }, before: cleared == null ? null : storedDoseFields(cleared));
+    });
   }
 
   /// Queues [event] for the account, then puts it in the list of records.
@@ -551,7 +617,10 @@ class RecordChanges {
         except: savedTogether,
       );
       if (near != null) {
-        return _refused(DoseResult.needsConfirmation, takenNearby: near);
+        return _refused(
+          DoseResult.needsConfirmation,
+          takenNearby: near.record.takenAt,
+        );
       }
     }
     return _writeDoseEvent({
@@ -618,7 +687,10 @@ class RecordChanges {
         except: {eventId, ...savedTogether},
       );
       if (near != null) {
-        return _refused(DoseResult.needsConfirmation, takenNearby: near);
+        return _refused(
+          DoseResult.needsConfirmation,
+          takenNearby: near.record.takenAt,
+        );
       }
     }
     final before = storedDoseFields(event);

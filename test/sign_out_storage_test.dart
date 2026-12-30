@@ -63,6 +63,7 @@ void main() {
     'parkiwell_restore_undo_v1': ['parkiwell_local_cache_v1'],
     'parkiwell_restore_undo_v1:parkiwell_local_cache_v1': 'sealed',
     'parkiwell_sign_in_mark_v1': 'mark',
+    'parkiwell_symptom_draft_v1': 'sealed',
     'parkiwell_unopened_caches_v1': ['sealed'],
     'parkiwell_unopened_journals_v1': ['sealed'],
     'parkiwell_unopened_symptoms_v1': ['sealed'],

@@ -5,7 +5,6 @@ import '../services/feature_flags.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart' show raisedDecoration;
@@ -253,12 +252,4 @@ class _ActionTileState extends State<_ActionTile> {
       ),
     );
   }
-}
-
-/// Opens the symptom form with a light press haptic.
-void openSymptomForm(BuildContext context) {
-  HapticUtils.lightImpact();
-  // The form returns to the screen that opened it when it gets this
-  // argument. Home then shows the new entry in the day.
-  Navigator.pushNamed(context, '/editLogScreen', arguments: 'fromList');
 }

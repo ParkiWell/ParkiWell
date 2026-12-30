@@ -127,6 +127,13 @@ bool isSameSchedule(
       (first.isNotEmpty || a.days.trim() == b.days.trim());
 }
 
+/// Whether [schedule] has a dose at the weekday and the clock time of [slot].
+bool hasTimeInSchedule(({String days, String times}) schedule, DateTime slot) =>
+    MedicationReminderService.weekdaysFromScheduleText(
+      schedule.days,
+    ).contains(slot.weekday) &&
+    _minutesOf(schedule.times).contains(slot.hour * 60 + slot.minute);
+
 /// How close two "taken" records of one medication can be before the app asks
 /// whether both are meant: half of the shortest time between its doses, and an
 /// hour at most.

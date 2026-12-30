@@ -15,6 +15,7 @@ import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/secure_session_storage.dart';
 import 'package:parkiwell/services/set_aside.dart';
+import 'package:parkiwell/services/symptom_draft.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -737,6 +738,7 @@ class AccountLifecycle {
       LegalAcceptance.shared.clear,
       if (consent != null) () => LegalAcceptance.shared.merge(consent),
       CustomSymptomStore.shared.clear,
+      SymptomDraftStore.shared.clear,
       // prefs.clear() removed the stored motion history, but the shared
       // in-memory instance still holds the decoded entries.
       _motion.clearHistory,
@@ -786,6 +788,7 @@ class AccountLifecycle {
         CareFocusStore.shared.clear,
         LegalAcceptance.shared.clear,
         CustomSymptomStore.shared.clear,
+        SymptomDraftStore.shared.clear,
         // The next person on this device makes the two choices about results
         // for themselves. LegalAcceptance.clear() removed the consents.
         for (final key in const <String>[
