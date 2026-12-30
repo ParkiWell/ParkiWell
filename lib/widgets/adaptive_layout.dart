@@ -58,27 +58,63 @@ final RegExp _wordEnd = RegExp(r'\s+|(?<=\p{L}-)(?=\p{L})', unicode: true);
 /// A title that wraps between words. It grows with the text size of the phone
 /// and stops where its longest word fills the line.
 class WholeWordText extends StatelessWidget {
-  const WholeWordText(this.text, {super.key, this.style});
+  const WholeWordText(this.text, {super.key, this.style, this.maxHeight});
 
   final String text;
   final TextStyle? style;
+
+  /// With large text, the title also stops growing at this height, so that the
+  /// button under it stays in the first view. It keeps at least 1.6 times its
+  /// ordinary size and is then taller if it has to be.
+  final double? maxHeight;
+
+  static const double _smallestGrowth = 1.6;
 
   @override
   Widget build(BuildContext context) {
     // Words are far narrower than the screen at ordinary sizes.
     if (!usesLargeText(context)) return Text(text, style: style);
     return LayoutBuilder(
-      builder: (context, box) => Text(
-        text,
-        style: style,
-        textScaler: wholeWordScaler(
+      builder: (context, box) {
+        final scaler = wholeWordScaler(
           context,
           texts: [text],
           style: style,
           width: box.maxWidth,
-        ),
-      ),
+        );
+        return Text(
+          text,
+          style: style,
+          textScaler: maxHeight == null
+              ? scaler
+              : _within(context, scaler, box.maxWidth, maxHeight!),
+        );
+      },
     );
+  }
+
+  TextScaler _within(
+    BuildContext context,
+    TextScaler scaler,
+    double width,
+    double height,
+  ) {
+    final merged = DefaultTextStyle.of(context).style.merge(style);
+    final size = merged.fontSize ?? 14;
+    var growth = scaler.scale(size) / size;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: merged),
+      textDirection: Directionality.of(context),
+      textScaler: TextScaler.linear(growth),
+    )..layout(maxWidth: width);
+    while (painter.height > height && growth > _smallestGrowth) {
+      growth = math.max(_smallestGrowth, growth - 0.1);
+      painter
+        ..textScaler = TextScaler.linear(growth)
+        ..layout(maxWidth: width);
+    }
+    painter.dispose();
+    return TextScaler.linear(growth);
   }
 }
 
