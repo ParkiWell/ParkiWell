@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/recovery_data.dart' show completionOn;
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
 import 'app_modal.dart';
+import 'choice_tile.dart';
 import 'day_chooser.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
@@ -129,19 +129,19 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DayOption(
+            ChoiceTile(
               label: 'Today',
               selected: _date == _today,
               onTap: () => _select(_today),
             ),
             const SizedBox(height: AppSpace.s3),
-            _DayOption(
+            ChoiceTile(
               label: 'Yesterday',
               selected: _date == _yesterday,
               onTap: () => _select(_yesterday),
             ),
             const SizedBox(height: AppSpace.s3),
-            _DayOption(
+            ChoiceTile(
               label: _isOtherDay
                   ? nearOrCalendarDay(_date, DateTime.now())
                   : 'Choose another date',
@@ -176,63 +176,6 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
         behavior: HitTestBehavior.opaque,
         onVerticalDragStart: _isSaving ? (_) {} : null,
         child: sheet,
-      ),
-    );
-  }
-}
-
-/// One day to choose. The selected one is filled and carries a check, so it
-/// does not depend on color alone.
-class _DayOption extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _DayOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
-    return Semantics(
-      button: true,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: selected ? context.filledButtonColor : colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleMedium?.copyWith(color: foreground),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Icon(
-                    selected ? AppIcons.checkCircle : AppIcons.circle,
-                    size: 24,
-                    color: selected ? foreground : colors.border,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
