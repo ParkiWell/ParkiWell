@@ -433,6 +433,10 @@ class Singleton extends ChangeNotifier {
 
   /// Whether a guest used an account before. It can still have their records.
   bool get hasLeftAccount => _account.leftAccount != null;
+
+  /// Whether an account can have records of this person. One that is gone counts
+  /// too, because a sign-in on another device can make it again.
+  bool get mayHaveAccountRecords => _account.isMember || hasLeftAccount;
   bool get hasPersonalName => _account.hasPersonalName;
   String? get firstName => _account.firstName;
   Future<void> setUID(String uid) => _account.setUID(uid);
@@ -525,6 +529,7 @@ class Singleton extends ChangeNotifier {
   /// See [AccountState.mayContinueAsGuest].
   bool get mayContinueAsGuest => _account.mayContinueAsGuest;
   Future<bool> continueWithoutAccount() => _lifecycle.continueWithoutAccount();
+  Future<bool> eraseDevice() => _lifecycle.eraseDevice();
   Future<bool> deleteAccount() => _lifecycle.deleteAccount();
 
   // Health records.

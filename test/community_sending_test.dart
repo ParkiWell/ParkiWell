@@ -407,7 +407,7 @@ void main() {
     expect(singleton.hasFullAccount, isFalse);
     await singleton.saveCommunityDraft('post', 'Private');
     await MedicationReminderService().setHidesNames(false);
-    expect(await singleton.deleteAccount(), isTrue);
+    expect(await singleton.eraseDevice(), isTrue);
     await expectNoTraces();
   });
 

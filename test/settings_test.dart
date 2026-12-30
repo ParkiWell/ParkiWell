@@ -830,7 +830,10 @@ void main() {
       expect(inAccount, findsNothing);
       await tester.pumpWidget(const SizedBox());
 
-      await pump(tester, ErasePage(isGuest: true, hasLeftAccount: () => true));
+      await pump(
+        tester,
+        ErasePage(isGuest: true, mayHaveAccountRecords: () => true),
+      );
       expect(onlyHere, findsNothing);
       expect(inAccount, findsOneWidget);
     });

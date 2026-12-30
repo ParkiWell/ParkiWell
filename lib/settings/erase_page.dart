@@ -22,7 +22,7 @@ Future<void> _restartApp() => TerminateRestart.instance.restartApp(
   options: const TerminateRestartOptions(terminate: false),
 );
 
-bool _hasLeftAccount() => Singleton().hasLeftAccount;
+bool _mayHaveAccountRecords() => Singleton().mayHaveAccountRecords;
 
 /// Deletes a member's account, or everything a guest stores on this device.
 ///
@@ -32,18 +32,19 @@ bool _hasLeftAccount() => Singleton().hasLeftAccount;
 /// history.
 class ErasePage extends StatefulWidget {
   /// True when there is no account to delete: for a guest, and once the server
-  /// said that the account is gone.
+  /// said that the account is gone. The page then erases this device and nothing
+  /// else, also if the account exists again by the time of the tap.
   final bool isGuest;
 
   /// Replaced in tests.
-  final bool Function() hasLeftAccount;
+  final bool Function() mayHaveAccountRecords;
   final Future<bool> Function()? erase;
   final Future<void> Function() restart;
 
   const ErasePage({
     super.key,
     required this.isGuest,
-    this.hasLeftAccount = _hasLeftAccount,
+    this.mayHaveAccountRecords = _mayHaveAccountRecords,
     this.erase,
     this.restart = _restartApp,
   });
@@ -93,7 +94,10 @@ class _ErasePageState extends State<ErasePage> {
         builder: (_) => _ErasingDialog(isGuest: widget.isGuest),
       ),
     );
-    final erased = await (widget.erase ?? _singleton.deleteAccount)();
+    final erase =
+        widget.erase ??
+        (widget.isGuest ? _singleton.eraseDevice : _singleton.deleteAccount);
+    final erased = await erase();
     if (!mounted) return;
     _erasing = false;
 
@@ -168,7 +172,7 @@ class _ErasePageState extends State<ErasePage> {
               if (!guest)
                 'Your account and all your records will be permanently '
                     'deleted, both online and on this device.'
-              else if (!widget.hasLeftAccount())
+              else if (!widget.mayHaveAccountRecords())
                 'All your records will be permanently erased from this device. '
                     'ParkiWell has no other copy of them.'
               else ...[

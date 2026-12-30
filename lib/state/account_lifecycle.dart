@@ -645,15 +645,24 @@ class AccountLifecycle {
     _notify();
   }
 
+  /// Erases this device, and asks nothing of the server. An account keeps its
+  /// records. Needs no session and no connection.
+  Future<bool> eraseDevice() async {
+    accountDeletionWasPartial = false;
+    try {
+      return await _eraseDevice();
+    } catch (e, stackTrace) {
+      _logger.error('Error erasing this device', e, stackTrace);
+      return false;
+    }
+  }
+
   /// Deletes the account with its records and erases this device. Without an
   /// account, or once the server said that it is gone, only this device has
-  /// records, and the erasure needs no session and no connection.
+  /// records.
   Future<bool> deleteAccount() async {
+    if (_account.isGuest || _account.isAccountGone) return eraseDevice();
     try {
-      if (_account.isGuest || _account.isAccountGone) {
-        accountDeletionWasPartial = false;
-        return await _eraseDevice();
-      }
       // Without a session nothing can be asked of the server.
       final uid = _account.isOtherAccount || !_cloud.hasFullAccount
           ? null
