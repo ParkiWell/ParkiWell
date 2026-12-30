@@ -1,0 +1,66 @@
+import '../theme/app_icons.dart';
+import 'motion_coach_session.dart';
+import 'motion_exercise_catalog.dart';
+import 'motion_routine_controller.dart';
+import 'motion_session_cue.dart';
+
+/// What to do next so that the coach can see enough, one step at a time.
+///
+/// The words are read from 2 meters away and spoken as well.
+MotionMessage framingMessage(
+  MotionRoutineController controller,
+  MotionExerciseDefinition exercise, {
+  bool midMovement = false,
+}) {
+  final bool seated = exercise.posture == MotionExercisePosture.seated;
+  final MotionBodyPart? hidden = controller.hiddenPart;
+  final String text = switch (controller.framingStatus) {
+    MotionFramingStatus.lookingForPerson =>
+      midMovement
+          ? 'Come back into view'
+          : seated
+          ? 'Sit where the camera can see you'
+          : 'Stand where the camera can see you',
+    MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
+    MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
+      controller.isHiddenPartUnclear
+          ? "The camera can't see your ${_name(hidden)} clearly"
+          : 'Move back to show your ${_name(hidden)}',
+    MotionFramingStatus.moveCloser => 'Come a little closer',
+    MotionFramingStatus.ready => "You're in view.",
+  };
+  return MotionMessage(
+    tone: MotionMessageTone.lost,
+    icon: AppIcons.hide,
+    text: text,
+    detail: midMovement ? 'Counting is paused.' : null,
+  );
+}
+
+/// A second hint for someone who has not managed to get into view for a
+/// while, or null.
+String? framingHelp(MotionRoutineController controller) =>
+    !controller.isFramingStuck
+    ? null
+    : switch (controller.framingStatus) {
+        MotionFramingStatus.showLowerBody || MotionFramingStatus.showMoreBody
+            when controller.isHiddenPartUnclear =>
+          'Face a light, and move anything in the way.',
+        MotionFramingStatus.lookingForPerson =>
+          'Use a well-lit room, and keep the phone steady.',
+        MotionFramingStatus.showLowerBody =>
+          'You can also tilt the phone down slightly.',
+        MotionFramingStatus.showMoreBody =>
+          'You can also move the phone farther away.',
+        _ => null,
+      };
+
+String _name(MotionBodyPart? part) => switch (part) {
+  MotionBodyPart.head => 'face',
+  MotionBodyPart.shoulders => 'shoulders',
+  MotionBodyPart.elbows => 'elbows',
+  MotionBodyPart.hands => 'hands',
+  MotionBodyPart.hips || null => 'hips',
+  MotionBodyPart.knees => 'knees',
+  MotionBodyPart.feet => 'feet',
+};

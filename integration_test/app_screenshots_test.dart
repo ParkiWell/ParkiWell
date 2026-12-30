@@ -40,7 +40,7 @@ Future<void> main() async {
   }
 
   /// Keeps seeded session timestamps inside the current week so the
-  /// Recovery plan shows progress regardless of the day this runs.
+  /// Practice tab shows progress regardless of the day this runs.
   DateTime withinThisWeek(DateTime candidate) {
     final now = DateTime.now();
     final startOfWeek = DateTime(
@@ -156,15 +156,15 @@ Future<void> main() async {
     }
     await binding.takeScreenshot('02-home');
 
-    // 3. Manage tab.
-    await tester.tap(find.text('Manage'));
+    // 3. Health tab.
+    await tester.tap(find.text('Health'));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 350));
     }
     await binding.takeScreenshot('03-manage');
 
-    // 4. Recovery tab (allow network thumbnails a moment to arrive).
-    await tester.tap(find.text('Recovery'));
+    // 4. Practice tab (allow network thumbnails a moment to arrive).
+    await tester.tap(find.text('Practice'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 400));
     }

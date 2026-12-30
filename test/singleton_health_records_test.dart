@@ -114,6 +114,33 @@ void main() {
     );
   });
 
+  group('two changes at the same time', () {
+    setUp(() {
+      for (final (index, name) in ['A', 'B', 'C'].indexed) {
+        singleton.log.add(['09:00, ${3 - index} July 2026', name, '3']);
+        singleton.logIDs.add(name.toLowerCase());
+      }
+    });
+
+    test('two deletions remove the two entries they name', () async {
+      await Future.wait([
+        singleton.deleteLogById('a'),
+        singleton.deleteLogById('b'),
+      ]);
+      expect(singleton.logIDs, ['c']);
+      expect(singleton.log.single[1], 'C');
+    });
+
+    test('an edit reaches its entry while another is deleted', () async {
+      await Future.wait([
+        singleton.deleteLogById('a'),
+        singleton.updateLogEntryById('b', '09:00, 2 July 2026', 'B2', '5'),
+      ]);
+      expect(singleton.logIDs, ['b', 'c']);
+      expect([for (final row in singleton.log) row[1]], ['B2', 'C']);
+    });
+  });
+
   group('medication schedule CRUD', () {
     test('saveSchedule appends aligned entry and id', () async {
       await singleton.saveSchedule('Levodopa', '100mg', 'Everyday');
@@ -138,11 +165,13 @@ void main() {
       ]);
 
       final backup = await singleton.exportBackupJson();
+      final id = singleton.scheduleIDs.single;
       singleton.schedule.clear();
       singleton.scheduleIDs.clear();
       expect(await singleton.importBackupJson(backup), isTrue);
-      expect(singleton.schedule.single.length, 4);
-      expect(singleton.schedule.single[3], '08:00,13:00,18:00');
+      // A restore also brings back what earlier tests left in the queue.
+      final row = singleton.schedule[singleton.scheduleIDs.indexOf(id)];
+      expect(row, ['Levodopa', '100mg', 'Everyday', '08:00,13:00,18:00']);
     });
 
     test('updateScheduleEntryById rewrites in place, stable id', () async {
@@ -184,6 +213,8 @@ void main() {
       await singleton.saveSchedule('Levodopa', '100mg', 'Everyday');
 
       final backup = await singleton.exportBackupJson();
+      final entry = singleton.logIDs.single;
+      final medication = singleton.scheduleIDs.single;
 
       singleton.log.clear();
       singleton.logIDs.clear();
@@ -191,8 +222,11 @@ void main() {
       singleton.scheduleIDs.clear();
 
       expect(await singleton.importBackupJson(backup), isTrue);
-      expect(singleton.log.single[1], 'Tremor');
-      expect(singleton.schedule.single[0], 'Levodopa');
+      expect(singleton.log[singleton.logIDs.indexOf(entry)][1], 'Tremor');
+      expect(
+        singleton.schedule[singleton.scheduleIDs.indexOf(medication)][0],
+        'Levodopa',
+      );
       expect(singleton.logIDs.length, singleton.log.length);
     });
   });

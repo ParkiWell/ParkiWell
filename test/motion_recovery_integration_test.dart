@@ -1,5 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Main/recovery.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -18,7 +21,7 @@ void main() {
     singleton.weeklySpeechExerciseGoal = 4;
   });
 
-  group('motion coach recovery integration', () {
+  group('Motion Coach practice history', () {
     test('a coach result links to one Recovery entry even on retry', () async {
       const id = '7deb310c-4d3b-4295-b84f-e760edbe8119';
       for (int index = 0; index < 2; index++) {
@@ -102,20 +105,29 @@ void main() {
         routineId: 'full_body',
         title: 'Motion coach: Full body',
       );
-      final String backup = await singleton.exportBackupJson();
+      // A restore also brings back the changes that wait for upload. An
+      // identifier of its own shows that this session came from the file.
+      const String id = '3f0c1c1e-5b0e-4b57-9d3c-2f6f2f0f7a11';
+      final String backup = (await singleton.exportBackupJson()).replaceAll(
+        singleton.recoverySessions.single['id'] as String,
+        id,
+      );
       singleton.recoverySessions.clear();
 
       expect(await singleton.importBackupJson(backup), isTrue);
 
       expect(
-        singleton.recoverySessions.where(
-          (Map<String, dynamic> session) =>
-              session['video_id'] ==
-              '${Singleton.motionSessionIdPrefix}full_body',
+        singleton.recoverySessions.singleWhere(
+          (Map<String, dynamic> session) => session['id'] == id,
         ),
-        hasLength(1),
+        allOf(
+          containsPair(
+            'video_id',
+            '${Singleton.motionSessionIdPrefix}full_body',
+          ),
+          containsPair('type', Singleton.recoveryTypePhysical),
+        ),
       );
-      expect(singleton.weeklyPhysicalExerciseSessions, 1);
     });
 
     test(
@@ -135,5 +147,48 @@ void main() {
         );
       },
     );
+  });
+
+  testWidgets('a session logged by hand can be undone', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: const Scaffold(body: RecoveryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final log = find.text('Log a completed session');
+    await tester.ensureVisible(log);
+    await tester.pumpAndSettle();
+    await tester.tap(log);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Chair Workout for Balance'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to history'));
+    // The save and the removal wait for the encrypted cache.
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    expect(singleton.recoverySessions, hasLength(1));
+    expect(
+      find.text('Chair Workout for Balance added to your history'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Undo'));
+    await settle();
+    expect(singleton.recoverySessions, isEmpty);
   });
 }

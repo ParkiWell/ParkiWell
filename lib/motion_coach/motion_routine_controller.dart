@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import 'motion_analysis.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_pose_bridge.dart';
 import 'motion_reference_library.dart';
+import 'motion_session_gauge.dart';
 import 'motion_skeleton_overlay.dart';
 
 enum MotionRoutinePhase {
@@ -21,10 +23,11 @@ enum MotionRoutinePhase {
   complete,
 }
 
-/// Drives a multi-exercise routine from the camera.
+/// Drives a live session from the camera. A single exercise is a routine of
+/// one step, so every session runs through the same path.
 ///
-/// The engine's [RoutineSession] owns every decision — step advancement,
-/// rest, scoring, and the final `session-evaluation.v1` document — and is
+/// The engine's [RoutineSession] owns every decision (step advancement,
+/// rest, scoring, and the final `session-evaluation.v1` document) and is
 /// driven purely by frame timestamps, never a wall clock. This controller
 /// only adapts camera samples into pose frames and republishes the resulting
 /// state for the UI, so nothing user-visible is computed here.
@@ -33,17 +36,39 @@ class MotionRoutineController extends ChangeNotifier {
     required this.routine,
     required MotionReferenceLibrary library,
     this.engineVersion = motionCoachEngineVersion,
+    this.keepsSamples = false,
   }) : _library = library;
 
   final RoutineDefinition routine;
   final MotionReferenceLibrary _library;
   final String engineVersion;
 
+  /// Whether measured samples are held for [takeSamples]. A routine leaves
+  /// this off and discards every frame after measuring it.
+  final bool keepsSamples;
+
   /// Latest detected pose for the preview overlay. A separate listenable so
   /// per-frame pose updates repaint only the overlay canvas; this
   /// controller's own notifications stay gated on meaningful state changes.
   final ValueNotifier<MotionSkeletonFrame?> skeleton =
       ValueNotifier<MotionSkeletonFrame?>(null);
+
+  /// The current movement next to the guide, updated on every frame. Like
+  /// [skeleton] it has its own listenable, so a frame repaints one layer.
+  final ValueNotifier<MotionGauge> gauge = ValueNotifier<MotionGauge>(
+    MotionGauge.idle,
+  );
+
+  /// Gap put between the samples on either side of a pause. It is longer than
+  /// any dropout the engine bridges, so a changed pose reads as a new start.
+  static const int _pauseGapMs = 1500;
+
+  /// Time a person has to stay in place, in milliseconds, before a session
+  /// may start by itself.
+  static const int _settleMs = 900;
+
+  /// Time without good framing, in milliseconds, before more help is due.
+  static const int _stuckMs = 9000;
 
   RoutineSession? _session;
   bool _disposed = false;
@@ -67,14 +92,52 @@ class MotionRoutineController extends ChangeNotifier {
   LiveExerciseCue? _cue;
   int? _cueTimestampMs;
   ExerciseRepScore? _lastRepScore;
+  double _furthest = 0;
+  List<Offset>? _furthestPose;
+  List<Offset>? _lastRepPose;
   double _restRemainingSeconds = 0;
   Map<String, Object?>? _evaluation;
+  (MotionBodyPart?, bool) _hidden = (null, false);
+  (MotionBodyPart?, bool) _hiddenCandidate = (null, false);
+  int _hiddenFrames = 0;
+  Offset? _anchor;
+  int _anchoredAtMs = 0;
+  int? _badFramingSinceMs;
+  bool _framingStuck = false;
+  final List<MotionPoseSample> _samples = <MotionPoseSample>[];
+  int _sampleGapMs = 0;
+  int? _stepStartedMs;
 
   MotionFramingStatus get framingStatus => _framingStatus;
   MotionRoutinePhase get phase => _phase;
 
   /// True once framing has been stable long enough to begin.
   bool get isFramingReady => _framingReady;
+
+  /// What the camera is missing while [framingStatus] asks for more of the
+  /// body.
+  MotionBodyPart? get hiddenPart => _hidden.$1;
+
+  /// Whether [hiddenPart] is in the picture but too unclear to measure.
+  bool get isHiddenPartUnclear => _hidden.$2;
+
+  /// True once the person is well framed and has stopped walking around.
+  bool get isSettled =>
+      _framingReady &&
+      _anchor != null &&
+      _lastSampleTimestampMs - _anchoredAtMs >= _settleMs;
+
+  /// True after a long stretch in which the coach could not measure anyone.
+  bool get isFramingStuck => _framingStuck;
+
+  /// True in the last half minute before the current step ends by itself.
+  bool get isNearTimeLimit {
+    final int? started = _stepStartedMs;
+    if (started == null || _phase != MotionRoutinePhase.active) return false;
+    final double leftS =
+        currentStep.maximumDurationS - (_lastTimestampMs - started) / 1000;
+    return leftS <= 30;
+  }
 
   bool get isStarted => _session != null;
   bool get isPaused => _paused;
@@ -106,6 +169,10 @@ class MotionRoutineController extends ChangeNotifier {
   int get cueSerial => _cueSerial;
   LiveExerciseCue? get cue => _cue;
   ExerciseRepScore? get lastRepScore => _lastRepScore;
+
+  /// The body at the furthest point of the last counted movement: 33
+  /// landmarks in pixels, mirrored like the preview. Null before the first.
+  List<Offset>? get lastRepPose => _lastRepPose;
   double get restRemainingSeconds => _restRemainingSeconds;
   bool get waitingForNextFraming =>
       _phase == MotionRoutinePhase.rest && _restRemainingSeconds == 0;
@@ -130,7 +197,7 @@ class MotionRoutineController extends ChangeNotifier {
   /// The first step starts at the most recent frame's timestamp rather than
   /// at zero: the camera clock has been running throughout framing, and
   /// seeding from zero would charge that setup time against the step's
-  /// maximum duration — long enough setup would end the step before the
+  /// maximum duration. A long setup would end the step before the
   /// person had moved at all.
   void start() {
     if (_session != null) return;
@@ -159,6 +226,7 @@ class MotionRoutineController extends ChangeNotifier {
     }
     _cue = null;
     _cueTimestampMs = null;
+    gauge.value = MotionGauge.idle;
     _resetFraming();
     notifyListeners();
   }
@@ -168,6 +236,7 @@ class MotionRoutineController extends ChangeNotifier {
   bool resume() {
     if (_disposed || !_paused || !_framingReady) return false;
     _captureTimeOffsetMs = _lastTimestampMs - _lastSampleTimestampMs;
+    _sampleGapMs += _pauseGapMs;
     _paused = false;
     notifyListeners();
     return true;
@@ -182,6 +251,57 @@ class MotionRoutineController extends ChangeNotifier {
     return true;
   }
 
+  /// End the current rest now. The next exercise still waits for the person
+  /// to be in view.
+  void skipRest() {
+    final RoutineSession? session = _session;
+    if (_disposed ||
+        _paused ||
+        session == null ||
+        _phase != MotionRoutinePhase.rest) {
+      return;
+    }
+    // The engine ends a rest by its own clock, so that clock moves on.
+    final int leftMs = (session.restRemainingAt(_lastTimestampMs) * 1000)
+        .ceil();
+    _lastTimestampMs += leftMs;
+    _captureTimeOffsetMs += leftMs;
+    _restRemainingSeconds = 0;
+    notifyListeners();
+  }
+
+  /// Hand over the measured samples, oldest first, and stop holding them.
+  List<MotionPoseSample> takeSamples() {
+    final List<MotionPoseSample> samples = List<MotionPoseSample>.of(_samples);
+    _samples.clear();
+    return samples;
+  }
+
+  void _keepSample(MotionPoseSample sample, int sessionTimestampMs) {
+    if (!keepsSamples || _session == null || _paused) return;
+    final int timestampMs = sessionTimestampMs + _sampleGapMs;
+    if (_samples.isNotEmpty &&
+        timestampMs <= _samples.last.detection.timestampMs) {
+      return;
+    }
+    final MotionPoseDetection detection = sample.detection;
+    _samples.add(
+      timestampMs == detection.timestampMs
+          ? sample
+          : MotionPoseSample(
+              detection: MotionPoseDetection(
+                timestampMs: timestampMs,
+                normalizedLandmarks: detection.normalizedLandmarks,
+                worldLandmarks: detection.worldLandmarks,
+                inferenceMs: detection.inferenceMs,
+                poseCount: detection.poseCount,
+              ),
+              frameWidth: sample.frameWidth,
+              frameHeight: sample.frameHeight,
+            ),
+    );
+  }
+
   /// Feed one camera sample.
   ///
   /// Listeners are notified only when something observable changed. Samples
@@ -189,14 +309,15 @@ class MotionRoutineController extends ChangeNotifier {
   /// whole session screen 15-30 times a second for no visible difference.
   void handleSample(MotionPoseSample sample) {
     if (_disposed) return;
+    final Object before = _observableState();
     _lastSampleTimestampMs = sample.detection.timestampMs;
     skeleton.value = MotionSkeletonFrame.fromDetection(sample.detection);
-    final Object before = _observableState();
     final MotionFramingStatus framing = _updateFraming(sample);
 
     final RoutineSession? session = _session;
     final int sessionTimestampMs =
         _lastSampleTimestampMs + _captureTimeOffsetMs;
+    _keepSample(sample, sessionTimestampMs);
     if (session != null &&
         !_paused &&
         _phase != MotionRoutinePhase.complete &&
@@ -217,15 +338,25 @@ class MotionRoutineController extends ChangeNotifier {
           timestampMs: sessionTimestampMs,
           inFrame: usable,
         );
-        _applyEvents(session.addFrame(frame));
+        final List<RoutineSessionEvent> events = session.addFrame(frame);
+        if (usable) _keepFurthest(session.currentCoach.motion, sample);
+        _applyEvents(events);
         _restRemainingSeconds = session.restRemainingAt(sessionTimestampMs);
         if (usable && frame.landmarks != null) {
           _expireCue(sessionTimestampMs);
-        } else {
+        } else if (_badFramingFrames >= 3) {
+          // The engine bridges dropouts of a few frames, so a single missed
+          // pose must not clear guidance that is still being read.
           _cue = null;
           _cueTimestampMs = null;
         }
       }
+    }
+    if (session != null && !_paused && _phase == MotionRoutinePhase.active) {
+      gauge.value = MotionGauge.fromMotion(
+        session.currentCoach.motion,
+        gauge.value,
+      );
     }
     if (_observableState() != before) {
       notifyListeners();
@@ -244,6 +375,10 @@ class MotionRoutineController extends ChangeNotifier {
     _cueSerial,
     _cue,
     _restRemainingSeconds.ceil(),
+    _hidden,
+    isSettled,
+    _framingStuck,
+    isNearTimeLimit,
   );
 
   /// Skip the active step, keeping the movements measured so far.
@@ -279,13 +414,24 @@ class MotionRoutineController extends ChangeNotifier {
     _cue = null;
     _cueTimestampMs = null;
     _lastRepScore = null;
+    _lastRepPose = null;
+    _furthest = 0;
     _restRemainingSeconds = 0;
     _evaluation = null;
+    _samples.clear();
+    _sampleGapMs = 0;
+    _stepStartedMs = null;
+    gauge.value = MotionGauge.idle;
     notifyListeners();
   }
 
   void _resetFraming() {
     skeleton.value = null;
+    _hidden = _hiddenCandidate = (null, false);
+    _hiddenFrames = 0;
+    _anchor = null;
+    _badFramingSinceMs = null;
+    _framingStuck = false;
     _framingStatus = MotionFramingStatus.lookingForPerson;
     _goodFramingFrames = 0;
     _badFramingFrames = 0;
@@ -326,16 +472,50 @@ class MotionRoutineController extends ChangeNotifier {
     if (_candidateFramingFrames >= 3) {
       _framingStatus = raw;
     }
+    _updateHidden(sample.detection);
     if (raw == MotionFramingStatus.ready) {
       _goodFramingFrames += 1;
       _badFramingFrames = 0;
       if (_goodFramingFrames >= 6) _framingReady = true;
+      _badFramingSinceMs = null;
+      _framingStuck = false;
+      _trackPlace(sample.detection);
     } else {
+      _anchor = null;
+      final int since = _badFramingSinceMs ??= _lastSampleTimestampMs;
+      _framingStuck = _lastSampleTimestampMs - since >= _stuckMs;
       _badFramingFrames += 1;
       _goodFramingFrames = 0;
       if (_badFramingFrames >= 3) _framingReady = false;
     }
     return raw;
+  }
+
+  /// Debounced like the status, so the named part does not change with every
+  /// frame.
+  void _updateHidden(MotionPoseDetection detection) {
+    final (MotionBodyPart?, bool) now = (
+      hiddenBodyPart(detection, additionalLandmarks: _framingExtra),
+      isBodyPartUnclear(detection, additionalLandmarks: _framingExtra),
+    );
+    _hiddenFrames = now == _hiddenCandidate ? _hiddenFrames + 1 : 1;
+    _hiddenCandidate = now;
+    if (_hiddenFrames >= 3) _hidden = now;
+  }
+
+  /// Notice when the person stops moving to their place. The middle of the
+  /// hips barely moves while someone waits, even with a tremor in the hands.
+  void _trackPlace(MotionPoseDetection detection) {
+    final List<MotionPoseLandmark> points = detection.normalizedLandmarks!;
+    final Offset hips = Offset(
+      (points[23].x + points[24].x) / 2,
+      (points[23].y + points[24].y) / 2,
+    );
+    final Offset? anchor = _anchor;
+    if (anchor == null || (hips - anchor).distance > 0.05) {
+      _anchor = hips;
+      _anchoredAtMs = _lastSampleTimestampMs;
+    }
   }
 
   void _applyEvents(List<RoutineSessionEvent> events) {
@@ -345,9 +525,13 @@ class MotionRoutineController extends ChangeNotifier {
           _stepIndex = stepIndex;
           _completedReps = 0;
           _lastRepScore = null;
+          _lastRepPose = null;
+          _furthest = 0;
           _cue = null;
           _cueTimestampMs = null;
           _phase = MotionRoutinePhase.active;
+          _stepStartedMs = _lastTimestampMs;
+          gauge.value = MotionGauge.idle;
         case RoutineRepetitionScored(
           :final LiveExerciseRepetition repetition,
           :final LiveExerciseCue? cue,
@@ -355,6 +539,8 @@ class MotionRoutineController extends ChangeNotifier {
           _completedReps = repetition.index;
           _lastRepScore = repetition.score;
           _repSerial += 1;
+          _lastRepPose = _furthestPose;
+          _furthest = 0;
           if (cue != null) _showCue(cue, repetition.endTimestampMs);
         case RoutineCueIssued(:final cue, :final timestampMs):
           _showCue(cue, timestampMs);
@@ -363,16 +549,32 @@ class MotionRoutineController extends ChangeNotifier {
           _restRemainingSeconds = restDurationS;
           _cue = null;
           _cueTimestampMs = null;
+          gauge.value = MotionGauge.idle;
           _resetFraming();
         case RoutineStepCompleted():
           break;
         case RoutineSessionCompleted(:final Map<String, Object?> evaluation):
           _phase = MotionRoutinePhase.complete;
+          gauge.value = MotionGauge.idle;
           _evaluation = evaluation;
           _cue = null;
           _cueTimestampMs = null;
       }
     }
+  }
+
+  void _keepFurthest(LiveMotionState motion, MotionPoseSample sample) {
+    if (motion.phase == LiveExercisePhase.idle) _furthest = 0;
+    final List<MotionPoseLandmark>? marks =
+        sample.detection.normalizedLandmarks;
+    if (marks == null || marks.length != 33 || motion.progress <= _furthest) {
+      return;
+    }
+    _furthest = motion.progress;
+    _furthestPose = <Offset>[
+      for (final MotionPoseLandmark mark in marks)
+        Offset((1 - mark.x) * sample.frameWidth, mark.y * sample.frameHeight),
+    ];
   }
 
   void _showCue(LiveExerciseCue cue, int timestampMs) {
@@ -383,7 +585,9 @@ class MotionRoutineController extends ChangeNotifier {
 
   void _expireCue(int timestampMs) {
     final int? shownAt = _cueTimestampMs;
-    if (shownAt != null && timestampMs - shownAt >= 4000) {
+    // A correction comes with a picture to study, so it stays longer.
+    final int lifetime = _cue?.isCorrective ?? false ? 6500 : 4000;
+    if (shownAt != null && timestampMs - shownAt >= lifetime) {
       _cue = null;
       _cueTimestampMs = null;
     }
@@ -396,6 +600,7 @@ class MotionRoutineController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     skeleton.dispose();
+    gauge.dispose();
     super.dispose();
   }
 }

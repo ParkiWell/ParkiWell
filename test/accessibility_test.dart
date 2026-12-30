@@ -29,6 +29,13 @@ void main() {
     singleton.page = 0;
   });
 
+  /// Lets the one-time entrance of a screen finish. Text that is still
+  /// fading in has no contrast to measure.
+  Future<void> settleEntrance(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 1200));
+  }
+
   Future<void> pumpNavbar(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -39,7 +46,7 @@ void main() {
         home: const Navbar(),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 400));
+    await settleEntrance(tester);
   }
 
   testWidgets('primary navigation meets tap target guidelines', (tester) async {
@@ -70,7 +77,7 @@ void main() {
     expect(homeNode.flagsCollection.isSelected, Tristate.isTrue);
 
     final manageNode = tester.getSemantics(
-      find.bySemanticsLabel('Manage').first,
+      find.bySemanticsLabel('Health').first,
     );
     expect(manageNode.flagsCollection.isButton, isTrue);
     expect(manageNode.flagsCollection.isSelected, Tristate.isFalse);
@@ -107,7 +114,7 @@ void main() {
         home: const Navbar(),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 400));
+    await settleEntrance(tester);
 
     expect(find.text('Home'), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -183,7 +190,7 @@ void main() {
         home: const Navbar(),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 400));
+    await settleEntrance(tester);
 
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();

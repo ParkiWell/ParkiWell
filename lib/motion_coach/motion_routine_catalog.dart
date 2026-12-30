@@ -25,7 +25,13 @@ class MotionRoutineDescription {
   /// space, and a phone placed further back.
   final bool requiresStanding;
 
-  String get durationLabel => 'about $approximateMinutes minutes';
+  /// How long it takes and in which position, as short facts.
+  List<String> get facts => <String>[
+    durationLabel,
+    requiresStanding ? 'Includes standing' : 'Seated',
+  ];
+
+  String get durationLabel => 'About $approximateMinutes minutes';
 }
 
 const MotionRoutineDescription
@@ -33,7 +39,7 @@ seatedFoundationRoutine = MotionRoutineDescription(
   routineAssetId: 'seated_foundation_v1',
   title: 'Seated foundation',
   summary:
-      'Arm raises, forward reaches, elbow bends, a seated march and a side lean.',
+      'Arm raises, forward reaches, elbow bends, a seated march, and a side lean.',
   approximateMinutes: 6,
   icon: Icons.event_seat_rounded,
   requiresStanding: false,

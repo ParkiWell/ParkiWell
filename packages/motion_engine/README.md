@@ -1,69 +1,93 @@
 # Motion Engine
 
-Pure Dart, camera-independent motion analysis for ParkiWell. The package
-accepts the versioned `pose-stream.v1` and `exercise-template.v1` contracts and
-returns `analysis-metrics.v1` data.
+Pure Dart, camera-independent motion analysis for ParkiWell. The package turns
+MediaPipe world landmarks into repetition counts, scores, live coaching cues,
+and a written comparison with a reference movement. It has no Flutter, camera,
+network, or storage dependency. ParkiWell's app captures the frames and
+converts them to `PoseFrame` values.
 
-It ports the Python reference engine's:
+## How it works
 
-- 3D joint-angle features;
-- timestamp-aware gap interpolation and offline Butterworth filtering;
-- tracking, sampling-rate, and pose-discontinuity abstention;
-- finite-state repetition segmentation;
-- bilateral validation and ROM, tempo, and symmetry metrics (draft seated
-  bilateral lateral arm raise);
-- a declarative multi-exercise library (`exercise_specs.dart`) with a causal
-  live coach that scores every repetition 0–100 across
-  range/tempo/smoothness/symmetry with allowlisted cues
-  (`live_exercise_coach.dart`);
-- multi-step routine sessions that emit `session-evaluation.v1` documents
-  (`routine_session.dart`).
+A recorded session and a live session share the same exercise definitions,
+form checks, and scoring.
 
-The package deliberately has no Flutter, camera, MediaPipe, network, or storage
-dependency. ParkiWell's app adapter owns frame capture and translates its native
-MediaPipe runtime into the shared pose contract.
+```text
+PoseFrame list ──► conditionSession ──► segmentMovements ──► compareToReference ──► buildSessionReport
+                   (gaps, jumps)        (repetitions)        (measurements)         (text)
 
-Cross-language parity (golden analysis fixtures and live/routine parity
-replays) is enforced in the engine repository's own CI on every change; this
-vendored copy carries only the fixture-free unit tests. Re-vendor with the
-engine repo's sync procedure rather than editing files here.
-
-This copy is synchronized with the motion-coach-cv reference implementation at
-commit `0a12dc8`. Keeping it in this repository makes ParkiWell builds
-self-contained while preserving the independently verified Dart/Python parity
-boundary (live-engine and routine behavior are pinned there by cross-language
-parity fixtures).
-
-ParkiWell adds two lifecycle operations to this copy. `interruptTracking`
-clears an in-flight movement when capture pauses, and `finishEarly` evaluates
-the exercises reached so far. Preserve these operations when updating the
-vendored package. Regular scoring and the evaluation format still use the
-existing engine paths.
-
-ParkiWell's 0.4.0 coaching also adds body-relative movement directions,
-seven exercise definitions, more specific prompts, and a `RoutineCueIssued`
-event for prompts delivered before a movement completes. App replay tests
-check the added features against landmark streams and session summaries.
-
-```dart
-final result = analyzePoseStream(
-  PoseStream.fromJson(poseStreamJson),
-  ExerciseTemplate.fromJson(exerciseTemplateJson),
-  engineVersion: '0.3.0',
-);
-
-// A convenience boundary is also available when both inputs are JSON maps.
-final jsonResult = analyzePoseDocuments(
-  poseStreamJson,
-  exerciseTemplateJson,
-  engineVersion: '0.3.0',
-);
+PoseFrame ───────► LiveExerciseCoach.addFrame ──► count, score, cue, motion state
 ```
 
-Run the package checks from this directory:
+| File | Responsibility |
+|---|---|
+| `exercise_specs.dart`, `expanded_exercise_specs.dart` | Definitions of the 17 exercises |
+| `session_signals.dart` | Bridges short gaps and excludes implausible jumps |
+| `segmentation.dart` | Finds complete repetitions and records why others were left out |
+| `movement_pattern.dart` | Checks whether the movement is the coached exercise |
+| `movement_form.dart` | Measures bent elbows, bent knees, and side lean |
+| `phase_timing.dart` | Times the outward, hold, and return phases, and measures hesitation |
+| `scoring.dart` | Converts measurements to scores from 0 to 100 |
+| `comparison.dart`, `session_report.dart` | Session comparison and its written report |
+| `live_exercise_coach.dart`, `routine_session.dart` | Live coaching for one exercise and for a routine |
+
+## Compare a recording with the reference
+
+```dart
+final MovementComparison comparison = compareToReference(
+  frames: frames,
+  template: templateJson,
+);
+final SessionReport report = buildSessionReport(comparison);
+```
+
+A session that cannot be measured has `isMeasurable == false`. Its report
+states the reason and contains no score.
+
+## Tracking rules
+
+- Gaps of up to 300 ms are bridged. A longer gap ends the current movement.
+- A repetition that was under way before tracking came back is left out,
+  because its visible range is only a lower bound. The live coach still counts
+  it when the visible part reaches 85% of the reference range.
+- A return counts as visible once 70% of the movement has been undone.
+- A pose that moves faster than a person can move is excluded together with a
+  short margin around it.
+
+## Reference data
+
+Six templates come from measured instructor footage. The other eleven are
+drafts built from a movement model. `ReferenceMotion.fromTemplate(template)`
+reports which kind a template is through `provenance`, and the written report
+includes the same information.
+
+`reference_patterns.dart` is generated. Run the generator from this directory
+after you change a template or an exercise definition:
+
+```bash
+dart run tool/generate_reference_patterns.dart
+```
+
+## Relationship to motion-coach-cv
+
+The package began as a port of the Python reference engine in
+`motion-coach-cv` at commit `0a12dc8`. The `pose-stream.v1`,
+`exercise-template.v1`, and `session-evaluation.v1` contracts are still shared.
+Segmentation, smoothness, and scoring differ from the Python version, so its
+cross-language parity fixtures do not apply to this copy.
+
+## Limitations
+
+- Thresholds were tuned on footage of one instructor and on synthetic
+  movement. No footage of people with Parkinson's was available.
+- Heel raises are not measurable in the available footage.
+- Forward lean is not judged, and tremor is never scored.
+- The results describe movement and are not a medical assessment.
+
+## Run the checks
 
 ```bash
 dart pub get --enforce-lockfile
-dart format --output=none --set-exit-if-changed lib
+dart format --output=none --set-exit-if-changed lib test tool
 dart analyze --fatal-infos
+dart test
 ```

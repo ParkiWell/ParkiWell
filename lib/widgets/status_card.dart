@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
+import 'liquid_glass.dart' show surfaceDecoration;
+
+enum StatusTone {
+  neutral,
+
+  /// Finished or in order.
+  done,
+
+  /// Needs the person's attention.
+  attention,
+}
+
+/// The state of something that matters now: a short title, supporting lines,
+/// and at most two actions.
+///
+/// The surface is neutral. An icon and the words carry the state, and color
+/// only supports them.
+class StatusCard extends StatelessWidget {
+  const StatusCard({
+    super.key,
+    required this.title,
+    this.lines = const [],
+    this.tone = StatusTone.neutral,
+    this.icon,
+    this.actions = const [],
+    this.isLive = false,
+  });
+
+  final String title;
+  final List<String> lines;
+  final StatusTone tone;
+
+  /// Replaces the icon of [tone].
+  final IconData? icon;
+
+  /// Full width buttons, the main one first.
+  final List<Widget> actions;
+
+  /// Announces a change of the content to a screen reader.
+  final bool isLive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final textTheme = Theme.of(context).textTheme;
+    final (IconData? mark, Color color) = switch (tone) {
+      StatusTone.neutral => (icon, colors.primary),
+      StatusTone.done => (icon ?? AppIcons.checkCircle, colors.success),
+      StatusTone.attention => (icon ?? AppIcons.warning, colors.warning),
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.card),
+      decoration: surfaceDecoration(
+        context,
+        edge: tone == StatusTone.attention
+            ? colors.warning.withValues(alpha: 0.55)
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            container: true,
+            liveRegion: isLive,
+            child: Flex(
+              // Large text needs the width of the icon.
+              direction: usesLargeText(context)
+                  ? Axis.vertical
+                  : Axis.horizontal,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (mark != null) ...[
+                  Icon(mark, size: scaledIconSize(context, 26), color: color),
+                  const SizedBox(width: AppSpace.s3, height: AppSpace.s2),
+                ],
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WholeWordText(title, style: textTheme.titleLarge),
+                      for (final line in lines) ...[
+                        const SizedBox(height: AppSpace.s1),
+                        Text(line, style: textTheme.bodyMedium),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final (int index, Widget action) in actions.indexed) ...[
+            SizedBox(height: index == 0 ? AppSpace.s4 : AppSpace.s2),
+            action,
+          ],
+        ],
+      ),
+    );
+  }
+}

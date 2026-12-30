@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import 'motion_clip_track.dart';
 import 'motion_exercise_catalog.dart';
 
 /// Asset-backed source of the engine's reference documents.
@@ -29,11 +30,17 @@ class MotionReferenceLibrary {
   static const String demonstrationAssetPrefix =
       'assets/motion/demonstrations/';
 
+  static const String guidePosesAsset =
+      'assets/motion/poses/guide-poses.v1.json';
+  static const String clipTrackAssetPrefix = 'assets/motion/tracks/';
+
   final AssetBundle? _bundle;
   final Map<String, Map<String, Object?>> _templates =
       <String, Map<String, Object?>>{};
   final Map<String, MotionDemonstrationLoop> _demonstrations =
       <String, MotionDemonstrationLoop>{};
+  Map<String, List<Offset>>? _guidePoses;
+  final Map<String, MotionClipTrack> _clipTracks = <String, MotionClipTrack>{};
   final Map<String, RoutineDefinition> _routines =
       <String, RoutineDefinition>{};
 
@@ -62,8 +69,46 @@ class MotionReferenceLibrary {
     if (document['exercise_id'] != exerciseId) {
       throw FormatException('template $exerciseId declares a different id');
     }
-    _templates[exerciseId] = document;
-    return document;
+    return _templates[exerciseId] = _onDeviceScale(document);
+  }
+
+  /// Size of the movement in each reference video, in degrees, as measured by
+  /// the pose model that this app runs.
+  ///
+  /// The templates were measured with a larger model, which reads the same
+  /// movement up to 18 percent smaller or larger. A person who copies the
+  /// video exactly has to reach 100 percent of the guide, so both sides need
+  /// the same measure. `integration_test/motion_reference_scale_test.dart`
+  /// checks these numbers on a device.
+  static const Map<String, double> _measuredRangeDegrees = <String, double>{
+    'seated_bilateral_lateral_arm_raise': 89.1,
+    'seated_bilateral_forward_reach': 64.5,
+    'seated_bilateral_elbow_flexion': 78.9,
+    'sit_to_stand': 61.4,
+    'standing_hip_flexion': 89.2,
+  };
+
+  static Map<String, Object?> _onDeviceScale(Map<String, Object?> document) {
+    final double? measured = _measuredRangeDegrees[document['exercise_id']];
+    if (measured == null) return document;
+    final Map<String, Object?> rep = document['rep']! as Map<String, Object?>;
+    final Map<String, Object?> ranges = rep['rom_deg']! as Map<String, Object?>;
+    final String signal = document['primary_signal']! as String;
+    final Map<String, Object?> range = ranges[signal]! as Map<String, Object?>;
+    final double scale = measured / (range['median']! as num);
+    return <String, Object?>{
+      ...document,
+      'rep': <String, Object?>{
+        ...rep,
+        'rom_deg': <String, Object?>{
+          ...ranges,
+          signal: range.map(
+            (String name, Object? value) =>
+                MapEntry<String, Object?>(name, (value! as num) * scale),
+          ),
+        },
+      },
+    };
   }
 
   /// Synchronous accessor for already-loaded templates.
@@ -110,6 +155,43 @@ class MotionReferenceLibrary {
     );
     _demonstrations[exerciseId] = loop;
     return loop;
+  }
+
+  /// The poses from [loadGuidePoses], or null before it completes.
+  Map<String, List<Offset>>? get guidePoses => _guidePoses;
+
+  /// One telling pose of every exercise, keyed by exercise id.
+  Future<Map<String, List<Offset>>> loadGuidePoses() async {
+    final Map<String, List<Offset>>? cached = _guidePoses;
+    if (cached != null) return cached;
+    final Map<String, Object?> document = await _decode(guidePosesAsset);
+    final Map<String, Object?> poses =
+        document['poses']! as Map<String, Object?>;
+    return _guidePoses = poses.map((String id, Object? value) {
+      final List<int> flat = List<int>.from(value! as List<Object?>);
+      if (flat.length != 66) {
+        throw FormatException('guide pose of $id has an unexpected size');
+      }
+      return MapEntry<String, List<Offset>>(id, <Offset>[
+        for (int i = 0; i < 66; i += 2)
+          Offset(flat[i] / 1000, flat[i + 1] / 1000),
+      ]);
+    });
+  }
+
+  /// The tracked joints of the demonstration clip for [exercise], or null
+  /// when the exercise has no clip.
+  Future<MotionClipTrack?> loadClipTrack(
+    MotionExerciseDefinition exercise,
+  ) async {
+    if (exercise.demoVideoAsset == null) return null;
+    final String id = exercise.exerciseId;
+    final MotionClipTrack? cached = _clipTracks[id];
+    if (cached != null) return cached;
+    final MotionClipTrack track = MotionClipTrack.fromJson(
+      await _decode('$clipTrackAssetPrefix$id.clip-track.v1.json'),
+    );
+    return _clipTracks[id] = track;
   }
 
   /// Reference range and tempo the live engine will actually use, derived

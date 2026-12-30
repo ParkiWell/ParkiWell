@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
-import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
-import 'package:parkiwell/motion_coach/motion_demonstration_view.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
@@ -15,97 +13,92 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(_PreviewLibrary.templates.loadTemplates);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('only shows a demonstration for the selected movement', (
-    tester,
-  ) async {
-    final library = _PreviewLibrary();
+  Future<void> openIntro(
+    WidgetTester tester,
+    _PreviewLibrary library, {
+    double scale = 1,
+    void Function(bool begin)? onClosed,
+  }) async {
     await _show(
       tester,
       Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => unawaited(
-              showMotionSessionIntro(
+            onPressed: () async {
+              final bool begin = await showMotionSessionIntro(
                 context,
                 description: seatedFoundationRoutine,
                 routine: _PreviewLibrary.routine,
                 library: library,
-              ),
-            ),
+              );
+              onClosed?.call(begin);
+            },
             child: const Text('Preview'),
           ),
         ),
       ),
+      scale: scale,
     );
     await tester.tap(find.text('Preview'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    library.finishLoading(seatedAlternatingMarchExercise.exerciseId);
-    await tester.pump();
+    await tester.pumpAndSettle();
+  }
 
-    Finder demo() => find.byType(MotionDemonstrationView);
-    expect(demo(), findsOneWidget);
-    expect(
-      tester.widget<MotionDemonstrationView>(demo()).loop.exerciseId,
-      seatedAlternatingMarchExercise.exerciseId,
-    );
-
-    await tester.tap(find.byTooltip('Next exercise preview'));
-    await tester.pump();
-    expect(find.text('Exercise 2 of 2'), findsOneWidget);
-    expect(demo(), findsNothing);
-
-    await tester.tap(find.byTooltip('Previous exercise preview'));
-    await tester.pump();
-    library.finishLoading(seatedTrunkLeanExercise.exerciseId);
-    await tester.pump();
-    expect(find.text('Exercise 1 of 2'), findsOneWidget);
-    expect(
-      tester.widget<MotionDemonstrationView>(demo()).loop.exerciseId,
-      seatedAlternatingMarchExercise.exerciseId,
-    );
-  });
-
-  testWidgets('a compact, large-text coach gives access to empty history', (
+  testWidgets('shows the demonstration of the tapped exercise only', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 670));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     final semantics = tester.ensureSemantics();
-    try {
-      final library = _PreviewLibrary()
-        ..finishLoading(seatedAlternatingMarchExercise.exerciseId);
-      await _show(
-        tester,
-        MotionCoachHomeScreen(
-          library: library,
-          history: MotionSessionHistory(),
-        ),
-        scale: 2,
-        dark: true,
+    final library = _PreviewLibrary()
+      ..finishLoading(seatedAlternatingMarchExercise.exerciseId)
+      ..finishLoading(seatedTrunkLeanExercise.exerciseId);
+    await openIntro(tester, library);
+
+    Finder demonstration(MotionExerciseDefinition exercise) =>
+        find.bySemanticsLabel('Demonstration of ${exercise.shortTitle}');
+    Future<void> tap(MotionExerciseDefinition exercise) async {
+      final row = find.text(exercise.shortTitle);
+      await tester.scrollUntilVisible(
+        row,
+        120,
+        scrollable: find.byType(Scrollable).last,
       );
+      await tester.tap(row);
       await tester.pumpAndSettle();
-
-      final progress = find.text('Your progress');
-      await tester.ensureVisible(progress);
-      await tester.tap(progress);
-      await tester.pumpAndSettle();
-
-      expect(find.text('No sessions yet'), findsOneWidget);
-      await tester.tap(find.text('Back to Motion coach'));
-      await tester.pumpAndSettle();
-
-      final preview = find.text('Preview routine');
-      await tester.ensureVisible(preview);
-      await tester.tap(preview);
-      await tester.pumpAndSettle();
-      expect(find.text('Open camera and begin').hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    } finally {
-      semantics.dispose();
     }
+
+    expect(demonstration(seatedAlternatingMarchExercise), findsNothing);
+    await tap(seatedAlternatingMarchExercise);
+    expect(demonstration(seatedAlternatingMarchExercise), findsOneWidget);
+    expect(find.text(seatedAlternatingMarchExercise.instructions), findsOne);
+
+    await tap(seatedTrunkLeanExercise);
+    expect(demonstration(seatedAlternatingMarchExercise), findsNothing);
+    expect(find.text(seatedTrunkLeanExercise.instructions), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('a compact, large-text preview keeps its button in reach', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = _PreviewLibrary()
+      ..finishLoading(seatedAlternatingMarchExercise.exerciseId)
+      ..finishLoading(seatedTrunkLeanExercise.exerciseId);
+    bool? begin;
+    await openIntro(
+      tester,
+      library,
+      scale: 2,
+      onClosed: (bool answer) => begin = answer,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Start routine'));
+    await tester.pumpAndSettle();
+    expect(begin, isTrue);
   });
 
   testWidgets('shows an early finish on a large-text result', (tester) async {
@@ -174,6 +167,12 @@ class _PreviewLibrary extends MotionReferenceLibrary {
         ),
     ],
   );
+
+  static final templates = MotionReferenceLibrary();
+
+  @override
+  Map<String, Object?> template(String exerciseId) =>
+      templates.template(exerciseId);
 
   final _loads = <String, Completer<MotionDemonstrationLoop>>{};
 

@@ -1,0 +1,222 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import 'adaptive_layout.dart';
+import 'modern_button.dart' show buttonTextScaler;
+
+/// Shows a short confirmation at the bottom of the screen, in place of any
+/// message still there. With [onUndo] it stays longer and offers to take the
+/// action back.
+void showAppMessage(
+  BuildContext context,
+  String message, {
+  VoidCallback? onUndo,
+}) => showAppMessageOn(ScaffoldMessenger.of(context), message, onUndo: onUndo);
+
+/// Like [showAppMessage], for a caller whose screen closes first.
+void showAppMessageOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  VoidCallback? onUndo,
+}) {
+  // Slower reading and movement need more time, and so does a person who has
+  // to find the button with a screen reader. A long message stays longer.
+  final words = message.split(' ').length;
+  final seconds = onUndo == null
+      ? (2 + words * 0.4).ceil().clamp(4, 12)
+      : MediaQuery.accessibleNavigationOf(messenger.context)
+      ? 20
+      : 10;
+  final stacksUndo = onUndo != null && usesLargeText(messenger.context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: stacksUndo
+            ? _StackedMessage(message, onUndo: onUndo)
+            : Text(message),
+        duration: Duration(seconds: seconds),
+        persist: false,
+        action: onUndo == null || stacksUndo
+            ? null
+            : SnackBarAction(label: 'Undo', onPressed: onUndo),
+      ),
+    );
+}
+
+/// A message with its Undo button below it, for large text. A [SnackBar] that
+/// moves its own action down still leaves two fifths of the width empty.
+class _StackedMessage extends StatefulWidget {
+  const _StackedMessage(this.message, {required this.onUndo});
+
+  final String message;
+  final VoidCallback onUndo;
+
+  @override
+  State<_StackedMessage> createState() => _StackedMessageState();
+}
+
+class _StackedMessageState extends State<_StackedMessage> {
+  /// A second tap while the message leaves does nothing.
+  bool _undone = false;
+
+  void _undo() {
+    setState(() => _undone = true);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    widget.onUndo();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).snackBarTheme.actionTextColor;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.message),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            disabledForegroundColor: color,
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: _undone ? null : _undo,
+          child: Text('Undo', textScaler: buttonTextScaler(context)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Says why a sheet or a dialog could not save, and announces it.
+class SaveErrorLine extends StatelessWidget {
+  const SaveErrorLine(this.message, {super.key, this.fontWeight});
+
+  final String message;
+  final FontWeight? fontWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.error;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(AppIcons.warning, size: 22, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: color,
+                fontWeight: fontWeight,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One answer of [showChoiceDialog].
+class DialogChoice<T> {
+  const DialogChoice(this.label, this.value, {this.isDestructive = false});
+
+  final String label;
+  final T value;
+  final bool isDestructive;
+}
+
+/// Extra room around the text of an [AlertDialog]. Flutter shrinks the
+/// dialog's own padding to a third as text grows, which puts large text
+/// against the edge.
+EdgeInsets dialogTextInset(BuildContext context) => usesLargeText(context)
+    ? const EdgeInsets.fromLTRB(10, 10, 10, 0)
+    : EdgeInsets.zero;
+
+/// Asks a question and returns the answer, or null when it is dismissed.
+///
+/// The buttons are stacked at full width, so they are easy to hit and never
+/// wrap into a ragged row. [primary] comes first and is filled. Make it the
+/// safe answer when another one loses data: a destructive answer in [others]
+/// then sits last, apart from the rest. Pass a null [cancelLabel] when an
+/// answer already leaves everything as it is.
+Future<T?> showChoiceDialog<T>(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required DialogChoice<T> primary,
+  List<DialogChoice<T>> others = const [],
+  String? cancelLabel = 'Cancel',
+}) => showDialog<T>(
+  context: context,
+  builder: (dialogContext) {
+    final colors = dialogContext.colors;
+    void answer(T value) => Navigator.pop(dialogContext, value);
+    final ordinary = others.where((choice) => !choice.isDestructive);
+    final destructive = others.where((choice) => choice.isDestructive);
+    return AlertDialog(
+      scrollable: true,
+      title: Padding(
+        padding: dialogTextInset(dialogContext),
+        child: Text(title),
+      ),
+      content: Padding(
+        padding: dialogTextInset(dialogContext),
+        child: Text(message),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      actions: [
+        MediaQuery(
+          data: MediaQuery.of(
+            dialogContext,
+          ).copyWith(textScaler: buttonTextScaler(dialogContext)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(width: double.maxFinite),
+              FilledButton(
+                style: primary.isDestructive
+                    ? FilledButton.styleFrom(
+                        backgroundColor: colors.error,
+                        foregroundColor: Theme.of(
+                          dialogContext,
+                        ).colorScheme.onError,
+                      )
+                    : null,
+                onPressed: () => answer(primary.value),
+                child: Text(primary.label, textAlign: TextAlign.center),
+              ),
+              for (final choice in ordinary) ...[
+                const SizedBox(height: AppSpace.s2),
+                OutlinedButton(
+                  onPressed: () => answer(choice.value),
+                  child: Text(choice.label, textAlign: TextAlign.center),
+                ),
+              ],
+              if (cancelLabel != null) ...[
+                const SizedBox(height: AppSpace.s2),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(cancelLabel, textAlign: TextAlign.center),
+                ),
+              ],
+              for (final choice in destructive) ...[
+                const SizedBox(height: AppSpace.s4),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: colors.error),
+                  onPressed: () => answer(choice.value),
+                  child: Text(choice.label, textAlign: TextAlign.center),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  },
+);

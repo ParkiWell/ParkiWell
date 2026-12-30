@@ -162,11 +162,15 @@ jobs:
           flutter analyze --fatal-infos \
             lib/config/backend_config.dart \
             lib/services/cloud_backend_service.dart \
-            lib/singleton.dart
+            lib/singleton.dart \
+            lib/state
 
       - name: Test Supabase dart-define configuration
         run: |
-          flutter test test/cloud_backend_config_test.dart \
+          flutter test test/cloud_backend_config_test.dart test/account_consent_test.dart \
+            test/account_load_test.dart test/account_link_test.dart \
+            test/community_sending_test.dart test/account_ownership_test.dart \
+            test/launch_after_deletion_test.dart test/auth_flow_test.dart \
             --dart-define=BACKEND_PROVIDER=supabase \
             --dart-define=SUPABASE_URL=https://example.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=ci-placeholder-anon-key

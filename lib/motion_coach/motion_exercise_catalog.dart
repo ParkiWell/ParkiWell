@@ -39,13 +39,17 @@ class MotionExerciseVideoSegment {
       '${_formatTimestamp(startSeconds)}–${_formatTimestamp(endSeconds)}';
 
   Uri youtubeEmbedUri({bool demoOnly = false}) {
-    return Uri.https('www.youtube.com', '/embed/$videoId', <String, String>{
-      'playsinline': '1',
-      'controls': '1',
-      'rel': '0',
-      if (demoOnly) 'start': '$startSeconds',
-      if (demoOnly) 'end': '$endSeconds',
-    });
+    return Uri.https(
+      'www.youtube-nocookie.com',
+      '/embed/$videoId',
+      <String, String>{
+        'playsinline': '1',
+        'controls': '1',
+        'rel': '0',
+        if (demoOnly) 'start': '$startSeconds',
+        if (demoOnly) 'end': '$endSeconds',
+      },
+    );
   }
 
   Uri youtubeWatchUri({bool demoOnly = false}) {
@@ -91,7 +95,15 @@ class MotionExerciseDefinition {
   /// catalog test asserts can never happen.
   ExerciseSpec get engineSpec => exerciseSpecById(exerciseId);
 
-  bool get hasVideoDemonstration => videoSegment != null;
+  /// Whether the camera can measure this exercise well enough to coach it.
+  ///
+  /// The pose model finds no repetitions in the reference video of the heel
+  /// raise and reads the side leg raise at less than half its size. The coach
+  /// would then ask people on one leg to lift higher than they should. Both
+  /// stay in the catalog, so earlier results keep their names.
+  bool get isMeasurable =>
+      exerciseId != 'standing_heel_raise' &&
+      exerciseId != 'standing_side_leg_raise';
 
   /// Bundled public-domain demonstration clip, or null for exercises whose
   /// demonstration is the animated guide. The set is compile-time because
@@ -103,8 +115,44 @@ class MotionExerciseDefinition {
   String get recordingRepetitionLabel =>
       '$minimumRecordingRepetitions–$maximumRecordingRepetitions';
 
-  String get postureLabel =>
-      posture == MotionExercisePosture.seated ? 'Seated' : 'Standing';
+  /// How much there is to do and in which position, as short facts.
+  List<String> get facts => <String>[
+    '$recordingRepetitionLabel repetitions',
+    postureLabel,
+  ];
+
+  /// What the instructions ask the person to sit on or to hold.
+  String get equipment => instructions.contains('stable support')
+      ? 'a stable support'
+      : 'a stable chair';
+
+  /// The name without its posture, for places that already say it.
+  String get shortTitle {
+    final String name = title
+        .replaceFirst(RegExp('^(Seated|Standing|Supported) '), '')
+        .replaceFirst('bilateral ', '');
+    return name[0].toUpperCase() + name.substring(1);
+  }
+
+  /// The landmarks of the limbs that do the work, for highlighting them.
+  Set<int> get activeLandmarks => switch (exerciseId) {
+    'seated_lateral_trunk_lean' ||
+    'seated_upper_body_turn' => const <int>{11, 12, 23, 24},
+    'seated_heel_raise' ||
+    'seated_toe_lift' ||
+    'standing_heel_raise' => const <int>{25, 26, 27, 28, 31, 32},
+    'seated_bilateral_lateral_arm_raise' ||
+    'seated_bilateral_forward_reach' ||
+    'seated_bilateral_elbow_flexion' ||
+    'seated_chest_press' => const <int>{11, 12, 13, 14, 15, 16},
+    _ => const <int>{23, 24, 25, 26, 27, 28, 31, 32},
+  };
+
+  String get postureLabel => switch (posture) {
+    _ when exerciseId == 'sit_to_stand' => 'Seated and standing',
+    MotionExercisePosture.seated => 'Seated',
+    MotionExercisePosture.standing => 'Standing',
+  };
 }
 
 const MotionExerciseVideoSegment sitNFitArmRaiseSegment =
@@ -124,11 +172,11 @@ const MotionExerciseDefinition seatedArmRaiseExercise =
       exerciseId: 'seated_bilateral_lateral_arm_raise',
       title: 'Seated bilateral arm raise',
       instructions:
-          'Sit facing the phone and move both arms out to the sides through '
-          'a comfortable range.',
+          'Sit facing the phone. Raise both arms out to your sides within a '
+          'comfortable range of motion.',
       setupHint:
-          'Sit about an arm-and-a-half from the phone so both hands stay in '
-          'view at the top of the movement.',
+          'Sit far enough from the phone that both hands stay in view when '
+          'your arms are raised.',
       minimumRecordingRepetitions: 3,
       maximumRecordingRepetitions: 5,
       posture: MotionExercisePosture.seated,
@@ -142,10 +190,10 @@ const MotionExerciseDefinition seatedForwardReachExercise =
       title: 'Seated forward reach',
       instructions:
           'Sit facing the phone and reach both arms forward and up, then '
-          'lower them under control.',
+          'lower them with control.',
       setupHint:
-          'Leave room in front of you so your hands do not leave the frame '
-          'at the top of the reach.',
+          'Leave enough space in front of you to keep both hands in view as '
+          'you reach.',
       minimumRecordingRepetitions: 3,
       maximumRecordingRepetitions: 5,
       posture: MotionExercisePosture.seated,
@@ -189,8 +237,8 @@ const MotionExerciseDefinition sitToStandExercise = MotionExerciseDefinition(
       'From sitting, stand up fully, then lower yourself back down with '
       'control.',
   setupHint:
-      'Use a stable chair and stand the phone far enough back that your '
-      'head and feet both stay in view standing up.',
+      'Use a stable chair, and place the phone far enough away that your '
+      'head and feet stay in view when you stand.',
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.standing,
@@ -205,8 +253,8 @@ const MotionExerciseDefinition seatedTrunkLeanExercise =
           'Sitting tall, lean gently to one side, return upright, then lean '
           'to the other side.',
       setupHint:
-          'Sit square to the phone so a lean shows as a sideways tilt rather '
-          'than a turn.',
+          'Sit facing the phone directly so the camera can see you lean to '
+          'each side.',
       minimumRecordingRepetitions: 4,
       maximumRecordingRepetitions: 8,
       posture: MotionExercisePosture.seated,
@@ -254,7 +302,7 @@ const MotionExerciseDefinition standingSideLegRaiseExercise =
           'knee straight, lower it, then switch legs.',
       setupHint:
           'Stand facing the phone, far enough back that your feet stay in '
-          'view, with space to your sides for the raised leg.',
+          'view, with space on both sides for the raised leg.',
       minimumRecordingRepetitions: 4,
       maximumRecordingRepetitions: 8,
       posture: MotionExercisePosture.standing,
@@ -305,9 +353,10 @@ const seatedHeelRaiseExercise = MotionExerciseDefinition(
 const seatedToeLiftExercise = MotionExerciseDefinition(
   exerciseId: "seated_toe_lift",
   title: "Seated toe lifts",
-  instructions: "Keep your heels down. Lift both toes, then lower them.",
+  instructions:
+      "Keep your heels down. Lift the toes of both feet, then lower them.",
   setupHint:
-      "Sit with both feet flat and place the phone where it can see your toes and knees.",
+      "Sit with both feet flat and place the phone so your toes and knees stay in view.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -333,7 +382,7 @@ const seatedChestPressExercise = MotionExerciseDefinition(
   instructions:
       "Start with bent elbows. Reach both hands forward, then bring them back.",
   setupHint:
-      "Angle the phone slightly so it can see both elbows and hands as you reach.",
+      "Angle the phone slightly so both elbows and hands stay in view as you reach.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.seated,
@@ -404,10 +453,6 @@ const Set<String> _bundledDemoVideoIds = <String>{
   'standing_heel_raise',
 };
 
-/// Credit line shown wherever a bundled NIA clip plays; the NIA requests
-/// attribution for public-domain reuse.
-const String demoVideoCreditLine = 'Source: National Institute on Aging, NIH';
-
 const String youTubeEmbeddedPlayerReferer = 'https://com.parkiwell.app';
 const Map<String, String> youTubeEmbeddedPlayerHeaders = <String, String>{
   'Referer': youTubeEmbeddedPlayerReferer,
@@ -421,11 +466,34 @@ MotionExerciseDefinition? motionExerciseForVideo(String? videoId) {
   return null;
 }
 
+/// The exercises that the coach offers.
+final List<MotionExerciseDefinition> measurableExercises =
+    List<MotionExerciseDefinition>.unmodifiable(
+      motionExerciseCatalog.where((exercise) => exercise.isMeasurable),
+    );
+
 MotionExerciseDefinition motionExerciseById(String exerciseId) {
   for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
     if (exercise.exerciseId == exerciseId) return exercise;
   }
   throw ArgumentError('unknown catalog exercise: $exerciseId');
+}
+
+/// Stored titles of Motion Coach sessions start with the feature name, in one
+/// of two spellings.
+final RegExp motionTitlePrefix = RegExp(
+  '^Motion Coach: ',
+  caseSensitive: false,
+);
+
+/// The title that history shows for a stored session [title]. An exercise has
+/// the short name that Motion Coach uses for it.
+String motionSessionTitle(String title) {
+  final String name = title.replaceFirst(motionTitlePrefix, '');
+  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+    if (exercise.title == name) return exercise.shortTitle;
+  }
+  return name;
 }
 
 String _formatTimestamp(int totalSeconds) {

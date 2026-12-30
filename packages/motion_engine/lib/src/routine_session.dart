@@ -11,28 +11,32 @@ import 'dart:math' as math;
 import 'exercise_specs.dart';
 import 'live_exercise_coach.dart';
 import 'models.dart';
+import 'scoring.dart';
 
 const String reasonNoCompleteReps = 'no_complete_reps';
 const String reasonLowCoverage = 'low_coverage';
 const String reasonNoAssessedSteps = 'no_assessed_steps';
 
+/// Movements were seen, and none of them looked like the coached exercise.
+const String reasonDifferentMovement = 'different_movement';
+
 /// The complete allowlist of summary sentences. The evaluation never
 /// contains user-visible text from any other source.
 const Map<String, String> strengthTexts = <String, String>{
-  'range': 'Movement size stayed close to the reference.',
-  'tempo': 'Pacing stayed close to the reference tempo.',
-  'smoothness': 'Movements were smooth and controlled.',
-  'symmetry': 'Both sides moved evenly.',
+  'range': 'Your range of motion was close to the reference movement.',
+  'tempo': 'Your pace was close to the reference movement.',
+  'smoothness': 'Your repetitions were generally smooth.',
+  'symmetry': 'Your movement was similar on both sides.',
 };
 const Map<String, String> focusTexts = <String, String>{
-  'range': 'Focus on making each movement a little larger, within comfort.',
-  'tempo': 'Focus on keeping a steady, comfortable pace.',
-  'smoothness': 'Focus on keeping each movement smooth and continuous.',
-  'symmetry': 'Focus on moving both sides evenly.',
+  'range': 'If comfortable, try a slightly larger range of motion.',
+  'tempo': 'Try to keep a steady, comfortable pace.',
+  'smoothness': 'Try to make each repetition one continuous movement.',
+  'symmetry': 'If comfortable, try to move both sides through a similar range.',
 };
 const String focusVisibility =
-    'Some steps could not be assessed; keep your whole body visible to the '
-    'camera.';
+    'Some exercises could not be measured. Keep your whole body in view of '
+    'the camera.';
 const List<String> _componentOrder = <String>[
   'range',
   'tempo',
@@ -395,6 +399,9 @@ final class RoutineSession {
     final List<String> reasonCodes = <String>[];
     if (repetitions.isEmpty) {
       reasonCodes.add(reasonNoCompleteReps);
+      if (coach.withheldRepetitions > 0) {
+        reasonCodes.add(reasonDifferentMovement);
+      }
     }
     if (coverage < minimumCoverage) {
       reasonCodes.add(reasonLowCoverage);

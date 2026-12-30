@@ -31,11 +31,11 @@ MotionPoseSample armRaiseSample(
 }) {
   final List<MotionPoseLandmark> normalized = _framedNormalizedLandmarks();
   if (!wellFramed) {
-    // A framing landmark below the visibility threshold classifies the
-    // frame as showMoreBody without touching the world-space measurement.
+    // A framing landmark above the picture classifies the frame as
+    // showMoreBody without touching the world-space measurement.
     normalized[0] = const MotionPoseLandmark(
       x: 0.5,
-      y: 0.18,
+      y: -0.2,
       z: 0,
       visibility: 0.2,
       presence: 0.2,
@@ -169,4 +169,28 @@ List<MotionPoseLandmark> _framedNormalizedLandmarks() {
     presence: 1,
   );
   return landmarks;
+}
+
+/// The same pose [offset] picture widths to the side.
+MotionPoseSample shiftSample(MotionPoseSample sample, double offset) {
+  final MotionPoseDetection detection = sample.detection;
+  return MotionPoseSample(
+    detection: MotionPoseDetection(
+      timestampMs: detection.timestampMs,
+      normalizedLandmarks: <MotionPoseLandmark>[
+        for (final MotionPoseLandmark point in detection.normalizedLandmarks!)
+          MotionPoseLandmark(
+            x: point.x + offset,
+            y: point.y,
+            z: point.z,
+            visibility: point.visibility,
+            presence: point.presence,
+          ),
+      ],
+      worldLandmarks: detection.worldLandmarks,
+      inferenceMs: detection.inferenceMs,
+    ),
+    frameWidth: sample.frameWidth,
+    frameHeight: sample.frameHeight,
+  );
 }

@@ -1,0 +1,173 @@
+import 'package:motion_engine/motion_engine.dart';
+import 'package:test/test.dart';
+
+import 'support/motion_fixtures.dart';
+
+MovementComparison _compare(List<PoseFrame> frames, String exerciseId) =>
+    compareToReference(frames: frames, template: templateFor(exerciseId));
+
+void main() {
+  group('reference footage', () {
+    const Map<String, int> repetitions = <String, int>{
+      armRaise: 3,
+      forwardReach: 5,
+      elbowBend: 7,
+      'sit_to_stand': 2,
+    };
+    for (final MapEntry<String, int> entry in repetitions.entries) {
+      test('${entry.key} is recognized and scores at least 90', () {
+        final MovementComparison comparison =
+            _compare(footage(entry.key), entry.key);
+        expect(comparison.match, ExerciseMatch.match);
+        expect(comparison.repetitions, hasLength(entry.value));
+        expect(comparison.score, greaterThanOrEqualTo(90));
+        expect(comparison.hesitation, lessThan(0.15));
+        expect(comparison.form, isEmpty);
+      });
+    }
+
+    test('footage with hidden legs is refused', () {
+      for (final String id in <String>[
+        'standing_heel_raise',
+        'standing_hip_flexion',
+        'standing_knee_flexion',
+      ]) {
+        final MovementComparison comparison = _compare(footage(id), id);
+        expect(comparison.confidence, ConfidenceLevel.insufficient, reason: id);
+        expect(comparison.repetitions, isEmpty, reason: id);
+        expect(comparison.isMeasurable, isFalse, reason: id);
+      }
+    });
+  });
+
+  group('exercise check', () {
+    test('footage is never accepted as another exercise', () {
+      for (final String performed in <String>[
+        armRaise,
+        forwardReach,
+        elbowBend,
+        'sit_to_stand',
+        'standing_knee_flexion',
+        'standing_hip_flexion',
+        'standing_side_leg_raise',
+        'standing_heel_raise',
+      ]) {
+        final List<PoseFrame> frames = footage(performed);
+        for (final String coached in exerciseRegistry.keys) {
+          if (coached == performed) continue;
+          final MovementComparison comparison = _compare(frames, coached);
+          expect(
+            comparison.match == ExerciseMatch.match && comparison.isMeasurable,
+            isFalse,
+            reason: '$performed accepted as $coached '
+                '(${comparison.repetitions.length} repetitions, '
+                'similarity ${comparison.similarity})',
+          );
+        }
+      }
+    });
+
+    test('analytic movements match their own exercise', () {
+      for (final String id in exerciseRegistry.keys) {
+        final MovementComparison comparison = _compare(analytic(id), id);
+        expect(comparison.match, ExerciseMatch.match, reason: id);
+        expect(comparison.score, greaterThanOrEqualTo(95), reason: id);
+      }
+    });
+
+    test('elbow bends are named when raises were expected', () {
+      final MovementComparison comparison =
+          _compare(footage(elbowBend), armRaise);
+      expect(comparison.match, ExerciseMatch.different);
+      expect(comparison.likelyExerciseId, elbowBend);
+    });
+  });
+
+  test('a small, rushed session scores well below 60', () {
+    final MovementComparison comparison = _compare(
+      armRaises(
+        List<ArmRep>.filled(
+          4,
+          const ArmRep(left: 32, right: 32, seconds: 3.6),
+        ),
+      ),
+      armRaise,
+    );
+    expect(comparison.repetitions, hasLength(4));
+    expect(comparison.score, lessThan(45));
+  });
+
+  test('jerky movement scores lower without penalizing fast shaking', () {
+    double smoothness(double wobble, double hertz) =>
+        _compare(
+          armRaises(
+            List<ArmRep>.filled(4, const ArmRep(seconds: 6)),
+            wobble: wobble,
+            wobbleHz: hertz,
+          ),
+          armRaise,
+        ).repetitions.map((RepetitionComparison rep) {
+          return rep.score.smoothnessScore;
+        }).reduce((double a, double b) => a + b) /
+        4;
+
+    expect(smoothness(0, 1), 100);
+    expect(smoothness(6, 1.8), lessThan(50));
+    // Shaking above the steadiness band is deliberately not judged.
+    expect(smoothness(3, 5), greaterThan(95));
+  });
+
+  test('left and right follow the person', () {
+    final MovementComparison comparison = _compare(
+      armRaises(List<ArmRep>.filled(3, const ArmRep(left: 80, right: 52))),
+      armRaise,
+    );
+    final (double left, double right) = comparison.sideRangesDeg!;
+    expect(right / left, closeTo(52 / 80, 0.02));
+  });
+
+  test('sides are not compared when the person is turned away', () {
+    final MovementComparison comparison =
+        _compare(footage('sit_to_stand'), 'sit_to_stand');
+    expect(comparison.sidesComparable, isFalse);
+    expect(comparison.sideRangesDeg, isNull);
+  });
+
+  test('form differences are measured', () {
+    final MovementComparison comparison = _compare(
+      armRaises(
+        List<ArmRep>.filled(4, const ArmRep(elbowBend: 60, sideLean: 18)),
+      ),
+      armRaise,
+    );
+    final Map<FormIssue, FormSummary> form = <FormIssue, FormSummary>{
+      for (final FormSummary summary in comparison.form) summary.issue: summary,
+    };
+    expect(form[FormIssue.bentElbow]!.observedDeg, closeTo(120, 2));
+    expect(form[FormIssue.sideLean]!.observedDeg, closeTo(16, 3));
+    expect(form[FormIssue.sideLean]!.repetitions, 4);
+  });
+
+  test('phase times follow the movement', () {
+    final MovementComparison comparison =
+        _compare(armRaises(const <ArmRep>[ArmRep(), ArmRep()]), armRaise);
+    expect(comparison.outS, closeTo(comparison.backS!, 0.15));
+  });
+
+  test('score curves keep their documented anchors', () {
+    expect(scoreRange(0.25), 0);
+    expect(scoreRange(0.9), closeTo(100, 1e-9));
+    expect(scoreRange(1.5), 100);
+    expect(scoreRange(4), 70);
+    expect(scoreTempo(0.35), closeTo(0, 1e-9));
+    expect(scoreTempo(0.8), closeTo(100, 1e-9));
+    expect(scoreTempo(1.25), 100);
+    expect(scoreTempo(3), 0);
+    expect(scoreSmoothness(0.15), closeTo(100, 1e-9));
+    expect(scoreSmoothness(0.45), 0);
+    expect(scoreSymmetry(0.4), 0);
+    expect(scoreSymmetry(0.85), 100);
+    // A small movement cannot be rescued by perfect timing.
+    expect(combineScores(20, 100, 100, 100), 20 + rangeLead);
+  });
+}

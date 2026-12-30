@@ -8,15 +8,15 @@ enum LiveArmRaisePhase { idle, raising, lowering }
 enum LiveCueKind {
   comfortableRange(
     'comfortable_range',
-    'If comfortable, make the next raise a little larger.',
+    'Raise your arms a little higher, if comfortable.',
     true,
   ),
   steadyPace(
     'steady_pace',
-    'Nice work. Keep a steady, comfortable pace.',
+    'Keep a steady, comfortable pace.',
     true,
   ),
-  niceMovement('nice_movement', 'Nice movement.', false);
+  niceMovement('nice_movement', 'Repetition counted.', false);
 
   const LiveCueKind(this.code, this.text, this.isCorrective);
 

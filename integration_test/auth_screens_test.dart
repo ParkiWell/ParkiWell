@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:parkiwell/Main/editProfile.dart';
 import 'package:parkiwell/navbar.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,10 +42,7 @@ Future<void> main() async {
 
     await tester.pumpWidget(
       app(
-        EditProfileScreen(
-          startInSignIn: true,
-          onComplete: () => completed = true,
-        ),
+        AccountScreen(startInSignIn: true, onComplete: () => completed = true),
       ),
     );
     await tester.pump(const Duration(milliseconds: 600));
@@ -55,8 +52,8 @@ Future<void> main() async {
 
     // The two provider buttons must be visible on the sign-in stage.
     expect(find.text('Sign in with Apple'), findsOneWidget);
-    expect(find.text('Sign In with Google'), findsOneWidget);
-    expect(find.text('Sign In with Email'), findsOneWidget);
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
     await binding.takeScreenshot('auth-signin');
 
     // Live sign-in with the seeded demo account.
@@ -65,7 +62,7 @@ Future<void> main() async {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(fields.at(1), 'ParkiWell-Demo-2026!');
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Sign In with Email'));
+    await tester.tap(find.text('Sign in'));
 
     // Real network round trips: poll up to 30s for completion.
     for (var i = 0; i < 60 && !completed; i++) {
@@ -82,11 +79,16 @@ Future<void> main() async {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 400));
     }
+    await binding.takeScreenshot('auth-home-cloud');
+
+    await tester.tap(find.text('Profile'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
     expect(
       find.textContaining('Alex'),
       findsWidgets,
-      reason: 'Cloud profile name should appear on Home',
+      reason: 'Cloud profile name should appear on Profile',
     );
-    await binding.takeScreenshot('auth-home-cloud');
   });
 }

@@ -1,0 +1,908 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/motion_coach/motion_coach_session.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
+import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
+import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
+import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_report_compare.dart';
+import 'package:parkiwell/motion_coach/motion_report_controller.dart';
+import 'package:parkiwell/motion_coach/motion_report_evidence.dart';
+import 'package:parkiwell/motion_coach/motion_report_launcher.dart';
+import 'package:parkiwell/motion_coach/motion_report_screen.dart';
+import 'package:parkiwell/motion_coach/motion_report_timeline.dart';
+import 'package:parkiwell/motion_coach/motion_report_tools.dart';
+import 'package:parkiwell/motion_coach/motion_report_track.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'motion_report_fixtures.dart';
+
+const String _armRaise = 'seated_bilateral_lateral_arm_raise';
+const String _reach = 'seated_bilateral_forward_reach';
+
+/// The instructor's arm raises made smaller, with one much smaller still, so
+/// the engine finds something to work on.
+List<MotionPoseSample> _smallArmRaises() => replaySamples(
+  _armRaise,
+  clearView: true,
+  scale: (int ms) => 0.72 * shrinkBetween(11000, 18200, 0.62)(ms),
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final MotionReferenceLibrary library = MotionReferenceLibrary();
+  late FakeReportPlatform platform;
+  late MotionSessionHistory history;
+  late List<MotionSessionRecord> logged;
+  late Directory folder;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await LegalAcceptance.shared.give(LegalConsent.motionCoach);
+    platform = FakeReportPlatform();
+    history = MotionSessionHistory();
+    logged = <MotionSessionRecord>[];
+    folder = Directory.systemTemp.createTempSync('motion-report');
+  });
+  tearDown(() {
+    MotionReportTools.resetShared();
+    if (folder.existsSync()) folder.deleteSync(recursive: true);
+  });
+
+  String video([String name = 'recording.mp4']) =>
+      (File('${folder.path}/$name')..writeAsBytesSync(<int>[1])).path;
+
+  /// Lets real asset reads and file deletions finish.
+  Future<void> settle(WidgetTester tester) async {
+    for (int i = 0; i < 12; i += 1) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+      await tester.pump(const Duration(milliseconds: 90));
+    }
+  }
+
+  void useTallScreen(WidgetTester tester) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 9000);
+    addTearDown(tester.view.reset);
+  }
+
+  /// Opens the report above another page, so that leaving it can be tested.
+  Future<void> openReport(
+    WidgetTester tester, {
+    String exercise = _armRaise,
+    String? path,
+    MotionVideoSource source = MotionVideoSource.inAppFrontCamera,
+    List<MotionPoseSample>? live,
+    bool deleteWhenDone = true,
+    bool recordedNow = true,
+    MotionSessionHistory? into,
+  }) async {
+    useTallScreen(tester);
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.lightTheme(), home: const Text('Exercise')),
+    );
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => MotionReportScreen(
+                request: MotionReportRequest(
+                  exercise: motionExerciseById(exercise),
+                  videoPath: path ?? video(),
+                  source: source,
+                  deleteWhenDone: deleteWhenDone,
+                  recordedNow: recordedNow,
+                  liveSamples: live,
+                ),
+                tools: platform.tools,
+                library: library,
+                history: into ?? history,
+                onSessionLogged: (MotionSessionRecord record) async =>
+                    logged.add(record),
+              ),
+            ),
+          ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> leave(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Back'));
+    await settle(tester);
+    expect(find.text('Exercise'), findsOneWidget);
+  }
+
+  group('a measured video', () {
+    testWidgets('shows real progress, then the whole report', (tester) async {
+      await openReport(tester);
+      platform
+        ..progress(0.42)
+        ..progress(0.42);
+      await settle(tester);
+      expect(find.text('42%'), findsOneWidget);
+      expect(find.text('Analyzing your movement…'), findsOneWidget);
+      // The still picture follows the part that is being read.
+      expect(platform.person.seeks.last, const Duration(seconds: 26) * 0.42);
+
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+
+      final MotionSessionRecord record = history.entries.single;
+      final SessionReport report = record.report!;
+      expect(report.focusPoints.first.code, 'range');
+      expect(find.text('Movement match score'), findsOneWidget);
+      expect(find.textContaining('Today, '), findsOneWidget);
+      expect(find.text('${report.score!.round()}/100'), findsOneWidget);
+      // Every sentence of the long report is on the page.
+      expect(
+        find.text(
+          '${report.repetitions.length} repetitions completed · '
+          '${report.overview.evidence['duration_s']} seconds',
+        ),
+        findsOneWidget,
+      );
+      for (final ReportSection section in report.sections) {
+        expect(find.text(section.title), findsOneWidget);
+        expect(find.text(section.text), findsOneWidget);
+      }
+      for (final ReportFocus focus in report.focusPoints) {
+        expect(find.text(focus.title), findsOneWidget);
+        expect(find.text(focus.suggestion), findsOneWidget);
+      }
+      for (final ReportRepetition rep in report.repetitions) {
+        expect(find.text('${(100 * rep.rangeRatio).round()}%'), findsWidgets);
+      }
+      // The first thing to work on is also drawn next to the guide.
+      expect(find.byType(MotionPoseCompare), findsOneWidget);
+      expect(find.textContaining(report.confidenceReason), findsOneWidget);
+      expect(find.textContaining(report.provenanceLabel), findsWidgets);
+      expect(find.textContaining('not a diagnosis'), findsOneWidget);
+      expect(
+        find.textContaining('National Institute on Aging'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Observations and the focus come before the video and the details.
+      final List<double> tops = <double>[
+        for (final String heading in const <String>[
+          'Key observations',
+          'Suggested focus',
+          'Video comparison',
+          'Repetitions',
+          'Measurements',
+          'About these results',
+        ])
+          tester.getTopLeft(find.text(heading)).dy,
+      ];
+      expect(tops, <double>[...tops]..sort());
+    });
+
+    testWidgets('names the earlier score of the same exercise only', (
+      tester,
+    ) async {
+      MotionSessionRecord earlier(String exercise, int day, double score) =>
+          MotionSessionRecord(
+            id: '$exercise $day',
+            completedAt: DateTime(2025, 3, day, 9),
+            routineId: 'check:$exercise',
+            routineName: exercise,
+            engineVersion: motionCoachEngineVersion,
+            overallScore: score,
+            assessedSteps: 1,
+            totalSteps: 1,
+            strengths: const <String>[],
+            focusAreas: const <String>[],
+            steps: <MotionSessionStep>[
+              MotionSessionStep(
+                exerciseId: exercise,
+                assessed: true,
+                completedRepetitions: 3,
+                targetRepetitions: 3,
+                overallScore: score,
+                rangeScore: null,
+                tempoScore: null,
+                smoothnessScore: null,
+                symmetryScore: null,
+              ),
+            ],
+          );
+      await history.add(earlier(_armRaise, 2, 61));
+      await history.add(earlier(_armRaise, 4, 64));
+      await history.add(earlier(_reach, 6, 90));
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      expect(
+        find.textContaining(
+          'Your previous movement match score for this exercise was 64/100',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('limited data is called approximate, with the reason', (
+      tester,
+    ) async {
+      await openReport(tester);
+      platform.complete(
+        analysisOf(
+          replaySamples(
+            _armRaise,
+            clearView: true,
+          ).where((sample) => sample.detection.timestampMs < 15000).toList(),
+        ),
+      );
+      await settle(tester);
+      final SessionReport report = history.entries.single.report!;
+      expect(report.confidence, ConfidenceLevel.partial);
+      expect(find.text('Approximate movement match score'), findsOneWidget);
+      expect(find.text(report.confidenceReason), findsOneWidget);
+    });
+
+    testWidgets('jumps both videos to a repetition', (tester) async {
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      final List<ReportRepetition> reps =
+          history.entries.single.report!.repetitions;
+      final FakeReportPlayer person = platform.person;
+      final FakeReportPlayer guide = platform.guide;
+      final Duration guideStart = guide.seeks.last;
+      expect(person.isPlaying, isFalse);
+
+      await tester.tap(find.textContaining('Review repetition 3'));
+      await settle(tester);
+      expect(person.seeks.last, Duration(milliseconds: reps[2].startMs - 300));
+      expect(guide.seeks.last, guideStart);
+      expect(person.isPlaying && guide.isPlaying, isTrue);
+      expect(find.text('Repetition 3 of 4'), findsOneWidget);
+
+      await tester.tap(find.text('Half speed'));
+      await tester.pump();
+      expect(person.speed, 0.5);
+      expect(guide.speed, 0.5);
+
+      // A tap anywhere on the line plays the nearest repetition.
+      final Rect line = tester.getRect(
+        find.descendant(
+          of: find.byType(MotionReportTimeline),
+          matching: find.byType(GestureDetector),
+        ),
+      );
+      await tester.tapAt(line.centerLeft + const Offset(1, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+
+      // Reaching the end stops both, and the button offers to play again.
+      person.finish();
+      await tester.pump();
+      expect(guide.isPlaying, isFalse);
+      await leave(tester);
+      expect(person.disposed && guide.disposed, isTrue);
+    });
+
+    testWidgets('moving pictures do not rebuild the page', (tester) async {
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      await tester.tap(find.textContaining('Review repetition 3'));
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final List<Widget> before = tester
+          .widgetList(find.byType(Text))
+          .toList(growable: false);
+      final Widget compare = tester.widget(find.byType(MotionReportCompare));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      final List<Widget> after = tester
+          .widgetList(find.byType(Text))
+          .toList(growable: false);
+      expect(
+        identical(tester.widget(find.byType(MotionReportCompare)), compare),
+        isTrue,
+      );
+      for (int i = 0; i < before.length; i += 1) {
+        expect(identical(before[i], after[i]), isTrue);
+      }
+    });
+
+    testWidgets('saves once and never stores the video or poses', (
+      tester,
+    ) async {
+      final String path = video();
+      await openReport(tester, path: path);
+      platform.complete(analysisOf(replaySamples(_armRaise, clearView: true)));
+      await settle(tester);
+      await leave(tester);
+
+      expect(history.entries, hasLength(1));
+      expect(logged.single.id, history.entries.single.id);
+      expect(history.entries.single.overallScore, isNotNull);
+      final String stored = history.entries.single.toLocalJson().toString();
+      expect(stored, isNot(contains(path)));
+      expect(stored, isNot(contains('landmark')));
+    });
+
+    testWidgets('counts a recording once and an older video never', (
+      tester,
+    ) async {
+      final Singleton singleton = Singleton()..recoverySessions.clear();
+      for (final bool recordedNow in <bool>[true, false]) {
+        final MotionReportController controller = MotionReportController(
+          request: MotionReportRequest(
+            exercise: motionExerciseById(_reach),
+            videoPath: video(),
+            source: MotionVideoSource.other,
+            recordedNow: recordedNow,
+          ),
+          tools: platform.tools,
+          library: library,
+          history: history,
+        )..start();
+        platform.complete(analysisOf(replaySamples(_reach)));
+        await settle(tester);
+        final MotionReportReady ready = controller.state as MotionReportReady;
+        // Comparing again adds nothing.
+        await tester.runAsync(() => controller.compareWith(ready.exercise));
+        await settle(tester);
+        expect(controller.isSaved, isTrue);
+        controller.dispose();
+      }
+      expect(history.entries, hasLength(2));
+      expect(singleton.recoverySessions, hasLength(1));
+      expect(singleton.recoverySessions.single['id'], history.entries.last.id);
+      singleton.recoverySessions.clear();
+    });
+
+    testWidgets('tells the person about others and a cut video', (
+      tester,
+    ) async {
+      await openReport(tester, exercise: _reach);
+      platform.complete(
+        analysisOf(
+          replaySamples(_reach),
+          trimmed: true,
+          otherPeopleVisible: true,
+        ),
+      );
+      await settle(tester);
+      expect(find.textContaining('Another person appeared in'), findsOneWidget);
+      expect(find.textContaining('first 3 minutes'), findsOneWidget);
+    });
+
+    testWidgets('still reports when the video cannot be played', (
+      tester,
+    ) async {
+      platform = FakeReportPlatform(playerFails: true);
+      await openReport(tester, exercise: _reach);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(find.byType(MotionReportCompare), findsNothing);
+      expect(find.textContaining("can't play the video"), findsOneWidget);
+      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.textContaining('Review repetition'), findsNothing);
+    });
+
+    testWidgets('offers to save again after a failed write', (tester) async {
+      final _FlakyHistory flaky = _FlakyHistory();
+      await openReport(tester, exercise: _reach, into: flaky);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(find.text('Delete this result'), findsNothing);
+      flaky.works = true;
+      await tester.tap(find.text('Try saving again'));
+      await settle(tester);
+      expect(flaky.entries, hasLength(1));
+      expect(logged, hasLength(1));
+      expect(find.text('Try saving again'), findsNothing);
+      expect(find.text('Delete this result'), findsOneWidget);
+    });
+
+    testWidgets('deletes the stored result after asking', (tester) async {
+      await openReport(tester, exercise: _reach);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      await tester.tap(find.text('Delete this result'));
+      await settle(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(history.entries, hasLength(1));
+
+      await tester.tap(find.text('Delete this result'));
+      await settle(tester);
+      await tester.tap(find.text('Delete result'));
+      await settle(tester);
+      expect(history.entries, isEmpty);
+      expect(find.text('Exercise'), findsOneWidget);
+    });
+  });
+
+  group('without a readable video', () {
+    testWidgets('live poses give the report when nothing was recorded', (
+      tester,
+    ) async {
+      await openReport(
+        tester,
+        exercise: _reach,
+        path: '',
+        live: replaySamples(_reach),
+      );
+      expect(platform.readPaths, isEmpty);
+      expect(platform.players, isEmpty);
+      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.byType(MotionReportCompare), findsNothing);
+      expect(find.textContaining('session has no video'), findsOneWidget);
+      expect(find.text('Save or share video'), findsNothing);
+      expect(logged, hasLength(1));
+    });
+
+    testWidgets('live poses replace a recording that cannot be read', (
+      tester,
+    ) async {
+      await openReport(tester, exercise: _reach, live: replaySamples(_reach));
+      platform.fail(MotionVideoFailure.unreadableFile);
+      await settle(tester);
+      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.byType(MotionReportCompare), findsNothing);
+    });
+
+    for (final MotionVideoFailure failure in MotionVideoFailure.values) {
+      testWidgets('${failure.name} explains itself and offers a way on', (
+        tester,
+      ) async {
+        await openReport(tester, source: MotionVideoSource.other);
+        platform.fail(failure);
+        await settle(tester);
+        final copy = videoFailureCopy(
+          failure,
+          recorded: false,
+          deletesVideo: true,
+        );
+        expect(find.text(copy.title), findsOneWidget);
+        expect(find.text(copy.body), findsOneWidget);
+        expect(find.text('Choose another video'), findsOneWidget);
+        expect(find.text('Movement match score'), findsNothing);
+        expect(history.entries, isEmpty);
+        expect(logged, isEmpty);
+      });
+    }
+
+    testWidgets('a recording can be saved before it is deleted', (
+      tester,
+    ) async {
+      final String path = video();
+      await openReport(tester, path: path, source: MotionVideoSource.other);
+      platform.fail(MotionVideoFailure.modelFailed);
+      await settle(tester);
+      expect(find.textContaining('was not changed'), findsNothing);
+      expect(
+        find.text('The video will be deleted when you leave this page.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Save or share video'));
+      await settle(tester);
+      expect(platform.shared, <String>[path]);
+      expect(File(path).existsSync(), isTrue);
+      await leave(tester);
+      expect(File(path).existsSync(), isFalse);
+    });
+
+    testWidgets('a video from the library stays as it was', (tester) async {
+      await openReport(
+        tester,
+        source: MotionVideoSource.other,
+        recordedNow: false,
+      );
+      platform.fail(MotionVideoFailure.modelFailed);
+      await settle(tester);
+      expect(find.textContaining('was not changed'), findsOneWidget);
+      expect(find.textContaining('will be deleted'), findsNothing);
+      expect(find.text('Save or share video'), findsNothing);
+    });
+
+    testWidgets('a stopped model can be tried again', (tester) async {
+      await openReport(tester, exercise: _reach);
+      platform.fail(MotionVideoFailure.modelFailed);
+      await settle(tester);
+      expect(find.text('Practice again'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(platform.reads, hasLength(2));
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(find.text('Measurements'), findsOneWidget);
+    });
+  });
+
+  group('a movement that cannot be scored', () {
+    testWidgets('offers the exercise it looked like and saves that one', (
+      tester,
+    ) async {
+      await openReport(
+        tester,
+        exercise: _reach,
+        source: MotionVideoSource.other,
+      );
+      platform.complete(
+        analysisOf(replaySamples('seated_bilateral_elbow_flexion')),
+      );
+      await settle(tester);
+      expect(
+        find.text('This looked like a different exercise'),
+        findsOneWidget,
+      );
+      expect(find.text('Movement match score'), findsNothing);
+      expect(history.entries, isEmpty);
+
+      await tester.tap(find.text('Compare with elbow bends'));
+      await settle(tester);
+      expect(find.text('Measurements'), findsOneWidget);
+      expect(
+        history.entries.single.report!.exerciseId,
+        'seated_bilateral_elbow_flexion',
+      );
+      expect(platform.reads, hasLength(1));
+    });
+
+    testWidgets('explains bad framing without a score', (tester) async {
+      await openReport(tester);
+      final List<MotionPoseSample> far = <MotionPoseSample>[
+        for (final MotionPoseSample sample in replaySamples(
+          _armRaise,
+          clearView: true,
+        ))
+          MotionPoseSample(
+            detection: MotionPoseDetection(
+              timestampMs: sample.detection.timestampMs,
+              worldLandmarks: sample.detection.worldLandmarks,
+              normalizedLandmarks: <MotionPoseLandmark>[
+                for (final MotionPoseLandmark point
+                    in sample.detection.normalizedLandmarks!)
+                  MotionPoseLandmark(
+                    x: 0.5 + (point.x - 0.5) * 0.2,
+                    y: 0.5 + (point.y - 0.5) * 0.2,
+                    z: 0,
+                    visibility: 0.9,
+                    presence: 0.9,
+                  ),
+              ],
+              inferenceMs: 5,
+            ),
+            frameWidth: 480,
+            frameHeight: 640,
+          ),
+      ];
+      platform.complete(analysisOf(far));
+      await settle(tester);
+      expect(
+        find.text(framingAdvice(MotionFramingStatus.moveCloser)!),
+        findsOneWidget,
+      );
+      expect(find.text('Practice again'), findsOneWidget);
+      expect(find.text('Movement match score'), findsNothing);
+      expect(history.entries, isEmpty);
+    });
+  });
+
+  group('the video file', () {
+    testWidgets('a recording is deleted when the person leaves', (
+      tester,
+    ) async {
+      final String path = video();
+      await openReport(tester, exercise: _reach, path: path);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(File(path).existsSync(), isTrue);
+
+      await tester.tap(find.text('Save or share video'));
+      await settle(tester);
+      expect(platform.shared, <String>[path]);
+      expect(File(path).existsSync(), isTrue);
+
+      await leave(tester);
+      expect(File(path).existsSync(), isFalse);
+    });
+
+    testWidgets('cancelling asks first, then stops and deletes', (
+      tester,
+    ) async {
+      final String path = video();
+      await openReport(tester, path: path);
+      await tester.tap(find.text('Cancel analysis'));
+      await settle(tester);
+      await tester.tap(find.text('Continue analysis'));
+      await settle(tester);
+      expect(File(path).existsSync(), isTrue);
+
+      // The system back gesture asks the same question.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.tap(find.text('Cancel and delete'));
+      await settle(tester);
+      expect(platform.readCancelled, isTrue);
+      expect(File(path).existsSync(), isFalse);
+      expect(history.entries, isEmpty);
+    });
+
+    testWidgets('an analysis that ends during the question shows its report', (
+      tester,
+    ) async {
+      await openReport(tester);
+      await tester.tap(find.text('Cancel analysis'));
+      await settle(tester);
+      expect(find.text('Cancel and delete'), findsOneWidget);
+      platform.complete(analysisOf(replaySamples(_armRaise, clearView: true)));
+      await settle(tester);
+      expect(find.text('Cancel and delete'), findsNothing);
+      expect(find.text('Session results'), findsOneWidget);
+      expect(history.entries, hasLength(1));
+    });
+
+    testWidgets('leaving while the result is written keeps no result', (
+      tester,
+    ) async {
+      final _SlowHistory slow = _SlowHistory();
+      final MotionReportController controller = MotionReportController(
+        request: MotionReportRequest(
+          exercise: motionExerciseById(_reach),
+          videoPath: video(),
+          source: MotionVideoSource.inAppFrontCamera,
+          deleteWhenDone: true,
+        ),
+        tools: platform.tools,
+        library: library,
+        history: slow,
+        onSessionLogged: (MotionSessionRecord record) async =>
+            logged.add(record),
+      )..start();
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(controller.state, isA<MotionReportWorking>());
+      controller.dispose();
+      slow.gate.complete();
+      await settle(tester);
+      expect(slow.entries, isEmpty);
+      expect(logged, isEmpty);
+    });
+
+    testWidgets('a video the app does not own is left alone', (tester) async {
+      final String path = video();
+      await openReport(
+        tester,
+        path: path,
+        source: MotionVideoSource.other,
+        deleteWhenDone: false,
+      );
+      await tester.tap(find.text('Cancel analysis'));
+      await settle(tester);
+      expect(find.text('Exercise'), findsOneWidget);
+      expect(File(path).existsSync(), isTrue);
+    });
+  });
+
+  group('launchers', () {
+    late Directory temporary;
+
+    setUp(() {
+      temporary = Directory('${folder.path}/tmp')..createSync();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (MethodCall call) async => temporary.path,
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('plugins.flutter.io/path_provider'),
+              null,
+            ),
+      );
+      MotionReportTools.shared = platform.tools;
+    });
+
+    Future<BuildContext> page(WidgetTester tester) async {
+      useTallScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const Scaffold(body: Text('Exercise')),
+        ),
+      );
+      return tester.element(find.text('Exercise'));
+    }
+
+    testWidgets('a recording report completes when it closes', (tester) async {
+      final BuildContext context = await page(tester);
+      final String path = video();
+      bool closed = false;
+      unawaited(
+        openRecordingReport(
+          context,
+          exercise: motionExerciseById(_reach),
+          videoPath: path,
+          source: MotionVideoSource.inAppFrontCamera,
+          library: library,
+          history: history,
+        ).then((_) => closed = true),
+      );
+      await settle(tester);
+      expect(closed, isFalse);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      await leave(tester);
+      expect(closed, isTrue);
+      expect(File(path).existsSync(), isFalse);
+      Singleton().recoverySessions.clear();
+    });
+
+    testWidgets('picking keeps the original and removes the app copy', (
+      tester,
+    ) async {
+      final String copy = (File(
+        '${temporary.path}/picked.mov',
+      )..writeAsBytesSync(<int>[1])).path;
+      final String original = video('library.mov');
+      expect(await tester.runAsync(() => isAppCopy(copy)), isTrue);
+      expect(await tester.runAsync(() => isAppCopy(original)), isFalse);
+
+      platform.picks.addAll(<Object?>[copy, original]);
+      final BuildContext context = await page(tester);
+      unawaited(
+        pickVideoForReport(
+          context,
+          motionExerciseById(_reach),
+          library: library,
+          history: history,
+        ),
+      );
+      await settle(tester);
+      expect(find.textContaining('Record your whole body'), findsOneWidget);
+      await tester.tap(find.text('Choose a video'));
+      await settle(tester);
+      platform.fail(MotionVideoFailure.tooShort);
+      await settle(tester);
+      await tester.tap(find.text('Choose another video'));
+      await settle(tester);
+      expect(File(copy).existsSync(), isFalse);
+
+      await tester.tap(find.text('Choose a video'));
+      await settle(tester);
+      expect(platform.readPaths, <String>[copy, original]);
+      await tester.tap(find.text('Cancel analysis'));
+      await settle(tester);
+      expect(File(original).existsSync(), isTrue);
+      expect(find.text('Exercise'), findsOneWidget);
+    });
+
+    testWidgets('closing the picker goes back quietly', (tester) async {
+      platform.picks.add(null);
+      final BuildContext context = await page(tester);
+      unawaited(
+        pickVideoForReport(
+          context,
+          motionExerciseById(_reach),
+          library: library,
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Record a video'));
+      await settle(tester);
+      expect(find.text('Exercise'), findsOneWidget);
+      expect(platform.reads, isEmpty);
+    });
+
+    testWidgets('denied access leads to Settings', (tester) async {
+      platform.picks.add(PlatformException(code: 'camera_access_denied'));
+      final BuildContext context = await page(tester);
+      unawaited(
+        pickVideoForReport(
+          context,
+          motionExerciseById(_reach),
+          library: library,
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Record a video'));
+      await settle(tester);
+      expect(find.text('Camera access is turned off'), findsOneWidget);
+      expect(find.text('Open Settings'), findsOneWidget);
+    });
+  });
+
+  test('each focus point finds the repetition that shows it', () async {
+    final MotionExerciseDefinition exercise = motionExerciseById(_armRaise);
+    final comparison = (await const SyncMotionAnalyzer().analyze(
+      frames: analysisOf(_smallArmRaises()).framesFor(exercise.engineSpec),
+      width: 480,
+      height: 640,
+      template: await library.templateFor(_armRaise),
+    )).comparison!;
+    int? shows(String code) => repetitionShowing(
+      ReportFocus(
+        code: code,
+        title: '',
+        suggestion: '',
+        evidence: const <String, num>{},
+      ),
+      comparison,
+    );
+    final List<double> sizes = <double>[
+      for (final RepetitionComparison rep in comparison.repetitions)
+        rep.rangeRatio,
+    ];
+    expect(sizes[shows('range')!], sizes.reduce((a, b) => a < b ? a : b));
+    expect(sizes[shows('smaller')!], sizes.reduce((a, b) => a > b ? a : b));
+    expect(shows('sequence'), comparison.repetitions.length - 1);
+    expect(shows('switch_sides'), isNull);
+  });
+
+  test('joints follow the video and hide where nobody was seen', () {
+    final List<MotionPoseSample> samples = replaySamples(_reach);
+    final MotionReportTrack track = MotionReportTrack(samples);
+    final MotionPoseSample middle = samples[samples.length ~/ 2];
+    final Duration at = Duration(milliseconds: middle.detection.timestampMs);
+    expect(
+      track.at(at)[11]!.dx,
+      closeTo(middle.detection.normalizedLandmarks![11].x, 1e-9),
+    );
+    expect(track.at(const Duration(minutes: 5)), isEmpty);
+    expect(MotionReportTrack(const <MotionPoseSample>[]).at(at), isEmpty);
+  });
+
+  test('a picture is placed so that the whole person fits', () {
+    const Size box = Size(170, 220);
+    const Rect person = Rect.fromLTRB(0.3, 0.2, 0.7, 0.9);
+    for (final double aspect in <double>[9 / 16, 3 / 4, 4 / 3, 16 / 9]) {
+      final Rect placed = placeAroundPerson(box, aspect, person);
+      expect(placed.width / placed.height, closeTo(aspect, 1e-9));
+      expect(placed.left + person.left * placed.width, greaterThanOrEqualTo(0));
+      expect(
+        placed.left + person.right * placed.width,
+        lessThanOrEqualTo(box.width),
+      );
+      expect(placed.top + person.top * placed.height, greaterThanOrEqualTo(0));
+      expect(
+        placed.top + person.bottom * placed.height,
+        lessThanOrEqualTo(box.height),
+      );
+    }
+  });
+}
+
+/// A write that waits until the test lets it go on.
+class _SlowHistory extends MotionSessionHistory {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<void> add(MotionSessionRecord entry) async {
+    await gate.future;
+    return super.add(entry);
+  }
+}
+
+class _FlakyHistory extends MotionSessionHistory {
+  bool works = false;
+
+  @override
+  Future<void> add(MotionSessionRecord entry) async {
+    if (!works) throw StateError('disk full');
+    return super.add(entry);
+  }
+}

@@ -1,0 +1,249 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/backup_format.dart';
+import 'package:parkiwell/services/restore_plan.dart';
+import 'package:parkiwell/settings/backup_file.dart';
+import 'package:parkiwell/settings/restore_page.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+  final singleton = Singleton();
+  final messenger = binding.defaultBinaryMessenger;
+
+  setUpAll(singleton.createLocalOnlyUser);
+
+  setUp(() {
+    singleton.log = [
+      ['08:00, 1 March 2026', 'Tremor', 'Mild'],
+    ];
+    singleton.logIDs = ['here'];
+    singleton.schedule = [];
+    singleton.scheduleIDs = [];
+    singleton.recoverySessions.clear();
+    singleton.medicationEvents.clear();
+    for (final channel in [
+      'flutter_timezone',
+      'dexterous.com/flutter/local_notifications',
+      'plugins.flutter.io/path_provider',
+    ]) {
+      messenger.setMockMethodCallHandler(
+        MethodChannel(channel),
+        (_) async => channel.contains('path') ? '/nowhere' : null,
+      );
+    }
+  });
+
+  String file({List<Object?> logs = const [], List<Object?> meds = const []}) =>
+      jsonEncode({
+        'backup_version': 1,
+        'exported_at': '2026-03-04T20:30:00.000',
+        'snapshot': {
+          'version': 1,
+          'profile': {'name': 'Janet Rivera'},
+          'logs': logs,
+          'schedules': meds,
+        },
+      });
+  Map<String, Object?> log(String id, [int day = 1]) => {
+    'id': id,
+    'time': '09:00, $day February 2026',
+    'symptom': 'Sleep $id',
+    'severity': 'Mild',
+  };
+
+  Future<void> pump(
+    WidgetTester tester,
+    String? text, {
+    Size size = const Size(402, 1400),
+    double textScale = 1,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: RestorePage(
+          pickFile: () async => text == null
+              ? null
+              : XFile.fromData(utf8.encode(text), name: 'backup.json'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> choose(WidgetTester tester) async {
+    await tester.tap(find.text('Choose a backup file'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a file is previewed, restored, and reported', (tester) async {
+    await pump(
+      tester,
+      file(
+        logs: [log('here'), log('a', 2), log('b', 3)],
+        meds: [
+          {'id': 'm', 'name': 'Levodopa', 'details': '', 'days': 'Everyday'},
+        ],
+      ),
+    );
+    await choose(tester);
+    expect(find.text('3 symptom entries'), findsOneWidget);
+    expect(
+      find.text(
+        'February 1 – February 3\n2 will be added. 1 is already on this '
+        'device.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Levodopa\nIt will be added.'), findsOneWidget);
+    expect(find.text('Before you restore'), findsOneWidget);
+    expect(find.textContaining('one at a time'), findsOneWidget);
+    expect(singleton.log, hasLength(1), reason: 'Nothing is restored yet.');
+
+    // The stores were created outside the fake clock of the test.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Restore records'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(singleton.log, hasLength(3));
+    expect(singleton.log.map((entry) => entry[1]), contains('Tremor'));
+    expect(find.text('Records restored'), findsOneWidget);
+    expect(
+      find.text(
+        '2 symptom entries and 1 medication were added to this device.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Done'), findsOneWidget);
+  });
+
+  testWidgets('a wrong file is explained and changes nothing', (tester) async {
+    await pump(tester, 'a shopping list');
+    await choose(tester);
+    expect(find.text("This file can't be used"), findsOneWidget);
+    expect(find.text(BackupProblem.notABackup.message), findsOneWidget);
+    expect(find.text('Restore records'), findsNothing);
+    expect(find.text('Choose a backup file'), findsOneWidget);
+    expect(singleton.log, hasLength(1));
+  });
+
+  testWidgets('canceling the picker shows no error', (tester) async {
+    await pump(tester, null);
+    await choose(tester);
+    expect(find.text("This file can't be used"), findsNothing);
+    expect(find.text('Choose a backup file'), findsOneWidget);
+  });
+
+  testWidgets('a file with nothing new offers no restore', (tester) async {
+    singleton.name = 'Ada';
+    await pump(tester, file(logs: [log('here')]));
+    await choose(tester);
+    expect(find.text('Nothing to restore'), findsOneWidget);
+    expect(find.text('Restore records'), findsNothing);
+    expect(find.text('Choose a different file'), findsOneWidget);
+  });
+
+  testWidgets('the text of a message works as well', (tester) async {
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.getData'
+          ? <String, Object?>{
+              'text': file(logs: [log('a')]),
+            }
+          : null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await pump(tester, null);
+    await tester.tap(find.text('Paste backup text instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 symptom entry'), findsOneWidget);
+    expect(find.text('Restore records'), findsOneWidget);
+  });
+
+  testWidgets('fits a small phone with large text', (tester) async {
+    await pump(
+      tester,
+      file(logs: [log('a'), log('b')]),
+      size: const Size(320, 640),
+      textScale: 3,
+    );
+    await choose(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('what happens to each kind is a whole sentence', () {
+    expect(describeRestore(const RestoreCount(added: 1)), 'It will be added.');
+    expect(describeRestore(const RestoreCount(added: 4)), 'All will be added.');
+    expect(
+      describeRestore(const RestoreCount(added: 0, alreadyHere: 1)),
+      'It is already on this device.',
+    );
+    expect(
+      describeRestore(const RestoreCount(added: 0, alreadyHere: 9)),
+      'All are already on this device.',
+    );
+    expect(
+      describeRestore(
+        const RestoreCount(added: 900, alreadyHere: 100, tooMany: 40),
+      ),
+      '900 will be added. 100 are already on this device. 40 older results '
+      'will be left out, because this device has no room for more.',
+    );
+    expect(
+      describeRestore(const RestoreCount(added: 0, unreadable: 1)),
+      "None will be added. 1 can't be read and will be left out.",
+    );
+    expect(
+      describeRestore(const RestoreCount(added: 2, deleted: 1)),
+      '2 will be added. 1 was deleted from your account and will be left out.',
+    );
+  });
+
+  test('an export file has a dated name that the sweep knows', () {
+    expect(
+      backupFileName(DateTime(2026, 3, 4)),
+      'parkiwell-backup-2026-03-04.json',
+    );
+  });
+
+  testWidgets('only a copy in a temporary folder is deleted', (tester) async {
+    await tester.runAsync(() async {
+      final temporary = Directory.systemTemp.createTempSync('picked');
+      final own = Directory('build').existsSync()
+          ? Directory('build')
+          : Directory.current;
+      final copy = File('${temporary.path}/backup.json')
+        ..writeAsStringSync('x');
+      final original = File('${own.path}/data-own-backup.json')
+        ..writeAsStringSync('x');
+      addTearDown(() {
+        original.deleteSync();
+        temporary.deleteSync(recursive: true);
+      });
+      await deletePickedCopy(copy.path);
+      await deletePickedCopy(original.path);
+      expect(copy.existsSync(), isFalse);
+      expect(original.existsSync(), isTrue);
+    });
+  });
+}

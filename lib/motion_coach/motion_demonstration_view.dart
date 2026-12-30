@@ -1,56 +1,28 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+import 'motion_body_painter.dart';
+import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 
-/// Landmark index pairs drawn as bones, in MediaPipe's 33-point topology.
-///
-/// A readable subset rather than the full connection list: fingers and the
-/// facial mesh add clutter at phone size without telling the person anything
-/// about the movement they are copying.
-const List<List<int>> _demonstrationBones = <List<int>>[
-  <int>[11, 12], // shoulders
-  <int>[23, 24], // hips
-  <int>[11, 23], // left torso
-  <int>[12, 24], // right torso
-  <int>[11, 13], <int>[13, 15], // left arm
-  <int>[12, 14], <int>[14, 16], // right arm
-  <int>[23, 25], <int>[25, 27], // left leg
-  <int>[24, 26], <int>[26, 28], // right leg
-  <int>[27, 31], <int>[28, 32], // feet
-];
-
-const int _noseLandmark = 0;
-const List<int> _jointLandmarks = <int>[
-  11,
-  12,
-  13,
-  14,
-  15,
-  16,
-  23,
-  24,
-  25,
-  26,
-  27,
-  28,
-];
-
-/// Looping stick-figure demonstration of an exercise.
+/// Looping animated figure that demonstrates an exercise.
 ///
 /// The engine ships a deterministic reference motion for every exercise, so
 /// the app can show what to do without depending on a licensed video for
-/// each one. This is a guide only — it is never compared against and never
+/// each one. This is a guide only. It is never compared against and never
 /// scored.
 class MotionDemonstrationView extends StatefulWidget {
   const MotionDemonstrationView({
     super.key,
     required this.loop,
-    this.color,
+    this.onDark = false,
     this.playing = true,
   });
 
   final MotionDemonstrationLoop loop;
-  final Color? color;
+
+  /// True over the dark blue of a hero or a camera panel.
+  final bool onDark;
   final bool playing;
 
   @override
@@ -107,48 +79,62 @@ class _MotionDemonstrationViewState extends State<MotionDemonstrationView>
     super.dispose();
   }
 
-  // Reused across animation ticks: paint() runs up to 60 times a second for
-  // the whole session, so per-frame Paint construction is avoidable churn
-  // alongside the live camera pipeline.
-  final Paint _bonePaint = Paint()
-    ..strokeWidth = 6
-    ..strokeCap = StrokeCap.round
-    ..style = PaintingStyle.stroke;
-  final Paint _jointPaint = Paint();
-  final Paint _headPaint = Paint();
-  Color? _paintedColor;
-
-  void _syncPaints(Color color) {
-    if (_paintedColor == color) return;
-    _paintedColor = color;
-    _bonePaint.color = color;
-    _jointPaint.color = color.withValues(alpha: 0.85);
-    _headPaint.color = color;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final Color color = widget.color ?? Theme.of(context).colorScheme.primary;
-    _syncPaints(color);
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (BuildContext context, Widget? child) {
-        final int frameIndex = (_controller.value * widget.loop.frameCount)
-            .floor();
-        return CustomPaint(
-          painter: _DemonstrationPainter(
-            loop: widget.loop,
-            frameIndex: frameIndex,
-            bounds: _boundsOf(widget.loop),
-            bonePaint: _bonePaint,
-            jointPaint: _jointPaint,
-            headPaint: _headPaint,
-          ),
-          child: const SizedBox.expand(),
-        );
-      },
+    return RepaintBoundary(
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _DemonstrationPainter(
+          loop: widget.loop,
+          animation: _controller,
+          bounds: _boundsOf(widget.loop),
+          exercise: motionExerciseById(widget.loop.exerciseId),
+          tones: GuideFigureTones.of(context, onDark: widget.onDark),
+        ),
+      ),
     );
   }
+}
+
+/// The colors of the guide figure on one kind of background.
+@immutable
+class GuideFigureTones {
+  const GuideFigureTones({
+    required this.body,
+    required this.highlight,
+    required this.stool,
+  });
+
+  factory GuideFigureTones.of(BuildContext context, {bool onDark = false}) {
+    if (onDark) {
+      return const GuideFigureTones(
+        body: Color(0xFF8FB2F5),
+        highlight: Colors.white,
+        stool: Color(0xFF284B9B),
+      );
+    }
+    final primary = context.colors.primary;
+    final dark = context.isDarkMode;
+    return GuideFigureTones(
+      body: dark ? const Color(0xFF4C6AA6) : const Color(0xFFA9C4F8),
+      highlight: primary,
+      stool: dark ? const Color(0xFF26385F) : const Color(0xFFD5E2FB),
+    );
+  }
+
+  final Color body;
+  final Color highlight;
+  final Color stool;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GuideFigureTones &&
+      other.body == body &&
+      other.highlight == highlight &&
+      other.stool == stool;
+
+  @override
+  int get hashCode => Object.hash(body, highlight, stool);
 }
 
 final Map<String, Rect> _boundsCache = <String, Rect>{};
@@ -175,63 +161,59 @@ Rect _boundsOf(MotionDemonstrationLoop loop) {
 }
 
 class _DemonstrationPainter extends CustomPainter {
-  const _DemonstrationPainter({
+  _DemonstrationPainter({
     required this.loop,
-    required this.frameIndex,
+    required this.animation,
     required this.bounds,
-    required this.bonePaint,
-    required this.jointPaint,
-    required this.headPaint,
-  });
+    required this.exercise,
+    required this.tones,
+  }) : super(repaint: animation);
 
   final MotionDemonstrationLoop loop;
-  final int frameIndex;
+  final Animation<double> animation;
   final Rect bounds;
-  final Paint bonePaint;
-  final Paint jointPaint;
-  final Paint headPaint;
+  final MotionExerciseDefinition exercise;
+  final GuideFigureTones tones;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (bounds.width <= 0 || bounds.height <= 0) return;
-    const double margin = 12;
+    // The outline reaches past the joints, most of all at the head.
+    final double margin = size.shortestSide * 0.09;
     final double scale = ((size.width - margin * 2) / bounds.width).clamp(
       0.0,
-      (size.height - margin * 2) / bounds.height,
+      (size.height - margin * 2.4) / bounds.height,
     );
-    final Offset origin = Offset(
-      size.width / 2 - bounds.center.dx * scale,
-      size.height / 2 - bounds.center.dy * scale,
-    );
+    final Offset origin =
+        Offset(size.width / 2, size.height / 2 + margin * 0.35) -
+        bounds.center * scale;
 
-    // Landmarks are read straight from the loop's flat coordinate array so
-    // no per-tick list of Offsets is materialised.
+    // Neighboring frames are blended so slow movements stay smooth.
+    final double position = animation.value * loop.frameCount;
+    final int first = position.floor() % loop.frameCount;
+    final int second = (first + 1) % loop.frameCount;
+    final double mix = position - position.floor();
     final List<double> points = loop.pointsXy;
-    final int base = (frameIndex % loop.frameCount) * 66;
-    Offset project(int landmark) => Offset(
-      origin.dx + points[base + landmark * 2] * scale,
-      origin.dy + points[base + landmark * 2 + 1] * scale,
+    Offset read(int frame, int landmark) {
+      final int at = frame * 66 + landmark * 2;
+      return Offset(points[at], points[at + 1]);
+    }
+
+    paintGuideFigure(
+      canvas,
+      <Offset>[
+        for (int i = 0; i < 33; i++)
+          origin + Offset.lerp(read(first, i), read(second, i), mix)! * scale,
+      ],
+      body: tones.body,
+      highlight: tones.highlight,
+      stool: tones.stool,
+      active: exercise.activeLandmarks,
+      seated: exercise.posture == MotionExercisePosture.seated,
     );
-
-    for (final List<int> pair in _demonstrationBones) {
-      canvas.drawLine(project(pair[0]), project(pair[1]), bonePaint);
-    }
-    for (final int landmark in _jointLandmarks) {
-      canvas.drawCircle(project(landmark), 4.5, jointPaint);
-    }
-
-    // The head is drawn from the nose alone; the face mesh carries no
-    // information about the exercise.
-    final Offset shoulderCentre =
-        Offset.lerp(project(11), project(12), 0.5) ?? project(_noseLandmark);
-    final Offset nose = project(_noseLandmark);
-    canvas.drawLine(shoulderCentre, nose, bonePaint);
-    canvas.drawCircle(nose, scale * 0.09, headPaint);
   }
 
   @override
   bool shouldRepaint(_DemonstrationPainter oldDelegate) =>
-      oldDelegate.frameIndex != frameIndex ||
-      oldDelegate.loop != loop ||
-      oldDelegate.bonePaint.color != bonePaint.color;
+      oldDelegate.loop != loop || oldDelegate.tones != tones;
 }

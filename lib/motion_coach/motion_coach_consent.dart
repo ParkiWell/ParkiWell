@@ -1,53 +1,231 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../legal/legal_acceptance.dart';
+import '../legal/legal_consent.dart' show AgreementBox;
+import '../singleton.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/liquid_glass.dart';
+import '../widgets/modern_button.dart';
 
 /// One-time consent for camera-based motion measurement.
 ///
-/// Every entry point that opens the camera for pose analysis must pass this
-/// gate: the motion-check flow, guided routines, and single-exercise practice
-/// all process camera frames the same way, so consent given on any one of
-/// them covers the others.
-/// v2 added the derived-results backup disclosure; bumping the key re-asks
-/// everyone who consented before score sync existed.
-const String motionCoachConsentKey = 'motion_coach_mediapipe_consent_v2';
-
+/// Every entry point that measures movement must pass this gate: single
+/// exercises, guided routines, and videos the person chooses. All of them
+/// process pictures the same way, so consent given on any one of them covers
+/// the others. The Motion Coach settings withdraw it.
 Future<bool> ensureMotionCoachConsent(BuildContext context) async {
-  final SharedPreferences preferences = await SharedPreferences.getInstance();
-  if (preferences.getBool(motionCoachConsentKey) == true) return true;
-  if (!context.mounted) return false;
+  final LegalAcceptance acceptance = LegalAcceptance.shared;
+  if (acceptance.has(LegalConsent.motionCoach)) return true;
 
-  final bool? accepted = await showDialog<bool>(
+  final bool? accepted = await showModalBottomSheet<bool>(
     context: context,
-    builder: (BuildContext dialogContext) => AlertDialog(
-      title: const Text('Motion Coach privacy'),
-      // Scrollable: three paragraphs at a large accessibility text scale
-      // overflow a fixed dialog, and this dialog gates the whole feature.
-      content: const SingleChildScrollView(
-        child: Text(
-          'Guided sessions use the camera as you move. Camera images and pose '
-          'landmarks stay on this device. If you choose to record a motion '
-          'check from an exercise video, the recording also stays on this '
-          'device. Google MediaPipe may receive performance and usage metrics '
-          'about its on-device API.\n\n'
-          'When you are signed in and result backup is enabled, scores and '
-          'repetition counts are backed up to your account. You can manage '
-          'result backup in Motion Coach settings.\n\n'
-          'Motion Coach offers general movement observations for wellness.',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Not now'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Continue'),
-        ),
-      ],
-    ),
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 720),
+    builder: (_) => const _ConsentSheet(),
   );
   if (accepted != true) return false;
-  await preferences.setBool(motionCoachConsentKey, true);
+  await acceptance.give(LegalConsent.motionCoach);
+  Singleton().saveConsentRecord();
   return true;
+}
+
+class _ConsentSheet extends StatefulWidget {
+  const _ConsentSheet();
+
+  @override
+  State<_ConsentSheet> createState() => _ConsentSheetState();
+}
+
+class _ConsentSheetState extends State<_ConsentSheet> {
+  final GlobalKey _boxKey = GlobalKey();
+
+  /// Agreement to what Google receives. State health privacy laws ask for it
+  /// apart from the agreement to use the camera.
+  bool _google = false;
+  bool _showError = false;
+
+  void _continue() {
+    if (_google) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    HapticUtils.error();
+    setState(() => _showError = true);
+    // The box is below the facts and can be out of view.
+    final BuildContext? box = _boxKey.currentContext;
+    if (box != null) {
+      Scrollable.ensureVisible(
+        box,
+        alignment: 0.5,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    return SafeArea(
+      minimum: const EdgeInsets.only(bottom: 16),
+      child: SizedBox(
+        height: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpace.gutter),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: GlassIconButton(
+                        icon: AppIcons.close,
+                        tooltip: 'Not now',
+                        onPressed: () => Navigator.of(context).pop(false),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.s4),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Before using Motion Coach',
+                        style: text.headlineMedium,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.s2),
+                    Text(
+                      'Motion Coach gives feedback on your exercises for '
+                      'general wellness. It is not a medical assessment.',
+                      style: text.bodyLarge,
+                    ),
+                    const SizedBox(height: AppSpace.s6),
+                    const _Fact(
+                      icon: AppIcons.camera,
+                      title: 'Camera and recording',
+                      body:
+                          'The camera is used to estimate your body position '
+                          'and count repetitions. Camera frames are processed '
+                          'on your device and discarded.\n\n'
+                          'A single exercise is also recorded on your device '
+                          'for its report. The recording is deleted when you '
+                          'close the report. Routines are not recorded.',
+                    ),
+                    const _Fact(
+                      icon: AppIcons.trend,
+                      title: 'Exercise results',
+                      body:
+                          'Movement match scores, repetition counts, joint angles, '
+                          'and timing are stored on your device. They are also '
+                          "backed up to your account if you're signed in and "
+                          'result backup is on.',
+                    ),
+                    const _Fact(
+                      icon: AppIcons.info,
+                      title: 'Data sent to Google',
+                      body:
+                          'Google MediaPipe estimates your body position on '
+                          'your device. Google receives technical data, such as '
+                          "how often and how fast it runs, the app's "
+                          'identifier, and your system version. The software '
+                          'may also contact Google for updates.\n\n'
+                          'Google uses this data to measure performance and '
+                          'usage, to fix, maintain, and improve its software, '
+                          'and to detect misuse. Google does not receive '
+                          'images, video, or body positions.',
+                    ),
+                    const _Fact(
+                      icon: AppIcons.document,
+                      title: 'AI session summary',
+                      body:
+                          'This feature is off by default and asks for your '
+                          'permission separately. It sends scores and '
+                          'repetition counts to Anthropic, an AI company, which '
+                          'writes a short summary.',
+                    ),
+                    Text(
+                      'You can withdraw this consent, and change result backup '
+                      'and AI summaries, in Settings under Motion Coach.',
+                      style: text.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpace.s4),
+                    AgreementBox(
+                      key: _boxKey,
+                      text:
+                          'I agree that Google receives this technical data '
+                          'when I use Motion Coach.',
+                      isChecked: _google,
+                      onChanged: (bool value) =>
+                          setState(() => _google = value),
+                      error: _showError && !_google
+                          ? 'Check the box to continue.'
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.gutter,
+                AppSpace.s2,
+                AppSpace.gutter,
+                0,
+              ),
+              child: ModernButton(
+                text: 'Agree and continue',
+                onPressed: _continue,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.title, required this.body});
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // Large text needs the width of the icon.
+          if (!usesLargeText(context)) ...<Widget>[
+            Icon(icon, size: 26, color: context.colors.primary),
+            const SizedBox(width: AppSpace.s4),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Semantics(
+                  header: true,
+                  child: Text(title, style: text.titleMedium),
+                ),
+                const SizedBox(height: AppSpace.s1),
+                Text(body, style: text.bodyMedium),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

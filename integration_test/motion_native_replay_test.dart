@@ -5,13 +5,13 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _width = 384;

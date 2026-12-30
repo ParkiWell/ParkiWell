@@ -9,6 +9,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('motion exercise catalog', () {
+    test('the coach does not offer what the phone cannot measure', () {
+      final Set<String> hidden = <String>{
+        for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+          if (!measurableExercises.contains(exercise)) exercise.exerciseId,
+      };
+      expect(hidden, <String>{
+        'standing_heel_raise',
+        'standing_side_leg_raise',
+      });
+    });
+
     test('covers every exercise the engine implements, exactly once', () {
       final Set<String> catalogIds = <String>{
         for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
@@ -87,7 +98,7 @@ void main() {
       final Uri uri = sitNFitArmRaiseSegment.youtubeEmbedUri(demoOnly: true);
 
       expect(uri.scheme, 'https');
-      expect(uri.host, 'www.youtube.com');
+      expect(uri.host, 'www.youtube-nocookie.com');
       expect(uri.path, '/embed/AZV3_NfcpVs');
       expect(uri.queryParameters['playsinline'], '1');
       expect(uri.queryParameters['controls'], '1');
@@ -140,5 +151,16 @@ void main() {
       };
       expect(() => motionCoachTemplateFromJson(json), throwsFormatException);
     });
+  });
+
+  test('history shows the short name of an exercise', () {
+    for (final (String stored, String shown) in const <(String, String)>[
+      ('Motion coach: Seated bilateral arm raise', 'Arm raise'),
+      ('Motion Coach: Seated foundation', 'Seated foundation'),
+      ('Seated bilateral arm raise', 'Arm raise'),
+      ('An exercise that was removed', 'An exercise that was removed'),
+    ]) {
+      expect(motionSessionTitle(stored), shown);
+    }
   });
 }

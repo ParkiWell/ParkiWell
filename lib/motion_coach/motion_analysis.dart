@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:motion_engine/motion_engine.dart';
@@ -41,10 +42,11 @@ String get motionPoseRuntime {
 /// landmarks, reference range and tempo, confidence policy) comes from the
 /// asset, which is a generated artifact of the engine repo. Only the pose
 /// contract and orientation are substituted with the app's own runtime
-/// constants: the reference statistics were measured with the engine's
-/// capture model, while this device streams the vendored
-/// `pose_landmarker_lite`, and the engine's exact-equality contract check
-/// would otherwise refuse every real recording.
+/// constants: the templates name the engine's capture model, while this
+/// device streams the vendored `pose_landmarker_lite`, and the engine's
+/// exact-equality contract check would otherwise refuse every recording.
+/// [MotionReferenceLibrary] puts the reference range on the scale of the
+/// device model.
 ExerciseTemplate motionCoachTemplateFromJson(Map<String, Object?> json) {
   final ExerciseTemplate parsed = ExerciseTemplate.fromJson(json);
   if (parsed.poseContract.coordinateSpace != 'mediapipe_world_3d') {
@@ -87,23 +89,32 @@ class MotionCoachAnalyzer {
     required Map<String, Object?> template,
     String? runtime,
   }) {
-    final _AnalysisRequest request = _AnalysisRequest(
-      frames: frames,
-      width: width,
-      height: height,
-      runtime: runtime ?? motionPoseRuntime,
-      template: template,
+    final String device = runtime ?? motionPoseRuntime;
+    return Isolate.run(
+      () => analyzeMotion(
+        frames: frames,
+        width: width,
+        height: height,
+        template: template,
+        runtime: device,
+      ),
     );
-    return Isolate.run(() => _analyze(request));
   }
 }
 
-MotionAnalysisResult _analyze(_AnalysisRequest request) {
+/// Compare [frames] with the reference in [template] on the current isolate.
+MotionAnalysisResult analyzeMotion({
+  required List<PoseFrame> frames,
+  required int width,
+  required int height,
+  required Map<String, Object?> template,
+  required String runtime,
+}) {
   final PoseStream stream = PoseStream(
     schemaVersion: 'pose-stream.v1',
     engineVersion: motionCoachEngineVersion,
     poseModel: PoseModelContract(
-      runtime: request.runtime,
+      runtime: runtime,
       model: motionPoseModelName,
       version: motionPoseModelVersion,
       coordinateSpace: 'mediapipe_world_3d',
@@ -111,39 +122,19 @@ MotionAnalysisResult _analyze(_AnalysisRequest request) {
     camera: CameraContract(
       orientation: 'portrait',
       mirrored: false,
-      width: request.width,
-      height: request.height,
+      width: width,
+      height: height,
     ),
-    frames: request.frames,
+    frames: frames,
   );
-  final ExerciseTemplate template = motionCoachTemplateFromJson(
-    request.template,
-  );
-  return MotionAnalysisResult.fromDocument(
-    analyzePoseStream(
+  return MotionAnalysisResult.fromComparison(
+    compareToReference(frames: frames, template: template),
+    document: analyzePoseStream(
       stream,
-      template,
+      motionCoachTemplateFromJson(template),
       engineVersion: motionCoachEngineVersion,
     ),
-    referenceRomDegrees: template.referenceRomDeg,
-    referenceTempoSeconds: template.referenceTempoS,
   );
-}
-
-class _AnalysisRequest {
-  const _AnalysisRequest({
-    required this.frames,
-    required this.width,
-    required this.height,
-    required this.runtime,
-    required this.template,
-  });
-
-  final List<PoseFrame> frames;
-  final int width;
-  final int height;
-  final String runtime;
-  final Map<String, Object?> template;
 }
 
 class MotionAnalysisResult {
@@ -163,7 +154,55 @@ class MotionAnalysisResult {
     required this.repetitions,
     required this.referenceRomDegrees,
     required this.referenceTempoSeconds,
+    this.comparison,
+    this.report,
   });
+
+  /// Build the result from the per-repetition comparison.
+  ///
+  /// The numbers come from [comparison], which leaves out movements that do
+  /// not look like the exercise. [document] keeps the raw engine output for
+  /// diagnostics and supplies the flags.
+  factory MotionAnalysisResult.fromComparison(
+    MovementComparison comparison, {
+    required AnalysisDocument document,
+  }) {
+    final bool insufficient =
+        comparison.confidence == ConfidenceLevel.insufficient;
+    final double? range = comparison.rangeRatio;
+    final (double, double)? sides = comparison.sideRangesDeg;
+    final List<RepetitionComparison> reps = comparison.repetitions;
+    return MotionAnalysisResult(
+      document: document,
+      sessionConfidence: comparison.confidence.name,
+      reasonCodes: <String>[
+        for (final ReasonCode reason in comparison.reasons) reason.serialized,
+        if (comparison.match == ExerciseMatch.different)
+          DiscardReason.differentMovement.code,
+      ],
+      flags: List<String>.from(document['flags']! as List<Object?>),
+      coverage: comparison.coverage,
+      durationSeconds: comparison.durationS,
+      repCount: insufficient ? null : reps.length,
+      rangeDegrees: range == null ? null : range * comparison.reference.romDeg,
+      rangePercentOfReference: range == null ? null : 100 * range,
+      tempoSeconds: comparison.durationPerRepetitionS,
+      sideRangeRatio: sides == null
+          ? null
+          : math.min(sides.$1, sides.$2) / math.max(sides.$1, sides.$2),
+      amplitudeSequenceLastFirstRatio: reps.length < 3
+          ? null
+          : reps.last.romDeg / reps.first.romDeg,
+      repetitions: <MotionRepObservation>[
+        for (final RepetitionComparison rep in reps)
+          MotionRepObservation.fromComparison(rep, comparison.confidence),
+      ],
+      referenceRomDegrees: comparison.reference.romDeg,
+      referenceTempoSeconds: comparison.reference.tempoS,
+      comparison: comparison,
+      report: buildSessionReport(comparison),
+    );
+  }
 
   factory MotionAnalysisResult.fromDocument(
     AnalysisDocument document, {
@@ -231,6 +270,13 @@ class MotionAnalysisResult {
   final double referenceRomDegrees;
   final double referenceTempoSeconds;
 
+  /// Per-repetition measurements against the reference. Null only for results
+  /// restored from a raw engine document.
+  final MovementComparison? comparison;
+
+  /// The written feedback for this recording, with its evidence.
+  final SessionReport? report;
+
   bool get needsSetupHelp =>
       sessionConfidence == 'insufficient' || repCount == null || repCount == 0;
 
@@ -238,30 +284,30 @@ class MotionAnalysisResult {
     final List<String> observations = <String>[];
     if (repCount != null) {
       observations.add(
-        '$repCount complete ${repCount == 1 ? 'movement was' : 'movements were'} detected',
+        '$repCount complete ${repCount == 1 ? 'repetition was' : 'repetitions were'} measured',
       );
     }
     if (rangeDegrees != null && rangePercentOfReference != null) {
       observations.add(
-        'the median observed movement range was ${rangeDegrees!.round()}° '
-        '(${rangePercentOfReference!.round()}% of this exercise reference)',
+        'the median range of motion was ${rangeDegrees!.round()}° '
+        '(${rangePercentOfReference!.round()}% of the reference range)',
       );
     }
     if (tempoSeconds != null) {
       observations.add(
-        'the median complete cycle took ${tempoSeconds!.toStringAsFixed(1)} '
-        'seconds, compared with the ${referenceTempoSeconds.toStringAsFixed(1)}-second '
-        'exercise reference',
+        'the median repetition took ${tempoSeconds!.toStringAsFixed(1)} '
+        'seconds, compared with ${referenceTempoSeconds.toStringAsFixed(1)} '
+        'seconds in the reference movement',
       );
     }
     if (sideRangeRatio != null) {
       observations.add(
-        'the smaller-to-larger observed side range ratio was '
-        '${(sideRangeRatio! * 100).round()}%',
+        'the side with the smaller range reached '
+        '${(sideRangeRatio! * 100).round()}% of the other side',
       );
     }
     if (observations.isEmpty) {
-      return 'The camera did not produce enough reliable movement evidence for a summary.';
+      return "There wasn't enough movement data for a summary.";
     }
     return '${_joinObservations(observations)}.';
   }
@@ -276,11 +322,6 @@ class MotionAnalysisResult {
         'the last measured ${last.romDegrees.round()}° '
         '(${(amplitudeSequenceLastFirstRatio! * 100).round()}% of the first).';
   }
-
-  String get measurementLimits =>
-      'These are camera measurements, not a diagnosis or a measure of how the '
-      'movement felt. Use the demonstration as a guide, stay within a '
-      'comfortable range, and stop if you feel pain, dizzy, or unwell.';
 }
 
 class MotionRepObservation {
@@ -299,6 +340,25 @@ class MotionRepObservation {
     required this.confidence,
     required this.reasonCodes,
   });
+
+  factory MotionRepObservation.fromComparison(
+    RepetitionComparison rep,
+    ConfidenceLevel confidence,
+  ) => MotionRepObservation(
+    index: rep.index,
+    side: rep.side,
+    startSeconds: rep.startMs / 1000,
+    peakSeconds: rep.peakMs / 1000,
+    endSeconds: rep.endMs / 1000,
+    romDegrees: rep.romDeg,
+    romPercentOfReference: 100 * rep.rangeRatio,
+    tempoSeconds: rep.durationS,
+    leftRomDegrees: rep.leftDeg,
+    rightRomDegrees: rep.rightDeg,
+    sideRangeRatio: rep.sideRatio,
+    confidence: confidence.name,
+    reasonCodes: const <String>[],
+  );
 
   factory MotionRepObservation.fromDocument(Map<String, Object?> document) =>
       MotionRepObservation(

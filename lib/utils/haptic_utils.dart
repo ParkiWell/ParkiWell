@@ -1,57 +1,34 @@
 import 'package:flutter/services.dart';
 
-/// Haptic feedback utility for consistent haptic feedback throughout the app
+/// Haptic feedback with one meaning per call, so the same event feels the
+/// same on every screen.
 class HapticUtils {
-  /// Light impact - for small UI interactions like toggles, switches
-  static void lightImpact() {
-    HapticFeedback.lightImpact();
-  }
+  HapticUtils._();
 
-  /// Medium impact - for button presses, selections
-  static void mediumImpact() {
-    HapticFeedback.mediumImpact();
-  }
+  /// A button or a row was pressed.
+  static void lightImpact() => HapticFeedback.lightImpact();
 
-  /// Heavy impact - for important actions, confirmations
-  static void heavyImpact() {
-    HapticFeedback.heavyImpact();
-  }
+  /// Something settled into place, such as a sheet or a moved object.
+  static void mediumImpact() => HapticFeedback.mediumImpact();
 
-  /// Selection click - for tab changes, item selections
-  static void selectionClick() {
-    HapticFeedback.selectionClick();
-  }
+  /// A choice changed: a tab, an option, or one step of a counter.
+  static void selectionClick() => HapticFeedback.selectionClick();
 
-  /// Vibrate - for errors, warnings
-  static void vibrate() {
-    HapticFeedback.vibrate();
-  }
-
-  /// Success feedback - light double tap feeling
+  /// Work finished: a light tap, then a firmer one.
   static void success() {
     HapticFeedback.lightImpact();
-    Future.delayed(const Duration(milliseconds: 100), () {
-      HapticFeedback.lightImpact();
-    });
+    Future.delayed(
+      const Duration(milliseconds: 110),
+      HapticFeedback.mediumImpact,
+    );
   }
 
-  /// Error feedback - heavy vibration
+  /// Something needs attention: two firm taps close together.
   static void error() {
     HapticFeedback.heavyImpact();
-  }
-
-  /// Button tap feedback
-  static void buttonTap() {
-    HapticFeedback.mediumImpact();
-  }
-
-  /// Card tap feedback
-  static void cardTap() {
-    HapticFeedback.lightImpact();
-  }
-
-  /// Navigation feedback
-  static void navigation() {
-    HapticFeedback.selectionClick();
+    Future.delayed(
+      const Duration(milliseconds: 90),
+      HapticFeedback.heavyImpact,
+    );
   }
 }

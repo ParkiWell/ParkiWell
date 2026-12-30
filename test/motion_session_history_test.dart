@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -109,21 +110,17 @@ void main() {
       expect(statements, hasLength(4));
       expect(
         statements[2],
-        'The camera could measure 97% of the frames in this step.',
+        'You were clearly in view for 97% of the exercise.',
       );
       expect(
         statements[0],
-        'Across 3 complete movements, the median movement size measured '
-        '88% of the exercise reference.',
+        'Your typical range of motion was 88% of the reference range.',
       );
-      expect(
-        statements[1],
-        'A complete movement took a median of 3.1 seconds.',
-      );
+      expect(statements[1], 'A typical repetition took 3.1 seconds.');
       expect(
         statements[3],
-        'The first movement measured 96% of the reference and the last '
-        'measured 72% (75% of the first).',
+        'The first repetition reached 96% of the reference range, and the last '
+        'reached 72%.',
       );
       // No reps means no invented evidence.
       expect(history.entries.single.steps.last.evidenceStatements, isEmpty);
@@ -162,25 +159,6 @@ void main() {
       expect(history.entries, hasLength(MotionSessionHistory.maximumEntries));
       // The oldest entries are the ones dropped.
       expect(history.entries.last.overallScore, 5);
-    });
-
-    test('averages only scored sessions', () async {
-      final MotionSessionHistory history = MotionSessionHistory();
-      await history.record(
-        _evaluation(score: 80),
-        completedAt: DateTime.utc(2026, 7, 28),
-      );
-      await history.record(
-        _evaluation(score: null),
-        completedAt: DateTime.utc(2026, 7, 29),
-      );
-      await history.record(
-        _evaluation(score: 60),
-        completedAt: DateTime.utc(2026, 7, 30),
-      );
-
-      expect(history.recentAverageScore(), 70);
-      expect(history.recentAverageScore(count: 1), 60);
     });
 
     test('builds a per-exercise trend, newest first', () async {
@@ -289,9 +267,10 @@ void main() {
       // remove a field today's parser requires.
       final SharedPreferences preferences =
           await SharedPreferences.getInstance();
-      final List<Object?> stored =
-          jsonDecode(preferences.getString(MotionSessionHistory.storageKey)!)
-              as List<Object?>;
+      final List<Object?> stored = <Object?>[
+        for (final MotionSessionRecord entry in writer.entries)
+          entry.toLocalJson(),
+      ];
       (stored.first! as Map<String, Object?>).remove('routine_id');
       await preferences.setString(
         MotionSessionHistory.storageKey,
@@ -303,6 +282,44 @@ void main() {
 
       expect(entries, hasLength(1));
       expect(entries.single.overallScore, 80);
+    });
+
+    test('keeps far more than 60 sessions with their reports', () async {
+      const int limit = MotionSessionHistory.maximumEntries;
+      expect(limit, 1000);
+      MotionSessionRecord at(int number) =>
+          MotionSessionRecord.fromJson(<String, Object?>{
+            ..._reported().toLocalJson(),
+            'id': '$number',
+            'completed_at': DateTime.utc(
+              2024,
+            ).add(Duration(days: number)).toIso8601String(),
+          });
+      final MotionSessionHistory history = MotionSessionHistory();
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        for (int number = 0; number < limit; number += 1) at(number),
+      ]);
+      final List<MotionSessionRecord> stored = await MotionSessionHistory()
+          .load();
+      expect(stored, hasLength(limit));
+      expect(stored.last.id, '0');
+      expect(stored.last.report, isNotNull);
+
+      // Only the oldest one makes room.
+      await history.add(at(limit));
+      final List<MotionSessionRecord> next = await MotionSessionHistory()
+          .load();
+      expect(next, hasLength(limit));
+      expect(next.first.id, '$limit');
+      expect(next.last.id, '1');
+      expect(await history.mergeFromCloud(<MotionSessionRecord>[at(0)]), 0);
+    });
+
+    test('treats damaged compressed history as empty', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        MotionSessionHistory.storageKey: 'gz1:AAAA',
+      });
+      expect(await MotionSessionHistory().load(), isEmpty);
     });
 
     test('treats unreadable stored history as empty', () async {
@@ -407,6 +424,83 @@ void main() {
       expect(step.repetitions.single.romPctOfReference, 95);
     });
 
+    test('keeps the written report on this device only', () async {
+      final MotionSessionRecord record = _reported();
+      final MotionSessionHistory history = MotionSessionHistory();
+      await history.add(record);
+
+      final MotionSessionRecord reloaded =
+          (await MotionSessionHistory().load()).single;
+      expect(reloaded.report!.toJson(), _report);
+      expect(reloaded.overallScore, 77);
+      expect(reloaded.steps.single.overallScore, 77);
+
+      // Account backup uses toJson, and its disclosure names only scores and
+      // repetition data.
+      final String backup = jsonEncode(reloaded.toJson());
+      expect(backup, isNot(contains('report')));
+      expect(backup, isNot(contains('Your typical movement')));
+
+      // A restored copy of the same session does not replace the report.
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        MotionSessionRecord.fromJson(record.toJson()),
+      ]);
+      expect(history.entries.single.report, isNotNull);
+    });
+
+    test('loads records from before reports, and past a bad report', () async {
+      final Map<String, Object?> old = _reported().toJson();
+      final Map<String, Object?> broken = <String, Object?>{
+        ..._reported().toLocalJson(),
+        'id': 'broken',
+        'report': <String, Object?>{'exercise_id': 7},
+      };
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        MotionSessionHistory.storageKey: jsonEncode(<Object?>[old, broken]),
+      });
+      final List<MotionSessionRecord> entries = await MotionSessionHistory()
+          .load();
+      expect(entries, hasLength(2));
+      for (final MotionSessionRecord entry in entries) {
+        expect(entry.report, isNull);
+        expect(entry.overallScore, 77);
+      }
+    });
+
+    test('finds the exercise practiced most, with its results', () async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      expect(history.mostPracticedExerciseId, isNull);
+      await history.add(_reported(day: 3, exerciseId: 'sit_to_stand'));
+      await history.add(_reported(day: 1, score: 60));
+      await history.add(_reported(day: 2, score: 70));
+      expect(history.mostPracticedExerciseId, _exerciseId);
+      expect(
+        history.resultsFor(_exerciseId).map((result) => result.score),
+        <double>[60, 70],
+      );
+    });
+
+    test('compares only scores of the newest engine version', () async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      for (final (int day, double score, String version)
+          in <(int, double, String)>[
+            (1, 40, '0.3.0'),
+            (2, 42, '0.3.0'),
+            (3, 80, '0.4.0'),
+            (4, 90, '0.4.0'),
+          ]) {
+        await history.add(
+          _reported(day: day, score: score, engineVersion: version),
+        );
+      }
+      expect(
+        history.resultsFor(_exerciseId).map((result) => result.score),
+        <double>[80, 90],
+      );
+      expect(history.scoredCountFor(_exerciseId), 4);
+      expect(history.resultsFor('sit_to_stand'), isEmpty);
+    });
+
     test('merges cloud records by id with local winning collisions', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       final MotionSessionRecord local = await history.record(
@@ -442,6 +536,47 @@ void main() {
     });
   });
 }
+
+const String _exerciseId = 'seated_bilateral_lateral_arm_raise';
+
+const Map<String, Object?> _report = <String, Object?>{
+  'schema_version': 'session-report.v1',
+  'exercise_id': _exerciseId,
+  'headline': 'A strong set of arm raises',
+  'overview': <String, Object?>{
+    'kind': 'overview',
+    'title': 'Overview',
+    'text': 'Your typical movement reached 96% of the size shown.',
+    'evidence': <String, Object?>{'range_percent': 96},
+  },
+  'sections': <Object?>[],
+  'focus_points': <Object?>[],
+  'repetitions': <Object?>[],
+  'confidence': 'high',
+  'confidence_reason': 'You were clearly in view.',
+  'match': 'match',
+  'likely_exercise_id': null,
+  'provenance': 'measuredFootage',
+  'provenance_label': 'Compared with measurements from the exercise video',
+  'score': 77.0,
+};
+
+MotionSessionRecord _reported({
+  int day = 1,
+  double score = 77,
+  String exerciseId = _exerciseId,
+  String engineVersion = '0.4.0',
+}) => MotionSessionRecord.fromMotionCheck(
+  exerciseId: exerciseId,
+  exerciseTitle: 'Seated bilateral arm raise',
+  completedAt: DateTime.utc(2026, 12, day),
+  assessed: true,
+  coverage: 1,
+  targetRepetitions: 3,
+  engineVersion: engineVersion,
+  repetitions: const <MotionSessionRep>[],
+  report: SessionReport.fromJson(<String, Object?>{..._report, 'score': score}),
+);
 
 /// A `session-evaluation.v1` document with one assessed and one unassessed
 /// step, matching what the engine emits.

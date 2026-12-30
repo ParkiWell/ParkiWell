@@ -1,241 +1,142 @@
 import 'package:flutter/material.dart';
 
+import '../Recovery/recovery_data.dart';
+import '../Recovery/session_thumbnail.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
 
-/// Compact, task-first recovery library row shared by speech and movement.
-class RecoveryLessonCard extends StatefulWidget {
-  final String title;
-  final String description;
-  final String duration;
-  final String source;
-  final String thumbnailUrl;
-  final String typeLabel;
-  final String? badgeLabel;
-  final IconData typeIcon;
-  final Color accent;
+/// One guided session of a list: its picture, its title, and what helps a
+/// person choose it. The whole row opens the session.
+class RecoveryLessonCard extends StatelessWidget {
+  final GuidedSession session;
+
+  /// Times this session has been completed.
   final int sessionCount;
+
+  /// A capability of the session, such as Motion Coach.
+  final String? badgeLabel;
+
+  /// True in a list that mixes movement and speech.
+  final bool showKind;
   final VoidCallback onStart;
-  final Future<void> Function() onLog;
 
   const RecoveryLessonCard({
     super.key,
-    required this.title,
-    required this.description,
-    required this.duration,
-    required this.source,
-    required this.thumbnailUrl,
-    required this.typeLabel,
-    this.badgeLabel,
-    required this.typeIcon,
-    required this.accent,
-    required this.sessionCount,
+    required this.session,
     required this.onStart,
-    required this.onLog,
+    this.sessionCount = 0,
+    this.badgeLabel,
+    this.showKind = false,
   });
-
-  @override
-  State<RecoveryLessonCard> createState() => _RecoveryLessonCardState();
-}
-
-class _RecoveryLessonCardState extends State<RecoveryLessonCard> {
-  bool _isLogging = false;
-
-  Future<void> _log() async {
-    if (_isLogging) return;
-    HapticUtils.mediumImpact();
-    setState(() => _isLogging = true);
-    try {
-      await widget.onLog();
-    } finally {
-      if (mounted) setState(() => _isLogging = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final textTheme = Theme.of(context).textTheme;
+    // Every video is on YouTube, so a list of them names only who made it.
+    final source = session.source.replaceFirst(' (YouTube)', '');
+    final facts = [if (showKind) session.kind.label, ?session.lengthLabel];
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.border),
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.45),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            label: 'Open ${widget.title}',
-            child: InkWell(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(18),
-              ),
-              onTap: widget.onStart,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: SizedBox(
-                        width: 108,
-                        height: 84,
-                        child: Image.network(
-                          widget.thumbnailUrl,
-                          fit: BoxFit.cover,
-                          cacheWidth: 360,
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null
-                              ? child
-                              : ColoredBox(color: colors.surfaceVariant),
-                          errorBuilder: (context, error, stackTrace) =>
-                              ColoredBox(
-                                color: colors.surfaceVariant,
-                                child: Icon(
-                                  widget.typeIcon,
-                                  color: colors.textTertiary,
-                                  size: 28,
-                                ),
-                              ),
-                        ),
+    return Semantics(
+      button: true,
+      label: [
+        'Open ${session.title}',
+        session.spokenSummary,
+        if (source.isNotEmpty) 'From $source',
+        if (sessionCount > 0) completionLabel(sessionCount),
+        ?badgeLabel,
+      ].join('. '),
+      excludeSemantics: true,
+      onTap: onStart,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () {
+            HapticUtils.lightImpact();
+            onStart();
+          },
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  // Large text needs the width, and the picture only
+                  // decorates the title.
+                  if (!usesLargeText(context)) ...[
+                    SizedBox(
+                      width: 128,
+                      child: SessionThumbnail(
+                        videoId: session.videoId,
+                        kind: session.kind,
                       ),
                     ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                widget.typeIcon,
-                                color: widget.accent,
-                                size: 16,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  widget.typeLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: widget.accent,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                              ),
-                              if (widget.badgeLabel != null) ...[
-                                const SizedBox(width: 8),
-                                Semantics(
-                                  label: widget.badgeLabel,
-                                  excludeSemantics: true,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: widget.accent.withValues(
-                                        alpha: 0.12,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: widget.accent.withValues(
-                                          alpha: 0.24,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      widget.badgeLabel!,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: widget.accent,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            widget.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  color: colors.textPrimary,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.25,
-                                ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            [
-                              if (widget.duration.isNotEmpty) widget.duration,
-                              widget.sessionCount == 0
-                                  ? 'Not logged'
-                                  : '${widget.sessionCount}× completed',
-                            ].join(' · '),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.textTertiary),
-                          ),
-                        ],
-                      ),
-                    ),
+                    const SizedBox(width: AppSpace.s4),
                   ],
-                ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(session.title, style: textTheme.titleSmall),
+                        if (facts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          MetadataLine(facts),
+                        ],
+                        if (source.isNotEmpty)
+                          Text(source, style: textTheme.bodySmall),
+                        if (sessionCount > 0)
+                          _Fact(
+                            icon: AppIcons.checkCircle,
+                            color: colors.success,
+                            text: completionLabel(sessionCount),
+                          ),
+                        if (badgeLabel case final badge?)
+                          _Fact(
+                            icon: AppIcons.motionCoach,
+                            color: colors.movement,
+                            text: badge,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          Divider(height: 1, color: colors.divider),
+        ),
+      ),
+    );
+  }
+}
+
+/// A short fact with a glyph. The glyph stays on the first line when the
+/// text wraps.
+class _Fact extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  const _Fact({required this.icon, required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s1),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: _isLogging ? null : _log,
-                    child: _isLogging
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Log completed'),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: widget.onStart,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.textPrimary,
-                      foregroundColor: colors.background,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                    label: const Text('Start'),
-                  ),
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.only(top: 3),
+            child: Icon(icon, color: color, size: scaledIconSize(context, 17)),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
       ),

@@ -2,7 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'adaptive_layout.dart' show usesLargeText;
+import 'app_page.dart' show scaledIconSize;
 
+/// Text size of a button label. At twice its size a label is larger than most
+/// titles. Past that, a one-word label breaks inside the word.
+TextScaler buttonTextScaler(BuildContext context) =>
+    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2);
+
+/// The app's primary button: a full capsule, 56 pixels high.
+///
+/// The filled form is for the one main action on a screen. The outlined
+/// form is for the action beside it.
 class ModernButton extends StatefulWidget {
   final String text;
   final VoidCallback onPressed;
@@ -35,39 +46,14 @@ class _ModernButtonState extends State<ModernButton> {
   bool _isPressed = false;
   bool _isFocused = false;
 
-  void _handleTapDown(TapDownDetails details) {
-    if (!widget.isLoading) {
-      setState(() => _isPressed = true);
-    }
-  }
-
-  void _handleTapUp(TapUpDetails details) {
-    setState(() => _isPressed = false);
-  }
-
-  void _handleTapCancel() {
-    setState(() => _isPressed = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final backgroundColor = widget.backgroundColor ?? colors.primary;
-    final textColor = widget.textColor ?? colors.textOnPrimary;
-    final pressedBackground = backgroundColor.blend(colors.primaryDark, 0.08);
-
-    final gradient = widget.isOutlined
-        ? null
-        : LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            // Blend toward the darker primary so the gradient's light end
-            // never dips below AA contrast with the button label.
-            colors: [
-              backgroundColor,
-              backgroundColor.blend(colors.primaryDark, 0.25),
-            ],
-          );
+    final fill = widget.backgroundColor ?? context.filledButtonColor;
+    final label = widget.isOutlined
+        ? colors.textPrimary
+        : widget.textColor ?? colors.textOnPrimary;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     void activate() {
       if (widget.isLoading) return;
@@ -76,12 +62,15 @@ class _ModernButtonState extends State<ModernButton> {
     }
 
     return Semantics(
+      container: true,
       button: true,
       enabled: !widget.isLoading,
       label: widget.text,
+      value: widget.isLoading ? 'In progress' : null,
+      onTap: widget.isLoading ? null : activate,
+      excludeSemantics: true,
       // FocusableActionDetector gives keyboard and switch-access users a
-      // way to reach and activate the app's primary control; a bare
-      // GestureDetector was tap-only.
+      // way to reach and activate the control.
       child: FocusableActionDetector(
         enabled: !widget.isLoading,
         onShowFocusHighlight: (focused) => setState(() => _isFocused = focused),
@@ -94,296 +83,127 @@ class _ModernButtonState extends State<ModernButton> {
           ),
         },
         child: GestureDetector(
-          onTapDown: _handleTapDown,
-          onTapUp: _handleTapUp,
-          onTapCancel: _handleTapCancel,
+          onTapDown: (_) {
+            if (!widget.isLoading) setState(() => _isPressed = true);
+          },
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTapCancel: () => setState(() => _isPressed = false),
           onTap: widget.isLoading ? null : activate,
-          child: AnimatedContainer(
+          child: AnimatedScale(
+            scale: _isPressed && !reduceMotion ? 0.98 : 1,
             duration: const Duration(milliseconds: 120),
-            width: widget.width,
-            constraints: const BoxConstraints(minHeight: 48),
-            padding:
-                widget.padding ??
-                const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-            transform: Matrix4.identity()
-              ..scaleByDouble(
-                _isPressed ? 0.985 : 1.0,
-                _isPressed ? 0.985 : 1.0,
-                1.0,
-                1.0,
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: widget.width,
+              constraints: const BoxConstraints(minHeight: AppSpace.control),
+              padding:
+                  widget.padding ??
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
+              decoration: ShapeDecoration(
+                color: widget.isOutlined
+                    ? (_isPressed ? colors.surfaceVariant : colors.surface)
+                    : (_isPressed
+                          ? fill.blend(colors.textPrimary, 0.12)
+                          : fill),
+                shape: StadiumBorder(
+                  side: _isFocused
+                      // Ink stands out from the fill and from the page.
+                      ? BorderSide(color: colors.textPrimary, width: 3)
+                      : widget.isOutlined
+                      ? BorderSide(color: colors.border, width: 1.2)
+                      : BorderSide.none,
+                ),
               ),
-            decoration: BoxDecoration(
-              color: widget.isOutlined
-                  ? (_isPressed
-                        ? colors.surface.blend(colors.primary, 0.08)
-                        : colors.surfaceVariant)
-                  : null,
-              gradient: widget.isOutlined
-                  ? null
-                  : (_isPressed
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              pressedBackground,
-                              pressedBackground.blend(
-                                colors.primaryLight,
-                                0.18,
-                              ),
-                            ],
-                          )
-                        : gradient),
-              borderRadius: BorderRadius.circular(14),
-              border: _isFocused
-                  ? Border.all(color: colors.primaryLight, width: 2)
-                  : widget.isOutlined
-                  ? Border.all(
-                      color: colors.border.blend(colors.primary, 0.12),
-                      width: 1,
-                    )
-                  : null,
-              boxShadow: widget.isOutlined
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: colors.shadow.blend(backgroundColor, 0.18),
-                        blurRadius: _isPressed ? 8 : 16,
-                        offset: Offset(0, _isPressed ? 4 : 8),
-                      ),
-                    ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (widget.isLoading)
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(
-                        widget.isOutlined ? colors.textSecondary : textColor,
-                      ),
-                    ),
-                  )
-                else ...[
-                  if (widget.icon != null) ...[
-                    Icon(
-                      widget.icon,
-                      color: widget.isOutlined ? colors.textPrimary : textColor,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Text(
-                    widget.text,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: widget.isOutlined ? colors.textPrimary : textColor,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                    ),
+              // The label keeps its place while the action runs, so the
+              // button and the content around it do not change size.
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Visibility.maintain(
+                    visible: !widget.isLoading,
+                    child: _label(context, label),
                   ),
+                  if (widget.isLoading)
+                    SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        valueColor: AlwaysStoppedAnimation(label),
+                      ),
+                    ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
 
-class ModernIconButton extends StatefulWidget {
-  final IconData icon;
-  final VoidCallback onPressed;
-  final Color? backgroundColor;
-  final Color? iconColor;
-  final double size;
-  final bool isCircle;
-  final String? semanticLabel;
-
-  const ModernIconButton({
-    super.key,
-    required this.icon,
-    required this.onPressed,
-    this.backgroundColor,
-    this.iconColor,
-    this.size = 48,
-    this.isCircle = false,
-    this.semanticLabel,
-  });
-
-  @override
-  State<ModernIconButton> createState() => _ModernIconButtonState();
-}
-
-class _ModernIconButtonState extends State<ModernIconButton> {
-  bool _isPressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final semanticLabel =
-        widget.semanticLabel ??
-        switch (widget.icon) {
-          Icons.edit || Icons.edit_outlined => 'Edit',
-          Icons.delete || Icons.delete_outline_rounded => 'Delete',
-          _ => 'Action',
-        };
-
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        onTap: () {
-          HapticUtils.lightImpact();
-          widget.onPressed();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: widget.size,
-          height: widget.size,
-          transform: Matrix4.identity()
-            ..scaleByDouble(
-              _isPressed ? 0.95 : 1.0,
-              _isPressed ? 0.95 : 1.0,
-              1.0,
-              1.0,
-            ),
-          decoration: BoxDecoration(
-            color: _isPressed
-                ? (widget.backgroundColor ?? colors.primary).blend(
-                    colors.primaryDark,
-                    0.08,
-                  )
-                : widget.backgroundColor ?? colors.primary,
-            shape: widget.isCircle ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius: widget.isCircle ? null : BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: colors.shadow.blend(
-                  widget.backgroundColor ?? colors.primary,
-                  0.18,
-                ),
-                blurRadius: 12,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Icon(
-            widget.icon,
-            color: widget.iconColor ?? colors.textOnPrimary,
-            size: widget.size * 0.5,
-          ),
+  Widget _label(BuildContext context, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      // Beside text that wraps, the icon would sit far from the words and take
+      // their width.
+      if (widget.icon != null && !usesLargeText(context)) ...[
+        Icon(widget.icon, color: color, size: scaledIconSize(context, 20)),
+        const SizedBox(width: 10),
+      ],
+      Flexible(
+        child: Text(
+          widget.text,
+          textAlign: TextAlign.center,
+          textScaler: buttonTextScaler(context),
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
         ),
       ),
-    );
-  }
+    ],
+  );
 }
 
-class ModernFAB extends StatefulWidget {
-  final IconData icon;
-  final VoidCallback onPressed;
-  final Color? backgroundColor;
-  final Color? iconColor;
-  final String? label;
-  final bool extended;
-
-  const ModernFAB({
+/// A secondary action shown as text, such as a link to more detail. It has the
+/// height and the text growth of [ModernButton], so the two match when they
+/// stack.
+class TextActionButton extends StatelessWidget {
+  const TextActionButton({
     super.key,
-    required this.icon,
+    required this.text,
     required this.onPressed,
-    this.backgroundColor,
-    this.iconColor,
-    this.label,
-    this.extended = false,
+    this.icon,
+    this.isDestructive = false,
+    this.color,
   });
 
-  @override
-  State<ModernFAB> createState() => _ModernFABState();
-}
+  final String text;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool isDestructive;
 
-class _ModernFABState extends State<ModernFAB> {
-  bool _isPressed = false;
+  /// Replaces the link color, on a dark or a colored surface.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) => setState(() => _isPressed = false),
-      onTapCancel: () => setState(() => _isPressed = false),
-      onTap: () {
-        HapticUtils.lightImpact();
-        widget.onPressed();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 100),
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.extended ? 16 : 14,
-          vertical: 14,
-        ),
-        transform: Matrix4.identity()
-          ..scaleByDouble(
-            _isPressed ? 0.97 : 1.0,
-            _isPressed ? 0.97 : 1.0,
-            1.0,
-            1.0,
-          ),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              _isPressed
-                  ? (widget.backgroundColor ?? colors.primary).blend(
-                      colors.primaryDark,
-                      0.08,
-                    )
-                  : widget.backgroundColor ?? colors.primary,
-              (widget.backgroundColor ?? colors.primary).blend(
-                colors.primaryLight,
-                0.35,
-              ),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow.blend(
-                widget.backgroundColor ?? colors.primary,
-                0.2,
-              ),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              widget.icon,
-              color: widget.iconColor ?? colors.textOnPrimary,
-              size: 20,
-            ),
-            if (widget.extended && widget.label != null) ...[
-              const SizedBox(width: 10),
-              Text(
-                widget.label!,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: widget.iconColor ?? colors.textOnPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ],
-        ),
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: color ?? (isDestructive ? colors.error : null),
+      ),
+      onPressed: onPressed == null
+          ? null
+          : () {
+              HapticUtils.lightImpact();
+              onPressed!();
+            },
+      icon: icon == null || usesLargeText(context)
+          ? null
+          : Icon(icon, size: scaledIconSize(context, 20)),
+      label: Text(
+        text,
+        textAlign: TextAlign.center,
+        textScaler: buttonTextScaler(context),
       ),
     );
   }

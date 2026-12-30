@@ -1,4 +1,4 @@
-/// Allowlisted, deterministic labels for engine codes.
+/// Fixed wording for engine codes, scores, and video problems.
 ///
 /// Every user-visible sentence here corresponds to a machine-readable code
 /// the engine emits. Unknown codes return null and render nothing: a new
@@ -6,45 +6,131 @@
 /// so no free-form or generated text can ever appear in feedback.
 library;
 
+import 'motion_coach_session.dart';
+import 'motion_video_analyzer.dart';
+
 /// Plain-language explanation of why a step or session was not measured.
 String? reasonCodeLabel(String code) => switch (code) {
-  'no_complete_reps' =>
-    'No complete movements were detected for this exercise.',
+  'no_complete_reps' => 'No complete repetitions were found for this exercise.',
   'low_coverage' =>
-    'The camera could not see enough of your body to measure this.',
+    'Not enough of your body was in view to measure this exercise.',
   'low_required_landmark_coverage' =>
-    'The camera could not see enough of your body to measure this.',
+    'Not enough of your body was in view to measure this exercise.',
   'low_sampling_rate' =>
-    'The camera could not keep up; closing other apps may help.',
+    "The phone couldn't process the video quickly enough to measure this "
+        'exercise. Closing other apps may help.',
   'pose_discontinuity' =>
-    'Tracking jumped mid-session, so these movements were not scored.',
+    'Body tracking was interrupted, so these repetitions were not scored.',
   'bilateral_movement_required' =>
     'This exercise is measured only when both sides move together.',
   'incomplete_session_tracking' =>
-    'Part of the session could not be tracked, so treat this as a rough '
-        'reading.',
+    'Part of the session could not be tracked, so these results are '
+        'approximate.',
   'symmetry_not_applicable' =>
-    'Side-to-side balance is not measured for this exercise.',
+    'The left and right sides are not compared for this exercise.',
   'no_valid_side_features' =>
-    'Left and right sides could not be told apart this session.',
+    'The left and right sides could not be compared in this session.',
   'insufficient_reps_for_sequence' =>
-    'At least three movements are needed to read an amplitude trend.',
-  'single_rep' => 'Only one movement was measured, so ranges are rough.',
+    'At least 3 repetitions are needed to compare the first with the last.',
+  'different_movement' => 'The movement looked like a different exercise.',
+  'uncertain_exercise' =>
+    'Some repetitions may have been a different exercise, so these results '
+        'are approximate.',
+  'single_rep' =>
+    'Only 1 repetition was measured, so these results are approximate.',
   'partial_side_feature_coverage' =>
-    'Some movements were measured on one side only.',
-  'no_frames' => 'The camera produced no usable frames.',
+    'Some repetitions were measured on one side only.',
+  'no_frames' => 'The camera did not provide any usable images.',
   _ => null,
 };
 
-/// Short label for a live-cue code, used in "most frequent guidance" lines.
+/// What a live cue asked for, as a phrase that follows "try to".
 String? cueLabel(String code) => switch (code) {
-  'amplitude' => 'make the movement a little larger',
+  'amplitude' => 'use a slightly larger range of motion',
   'tempo' => 'keep a steady, comfortable pace',
-  'slower_pace' => 'try a slower pace',
-  'smoothness' => 'keep the movement smooth and controlled',
-  'symmetry' => 'make both sides a similar size',
+  'slower_pace' => 'move at a slower pace',
+  'smoothness' => 'keep the movement smooth',
+  'symmetry' => 'move both sides through a similar range',
   'alternation' => 'switch sides',
   'return_to_start' => 'return to the starting position',
-  'positive' => 'nice movement',
+  'both_sides' => 'move both sides together',
+  'side_lean' => 'keep your upper body upright',
+  'straighter_elbows' => 'keep your arms slightly straighter',
+  'straighter_knee' => 'keep the lifted leg slightly straighter',
+  'smaller_range' => 'use a slightly smaller range of motion',
+  'different_movement' => 'follow the guide',
+  'ready_to_start' => 'start when you are ready',
   _ => null,
+};
+
+/// Headline and next step when a video cannot be checked.
+///
+/// [recorded] is true for a recording the coach just made, where choosing
+/// another video is no help. [deletesVideo] is true for any recording that is
+/// deleted with the page, where the file of the person is not the subject.
+({String title, String body}) videoFailureCopy(
+  MotionVideoFailure failure, {
+  required bool recorded,
+  bool deletesVideo = false,
+}) => switch (failure) {
+  MotionVideoFailure.unreadableFile => (
+    title: recorded
+        ? "Couldn't open the recording"
+        : "Couldn't open this video",
+    body: recorded
+        ? 'The recording may not have been saved completely. Check that your '
+              'device has free storage, then practice again.'
+        : 'The file may be damaged or in an unsupported format. Choose '
+              'another video.',
+  ),
+  MotionVideoFailure.noVideoTrack => (
+    title: recorded ? 'The recording has no video' : 'This file has no video',
+    body: recorded
+        ? 'No video was saved. Practice again to make a new recording.'
+        : 'Choose a video that shows you doing the exercise.',
+  ),
+  MotionVideoFailure.tooShort => (
+    title: recorded ? 'The recording is too short' : 'This video is too short',
+    body:
+        'The video must be at least 3 seconds long. A video with 3 or more '
+        'repetitions gives more useful results.',
+  ),
+  MotionVideoFailure.noPersonFound => (
+    title: 'No person was found in the video',
+    body: recorded
+        ? 'Practice again with your whole body in view.'
+        : 'Choose a video that shows your whole body.',
+  ),
+  MotionVideoFailure.modelFailed || MotionVideoFailure.cancelled => (
+    title: failure == MotionVideoFailure.cancelled
+        ? 'The analysis was canceled'
+        : 'The analysis did not finish',
+    body: recorded
+        ? 'Your recording is still available, so you can try again.'
+        : deletesVideo
+        ? 'Your recording is still available. Try again, or choose another '
+              'video.'
+        : 'Your video was not changed. Try again, or choose another video.',
+  ),
+};
+
+/// How to fix the most common framing problem of a video, or null when the
+/// framing was fine.
+String? framingAdvice(MotionFramingStatus? status) => switch (status) {
+  MotionFramingStatus.showMoreBody =>
+    'Part of your body was out of view. Move the phone farther away until '
+        'your head, hands, and hips are in view.',
+  MotionFramingStatus.showLowerBody =>
+    'Your legs and feet were out of view. Move the phone farther away, or '
+        'tilt it down slightly.',
+  MotionFramingStatus.moveCloser =>
+    'You were far from the camera. Move the phone closer, and keep your whole '
+        'body in view.',
+  MotionFramingStatus.multiplePeople =>
+    "Another person appeared in the video. Make sure you're the only person "
+        'in view.',
+  MotionFramingStatus.lookingForPerson =>
+    'You were difficult to see for much of the video. Try again with more '
+        'light in front of you.',
+  MotionFramingStatus.ready || null => null,
 };

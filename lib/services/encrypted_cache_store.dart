@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'dart:isolate';
 import 'dart:math';
 
@@ -137,16 +138,28 @@ class EncryptedCacheStore {
     }
   }
 
+  /// Payloads at or above this size are compressed and sealed on a background
+  /// isolate; pure-Dart AES-GCM on the UI isolate would jank as the health
+  /// record grows.
+  static const int _isolateThresholdBytes = 32 * 1024;
+
+  /// The first bytes of a compressed payload. No JSON text starts with them.
+  static bool _isCompressed(List<int> clear) =>
+      clear.length > 2 && clear[0] == 0x1f && clear[1] == 0x8b;
+
+  static String _text(List<int> clear) =>
+      utf8.decode(_isCompressed(clear) ? gzip.decode(clear) : clear);
+
   /// Seals [plaintext]. Encryption fails closed in release builds: with no
   /// keystore available a [KeystoreUnavailableException] is thrown rather
   /// than writing health data as plaintext. Debug and test environments
   /// (which have no platform keystore) fall back to plaintext so local
   /// development keeps working.
-  /// Payloads at or above this size are sealed on a background isolate;
-  /// pure-Dart AES-GCM on the UI isolate would jank as the health record
-  /// grows.
-  static const int _isolateThresholdBytes = 32 * 1024;
-
+  ///
+  /// A larger payload is compressed first. iOS treats a single preference of
+  /// 4 MB or more as invalid, and years of uncompressed records reach that.
+  /// An older build cannot read a compressed payload, which is accepted
+  /// because no version of this app is in a store.
   Future<String> seal(String plaintext) async {
     final key = await _obtainKey(create: true);
     if (key == null) {
@@ -160,7 +173,7 @@ class EncryptedCacheStore {
       final keyBytes = await key.extractBytes();
       final sealed = await Isolate.run(() async {
         final box = await AesGcm.with256bits().encrypt(
-          data,
+          gzip.encode(data),
           secretKey: SecretKey(keyBytes),
         );
         return base64Encode(box.concatenation());
@@ -191,7 +204,7 @@ class EncryptedCacheStore {
             box,
             secretKey: SecretKey(keyBytes),
           );
-          return utf8.decode(clear);
+          return _text(clear);
         });
       }
       final box = SecretBox.fromConcatenation(
@@ -199,8 +212,7 @@ class EncryptedCacheStore {
         nonceLength: AesGcm.defaultNonceLength,
         macLength: 16,
       );
-      final clear = await _cipher.decrypt(box, secretKey: key);
-      return utf8.decode(clear);
+      return _text(await _cipher.decrypt(box, secretKey: key));
     } catch (e) {
       _logger.warning('Unable to decrypt local cache payload');
       return null;

@@ -1,21 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'dart:isolate';
 
+import 'package:motion_engine/motion_engine.dart' show SessionReport;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../services/encrypted_cache_store.dart';
+import '../services/restore_guard.dart';
 
-/// On-device history of completed motion routines.
+/// On-device history of guided routines and single-exercise reports.
 ///
-/// Only derived numbers are kept — scores, repetition counts, and the
-/// allowlisted summary sentences the engine already produced. No video and
-/// no pose landmarks, ever. This store is the on-device source of truth;
-/// when the person is signed in and has kept the backup toggle on, the same
-/// derived records sync to their account through the offline mutation
-/// journal. [clear] exists so the record is always removable from inside
-/// the app.
+/// Only derived results are kept: scores, repetition numbers, and the
+/// sentences the engine wrote. Video and pose landmarks are never stored.
+/// This store is the source of truth on the device. When the person is
+/// signed in and has kept the backup toggle on, the scores and repetition
+/// numbers also sync to their account through the offline mutation journal.
+/// The written report stays on the device. [clear] removes every record.
 class MotionSessionHistory {
   /// Shared instance so screens reuse one decoded history instead of
   /// re-reading and re-parsing the store per screen visit.
@@ -26,10 +29,20 @@ class MotionSessionHistory {
 
   static const String storageKey = 'parkiwell_motion_session_history_v1';
 
-  /// Older entries are dropped once this many are stored. Trend views only
-  /// ever look at recent sessions, and an unbounded list in preferences is a
-  /// startup cost nobody asked for.
-  static const int maximumEntries = 60;
+  /// The oldest session is removed once this many are stored, which is about
+  /// three years of daily practice. Preferences are read into memory as a
+  /// whole when the app starts, and this many sessions take 1 to 3 MB there.
+  /// The progress page says so before the first one is removed.
+  static const int maximumEntries = 1000;
+
+  /// Marks a compressed payload, which takes about a third of the space. A
+  /// payload without it is the plain JSON that earlier versions stored.
+  static const String _compressedPrefix = 'gz1:';
+
+  /// From these sizes on, a payload is written and read on another isolate,
+  /// so the page does not stop for it.
+  static const int _isolateEntries = 50;
+  static const int _isolateLength = 64 * 1024;
 
   SharedPreferences? _preferences;
   final EncryptedCacheStore _store = EncryptedCacheStore();
@@ -83,9 +96,12 @@ class MotionSessionHistory {
     if (opened == null) {
       _entries = const <MotionSessionRecord>[];
     } else {
-      final (List<MotionSessionRecord> entries, bool backfilled) = _decode(
-        opened,
-      );
+      final (
+        List<MotionSessionRecord> entries,
+        bool backfilled,
+      ) = opened.length < _isolateLength
+          ? _decode(opened)
+          : await Isolate.run(() => _decode(opened));
       _entries = _newestFirst(entries);
       backfilledIds = backfilled;
     }
@@ -137,16 +153,21 @@ class MotionSessionHistory {
   ///
   /// Union by id with local-wins on collision: the local copy is the one
   /// the person watched being created, and cloud rows can only ever be
-  /// older uploads of the same session. Returns how many were added.
+  /// older uploads of the same session. Returns how many were added. One that
+  /// is older than everything in a full history is not. [deletedThrough] does
+  /// not remove the sessions in [kept].
   Future<int> mergeFromCloud(
     List<MotionSessionRecord> cloud, {
     Set<String> deletedIds = const <String>{},
     DateTime? deletedThrough,
+    Set<String> kept = const <String>{},
   }) => _serialize(() async {
     if (!_loaded) await _load();
     bool retained(MotionSessionRecord entry) =>
         !deletedIds.contains(entry.id) &&
-        (deletedThrough == null || entry.completedAt.isAfter(deletedThrough));
+        (deletedThrough == null ||
+            kept.contains(entry.id) ||
+            entry.completedAt.isAfter(deletedThrough));
     final List<MotionSessionRecord> local = _entries.where(retained).toList();
     final Set<String> known = <String>{
       for (final MotionSessionRecord entry in local) entry.id,
@@ -158,8 +179,22 @@ class MotionSessionHistory {
     if (added.isNotEmpty || local.length != _entries.length) {
       await _replace(<MotionSessionRecord>[...local, ...added]);
     }
-    return added.length;
+    return added.where((entry) => byId(entry.id) != null).length;
   });
+
+  /// Gives every session the id that [newId] returns for its present one.
+  Future<void> renewIds(String Function(String id) newId) =>
+      _serialize(() async {
+        if (!_loaded) await _load();
+        if (_entries.isEmpty) return;
+        await _replace(<MotionSessionRecord>[
+          for (final MotionSessionRecord entry in _entries)
+            MotionSessionRecord.fromJson(<String, Object?>{
+              ...entry.toLocalJson(),
+              'id': newId(entry.id),
+            }),
+        ]);
+      });
 
   /// Persist an already-parsed record.
   Future<void> add(MotionSessionRecord entry) => _serialize(() async {
@@ -170,8 +205,8 @@ class MotionSessionHistory {
 
   /// Versioned export of every stored session, for the person to share or
   /// keep. Contains only what this store holds: derived scores, counts, and
-  /// the engine's allowlisted sentences; never video or pose data. Export is
-  /// always an explicit user action, mirroring the app's backup export.
+  /// the engine's written reports. Export is always an explicit user action,
+  /// mirroring the app's backup export.
   String exportJson() =>
       const JsonEncoder.withIndent('  ').convert(<String, Object?>{
         'format': 'parkiwell-motion-history',
@@ -179,7 +214,7 @@ class MotionSessionHistory {
         'exported_at': DateTime.now().toIso8601String(),
         'session_count': _entries.length,
         'sessions': <Object?>[
-          for (final MotionSessionRecord entry in _entries) entry.toJson(),
+          for (final MotionSessionRecord entry in _entries) entry.toLocalJson(),
         ],
       });
 
@@ -276,16 +311,65 @@ class MotionSessionHistory {
     return null;
   }
 
-  /// Mean overall score across the [count] most recent scored sessions.
-  double? recentAverageScore({int count = 5}) {
-    final List<double> scores = <double>[
-      for (final MotionSessionRecord entry in _entries)
-        if (entry.overallScore != null) entry.overallScore!,
-    ];
-    if (scores.isEmpty) return null;
-    final List<double> window = scores.take(count).toList(growable: false);
-    return window.reduce((double a, double b) => a + b) / window.length;
+  /// The latest score of the exercise in [record] from a session before it, or
+  /// null. Only scores of the same engine version are comparable.
+  ({double score, DateTime completedAt})? resultBefore(
+    MotionSessionRecord record,
+  ) {
+    final String exerciseId = record.steps.first.exerciseId;
+    for (final MotionSessionRecord entry in _entries) {
+      if (entry.engineVersion != record.engineVersion ||
+          !entry.completedAt.isBefore(record.completedAt)) {
+        continue;
+      }
+      for (final MotionSessionStep step in entry.steps) {
+        if (step.exerciseId == exerciseId && step.overallScore != null) {
+          return (score: step.overallScore!, completedAt: entry.completedAt);
+        }
+      }
+    }
+    return null;
   }
+
+  /// The exercise with the most scored results, the more recent one on a
+  /// tie, or null when nothing has been scored.
+  String? get mostPracticedExerciseId {
+    final Map<String, int> counts = <String, int>{};
+    for (final MotionSessionRecord entry in _entries) {
+      for (final MotionSessionStep step in entry.steps) {
+        if (step.overallScore == null) continue;
+        counts.update(step.exerciseId, (int n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    String? most;
+    for (final MapEntry<String, int> entry in counts.entries) {
+      if (most == null || entry.value > counts[most]!) most = entry.key;
+    }
+    return most;
+  }
+
+  /// The scored results of [exerciseId] that can be compared with the newest
+  /// one, oldest first. Only scores of the same engine version are comparable.
+  List<({double score, DateTime completedAt})> resultsFor(String exerciseId) {
+    final List<(MotionSessionRecord, double)> scored = _scored(exerciseId);
+    return <({double score, DateTime completedAt})>[
+      for (final (MotionSessionRecord entry, double score) in scored.reversed)
+        if (entry.engineVersion == scored.first.$1.engineVersion)
+          (score: score, completedAt: entry.completedAt),
+    ];
+  }
+
+  /// How often [exerciseId] was scored, by any engine version.
+  int scoredCountFor(String exerciseId) => _scored(exerciseId).length;
+
+  /// Every score of [exerciseId] with its session, newest first.
+  List<(MotionSessionRecord, double)> _scored(String exerciseId) =>
+      <(MotionSessionRecord, double)>[
+        for (final MotionSessionRecord entry in _entries)
+          for (final MotionSessionStep step in entry.steps)
+            if (step.exerciseId == exerciseId && step.overallScore != null)
+              (entry, step.overallScore!),
+      ];
 
   List<MotionSessionRecord> _newestFirst(List<MotionSessionRecord> values) {
     final List<MotionSessionRecord> sorted = values.toList()
@@ -301,6 +385,7 @@ class MotionSessionHistory {
   }
 
   Future<void> _write(List<MotionSessionRecord> entries) async {
+    await RestoreGuard.finishRollBack();
     final SharedPreferences preferences = await _resolve();
     if (entries.isEmpty) {
       if (!await preferences.remove(storageKey)) {
@@ -308,9 +393,9 @@ class MotionSessionHistory {
       }
       return;
     }
-    final String payload = jsonEncode(<Object?>[
-      for (final MotionSessionRecord entry in entries) entry.toJson(),
-    ]);
+    final String payload = entries.length < _isolateEntries
+        ? _encode(entries)
+        : await Isolate.run(() => _encode(entries));
     if (!await preferences.setString(storageKey, await _store.seal(payload))) {
       throw StateError('Motion history could not be saved');
     }
@@ -319,10 +404,25 @@ class MotionSessionHistory {
   Future<SharedPreferences> _resolve() async =>
       _preferences ??= await SharedPreferences.getInstance();
 
+  static String _encode(List<MotionSessionRecord> entries) {
+    final String json = jsonEncode(<Object?>[
+      for (final MotionSessionRecord entry in entries) entry.toLocalJson(),
+    ]);
+    return '$_compressedPrefix${base64Encode(gzip.encode(utf8.encode(json)))}';
+  }
+
   static (List<MotionSessionRecord>, bool) _decode(String raw) {
     final Object? decoded;
     try {
-      decoded = jsonDecode(raw);
+      decoded = jsonDecode(
+        raw.startsWith(_compressedPrefix)
+            ? utf8.decode(
+                gzip.decode(
+                  base64Decode(raw.substring(_compressedPrefix.length)),
+                ),
+              )
+            : raw,
+      );
     } on FormatException {
       return (const <MotionSessionRecord>[], false);
     }
@@ -365,6 +465,7 @@ class MotionSessionRecord {
     required this.focusAreas,
     required this.steps,
     this.endedEarly = false,
+    this.report,
   });
 
   factory MotionSessionRecord.fromEvaluation(
@@ -404,11 +505,10 @@ class MotionSessionRecord {
     );
   }
 
-  /// A persisted single-exercise motion check.
+  /// A single exercise that was measured from a recording.
   ///
-  /// Motion checks measure evidence (ranges, tempos, sides) without live
-  /// scores, so the step and its repetitions carry null scores; assessed
-  /// mirrors whether the analysis produced usable measurements.
+  /// [report] supplies the score. Without one the record keeps the measured
+  /// repetitions and carries no score.
   factory MotionSessionRecord.fromMotionCheck({
     required String exerciseId,
     required String exerciseTitle,
@@ -418,18 +518,20 @@ class MotionSessionRecord {
     required int targetRepetitions,
     required List<MotionSessionRep> repetitions,
     required String engineVersion,
+    SessionReport? report,
     String? id,
   }) => MotionSessionRecord(
     id: id ?? const Uuid().v4(),
     completedAt: completedAt,
     routineId: 'check:$exerciseId',
-    routineName: 'Motion check · $exerciseTitle',
+    routineName: exerciseTitle,
     engineVersion: engineVersion,
-    overallScore: null,
+    overallScore: report?.score,
     assessedSteps: assessed ? 1 : 0,
     totalSteps: 1,
     strengths: const <String>[],
     focusAreas: const <String>[],
+    report: report,
     steps: <MotionSessionStep>[
       MotionSessionStep(
         exerciseId: exerciseId,
@@ -437,7 +539,7 @@ class MotionSessionRecord {
         coverage: coverage,
         completedRepetitions: repetitions.length,
         targetRepetitions: targetRepetitions,
-        overallScore: null,
+        overallScore: report?.score,
         rangeScore: null,
         tempoScore: null,
         smoothnessScore: null,
@@ -466,7 +568,24 @@ class MotionSessionRecord {
                   MotionSessionStep.fromJson(value! as Map<String, Object?>),
             )
             .toList(growable: false),
+        report: _reportFromJson(json['report']),
       );
+
+  /// Records written before reports were stored have none, and a report from
+  /// a newer engine must not cost the person the rest of the record.
+  static SessionReport? _reportFromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    try {
+      return SessionReport.fromJson(json);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning(
+        'A stored report could not be read',
+        error,
+        stackTrace,
+      );
+      return null;
+    }
+  }
 
   /// Stable identity for cloud sync and restore dedupe.
   final String id;
@@ -482,11 +601,23 @@ class MotionSessionRecord {
   final List<String> focusAreas;
   final List<MotionSessionStep> steps;
 
+  /// The written feedback for a single recorded exercise. It exists only on
+  /// the device that produced it.
+  final SessionReport? report;
+
   int get completedRepetitions => steps.fold<int>(
     0,
     (int total, MotionSessionStep step) => total + step.completedRepetitions,
   );
 
+  /// The record as this device stores it, with the written report.
+  Map<String, Object?> toLocalJson() => <String, Object?>{
+    ...toJson(),
+    if (report case final SessionReport report) 'report': report.toJson(),
+  };
+
+  /// The record as account backup sends it. The written report is left out,
+  /// because the backup disclosure covers only scores and repetition data.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'completed_at': completedAt.toIso8601String(),
@@ -640,18 +771,18 @@ class MotionSessionStep {
   /// or diagnoses, matching the engine's allowlisted-copy policy.
   List<String> get evidenceStatements {
     final List<String> statements = <String>[];
+    final String typical = repetitions.length == 1 ? '' : 'typical ';
     final double? rom = medianRomPctOfReference;
     if (rom != null) {
       statements.add(
-        'Across ${repetitions.length} complete '
-        '${repetitions.length == 1 ? 'movement' : 'movements'}, the median '
-        'movement size measured ${rom.round()}% of the exercise reference.',
+        'Your ${typical}range of motion was ${rom.round()}% of the reference '
+        'range.',
       );
     }
     final double? tempo = medianTempoSeconds;
     if (tempo != null) {
       statements.add(
-        'A complete movement took a median of '
+        '${typical.isEmpty ? 'The' : 'A typical'} repetition took '
         '${tempo.toStringAsFixed(1)} seconds.',
       );
     }
@@ -660,18 +791,16 @@ class MotionSessionStep {
     // no movement story to qualify.
     if (tracked != null && repetitions.isNotEmpty) {
       statements.add(
-        'The camera could measure '
-        '${(tracked * 100).round()}% of the frames in this step.',
+        'You were clearly in view for ${(tracked * 100).round()}% of the exercise.',
       );
     }
     final double? ratio = amplitudeLastFirstRatio;
     if (ratio != null) {
       statements.add(
-        'The first movement measured '
+        'The first repetition reached '
         '${repetitions.first.romPctOfReference.round()}% of the reference '
-        'and the last measured '
-        '${repetitions.last.romPctOfReference.round()}% '
-        '(${(ratio * 100).round()}% of the first).',
+        'range, and the last reached '
+        '${repetitions.last.romPctOfReference.round()}%.',
       );
     }
     return statements;
@@ -737,8 +866,8 @@ class MotionSessionRep {
   final double romPctOfReference;
   final double tempoSeconds;
 
-  /// Live per-repetition score, or null for movements measured by the
-  /// offline motion check, which reports evidence without scoring.
+  /// Score of this repetition, or null in records of motion checks that
+  /// were stored without scores.
   final double? overallScore;
 
   Map<String, Object?> toJson() => <String, Object?>{

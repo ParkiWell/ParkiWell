@@ -1,22 +1,31 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import 'motion_coach_layout.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
+import '../widgets/app_page.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/liquid_glass.dart';
+import '../widgets/modern_button.dart';
+import '../widgets/reveal.dart';
+import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_routine_results_screen.dart';
+import 'motion_report_launcher.dart';
+import 'motion_report_trend.dart';
+import 'motion_score.dart';
 import 'motion_session_history.dart';
+import 'motion_session_launcher.dart';
 
-/// Trends across saved routine sessions.
+/// How practice went over time, and every past session.
 ///
-/// Everything shown is a score the engine already produced; this screen only
-/// orders and averages them. It also owns the delete control, because a
-/// local record the person cannot remove is not really local-only.
+/// Every score shown was produced by the engine. The page also owns the
+/// export and delete controls for the stored history.
 class MotionProgressScreen extends StatefulWidget {
   const MotionProgressScreen({super.key, required this.history});
 
@@ -31,11 +40,21 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   bool _loadFailed = false;
   bool _clearing = false;
   final GlobalKey _actionsKey = GlobalKey();
+  final ScrollController _scroll = ScrollController();
+
+  /// The exercise the page leads with. Null follows the one practiced most.
+  String? _chosen;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -46,7 +65,7 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       });
     }
     try {
-      await widget.history.load();
+      if (!widget.history.isLoaded) await widget.history.load();
     } on Object {
       if (mounted) setState(() => _loadFailed = true);
     } finally {
@@ -55,6 +74,15 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   }
 
   Future<void> _export() async {
+    final confirmed = await showChoiceDialog<bool>(
+      context,
+      title: 'Export movement history?',
+      message:
+          'The text contains your scores and reports. It is not encrypted, so '
+          'anyone who receives it can read it.',
+      primary: const DialogChoice<bool>('Export history', true),
+    );
+    if (confirmed != true || !mounted) return;
     HapticUtils.lightImpact();
     try {
       final anchor = _actionsKey.currentContext?.findRenderObject();
@@ -70,34 +98,21 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       );
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to export your history right now.'),
-        ),
-      );
+      showAppMessage(context, "Couldn't export your history. Try again.");
     }
   }
 
   Future<void> _confirmClear() async {
-    final bool? clear = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Delete movement history?'),
-        content: const Text(
-          'Every saved score will be removed from this device and, if you '
-          'use account backup, deleted from your account as well. This '
-          'cannot be undone.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
+    final bool? clear = await showChoiceDialog<bool>(
+      context,
+      title: 'Delete movement history?',
+      message:
+          'All Motion Coach scores and reports will be permanently deleted '
+          'from this device, and from your account if they were backed up.',
+      primary: const DialogChoice<bool>(
+        'Delete history',
+        true,
+        isDestructive: true,
       ),
     );
     if (clear != true || !mounted) return;
@@ -107,37 +122,64 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       await Singleton().deleteAllMotionSessions(history: widget.history);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not delete history. Try again.')),
-        );
+        showAppMessage(context, "Couldn't delete your history. Try again.");
       }
     } finally {
       if (mounted) setState(() => _clearing = false);
     }
   }
 
+  Future<void> _open(MotionSessionRecord record) async {
+    HapticUtils.lightImpact();
+    await openStoredSession(context, record, history: widget.history);
+    // The report offers to delete the session.
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _practice(MotionExerciseDefinition exercise) async {
+    await startMotionExercise(context, exercise, history: widget.history);
+    if (mounted) setState(() {});
+  }
+
+  void _lead(String exerciseId) {
+    HapticUtils.selectionClick();
+    setState(() => _chosen = exerciseId);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final entries = widget.history.entries;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Movement progress'),
-        actions: [
-          if (!_loading && !_loadFailed && entries.isNotEmpty)
-            PopupMenuButton<bool>(
-              key: _actionsKey,
-              tooltip: 'Manage movement history',
-              enabled: !_clearing,
-              onSelected: (export) =>
-                  unawaited(export ? _export() : _confirmClear()),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: true, child: Text('Export history')),
-                PopupMenuItem(value: false, child: Text('Delete history')),
-              ],
-            ),
-        ],
-      ),
-      body: _loading || _clearing
+    final bool busy = _loading || _clearing;
+    final bool hasEntries = widget.history.entries.isNotEmpty;
+    return AppPage(
+      title: 'Movement progress',
+      actions: <Widget>[
+        if (!_loading && !_loadFailed && hasEntries)
+          PopupMenuButton<bool>(
+            key: _actionsKey,
+            tooltip: 'Movement history options',
+            enabled: !_clearing,
+            borderRadius: BorderRadius.circular(24),
+            onSelected: (bool export) =>
+                unawaited(export ? _export() : _confirmClear()),
+            itemBuilder: (BuildContext context) => const <PopupMenuEntry<bool>>[
+              PopupMenuItem<bool>(value: true, child: Text('Export history')),
+              PopupMenuItem<bool>(value: false, child: Text('Delete history')),
+            ],
+            child: const _MenuGlyph(),
+          ),
+      ],
+      body: busy
           ? Center(
               child: CircularProgressIndicator(
                 semanticsLabel: _clearing
@@ -146,346 +188,301 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
               ),
             )
           : _loadFailed
-          ? MotionScreenScroll(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const MotionSectionTitle(
-                    title: 'History could not be loaded',
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: () => unawaited(_load()),
-                    child: const Text('Try again'),
-                  ),
-                ],
-              ),
-            )
-          : entries.isEmpty
-          ? _buildEmpty(context)
-          : _buildContent(context, entries),
-      bottomNavigationBar:
-          !_loading && !_clearing && !_loadFailed && entries.isEmpty
-          ? MotionActionBar(
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
-                child: const Text('Back to Motion coach'),
-              ),
-            )
-          : null,
+          ? _LoadFailed(onRetry: () => unawaited(_load()))
+          : hasEntries
+          // The page reports the room under its bars to the body only.
+          ? Builder(builder: _buildContent)
+          : const _Empty(),
     );
   }
 
-  Widget _buildEmpty(BuildContext context) {
-    final colors = context.colors;
-    return MotionScreenScroll(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.insights_rounded, size: 42, color: colors.navSelected),
-            const SizedBox(height: 14),
-            const MotionSectionTitle(
-              title: 'No sessions yet',
-              description:
-                  'Your movement results will appear here after your first '
-                  'guided routine or single-exercise practice.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContent(
-    BuildContext context,
-    List<MotionSessionRecord> entries,
-  ) {
-    final colors = context.colors;
-    final double? recent = widget.history.recentAverageScore();
-    final Set<String> practised = <String>{
+  Widget _buildContent(BuildContext context) {
+    final MotionSessionHistory history = widget.history;
+    final List<MotionSessionRecord> entries = history.entries;
+    final Set<String> practiced = <String>{
       for (final MotionSessionRecord entry in entries)
         for (final MotionSessionStep step in entry.steps)
           if (step.overallScore != null) step.exerciseId,
     };
-
-    final stats = [
-      _Statistic(label: 'Sessions', value: '${entries.length}'),
-      _Statistic(
-        label: 'Recent average',
-        value: recent == null ? '—' : '${recent.round()}',
-      ),
-      _Statistic(
-        label: 'Day streak',
-        value: '${widget.history.currentStreakDays()}',
-      ),
-      _Statistic(
-        label: 'This week',
-        value: '${widget.history.sessionsInLastWeek()}',
-      ),
-    ];
-
-    return MotionScreenScroll(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const MotionSectionTitle(title: 'Your practice'),
-          const SizedBox(height: 10),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.surfaceVariant,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const gap = 14.0;
-                  final scaled = MediaQuery.textScalerOf(context).scale(16);
-                  final columns = constraints.maxWidth >= 450 && scaled <= 20
-                      ? 4
-                      : constraints.maxWidth < 170
-                      ? 1
-                      : 2;
-                  final width =
-                      (constraints.maxWidth - gap * (columns - 1)) / columns;
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final stat in stats)
-                        SizedBox(width: width, child: stat),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const MotionSectionTitle(title: 'Sessions'),
-          const SizedBox(height: 9),
-          for (final entry in entries)
-            _SessionRow(
-              entry: entry,
-              onTap: () {
-                HapticUtils.lightImpact();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MotionRoutineResultsScreen(
-                      title: entry.routineName,
-                      record: entry,
-                      history: widget.history,
-                    ),
+    final String? lead = practiced.contains(_chosen)
+        ? _chosen
+        : history.mostPracticedExerciseId;
+    final MotionExerciseDefinition? leadExercise = _exerciseById(lead);
+    final EdgeInsets padding = pagePadding(context);
+    return CustomScrollView(
+      controller: _scroll,
+      slivers: <Widget>[
+        SliverPadding(
+          padding: padding.copyWith(bottom: 0),
+          sliver: SliverList.list(
+            children: <Widget>[
+              if (lead != null) ...<Widget>[
+                Reveal(
+                  child: MotionReportTrend(
+                    key: ValueKey<String>(lead),
+                    title: exerciseName(lead),
+                    sessions: history.resultsFor(lead),
+                    scoredCount: history.scoredCountFor(lead),
+                    onPractice: leadExercise == null
+                        ? null
+                        : () => unawaited(_practice(leadExercise)),
                   ),
-                );
-              },
-            ),
-          if (practised.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            const MotionSectionTitle(
-              title: 'By exercise',
-              description: 'Latest score and changes over time.',
-            ),
-            const SizedBox(height: 9),
-            for (final exerciseId in practised)
-              _ExerciseTrendCard(
-                exerciseId: exerciseId,
-                scores: widget.history.scoreTrendFor(exerciseId),
+                ),
+                const SizedBox(height: AppSpace.section),
+              ],
+              const SectionHeading(title: 'All exercises'),
+              const SizedBox(height: AppSpace.heading),
+              _Totals(history: history),
+              if (practiced.length > 1) ...<Widget>[
+                const SizedBox(height: AppSpace.section),
+                const SectionHeading(
+                  title: 'Other exercises',
+                  description: 'Your latest movement match score for each one.',
+                ),
+                const SizedBox(height: AppSpace.heading),
+                GroupedSection(
+                  children: <Widget>[
+                    for (final String id in practiced)
+                      if (id != lead)
+                        GroupedRow(
+                          title: exerciseName(id),
+                          subtitle: _scoredSessions(history.scoredCountFor(id)),
+                          value:
+                              '${history.lastResultFor(id)!.score.round()}/100',
+                          onTap: () => _lead(id),
+                        ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: AppSpace.section),
+              SectionHeading(
+                title: 'Past sessions',
+                description: _limitNote(entries.length),
               ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Statistic extends StatelessWidget {
-  const _Statistic({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          value,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: colors.navSelected,
-            fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(height: AppSpace.s1),
+            ],
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: colors.textSecondary),
+        SliverPadding(
+          padding: padding.copyWith(top: 0),
+          sliver: SliverList.separated(
+            itemCount: entries.length,
+            separatorBuilder: (_, _) =>
+                Divider(height: 1, color: context.colors.divider),
+            itemBuilder: (_, int index) => _SessionRow(
+              record: entries[index],
+              onTap: () => unawaited(_open(entries[index])),
+            ),
+          ),
         ),
       ],
     );
   }
+
+  /// Says that old sessions are removed, early enough to export them.
+  static String? _limitNote(int count) {
+    const int limit = MotionSessionHistory.maximumEntries;
+    if (count < limit - 50) return null;
+    return 'This device keeps your latest $limit sessions. When there are '
+        'more, the oldest ones are removed from this device. To keep a copy, '
+        'export your history from the menu at the top.';
+  }
+
+  static String _scoredSessions(int count) =>
+      count == 1 ? '1 scored session' : '$count scored sessions';
 }
 
-class _ExerciseTrendCard extends StatelessWidget {
-  const _ExerciseTrendCard({required this.exerciseId, required this.scores});
+MotionExerciseDefinition? _exerciseById(String? id) {
+  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+    if (exercise.exerciseId == id) return exercise;
+  }
+  return null;
+}
 
-  final String exerciseId;
-  final List<double> scores;
+/// Name of an exercise for display. An exercise the app no longer has keeps
+/// a readable form of its identifier.
+String exerciseName(String id) =>
+    _exerciseById(id)?.shortTitle ?? id.replaceAll('_', ' ');
+
+class _LoadFailed extends StatelessWidget {
+  const _LoadFailed({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: pagePadding(context),
+    children: <Widget>[
+      StatusCard(
+        title: "Couldn't load your movement history",
+        lines: const <String>['Your sessions are still stored on this device.'],
+        tone: StatusTone.attention,
+        isLive: true,
+        actions: <Widget>[ModernButton(text: 'Try again', onPressed: onRetry)],
+      ),
+    ],
+  );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: pagePadding(context),
+    children: <Widget>[
+      EmptyState(
+        title: 'No movement results yet',
+        body:
+            'After you complete an exercise with Motion Coach, your score and '
+            'report will appear here.',
+        actionLabel: 'Choose an exercise',
+        onAction: () => Navigator.of(context).maybePop(),
+      ),
+    ],
+  );
+}
+
+/// The glass circle of the history menu, sized like a [GlassIconButton].
+class _MenuGlyph extends StatelessWidget {
+  const _MenuGlyph();
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (scores.isEmpty) return const SizedBox.shrink();
-    final double latest = scores.first;
-    final double? previous = scores.length > 1 ? scores[1] : null;
-    final double? change = previous == null ? null : latest - previous;
-
-    String title;
-    try {
-      title = motionExerciseById(exerciseId).title;
-    } on ArgumentError {
-      title = exerciseId;
-    }
-
-    final text = Theme.of(context).textTheme;
-    final detail =
-        '${scores.length} scored '
-        '${scores.length == 1 ? 'session' : 'sessions'}';
-    final difference = change == null || change.abs() < 1
-        ? null
-        : '${change > 0 ? '+' : '−'}${change.abs().round()} since last score';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: text.titleSmall),
-              const SizedBox(height: 4),
-              Text(
-                detail,
-                style: text.bodySmall?.copyWith(color: colors.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 5,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '${latest.round()} out of 100',
-                    style: text.titleSmall?.copyWith(color: colors.navSelected),
-                  ),
-                  if (difference != null)
-                    Text(
-                      difference,
-                      style: text.bodySmall?.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  if (scores.length >= 2)
-                    ExcludeSemantics(
-                      child: SizedBox(
-                        width: 72,
-                        height: 24,
-                        child: CustomPaint(
-                          painter: _SparklinePainter(
-                            scores: scores.reversed.toList(growable: false),
-                            color: colors.navSelected,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+    return Semantics(
+      button: true,
+      child: Glass(
+        borderRadius: BorderRadius.circular(24),
+        shadow: false,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Icon(
+            AppIcons.more,
+            size: 22,
+            color: context.colors.textPrimary,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Counts over every exercise, without a card.
+class _Totals extends StatelessWidget {
+  const _Totals({required this.history});
+
+  final MotionSessionHistory history;
+
+  static String _count(int count, String unit) =>
+      '$count $unit${count == 1 ? '' : 's'}';
+
+  @override
+  Widget build(BuildContext context) {
+    final int streak = history.currentStreakDays();
+    final List<(String, String)> totals = <(String, String)>[
+      (_count(history.sessionsInLastWeek(), 'session'), 'In the last 7 days'),
+      (_count(history.entries.length, 'session'), 'In your history'),
+      if (streak > 0) (_count(streak, 'day'), 'Current streak'),
+    ];
+    final TextTheme text = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final int columns = usesLargeText(context)
+            ? 1
+            : box.maxWidth >= 520
+            ? totals.length
+            : 2;
+        const double gap = AppSpace.s4;
+        final double width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: AppSpace.s4,
+          children: <Widget>[
+            for (final (String value, String label) in totals)
+              SizedBox(
+                width: width,
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(value, style: text.titleLarge),
+                      Text(label, style: text.bodyMedium),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
 class _SessionRow extends StatelessWidget {
-  const _SessionRow({required this.entry, required this.onTap});
+  const _SessionRow({required this.record, required this.onTap});
 
-  final MotionSessionRecord entry;
+  final MotionSessionRecord record;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final text = Theme.of(context).textTheme;
-    final date = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(entry.completedAt.toLocal());
-    final score = entry.overallScore;
-    return ListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    final TextTheme text = Theme.of(context).textTheme;
+    final AppColors colors = context.colors;
+    final int count = record.completedRepetitions;
+    final String when = sessionTimeLabel(context, record.completedAt);
+    final List<String> facts = <String>[
+      '$count ${count == 1 ? 'repetition' : 'repetitions'}',
+      if (record.endedEarly) 'Ended early',
+    ];
+    final String title = record.report == null
+        ? record.routineName
+        : exerciseName(record.report!.exerciseId);
+    final double? score = record.overallScore;
+    return Semantics(
+      container: true,
+      button: true,
+      label:
+          '$title. $when. ${facts.join('. ')}. '
+          '${score == null ? 'No score' : 'Score ${score.round()} out of 100'}',
       onTap: onTap,
-      title: Text(entry.routineName, style: text.titleSmall),
-      subtitle: Text(
-        '$date · ${entry.completedRepetitions} movements'
-        '${entry.endedEarly ? ' · Ended early' : ''}'
-        '${score == null ? '' : ' · Score ${score.round()}'}',
-        style: text.bodySmall?.copyWith(color: colors.textSecondary),
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: AdaptiveRow(
+                    trailing: Text(
+                      score == null ? 'No score' : '${score.round()}/100',
+                      style: score == null ? text.bodyMedium : text.titleMedium,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(title, style: text.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(when, style: text.bodyMedium),
+                        MetadataLine(facts),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.s2),
+                Icon(
+                  AppIcons.forward,
+                  size: scaledIconSize(context, 18),
+                  color: colors.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      trailing: Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
     );
   }
-}
-
-/// Single-series score trend, oldest to newest, on the fixed 0-100 score
-/// scale so identical shapes always mean identical score movements.
-class _SparklinePainter extends CustomPainter {
-  const _SparklinePainter({required this.scores, required this.color});
-
-  final List<double> scores;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (scores.length < 2) return;
-    // Inset so the end-point dot is not clipped by the canvas edge.
-    final double plotWidth = size.width - 6;
-    final double plotHeight = size.height - 6;
-    final Paint line = Paint()
-      ..color = color.withValues(alpha: 0.75)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final Path path = Path();
-    for (int index = 0; index < scores.length; index += 1) {
-      final double x = 3 + plotWidth * index / (scores.length - 1);
-      final double y =
-          3 + plotHeight * (1 - (scores[index] / 100).clamp(0.0, 1.0));
-      if (index == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(path, line);
-    final double lastY =
-        3 + plotHeight * (1 - (scores.last / 100).clamp(0.0, 1.0));
-    canvas.drawCircle(Offset(3 + plotWidth, lastY), 3, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_SparklinePainter oldDelegate) =>
-      oldDelegate.color != color || !listEquals(oldDelegate.scores, scores);
 }

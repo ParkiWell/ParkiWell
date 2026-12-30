@@ -3,16 +3,22 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/orientation_policy.dart';
 import 'package:parkiwell/utils/orphaned_recording_sweep.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/splash_screen.dart';
 import 'package:parkiwell/services/app_logger.dart';
+import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/config/environment.dart';
+import 'package:parkiwell/widgets/accessibility_scope.dart';
+import 'package:parkiwell/widgets/app_feedback.dart';
+import 'package:parkiwell/widgets/app_shaders.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:terminate_restart/terminate_restart.dart';
@@ -51,14 +57,25 @@ void main() async {
     };
   }
 
-  // Cloud sync runs concurrently with the first frame; the in-app splash
-  // waits for it (with a hard timeout) instead of blocking runApp on the
-  // network, so launch never hangs on a flaky connection.
-  final bootstrap = _bootstrap(singleton, logger, isProduction);
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Nunito Sans',
+    ], await rootBundle.loadString('assets/fonts/NunitoSans-OFL.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'Kokoro-82M (Motion Coach voice)',
+    ], await rootBundle.loadString('assets/motion/voice/Kokoro-LICENSE.txt'));
+  });
+  await AppShaders.load();
 
-  runApp(MyApp(bootstrap: bootstrap));
+  runApp(MyApp(bootstrap: _bootstrap(singleton, logger, isProduction)));
 }
 
+/// Prepares what the first screen depends on, and completes when the app
+/// knows which screen that is.
+///
+/// Records saved on this device decide the route within a few frames. Cloud
+/// sync continues in the background. Only a signed-in person with nothing
+/// saved here has to wait for it.
 Future<void> _bootstrap(
   Singleton singleton,
   AppLogger logger,
@@ -68,48 +85,41 @@ Future<void> _bootstrap(
   // outlive the session that created it.
   unawaited(sweepOrphanedRecordings().catchError((_) => 0));
 
+  final sync = _loadAccount(singleton, logger, isProduction);
+  try {
+    // A failure before the local data is ready ends the wait too.
+    await Future.any([singleton.localReady, sync]);
+    final prefs = await SharedPreferences.getInstance();
+    if (!singleton.hasProfile && prefs.containsKey('userID')) await sync;
+    singleton.firstTime = !singleton.hasProfile;
+  } catch (error, stackTrace) {
+    logger.fatal('Critical initialization error', error, stackTrace);
+  }
+}
+
+/// Connects the cloud session and refreshes the profile from it.
+Future<void> _loadAccount(
+  Singleton singleton,
+  AppLogger logger,
+  bool isProduction,
+) async {
   try {
     await singleton.initialize(isProduction: isProduction);
-
-    await SharedPreferences.getInstance().then((prefs) async {
-      if (prefs.containsKey('userID')) {
-        try {
-          // Load user from cloud backend
-          final loaded = await singleton.loadUser();
-          if (loaded && singleton.name != "[Name]") {
-            // User data loaded successfully, not first time
-            singleton.setFirstTime(false);
-            logger.info('Existing user loaded successfully');
-          } else if (singleton.hasCachedData && singleton.name != "[Name]") {
-            singleton.setFirstTime(false);
-            logger.info('Loaded cached user data for offline session');
-          } else {
-            // Discard the stored ID only when the cloud definitively said
-            // the profile row is absent; a transient failure at launch must
-            // not dump a real user back into onboarding.
-            if (singleton.isCloudConnected &&
-                singleton.profileConfirmedAbsent) {
-              await prefs.remove('userID');
-              logger.info('Stale user ID cleared');
-            }
-          }
-        } catch (e, stackTrace) {
-          // Transient load error: keep the stored user ID and retry on the
-          // next launch rather than destroying navigation state.
-          logger.error('Error loading user', e, stackTrace);
-        }
-      } else if (singleton.hasCachedData && singleton.name != "[Name]") {
-        singleton.setFirstTime(false);
-      }
-      // firstTime remains true by default if no valid user found
-
-      if (prefs.containsKey('theme')) {
-        singleton.switchColorTheme(await singleton.getTheme());
-      }
-      // No saved preference: follow the OS theme instead of forcing light.
-    });
-  } catch (e, stackTrace) {
-    logger.fatal('Critical initialization error', e, stackTrace);
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey('userID')) return;
+    final loaded = await singleton.loadUser();
+    // Discard the stored ID only when the cloud definitively said the
+    // profile row is absent. A transient failure at launch must not send a
+    // real person back to setup.
+    if (!loaded &&
+        !singleton.hasProfile &&
+        singleton.isCloudConnected &&
+        singleton.profileConfirmedAbsent) {
+      await prefs.remove('userID');
+      logger.info('Stale user ID cleared');
+    }
+  } catch (error, stackTrace) {
+    logger.error('Error loading user', error, stackTrace);
   }
 }
 
@@ -124,7 +134,7 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-enum AppScreen { splash, onboarding, home }
+enum AppScreen { splash, onboarding, legalUpdate, home }
 
 class _MyAppState extends State<MyApp> {
   final singleton = Singleton();
@@ -133,21 +143,20 @@ class _MyAppState extends State<MyApp> {
   bool _passwordDialogVisible = false;
   AppScreen _currentScreen = AppScreen.splash;
 
-  /// Cap on how long the splash may hold for startup sync; past this the
-  /// app continues with locally cached data.
+  /// Cap on how long the splash may hold for a signed-in person with no
+  /// saved records. Past this the app continues without them.
   static const Duration _bootstrapTimeout = Duration(seconds: 8);
-
-  bool _splashAnimationDone = false;
-  bool _bootstrapSettled = false;
 
   @override
   void initState() {
     super.initState();
     _lastColorMode = singleton.colorMode;
+    _lastExplicitTheme = singleton.hasExplicitTheme;
     singleton.addListener(_onSingletonChange);
     _passwordRecoverySubscription = singleton.passwordRecoveryEvents.listen(
       (_) => _showPasswordRecovery(),
     );
+    singleton.accountLink.addListener(_onAccountLink);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (singleton.isPasswordRecoveryPending) _showPasswordRecovery();
     });
@@ -168,14 +177,14 @@ class _MyAppState extends State<MyApp> {
       }
     }
     if (!mounted) return;
-    _bootstrapSettled = true;
-    _maybeLeaveSplash();
+    _leaveSplash();
   }
 
   @override
   void dispose() {
     singleton.removeListener(_onSingletonChange);
     _passwordRecoverySubscription?.cancel();
+    singleton.accountLink.removeListener(_onAccountLink);
     super.dispose();
   }
 
@@ -192,30 +201,65 @@ class _MyAppState extends State<MyApp> {
     _passwordDialogVisible = true;
     final updated = await showPasswordUpdateDialog(dialogContext);
     _passwordDialogVisible = false;
+    await singleton.endPasswordRecovery();
     if (updated != true || !mounted) return;
 
     final messengerContext = _navigatorKey.currentContext;
     if (messengerContext == null || !messengerContext.mounted) return;
-    ScaffoldMessenger.of(messengerContext)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Your password has been updated.')),
+    showAppMessage(messengerContext, 'Your password has been updated.');
+  }
+
+  /// Opens the account screen for a link from an email that arrives while no
+  /// account screen is open. Setup does this itself.
+  Future<void> _onAccountLink() async {
+    // The store answers a link for the member of this device in this round.
+    await Future<void>.value();
+    if (!mounted) return;
+    final link = singleton.accountLink.value;
+    final navigator = _navigatorKey.currentState;
+    if (link == null ||
+        navigator == null ||
+        AccountScreen.isOpen ||
+        _currentScreen != AppScreen.home) {
+      return;
+    }
+    if (link is ExpiredLink && singleton.hasFullAccount) {
+      CloudBackendService().clearAccountLink();
+      showAppMessage(
+        navigator.context,
+        'This link has expired. Request a new one.',
       );
+      return;
+    }
+    final signedIn = await navigator.push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AccountScreen(startInSignIn: link is ExpiredLink),
+      ),
+    );
+    if (signedIn == true && navigator.mounted) {
+      showAppMessage(navigator.context, "You're signed in.");
+    }
   }
 
   int _lastColorMode = 0;
+  bool _lastExplicitTheme = false;
 
   void _onSingletonChange() {
     if (!mounted) return;
     // The root build only depends on colorMode (theme) and the sign-out
     // transition; skipping every other notification keeps the whole app
     // from rebuilding on unrelated state changes.
-    final colorModeChanged = singleton.colorMode != _lastColorMode;
+    final colorModeChanged =
+        singleton.colorMode != _lastColorMode ||
+        singleton.hasExplicitTheme != _lastExplicitTheme;
     final needsOnboarding =
-        singleton.firstTime && _currentScreen == AppScreen.home;
+        singleton.firstTime &&
+        (_currentScreen == AppScreen.home ||
+            _currentScreen == AppScreen.legalUpdate);
     if (!colorModeChanged && !needsOnboarding) return;
     setState(() {
       _lastColorMode = singleton.colorMode;
+      _lastExplicitTheme = singleton.hasExplicitTheme;
       // Sign-out clears the session and flips firstTime back on; return the
       // user to the onboarding entry instead of leaving a stale Navbar.
       if (needsOnboarding) {
@@ -224,23 +268,16 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  void _onSplashComplete() {
-    if (!mounted) return;
-    _splashAnimationDone = true;
-    _maybeLeaveSplash();
-  }
-
-  void _maybeLeaveSplash() {
-    // Leave the splash only when the animation has finished AND startup
-    // sync has settled (completed, failed, or timed out), so routing sees
-    // the loaded firstTime state.
-    if (!_splashAnimationDone || !_bootstrapSettled) return;
+  void _leaveSplash() {
     if (_currentScreen != AppScreen.splash) return;
     setState(() {
       _currentScreen = singleton.firstTime
           ? AppScreen.onboarding
+          : LegalUpdateScreen.isNeeded
+          ? AppScreen.legalUpdate
           : AppScreen.home;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
   }
 
   void _onOnboardingComplete() {
@@ -248,32 +285,31 @@ class _MyAppState extends State<MyApp> {
       setState(() {
         _currentScreen = AppScreen.home;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
     // Update system UI overlay style based on theme
     SystemChrome.setSystemUIOverlayStyle(
       singleton.colorMode == 0
           ? SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: AppTheme.lightColors.background,
+              statusBarColor: Colors.transparent,
               systemNavigationBarColor: AppTheme.lightColors.navBackground,
             )
           : SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: AppTheme.darkColors.background,
+              statusBarColor: Colors.transparent,
               systemNavigationBarColor: AppTheme.darkColors.navBackground,
             ),
     );
 
     final Widget home = switch (_currentScreen) {
-      AppScreen.splash => SplashScreen(onComplete: _onSplashComplete),
+      AppScreen.splash => const SplashScreen(),
       AppScreen.onboarding => OnboardingFlowScreen(
+        onComplete: _onOnboardingComplete,
+      ),
+      AppScreen.legalUpdate => LegalUpdateScreen(
         onComplete: _onOnboardingComplete,
       ),
       AppScreen.home => const Navbar(),
@@ -284,19 +320,24 @@ class _MyAppState extends State<MyApp> {
       title: 'ParkiWell',
       routes: namedRoutes,
       onGenerateRoute: onGenerateAppRoute,
-      home: AnimatedSwitcher(
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 500),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: KeyedSubtree(
-          key: ValueKey<AppScreen>(_currentScreen),
-          child: home,
+      builder: (context, child) => AccessibilityScope(child: child!),
+      home: Builder(
+        builder: (context) => AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 420),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: KeyedSubtree(
+            key: ValueKey<AppScreen>(_currentScreen),
+            child: home,
+          ),
         ),
       ),
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
+      highContrastTheme: AppTheme.highContrastLightTheme(),
+      highContrastDarkTheme: AppTheme.highContrastDarkTheme(),
       themeMode: !singleton.hasExplicitTheme
           ? ThemeMode.system
           : (singleton.colorMode == 0 ? ThemeMode.light : ThemeMode.dark),

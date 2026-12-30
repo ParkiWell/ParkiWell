@@ -1,4 +1,10 @@
-import 'dart:math';
+/// Compares the severity of a symptom between two kinds of records.
+library;
+
+import 'dart:math' as math;
+
+import '../utils/log_timestamp.dart';
+import 'custom_symptoms.dart';
 
 class SymptomObservation {
   const SymptomObservation({
@@ -8,7 +14,11 @@ class SymptomObservation {
   });
 
   final DateTime occurredAt;
+
+  /// 1 to 5. Any other value means that the severity is unknown.
   final double severity;
+
+  /// The saved text, such as "Tremor: left hand".
   final String symptom;
 }
 
@@ -22,8 +32,6 @@ class MedicationAdherenceEvent {
   final String medicationName;
   final DateTime scheduledAt;
   final DateTime? takenAt;
-
-  bool get wasTaken => takenAt != null;
 }
 
 class TherapyObservation {
@@ -36,36 +44,61 @@ class TherapyObservation {
   final String therapyType;
 }
 
+/// The entries of one symptom on one side of a comparison.
+class SeverityGroup {
+  final Map<int, ({double total, int count})> _days = {};
+
+  void _add(int day, double severity) {
+    final known = _days[day];
+    _days[day] = (
+      total: (known?.total ?? 0) + severity,
+      count: (known?.count ?? 0) + 1,
+    );
+  }
+
+  int get days => _days.length;
+
+  /// The first and last day with an entry, as numbers such as 20261228.
+  int get firstDay => _days.keys.reduce(math.min);
+  int get lastDay => _days.keys.reduce(math.max);
+
+  int get entries => _days.values.fold(0, (sum, day) => sum + day.count);
+
+  /// The mean of the daily means, so a day with many entries does not
+  /// outweigh the others.
+  double get average =>
+      _days.values.fold(0.0, (sum, day) => sum + day.total / day.count) / days;
+}
+
+/// What the severity of one symptom is compared with.
+enum ComparisonKind { doses, practice }
+
+/// The severity of [symptom] near a recorded dose or practice session, and
+/// at other times. It describes records and says nothing about a cause.
+class SeverityComparison {
+  const SeverityComparison(this.kind, this.symptom, this.near, this.other);
+
+  final ComparisonKind kind;
+  final String symptom;
+
+  /// Entries within a few hours after a recorded dose, or on a day with a
+  /// practice session.
+  final SeverityGroup near;
+  final SeverityGroup other;
+}
+
 class LongitudinalAnalyticsResult {
-  const LongitudinalAnalyticsResult({
-    required this.eventCount,
-    required this.symptomCount,
-    required this.medicationEventCount,
-    required this.therapySessionCount,
-    required this.medicationAdherenceRate,
-    required this.therapyAdherenceRate,
-    required this.medicationTimingSeverityDelta,
-    required this.therapyDaySeverityDelta,
-    required this.medicationSeverityCorrelation,
-    required this.therapySeverityCorrelation,
-    required this.dailySeverityTrend,
-    required this.summary,
-  });
+  const LongitudinalAnalyticsResult({this.comparison, this.summary});
 
-  final int eventCount;
-  final int symptomCount;
-  final int medicationEventCount;
-  final int therapySessionCount;
-  final double medicationAdherenceRate;
-  final double therapyAdherenceRate;
-  final double medicationTimingSeverityDelta;
-  final double therapyDaySeverityDelta;
-  final double medicationSeverityCorrelation;
-  final double therapySeverityCorrelation;
-  final double dailySeverityTrend;
-  final String summary;
+  /// Null when no symptom has enough comparable days.
+  final SeverityComparison? comparison;
 
-  bool get hasMeaningfulData => symptomCount >= 3;
+  /// The comparison in words, or a statement that there are too few records.
+  /// Null when the person has nothing to compare.
+  final String? summary;
+
+  /// True when [summary] states a comparison.
+  bool get hasMeaningfulData => comparison != null;
 }
 
 class LongitudinalAnalytics {
@@ -73,317 +106,154 @@ class LongitudinalAnalytics {
     this.medicationWindow = const Duration(hours: 4),
   });
 
+  /// How long after a recorded dose an entry counts as following it.
   final Duration medicationWindow;
 
+  /// Days with entries that each side of a comparison needs. An average over
+  /// fewer days says more about single days than about a pattern.
+  static const int minimumDays = 5;
+
+  /// Entries before the app says anything about comparing them.
+  static const int _minimumEntries = 3;
+
+  /// Compares one symptom at a time, because an average across different
+  /// symptoms has no meaning. Doses come before practice sessions when both
+  /// have enough records.
   LongitudinalAnalyticsResult analyze({
     required Iterable<SymptomObservation> symptoms,
     required Iterable<MedicationAdherenceEvent> medicationEvents,
     required Iterable<TherapyObservation> therapySessions,
-    int weeklyTherapyGoal = 0,
-    Map<int, int> expectedDosesByWeekday = const <int, int>{},
   }) {
-    final symptomList = symptoms.toList()
-      ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
-    final medicationList = medicationEvents.toList()
-      ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-    final therapyList = therapySessions.toList()
-      ..sort((a, b) => a.completedAt.compareTo(b.completedAt));
+    final rated = [
+      for (final entry in symptoms)
+        if (entry.severity >= 1 && entry.severity <= 5) entry,
+    ]..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    final taken = [for (final event in medicationEvents) ?event.takenAt]
+      ..sort();
+    final practiced = [for (final item in therapySessions) item.completedAt]
+      ..sort();
 
-    final takenMedicationTimes =
-        medicationList
-            .where((event) => event.wasTaken)
-            .map((event) => event.takenAt!)
-            .toList()
-          ..sort();
-
-    var afterMedicationSeverity = 0.0;
-    var afterMedicationCount = 0;
-    var baselineSeverity = 0.0;
-    var baselineCount = 0;
-    var medicationIndex = -1;
-
-    for (final symptom in symptomList) {
-      while (medicationIndex + 1 < takenMedicationTimes.length &&
-          !takenMedicationTimes[medicationIndex + 1].isAfter(
-            symptom.occurredAt,
-          )) {
-        medicationIndex += 1;
-      }
-
-      final isWithinMedicationWindow =
-          medicationIndex >= 0 &&
-          symptom.occurredAt.difference(
-                takenMedicationTimes[medicationIndex],
-              ) <=
-              medicationWindow;
-      if (isWithinMedicationWindow) {
-        afterMedicationSeverity += symptom.severity;
-        afterMedicationCount += 1;
-      } else {
-        baselineSeverity += symptom.severity;
-        baselineCount += 1;
-      }
+    if (rated.length < _minimumEntries ||
+        (taken.isEmpty && practiced.isEmpty)) {
+      return const LongitudinalAnalyticsResult();
     }
-
-    final daily = <int, _DailySignals>{};
-    for (final symptom in symptomList) {
-      daily.putIfAbsent(_dayKey(symptom.occurredAt), _DailySignals.new)
-        ..severityTotal += symptom.severity
-        ..symptomCount += 1;
-    }
-    final hasExpectations = expectedDosesByWeekday.values.any(
-      (count) => count > 0,
-    );
-    for (final medication in medicationList) {
-      final signals = daily.putIfAbsent(
-        _dayKey(medication.scheduledAt),
-        _DailySignals.new,
-      );
-      if (!hasExpectations) signals.medicationsScheduled += 1;
-      if (medication.wasTaken) signals.medicationsTaken += 1;
-    }
-    if (hasExpectations) {
-      // The schedule, not the event log, defines how many doses each day
-      // was supposed to contain; the app only records taken doses, so
-      // counting events as "scheduled" would make adherence always 100%.
-      for (final entry in daily.entries) {
-        final weekday = DateTime.fromMillisecondsSinceEpoch(
-          entry.key,
-          isUtc: true,
-        ).weekday;
-        entry.value.medicationsScheduled = expectedDosesByWeekday[weekday] ?? 0;
-      }
-    }
-    for (final therapy in therapyList) {
-      final signals = daily.putIfAbsent(
-        _dayKey(therapy.completedAt),
-        _DailySignals.new,
-      );
-      signals.therapySessions += 1;
-    }
-
-    final sortedDays = daily.keys.toList()..sort();
-    final adherenceSamples = <_Pair>[];
-    final trendSamples = <_Pair>[];
-    var therapyDaySeverity = 0.0;
-    var therapyDayCount = 0;
-    var nonTherapyDaySeverity = 0.0;
-    var nonTherapyDayCount = 0;
-
-    for (var index = 0; index < sortedDays.length; index += 1) {
-      final signals = daily[sortedDays[index]]!;
-      if (signals.symptomCount == 0) continue;
-      final averageSeverity = signals.averageSeverity;
-      trendSamples.add(_Pair(index.toDouble(), averageSeverity));
-
-      if (signals.medicationsScheduled > 0) {
-        adherenceSamples.add(_Pair(signals.adherence, averageSeverity));
-      }
-      if (signals.therapySessions > 0) {
-        therapyDaySeverity += averageSeverity;
-        therapyDayCount += 1;
-      } else {
-        nonTherapyDaySeverity += averageSeverity;
-        nonTherapyDayCount += 1;
-      }
-    }
-
-    final takenCount = medicationList.where((event) => event.wasTaken).length;
-    double adherenceRate;
-    if (hasExpectations && sortedDays.isNotEmpty) {
-      var expectedTotal = 0;
-      final firstDay = DateTime.fromMillisecondsSinceEpoch(
-        sortedDays.first,
-        isUtc: true,
-      );
-      final lastDay = DateTime.fromMillisecondsSinceEpoch(
-        sortedDays.last,
-        isUtc: true,
-      );
-      for (
-        var day = firstDay;
-        !day.isAfter(lastDay);
-        day = DateTime.utc(day.year, day.month, day.day + 1)
-      ) {
-        expectedTotal += expectedDosesByWeekday[day.weekday] ?? 0;
-      }
-      adherenceRate = expectedTotal == 0
-          ? 0.0
-          : (takenCount / expectedTotal).clamp(0.0, 1.0);
-    } else {
-      adherenceRate = medicationList.isEmpty
-          ? 0.0
-          : takenCount / medicationList.length;
-    }
-    final medicationTimingDelta =
-        baselineCount == 0 || afterMedicationCount == 0
-        ? 0.0
-        : (baselineSeverity / baselineCount) -
-              (afterMedicationSeverity / afterMedicationCount);
-    final therapyDayDelta = therapyDayCount == 0 || nonTherapyDayCount == 0
-        ? 0.0
-        : (nonTherapyDaySeverity / nonTherapyDayCount) -
-              (therapyDaySeverity / therapyDayCount);
-    final weeklySignals = <int, _WeeklySignals>{};
-    for (final symptom in symptomList) {
-      weeklySignals
-          .putIfAbsent(_weekKey(symptom.occurredAt), _WeeklySignals.new)
-          .addSeverity(symptom.severity);
-    }
-    for (final therapy in therapyList) {
-      weeklySignals
-              .putIfAbsent(_weekKey(therapy.completedAt), _WeeklySignals.new)
-              .therapySessions +=
-          1;
-    }
-    final therapyAdherenceSamples = <_Pair>[];
-    var adherenceTotal = 0.0;
-    var adherenceWeekCount = 0;
-    if (weeklyTherapyGoal > 0) {
-      for (final signals in weeklySignals.values) {
-        final adherence = (signals.therapySessions / weeklyTherapyGoal).clamp(
-          0.0,
-          1.0,
-        );
-        adherenceTotal += adherence;
-        adherenceWeekCount += 1;
-        if (signals.symptomCount > 0) {
-          therapyAdherenceSamples.add(
-            _Pair(adherence, signals.averageSeverity),
-          );
-        }
-      }
-    }
-
+    final comparison =
+        _best(ComparisonKind.doses, _groupByDose(rated, taken)) ??
+        _best(ComparisonKind.practice, _groupByPractice(rated, practiced));
     return LongitudinalAnalyticsResult(
-      eventCount:
-          symptomList.length + medicationList.length + therapyList.length,
-      symptomCount: symptomList.length,
-      medicationEventCount: medicationList.length,
-      therapySessionCount: therapyList.length,
-      medicationAdherenceRate: adherenceRate,
-      therapyAdherenceRate: adherenceWeekCount == 0
-          ? 0
-          : adherenceTotal / adherenceWeekCount,
-      medicationTimingSeverityDelta: medicationTimingDelta,
-      therapyDaySeverityDelta: therapyDayDelta,
-      medicationSeverityCorrelation: _pearson(adherenceSamples),
-      therapySeverityCorrelation: _pearson(therapyAdherenceSamples),
-      dailySeverityTrend: _linearSlope(trendSamples),
-      summary: _summary(
-        symptomCount: symptomList.length,
-        medicationTimingDelta: medicationTimingDelta,
-        medicationSamples: afterMedicationCount + baselineCount,
-        therapyDayDelta: therapyDayDelta,
-        therapyDayCount: therapyDayCount,
-      ),
+      comparison: comparison,
+      summary: comparison == null
+          ? "There aren't enough comparable records to show a meaningful "
+                'pattern yet.'
+          : _describe(comparison),
     );
   }
 
+  /// Splits entries into those that follow a recorded dose and the others.
+  ///
+  /// The others count only on a day with a recorded dose. On a day without
+  /// one the app does not know whether a dose was taken.
+  Map<String, _Groups> _groupByDose(
+    List<SymptomObservation> entries,
+    List<DateTime> taken,
+  ) {
+    final daysWithDose = taken.map(_dayKey).toSet();
+    final groups = <String, _Groups>{};
+    var last = -1;
+    for (final entry in entries) {
+      while (last + 1 < taken.length &&
+          !taken[last + 1].isAfter(entry.occurredAt)) {
+        last += 1;
+      }
+      final day = _dayKey(entry.occurredAt);
+      final follows =
+          last >= 0 &&
+          entry.occurredAt.difference(taken[last]) <= medicationWindow;
+      if (!follows && !daysWithDose.contains(day)) continue;
+      groups.add(entry, day, near: follows);
+    }
+    return groups;
+  }
+
+  /// Splits entries by whether their day has a practice session. Days before
+  /// the first session are left out, because practice was not recorded yet.
+  Map<String, _Groups> _groupByPractice(
+    List<SymptomObservation> entries,
+    List<DateTime> practiced,
+  ) {
+    final groups = <String, _Groups>{};
+    if (practiced.isEmpty) return groups;
+    final days = practiced.map(_dayKey).toSet();
+    final first = _dayKey(practiced.first);
+    for (final entry in entries) {
+      final day = _dayKey(entry.occurredAt);
+      if (day < first) continue;
+      groups.add(entry, day, near: days.contains(day));
+    }
+    return groups;
+  }
+
+  /// The symptom with the most days on its weaker side, or null when none
+  /// has [minimumDays] on both.
+  static SeverityComparison? _best(
+    ComparisonKind kind,
+    Map<String, _Groups> groups,
+  ) {
+    SeverityComparison? best;
+    var bestDays = minimumDays - 1;
+    for (final MapEntry(key: symptom, value: (:near, :other))
+        in groups.entries) {
+      final days = near.days < other.days ? near.days : other.days;
+      if (days <= bestDays) continue;
+      bestDays = days;
+      best = SeverityComparison(kind, symptom, near, other);
+    }
+    return best;
+  }
+
+  /// A calendar day in local time, as an ordered number. The daily plan and
+  /// the trend chart use the same days.
   static int _dayKey(DateTime value) {
-    final utc = value.toUtc();
-    return DateTime.utc(utc.year, utc.month, utc.day).millisecondsSinceEpoch;
+    final local = value.toLocal();
+    return local.year * 10000 + local.month * 100 + local.day;
   }
 
-  static int _weekKey(DateTime value) {
-    final utc = value.toUtc();
-    final day = DateTime.utc(utc.year, utc.month, utc.day);
-    return day
-        .subtract(Duration(days: day.weekday - DateTime.monday))
-        .millisecondsSinceEpoch;
-  }
+  static String _dateOf(int day) =>
+      '${logMonthNames[day ~/ 100 % 100 - 1]} ${day % 100}, ${day ~/ 10000}';
 
-  static double _pearson(List<_Pair> samples) {
-    if (samples.length < 2) return 0.0;
-    final meanX =
-        samples.fold<double>(0, (sum, pair) => sum + pair.x) / samples.length;
-    final meanY =
-        samples.fold<double>(0, (sum, pair) => sum + pair.y) / samples.length;
-
-    var covariance = 0.0;
-    var varianceX = 0.0;
-    var varianceY = 0.0;
-    for (final sample in samples) {
-      final dx = sample.x - meanX;
-      final dy = sample.y - meanY;
-      covariance += dx * dy;
-      varianceX += dx * dx;
-      varianceY += dy * dy;
-    }
-
-    final denominator = sqrt(varianceX * varianceY);
-    return denominator == 0 ? 0.0 : covariance / denominator;
-  }
-
-  static double _linearSlope(List<_Pair> samples) {
-    if (samples.length < 2) return 0.0;
-    final meanX =
-        samples.fold<double>(0, (sum, pair) => sum + pair.x) / samples.length;
-    final meanY =
-        samples.fold<double>(0, (sum, pair) => sum + pair.y) / samples.length;
-
-    var numerator = 0.0;
-    var denominator = 0.0;
-    for (final sample in samples) {
-      final dx = sample.x - meanX;
-      numerator += dx * (sample.y - meanY);
-      denominator += dx * dx;
-    }
-    return denominator == 0 ? 0.0 : numerator / denominator;
-  }
-
-  static String _summary({
-    required int symptomCount,
-    required double medicationTimingDelta,
-    required int medicationSamples,
-    required double therapyDayDelta,
-    required int therapyDayCount,
-  }) {
-    if (symptomCount < 3) {
-      return 'Log more symptoms to reveal personal patterns.';
-    }
-    if (medicationSamples >= 6 && medicationTimingDelta.abs() >= 0.1) {
-      final direction = medicationTimingDelta > 0 ? 'lower' : 'higher';
-      return 'Logged severity was ${medicationTimingDelta.abs().toStringAsFixed(1)} points $direction within four hours of a recorded dose.';
-    }
-    if (therapyDayCount >= 2 && therapyDayDelta.abs() >= 0.1) {
-      final direction = therapyDayDelta > 0 ? 'lower' : 'higher';
-      return 'Logged severity was ${therapyDayDelta.abs().toStringAsFixed(1)} points $direction on therapy days.';
-    }
-    return 'Your recent symptom pattern is stable across recorded activities.';
+  String _describe(SeverityComparison comparison) {
+    final SeverityComparison(:kind, :symptom, :near, :other) = comparison;
+    final (first, second) = switch (kind) {
+      ComparisonKind.doses => (
+        'within ${medicationWindow.inHours} hours after a recorded dose',
+        'at other times on days with a recorded dose',
+      ),
+      ComparisonKind.practice => (
+        'on days with a recorded practice session',
+        'on days without one',
+      ),
+    };
+    String score(SeverityGroup group) => group.average.toStringAsFixed(1);
+    String size(SeverityGroup group) =>
+        '${group.entries} entries on ${group.days} days';
+    final from = math.min(near.firstDay, other.firstDay);
+    final to = math.max(near.lastDay, other.lastDay);
+    return '$symptom entries had an average severity of ${score(near)} out of '
+        '5 $first, and ${score(other)} $second. This compares ${size(near)} '
+        'with ${size(other)}, recorded from ${_dateOf(from)} to '
+        '${_dateOf(to)}.';
   }
 }
 
-class _DailySignals {
-  double severityTotal = 0;
-  int symptomCount = 0;
-  int medicationsScheduled = 0;
-  int medicationsTaken = 0;
-  int therapySessions = 0;
+typedef _Groups = ({SeverityGroup near, SeverityGroup other});
 
-  double get averageSeverity =>
-      symptomCount == 0 ? 0 : severityTotal / symptomCount;
-  double get adherence =>
-      medicationsScheduled == 0 ? 0 : medicationsTaken / medicationsScheduled;
-}
-
-class _Pair {
-  const _Pair(this.x, this.y);
-
-  final double x;
-  final double y;
-}
-
-class _WeeklySignals {
-  double severityTotal = 0;
-  int symptomCount = 0;
-  int therapySessions = 0;
-
-  void addSeverity(double severity) {
-    severityTotal += severity;
-    symptomCount += 1;
+extension on Map<String, _Groups> {
+  void add(SymptomObservation entry, int day, {required bool near}) {
+    final name = splitSymptom(entry.symptom).symptom ?? entry.symptom.trim();
+    final groups = putIfAbsent(
+      name,
+      () => (near: SeverityGroup(), other: SeverityGroup()),
+    );
+    (near ? groups.near : groups.other)._add(day, entry.severity);
   }
-
-  double get averageSeverity =>
-      symptomCount == 0 ? 0 : severityTotal / symptomCount;
 }

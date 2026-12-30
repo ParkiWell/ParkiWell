@@ -1,26 +1,27 @@
 /// Causal multi-exercise live coaching: phase machine, per-rep scoring,
 /// allowlisted cues.
 ///
-/// Dart port of `motion_coach_cv.live` (the Python reference engine).
 /// Everything is causal and deterministic: frames go in with strictly
-/// increasing timestamps, decisions come out at completed-repetition
-/// boundaries only, and every user-visible string comes from the exercise's
-/// allowlisted cue texts. Cross-language behavior is pinned by the
-/// live-coach parity fixture.
+/// increasing timestamps, scores come out at completed-repetition boundaries,
+/// and every user-visible string is a reviewed constant. The phase machine
+/// follows `motion_coach_cv.live`, the Python reference engine. The exercise
+/// check, form observations, and steadiness measure exist only here and are
+/// shared with the offline comparison.
 library;
 
 import 'dart:math' as math;
 
+import 'confidence.dart';
 import 'exercise_specs.dart';
+import 'exercise_wording.dart';
 import 'features.dart';
 import 'live_coach.dart' show CausalOneEuroFilter;
 import 'models.dart';
-
-const double rangeWeight = 0.40;
-const double tempoWeight = 0.25;
-const double smoothnessWeight = 0.20;
-const double symmetryWeight = 0.15;
-const double correctionThreshold = 60.0;
+import 'movement_form.dart';
+import 'movement_pattern.dart';
+import 'reference_motion.dart';
+import 'scoring.dart';
+import 'segmentation.dart' show nearlyReturnedShare, restBeforeMovementMs;
 
 enum LiveExercisePhase { idle, moving, returning }
 
@@ -32,6 +33,21 @@ enum ExerciseCueKind {
   symmetry('symmetry'),
   alternation('alternation'),
   returnToStart('return_to_start'),
+
+  /// One side stayed still in an exercise that uses both together.
+  bothSides('both_sides'),
+  sideLean('side_lean'),
+  straighterElbows('straighter_elbows'),
+  straighterKnee('straighter_knee'),
+
+  /// The movement went well past the size this exercise calls for.
+  smallerRange('smaller_range'),
+
+  /// The movement looked like another exercise and was not counted.
+  differentMovement('different_movement'),
+
+  /// Nothing has happened for a while.
+  readyToStart('ready_to_start'),
   positive('positive');
 
   const ExerciseCueKind(this.code);
@@ -51,22 +67,6 @@ final class LiveExerciseCue {
   final bool isCorrective;
 }
 
-final class ExerciseRepScore {
-  const ExerciseRepScore({
-    required this.overall,
-    required this.rangeScore,
-    required this.tempoScore,
-    required this.smoothnessScore,
-    required this.symmetryScore,
-  });
-
-  final double overall;
-  final double rangeScore;
-  final double tempoScore;
-  final double smoothnessScore;
-  final double? symmetryScore;
-}
-
 final class LiveExerciseRepetition {
   const LiveExerciseRepetition({
     required this.index,
@@ -81,6 +81,9 @@ final class LiveExerciseRepetition {
     required this.rightRomDeg,
     required this.side,
     required this.score,
+    this.hesitation = 0,
+    this.verdict = PatternVerdict.unseen,
+    this.form = const <FormObservation>[],
   });
 
   final int index;
@@ -95,6 +98,50 @@ final class LiveExerciseRepetition {
   final double? rightRomDeg;
   final String side;
   final ExerciseRepScore score;
+
+  /// Share of the moving time spent stalled, from 0 to 1.
+  final double hesitation;
+
+  /// Whether the movement looked like the coached exercise.
+  final PatternVerdict verdict;
+  final List<FormObservation> form;
+}
+
+/// Where the person is in the current movement, updated on every frame.
+final class LiveMotionState {
+  const LiveMotionState({
+    required this.phase,
+    required this.progress,
+    required this.referencePhase,
+    required this.referenceProgress,
+    required this.isTracking,
+  });
+
+  static const LiveMotionState idle = LiveMotionState(
+    phase: LiveExercisePhase.idle,
+    progress: 0,
+    referencePhase: 0,
+    referenceProgress: 0,
+    isTracking: false,
+  );
+
+  final LiveExercisePhase phase;
+
+  /// Current distance from rest as a share of the reference range. A movement
+  /// that reaches the full reference range reads 1, and larger ones exceed it.
+  final double progress;
+
+  /// Position in the reference repetition, from 0 at rest through the top and
+  /// back to 1, for someone moving at the reference pace since this movement
+  /// began.
+  final double referencePhase;
+
+  /// Height of the reference at [referencePhase], from 0 to 1. Drawn next to
+  /// [progress], it shows where the guide would be right now.
+  final double referenceProgress;
+
+  /// False while the pose is missing or untrusted.
+  final bool isTracking;
 }
 
 final class LiveExerciseDecision {
@@ -118,6 +165,9 @@ final class LiveExerciseCoachConfig {
     this.globalCueCooldownMs = 8000,
     this.sameCueCooldownMs = 30000,
     this.minimumRepsBetweenCorrections = 3,
+    this.maximumGapMs = 300,
+    this.idlePromptMs = 8000,
+    this.reference,
   })  : assert(referenceRomDeg > 0),
         assert(referenceTempoS > 0),
         assert(visibilityThreshold >= 0 && visibilityThreshold <= 1),
@@ -179,6 +229,7 @@ final class LiveExerciseCoachConfig {
       referenceRomDeg: (rom['median']! as num).toDouble(),
       referenceTempoS: referenceTempoS,
       visibilityThreshold: (policy['visibility_threshold']! as num).toDouble(),
+      reference: ReferenceMotion.fromTemplate(template),
     );
   }
 
@@ -197,64 +248,31 @@ final class LiveExerciseCoachConfig {
   final int globalCueCooldownMs;
   final int sameCueCooldownMs;
   final int minimumRepsBetweenCorrections;
+
+  /// Longest dropout that does not interrupt a movement.
+  final int maximumGapMs;
+
+  /// Quiet time before the coach invites the person to begin.
+  final int idlePromptMs;
+
+  /// Reference repetition for form comparison and the live target.
+  final ReferenceMotion? reference;
 }
 
-double scoreRange(double romRatio) {
-  if (!romRatio.isFinite || romRatio <= 0) {
-    return 0.0;
-  }
-  if (romRatio < 0.9) {
-    return _clamp(100.0 * (romRatio - 0.25) / (0.9 - 0.25));
-  }
-  if (romRatio <= 1.5) {
-    return 100.0;
-  }
-  // Far past the reference range reads as ballistic, not better.
-  return _clamp(100.0 - 60.0 * (romRatio - 1.5), minimum: 70.0);
+/// Timestamp jump that ends a movement even without a missing frame.
+const int _maximumSilentGapMs = 1000;
+
+const String _effortText = 'Keep going at your own pace.';
+
+final class _Sample {
+  const _Sample(this.frame, this.features);
+
+  final PoseFrame frame;
+  final Map<String, double> features;
 }
 
-double scoreTempo(double tempoRatio) {
-  if (!tempoRatio.isFinite || tempoRatio <= 0) {
-    return 0.0;
-  }
-  if (tempoRatio < 0.8) {
-    return _clamp(100.0 * (tempoRatio - 0.35) / (0.8 - 0.35));
-  }
-  if (tempoRatio <= 1.25) {
-    return 100.0;
-  }
-  return _clamp(100.0 * (3.0 - tempoRatio) / (3.0 - 1.25));
-}
-
-double scoreSmoothness(int extraReversals) =>
-    _clamp(100.0 - 25.0 * math.max(extraReversals, 0));
-
-double scoreSymmetry(double sideRatio) {
-  if (!sideRatio.isFinite || sideRatio <= 0.4) {
-    return 0.0;
-  }
-  if (sideRatio >= 0.85) {
-    return 100.0;
-  }
-  return _clamp(100.0 * (sideRatio - 0.4) / (0.85 - 0.4));
-}
-
-double combineScores(
-  double rangeScore,
-  double tempoScore,
-  double smoothnessScore,
-  double? symmetryScore,
-) {
-  double weighted = rangeWeight * rangeScore +
-      tempoWeight * tempoScore +
-      smoothnessWeight * smoothnessScore;
-  double weight = rangeWeight + tempoWeight + smoothnessWeight;
-  if (symmetryScore != null) {
-    weighted += symmetryWeight * symmetryScore;
-    weight += symmetryWeight;
-  }
-  return _clamp(weighted / weight);
-}
+/// Agreement with another registered exercise that identifies it confidently.
+const double _recognizedSimilarity = 0.7;
 
 /// Causal per-exercise coach: counts, scores, and cues completed reps.
 final class LiveExerciseCoach {
@@ -297,14 +315,45 @@ final class LiveExerciseCoach {
   int? _lastHoldSampleMs;
   bool _returnCueIssued = false;
   LiveExerciseCue? _inProgressCue;
+  PoseFrame? _lastTrustedFrame;
+  int? _lastValidTimestampMs;
+
+  /// Samples of the current movement, preceded by a short stretch of rest.
+  final List<_Sample> _window = <_Sample>[];
+  bool _windowHadGap = false;
+  int? _settledSinceMs;
+  double? _idlePeak;
+  int? _idleRiseStartedMs;
+  int _smallAttempts = 0;
+  int? _quietSinceMs;
+  int _withheldRepetitions = 0;
+  int _withheldInARow = 0;
+
+  /// When tracking last came back after a gap, or null before the first gap.
+  int? _resumedTimestampMs;
+  bool _startWasHidden = false;
+
+  /// Lowest resting angle seen so far.
+  double _restLevel = double.infinity;
+  LiveExerciseRepetition? _correctedRepetition;
+  ExerciseCueKind? _pendingCorrection;
+  bool _praisedFullRange = false;
+  LiveMotionState _motion = LiveMotionState.idle;
 
   LiveExercisePhase get phase => _phase;
+
+  /// Progress of the current movement for a live target.
+  LiveMotionState get motion => _motion;
+
+  /// Movements that were left uncounted because they looked like a different
+  /// exercise.
+  int get withheldRepetitions => _withheldRepetitions;
   List<LiveExerciseRepetition> get completedRepetitions =>
       List<LiveExerciseRepetition>.unmodifiable(_completed);
   int get totalFrames => _totalFrames;
   double get coverage => _totalFrames == 0 ? 0.0 : _validFrames / _totalFrames;
 
-  /// A cue issued by the latest frame before a repetition completed.
+  /// A cue issued by the latest frame outside of a counted repetition.
   LiveExerciseCue? get inProgressCue => _inProgressCue;
 
   /// Discard an unfinished repetition across an intentional capture break.
@@ -326,10 +375,15 @@ final class LiveExerciseCoach {
     _lastCorrectionRep = null;
     _correctionNeedsPositive = false;
     _inProgressCue = null;
-    _clearRepetition();
-    _primaryFilter.reset();
-    _leftFilter.reset();
-    _rightFilter.reset();
+    _withheldRepetitions = 0;
+    _withheldInARow = 0;
+    _resumedTimestampMs = null;
+    _startWasHidden = false;
+    _restLevel = double.infinity;
+    _correctedRepetition = null;
+    _pendingCorrection = null;
+    _praisedFullRange = false;
+    _invalidateTracking();
   }
 
   /// Process one camera frame of 33 world landmarks.
@@ -337,21 +391,11 @@ final class LiveExerciseCoach {
     _checkTimestamp(frame.timestampMs);
     _totalFrames += 1;
     final List<PoseLandmark>? points = frame.landmarks;
-    if (points == null || points.length != 33) {
-      _invalidateTracking();
-      return null;
+    if (points == null || !_isTrusted(frame)) {
+      return _handleMissingFrame(frame.timestampMs);
     }
-    for (final int index in _requiredIndices) {
-      final PoseLandmark landmark = points[index];
-      if (landmark.position?.isFinite != true ||
-          !landmark.visibility.isFinite ||
-          landmark.visibility < config.visibilityThreshold) {
-        _invalidateTracking();
-        return null;
-      }
-    }
-    final Map<String, double> features = computeFrameFeatures(points, spec);
-    return _advance(features, frame.timestampMs);
+    _lastTrustedFrame = frame;
+    return _advance(computeFrameFeatures(points, spec), frame);
   }
 
   /// Process one frame of precomputed features (used by tests and parity).
@@ -361,13 +405,66 @@ final class LiveExerciseCoach {
   ) {
     _checkTimestamp(timestampMs);
     _totalFrames += 1;
-    return _advance(features, timestampMs);
+    return _advance(
+      features,
+      PoseFrame(timestampMs: timestampMs, landmarks: null),
+    );
+  }
+
+  bool _isTrusted(PoseFrame frame) {
+    final List<PoseLandmark> points = frame.landmarks!;
+    if (points.length != 33 ||
+        !_requiredIndices.every(
+          (int index) =>
+              points[index].position?.isFinite == true &&
+              points[index].visibility.isFinite &&
+              points[index].visibility >= config.visibilityThreshold,
+        )) {
+      return false;
+    }
+    // A pose that jumps further than a person can move belongs to someone
+    // else or to a misplaced skeleton. It is treated as missing, so a brief
+    // jump is skipped and a lasting one ends the movement.
+    final PoseFrame? previous = _lastTrustedFrame;
+    final double? speed = previous == null
+        ? null
+        : normalizedPoseSpeed(previous, frame, _requiredIndices);
+    return speed == null || speed <= maximumPlausiblePoseSpeed;
+  }
+
+  LiveExerciseDecision? _handleMissingFrame(int timestampMs) {
+    final int? last = _lastValidTimestampMs;
+    LiveExerciseDecision? decision;
+    if (last == null || timestampMs - last > config.maximumGapMs) {
+      // The full range has been seen once the limb is nearly back, so losing
+      // the last moment of the return does not void the repetition.
+      if (last != null &&
+          _phase == LiveExercisePhase.returning &&
+          _previousFiltered! - _repMinimum <=
+              nearlyReturnedShare * (_repPeak - _repMinimum)) {
+        decision = _completeRepetition(last);
+      }
+      final LiveExerciseCue? cue = _inProgressCue;
+      _invalidateTracking();
+      _inProgressCue = cue;
+    } else {
+      _windowHadGap = true;
+      _motion = LiveMotionState(
+        phase: _phase,
+        progress: _motion.progress,
+        referencePhase: _motion.referencePhase,
+        referenceProgress: _motion.referenceProgress,
+        isTracking: false,
+      );
+    }
+    return decision;
   }
 
   LiveExerciseDecision? _advance(
     Map<String, double> features,
-    int timestampMs,
+    PoseFrame frame,
   ) {
+    final int timestampMs = frame.timestampMs;
     final double primary = features[spec.primarySignal] ?? double.nan;
     double left = double.nan;
     double right = double.nan;
@@ -377,10 +474,18 @@ final class LiveExerciseCoach {
     }
     if (!primary.isFinite ||
         (spec.sideFeatures != null && !(left.isFinite && right.isFinite))) {
-      _invalidateTracking();
-      return null;
+      return _handleMissingFrame(timestampMs);
     }
+    final int? lastValid = _lastValidTimestampMs;
+    if (lastValid != null && timestampMs - lastValid > _maximumSilentGapMs) {
+      _invalidateTracking();
+    }
+    if (_lastValidTimestampMs == null && _validFrames > 0) {
+      _resumedTimestampMs = timestampMs;
+    }
+    _lastValidTimestampMs = timestampMs;
     _validFrames += 1;
+    _window.add(_Sample(frame, features));
 
     final double mean = _primaryFilter.filter(primary, timestampMs);
     if (spec.sideFeatures != null) {
@@ -389,6 +494,7 @@ final class LiveExerciseCoach {
     }
     final double velocity = _velocity(mean, timestampMs);
     _baseline ??= mean;
+    _quietSinceMs ??= timestampMs;
 
     LiveExerciseDecision? decision;
     final double rom = config.referenceRomDeg;
@@ -397,6 +503,9 @@ final class LiveExerciseCoach {
         _updateIdleBaseline(mean);
         if (mean - _baseline! >= config.startRatio * rom && velocity > 0) {
           _beginRepetition(mean, left, right, timestampMs);
+        } else {
+          _trimIdleWindow(timestampMs);
+          _watchForSmallAttempt(mean, timestampMs);
         }
       case LiveExercisePhase.moving:
         _updateRepetition(mean, left, right, velocity, timestampMs);
@@ -409,6 +518,7 @@ final class LiveExerciseCoach {
           // A false start returned to baseline: abandon it quietly so it
           // cannot swallow the next real repetition.
           _abandonRepetition();
+          _noteSmallAttempt(timestampMs);
         } else if (_repetitionOverdue(timestampMs)) {
           _abandonRepetition();
         } else {
@@ -416,13 +526,154 @@ final class LiveExerciseCoach {
         }
       case LiveExercisePhase.returning:
         _updateRepetition(mean, left, right, velocity, timestampMs);
-        if (mean - _baseline! <= config.returnRatio * rom) {
+        if (mean - _baseline! <= config.returnRatio * rom ||
+            _hasSettled(mean, velocity, timestampMs)) {
           decision = _completeRepetition(timestampMs);
         } else if (_repetitionOverdue(timestampMs)) {
           _abandonRepetition();
         }
     }
+    _updateMotion(mean, timestampMs);
+    if (_phase == LiveExercisePhase.idle && decision?.cue == null) {
+      _inviteToStart(timestampMs);
+    }
     return decision;
+  }
+
+  void _updateMotion(double mean, int timestampMs) {
+    final int? start = _repStartTimestampMs;
+    final ReferenceMotion? reference = config.reference;
+    double referencePhase = 0;
+    double referenceProgress = 0;
+    if (_phase != LiveExercisePhase.idle && start != null) {
+      final double elapsed = (timestampMs - start) / 1000;
+      if (reference == null) {
+        referencePhase = (elapsed / config.referenceTempoS).clamp(0.0, 1.0);
+        referenceProgress = math.sin(math.pi * referencePhase);
+      } else {
+        // The movement is noticed only after it has begun, so the reference
+        // starts from the height that triggers detection.
+        referencePhase = (_referenceStartPhase + elapsed / reference.durationS)
+            .clamp(0.0, 1.0);
+        referenceProgress = reference.heightAt(referencePhase);
+      }
+    }
+    _motion = LiveMotionState(
+      phase: _phase,
+      progress: math.max(0, (mean - _baseline!) / config.referenceRomDeg),
+      referencePhase: referencePhase,
+      referenceProgress: referenceProgress,
+      isTracking: true,
+    );
+  }
+
+  late final double _referenceStartPhase = () {
+    double phase = 0;
+    while (
+        phase < 0.5 && config.reference!.heightAt(phase) < config.startRatio) {
+      phase += 0.01;
+    }
+    return phase;
+  }();
+
+  /// Keep about a third of a second of rest, which the exercise check needs
+  /// as the starting pose.
+  void _trimIdleWindow(int timestampMs) {
+    while (_window.length > 3 &&
+        timestampMs - _window.first.frame.timestampMs > 350) {
+      _window.removeAt(0);
+    }
+  }
+
+  /// Notice movements that rise and fall below the size that counts.
+  void _watchForSmallAttempt(double mean, int timestampMs) {
+    final double rise = mean - _baseline!;
+    final double threshold = math.max(3, 0.10 * config.referenceRomDeg);
+    final double? peak = _idlePeak;
+    if (peak == null) {
+      if (rise >= threshold) {
+        _idlePeak = rise;
+        _idleRiseStartedMs = timestampMs;
+      }
+    } else if (rise > peak) {
+      _idlePeak = rise;
+    } else if (rise < 0.4 * peak) {
+      final bool deliberate = timestampMs - _idleRiseStartedMs! >= 400;
+      _idlePeak = null;
+      if (deliberate) {
+        _noteSmallAttempt(timestampMs);
+      }
+    }
+  }
+
+  void _noteSmallAttempt(int timestampMs) {
+    _smallAttempts += 1;
+    if (_smallAttempts >= 2 &&
+        _issueOutsideRepetition(
+          ExerciseCueKind.amplitude,
+          spec.cues.amplitude,
+          timestampMs,
+          isCorrective: true,
+        )) {
+      _smallAttempts = 0;
+    }
+  }
+
+  void _inviteToStart(int timestampMs) {
+    if (_inProgressCue == null &&
+        timestampMs - _quietSinceMs! >= config.idlePromptMs) {
+      _issueOutsideRepetition(
+        ExerciseCueKind.readyToStart,
+        "Start gently when you're ready.",
+        timestampMs,
+        isCorrective: false,
+      );
+    }
+  }
+
+  /// Issue a cue that does not belong to a counted repetition. Returns
+  /// whether the cooldowns allowed it.
+  bool _issueOutsideRepetition(
+    ExerciseCueKind kind,
+    String text,
+    int timestampMs, {
+    required bool isCorrective,
+  }) {
+    if (!_cooldownAllows(kind, timestampMs)) {
+      return false;
+    }
+    _recordCue(kind, timestampMs);
+    if (isCorrective) {
+      _correctionNeedsPositive = true;
+      _lastCorrectionRep = _completed.length;
+    }
+    _quietSinceMs = timestampMs;
+    _inProgressCue = LiveExerciseCue(
+      kind: kind,
+      text: text,
+      isCorrective: isCorrective,
+    );
+    return true;
+  }
+
+  void _recordCue(ExerciseCueKind kind, int timestampMs) {
+    _lastGlobalCueTimestampMs = timestampMs;
+    _lastCueTimestampMs[kind] = timestampMs;
+  }
+
+  /// Whether the limb came to rest a little above its starting position.
+  ///
+  /// People often rest higher after a movement than before it, and the return
+  /// threshold alone would then never be reached.
+  bool _hasSettled(double mean, double velocity, int timestampMs) {
+    final double amplitude = _repPeak - _repMinimum;
+    if (mean - _repMinimum > nearlyReturnedShare * amplitude ||
+        velocity.abs() > 5) {
+      _settledSinceMs = null;
+      return false;
+    }
+    final int since = _settledSinceMs ??= timestampMs;
+    return timestampMs - since >= 250;
   }
 
   bool _repetitionOverdue(int timestampMs) {
@@ -457,11 +708,10 @@ final class LiveExerciseCoach {
       return;
     }
     _returnCueIssued = true;
-    _lastGlobalCueTimestampMs = timestampMs;
-    _lastCueTimestampMs[kind] = timestampMs;
+    _recordCue(kind, timestampMs);
     _inProgressCue = const LiveExerciseCue(
       kind: kind,
-      text: 'When you’re ready, return to the starting position.',
+      text: "When you're ready, return to the starting position.",
       isCorrective: true,
     );
   }
@@ -496,8 +746,26 @@ final class LiveExerciseCoach {
 
   void _updateIdleBaseline(double mean) {
     if (mean <= _baseline! + config.returnRatio * config.referenceRomDeg) {
-      _baseline = 0.98 * _baseline! + 0.02 * mean;
+      // Follow a drop quickly. After tracking resumes partway through a
+      // movement, a stale high baseline would shorten the next repetition.
+      final double rate = mean < _baseline! ? 0.25 : 0.02;
+      _baseline = (1 - rate) * _baseline! + rate * mean;
     }
+    _restLevel = math.min(_restLevel, _baseline!);
+  }
+
+  /// Whether the movement was probably under way before tracking came back:
+  /// it starts almost at once, or from well above the usual resting angle.
+  bool _missedStart(int timestampMs) {
+    final int? resumed = _resumedTimestampMs;
+    if (resumed == null) {
+      return false;
+    }
+    final int visibleMs = timestampMs - resumed;
+    return visibleMs < restBeforeMovementMs ||
+        (visibleMs < 1000 &&
+            _baseline! >
+                _restLevel + config.returnRatio * config.referenceRomDeg);
   }
 
   void _beginRepetition(
@@ -507,6 +775,7 @@ final class LiveExerciseCoach {
     int timestampMs,
   ) {
     _phase = LiveExercisePhase.moving;
+    _startWasHidden = _missedStart(timestampMs);
     _repStartTimestampMs = timestampMs;
     _repPeakTimestampMs = timestampMs;
     _repMinimum = math.min(_baseline!, mean);
@@ -517,6 +786,7 @@ final class LiveExerciseCoach {
     _rightMaximum = right;
     _reversalCount = 0;
     _previousVelocity = null;
+    _idlePeak = null;
   }
 
   void _updateRepetition(
@@ -564,10 +834,46 @@ final class LiveExerciseCoach {
     _phase = LiveExercisePhase.idle;
     _baseline =
         _baseline == null ? _repMinimum : math.min(_baseline!, _repMinimum);
+    _quietSinceMs = timestampMs;
     if (!accepted) {
+      _clearRepetition();
+      if (rom >= config.minimumRomRatio * config.referenceRomDeg &&
+          tempoS < config.minimumTempoRatio * config.referenceTempoS) {
+        _issueOutsideRepetition(
+          ExerciseCueKind.slowerPace,
+          'Try that again, a little slower.',
+          timestampMs,
+          isCorrective: true,
+        );
+      }
+      return null;
+    }
+    // The visible range of a movement that was under way before tracking came
+    // back is only a lower bound, so it cannot show that the range was small.
+    if (_startWasHidden && rom < 0.85 * config.referenceRomDeg) {
       _clearRepetition();
       return null;
     }
+    final MovementMeasurement measurement = _measureWindow();
+    if (measurement.verdict.match == ExerciseMatch.different) {
+      _withheldRepetitions += 1;
+      _withheldInARow += 1;
+      _clearRepetition();
+      // Settling into position can look like one unfamiliar movement, so a
+      // single one is mentioned only when it clearly is another exercise.
+      final double nearest = measurement.verdict.nearestSimilarity ?? 0;
+      if (_withheldInARow >= 2 || nearest >= _recognizedSimilarity) {
+        _issueOutsideRepetition(
+          ExerciseCueKind.differentMovement,
+          wordingFor(spec.exerciseId).expectedCue,
+          timestampMs,
+          isCorrective: true,
+        );
+      }
+      return null;
+    }
+    _withheldInARow = 0;
+    _smallAttempts = 0;
 
     double? leftRom;
     double? rightRom;
@@ -587,23 +893,20 @@ final class LiveExerciseCoach {
         final double larger = math.max(leftRom, rightRom);
         symmetry = larger > 0 ? math.min(leftRom, rightRom) / larger : 0.0;
       }
+    } else {
+      side = measurement.directionSide ?? side;
     }
 
     final int extraReversals = math.max(0, _reversalCount - 1);
     final double romRatio = rom / config.referenceRomDeg;
     final double tempoRatio = tempoS / config.referenceTempoS;
-    final double rangeScore = scoreRange(romRatio);
-    final double tempoScore = scoreTempo(tempoRatio);
-    final double smoothnessScore = scoreSmoothness(extraReversals);
-    final double? symmetryScore =
-        symmetry != null ? scoreSymmetry(symmetry) : null;
-    final ExerciseRepScore score = ExerciseRepScore(
-      overall:
-          combineScores(rangeScore, tempoScore, smoothnessScore, symmetryScore),
-      rangeScore: rangeScore,
-      tempoScore: tempoScore,
-      smoothnessScore: smoothnessScore,
-      symmetryScore: symmetryScore,
+    final double hesitation = measurement.hesitation ?? 0;
+    final ExerciseRepScore score = scoreRepetition(
+      romRatio: romRatio,
+      tempoRatio: tempoRatio,
+      hesitation: hesitation,
+      sideRatio: measurement.sidesComparable ? symmetry : null,
+      formDifferences: measurement.form.length,
     );
     final LiveExerciseRepetition repetition = LiveExerciseRepetition(
       index: _completed.length + 1,
@@ -618,83 +921,207 @@ final class LiveExerciseCoach {
       rightRomDeg: rightRom,
       side: side,
       score: score,
+      hesitation: hesitation,
+      verdict: measurement.verdict,
+      form: measurement.form,
     );
     _completed.add(repetition);
-    final LiveExerciseCue? cue = _selectCue(repetition);
+    final LiveExerciseCue? cue = _selectCue(repetition, measurement);
     _clearRepetition();
     return LiveExerciseDecision(repetition: repetition, cue: cue);
   }
 
-  LiveExerciseCue? _selectCue(LiveExerciseRepetition repetition) {
-    final ExerciseRepScore score = repetition.score;
-    final ExerciseCueTexts cues = spec.cues;
-    LiveExerciseCue candidate = LiveExerciseCue(
-      kind: ExerciseCueKind.positive,
-      text: cues.positive,
-      isCorrective: false,
-    );
-    if (score.rangeScore < correctionThreshold) {
-      candidate = LiveExerciseCue(
-        kind: ExerciseCueKind.amplitude,
-        text: cues.amplitude,
-        isCorrective: true,
+  MovementMeasurement _measureWindow() => measureMovement(
+        spec: spec,
+        frames: <PoseFrame>[for (final _Sample sample in _window) sample.frame],
+        timestampsMs: <int>[
+          for (final _Sample sample in _window) sample.frame.timestampMs,
+        ],
+        features: <String, List<double>>{
+          for (final String name in spec.features.keys)
+            name: <double>[
+              for (final _Sample sample in _window)
+                sample.features[name] ?? double.nan,
+            ],
+        },
+        reference: config.reference,
       );
-    } else if (_repeatedSameSide(repetition)) {
-      candidate = const LiveExerciseCue(
-        kind: ExerciseCueKind.alternation,
-        text: 'Try the other side for the next movement.',
-        isCorrective: true,
-      );
-    } else if ((score.symmetryScore ?? 100) < correctionThreshold) {
-      candidate = const LiveExerciseCue(
-        kind: ExerciseCueKind.symmetry,
-        text:
-            'Try to make both sides a similar size, within a comfortable range.',
-        isCorrective: true,
-      );
-    } else if (score.tempoScore < correctionThreshold) {
-      final bool fast = repetition.tempoS < config.referenceTempoS;
-      candidate = LiveExerciseCue(
-        kind: fast ? ExerciseCueKind.slowerPace : ExerciseCueKind.tempo,
-        text: fast
-            ? 'Try a slower, steadier pace on the next movement.'
-            : cues.tempo,
-        isCorrective: true,
-      );
-    } else if (score.smoothnessScore < correctionThreshold) {
-      candidate = LiveExerciseCue(
-        kind: ExerciseCueKind.smoothness,
-        text: cues.smoothness,
-        isCorrective: true,
-      );
-    }
 
-    if (candidate.isCorrective) {
+  LiveExerciseCue? _selectCue(
+    LiveExerciseRepetition repetition,
+    MovementMeasurement measurement,
+  ) {
+    final int timestampMs = repetition.endTimestampMs;
+    final LiveExerciseCue? correction = _correctionFor(repetition);
+    if (correction != null) {
       final int? lastCorrection = _lastCorrectionRep;
-      if (_correctionNeedsPositive ||
-          (lastCorrection != null &&
-              repetition.index - lastCorrection <
-                  config.minimumRepsBetweenCorrections)) {
-        candidate = LiveExerciseCue(
-          kind: ExerciseCueKind.positive,
-          text: cues.positive,
-          isCorrective: false,
-        );
+      final bool spaced = lastCorrection == null ||
+          repetition.index - lastCorrection >=
+              config.minimumRepsBetweenCorrections;
+      if (_correctionNeedsPositive) {
+        // The movement did not earn praise. After a few more tries, a neutral
+        // encouragement ends the silence without claiming an improvement.
+        return spaced ? _praise(_effortText, timestampMs) : null;
       }
-    }
-    if (!_cooldownAllows(candidate.kind, repetition.endTimestampMs)) {
-      return null;
-    }
-
-    _lastGlobalCueTimestampMs = repetition.endTimestampMs;
-    _lastCueTimestampMs[candidate.kind] = repetition.endTimestampMs;
-    if (candidate.isCorrective) {
+      if (!spaced || !_cooldownAllows(correction.kind, timestampMs)) {
+        return null;
+      }
+      _recordCue(correction.kind, timestampMs);
       _correctionNeedsPositive = true;
       _lastCorrectionRep = repetition.index;
-    } else {
-      _correctionNeedsPositive = false;
+      _pendingCorrection = correction.kind;
+      _correctedRepetition = repetition;
+      return correction;
     }
-    return candidate;
+    return _praise(_praiseFor(repetition, measurement), timestampMs);
+  }
+
+  LiveExerciseCue? _praise(String text, int timestampMs) {
+    if (!_cooldownAllows(ExerciseCueKind.positive, timestampMs)) {
+      return null;
+    }
+    _recordCue(ExerciseCueKind.positive, timestampMs);
+    _correctionNeedsPositive = false;
+    if (text != _effortText) {
+      _pendingCorrection = null;
+    }
+    return LiveExerciseCue(
+      kind: ExerciseCueKind.positive,
+      text: text,
+      isCorrective: false,
+    );
+  }
+
+  /// Praise what this repetition measurably did well.
+  ///
+  /// It needs no correction at this point. That alone can also mean that the
+  /// camera missed the part in question, so each improvement checks that it
+  /// was measured.
+  String _praiseFor(
+    LiveExerciseRepetition repetition,
+    MovementMeasurement measurement,
+  ) {
+    final LiveExerciseRepetition? corrected = _correctedRepetition;
+    if (corrected != null) {
+      final String? improvement = switch (_pendingCorrection) {
+        ExerciseCueKind.amplitude
+            when repetition.romDeg >= 1.1 * corrected.romDeg =>
+          'Your range of motion increased.',
+        ExerciseCueKind.slowerPace when repetition.tempoS > corrected.tempoS =>
+          'Your pace was slower this time.',
+        // Steadiness is not judged across a tracking gap.
+        ExerciseCueKind.smoothness
+            when measurement.hesitation != null && !_windowHadGap =>
+          'That repetition was smoother.',
+        ExerciseCueKind.sideLean
+            when measurement.checkedForm.contains(FormIssue.sideLean) =>
+          'Your upper body stayed upright.',
+        ExerciseCueKind.straighterElbows
+            when measurement.checkedForm.contains(FormIssue.bentElbow) =>
+          'Your arms were straighter this time.',
+        ExerciseCueKind.bothSides ||
+        ExerciseCueKind.symmetry when repetition.score.symmetryScore != null =>
+          'Both sides moved together.',
+        _ => null,
+      };
+      if (improvement != null) {
+        return improvement;
+      }
+    }
+    final Iterable<double> earlier = _completed
+        .take(_completed.length - 1)
+        .map((LiveExerciseRepetition rep) => rep.romDeg);
+    if (earlier.length >= 2 &&
+        repetition.romDeg >= 1.05 * earlier.reduce(math.max) &&
+        repetition.romPctOfReference <= 150) {
+      return 'Your largest range of motion this session.';
+    }
+    if (!_praisedFullRange && repetition.score.rangeScore >= 100) {
+      _praisedFullRange = true;
+      return "You reached the guide's full range.";
+    }
+    return spec.cues.positive;
+  }
+
+  /// The most important correction this repetition supports, or null when
+  /// nothing needs one.
+  LiveExerciseCue? _correctionFor(LiveExerciseRepetition repetition) {
+    LiveExerciseCue cue(ExerciseCueKind kind, String text) =>
+        LiveExerciseCue(kind: kind, text: text, isCorrective: true);
+    final ExerciseRepScore score = repetition.score;
+    final double? sideRatio = repetition.leftRomDeg == null ||
+            repetition.rightRomDeg == null ||
+            spec.laterality != ExerciseLaterality.bilateralSync
+        ? null
+        : math.min(repetition.leftRomDeg!, repetition.rightRomDeg!) /
+            math.max(
+              1e-9,
+              math.max(repetition.leftRomDeg!, repetition.rightRomDeg!),
+            );
+    final Set<FormIssue> form = <FormIssue>{
+      for (final FormObservation observation in repetition.form)
+        observation.issue,
+    };
+    if (sideRatio != null && sideRatio < idleSideRatio) {
+      return cue(
+        ExerciseCueKind.bothSides,
+        wordingFor(spec.exerciseId).bothSidesCue,
+      );
+    }
+    // Posture comes before size. Asking for a larger movement while the body
+    // leans would encourage more leaning.
+    if (form.contains(FormIssue.sideLean)) {
+      return cue(
+        ExerciseCueKind.sideLean,
+        spec.posture == ExercisePosture.seated
+            ? 'Sit tall as you move.'
+            : 'Hold your support and stay tall.',
+      );
+    }
+    if (score.rangeScore < correctionThreshold) {
+      return cue(ExerciseCueKind.amplitude, spec.cues.amplitude);
+    }
+    if (spec.exerciseId == 'supported_shallow_knee_bend' &&
+        repetition.romPctOfReference > 150) {
+      return cue(ExerciseCueKind.smallerRange, 'Keep the bend small and easy.');
+    }
+    if (_repeatedSameSide(repetition)) {
+      return cue(
+        ExerciseCueKind.alternation,
+        'Use your other side for the next repetition.',
+      );
+    }
+    if (form.contains(FormIssue.bentElbow)) {
+      return cue(
+        ExerciseCueKind.straighterElbows,
+        'Keep your arms a little straighter, if comfortable.',
+      );
+    }
+    if (form.contains(FormIssue.bentKnee)) {
+      return cue(
+        ExerciseCueKind.straighterKnee,
+        'Keep the lifted leg a little straighter, if comfortable.',
+      );
+    }
+    if ((score.symmetryScore ?? 100) < correctionThreshold) {
+      return cue(
+        ExerciseCueKind.symmetry,
+        'Move both sides evenly, if comfortable.',
+      );
+    }
+    if (score.tempoScore < correctionThreshold) {
+      final bool fast = repetition.tempoS < config.referenceTempoS;
+      return fast
+          ? cue(ExerciseCueKind.slowerPace,
+              'Move a little slower on the next repetition.')
+          : cue(ExerciseCueKind.tempo, spec.cues.tempo);
+    }
+    // Landmarks jitter around a dropout, so an interrupted movement is not
+    // evidence of unsteadiness.
+    if (score.smoothnessScore < correctionThreshold && !_windowHadGap) {
+      return cue(ExerciseCueKind.smoothness, spec.cues.smoothness);
+    }
+    return null;
   }
 
   bool _repeatedSameSide(LiveExerciseRepetition repetition) =>
@@ -715,6 +1142,11 @@ final class LiveExerciseCoach {
 
   void _invalidateTracking() {
     _phase = LiveExercisePhase.idle;
+    _lastTrustedFrame = null;
+    _lastValidTimestampMs = null;
+    _idlePeak = null;
+    _quietSinceMs = null;
+    _motion = LiveMotionState.idle;
     _baseline = null;
     _previousFiltered = null;
     _previousFilteredTimestampMs = null;
@@ -726,6 +1158,9 @@ final class LiveExerciseCoach {
   }
 
   void _clearRepetition() {
+    _window.clear();
+    _windowHadGap = false;
+    _settledSinceMs = null;
     _repStartTimestampMs = null;
     _repPeakTimestampMs = null;
     _repMinimum = double.infinity;
@@ -748,6 +1183,3 @@ final class LiveExerciseCoach {
     return null;
   }
 }
-
-double _clamp(double value, {double minimum = 0.0, double maximum = 100.0}) =>
-    math.max(minimum, math.min(maximum, value));

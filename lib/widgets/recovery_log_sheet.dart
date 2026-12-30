@@ -1,49 +1,52 @@
 import 'package:flutter/material.dart';
 
+import '../Recovery/recovery_data.dart' show completionOn, formatRecoveryDate;
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'app_feedback.dart';
+import 'modern_button.dart';
+import 'sheet_frame.dart';
 
+/// Saves a completion at the given time and returns how often the session
+/// has now been done.
 typedef RecoveryLogSave = Future<int> Function(DateTime completedAt);
 
+/// Asks when the session called [title] was done, then saves it.
+///
+/// [timesRecorded] says how often the history already has the session on a
+/// day. The sheet then says so before it adds another one, because the same
+/// session can be marked as complete on its page and logged by hand.
+///
+/// Returns the new count, or null when the person closed the sheet.
 Future<int?> showRecoveryLogSheet({
   required BuildContext context,
   required String title,
-  required String typeLabel,
-  required String duration,
-  required IconData icon,
-  required Color accent,
   required RecoveryLogSave onSave,
+  int Function(DateTime day)? timesRecorded,
 }) {
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) => _RecoveryLogSheet(
+    useSafeArea: true,
+    builder: (_) => _RecoveryLogSheet(
       title: title,
-      typeLabel: typeLabel,
-      duration: duration,
-      icon: icon,
-      accent: accent,
       onSave: onSave,
+      timesRecorded: timesRecorded,
     ),
   );
 }
 
 class _RecoveryLogSheet extends StatefulWidget {
   final String title;
-  final String typeLabel;
-  final String duration;
-  final IconData icon;
-  final Color accent;
   final RecoveryLogSave onSave;
+
+  final int Function(DateTime day)? timesRecorded;
 
   const _RecoveryLogSheet({
     required this.title,
-    required this.typeLabel,
-    required this.duration,
-    required this.icon,
-    required this.accent,
     required this.onSave,
+    required this.timesRecorded,
   });
 
   @override
@@ -51,44 +54,50 @@ class _RecoveryLogSheet extends StatefulWidget {
 }
 
 class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
-  DateTime _date = DateUtils.dateOnly(DateTime.now());
+  final DateTime _today = DateUtils.dateOnly(DateTime.now());
+  late final DateTime _yesterday = DateTime(
+    _today.year,
+    _today.month,
+    _today.day - 1,
+  );
+  late DateTime _date = _today;
   bool _isSaving = false;
   String? _error;
 
-  Future<void> _chooseDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: DateUtils.dateOnly(now),
-      helpText: 'When did you complete it?',
-    );
-    if (picked == null || !mounted) return;
+  bool get _isOtherDay => _date != _today && _date != _yesterday;
+
+  void _select(DateTime date) {
+    if (_isSaving) return;
+    HapticUtils.selectionClick();
     setState(() {
-      _date = picked;
+      _date = date;
       _error = null;
     });
   }
 
+  Future<void> _chooseDate() async {
+    if (_isSaving) return;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: _today,
+      helpText: 'Completion date',
+    );
+    if (picked != null && mounted) _select(DateUtils.dateOnly(picked));
+  }
+
   Future<void> _save() async {
     if (_isSaving) return;
-    HapticUtils.mediumImpact();
     setState(() {
       _isSaving = true;
       _error = null;
     });
 
     try {
-      final now = DateTime.now();
-      final completedAt = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        now.hour,
-        now.minute,
+      final count = await widget.onSave(
+        _date == _today ? DateTime.now() : completionOn(_date),
       );
-      final count = await widget.onSave(completedAt);
       if (count <= 0) throw StateError('Session could not be saved');
       if (!mounted) return;
       Navigator.pop(context, count);
@@ -97,184 +106,133 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
       HapticUtils.error();
       setState(() {
         _isSaving = false;
-        _error = 'This session could not be saved. Try again.';
+        _error = "Couldn't save this session. Try again.";
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return Container(
-      padding: EdgeInsets.fromLTRB(20, 10, 20, 18 + bottomInset),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    // While it saves, the history already has the new session.
+    final earlier = _isSaving ? 0 : widget.timesRecorded?.call(_date) ?? 0;
+    final sheet = SheetFrame(
+      title: 'When did you complete it?',
+      description: widget.title,
+      action: ModernButton(
+        text: earlier == 0 ? 'Add to history' : 'Add another session',
+        isLoading: _isSaving,
+        onPressed: _save,
       ),
-      child: SafeArea(
-        top: false,
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.border,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
+            _DayOption(
+              label: 'Today',
+              selected: _date == _today,
+              onTap: () => _select(_today),
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Log completed session',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w800,
-              ),
+            const SizedBox(height: AppSpace.s3),
+            _DayOption(
+              label: 'Yesterday',
+              selected: _date == _yesterday,
+              onTap: () => _select(_yesterday),
             ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(widget.icon, color: widget.accent, size: 21),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: colors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${widget.typeLabel}${widget.duration.isEmpty ? '' : ' · ${widget.duration}'}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            const SizedBox(height: AppSpace.s3),
+            _DayOption(
+              label: _isOtherDay
+                  ? formatRecoveryDate(_date)
+                  : 'Choose another date',
+              selected: _isOtherDay,
+              onTap: _chooseDate,
             ),
-            const SizedBox(height: 20),
-            Divider(height: 1, color: colors.divider),
-            const SizedBox(height: 8),
-            Semantics(
-              button: true,
-              label: 'Completion date ${formatRecoveryDate(_date)}',
-              child: InkWell(
-                onTap: _isSaving ? null : _chooseDate,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        color: colors.textSecondary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Completed',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(color: colors.textTertiary),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              formatRecoveryDate(_date),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: colors.textPrimary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        'Change',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.labelLarge?.copyWith(color: colors.primary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.error,
-                  fontWeight: FontWeight.w700,
+            if (earlier > 0) ...[
+              const SizedBox(height: AppSpace.s4),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'This session is already in your history for this day. Add '
+                  'it again only if you completed it more than once.',
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: _isSaving ? null : _save,
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.textPrimary,
-                  foregroundColor: colors.background,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: _isSaving
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.background,
-                        ),
-                      )
-                    : const Text('Add to History'),
-              ),
-            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.s4),
+              SaveErrorLine(_error!, fontWeight: FontWeight.w600),
+            ],
           ],
         ),
+      ),
+    );
+    // Closing it while it saves would hide the result, and the person could
+    // add the session twice. The sheet closes on a drag without asking the
+    // route, so the drag ends here.
+    return PopScope(
+      canPop: !_isSaving,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: _isSaving ? (_) {} : null,
+        child: sheet,
       ),
     );
   }
 }
 
-String formatRecoveryDate(DateTime date) {
-  final today = DateUtils.dateOnly(DateTime.now());
-  final selected = DateUtils.dateOnly(date);
-  if (selected == today) return 'Today';
-  if (selected == today.subtract(const Duration(days: 1))) return 'Yesterday';
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return '${months[date.month - 1]} ${date.day}, ${date.year}';
+/// One day to choose. The selected one is filled and carries a check, so it
+/// does not depend on color alone.
+class _DayOption extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _DayOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: selected ? context.filledButtonColor : colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleMedium?.copyWith(color: foreground),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(
+                    selected ? AppIcons.checkCircle : AppIcons.circle,
+                    size: 24,
+                    color: selected ? foreground : colors.border,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

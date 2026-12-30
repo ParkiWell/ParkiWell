@@ -3,23 +3,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum TutorialTooltipPosition { above, below }
 
+/// One card of the guided tour.
 class TutorialStep {
-  final GlobalKey targetKey;
+  /// The widget to spotlight. Null shows a centered card with no spotlight,
+  /// for the welcome and the closing card.
+  final GlobalKey? targetKey;
   final String title;
   final String description;
+
+  /// Replaces "Next" on the primary button.
   final String? actionLabel;
   final EdgeInsets spotlightPadding;
   final TutorialTooltipPosition tooltipPosition;
+
+  /// Runs when the step becomes current, before its target is located.
+  /// Steps use it to switch to the tab that holds the target.
   final VoidCallback? onStepStarted;
 
+  /// An optional step is skipped when its target is not on screen, for a
+  /// feature that a build or a device can turn off.
+  final bool optional;
+
   const TutorialStep({
-    required this.targetKey,
     required this.title,
     required this.description,
+    this.targetKey,
     this.actionLabel,
     this.spotlightPadding = const EdgeInsets.all(8),
     this.tooltipPosition = TutorialTooltipPosition.below,
     this.onStepStarted,
+    this.optional = false,
   });
 }
 
@@ -39,6 +52,7 @@ class TutorialService extends ChangeNotifier {
   int get currentStepIndex => _currentStepIndex;
   int get totalSteps => _steps.length;
   TutorialStep? get currentStep => isActive ? _steps[_currentStepIndex] : null;
+  bool get canGoBack => _currentStepIndex > 0;
 
   Future<bool> shouldShowTutorial() async {
     final prefs = await SharedPreferences.getInstance();
@@ -58,8 +72,8 @@ class TutorialService extends ChangeNotifier {
   bool _restartRequested = false;
   bool get restartRequested => _restartRequested;
 
-  /// Asks the mounted TutorialOverlay (e.g. the Navbar's) to start the
-  /// tutorial again without remounting the widget tree.
+  /// Asks the mounted TutorialOverlay (the Navbar's) to start the tour
+  /// again without remounting the widget tree.
   void requestRestart() {
     _restartRequested = true;
     notifyListeners();
@@ -85,6 +99,14 @@ class TutorialService extends ChangeNotifier {
       await complete();
       return;
     }
+    _announceStepIfNeeded();
+    notifyListeners();
+  }
+
+  void previous() {
+    if (!canGoBack) return;
+    _currentStepIndex -= 1;
+    _lastAnnouncedStep = -1;
     _announceStepIfNeeded();
     notifyListeners();
   }

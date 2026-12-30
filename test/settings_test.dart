@@ -1,0 +1,741 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/settings.dart';
+import 'package:parkiwell/settings/account_snapshot.dart';
+import 'package:parkiwell/settings/appearance_page.dart';
+import 'package:parkiwell/settings/backup_page.dart';
+import 'package:parkiwell/settings/coaching_page.dart';
+import 'package:parkiwell/settings/community_privacy_page.dart';
+import 'package:parkiwell/settings/erase_page.dart';
+import 'package:parkiwell/settings/friendly_dates.dart';
+import 'package:parkiwell/settings/help_page.dart';
+import 'package:parkiwell/settings/reminders_page.dart';
+import 'package:parkiwell/settings/restore_page.dart';
+import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/utils/soft_breaks.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+AccountSnapshot account({
+  bool isGuest = false,
+  bool accountsAvailable = true,
+  bool signedIn = true,
+  bool online = true,
+  bool syncing = false,
+  DateTime? lastBackup,
+  int waiting = 0,
+  int refused = 0,
+  bool saveFailed = false,
+  bool resultsNotBackedUp = false,
+  int resultsKeptHere = 0,
+  bool unopened = false,
+  bool mayLeaveAccount = false,
+  DeletionState deletion = DeletionState.none,
+}) => (
+  isGuest: isGuest,
+  accountsAvailable: accountsAvailable,
+  signedIn: signedIn,
+  name: 'Janet Rivera',
+  email: isGuest ? null : 'janet@example.com',
+  online: online,
+  syncing: syncing,
+  lastBackup: lastBackup,
+  waiting: waiting,
+  refused: refused,
+  olderHistoryHidden: false,
+  saveFailed: saveFailed,
+  resultsNotBackedUp: resultsNotBackedUp,
+  resultsKeptHere: resultsKeptHere,
+  unopened: unopened,
+  mayLeaveAccount: mayLeaveAccount,
+  deletion: deletion,
+);
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  final singleton = Singleton();
+  final messenger = binding.defaultBinaryMessenger;
+
+  final acceptance = LegalAcceptance.shared;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await acceptance.acceptTerms();
+    await acceptance.consentToHealthData();
+    singleton.name = 'Janet Rivera';
+    singleton.log = [
+      ['08:00, 1 March 2026', 'Tremor', 'Mild'],
+    ];
+    singleton.schedule = [
+      ['Levodopa', '100 mg', 'Everyday'],
+    ];
+    singleton.recoverySessions.clear();
+    singleton.accountDeletionWasPartial = false;
+    // Without a handler these calls reach the engine and never answer.
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('flutter_timezone'),
+      (_) async => 'America/New_York',
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (_) async => null,
+    );
+  });
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    Size size = const Size(402, 1400),
+    double textScale = 1,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        darkTheme: AppTheme.darkTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: home,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  group('dates in words', () {
+    final now = DateTime(2026, 12, 28, 9);
+
+    test('use a 12-hour clock', () {
+      expect(clockTime(DateTime(2026, 1, 1, 0, 5)), '12:05 AM');
+      expect(clockTime(DateTime(2026, 1, 1, 12)), '12:00 PM');
+      expect(clockTime(DateTime(2026, 1, 1, 14, 40)), '2:40 PM');
+    });
+
+    test('name nearby days and give the year of an older one', () {
+      expect(relativeDay(DateTime(2026, 12, 28, 23), now), 'today');
+      expect(relativeDay(DateTime(2026, 12, 27, 23), now), 'yesterday');
+      expect(relativeDay(DateTime(2026, 12, 29, 1), now), 'tomorrow');
+      expect(relativeDay(DateTime(2026, 3, 4), now), 'on March 4');
+      expect(relativeDay(DateTime(2025, 3, 4), now), 'on March 4, 2025');
+    });
+  });
+
+  group('the backup status', () {
+    final now = DateTime(2026, 12, 28, 18);
+    final last = DateTime(2026, 12, 28, 14, 40);
+    BackupStatus status(AccountSnapshot snapshot) =>
+        describeBackup(snapshot, now);
+
+    test('tells a guest where their records are', () {
+      final guest = status(account(isGuest: true));
+      expect(guest.title, 'Records stored on this device');
+      expect(guest.detail, contains('not backed up to an account'));
+    });
+
+    test('gives the time only of a backup that happened', () {
+      final done = status(account(lastBackup: last));
+      expect(done.title, 'Records backed up');
+      expect(done.detail, 'Your last backup was today at 2:40 PM.');
+      expect(status(account()).title, 'Not backed up yet');
+    });
+
+    test('never claims a backup while changes are missing from it', () {
+      for (final snapshot in [
+        account(lastBackup: last, waiting: 2),
+        account(lastBackup: last, refused: 1),
+        account(lastBackup: last, signedIn: false),
+        account(lastBackup: last, online: false, waiting: 1),
+      ]) {
+        expect(status(snapshot).state, isNot(BackupState.upToDate));
+        expect(status(snapshot).title, isNot('Records backed up'));
+      }
+    });
+
+    test('counts the changes that are missing, one or many', () {
+      final one = status(account(lastBackup: last, waiting: 1));
+      expect(one.title, '1 change waiting to be backed up');
+      expect(one.detail, startsWith('It is stored on this device.'));
+      final many = status(account(lastBackup: last, waiting: 149));
+      expect(many.title, '149 changes waiting to be backed up');
+      expect(many.detail, startsWith('They are stored on this device.'));
+
+      final refused = status(account(refused: 1));
+      expect(refused.title, 'Backup incomplete');
+      expect(
+        refused.detail,
+        '1 change has not been backed up. It is still stored on this device.',
+      );
+      // Waiting changes are not in the account either.
+      expect(
+        status(account(refused: 100, waiting: 49)).detail,
+        '149 changes have not been backed up. They are still stored on this '
+        'device.',
+      );
+    });
+
+    test('says what to do when offline, signed out, or failed', () {
+      expect(
+        status(account(online: false, waiting: 2)).detail,
+        startsWith('2 changes will be backed up when you reconnect'),
+      );
+      expect(
+        status(account(online: false)).detail,
+        'Connect to the internet to back up your records.',
+      );
+      expect(
+        status(account(signedIn: false, waiting: 1)).detail,
+        endsWith('Sign in again to back up.'),
+      );
+      for (final waiting in [0, 1, 3]) {
+        final failed = describeBackup(
+          account(lastBackup: last, waiting: waiting),
+          now,
+          lastAttemptFailed: true,
+        );
+        expect(failed.title, 'Backup failed');
+        expect(failed.detail, contains('still stored on this device'));
+        expect(failed.detail, endsWith('try again.'));
+      }
+    });
+
+    test('never says that records are stored when a save failed', () {
+      for (final snapshot in [
+        account(saveFailed: true, isGuest: true),
+        account(saveFailed: true, waiting: 2),
+        account(saveFailed: true, lastBackup: last),
+      ]) {
+        expect(status(snapshot).state, BackupState.attention);
+        expect(status(snapshot).title, "Changes can't be saved");
+        expect(status(snapshot).detail, isNot(contains('still stored')));
+      }
+    });
+
+    test('names the results that no backup has', () {
+      final current = status(
+        account(lastBackup: last, resultsNotBackedUp: true),
+      );
+      expect(current.title, contains('except Motion Coach results'));
+      expect(current.detail, contains('stored only on this device'));
+    });
+
+    test('claims no backup while a deletion is not confirmed', () {
+      final open = status(
+        account(lastBackup: last, deletion: DeletionState.unconfirmed),
+      );
+      expect(open.state, BackupState.attention);
+      expect(open.title, 'Account deletion not confirmed');
+      final failed = status(
+        account(lastBackup: last, deletion: DeletionState.failed),
+      );
+      expect(failed.title, 'Your account was not deleted');
+    });
+
+    test('says so when earlier records cannot be opened', () {
+      for (final snapshot in [
+        account(unopened: true, lastBackup: last),
+        account(unopened: true, isGuest: true),
+      ]) {
+        expect(status(snapshot).state, BackupState.attention);
+        expect(status(snapshot).title, "Some records can't be opened");
+      }
+    });
+
+    test('names the results that the account does not take', () {
+      final current = status(account(lastBackup: last, resultsKeptHere: 1));
+      expect(current.title, contains('except some Motion Coach results'));
+      expect(current.detail, contains('1 result from before you signed in is'));
+    });
+
+    test('puts refused changes ahead of being offline', () {
+      expect(
+        status(account(online: false, refused: 3)).title,
+        'Backup incomplete',
+      );
+    });
+
+    test('lets a long address and alias wrap at natural places', () {
+      expect(
+        withSoftBreaks('a.b@example.com'),
+        'a\u200B.b\u200B@example\u200B.com',
+      );
+      expect(withSoftBreaks('Member-123456'), 'Member-\u200B123456');
+      expect(withSoftBreaks('Janet Rivera'), 'Janet Rivera');
+    });
+
+    test('joins what a restore replaces into one phrase', () {
+      expect(listed([]), '');
+      expect(listed(['1 medication']), '1 medication');
+      expect(listed(['a', 'b']), 'a and b');
+      expect(listed(['a', 'b', 'c']), 'a, b, and c');
+    });
+  });
+
+  group('the settings list', () {
+    testWidgets('offers a guest an account and no account actions', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(isGuest: true)),
+      );
+      expect(find.text('Records stored on this device'), findsOneWidget);
+      expect(find.text('Create an account'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Erase all data'), findsOneWidget);
+      expect(find.text('Sign out'), findsNothing);
+      expect(find.text('Delete account'), findsNothing);
+      expect(find.text('Community privacy'), findsNothing);
+    });
+
+    testWidgets('offers no account in a build without accounts', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(
+          readAccount: () => account(isGuest: true, accountsAvailable: false),
+        ),
+      );
+      expect(find.text('Create an account'), findsNothing);
+      expect(find.text('Sign in'), findsNothing);
+    });
+
+    testWidgets('shows a member their backup and account actions', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(lastBackup: DateTime.now())),
+      );
+      expect(find.text('janet@example.com'), findsOneWidget);
+      expect(find.text('Backed up'), findsOneWidget);
+      expect(find.text('Community privacy'), findsOneWidget);
+      expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Delete account'), findsOneWidget);
+      expect(find.text('Create an account'), findsNothing);
+    });
+
+    testWidgets('gives a backup problem a card and names it in the list', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(refused: 2)),
+      );
+      expect(find.text('Backup incomplete'), findsOneWidget);
+      expect(find.text('Incomplete'), findsOneWidget);
+      expect(find.text('View backup options'), findsOneWidget);
+    });
+
+    testWidgets('meets tap target and contrast guidelines', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(isGuest: true)),
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
+
+    for (final (name, page) in <(String, Widget)>[
+      ('settings', SettingsScreen(readAccount: () => account(refused: 2))),
+      ('appearance', const AppearancePage()),
+      ('reminders', const RemindersPage()),
+      ('backup', BackupPage(readAccount: () => account(refused: 2))),
+      ('restore', const RestorePage()),
+      ('erase', const ErasePage(isGuest: false)),
+      ('coaching', const CoachingPage()),
+      ('help', const HelpPage()),
+      ('community privacy', const CommunityPrivacyPage()),
+    ]) {
+      testWidgets('$name fits a small phone with double-size text', (
+        tester,
+      ) async {
+        await pump(tester, page, size: const Size(320, 640), textScale: 2);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  testWidgets('appearance applies a choice at once', (tester) async {
+    addTearDown(singleton.useSystemTheme);
+    await pump(tester, const AppearancePage());
+    bool chosen(String label) => tester
+        .widgetList<Semantics>(
+          find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == label,
+          ),
+        )
+        .any((w) => w.properties.selected == true);
+    expect(chosen('System'), isTrue);
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(singleton.hasExplicitTheme, isTrue);
+    expect(singleton.colorMode, 1);
+    expect(chosen('Dark'), isTrue);
+    expect(chosen('System'), isFalse);
+
+    await tester.tap(find.text('System'));
+    await tester.pumpAndSettle();
+    expect(singleton.hasExplicitTheme, isFalse);
+  });
+
+  group('Motion Coach consent', () {
+    testWidgets('can be withdrawn', (tester) async {
+      await acceptance.give(LegalConsent.motionCoach);
+      await pump(tester, const CoachingPage());
+      await tester.ensureVisible(find.text('Withdraw Motion Coach consent'));
+      await tester.pump();
+      await tester.tap(find.text('Withdraw Motion Coach consent'));
+      await tester.pumpAndSettle();
+      expect(acceptance.has(LegalConsent.motionCoach), isFalse);
+      expect(find.text('Withdraw Motion Coach consent'), findsNothing);
+      expect(find.textContaining('Consent withdrawn'), findsOneWidget);
+    });
+
+    test('ends with sign-out', () async {
+      await acceptance.give(LegalConsent.motionCoach);
+      await acceptance.give(LegalConsent.aiSummary);
+      await singleton.signOut();
+      expect(acceptance.toRecord(), isEmpty);
+    });
+  });
+
+  group('continuing without an account', () {
+    const action = 'Continue without an account';
+
+    testWidgets('is offered when nobody can sign in, and explained', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () => account(signedIn: false, mayLeaveAccount: true),
+        ),
+      );
+      expect(find.text('Sign in again'), findsOneWidget);
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('This does not delete an account'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is the answer to an account that is gone', (tester) async {
+      await pump(
+        tester,
+        BackupPage(
+          readAccount: () =>
+              account(deletion: DeletionState.gone, mayLeaveAccount: true),
+        ),
+      );
+      expect(find.text('Your account no longer exists'), findsOneWidget);
+      expect(find.text(action), findsOneWidget);
+      expect(find.text('Back up now'), findsNothing);
+      expect(find.text('Stop storing health data online'), findsNothing);
+    });
+
+    testWidgets('is not offered while the account works', (tester) async {
+      await pump(tester, const BackupPage(readAccount: account));
+      expect(find.text(action), findsNothing);
+    });
+  });
+
+  group('sign out', () {
+    testWidgets('offers no backup to someone who has not agreed', (
+      tester,
+    ) async {
+      await acceptance.clear();
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(waiting: 2)),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Back up first'), findsNothing);
+      expect(
+        find.textContaining('To keep them, export a backup file first.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('does not promise records of a deleted account', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(
+          readAccount: () => account(deletion: DeletionState.unconfirmed),
+        ),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Your account may already be deleted.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('will be available'), findsNothing);
+    });
+
+    for (final (description, snapshot, text) in [
+      (
+        'names records that cannot be opened',
+        account(unopened: true),
+        'Signing out permanently deletes them.',
+      ),
+      (
+        'names the way to keep the records of a deleted account',
+        account(deletion: DeletionState.gone, waiting: 2),
+        'continue without an account in Backup and data',
+      ),
+      (
+        'names results that are only here',
+        account(resultsKeptHere: 3),
+        '3 Motion Coach results from before you signed in are only',
+      ),
+    ]) {
+      testWidgets(description, (tester) async {
+        await pump(tester, SettingsScreen(readAccount: () => snapshot));
+        await tester.ensureVisible(find.text('Sign out'));
+        await tester.pump();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(text), findsOneWidget);
+        expect(find.text('Back up first'), findsNothing);
+      });
+    }
+
+    testWidgets('names the changes it would destroy', (tester) async {
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(waiting: 2, refused: 1)),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+
+      // These are in no account, so the dialog must not promise them back.
+      expect(
+        find.textContaining('weekly goals, health priorities, added symptom'),
+        findsOneWidget,
+      );
+      expect(find.text('3 changes have not been backed up'), findsOneWidget);
+      expect(find.textContaining('permanently lost'), findsOneWidget);
+      expect(find.text('Back up first'), findsOneWidget);
+      expect(find.text('Sign out without backing up'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(singleton.log, isNotEmpty);
+    });
+
+    testWidgets('names a single change, and none when all are backed up', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsScreen(readAccount: () => account(waiting: 1)),
+      );
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 change has not been backed up'), findsOneWidget);
+      expect(find.textContaining('This change is not in'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, const SettingsScreen(readAccount: account));
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign out?'), findsOneWidget);
+      expect(find.text('Sign out without backing up'), findsNothing);
+      expect(find.textContaining('permanently lost'), findsNothing);
+    });
+
+    testWidgets('warns about results that were never backed up', (
+      tester,
+    ) async {
+      final coaching = MotionCoachPreferences.shared;
+      await coaching.load();
+      await coaching.setSyncResultsEnabled(false);
+      addTearDown(() => coaching.setSyncResultsEnabled(true));
+      final history = MotionSessionHistory.shared;
+      await history.load();
+      await history.mergeFromCloud([
+        MotionSessionRecord(
+          id: 'a',
+          completedAt: DateTime(2026, 12, 1),
+          routineId: 'arm-raise',
+          routineName: 'Arm raise',
+          engineVersion: '1',
+          overallScore: 80,
+          assessedSteps: 1,
+          totalSteps: 1,
+          strengths: const [],
+          focusAreas: const [],
+          steps: const [],
+        ),
+      ]);
+      addTearDown(history.clear);
+
+      await pump(tester, const SettingsScreen(readAccount: account));
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Backup of Motion Coach results is off'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('erasing', () {
+    Finder button(String label) => find.widgetWithText(FilledButton, label);
+    bool enabled(WidgetTester tester, String label) =>
+        tester.widget<FilledButton>(button(label)).onPressed != null;
+
+    testWidgets('waits for the typed word and runs once', (tester) async {
+      var erasures = 0;
+      var restarts = 0;
+      final done = Completer<bool>();
+      await pump(
+        tester,
+        ErasePage(
+          isGuest: true,
+          erase: () {
+            erasures += 1;
+            return done.future;
+          },
+          restart: () async => restarts += 1,
+        ),
+      );
+      expect(find.text('Export a backup file first'), findsOneWidget);
+      expect(enabled(tester, 'Erase all data'), isFalse);
+      await tester.enterText(find.byType(TextField), 'DELET');
+      await tester.pump();
+      expect(enabled(tester, 'Erase all data'), isFalse);
+
+      await tester.enterText(find.byType(TextField), 'delete');
+      await tester.pump();
+      final position = tester.getCenter(button('Erase all data'));
+      await tester.tapAt(position);
+      await tester.tapAt(position);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(erasures, 1);
+
+      // Neither a tap outside nor the back gesture closes the progress.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Erasing your data…'), findsOneWidget);
+      expect(restarts, 0);
+
+      done.complete(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(restarts, 1);
+      expect(erasures, 1);
+    });
+
+    testWidgets('keeps the person on the page when it fails', (tester) async {
+      var restarts = 0;
+      await pump(
+        tester,
+        ErasePage(
+          isGuest: false,
+          erase: () async => false,
+          restart: () async => restarts += 1,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      await tester.tap(button('Delete account'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('was not deleted'), findsOneWidget);
+      expect(find.text('Deleting your account…'), findsNothing);
+      expect(button('Delete account'), findsOneWidget);
+      expect(restarts, 0);
+    });
+
+    testWidgets('says so when the sign-in record remains', (tester) async {
+      var restarts = 0;
+      await pump(
+        tester,
+        ErasePage(
+          isGuest: false,
+          erase: () async => singleton.accountDeletionWasPartial = true,
+          restart: () async => restarts += 1,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      await tester.tap(button('Delete account'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(
+        find.textContaining('but your sign-in record was not'),
+        findsOneWidget,
+      );
+      expect(restarts, 0, reason: 'The message needs time to be read.');
+      await tester.pump(const Duration(seconds: 3));
+      expect(restarts, 1);
+    });
+  });
+
+  group('reminders', () {
+    testWidgets('stay off and point to device settings when refused', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        RemindersPage(
+          readPermission: () async => true,
+          requestPermission: () async => false,
+        ),
+      );
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open device settings'), findsOneWidget);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(await MedicationReminderService().remindersEnabled(), isFalse);
+    });
+
+    testWidgets('turn on in place and name the next dose', (tester) async {
+      await pump(
+        tester,
+        RemindersPage(
+          readPermission: () async => true,
+          requestPermission: () async => true,
+        ),
+      );
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+      expect(find.textContaining('Levodopa\nTo'), findsOneWidget);
+      expect(
+        find.text('Used for 1 medication without a dose time.'),
+        findsOneWidget,
+      );
+      expect(find.text('9:00 AM'), findsOneWidget);
+      expect(await MedicationReminderService().remindersEnabled(), isTrue);
+    });
+  });
+}
