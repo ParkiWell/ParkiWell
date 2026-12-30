@@ -651,6 +651,36 @@ void main() {
       expect(logged.single.id, record.id);
     }
 
+    testWidgets('are kept while the video is still analyzed', (tester) async {
+      await openReport(tester, exercise: _reach, counted: 5);
+      expectKept(5, MotionStepStatus.completed);
+      final MotionSessionRecord kept = history.entries.single;
+
+      // The report takes the place of the count, at the same time.
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(history.entries.single.report, isNotNull);
+      expect(history.entries.single.id, kept.id);
+      expect(history.entries.single.completedAt, kept.completedAt);
+      expect(logged, hasLength(1));
+    });
+
+    testWidgets('are kept when the report cannot be saved', (tester) async {
+      final _FlakyHistory flaky = _FlakyHistory()..works = true;
+      history = flaky;
+      await openReport(tester, exercise: _reach, counted: 5);
+      expectKept(5, MotionStepStatus.completed);
+      flaky.works = false;
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expectKept(5, MotionStepStatus.completed);
+      flaky.works = true;
+      await tester.tap(find.text('Try saving again'));
+      await settle(tester);
+      expect(flaky.entries.single.report, isNotNull);
+      expect(logged, hasLength(1));
+    });
+
     testWidgets('are kept when the video cannot be measured', (tester) async {
       await openReport(tester, exercise: _reach, counted: 3);
       platform.complete(
@@ -665,6 +695,8 @@ void main() {
       );
       expect(find.text('No result was saved.'), findsNothing);
       expectKept(3, MotionStepStatus.completed);
+      // The record says why it has no result.
+      expect(history.entries.single.steps.single.reasonCodes, isNotEmpty);
     });
 
     testWidgets('are kept when the video cannot be read, and a later report '
