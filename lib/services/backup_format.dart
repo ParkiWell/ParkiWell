@@ -421,11 +421,21 @@ class _BackupReader {
     if (name == null || details is! String || days is! String) return null;
     if (details.length > _maximumTextLength || days.length > 200) return null;
     if (times is! String || times.length > 1000) return null;
+    if (jsonEncode(value).length > _maximumMedicationLength) return null;
     if (times.split(',').any((time) => !_isClockTime(time.trim()))) {
       if (times.trim().isNotEmpty) return null;
     }
-    return {'name': name, 'details': details, 'days': days, 'times': times};
+    return {
+      ...value,
+      'name': name,
+      'details': details,
+      'days': days,
+      'times': times,
+    }..remove('id');
   }
+
+  /// The most text that one medication may have. The account refuses more.
+  static const int _maximumMedicationLength = 9000;
 
   static bool _isClockTime(String text) {
     final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(text);

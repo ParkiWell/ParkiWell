@@ -275,7 +275,8 @@ class RecordSync {
       return true;
     }
     final preview = RestorePreview(
-      plan: planRestore(file, deviceRecords()),
+      // Nobody sees this plan, so it must not leave anything out.
+      plan: planRestore(file, deviceRecords(), leftOut: const {}),
       isComparedWithAccount: _account.isGuest,
     );
     return await restoreBackup(preview) != null;
@@ -737,15 +738,13 @@ class RecordSync {
       for (final scheduleEntry in snapshot.schedules) {
         final parsedData = _decodeDataField(scheduleEntry['data']);
         _records.schedule.add(
-          MedicationRow.of(
-            name: (parsedData['name'] ?? scheduleEntry['title'] ?? '')
-                .toString(),
-            details: (scheduleEntry['details'] ?? parsedData['details'] ?? '')
-                .toString(),
-            days: (scheduleEntry['days'] ?? parsedData['days'] ?? '')
-                .toString(),
-            times: (parsedData['times'] ?? '').toString(),
-          ),
+          // The other fields of the content pass through as they are.
+          MedicationRow.fromRecord({
+            ...parsedData,
+            'name': parsedData['name'] ?? scheduleEntry['title'],
+            'details': scheduleEntry['details'] ?? parsedData['details'],
+            'days': scheduleEntry['days'] ?? parsedData['days'],
+          }),
         );
         _records.scheduleIDs.add((scheduleEntry['id'] ?? '').toString());
       }
@@ -1191,6 +1190,7 @@ class RecordSync {
         accountId: preview.accountId,
         isMotionDeleted: preview.isMotionDeleted,
       ),
+      leftOut: preview.plan.leftOut,
     );
     if (!plan.changesAnything) return plan;
     if (preview.accountId case final id? when _account.isGuest) {
@@ -1242,10 +1242,11 @@ class RecordSync {
             field: record[field],
         }),
       for (final record in records[RecordKind.medications]!)
-        upsert(SyncEntityType.schedule, record['id'], <String, dynamic>{
-          for (final field in const ['name', 'details', 'days', 'times'])
-            field: record[field],
-        }),
+        upsert(
+          SyncEntityType.schedule,
+          record['id'],
+          <String, dynamic>{...record}..remove('id'),
+        ),
       for (final session in sessions)
         upsert(SyncEntityType.recoverySession, session['id'], session),
     ];
