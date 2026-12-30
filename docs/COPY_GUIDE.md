@@ -205,7 +205,7 @@ before you change a sentence that depends on them.
 | With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
 | Backup file | The person can export one and restore from it, with or without an account. |
-| Health summary | A readable text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
+| Health summary | A text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
 | Reminders | Name a medication on the lock screen only if the person allows it. |
 | Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
 | An unfinished symptom entry | Encrypted on the device when the app goes to the background, and offered once when the form is opened again. Continuing, starting a new entry, and signing out remove it. |
