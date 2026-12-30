@@ -149,7 +149,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                     Text(
                       'AI session summaries are off by default and ask for '
                       'your permission separately. You can withdraw this '
-                      'consent and change result backup in Settings under '
+                      'consent and change result backup in Profile, under '
                       'Motion Coach.',
                       style: text.bodyMedium,
                     ),

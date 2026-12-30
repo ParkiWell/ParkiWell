@@ -234,7 +234,7 @@ class _QuestionPage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: AppSpace.s4),
-                        Text(
+                        WholeWordText(
                           message,
                           style: textTheme.bodyLarge?.copyWith(
                             color: colors.textSecondary,

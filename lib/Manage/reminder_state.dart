@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/medication_reminder_service.dart';
 import '../settings/reminders_page.dart';
+import '../settings/settings_widgets.dart' show openSettingsPage;
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart';
 
@@ -112,7 +113,5 @@ class RemindersRow extends StatelessWidget {
 
 Future<void> openReminders(BuildContext context) {
   HapticUtils.lightImpact();
-  return Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const RemindersPage()));
+  return openSettingsPage<void>(context, const RemindersPage());
 }

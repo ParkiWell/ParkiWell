@@ -208,9 +208,9 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: textTheme.titleSmall),
+          WholeWordText(title, style: textTheme.titleSmall),
           const SizedBox(height: 2),
-          Text(body, style: textTheme.bodyMedium),
+          WholeWordText(body, style: textTheme.bodyMedium),
         ],
       ),
     );
@@ -219,7 +219,7 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
       children: [
         Semantics(
           header: true,
-          child: Text(
+          child: WholeWordText(
             'Health data in your account',
             style: textTheme.titleLarge,
           ),
@@ -244,7 +244,7 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'In Settings, open Backup and data and choose Stop storing health '
+          'In Profile, open Backup and data and choose Stop storing health '
               'data online. This deletes your account and its online records. '
               'Your records on this device are kept.',
         ),

@@ -47,7 +47,7 @@ class ReminderStatus {
 ///
 /// Each medication may carry its own dose times. Entries without them use one
 /// time that the person can change (9:00 at first). Reminders are off until
-/// the person turns them on in Settings, which asks for the notification
+/// the person turns them on in Profile, which asks for the notification
 /// permission.
 class MedicationReminderService {
   MedicationReminderService._internal();
@@ -182,9 +182,8 @@ class MedicationReminderService {
     }
   }
 
-  /// False when Android has revoked the exact-alarm permission, meaning
-  /// reminders may arrive minutes late; Settings surfaces this so the
-  /// degradation is never silent.
+  /// False when Android has revoked the permission for exact alarms. Reminders can
+  /// then arrive a few minutes late, and the reminders page says so.
   Future<bool> exactRemindersAvailable() async {
     if (!await _ensureInitialized()) return true;
     try {

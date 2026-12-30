@@ -32,8 +32,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   /// A new post has one draft, and each published post has one of its own.
   late final String _draftKey = switch (widget.editing) {
-    null => 'post',
-    final post => 'edit:${post.id}',
+    null => newPostDraft,
+    final post => editDraft(post),
   };
   late final String _draftTopicKey = '$_draftKey-topic';
   late final String _draft = _singleton.communityDraft(_draftKey);
@@ -231,7 +231,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             const SizedBox(height: AppSpace.s1),
             Text(
               'Other members will see this name with your post. You can change '
-              'it in Settings, under Community privacy.',
+              'it in Profile, under Community privacy.',
               style: textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.s6),

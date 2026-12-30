@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
@@ -14,40 +16,59 @@ import 'community_filter_sheet.dart';
 import 'community_models.dart';
 import 'community_post_actions.dart';
 import 'community_post_tile.dart';
+import 'community_widgets.dart';
 
 /// The two views of the Community tab for a member.
 const List<String> communityTabs = ['Feed', 'Resources'];
 
 /// The posts of the community, for a member.
-class CommunityFeedView extends StatelessWidget {
+class CommunityFeedView extends StatefulWidget {
   final CommunityFeedController feed;
 
   const CommunityFeedView({super.key, required this.feed});
 
   @override
+  State<CommunityFeedView> createState() => _CommunityFeedViewState();
+}
+
+class _CommunityFeedViewState extends State<CommunityFeedView> {
+  final _header = GlobalKey();
+
+  /// Set after each layout, because the header grows with its filters and with
+  /// the text size.
+  double _headerHeight = 0;
+
+  void _measureHeader(Duration _) {
+    final height = _header.currentContext?.size?.height;
+    if (!mounted || height == null || height == _headerHeight) return;
+    setState(() => _headerHeight = height);
+  }
+
+  Future<void> _refresh() async {
+    HapticUtils.mediumImpact();
+    final refresh = widget.feed.refresh();
+    // The outline of the posts shows the progress of an empty feed.
+    if (widget.feed.hasPosts) await refresh;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final feed = widget.feed;
     final padding = pagePadding(context).copyWith(top: 0);
     final gutter = padding.copyWith(bottom: 0);
     return ListenableBuilder(
       listenable: feed,
       builder: (context, _) {
         final posts = feed.visiblePosts;
+        WidgetsBinding.instance.addPostFrameCallback(_measureHeader);
         return RefreshIndicator(
-          onRefresh: () {
-            HapticUtils.mediumImpact();
-            return feed.refresh();
-          },
-          // Starts the indicator below the floating bars.
-          edgeOffset:
-              MediaQuery.paddingOf(context).top +
-              SegmentedTabs.heightOf(
-                context,
-                labels: communityTabs,
-                width:
-                    MediaQuery.sizeOf(context).width -
-                    MediaQuery.paddingOf(context).horizontal -
-                    AppSpace.gutter * 2,
-              ),
+          onRefresh: _refresh,
+          // Starts the indicator below the header, so it covers no action. A
+          // tall header must not push it off the screen.
+          edgeOffset: math.min(
+            FloatingTabsInset.heightOf(context) + _headerHeight,
+            MediaQuery.sizeOf(context).height * 0.6,
+          ),
           child: PageScroll.slivers(
             key: const PageStorageKey('community-feed-scroll'),
             physics: const AlwaysScrollableScrollPhysics(
@@ -57,7 +78,12 @@ class CommunityFeedView extends StatelessWidget {
               const FloatingTabsInset(),
               SliverPadding(
                 padding: gutter,
-                sliver: SliverToBoxAdapter(child: _FeedHeader(feed: feed)),
+                sliver: SliverToBoxAdapter(
+                  child: KeyedSubtree(
+                    key: _header,
+                    child: _FeedHeader(feed: feed),
+                  ),
+                ),
               ),
               if (posts.isEmpty)
                 SliverPadding(
@@ -142,11 +168,16 @@ class _FeedHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final filters = [
-      if (feed.query.trim().isNotEmpty) '"${feed.query.trim()}"',
-      if (feed.topic case final topic?) topicLabel(topic),
-      if (feed.onlyMine) 'My posts',
-      if (feed.sort != FeedSort.newest) feed.sort.label,
+    final draft = feed.draft;
+    // What is set, with the action that takes it away.
+    final filters = <(String, VoidCallback)>[
+      if (feed.query.trim() case final query when query.isNotEmpty)
+        ('"$query"', () => feed.search('')),
+      if (feed.topic case final topic?)
+        (topicLabel(topic), () => feed.filterByTopic(null)),
+      if (feed.onlyMine) ('My posts', () => feed.showOnlyMine(false)),
+      if (feed.sort != FeedSort.newest)
+        (feed.sort.label, () => feed.sortBy(FeedSort.newest)),
     ];
 
     // The orders by likes and comments compare only what is loaded.
@@ -170,7 +201,7 @@ class _FeedHeader extends StatelessWidget {
           children: [
             Expanded(
               child: ModernButton(
-                text: 'Write a post',
+                text: draft.isEmpty ? 'Write a post' : 'Continue your draft',
                 icon: AppIcons.edit,
                 onPressed: () => openPostComposer(context, feed),
               ),
@@ -184,17 +215,34 @@ class _FeedHeader extends StatelessWidget {
             ),
           ],
         ),
+        if (draft.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s2),
+            child: Text(
+              'Draft: $draft',
+              maxLines: usesLargeText(context) ? 3 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodyMedium,
+            ),
+          ),
         if (filters.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s4),
-            child: AdaptiveRow(
-              trailing: TextActionButton(
-                text: 'Clear filters',
-                onPressed: () => feed
-                  ..clearFilters()
-                  ..sortBy(FeedSort.newest),
-              ),
-              child: MetadataLine(filters),
+            child: Wrap(
+              spacing: AppSpace.s2,
+              runSpacing: AppSpace.s2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final (label, onRemove) in filters)
+                  FilterPill(label: label, onRemove: onRemove),
+                if (filters.length > 1)
+                  TextActionButton(
+                    text: 'Clear filters',
+                    onPressed: () => feed
+                      ..clearFilters()
+                      ..sortBy(FeedSort.newest),
+                  ),
+              ],
             ),
           ),
         if (note != null)

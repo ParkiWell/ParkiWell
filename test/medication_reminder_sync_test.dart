@@ -382,10 +382,14 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('confirms when every reminder is set', (tester) async {
+    testWidgets('names the next one when every reminder is set', (
+      tester,
+    ) async {
       Singleton().schedule = [levodopa];
       await pump(tester);
-      expect(find.text('All reminders are set'), findsOneWidget);
+      expect(find.text('Next reminder'), findsOneWidget);
+      expect(find.textContaining("couldn't be set"), findsNothing);
+      expect(describeReminders(enabled: true, allowed: true), 'On');
     });
 
     testWidgets('names a missing reminder and tries again', (tester) async {
@@ -404,7 +408,8 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Try again'));
       await settle(tester);
-      expect(find.text('All reminders are set'), findsOneWidget);
+      expect(find.textContaining("couldn't be set"), findsNothing);
+      expect(describeReminders(enabled: true, allowed: true), 'On');
     });
 
     testWidgets('hides the names in the reminders', (tester) async {

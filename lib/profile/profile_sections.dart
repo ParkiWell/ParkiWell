@@ -1,36 +1,32 @@
 import 'package:flutter/material.dart';
 
-import '../Recovery/recovery_data.dart' show PracticeWeekKinds;
-import '../services/care_focus.dart';
-import '../services/practice_week.dart';
+import '../screens/account_screen.dart';
+import '../settings/settings_widgets.dart' show openSettingsPage;
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
-import '../utils/words.dart';
+import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/profile_avatar.dart';
-import '../widgets/weekly_goal.dart' show goalStatus, sessionCount;
-import 'care_focus_view.dart';
-import 'profile_facts.dart';
+import '../widgets/status_card.dart';
 
-/// The person: their photo, their name, the state of their account, and the
-/// button that edits the profile.
+/// The person: their photo, their name, the account they use, and the button
+/// that edits the profile.
 class ProfileHeader extends StatelessWidget {
   final String image;
 
   /// Null until the person gives a name.
   final String? name;
 
-  /// Short facts under the name, one on each line.
-  final List<String> details;
+  /// The address of the account, or that there is none.
+  final String? account;
   final VoidCallback onEdit;
 
   const ProfileHeader({
     super.key,
     required this.image,
     required this.name,
-    required this.details,
+    required this.account,
     required this.onEdit,
   });
 
@@ -38,20 +34,25 @@ class ProfileHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final large = usesLargeText(context);
+    final account = this.account;
     final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
           header: true,
-          child: Text(
+          child: WholeWordText(
             name ?? 'Set up your profile',
             style: textTheme.headlineSmall,
           ),
         ),
-        for (final detail in details) ...[
-          const SizedBox(height: 2),
-          Text(detail, style: textTheme.bodyMedium),
+        if (account != null) ...[
+          const SizedBox(height: AppSpace.hair),
+          Text(
+            large ? withSoftBreaks(account) : account,
+            semanticsLabel: account,
+            style: textTheme.bodyMedium,
+          ),
         ],
       ],
     );
@@ -74,7 +75,7 @@ class ProfileHeader extends StatelessWidget {
         const SizedBox(height: AppSpace.s4),
         ModernButton(
           text: name == null ? 'Add name and photo' : 'Edit profile',
-          isOutlined: name != null,
+          isOutlined: true,
           onPressed: onEdit,
         ),
       ],
@@ -82,137 +83,31 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
-/// What Home shows first and the weekly goals, each with its current value.
-class PrioritiesSection extends StatelessWidget {
-  final PracticeWeek week;
-  final VoidCallback onEditGoals;
-
-  const PrioritiesSection({
-    super.key,
-    required this.week,
-    required this.onEditGoals,
-  });
+/// Where the records of a guest are, and the account that would back them up.
+class AccountInvitation extends StatelessWidget {
+  const AccountInvitation({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: CareFocusStore.shared,
-    builder: (context, _) {
-      final chosen = [
-        for (final focus in CareFocus.values)
-          if (CareFocusStore.shared.includes(focus))
-            careFocusWords(focus).label,
-      ];
-      return GroupedSection(
-        header: 'Priorities and goals',
-        children: [
-          RecordRow(
-            title: 'Health priorities',
-            subtitle: chosen.isEmpty
-                ? "Choose what you'd like to see first on Home"
-                : chosen.join('\n'),
-            onTap: () => showCareFocusSheet(context),
-          ),
-          RecordRow(
-            title: 'Weekly goals',
-            subtitle: week.goal == 0 && week.done == 0
-                ? 'No weekly goals set'
-                : [
-                    for (final (kind, done, goal) in week.byKind)
-                      '${kind.label}: ${goalStatus(done, goal)}',
-                  ].join('\n'),
-            onTap: onEditGoals,
-          ),
-        ],
-      );
-    },
-  );
-}
-
-/// The records a person keeps. Each row opens the screen that holds them, or
-/// the form for the first one.
-class RecordsSection extends StatelessWidget {
-  final ProfileFacts facts;
-  final VoidCallback onSymptoms;
-  final VoidCallback onMedications;
-  final VoidCallback onPractice;
-
-  const RecordsSection({
-    super.key,
-    required this.facts,
-    required this.onSymptoms,
-    required this.onMedications,
-    required this.onPractice,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    return GroupedSection(
-      header: 'Health records',
-      children: [
-        RecordRow(
-          title: 'Medications',
-          subtitle: facts.medications.isEmpty
-              ? 'Add your first medication'
-              : facts.medicationLine,
-          onTap: onMedications,
-        ),
-        RecordRow(
-          title: 'Symptoms',
-          subtitle: facts.symptoms == 0
-              ? 'Log your first symptom'
-              : facts.lastSymptomLine(now),
-          value: _unlessZero(
-            facts.symptoms,
-            counted(facts.symptoms, 'entry', 'entries'),
-          ),
-          onTap: onSymptoms,
-        ),
-        RecordRow(
-          title: 'Practice',
-          subtitle: facts.sessions == 0
-              ? 'Complete your first session'
-              : facts.lastSessionLine(now),
-          value: _unlessZero(facts.sessions, sessionCount(facts.sessions)),
-          onTap: onPractice,
-        ),
-      ],
-    );
-  }
-
-  /// The line under the title replaces a count of zero.
-  static String? _unlessZero(int count, String text) =>
-      count == 0 ? null : text;
-}
-
-/// A row of the profile that opens another screen.
-class RecordRow extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final String? value;
-  final VoidCallback onTap;
-
-  const RecordRow({
-    super.key,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      button: true,
-      child: GroupedRow(
-        title: title,
-        subtitle: subtitle,
-        value: value,
-        onTap: () {
-          HapticUtils.lightImpact();
-          onTap();
-        },
+  Widget build(BuildContext context) => StatusCard(
+    title: 'Saved only on this device',
+    icon: AppIcons.phone,
+    leadsWithActions: true,
+    lines: const [
+      'Create an account to back up your records and participate in the '
+          'community.',
+    ],
+    actions: [
+      ModernButton(
+        text: 'Create an account',
+        onPressed: () => openSettingsPage<bool>(context, const AccountScreen()),
       ),
-    ),
+      TextActionButton(
+        text: 'Sign in',
+        onPressed: () => openSettingsPage<bool>(
+          context,
+          const AccountScreen(startInSignIn: true),
+        ),
+      ),
+    ],
   );
 }

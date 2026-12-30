@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
 import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
@@ -116,10 +117,13 @@ class MemberName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = [?prefix, name, ?suffix].join(' ');
-    return Text(
-      usesLargeText(context) ? withSoftBreaks(text) : text,
-      semanticsLabel: text,
-      style: Theme.of(context).textTheme.titleMedium,
+    return Semantics(
+      label: text,
+      excludeSemantics: true,
+      child: WholeWordText(
+        usesLargeText(context) ? withSoftBreaks(text) : text,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
     );
   }
 }
@@ -178,12 +182,68 @@ class ChoicePill extends StatelessWidget {
                     const SizedBox(width: 8),
                   ],
                   Flexible(
-                    child: Text(
+                    child: WholeWordText(
                       label,
                       style: Theme.of(
                         context,
                       ).textTheme.labelLarge?.copyWith(color: foreground),
                     ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter that is set. A tap takes it away.
+class FilterPill extends StatelessWidget {
+  final String label;
+  final VoidCallback onRemove;
+
+  const FilterPill({super.key, required this.label, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      label: 'Remove filter: $label',
+      excludeSemantics: true,
+      onTap: onRemove,
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticUtils.selectionClick();
+            onRemove();
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: WholeWordText(
+                      label,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.s2),
+                  Icon(
+                    AppIcons.close,
+                    size: scaledIconSize(context, 18),
+                    color: colors.textSecondary,
                   ),
                 ],
               ),

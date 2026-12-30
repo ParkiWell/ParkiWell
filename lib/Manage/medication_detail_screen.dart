@@ -25,7 +25,6 @@ import 'earlier_dose_sheet.dart';
 import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
-import 'medication_name.dart';
 import 'record_doses.dart';
 
 /// One medication: its next dose, its schedule, and its recent doses.
@@ -229,7 +228,8 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   Widget build(BuildContext context) {
     final entry = _entry;
     return AppPage(
-      title: 'Medication',
+      title: entry?.name ?? 'Medication',
+      hasPageTitle: entry != null,
       body: Builder(
         builder: (context) => entry == null
             ? Center(
@@ -272,12 +272,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: MedicationName(
-              entry.name,
-              style: large ? textTheme.titleLarge : textTheme.headlineMedium,
-            ),
+          PageTitle(
+            entry.name,
+            style: large ? textTheme.titleLarge : textTheme.headlineMedium,
           ),
           if (details != null && !detailsLast) ...[
             const SizedBox(height: AppSpace.s1),

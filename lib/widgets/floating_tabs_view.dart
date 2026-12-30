@@ -118,12 +118,14 @@ class FloatingTabsView extends StatelessWidget {
 class FloatingTabsInset extends StatelessWidget {
   const FloatingTabsInset({super.key});
 
-  @override
-  Widget build(BuildContext context) {
+  /// Where the content of a view starts, from the top of the tab.
+  static double heightOf(BuildContext context) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_FloatingTabsScope>();
-    return PinnedHeaderSliver(
-      child: SizedBox(height: (scope?.visibleTop ?? 0) + AppSpace.tight),
-    );
+    return (scope?.visibleTop ?? 0) + AppSpace.tight;
   }
+
+  @override
+  Widget build(BuildContext context) =>
+      PinnedHeaderSliver(child: SizedBox(height: heightOf(context)));
 }

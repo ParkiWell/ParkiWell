@@ -5,7 +5,6 @@ import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/Recovery/speech.dart';
-import 'package:parkiwell/settings.dart';
 
 final Map<String, WidgetBuilder> _routeBuilders = {
   '/editLogScreen': (context) => const EditLogScreen(),
@@ -14,7 +13,6 @@ final Map<String, WidgetBuilder> _routeBuilders = {
   '/scheduleScreen': (context) => const ScheduleScreen(),
   '/exerciseScreen': (context) => const ExerciseScreen(),
   '/speechScreen': (context) => const SpeechScreen(),
-  '/settingsScreen': (context) => const SettingsScreen(),
 };
 
 /// Builds named routes as [MaterialPageRoute] so each platform gets its own

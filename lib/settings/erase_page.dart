@@ -24,9 +24,10 @@ Future<void> _restartApp() => TerminateRestart.instance.restartApp(
 
 /// Deletes a member's account, or everything a guest stores on this device.
 ///
-/// The page names what is deleted and offers a backup file first. The button stays
-/// off until the person types DELETE: an unlocked phone or a tremor tap
-/// must never be enough to destroy a medical history.
+/// The page starts with the consequence and a backup file, and then names what is
+/// deleted. The button comes last and stays off until the person types DELETE: an
+/// unlocked phone or a tremor tap must never be enough to destroy a medical
+/// history.
 class ErasePage extends StatefulWidget {
   final bool isGuest;
 
@@ -103,6 +104,9 @@ class _ErasePageState extends State<ErasePage> {
                   'records are still on this device. ParkiWell will check '
                   "again when you're connected to the internet, and erase them "
                   'once your account is gone.'
+            : !_singleton.hasFullAccount
+            ? 'Your account was not deleted, and your records are unchanged. '
+                  'Sign in again, and then delete your account.'
             : 'Your account was not deleted, and your records are unchanged. '
                   'Check your connection and try again.',
       );
@@ -141,27 +145,14 @@ class _ErasePageState extends State<ErasePage> {
       if (!guest) 'Sign-in details and community posts',
     ];
 
+    // Leaves room for the button when the keyboard moves the field into view.
+    final buttonRoom =
+        AppSpace.tight +
+        buttonTextScaler(context).scale(AppSpace.control) +
+        AppSpace.s6;
+
     return AppPage(
       title: action,
-      dock: ListenableBuilder(
-        listenable: _confirmation,
-        builder: (context, _) {
-          final confirmed = _confirmation.text.trim().toUpperCase() == 'DELETE';
-          return FilledButton(
-            onPressed: confirmed ? _erase : null,
-            style: destructiveButtonStyle(context).copyWith(
-              minimumSize: const WidgetStatePropertyAll(
-                Size.fromHeight(AppSpace.control),
-              ),
-            ),
-            child: Text(
-              action,
-              textAlign: TextAlign.center,
-              textScaler: buttonTextScaler(context),
-            ),
-          );
-        },
-      ),
       body: SettingsScroll(
         children: [
           StatusCard(
@@ -175,13 +166,6 @@ class _ErasePageState extends State<ErasePage> {
                         'deleted, both online and on this device.',
             ],
           ),
-          const SizedBox(height: AppSpace.section),
-          GroupedSection(
-            header: guest ? 'What will be erased' : 'What will be deleted',
-            children: [
-              for (final holding in holdings) GroupedRow(title: holding),
-            ],
-          ),
           const SizedBox(height: AppSpace.s4),
           if (_singleton.hasUnopenedRecords) ...[
             SettingsText(
@@ -193,15 +177,22 @@ class _ErasePageState extends State<ErasePage> {
             ),
             const SizedBox(height: AppSpace.s4),
           ],
+          // The Builder gives the share sheet the button it belongs to.
           Builder(
             builder: (context) => ModernButton(
               text: 'Export a backup file first',
-              isOutlined: true,
               onPressed: () => saveBackupFile(context),
             ),
           ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: guest ? 'What will be erased' : 'What will be deleted',
+            children: [
+              for (final holding in holdings) GroupedRow(title: holding),
+            ],
+          ),
           if (!guest) ...[
-            const SizedBox(height: AppSpace.s6),
+            const SizedBox(height: AppSpace.s4),
             const SettingsText(
               'If you signed in with Apple, also remove ParkiWell from your '
               'Apple Account. In iPhone Settings, open your name, then Sign '
@@ -216,12 +207,35 @@ class _ErasePageState extends State<ErasePage> {
               autocorrect: false,
               enableSuggestions: false,
               textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.done,
+              scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, buttonRoom),
               style: textTheme.bodyLarge,
               decoration: const InputDecoration(
                 hintText: 'DELETE',
                 constraints: BoxConstraints(minHeight: AppSpace.control),
               ),
             ),
+          ),
+          const SizedBox(height: AppSpace.tight),
+          ListenableBuilder(
+            listenable: _confirmation,
+            builder: (context, _) {
+              final confirmed =
+                  _confirmation.text.trim().toUpperCase() == 'DELETE';
+              return FilledButton(
+                onPressed: confirmed ? _erase : null,
+                style: destructiveButtonStyle(context).copyWith(
+                  minimumSize: const WidgetStatePropertyAll(
+                    Size.fromHeight(AppSpace.control),
+                  ),
+                ),
+                child: Text(
+                  action,
+                  textAlign: TextAlign.center,
+                  textScaler: buttonTextScaler(context),
+                ),
+              );
+            },
           ),
         ],
       ),

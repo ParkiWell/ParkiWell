@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 
 /// A large choice that fills with blue when selected.
@@ -36,13 +37,41 @@ class ChoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Words are far narrower than a tile at ordinary sizes.
+    if (!usesLargeText(context)) return _build(context, null);
+    final cell = _CellWidth.of(context);
+    if (cell != null) return _build(context, cell);
+    return LayoutBuilder(
+      builder: (context, box) => _build(context, box.maxWidth),
+    );
+  }
+
+  /// With large text, [width] is the room for the words of the tile.
+  Widget _build(BuildContext context, double? width) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final still = MediaQuery.disableAnimationsOf(context);
     final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
     final radius = BorderRadius.circular(AppRadius.control);
     final centered = detail == null;
+    // Large text needs the width of the mark, so it moves to the corner.
+    final showsMark = !centered && width == null;
+    // A large word reaches the corners. The room is there before the tile is
+    // selected, so the label keeps its size.
+    final corner = width == null || exclusive == null
+        ? 0.0
+        : _Checked.extentOf(context);
+    final start = centered ? math.max(6.0, corner) : AppSpace.s4;
+    final end = centered ? start : math.max(AppSpace.s4, corner);
 
+    TextScaler? wholeWords(String text, TextStyle? style) => width == null
+        ? null
+        : wholeWordScaler(
+            context,
+            texts: [text],
+            style: style,
+            width: width - start - end - AppEdge.control * 2,
+          );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: centered
@@ -52,11 +81,13 @@ class ChoiceTile extends StatelessWidget {
         Text(
           label,
           textAlign: centered ? TextAlign.center : TextAlign.start,
+          textScaler: wholeWords(label, textTheme.titleSmall),
           style: textTheme.titleSmall?.copyWith(color: foreground),
         ),
         if (detail != null)
           Text(
             detail!,
+            textScaler: wholeWords(detail!, textTheme.bodyMedium),
             style: textTheme.bodyMedium?.copyWith(
               color: selected ? foreground : colors.textSecondary,
             ),
@@ -92,27 +123,31 @@ class ChoiceTile extends StatelessWidget {
                   minHeight: centered ? AppSpace.control : 72,
                 ),
                 child: _Checked(
-                  isShown: centered && selected,
+                  isShown: selected && !showsMark,
                   color: foreground,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: centered ? 6 : AppSpace.s4,
-                      vertical: AppSpace.s3,
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      start,
+                      AppSpace.s3,
+                      end,
+                      AppSpace.s3,
                     ),
                     child: centered
                         ? Center(child: text)
                         : Row(
                             children: [
                               Expanded(child: text),
-                              const SizedBox(width: 8),
-                              Icon(
-                                icon ??
-                                    (selected
-                                        ? AppIcons.checkCircle
-                                        : AppIcons.circle),
-                                size: scaledIconSize(context, 24),
-                                color: selected ? foreground : colors.border,
-                              ),
+                              if (showsMark) ...[
+                                const SizedBox(width: AppSpace.s2),
+                                Icon(
+                                  icon ??
+                                      (selected
+                                          ? AppIcons.checkCircle
+                                          : AppIcons.circle),
+                                  size: scaledIconSize(context, 24),
+                                  color: selected ? foreground : colors.border,
+                                ),
+                              ],
                             ],
                           ),
                   ),
@@ -139,6 +174,12 @@ class _Checked extends StatelessWidget {
     required this.child,
   });
 
+  static const double _inset = 8;
+  static double _sizeOf(BuildContext context) => scaledIconSize(context, 14);
+
+  /// How far the check reaches into the tile from its end.
+  static double extentOf(BuildContext context) => _inset + _sizeOf(context) + 2;
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
@@ -147,11 +188,25 @@ class _Checked extends StatelessWidget {
       if (isShown)
         PositionedDirectional(
           top: 6,
-          end: 8,
-          child: Icon(AppIcons.check, size: 14, color: color),
+          end: _inset,
+          child: Icon(AppIcons.check, size: _sizeOf(context), color: color),
         ),
     ],
   );
+}
+
+/// Tells the tiles of a [ChoiceGrid] how wide they are. The grid measures its rows
+/// before it lays them out, and a [LayoutBuilder] inside cannot answer that.
+class _CellWidth extends InheritedWidget {
+  final double width;
+
+  const _CellWidth({required this.width, required super.child});
+
+  static double? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CellWidth>()?.width;
+
+  @override
+  bool updateShouldNotify(_CellWidth oldWidget) => oldWidget.width != width;
 }
 
 /// Lays out [children] in equal columns and rows of equal height.
@@ -181,7 +236,7 @@ class ChoiceGrid extends StatelessWidget {
       builder: (context, box) {
         final fit = ((box.maxWidth + gap) / (needed + gap)).floor();
         final count = math.max(1, math.min(columns, fit));
-        return Column(
+        final rows = Column(
           children: [
             for (var start = 0; start < children.length; start += count) ...[
               if (start > 0) const SizedBox(height: gap),
@@ -202,6 +257,10 @@ class ChoiceGrid extends StatelessWidget {
               ),
             ],
           ],
+        );
+        return _CellWidth(
+          width: (box.maxWidth - gap * (count - 1)) / count,
+          child: rows,
         );
       },
     );

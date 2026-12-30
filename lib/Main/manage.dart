@@ -42,17 +42,7 @@ import '../widgets/updates_while_shown.dart';
 
 /// The Health tab, with one view for medications and one for symptoms.
 class ManageScreen extends StatefulWidget {
-  /// Tour targets.
-  final GlobalKey? logSymptomQuickActionKey;
-  final GlobalKey? addMedicationQuickActionKey;
-  final GlobalKey? medicationsToolCardKey;
-
-  const ManageScreen({
-    super.key,
-    this.logSymptomQuickActionKey,
-    this.addMedicationQuickActionKey,
-    this.medicationsToolCardKey,
-  });
+  const ManageScreen({super.key});
 
   @override
   State<ManageScreen> createState() => _ManageScreenState();
@@ -235,7 +225,6 @@ class _ManageScreenState extends State<ManageScreen>
           children: [
             if (_medications.isNotEmpty)
               GroupedRow(
-                key: widget.medicationsToolCardKey,
                 title: 'Medications and schedules',
                 subtitle: [
                   [
@@ -252,7 +241,6 @@ class _ManageScreenState extends State<ManageScreen>
               ),
             if (inUse > 0)
               GroupedRow(
-                key: widget.addMedicationQuickActionKey,
                 title: 'Add a medication',
                 onTap: () => _open('/editScheduleScreen'),
               ),
@@ -282,7 +270,6 @@ class _ManageScreenState extends State<ManageScreen>
     leadsWithActions: true,
     actions: [
       ModernButton(
-        key: widget.addMedicationQuickActionKey,
         text: 'Add a medication',
         icon: AppIcons.add,
         prefersOneLine: true,
@@ -383,17 +370,9 @@ class _ManageScreenState extends State<ManageScreen>
         ),
         const SizedBox(height: AppSpace.s6),
       ],
-      KeyedSubtree(
-        key: widget.logSymptomQuickActionKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _shortened(const SectionHeading(title: 'Log a symptom')),
-            const SizedBox(height: AppSpace.heading),
-            const SymptomShortcuts(),
-          ],
-        ),
-      ),
+      _shortened(const SectionHeading(title: 'Log a symptom')),
+      const SizedBox(height: AppSpace.heading),
+      const SymptomShortcuts(),
       const SizedBox(height: AppSpace.section),
       if (_recent.isEmpty)
         const EmptyState(
