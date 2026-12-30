@@ -191,7 +191,7 @@ void main() {
         ),
         (
           const Navbar(),
-          ['Log a symptom', 'Speech sessions'],
+          ['Log a symptom', 'Speech videos'],
           find.byType(LiquidTabBar),
         ),
       ]) {

@@ -42,6 +42,12 @@ String otherMovementId(String name) {
 bool isOtherMovement(Map<String, dynamic> session) => '${session['video_id']}'
     .startsWith('$motionSessionIdPrefix$_otherMovementStart');
 
+/// Whether [session] is an exercise or a routine of Motion Coach, with or
+/// without the camera.
+bool isMotionCoachSession(Map<String, dynamic> session) =>
+    '${session['video_id']}'.startsWith(motionSessionIdPrefix) &&
+    !isOtherMovement(session);
+
 /// Speech videos that are talks or introductions, by video id. They are there to
 /// learn from. The app does not suggest them, and they count toward no goal.
 const Set<String> speechTalks = {

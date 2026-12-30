@@ -4,20 +4,7 @@ import 'package:parkiwell/services/home_layout.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Every selection of areas, each without a first area and with each of its
-/// members as the first one.
-Iterable<Priorities> everyChoice() sync* {
-  for (var bits = 0; bits < 1 << CareFocus.values.length; bits++) {
-    final chosen = {
-      for (final area in CareFocus.values)
-        if (bits & (1 << area.index) != 0) area,
-    };
-    yield Priorities(chosen: chosen);
-    for (final first in chosen) {
-      yield Priorities(chosen: chosen, first: first);
-    }
-  }
-}
+import 'home_bench.dart' show everyChoice;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -155,20 +142,22 @@ void main() {
       }
     });
 
-    test('practice leads for a person who chose it, without any goal', () {
+    test('practice is offered once a day, with or without a goal', () {
       for (final choice in everyChoice()) {
-        final wantsMovement = choice.includes(CareFocus.movement);
-        final wantsSpeech = choice.includes(CareFocus.speech);
-        if (!wantsMovement && !wantsSpeech) continue;
         for (final goal in [0, 4]) {
-          final day = plan(choice, goal: goal, doses: [dose(8)]);
-          expect(
-            day.nextStepAt(at(9)),
-            isA<PracticeStep>(),
-            reason: '${choice.chosen} ${choice.first}, goal $goal',
-          );
-          // The medications need a record first, for everyone.
-          expect(day.nextStepAt(at(12, 30)), isA<TakeDoseStep>());
+          for (final (isSpeech, type) in [
+            (false, 'physical'),
+            (true, 'speech'),
+          ]) {
+            expect(
+              plan(choice, goal: goal).wantsPractice(isSpeech: isSpeech),
+              isTrue,
+              reason: '${choice.chosen} ${choice.first}, goal $goal',
+            );
+            final done = plan(choice, goal: goal, sessions: [session(type)]);
+            expect(done.wantsPractice(isSpeech: isSpeech), isFalse);
+            expect(done.wantsPractice(isSpeech: !isSpeech), isTrue);
+          }
         }
       }
     });
@@ -181,14 +170,14 @@ void main() {
     );
     final first = plan(all, hasMedication: false);
     expect((first.medicationSlotAt(at(9)) as NoMedications).isCard, isFalse);
-    expect(first.nextStepAt(at(9)), isA<PracticeStep>());
+    expect(first.wantsPractice(isSpeech: false), isTrue);
 
     // The card is for a new person. One record of any kind makes it a row.
     final fresh = plan(Priorities.none, hasMedication: false);
     expect((fresh.medicationSlotAt(at(9)) as NoMedications).isCard, isTrue);
     final used = plan(Priorities.none, hasMedication: false, symptom: true);
     expect((used.medicationSlotAt(at(9)) as NoMedications).isCard, isFalse);
-    expect(used.nextStepAt(at(9)), isA<PracticeStep>());
+    expect(used.wantsPractice(isSpeech: false), isTrue);
   });
 
   test('each first area has its place on every page', () {

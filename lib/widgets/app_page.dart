@@ -164,7 +164,7 @@ class AppTopBar extends StatelessWidget {
         fillHeight: false,
         child: LayoutBuilder(
           builder: (context, box) =>
-              large ? _tabBar(context, box) : _pageBar(context, box),
+              large ? _tabBar(context) : _pageBar(context, box),
         ),
       ),
     );
@@ -199,37 +199,31 @@ class AppTopBar extends StatelessWidget {
     );
   }
 
-  Widget _tabBar(BuildContext context, BoxConstraints box) {
-    final style = Theme.of(context).textTheme.headlineLarge;
-    final scaler = wholeWordScaler(
-      context,
-      texts: [title],
-      style: style,
-      width:
-          box.maxWidth -
-          AppSpace.gutter -
-          _edge -
-          _buttonExtent * actions.length,
-      scaler: MediaQuery.textScalerOf(
-        context,
-      ).clamp(maxScaleFactor: _maxLargeGrowth),
-    );
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kAppTopBarHeight),
-      child: Padding(
-        padding: const EdgeInsets.only(left: AppSpace.gutter, right: _edge),
-        child: Row(
-          children: [
-            Expanded(child: _title(style, scaler)),
-            for (final action in actions) ...[
-              const SizedBox(width: 10),
-              action,
-            ],
-          ],
-        ),
+  Widget _tabBar(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: kAppTopBarHeight),
+    child: Padding(
+      padding: const EdgeInsets.only(left: AppSpace.gutter, right: _edge),
+      child: Row(
+        children: [
+          Expanded(
+            // The title of a tab is short and stays on one line. The page below
+            // needs the height more.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: _title(
+                Theme.of(context).textTheme.headlineLarge,
+                MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: _maxLargeGrowth),
+              ),
+            ),
+          ),
+          for (final action in actions) ...[const SizedBox(width: 10), action],
+        ],
       ),
-    );
-  }
+    ),
+  );
 
   Widget _pageBar(BuildContext context, BoxConstraints box) {
     final style = Theme.of(context).textTheme.titleMedium;
