@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 /// The joints of the person in a demonstration clip, over time.
@@ -67,11 +68,25 @@ class MotionClipTrack {
   }
 
   /// The area the person covers during the whole clip, from 0 to 1.
-  late final Rect bounds = _measure();
+  late final Rect bounds = _measure((_) => true);
 
-  Rect _measure() {
+  /// The area that [joints] cover during the whole clip.
+  Rect boundsOf(Set<int> joints) => _measure(joints.contains);
+
+  /// The highest point of the head during the clip. The track has the nose and
+  /// the shoulders, and the top of a head is about two thirds of the distance
+  /// between them above the nose.
+  late final double headTop = () {
+    if (!_joints.contains(0)) return bounds.top;
+    final double nose = _measure((int joint) => joint == 0).top;
+    final double shoulders = _measure((int joint) => joint == 11).top;
+    return math.max(0.0, nose - (shoulders - nose) * 2 / 3);
+  }();
+
+  Rect _measure(bool Function(int joint) includes) {
     double left = 1, top = 1, right = 0, bottom = 0;
     for (int i = 0; i < _points.length; i += 2) {
+      if (!includes(_joints[i ~/ 2 % _joints.length])) continue;
       final double x = _points[i] / _unit;
       final double y = _points[i + 1] / _unit;
       if (x < left) left = x;

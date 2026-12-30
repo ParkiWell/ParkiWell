@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/app_logger.dart';
-import '../widgets/silk.dart' show idleBeat;
+import '../widgets/slow_ticker.dart';
 import 'motion_body_painter.dart';
 import 'motion_clip_track.dart';
 import 'motion_demonstration_view.dart';
@@ -20,7 +19,8 @@ const String motionClipCredit = 'Source: $motionClipSource';
 /// How to do an exercise: a real clip with tracked joints when one exists,
 /// and the animated figure otherwise.
 ///
-/// The view fills its box, and a clip is cropped around the person. The clip
+/// The view fills its box, and a clip is cropped around the person without
+/// cutting off the head. The clip
 /// is toned blue so footage from an old broadcast sits with the rest of the
 /// app. Reduce Motion holds a still frame.
 ///
@@ -55,10 +55,11 @@ class MotionReferenceView extends StatefulWidget {
   State<MotionReferenceView> createState() => _MotionReferenceViewState();
 }
 
-class _MotionReferenceViewState extends State<MotionReferenceView>
-    with SingleTickerProviderStateMixin {
+class _MotionReferenceViewState extends State<MotionReferenceView> {
   final _frame = ValueNotifier<Duration>(Duration.zero);
-  late final Ticker _clock;
+
+  /// The clips run at 30 frames a second, so the joints do too.
+  late final _clock = SlowTicker((_) => _readPosition());
   VideoPlayerController? _video;
   MotionClipTrack? _track;
   MotionDemonstrationLoop? _loop;
@@ -78,13 +79,11 @@ class _MotionReferenceViewState extends State<MotionReferenceView>
   @override
   void initState() {
     super.initState();
-    _clock = createTicker((_) => _readPosition());
     unawaited(_load());
   }
 
   ScrollPosition? _scroll;
   bool _onScreen = true;
-  int _beat = -1;
 
   @override
   void didChangeDependencies() {
@@ -194,15 +193,15 @@ class _MotionReferenceViewState extends State<MotionReferenceView>
   void _syncPlayback() {
     final video = _video;
     if (video == null) return;
+    // The ticker mode is off while another page covers this one.
     final play =
-        widget.playing && _onScreen && !MediaQuery.disableAnimationsOf(context);
-    if (play) {
-      if (!video.value.isPlaying) unawaited(video.play());
-      if (!_clock.isActive) _clock.start();
-    } else {
-      if (video.value.isPlaying) unawaited(video.pause());
-      if (_clock.isActive) _clock.stop();
-    }
+        widget.playing &&
+        _onScreen &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    _clock.run(play);
+    if (play == video.value.isPlaying) return;
+    unawaited(play ? video.play() : video.pause());
   }
 
   void _onVideo() {
@@ -221,10 +220,6 @@ class _MotionReferenceViewState extends State<MotionReferenceView>
   }
 
   void _readPosition() {
-    // The clips run at 30 frames a second, so the joints do too.
-    final beat = idleBeat();
-    if (beat == _beat) return;
-    _beat = beat;
     final value = _video?.value;
     if (value == null || !value.isPlaying) return;
     // A stalled player must not let the joints run ahead of the picture.
@@ -254,7 +249,12 @@ class _MotionReferenceViewState extends State<MotionReferenceView>
     if (video != null) {
       return LayoutBuilder(
         builder: (context, box) {
-          final placed = _place(box.biggest, video.value.aspectRatio, track);
+          final placed = placeClip(
+            box.biggest,
+            video.value.aspectRatio,
+            track,
+            active: widget.exercise.activeLandmarks,
+          );
           return ClipRect(
             child: Stack(
               children: [
@@ -292,24 +292,39 @@ class _MotionReferenceViewState extends State<MotionReferenceView>
       onDark: widget.onDark,
     );
   }
+}
 
-  /// Covers [box] with the clip and keeps the person in the middle.
-  static Rect _place(Size box, double aspect, MotionClipTrack? track) {
-    if (box.isEmpty) return Rect.zero;
-    final cover = box.width / box.height > aspect
-        ? Size(box.width, box.width / aspect)
-        : Size(box.height * aspect, box.height);
-    final focus = track?.bounds.center ?? const Offset(0.5, 0.5);
-    final left = (box.width / 2 - focus.dx * cover.width).clamp(
-      box.width - cover.width,
-      0.0,
+/// Where a clip of [aspect] goes to cover [box] with the person in the middle.
+///
+/// A box that is too low for the whole body shows the [active] joints, which do
+/// the work, and always the whole head.
+@visibleForTesting
+Rect placeClip(
+  Size box,
+  double aspect,
+  MotionClipTrack? track, {
+  required Set<int> active,
+}) {
+  if (box.isEmpty) return Rect.zero;
+  final cover = box.width / box.height > aspect
+      ? Size(box.width, box.width / aspect)
+      : Size(box.height * aspect, box.height);
+  final body = track?.bounds ?? const Rect.fromLTRB(0.5, 0.5, 0.5, 0.5);
+  final left = box.width / 2 - body.center.dx * cover.width;
+  var top = (box.height - cover.height) / 2;
+  if (track != null) {
+    final fits = body.height * cover.height <= box.height;
+    final middle = (fits ? body : track.boundsOf(active)).center.dy;
+    top = math.max(
+      box.height / 2 - middle * cover.height,
+      0.06 * box.height - track.headTop * cover.height,
     );
-    final top = (box.height / 2 - focus.dy * cover.height).clamp(
-      box.height - cover.height,
-      0.0,
-    );
-    return Offset(left, top) & cover;
   }
+  return Offset(
+        left.clamp(box.width - cover.width, 0.0),
+        top.clamp(box.height - cover.height, 0.0),
+      ) &
+      cover;
 }
 
 class _TrackPainter extends CustomPainter {
