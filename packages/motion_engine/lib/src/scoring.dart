@@ -114,6 +114,9 @@ double combineScores(
 /// Fewest measured repetitions that support a movement match score.
 const int minimumScoredRepetitions = 3;
 
+/// Share of a person's usual range from which on no more range is asked for.
+const double usualRangeShare = 0.9;
+
 /// The movement match score of an exercise or a session: the mean score of
 /// its measured repetitions.
 ///

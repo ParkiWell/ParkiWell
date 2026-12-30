@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
-import 'package:parkiwell/motion_coach/motion_tutorial_launcher.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
@@ -13,12 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final LegalAcceptance acceptance = LegalAcceptance.shared;
-  const Map<String, Object> practiced = <String, Object>{
-    motionTutorialDoneKey: true,
-  };
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues(practiced);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     await acceptance.clear();
   });
 
@@ -67,12 +63,19 @@ void main() {
     expect(find.text('Before using Motion Coach'), findsOneWidget);
     for (final String fact in <String>[
       'not a medical assessment',
-      'processed on your device and discarded',
+      'camera frames to follow your movement, and then discards them',
+      'deleted when you close the report',
       'Routines are not recorded',
+      'and written feedback are stored on your device',
       "if you're signed in and result backup is on",
+      "the app's identifier, and your system version",
+      'may also contact Google for updates',
+      'to measure performance and usage',
       'to detect misuse',
       'does not receive images, video, or body positions',
       'off by default',
+      'You can withdraw this consent',
+      'Read the Privacy Policy',
     ]) {
       expect(
         find.textContaining(fact, skipOffstage: false),
@@ -88,7 +91,9 @@ void main() {
     expect(acceptance.has(LegalConsent.motionCoach), isFalse);
   });
 
-  testWidgets('opens the session once the person agrees', (tester) async {
+  testWidgets('a first session starts right after the agreement', (
+    tester,
+  ) async {
     await tapStart(tester);
     // What Google receives needs an answer of its own.
     await tester.tap(find.text('Agree and continue'));

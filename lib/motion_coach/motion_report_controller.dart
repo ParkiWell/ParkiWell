@@ -222,7 +222,7 @@ class MotionReportController extends ChangeNotifier {
         width: measured.width,
         height: measured.height,
         template: await library.templateFor(exercise.exerciseId),
-        usualRangeRatio: await _usualRange(exercise.exerciseId),
+        usualRomDeg: await _usualRange(exercise.exerciseId),
       );
       await _loadGuidePoses();
       if (_disposed) return;
@@ -261,7 +261,7 @@ class MotionReportController extends ChangeNotifier {
   Future<double?> _usualRange(String exerciseId) async {
     try {
       if (!history.isLoaded) await history.load();
-      return history.usualRangeFor(exerciseId);
+      return usualRangeOf(exerciseId, history.entries);
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Earlier sessions did not load', error, stackTrace);
       return null;

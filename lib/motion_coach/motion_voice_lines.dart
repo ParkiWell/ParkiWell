@@ -12,6 +12,7 @@ import 'motion_exercise_catalog.dart';
 /// This file must not import Flutter, because the script runs it with `dart`.
 Set<String> coachVoiceLines() => <String>{
   ..._sessionLines,
+  ..._tipLines,
   ..._framingLines,
   for (final String part in _bodyParts) ...<String>[
     'Move back to show your $part',
@@ -22,6 +23,7 @@ Set<String> coachVoiceLines() => <String>{
   for (final MotionExerciseDefinition exercise
       in motionExerciseCatalog) ...<String>[
     exercise.instructions,
+    exercise.setupHint,
     restLine(exercise),
     exercise.engineSpec.cues.amplitude,
     exercise.engineSpec.cues.tempo,
@@ -32,17 +34,42 @@ Set<String> coachVoiceLines() => <String>{
   ],
 };
 
-/// Said when a rest starts, about the exercise after it.
+/// Said when a rest starts, about the exercise after it. How to set up for
+/// that exercise follows when the rest is over.
 String restLine(MotionExerciseDefinition exercise) =>
-    'Take a short rest. Next: ${wordingFor(exercise.exerciseId).plural}. '
-    '${exercise.setupHint}';
+    'Rest. Next: ${wordingFor(exercise.exerciseId).plural}.';
+
+/// The number of a counted repetition.
+String countLine(int repetition) => _counts[repetition - 1];
+
+/// Enough for the longest exercise in the catalog.
+const List<String> _counts = <String>[
+  'One.',
+  'Two.',
+  'Three.',
+  'Four.',
+  'Five.',
+  'Six.',
+  'Seven.',
+  'Eight.',
+];
 
 /// Said by `motion_session_screen.dart`.
 const List<String> _sessionLines = <String>[
   'Three. Two. One.',
+  ..._counts,
   "Continue when you're ready.",
+  'Paused. Step back into view to continue.',
   'Thirty seconds left. The exercise will end automatically.',
+  'Fifteen seconds left. The exercise will end automatically.',
   'Your session has ended.',
+];
+
+/// Written in `motion_session_cue.dart`.
+const List<String> _tipLines = <String>[
+  "The ring shows how far you move. The check mark is the guide's full range.",
+  "The white marker shows the guide's pace.",
+  'You can stop here, or continue.',
 ];
 
 /// Written in `motion_session_framing.dart`.

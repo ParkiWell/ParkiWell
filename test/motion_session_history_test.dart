@@ -799,13 +799,22 @@ void main() {
     RangeComparison? compare(MotionSessionRecord record) =>
         history.rangeComparedWithEarlier(record, record.steps.single);
 
-    test('give the usual range, from the last five with three or more', () {
-      expect(history.usualRangeFor(_exerciseId), closeTo(0.6, 1e-9));
+    test('give the usual range, from the last three with a repetition', () {
+      // Sessions 5 to 7 have ranges of 90, 60, and 10 percent.
       expect(
-        history.usualRangeFor(_exerciseId, before: at(2, 60)),
-        closeTo(0.1, 1e-9),
+        usualRangeOf(_exerciseId, history.entries),
+        closeTo(60 * 0.7, 1e-9),
       );
-      expect(history.usualRangeFor('sit_to_stand'), isNull);
+      expect(
+        history.usualRangeBefore(at(5, 60), _exerciseId),
+        closeTo(60 * 0.7, 1e-9),
+      );
+      expect(
+        history.usualRangeBefore(at(3, 60), _exerciseId),
+        isNull,
+        reason: 'Two sessions show no habit.',
+      );
+      expect(usualRangeOf('sit_to_stand', history.entries), isNull);
     });
 
     test('are compared in words that the measurement supports', () {

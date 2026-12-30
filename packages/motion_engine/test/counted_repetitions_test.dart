@@ -294,12 +294,13 @@ void main() {
         frames: armRaises(fading(<double>[45, 45, 45, 45])),
         template: templateFor(armRaise),
       );
+      final double usual = comparison.rangeRatio! * comparison.reference.romDeg;
       expect(codes(buildSessionReport(comparison)), contains('range'));
       expect(
         codes(
           buildSessionReport(
             comparison,
-            usualRangeRatio: comparison.rangeRatio! * 1.08,
+            usualRomDeg: usual * 1.08,
           ),
         ),
         isNot(contains('range')),
@@ -308,7 +309,7 @@ void main() {
         codes(
           buildSessionReport(
             comparison,
-            usualRangeRatio: comparison.rangeRatio! * 1.3,
+            usualRomDeg: usual * 1.3,
           ),
         ),
         contains('range'),

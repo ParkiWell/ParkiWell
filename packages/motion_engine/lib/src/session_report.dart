@@ -289,19 +289,15 @@ Map<String, num> _evidenceFromJson(Object? json) =>
 
 /// Build the report for one analyzed session.
 ///
-/// [usualRangeRatio] is the range that this person usually reaches in the
-/// exercise, as a share of the reference range. The report does not ask for
-/// more range when the session came close to it.
+/// [usualRomDeg] is the range that this person usually reaches in the exercise.
+/// The report does not ask for more range when the session came close to it.
 SessionReport buildSessionReport(
   MovementComparison comparison, {
-  double? usualRangeRatio,
+  double? usualRomDeg,
 }) =>
     comparison.isMeasurable
-        ? _ReportBuilder(comparison, usualRangeRatio).build()
+        ? _ReportBuilder(comparison, usualRomDeg).build()
         : _unmeasuredReport(comparison);
-
-/// Share of the usual range from which on no more range is asked for.
-const double usualRangeShare = 0.9;
 
 // Limits that decide which observations are worth a sentence. They sit well
 // outside the variation of the reference footage.
@@ -475,12 +471,12 @@ const String _safetySentence = 'Move within a comfortable range, and stop if '
     'you feel pain, dizziness, or discomfort.';
 
 final class _ReportBuilder {
-  _ReportBuilder(this.comparison, this.usualRangeRatio)
+  _ReportBuilder(this.comparison, this.usualRomDeg)
       : wording = wordingFor(comparison.reference.exerciseId),
         reps = comparison.repetitions;
 
   final MovementComparison comparison;
-  final double? usualRangeRatio;
+  final double? usualRomDeg;
   final ExerciseWording wording;
   final List<RepetitionComparison> reps;
 
@@ -525,7 +521,8 @@ final class _ReportBuilder {
 
   /// Whether the range was as large as this person usually makes it.
   bool get _isUsualRange =>
-      usualRangeRatio != null && range >= usualRangeShare * usualRangeRatio!;
+      usualRomDeg != null &&
+      range * comparison.reference.romDeg >= usualRangeShare * usualRomDeg!;
 
   static double _meanRange(Iterable<RepetitionComparison> group) {
     double total = 0;

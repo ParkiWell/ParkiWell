@@ -168,6 +168,7 @@ final class LiveExerciseCoachConfig {
     this.maximumGapMs = 300,
     this.idlePromptMs = 8000,
     this.reference,
+    this.usualRomDeg,
   })  : assert(referenceRomDeg > 0),
         assert(referenceTempoS > 0),
         assert(visibilityThreshold >= 0 && visibilityThreshold <= 1),
@@ -182,8 +183,9 @@ final class LiveExerciseCoachConfig {
   /// with those same thresholds — identical to the Python
   /// `LiveCoachConfig.from_template`.
   factory LiveExerciseCoachConfig.fromTemplateJson(
-    Map<String, Object?> template,
-  ) {
+    Map<String, Object?> template, {
+    double? usualRomDeg,
+  }) {
     final String primary = template['primary_signal']! as String;
     final Map<String, Object?> rep = template['rep']! as Map<String, Object?>;
     final Map<String, Object?> rom = (rep['rom_deg']!
@@ -230,6 +232,7 @@ final class LiveExerciseCoachConfig {
       referenceTempoS: referenceTempoS,
       visibilityThreshold: (policy['visibility_threshold']! as num).toDouble(),
       reference: ReferenceMotion.fromTemplate(template),
+      usualRomDeg: usualRomDeg,
     );
   }
 
@@ -257,6 +260,11 @@ final class LiveExerciseCoachConfig {
 
   /// Reference repetition for form comparison and the live target.
   final ReferenceMotion? reference;
+
+  /// The range of this person in earlier sessions, or null when it is not
+  /// known. The coach does not ask for more than about this much, and the
+  /// score does not use it. The Python engine has no such value.
+  final double? usualRomDeg;
 }
 
 /// Timestamp jump that ends a movement even without a missing frame.
@@ -1078,7 +1086,9 @@ final class LiveExerciseCoach {
             : 'Hold your support and stay tall.',
       );
     }
-    if (score.rangeScore < correctionThreshold) {
+    final double? usual = config.usualRomDeg;
+    if (score.rangeScore < correctionThreshold &&
+        (usual == null || repetition.romDeg < usualRangeShare * usual)) {
       return cue(ExerciseCueKind.amplitude, spec.cues.amplitude);
     }
     if (spec.exerciseId == 'supported_shallow_knee_bend' &&

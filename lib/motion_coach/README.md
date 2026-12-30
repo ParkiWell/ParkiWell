@@ -23,8 +23,8 @@ Two product modes, per the engine repo's design docs:
 - The engine decides; the app delivers. Every score, threshold, cue string,
   and summary sentence comes from `motion_engine` or from a template it
   validated. UI code never invents a measurement. The engine's sentence is
-  spoken in full, and `shortCueText` gives a form of at most six words for
-  the screen.
+  spoken in full. On the screen, `cueWords` gives one or two words that can be
+  read from 2 to 3 meters away, and `shortCueText` a line for someone nearby.
 - Templates and routines are generated assets. The original ten exercises
   use `scripts/sync-motion-assets.py`. Seven additional exercises and two
   routines use `scripts/build-expanded-motion-assets.dart`. Live thresholds
@@ -37,8 +37,8 @@ Two product modes, per the engine repo's design docs:
   format.
 - A single exercise is recorded and leads to the report. The recording
   covers the whole session or does not exist: a pause inside the app holds
-  it, and leaving the app, a detector failure, or closing the session deletes
-  it. If recording cannot start, the coaching goes on and the report uses the
+  it for up to 2 minutes, and leaving the app, a detector failure, or closing
+  the session deletes it. If recording cannot start, the coaching goes on and the report uses the
   measured samples. The video stays on the device.
 - A routine records nothing. The camera stream is measured frame by frame
   and discarded. Only derived numbers (scores, rep measurements, allowlisted
@@ -51,6 +51,12 @@ Two product modes, per the engine repo's design docs:
   measured repetition scores. It needs three repetitions and a reference that
   was measured from a video. Stored sessions of earlier versions are corrected
   when they are read. Completion is shown apart, as "2 of 5 repetitions".
+- Session time comes from camera frames, and it stops while the person is out
+  of view. Coverage is therefore a share of the exercise time only. The pose
+  model does not run during a pause or behind a question, and
+  `MotionFrameWatch` reports a camera that stops without an error.
+- A rest never starts the next exercise by itself. The person gets into place
+  first, and a countdown follows.
 - Per-frame work stays off the widget tree. Controllers notify only when
   something renderable changed. Per-frame data flows through two
   `ValueNotifier`s, `skeleton` and `gauge`, and each repaints one canvas.
@@ -71,7 +77,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_screen.dart` | Session state: camera, countdown, pause, finish, hand-off |
 | `motion_session_view.dart`, `motion_session_stage.dart`, `motion_session_panels.dart` | Session UI: picture, guide, and the panel under it |
 | `motion_session_gauge.dart` | The ring that shows the movement against the guide, with "You" and "Guide" labels |
-| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for corrections and reports. A report labels the guide "Reference" |
+| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for the pause page, the tutorial, and reports. A report labels the guide "Reference" |
 | `motion_session_cue.dart`, `motion_session_framing.dart` | What a cue or a framing status says on screen |
 | `motion_session_camera.dart` | Camera and recording lifetime |
 | `motion_session_voice.dart`, `motion_session_clock.dart` | Order of spoken lines, and the ring when it follows time |
@@ -87,8 +93,8 @@ Two product modes, per the engine repo's design docs:
 | `motion_disclosure.dart` | A row that opens to show more, shared by the results and exercise pages |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
-| `motion_tutorial_launcher.dart` | Loads the tutorial and opens it, once before the first session and on request |
-| `motion_tutorial_screen.dart` | The tutorial with the camera: an instructor shows a step, and it ends when the person has done it |
+| `motion_tutorial_launcher.dart` | Loads the tutorial and opens it on request. It never comes before a session |
+| `motion_tutorial_screen.dart` | The tutorial with the camera: an instructor shows a step, and it ends when the person has done it. It can start at any of its four topics |
 | `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
 | `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |

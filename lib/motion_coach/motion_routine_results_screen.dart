@@ -118,13 +118,10 @@ class _MotionRoutineResultsScreenState
   bool get _isUsualRange {
     bool known = false;
     for (final MotionSessionStep step in _record.steps) {
-      final double? range = step.medianRomPctOfReference;
+      final double? range = step.medianRomDeg;
       if (range == null) continue;
-      final double? usual = _history.usualRangeFor(
-        step.exerciseId,
-        before: _record,
-      );
-      if (usual == null || range / 100 < usualRangeShare * usual) return false;
+      final double? usual = _history.usualRangeBefore(_record, step.exerciseId);
+      if (usual == null || range < usualRangeShare * usual) return false;
       known = true;
     }
     return known;

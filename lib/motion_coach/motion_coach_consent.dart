@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart' show AgreementBox;
+import '../legal/legal_document_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -114,49 +115,50 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       icon: AppIcons.camera,
                       title: 'Camera and recording',
                       body:
-                          'The camera is used to estimate your body position '
-                          'and count repetitions. Camera frames are processed '
-                          'on your device and discarded.\n\n'
-                          'A single exercise is also recorded on your device '
-                          'for its report. The recording is deleted when you '
-                          'close the report. Routines are not recorded.',
+                          'Your device uses camera frames to follow your '
+                          'movement, and then discards them. A single exercise '
+                          'is also recorded for its report. The recording is '
+                          'deleted when you close the report. Routines are not '
+                          'recorded.',
                     ),
                     const _Fact(
                       icon: AppIcons.trend,
-                      title: 'Exercise results',
+                      title: 'Motion Coach results',
                       body:
-                          'Movement match scores, repetition counts, joint angles, '
-                          'and timing are stored on your device. They are also '
-                          "backed up to your account if you're signed in and "
-                          'result backup is on.',
+                          'Scores, repetition counts, joint angles, timing, '
+                          'and written feedback are stored on your device. '
+                          "They are also backed up to your account if you're "
+                          'signed in and result backup is on.',
                     ),
+                    // The agreement below is about this fact, so all of it
+                    // stays in view.
                     const _Fact(
                       icon: AppIcons.info,
                       title: 'Data sent to Google',
                       body:
                           'Google MediaPipe estimates your body position on '
-                          'your device. Google receives technical data, such as '
-                          "how often and how fast it runs, the app's "
-                          'identifier, and your system version. The software '
-                          'may also contact Google for updates.\n\n'
+                          'your device. Google receives technical data: how '
+                          "often and how fast it runs, the app's identifier, "
+                          'and your system version. The software may also '
+                          'contact Google for updates.\n\n'
                           'Google uses this data to measure performance and '
                           'usage, to fix, maintain, and improve its software, '
                           'and to detect misuse. Google does not receive '
                           'images, video, or body positions.',
                     ),
-                    const _Fact(
-                      icon: AppIcons.document,
-                      title: 'AI session summary',
-                      body:
-                          'This feature is off by default and asks for your '
-                          'permission separately. It sends scores and '
-                          'repetition counts to Anthropic, an AI company, which '
-                          'writes a short summary.',
-                    ),
                     Text(
-                      'You can withdraw this consent, and change result backup '
-                      'and AI summaries, in Settings under Motion Coach.',
+                      'AI session summaries are off by default and ask for '
+                      'your permission separately. You can withdraw this '
+                      'consent and change result backup in Settings under '
+                      'Motion Coach.',
                       style: text.bodyMedium,
+                    ),
+                    TextActionButton(
+                      text: 'Read the Privacy Policy',
+                      onPressed: () => openLegalDocument(
+                        context,
+                        LegalDocumentType.privacyPolicy,
+                      ),
                     ),
                     const SizedBox(height: AppSpace.s4),
                     AgreementBox(

@@ -30,7 +30,7 @@ Your device sends records to a database that a hosting provider runs for us. The
 ## 5. Health data we share, and who receives it
 
 - **Posts and comments:** other members of the ParkiWell community receive them, so that the community can operate.
-- **AI summary measurements,** if you turn on AI session summaries: Anthropic, an artificial intelligence provider, receives them to write the summary. They are the scores, the number of exercises and repetitions, and up to 10 earlier scores of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease.
+- **AI summary measurements,** if you turn on AI session summaries: Anthropic, an artificial intelligence provider, receives them to write the summary. They are the scores, the number of exercises and repetitions, and the previous score of a backed-up routine, with the fact that ParkiWell is an app for people with Parkinson's disease.
 - **Technical requests that show the use of ParkiWell:** Google, including YouTube, receives them to show videos and to run, measure, and improve the body position software.
 - **All data in your account:** Supabase, a hosting provider, receives it to store it for us.
 

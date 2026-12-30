@@ -89,7 +89,8 @@ List<MotionSessionRep> repetitionsOf(
     MotionSessionRep(
       index: index,
       side: 'both',
-      romDeg: rangePercent,
+      // About what the arm raise of the reference video measures.
+      romDeg: rangePercent * 0.89,
       romPctOfReference: rangePercent,
       tempoSeconds: 2.4,
       overallScore: score,
@@ -209,14 +210,14 @@ class SyncMotionAnalyzer extends MotionCoachAnalyzer {
     required int width,
     required int height,
     required Map<String, Object?> template,
-    double? usualRangeRatio,
+    double? usualRomDeg,
     String? runtime,
   }) async => analyzeMotion(
     frames: frames,
     width: width,
     height: height,
     template: template,
-    usualRangeRatio: usualRangeRatio,
+    usualRomDeg: usualRomDeg,
     runtime: 'mediapipe_tasks_test',
   );
 }

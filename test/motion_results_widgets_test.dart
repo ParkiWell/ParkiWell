@@ -202,23 +202,27 @@ void main() {
     );
   });
 
-  testWidgets('compares with earlier sessions and asks for no more than usual', (
-    tester,
-  ) async {
-    final MotionSessionHistory history = MotionSessionHistory();
-    await history.add(_record(daysAgo: 1));
-    await show(tester, _record(cues: 2), history: history);
-    expect(find.text('Compared with your earlier sessions'), findsOneWidget);
-    expect(
-      find.text(
-        'Your range of motion was similar to your last session of arm raises.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Suggested focus'), findsNothing);
-    await openRow(tester, 'Movement match score');
-    expect(find.textContaining('Previous session: 84/100'), findsOneWidget);
-  });
+  testWidgets(
+    'compares with earlier sessions and asks for no more than usual',
+    (tester) async {
+      final MotionSessionHistory history = MotionSessionHistory();
+      for (int day = 1; day <= 3; day += 1) {
+        await history.add(_record(daysAgo: day));
+      }
+      await show(tester, _record(cues: 2), history: history);
+      expect(find.text('Compared with your earlier sessions'), findsOneWidget);
+      expect(
+        find.text(
+          'Your range of motion was similar to your last 3 sessions of arm '
+          'raises.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Suggested focus'), findsNothing);
+      await openRow(tester, 'Movement match score');
+      expect(find.textContaining('Previous session: 84/100'), findsOneWidget);
+    },
+  );
 }
 
 class _FlakyHistory extends MotionSessionHistory {

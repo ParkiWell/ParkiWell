@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
-import 'motion_exercise_catalog.dart';
+import 'motion_routine_controller.dart' show withFullRests;
 
 /// App-facing description of a committed `routine.v1` document.
 ///
@@ -95,29 +93,21 @@ const List<MotionRoutineDescription> motionRoutineCatalog =
 /// How long [routine] takes at an unhurried pace, in whole minutes.
 ///
 /// It counts a minute to set up, every repetition at twice the length of the
-/// reference with a short stop after it, and the rests with their minimum
-/// length. [referenceSeconds] gives the length of one reference repetition.
+/// reference with a short stop after it, the rests of a session, and the few
+/// seconds to get into place after each rest. [referenceSeconds] gives the
+/// length of one reference repetition.
 int estimatedRoutineMinutes(
   RoutineDefinition routine,
   double Function(String exerciseId) referenceSeconds,
 ) {
   double seconds = 60;
-  for (final (int index, RoutineStepDefinition step) in routine.steps.indexed) {
+  for (final (int index, RoutineStepDefinition step) in withFullRests(
+    routine,
+  ).steps.indexed) {
+    if (index > 0) seconds += 5;
     seconds +=
-        step.targetRepetitions * (2 * referenceSeconds(step.exerciseId) + 1.2);
-    if (index + 1 < routine.steps.length) {
-      seconds += math.max(
-        step.restDurationS,
-        minimumRestBefore(routine.steps[index + 1].exerciseId).inSeconds,
-      );
-    }
+        step.targetRepetitions * (2 * referenceSeconds(step.exerciseId) + 1.2) +
+        step.restDurationS;
   }
   return (seconds / 60).round();
 }
-
-/// The shortest rest before an exercise of a routine. Getting up to stand takes
-/// more time than staying in the chair.
-Duration minimumRestBefore(String exerciseId) =>
-    motionExerciseById(exerciseId).posture == MotionExercisePosture.standing
-    ? const Duration(seconds: 30)
-    : const Duration(seconds: 20);

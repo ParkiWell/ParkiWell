@@ -83,14 +83,14 @@ class MotionCoachAnalyzer {
 
   /// [template] is the exercise's raw `exercise-template.v1` document, as
   /// loaded by `MotionReferenceLibrary.templateFor`. Passing the JSON keeps
-  /// the request isolate-sendable. [usualRangeRatio] is the range that the
+  /// the request isolate-sendable. [usualRomDeg] is the range that the
   /// person usually reaches, for [buildSessionReport].
   Future<MotionAnalysisResult> analyze({
     required List<PoseFrame> frames,
     required int width,
     required int height,
     required Map<String, Object?> template,
-    double? usualRangeRatio,
+    double? usualRomDeg,
     String? runtime,
   }) {
     final String device = runtime ?? motionPoseRuntime;
@@ -100,7 +100,7 @@ class MotionCoachAnalyzer {
         width: width,
         height: height,
         template: template,
-        usualRangeRatio: usualRangeRatio,
+        usualRomDeg: usualRomDeg,
         runtime: device,
       ),
     );
@@ -114,7 +114,7 @@ MotionAnalysisResult analyzeMotion({
   required int height,
   required Map<String, Object?> template,
   required String runtime,
-  double? usualRangeRatio,
+  double? usualRomDeg,
 }) {
   final PoseStream stream = PoseStream(
     schemaVersion: 'pose-stream.v1',
@@ -135,7 +135,7 @@ MotionAnalysisResult analyzeMotion({
   );
   return MotionAnalysisResult.fromComparison(
     compareToReference(frames: frames, template: template),
-    usualRangeRatio: usualRangeRatio,
+    usualRomDeg: usualRomDeg,
     document: analyzePoseStream(
       stream,
       motionCoachTemplateFromJson(template),
@@ -173,7 +173,7 @@ class MotionAnalysisResult {
   factory MotionAnalysisResult.fromComparison(
     MovementComparison comparison, {
     required AnalysisDocument document,
-    double? usualRangeRatio,
+    double? usualRomDeg,
   }) {
     final bool insufficient =
         comparison.confidence == ConfidenceLevel.insufficient;
@@ -208,7 +208,7 @@ class MotionAnalysisResult {
       referenceRomDegrees: comparison.reference.romDeg,
       referenceTempoSeconds: comparison.reference.tempoS,
       comparison: comparison,
-      report: buildSessionReport(comparison, usualRangeRatio: usualRangeRatio),
+      report: buildSessionReport(comparison, usualRomDeg: usualRomDeg),
     );
   }
 

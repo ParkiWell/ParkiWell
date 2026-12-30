@@ -49,7 +49,7 @@ void main() {
         ),
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showFirstMotionTutorial(context, library),
+            onPressed: () => openMotionTutorial(context, library: library),
             child: const Text('Open'),
           ),
         ),
@@ -73,7 +73,7 @@ void main() {
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
     await tester.pump();
-    expect(find.text("You're in view."), findsOneWidget);
+    expect(find.text("You're in view"), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
@@ -114,7 +114,7 @@ void main() {
     await tester.tap(find.text('Raise arms'));
     await run(tester, 2700);
     expect(find.text('Range of motion increased'), findsOneWidget);
-    expect(find.text('Start exercise'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
     expect(find.textContaining('the pause button'), findsOneWidget);
   });
 
@@ -137,7 +137,7 @@ void main() {
     await run(tester, 4500);
     expect(find.byType(MotionPoseCompare), findsNothing);
     expect(find.text('Range of motion increased'), findsOneWidget);
-    await tester.tap(find.text('Start exercise'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
   });
@@ -191,15 +191,6 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('it is offered once, and Skip counts', (tester) async {
-    await open(tester);
-    await tester.tap(find.text('Skip tutorial'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Open'));
-    await arrive(tester);
-    expect(find.text('Skip tutorial'), findsNothing);
-  });
-
   testWidgets('it works with a screen reader and reduced motion', (
     tester,
   ) async {
@@ -211,7 +202,7 @@ void main() {
       tester.semantics.increase(slider);
       await tester.pump();
     }
-    expect(find.text("You're in view."), findsOneWidget);
+    expect(find.text("You're in view"), findsOneWidget);
     // The haptic pattern of a finished lesson runs for a moment.
     await tester.pump(const Duration(seconds: 1));
     handle.dispose();

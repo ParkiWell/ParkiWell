@@ -17,6 +17,7 @@ import 'package:uuid/uuid.dart';
 import '../services/app_logger.dart';
 import '../services/encrypted_cache_store.dart';
 import '../services/restore_guard.dart';
+import 'motion_analysis.dart' show motionCoachEngineVersion;
 import 'motion_exercise_catalog.dart';
 
 /// On-device history of guided routines and single-exercise reports.
@@ -319,14 +320,12 @@ class MotionSessionHistory extends ChangeNotifier {
     });
   }
 
-  /// The range that the person usually reaches in [exerciseId], as a share of
-  /// the reference range, or null without an earlier session of three or more
-  /// measured repetitions.
-  ///
-  /// It is the median of up to five sessions of the same engine version. With
-  /// [before], only sessions earlier than that record count.
-  double? usualRangeFor(String exerciseId, {MotionSessionRecord? before}) =>
-      _median(_earlierRanges(exerciseId, before: before));
+  /// The usual range of [exerciseId] before [record]. See [usualRangeOf].
+  double? usualRangeBefore(MotionSessionRecord record, String exerciseId) =>
+      usualRangeOf(exerciseId, <MotionSessionRecord>[
+        for (final MotionSessionRecord entry in _entries)
+          if (entry.completedAt.isBefore(record.completedAt)) entry,
+      ]);
 
   /// How the range in [step] of [record] compares with the sessions before it,
   /// or null when there is nothing clear to say.
@@ -339,10 +338,7 @@ class MotionSessionHistory extends ChangeNotifier {
     MotionSessionStep step,
   ) {
     final double? now = step.medianRomPctOfReference;
-    final List<double> earlier = _earlierRanges(
-      step.exerciseId,
-      before: record,
-    );
+    final List<double> earlier = _earlierRanges(step.exerciseId, record);
     final double? usual = _median(earlier);
     if (now == null || usual == null || usual <= 0) return null;
     if (step.repetitions.length < 3) return null;
@@ -359,18 +355,17 @@ class MotionSessionHistory extends ChangeNotifier {
     return change == null ? null : (change: change, sessions: earlier.length);
   }
 
-  List<double> _earlierRanges(
-    String exerciseId, {
-    MotionSessionRecord? before,
-  }) => <double>[
-    for (final MotionSessionRecord entry in _entries)
-      if (before == null ||
-          _isComparable(entry, before) &&
-              entry.completedAt.isBefore(before.completedAt))
-        for (final MotionSessionStep step in entry.steps)
-          if (step.exerciseId == exerciseId && step.repetitions.length >= 3)
-            step.medianRomPctOfReference! / 100,
-  ].take(5).toList(growable: false);
+  /// The ranges of up to five sessions before [record], as shares of the
+  /// reference range.
+  List<double> _earlierRanges(String exerciseId, MotionSessionRecord record) =>
+      <double>[
+        for (final MotionSessionRecord entry in _entries)
+          if (_measuresAlike(entry.engineVersion, record.engineVersion) &&
+              entry.completedAt.isBefore(record.completedAt))
+            for (final MotionSessionStep step in entry.steps)
+              if (step.exerciseId == exerciseId && step.repetitions.length >= 3)
+                step.medianRomPctOfReference! / 100,
+      ].take(5).toList(growable: false);
 
   /// The score of the session before [record], or null.
   ///
@@ -381,7 +376,7 @@ class MotionSessionHistory extends ChangeNotifier {
     MotionSessionRecord record,
   ) {
     for (final MotionSessionRecord entry in _entries) {
-      if (!_isComparable(entry, record) ||
+      if (!_measuresAlike(entry.engineVersion, record.engineVersion) ||
           !entry.completedAt.isBefore(record.completedAt)) {
         continue;
       }
@@ -409,17 +404,9 @@ class MotionSessionHistory extends ChangeNotifier {
     final List<(MotionSessionRecord, double)> scored = _scored(exerciseId);
     return <({double score, DateTime completedAt})>[
       for (final (MotionSessionRecord entry, double score) in scored.reversed)
-        if (_isComparable(entry, scored.first.$1))
+        if (_measuresAlike(entry.engineVersion, scored.first.$1.engineVersion))
           (score: score, completedAt: entry.completedAt),
     ];
-  }
-
-  /// Whether two sessions measured repetitions in the same way. Version 0.5.0
-  /// changed how repetitions are summed up, and not how each one is scored.
-  static bool _isComparable(MotionSessionRecord a, MotionSessionRecord b) {
-    String scoring(MotionSessionRecord record) =>
-        record.engineVersion == '0.4.0' ? '0.5.0' : record.engineVersion;
-    return scoring(a) == scoring(b);
   }
 
   /// How often [exerciseId] was scored, by any engine version.
@@ -1022,6 +1009,11 @@ class MotionSessionStep {
     for (final MotionSessionRep rep in repetitions) rep.romPctOfReference,
   ]);
 
+  /// The same in degrees.
+  double? get medianRomDeg => _median(<double>[
+    for (final MotionSessionRep rep in repetitions) rep.romDeg,
+  ]);
+
   /// Median complete-movement duration in seconds; null with no reps.
   double? get medianTempoSeconds => _median(<double>[
     for (final MotionSessionRep rep in repetitions) rep.tempoSeconds,
@@ -1136,6 +1128,34 @@ class MotionSessionRep {
     'tempo_s': tempoSeconds,
     'score': overallScore,
   };
+}
+
+/// Sessions of an exercise that show what is usual for a person.
+const int _usualSessions = 3;
+
+/// The median range of [exerciseId], in degrees, over the latest sessions in
+/// [records], which are ordered from new to old. Null until there are enough
+/// of them. Neither the live coach nor a report asks for more than about this.
+double? usualRangeOf(String exerciseId, List<MotionSessionRecord> records) {
+  final List<List<double>> sessions = <List<double>>[
+    for (final MotionSessionRecord record in records)
+      if (_measuresAlike(record.engineVersion, motionCoachEngineVersion))
+        for (final MotionSessionStep step in record.steps)
+          if (step.exerciseId == exerciseId && step.repetitions.isNotEmpty)
+            <double>[
+              for (final MotionSessionRep rep in step.repetitions) rep.romDeg,
+            ],
+  ].take(_usualSessions).toList();
+  if (sessions.length < _usualSessions) return null;
+  return _median(sessions.expand((List<double> ranges) => ranges).toList());
+}
+
+/// Whether two engine versions measure a repetition in the same way. Version
+/// 0.5.0 changed how repetitions are summed up, and not how each one is
+/// measured.
+bool _measuresAlike(String a, String b) {
+  String measuring(String version) => version == '0.4.0' ? '0.5.0' : version;
+  return measuring(a) == measuring(b);
 }
 
 double? _median(List<double> values) {
