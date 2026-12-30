@@ -268,7 +268,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         tone: MotionMessageTone.adjust,
         text: 'Raise your arms a little higher',
         icon: AppIcons.add,
-        detail: 'Only if comfortable.',
+        detail: onlyIfComfortable,
       );
     });
   }
@@ -369,9 +369,9 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       'In a session, stay at this distance while you exercise, so the camera '
           'can see the areas it measures.',
     _Lesson.place =>
-      'Tap "Move back" or drag the picture down. In a session, move '
-          'back until your body fits the outline, so the camera can see the '
-          'areas it measures.',
+      'Tap "Move farther away" or drag the picture down. In a session, move '
+          'farther from the phone until your body fits the outline, so the '
+          'camera can see the areas it measures.',
     _Lesson.ring =>
       'The ring shows how far the arms have moved. The check mark at the top '
           "is the guide's full range. A repetition counts when the arms come "
@@ -391,7 +391,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   };
 
   String get _moveLabel => _isPlacing
-      ? 'Move back'
+      ? 'Move farther away'
       : _isRaised
       ? 'Lower arms'
       : 'Raise arms';

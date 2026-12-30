@@ -141,12 +141,18 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       body.wait(4, wellFramed: false);
       await tester.pump();
-      expect(find.text('Move back to show your face'), findsOneWidget);
+      expect(
+        find.text('Move farther from the phone to show your face'),
+        findsOneWidget,
+      );
       expect(find.text('2'), findsNothing);
 
       await tester.pump(const Duration(seconds: 5));
       expect(driver.startCalls, 0);
-      expect(speaker.spoken, contains('Move back to show your face'));
+      expect(
+        speaker.spoken,
+        contains('Move farther from the phone to show your face'),
+      );
 
       // The countdown begins again from three once the person is back.
       body.wait(30);
@@ -256,9 +262,7 @@ void main() {
     });
   });
 
-  testWidgets('two people in view see where to stand and hear nothing', (
-    tester,
-  ) async {
+  testWidgets('two people in view see and hear where to stand', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await open(tester);
     body.wait(6, people: 2);
@@ -266,16 +270,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Stay in the middle'), findsOneWidget);
     expect(find.text('A helper can stand at your side.'), findsOneWidget);
-    expect(speaker.spoken, isEmpty);
-    // A screen reader says it, because the coach does not.
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel(RegExp('^Stay in the middle')))
-          .getSemanticsData()
-          .flagsCollection
-          .isLiveRegion,
-      isTrue,
-    );
+    expect(speaker.spoken, <String>['Stay in the middle']);
 
     await startByHand(tester, body);
     final int said = speaker.spoken.length;
@@ -284,7 +279,11 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Stay in the middle'), findsOneWidget);
     expect(find.text('Counting is paused.'), findsOneWidget);
-    expect(speaker.spoken, hasLength(said));
+    expect(speaker.spoken.skip(said), <String>['Stay in the middle']);
+    expect(
+      find.bySemanticsLabel('Stay in the middle. Counting is paused.'),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 
@@ -639,7 +638,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       expect(find.text('Paused'), findsOneWidget);
-      expect(speaker.spoken.last, 'Paused. Step back into view to continue.');
+      expect(speaker.spoken.last, 'Paused. Come back into view to continue.');
       expect(
         speaker.spoken.where((String line) => line.startsWith('Paused')),
         hasLength(1),
@@ -1059,20 +1058,24 @@ void main() {
         ..raise()
         ..wait(6, wellFramed: false);
       await tester.pump();
-      expect(find.text('Move back'), findsOneWidget);
+      expect(find.text('Farther away'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'Move back to show your face Counting is paused.',
+          'Move farther from the phone to show your face. '
+          'Counting is paused.',
         ),
         findsOneWidget,
       );
       expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(speaker.spoken.last, 'Move back to show your face');
+      expect(
+        speaker.spoken.last,
+        'Move farther from the phone to show your face',
+      );
 
       body.wait(8);
       await tester.pump();
-      expect(find.text('Move back'), findsNothing);
+      expect(find.text('Farther away'), findsNothing);
       expect(find.text('Counting is paused.'), findsNothing);
       expect(find.text('1'), findsOneWidget);
     });

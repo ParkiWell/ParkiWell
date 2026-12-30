@@ -524,7 +524,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         _message = const MotionMessage(
           tone: MotionMessageTone.adjust,
           text: 'Raise your arms a little higher',
-          detail: 'Only if comfortable.',
+          detail: onlyIfComfortable,
           icon: AppIcons.add,
         );
       });
@@ -544,7 +544,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       if (_controller.repSerial > counted || peak >= _smallBelow) return;
       _tell(
         'Raise your arms a little higher',
-        detail: 'Only if comfortable.',
+        detail: onlyIfComfortable,
         spoken:
             'That movement was too small to count. Raise your arms a little '
             'higher, if comfortable.',
@@ -618,7 +618,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           midMovement: _step != _Step.place,
         );
 
-  String? _readGuidance() => mounted ? _guidance?.voiced : null;
+  String? _readGuidance() => mounted ? _guidance?.sentence : null;
 
   // The instructor.
 

@@ -52,15 +52,13 @@ class MotionScoreDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
+        ScoreText(
           '${score.round()}/100${isApproximate ? ', approximate' : ''}',
-          semanticsLabel:
-              '${score.round()} out of 100${isApproximate ? ', approximate' : ''}',
           style: text.titleLarge,
         ),
         if (previous case final previous?) ...<Widget>[
           const SizedBox(height: AppSpace.s1),
-          Text(
+          ScoreText(
             'Previous session: ${previous.score.round()}/100 '
             '(${sessionTimeLabel(context, previous.completedAt)})',
             style: text.bodyLarge,
@@ -74,6 +72,25 @@ class MotionScoreDetails extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How a screen reader says the scores in [text]: "76 out of 100" for
+/// "76/100".
+String spokenScores(String text) => text.replaceAllMapped(
+  RegExp(r'(\d+)/100\b'),
+  (Match score) => '${score[1]} out of 100',
+);
+
+/// Text with scores in it, such as "76/100".
+class ScoreText extends StatelessWidget {
+  const ScoreText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, semanticsLabel: spokenScores(text), style: style);
 }
 
 /// What a movement match score is.

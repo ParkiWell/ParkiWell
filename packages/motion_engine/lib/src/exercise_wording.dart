@@ -125,7 +125,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     outward: 'lifting your toes',
     back: 'lowering them',
     expectedCue: 'Lift the toes of both feet.',
-    bothSidesCue: 'Lift both feet together.',
+    bothSidesCue: 'Lift the toes of both feet together.',
     largerTip:
         'If comfortable, bring your toes slightly closer to your shins while keeping your heels down.',
     slowerTip: 'Try lowering your toes slowly until they rest on the floor.',
