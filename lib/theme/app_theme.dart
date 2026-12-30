@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_transitions.dart';
+
 /// Corner radii in logical pixels.
 class AppRadius {
   AppRadius._();
@@ -25,6 +27,8 @@ class AppRadius {
 class AppSpace {
   AppSpace._();
 
+  /// Between two lines that read as one, such as a name and its unit.
+  static const double hair = 2;
   static const double s1 = 4;
   static const double s2 = 8;
   static const double s3 = 12;
@@ -48,9 +52,63 @@ class AppSpace {
   /// Gap between two groups on a page.
   static const double section = 32;
 
-  /// Minimum height of a primary control. Larger than the 48 pixel
-  /// accessibility floor because the primary users have tremor.
+  /// Smallest side of anything that takes a tap.
+  static const double target = 48;
+
+  /// Minimum height of a primary control. Larger than [target] because the
+  /// primary users have tremor.
   static const double control = 56;
+
+  /// Minimum height of a row in a list.
+  static const double row = 64;
+
+  /// Widest a bottom sheet grows.
+  static const double sheetMaxWidth = 620;
+
+  /// Widest a dialog grows.
+  static const double dialogMaxWidth = 460;
+
+  /// Padding of an item in a popup menu.
+  static const EdgeInsets menuItem = EdgeInsets.symmetric(horizontal: 20);
+}
+
+/// Widths of an outline in logical pixels.
+class AppEdge {
+  AppEdge._();
+
+  /// The limit of a control that is not selected.
+  static const double control = 1.2;
+
+  /// A selected segment, and every edge that Increase Contrast adds.
+  static const double strong = 1.5;
+
+  /// The ring of keyboard focus.
+  static const double focus = 3;
+}
+
+/// Durations and the curve of motion in the interface.
+///
+/// The camera session, the opening of the app, and timers have their own
+/// timing. Every animation also stops under Reduce Motion.
+class AppMotion {
+  AppMotion._();
+
+  /// A control that answers a finger.
+  static const Duration press = Duration(milliseconds: 120);
+
+  /// A change of color or of one small part.
+  static const Duration quick = Duration(milliseconds: 200);
+
+  /// Something that moves, opens, or takes the place of something else.
+  static const Duration standard = Duration(milliseconds: 260);
+
+  /// A change of the whole screen.
+  static const Duration slow = Duration(milliseconds: 420);
+
+  static const Curve curve = Curves.easeOutCubic;
+
+  /// Size of a card or a button under a finger.
+  static const double pressScale = 0.98;
 }
 
 /// The type family of ParkiWell, shared with the website.
@@ -85,8 +143,15 @@ class AppTheme {
     secondary: Color(0xFF0C8481),
     secondaryLight: Color(0xFF2ECFC0),
     secondaryDark: Color(0xFF0F7876),
+    // Label of a tinted button: 6.6:1 on the tint over white.
+    primaryTint: Color(0x1F2763E6),
+    onPrimaryTint: Color(0xFF1949B8),
+    canvasTop: Color(0xFFE6EFFF),
     background: Color(0xFFF3F7FF),
     surface: Color(0xFFFFFFFF),
+    surfaceRaised: Color(0xFFFFFFFF),
+    surfaceSheet: Color(0xFFFFFFFF),
+    surfaceMenu: Color(0xFFFFFFFF),
     surfaceVariant: Color(0xFFEBF1FF),
     // 17.9:1.
     textPrimary: Color(0xFF0F172A),
@@ -132,8 +197,17 @@ class AppTheme {
     secondary: Color(0xFF2ED9D1),
     secondaryLight: Color(0xFF74E8E0),
     secondaryDark: Color(0xFF1C9F9A),
+    // Label of a tinted button: 5.6:1 on the tint over a raised card.
+    primaryTint: Color(0x3D6FA4FF),
+    onPrimaryTint: Color(0xFF96BEFF),
+    canvasTop: Color(0xFF0D1830),
     background: Color(0xFF070C17),
+    // Dark surfaces separate by tone. Each layer above the page is lighter
+    // than the one below it. Tertiary text keeps 6.9:1 on the lightest.
     surface: Color(0xFF141F34),
+    surfaceRaised: Color(0xFF192641),
+    surfaceSheet: Color(0xFF1A2740),
+    surfaceMenu: Color(0xFF1D2B47),
     surfaceVariant: Color(0xFF1D2B47),
     // 15.7:1.
     textPrimary: Color(0xFFF8FAFC),
@@ -178,26 +252,47 @@ class AppTheme {
     const Color(0xFF9DB1D1),
   );
 
-  static ThemeData lightTheme() => _buildTheme(lightColors, Brightness.light);
+  static ThemeData lightTheme({bool bold = false}) =>
+      _buildTheme(lightColors, Brightness.light, bold: bold);
 
-  static ThemeData darkTheme() => _buildTheme(darkColors, Brightness.dark);
+  static ThemeData darkTheme({bool bold = false}) =>
+      _buildTheme(darkColors, Brightness.dark, bold: bold);
 
   /// The themes for `highContrastTheme` and `highContrastDarkTheme` of the app.
-  static ThemeData highContrastLightTheme() =>
-      _buildTheme(highContrastLightColors, Brightness.light);
+  static ThemeData highContrastLightTheme({bool bold = false}) =>
+      _buildTheme(highContrastLightColors, Brightness.light, bold: bold);
 
-  static ThemeData highContrastDarkTheme() =>
-      _buildTheme(highContrastDarkColors, Brightness.dark);
+  static ThemeData highContrastDarkTheme({bool bold = false}) =>
+      _buildTheme(highContrastDarkColors, Brightness.dark, bold: bold);
 
-  static ThemeData _buildTheme(AppColors colors, Brightness brightness) {
+  /// With [bold] each weight is one step heavier, for the Bold Text setting.
+  static ThemeData _buildTheme(
+    AppColors colors,
+    Brightness brightness, {
+    required bool bold,
+  }) {
     final isDark = brightness == Brightness.dark;
-    final textTheme = _buildTextTheme(colors);
+    final isHighContrast = colors.hairline == colors.border;
+    final textTheme = _buildTextTheme(colors, bold: bold);
+    TextStyle text(
+      double size,
+      FontWeight weight,
+      Color color, {
+      double? tracking,
+      double? height,
+    }) => _text(
+      size,
+      bold ? bolder(weight) : weight,
+      color,
+      tracking: tracking,
+      height: height,
+    );
     final filledBackground = colors.primary;
     const buttonShape = StadiumBorder();
-    const buttonLabel = TextStyle(
+    final buttonLabel = TextStyle(
       fontFamily: kAppFontFamily,
       fontSize: 17,
-      fontWeight: FontWeight.w700,
+      fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
     );
     const buttonPadding = EdgeInsets.symmetric(horizontal: 24, vertical: 14);
     const buttonMinimum = Size(64, AppSpace.control);
@@ -247,6 +342,7 @@ class AppTheme {
               ),
       scaffoldBackgroundColor: colors.background,
       canvasColor: colors.background,
+      pageTransitionsTheme: appPageTransitions,
       // Ripples read as Android. A plain highlight suits both platforms.
       splashFactory: NoSplash.splashFactory,
       highlightColor: colors.textPrimary.withValues(alpha: 0.06),
@@ -273,7 +369,7 @@ class AppTheme {
         systemOverlayStyle: isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
-        titleTextStyle: _text(
+        titleTextStyle: text(
           17,
           FontWeight.w600,
           colors.textPrimary,
@@ -323,14 +419,14 @@ class AppTheme {
           minimumSize: buttonMinimum,
           padding: buttonPadding,
           shape: buttonShape,
-          side: BorderSide(color: colors.border, width: 1.2),
+          side: BorderSide(color: colors.border, width: AppEdge.control),
           textStyle: buttonLabel,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: colors.primary,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size.square(AppSpace.target),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: buttonShape,
           textStyle: buttonLabel,
@@ -339,14 +435,14 @@ class AppTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: colors.textPrimary,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size.square(AppSpace.target),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colors.inputBackground,
-        border: inputBorder(colors.inputBorder, 1.2),
-        enabledBorder: inputBorder(colors.inputBorder, 1.2),
+        border: inputBorder(colors.inputBorder, AppEdge.control),
+        enabledBorder: inputBorder(colors.inputBorder, AppEdge.control),
         focusedBorder: inputBorder(colors.inputFocusBorder, 2),
         errorBorder: inputBorder(colors.error, 1.4),
         focusedErrorBorder: inputBorder(colors.error, 2),
@@ -354,13 +450,13 @@ class AppTheme {
           horizontal: 16,
           vertical: 16,
         ),
-        labelStyle: _text(16, FontWeight.w400, colors.textSecondary),
+        labelStyle: text(16, FontWeight.w400, colors.textSecondary),
         // A floated label draws at 0.75 of this size, so 18 keeps it at
         // 13.5 pixels.
-        floatingLabelStyle: _text(18, FontWeight.w600, colors.primary),
-        hintStyle: _text(17, FontWeight.w400, colors.textTertiary),
-        errorStyle: _text(14, FontWeight.w500, colors.error, height: 1.3),
-        helperStyle: _text(14, FontWeight.w400, colors.textTertiary),
+        floatingLabelStyle: text(18, FontWeight.w600, colors.primary),
+        hintStyle: text(17, FontWeight.w400, colors.textTertiary),
+        errorStyle: text(14, FontWeight.w500, colors.error, height: 1.3),
+        helperStyle: text(14, FontWeight.w400, colors.textTertiary),
         prefixIconColor: colors.textSecondary,
         suffixIconColor: colors.textSecondary,
       ),
@@ -371,21 +467,29 @@ class AppTheme {
         shape: const StadiumBorder(),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: colors.surface,
+        backgroundColor: colors.surfaceSheet,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.gutter,
+          vertical: AppSpace.s6,
+        ),
+        constraints: const BoxConstraints(
+          minWidth: 280,
+          maxWidth: AppSpace.dialogMaxWidth,
+        ),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.dialog),
           side: BorderSide(color: colors.hairline),
         ),
-        titleTextStyle: _text(
+        titleTextStyle: text(
           21,
           FontWeight.w700,
           colors.textPrimary,
           tracking: -0.3,
           height: 1.25,
         ),
-        contentTextStyle: _text(
+        contentTextStyle: text(
           16,
           FontWeight.w400,
           colors.textSecondary,
@@ -393,16 +497,21 @@ class AppTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colors.surface,
-        modalBackgroundColor: colors.surface,
+        backgroundColor: colors.surfaceSheet,
+        modalBackgroundColor: colors.surfaceSheet,
+        constraints: const BoxConstraints(maxWidth: AppSpace.sheetMaxWidth),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         modalElevation: 0,
         dragHandleColor: colors.border,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
+        dragHandleSize: const Size(40, 5),
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
           ),
+          side: isHighContrast
+              ? BorderSide(color: colors.border, width: AppEdge.strong)
+              : BorderSide.none,
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -416,7 +525,7 @@ class AppTheme {
         elevation: 0,
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actionTextColor: isDark ? colors.primary : const Color(0xFF96BEFF),
-        contentTextStyle: _text(
+        contentTextStyle: text(
           16,
           FontWeight.w500,
           isDark ? colors.textPrimary : Colors.white,
@@ -450,7 +559,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.chip),
         ),
-        labelStyle: _text(15, FontWeight.w600, colors.textPrimary),
+        labelStyle: text(15, FontWeight.w600, colors.textPrimary),
       ),
       datePickerTheme: DatePickerThemeData(
         backgroundColor: colors.surface,
@@ -468,22 +577,25 @@ class AppTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: colors.surface,
+        color: colors.surfaceMenu,
         surfaceTintColor: Colors.transparent,
-        elevation: 6,
-        shadowColor: colors.shadow,
+        // A menu lies over content of its own tone, so its shadow is darker
+        // than that of a card.
+        elevation: 12,
+        shadowColor: isDark ? Colors.black : const Color(0x990F172A),
+        menuPadding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
-          side: BorderSide(color: colors.hairline),
+          side: BorderSide(color: isDark ? colors.hairline : colors.divider),
         ),
-        textStyle: _text(16, FontWeight.w500, colors.textPrimary),
+        textStyle: text(16, FontWeight.w500, colors.textPrimary),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: isDark ? colors.surfaceVariant : colors.textPrimary,
           borderRadius: BorderRadius.circular(10),
         ),
-        textStyle: _text(
+        textStyle: text(
           14,
           FontWeight.w500,
           isDark ? colors.textPrimary : Colors.white,
@@ -502,19 +614,32 @@ class AppTheme {
   /// or a card are semibold, and text is regular. Nunito Sans has a smaller
   /// lowercase than a system face, so the text sizes are at the upper end of
   /// the usual range.
-  static TextTheme _buildTextTheme(AppColors colors) {
+  static TextTheme _buildTextTheme(AppColors colors, {required bool bold}) {
     final ink = colors.textPrimary;
+    TextStyle text(
+      double size,
+      FontWeight weight,
+      Color color, {
+      double? tracking,
+      double? height,
+    }) => _text(
+      size,
+      bold ? bolder(weight) : weight,
+      color,
+      tracking: tracking,
+      height: height,
+    );
     return TextTheme(
       // Numbers that stand alone.
-      displayLarge: _text(
+      displayLarge: text(
         56,
         FontWeight.w800,
         ink,
         tracking: -1.4,
         height: 1.08,
       ),
-      displayMedium: _text(44, FontWeight.w800, ink, tracking: -1, height: 1.1),
-      displaySmall: _text(
+      displayMedium: text(44, FontWeight.w800, ink, tracking: -1, height: 1.1),
+      displaySmall: text(
         34,
         FontWeight.w700,
         ink,
@@ -522,21 +647,21 @@ class AppTheme {
         height: 1.14,
       ),
       // The title of a tab, a screen, and a sheet or a dialog.
-      headlineLarge: _text(
+      headlineLarge: text(
         30,
         FontWeight.w800,
         ink,
         tracking: -0.5,
         height: 1.2,
       ),
-      headlineMedium: _text(
+      headlineMedium: text(
         27,
         FontWeight.w700,
         ink,
         tracking: -0.4,
         height: 1.22,
       ),
-      headlineSmall: _text(
+      headlineSmall: text(
         23,
         FontWeight.w700,
         ink,
@@ -544,15 +669,15 @@ class AppTheme {
         height: 1.26,
       ),
       // The heading of a section, a card, and a row.
-      titleLarge: _text(20, FontWeight.w700, ink, tracking: -0.2, height: 1.3),
-      titleMedium: _text(
+      titleLarge: text(20, FontWeight.w700, ink, tracking: -0.2, height: 1.3),
+      titleMedium: text(
         18,
         FontWeight.w600,
         ink,
         tracking: -0.15,
         height: 1.32,
       ),
-      titleSmall: _text(
+      titleSmall: text(
         16.5,
         FontWeight.w600,
         ink,
@@ -560,21 +685,24 @@ class AppTheme {
         height: 1.35,
       ),
       // Text, supporting text, and metadata.
-      bodyLarge: _text(17, FontWeight.w400, ink, height: 1.45),
-      bodyMedium: _text(
-        16,
-        FontWeight.w400,
-        colors.textSecondary,
-        height: 1.45,
-      ),
-      bodySmall: _text(14.5, FontWeight.w400, colors.textTertiary, height: 1.4),
+      bodyLarge: text(17, FontWeight.w400, ink, height: 1.45),
+      bodyMedium: text(16, FontWeight.w400, colors.textSecondary, height: 1.45),
+      bodySmall: text(14.5, FontWeight.w400, colors.textTertiary, height: 1.4),
       // Buttons, small labels, and tags.
-      labelLarge: _text(17, FontWeight.w700, ink),
-      labelMedium: _text(15, FontWeight.w600, colors.textSecondary),
-      labelSmall: _text(13.5, FontWeight.w600, colors.textTertiary),
+      labelLarge: text(17, FontWeight.w700, ink),
+      labelMedium: text(15, FontWeight.w600, colors.textSecondary),
+      labelSmall: text(13.5, FontWeight.w600, colors.textTertiary),
     );
   }
 }
+
+/// [weight], one step heavier. The lightest text gains two, because a step from
+/// regular to medium does not show in Nunito Sans.
+FontWeight bolder(FontWeight weight) => switch (weight.value) {
+  < 600 => FontWeight.w600,
+  600 => FontWeight.w700,
+  _ => FontWeight.w800,
+};
 
 class _SwitchAdaptation extends Adaptation<SwitchThemeData> {
   final AppColors colors;
@@ -614,11 +742,23 @@ class AppColors {
   final Color secondaryLight;
   final Color secondaryDark;
 
-  /// Page canvas.
+  /// Fill and label of a tinted button, one step below a filled one.
+  final Color primaryTint;
+  final Color onPrimaryTint;
+
+  /// Page canvas, and its color at the top of the screen.
   final Color background;
+  final Color canvasTop;
 
   /// Solid surface that carries text.
   final Color surface;
+
+  /// A card that acts, over [surface] in dark mode.
+  final Color surfaceRaised;
+
+  /// Ground of a sheet or a dialog.
+  final Color surfaceSheet;
+  final Color surfaceMenu;
   final Color surfaceVariant;
 
   final Color textPrimary;
@@ -671,8 +811,14 @@ class AppColors {
     required this.secondary,
     required this.secondaryLight,
     required this.secondaryDark,
+    required this.primaryTint,
+    required this.onPrimaryTint,
+    required this.canvasTop,
     required this.background,
     required this.surface,
+    required this.surfaceRaised,
+    required this.surfaceSheet,
+    required this.surfaceMenu,
     required this.surfaceVariant,
     required this.textPrimary,
     required this.textSecondary,
@@ -709,8 +855,15 @@ class AppColors {
     secondary: secondary,
     secondaryLight: secondaryLight,
     secondaryDark: secondaryDark,
+    primaryTint: primaryTint,
+    onPrimaryTint: onPrimaryTint,
+    // The canvas is flat, so its contrast is the same everywhere.
+    canvasTop: background,
     background: background,
     surface: surface,
+    surfaceRaised: surface,
+    surfaceSheet: surfaceSheet,
+    surfaceMenu: surfaceMenu,
     surfaceVariant: surfaceVariant,
     textPrimary: textPrimary,
     textSecondary: textPrimary,

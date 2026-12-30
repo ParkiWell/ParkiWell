@@ -4,6 +4,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart'
     show GroupedRow, GroupedSection, scaledIconSize;
 import '../widgets/modern_button.dart';
@@ -131,11 +132,8 @@ class TermsAgreement extends StatelessWidget {
 /// Lists the documents that apply to everyone.
 void showLegalDocuments(BuildContext context) {
   HapticUtils.lightImpact();
-  showModalBottomSheet<void>(
+  showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 560),
     builder: (sheet) => SheetFrame(
       title: 'Terms and privacy',
       child: SingleChildScrollView(

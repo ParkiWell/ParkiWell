@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart';
@@ -92,11 +93,8 @@ Future<FilterOption<T>?> showFilterSheet<T>(
   required String title,
   required T? selected,
   required List<FilterOption<T>> options,
-}) => showModalBottomSheet<FilterOption<T>>(
+}) => showAppSheet<FilterOption<T>>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 620),
   builder: (context) => SheetFrame(
     title: title,
     child: ListView.separated(

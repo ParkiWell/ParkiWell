@@ -16,6 +16,7 @@ import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -190,8 +191,7 @@ void main() {
       await pumpScreen(tester, const ManageScreen());
       final take = find.widgetWithText(ModernButton, 'Mark as taken');
 
-      Future<void> read() =>
-          waitInRealTime(tester, const Duration(milliseconds: 650));
+      Future<void> read() => tester.pump(kTouchSettle * 2);
 
       await tapLive(tester, take);
       expect(find.text('Record another dose?'), findsOneWidget);
@@ -200,7 +200,7 @@ void main() {
         findsOneWidget,
       );
       // The second tap of a tremor answers nothing.
-      await tapLive(tester, find.text('Record another dose'));
+      await tester.tapAt(tester.getCenter(find.text('Record another dose')));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Record another dose?'), findsOneWidget);
       expect(singleton.medicationEvents, hasLength(1));

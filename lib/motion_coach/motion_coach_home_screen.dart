@@ -12,6 +12,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/liquid_glass.dart';
@@ -121,12 +122,9 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
 
   Future<void> _analyzeVideo() async {
     HapticUtils.lightImpact();
-    final exercise = await showModalBottomSheet<MotionExerciseDefinition>(
+    final exercise = await showAppSheet<MotionExerciseDefinition>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 620),
       builder: (_) => const _ExercisePicker(),
     );
     if (exercise == null || !mounted) return;

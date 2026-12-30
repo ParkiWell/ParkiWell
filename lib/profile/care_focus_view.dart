@@ -4,6 +4,7 @@ import '../Manage/choice_tile.dart';
 import '../services/care_focus.dart';
 import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
@@ -23,13 +24,10 @@ import '../widgets/sheet_frame.dart';
     };
 
 /// Opens the choice of health priorities. Each tap is saved at once.
-Future<void> showCareFocusSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const _CareFocusSheet(),
-    );
+Future<void> showCareFocusSheet(BuildContext context) => showAppSheet<void>(
+  context: context,
+  builder: (_) => const _CareFocusSheet(),
+);
 
 class _CareFocusSheet extends StatelessWidget {
   const _CareFocusSheet();

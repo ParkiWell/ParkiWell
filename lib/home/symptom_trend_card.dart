@@ -9,7 +9,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
-import '../widgets/liquid_glass.dart' show surfaceShadow;
+import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart' show TextActionButton;
 
 /// What was recorded in a period, and how severe one symptom was over time.
@@ -149,16 +149,10 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colors.hairline),
-        boxShadow: surfaceShadow(context),
-      ),
+      decoration: surfaceDecoration(context),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.card,

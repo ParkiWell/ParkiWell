@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
-import '../widgets/liquid_glass.dart' show GlassSurface;
+import '../widgets/liquid_glass.dart' show SurfaceCard;
 import '../widgets/weekly_goal.dart';
 
 /// Practice this week against the weekly goals. The card opens Practice.
@@ -16,7 +16,7 @@ class WeekPracticeCard extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     hint: 'Opens Practice',
-    child: GlassSurface(
+    child: SurfaceCard(
       onTap: onOpen,
       padding: const EdgeInsets.all(AppSpace.card),
       child: Column(

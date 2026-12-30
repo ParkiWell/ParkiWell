@@ -204,8 +204,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   Widget _buildForm(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      padding: pagePadding(context),
+    return PageScroll(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

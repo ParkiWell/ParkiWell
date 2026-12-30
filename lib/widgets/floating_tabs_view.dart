@@ -71,10 +71,8 @@ class FloatingTabsView extends StatelessWidget {
             child: _FloatingTabsScope(
               visibleTop: visibleTop,
               child: AnimatedSwitcher(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
-                switchInCurve: Curves.easeOutCubic,
+                duration: reduceMotion ? Duration.zero : AppMotion.quick,
+                switchInCurve: AppMotion.curve,
                 switchOutCurve: Curves.easeInCubic,
                 child: child,
               ),
@@ -91,6 +89,7 @@ class FloatingTabsView extends StatelessWidget {
             child: SegmentedTabs(
               labels: labels,
               index: index,
+              floating: true,
               onChanged: (next) {
                 if (next == index) return;
                 HapticUtils.selectionClick();

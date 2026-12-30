@@ -15,6 +15,7 @@ import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/recovery_log_sheet.dart';
+import '../widgets/updates_while_shown.dart';
 
 /// The Practice tab: suggestions and goals for the week, and the history of
 /// completed sessions.
@@ -29,7 +30,7 @@ class RecoveryScreen extends StatefulWidget {
 }
 
 class _RecoveryScreenState extends State<RecoveryScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, UpdatesWhileShown {
   static const int _planView = 0;
   static const int _historyView = 1;
 
@@ -68,7 +69,12 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     if (!mounted || RecoverySnapshot.versionOf(singleton) == _data.version) {
       return;
     }
-    setState(() => _data = RecoverySnapshot.read(singleton));
+    updateWhenShown();
+  }
+
+  @override
+  void applyUpdate() {
+    _data = RecoverySnapshot.read(singleton);
     if (_view == _historyView) unawaited(_loadMotionHistory());
   }
 

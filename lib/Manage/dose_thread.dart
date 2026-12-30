@@ -43,14 +43,8 @@ class DoseThread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colors.hairline),
-        boxShadow: surfaceShadow(context),
-      ),
+      decoration: surfaceDecoration(context),
       child: Material(
         color: Colors.transparent,
         clipBehavior: Clip.antiAlias,

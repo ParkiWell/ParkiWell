@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../services/app_logger.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/app_modal.dart';
 import 'motion_coach_consent.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
@@ -185,7 +186,7 @@ Future<void> _explainPickerError(
             'Try again, or choose a video you already have.',
           )
         : ("Couldn't open the video", 'Try again, or choose another video.');
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
         scrollable: true,

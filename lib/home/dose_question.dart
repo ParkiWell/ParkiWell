@@ -1,15 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../services/today_plan.dart';
 import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import 'dose_recorder.dart';
-
-/// How long the question ignores answers after it opens. The second tap of a
-/// tremor lands on it while the person is not reading it yet.
-const Duration _unread = Duration(milliseconds: 600);
 
 /// Saves [mark] for [doses]. When a medication is already recorded as taken near
 /// that time, the person first says whether this is one more dose.
@@ -56,19 +50,13 @@ Future<bool> _isAnotherDose(
       '${dose.name} is already recorded as taken at ${clockTime(context, time)}'
           '${DateUtils.isSameDay(time, now) ? '' : ' on ${shortDate(time, now)}'}.',
   ];
-  while (context.mounted) {
-    var isRead = false;
-    final reading = Timer(_unread, () => isRead = true);
-    final answer = await showChoiceDialog<bool>(
-      context,
-      title: 'Record another dose?',
-      message: recorded.join('\n'),
-      primary: const DialogChoice('Keep one record', false),
-      others: const [DialogChoice('Record another dose', true)],
-      cancelLabel: null,
-    );
-    reading.cancel();
-    if (isRead) return answer ?? false;
-  }
-  return false;
+  final answer = await showChoiceDialog<bool>(
+    context,
+    title: 'Record another dose?',
+    message: recorded.join('\n'),
+    primary: const DialogChoice('Keep one record', false),
+    others: const [DialogChoice('Record another dose', true)],
+    cancelLabel: null,
+  );
+  return answer ?? false;
 }

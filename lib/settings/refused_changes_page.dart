@@ -116,8 +116,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
         onPressed: _retry,
       ),
       body: Builder(
-        builder: (context) => ListView.separated(
-          padding: pagePadding(context),
+        builder: (context) => PageScroll.builder(
           itemCount: _changes.length + 2,
           separatorBuilder: (_, index) => index == 0 || index >= _changes.length
               ? const SizedBox(height: AppSpace.s6)
