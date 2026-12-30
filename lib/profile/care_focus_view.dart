@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/choice_tile.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
@@ -11,6 +10,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_tile.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 

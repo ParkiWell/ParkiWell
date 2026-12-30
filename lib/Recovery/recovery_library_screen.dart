@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../widgets/choice_pill.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -10,6 +9,7 @@ import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_pill.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/labeled_field.dart';

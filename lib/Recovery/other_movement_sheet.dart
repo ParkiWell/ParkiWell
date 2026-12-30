@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../widgets/app_feedback.dart' show FieldError;
 import '../widgets/choice_pill.dart';
-import '../widgets/dose_time_fields.dart';
 import '../services/app_logger.dart';
 import '../services/practice_week.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_feedback.dart' show FieldError;
 import '../widgets/app_modal.dart';
+import '../widgets/dose_time_fields.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
