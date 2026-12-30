@@ -597,6 +597,7 @@ class _DoseBook {
         name: row.name.trim().isEmpty ? 'Medication' : row.name.trim(),
         details: row.details.trim(),
         schedule: MedicationSchedule.read(row),
+        isStopped: row.isStopped,
       );
     }
 
@@ -645,21 +646,26 @@ class _DoseBook {
 
     for (final medication in _medications.values) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
+      // After a flight to the west, the local time of a stop can be ahead. A
+      // stopped medication has no dose to come all the same.
+      bool isOver(DateTime due) => medication.isStopped && due.isAfter(_now);
       for (final slot in medication.schedule.slotsOn(day)) {
         final record = recordOfSlot(slot, records, now: _now);
         if (record != null) {
           matched.add(record);
-        } else if (_log.isRecordedElsewhere(
-          medication.id,
-          slot: slot,
-          day: day,
-          now: _now,
-        )) {
+        } else if (isOver(slot) ||
+            _log.isRecordedElsewhere(
+              medication.id,
+              slot: slot,
+              day: day,
+              now: _now,
+            )) {
           continue;
         }
         timed.add(medication.dose(slot: slot, record: record));
       }
       if (medication.schedule.hasAnytimeOn(day) &&
+          !isOver(_addDays(day, 1)) &&
           !records.any((record) => _sameDay(record.scheduledAt, day)) &&
           !_log.isRecordedElsewhere(medication.id, day: day, now: _now)) {
         untimed.add(medication.dose());
@@ -749,12 +755,14 @@ class _Medication {
   final String name;
   final String details;
   final MedicationSchedule schedule;
+  final bool isStopped;
 
   const _Medication({
     required this.id,
     required this.name,
     required this.details,
     required this.schedule,
+    required this.isStopped,
   });
 
   /// A dose of this medication. A recorded one has the name it was recorded
