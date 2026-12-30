@@ -64,9 +64,12 @@ MotionMessage framingMessage(
 }
 
 /// A second hint for someone who has not managed to get into view for a
-/// while, or null.
+/// while, or null. With two people in view it comes at once, because the
+/// second one may be there for safety and should not leave.
 String? framingHelp(MotionRoutineController controller) =>
-    !controller.isFramingStuck
+    controller.framingStatus == MotionFramingStatus.multiplePeople
+    ? 'Stay in the middle. A helper can stand at your side.'
+    : !controller.isFramingStuck
     ? null
     : switch (controller.framingStatus) {
         MotionFramingStatus.showLowerBody || MotionFramingStatus.showMoreBody

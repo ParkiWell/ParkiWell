@@ -68,6 +68,12 @@ void main() {
     );
   }
 
+  test('a second person hears where to stand', () {
+    final (String text, String? help) = wordsFor(0.4, people: 2);
+    expect(text, 'Make sure only you are in view');
+    expect(help, 'Stay in the middle. A helper can stand at your side.');
+  });
+
   test('a covered hand asks for light, and a cut-off one for distance', () {
     final (String, String?) covered = wordsFor(0.6);
     expect(covered.$1, "The camera can't see your hands clearly");
@@ -76,12 +82,6 @@ void main() {
     final (String text, String? help) = wordsFor(1.03);
     expect(text, 'Move back to show your hands');
     expect(help, 'You can also move the phone farther away.');
-  });
-
-  test('two people are not told about light', () {
-    final (String text, String? help) = wordsFor(0.6, people: 2);
-    expect(text, 'Make sure only you are in view');
-    expect(help, isNull);
   });
 
   testWidgets('every hint fits beside the button', (tester) async {
