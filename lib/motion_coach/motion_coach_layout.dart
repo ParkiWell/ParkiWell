@@ -22,6 +22,9 @@ const Color motionStageBlue = Color(0xFF0D2A6B);
 /// Marks what is being measured: the joints, the ring, and praise.
 const Color motionFollow = Color(0xFF5CE1E6);
 
+/// The frame of the picture while the coach cannot see enough of the person.
+const Color motionLost = Color(0xFFFFB347);
+
 /// An action on [motionNight] that loses something.
 const Color motionDanger = Color(0xFFFF8A8A);
 
@@ -163,6 +166,43 @@ double motionHeadlineSize(BuildContext context) {
   return MediaQuery.textScalerOf(context).scale(base).clamp(base, base * 1.2);
 }
 
+/// Sizes of a live session, which is seen from 2 to 3 meters away.
+///
+/// At that distance only a sign, one or two words, and a number can be read.
+/// Whole sentences are for the voice and for someone near the phone.
+@immutable
+class MotionLiveSizes {
+  const MotionLiveSizes._({
+    required this.message,
+    required this.row,
+    required this.count,
+  });
+
+  factory MotionLiveSizes.of(BuildContext context) {
+    final Size screen = MediaQuery.sizeOf(context);
+    if (screen.shortestSide >= 600 && screen.height >= 900) {
+      return const MotionLiveSizes._(message: 156, row: 260, count: 210);
+    }
+    if (screen.height >= 740) {
+      return const MotionLiveSizes._(message: 132, row: 190, count: 160);
+    }
+    if (screen.height >= 620) {
+      return const MotionLiveSizes._(message: 108, row: 160, count: 160);
+    }
+    return const MotionLiveSizes._(message: 84, row: 124, count: 112);
+  }
+
+  /// Height of the message, and of the row with the count and the guide.
+  final double message;
+  final double row;
+
+  /// Font size of the count.
+  final double count;
+
+  /// Font size of the words in a message, before they shrink to fit.
+  static const double words = 68;
+}
+
 /// Shows [text] whole in the space it gets, at [maximumSize] or smaller.
 ///
 /// The size includes the text size setting, so the setting is not applied a
@@ -174,12 +214,14 @@ class MotionFittedText extends StatelessWidget {
     required this.maximumSize,
     required this.style,
     this.textAlign,
+    this.lineHeight = 1.12,
   });
 
   final String text;
   final double maximumSize;
   final TextStyle style;
   final TextAlign? textAlign;
+  final double lineHeight;
 
   static const double _minimumSize = 18;
 
@@ -190,8 +232,9 @@ class MotionFittedText extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         TextStyle sized = base.copyWith(
           fontSize: maximumSize,
-          height: 1.12,
-          letterSpacing: -0.4,
+          height: lineHeight,
+          // Large letters look too far apart at the spacing of small ones.
+          letterSpacing: maximumSize > 50 ? -1.6 : -0.4,
         );
         final TextPainter painter = TextPainter(
           textDirection: Directionality.of(context),
@@ -240,22 +283,29 @@ class MotionRoundButton extends StatelessWidget {
   static const double size = 60;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: Material(
-      color: color,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed == null
-            ? null
-            : () {
-                HapticUtils.lightImpact();
-                onPressed!();
-              },
-        child: SizedBox.square(
-          dimension: dimension,
-          child: Icon(icon, color: Colors.white, size: dimension * 0.44),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    enabled: onPressed != null,
+    label: label,
+    child: Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Material(
+        color: color,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed == null
+              ? null
+              : () {
+                  HapticUtils.lightImpact();
+                  onPressed!();
+                },
+          child: SizedBox.square(
+            dimension: dimension,
+            child: Icon(icon, color: Colors.white, size: dimension * 0.44),
+          ),
         ),
       ),
     ),

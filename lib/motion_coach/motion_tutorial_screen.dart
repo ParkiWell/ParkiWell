@@ -735,7 +735,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       actions: <Widget>[
         if (problem?.offersSettings ?? false)
           MotionCapsuleButton(
-            label: 'Open settings',
+            label: 'Open device settings',
             onPressed: () => unawaited(AppSettings.openAppSettings()),
           )
         else if (problem?.remedy != MotionRemedy.none)
@@ -846,12 +846,12 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       MotionGaugeRing.inset + 16,
       MotionGaugeRing.inset + 16,
     ),
-    child: ValueListenableBuilder<MotionGauge>(
-      valueListenable: _controller.gauge,
-      builder: (BuildContext context, MotionGauge gauge, _) =>
+    child: MotionWhileStill(
+      gauge: _controller.gauge,
+      builder: (BuildContext context, {required bool isStill}) =>
           MotionCorrectionCard(
             // It steps aside while the arms are moving.
-            you: gauge.progress < 0.25 ? _smallPose : null,
+            you: isStill ? _smallPose : null,
             guide: widget.library.guidePoses?[_exercise.exerciseId],
             exercise: _exercise,
           ),
@@ -864,7 +864,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     (_Step.raise, _) => 'Raise both arms, then lower them',
     (_Step.pace, _Moment.watch) => 'Next, move with the instructor',
     (_Step.pace, _) => 'Raise your arms with the instructor',
-    (_Step.suggestion, _Moment.watch) => 'See how movement feedback works',
+    (_Step.suggestion, _Moment.watch) => 'See how a suggestion works',
     (_Step.suggestion, _) => 'Raise your arms only halfway',
   };
 
@@ -894,23 +894,20 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         _moment != _Moment.watch;
     return MotionSessionPanel(
       headline: message == null
-          ? MotionPlainHeadline(text: _headline)
+          ? MotionPlainHeadline(text: _headline, isSpoken: true)
           : MotionMessageBand(message: message),
       status: counts
           ? MotionBigNumber(
               value: math.min(_counted, goal),
-              total: 'of $goal',
-              unit: goal == 1 ? 'rep' : 'reps',
+              target: goal,
               label: '${math.min(_counted, goal)} of $goal repetitions',
             )
           : MotionExerciseName(exercise: _exercise, help: _help),
-      controls: <Widget>[
-        MotionCapsuleButton(
-          label: 'Skip step',
-          isPrimary: false,
-          onPressed: _skipStep,
-        ),
-      ],
+      side: MotionCapsuleButton(
+        label: 'Skip step',
+        isPrimary: false,
+        onPressed: _skipStep,
+      ),
     );
   }
 }

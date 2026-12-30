@@ -73,7 +73,7 @@ void main() {
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
     await tester.pump();
-    expect(find.text("You're in view."), findsOneWidget);
+    expect(find.text("You're in view"), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
@@ -211,7 +211,7 @@ void main() {
       tester.semantics.increase(slider);
       await tester.pump();
     }
-    expect(find.text("You're in view."), findsOneWidget);
+    expect(find.text("You're in view"), findsOneWidget);
     // The haptic pattern of a finished lesson runs for a moment.
     await tester.pump(const Duration(seconds: 1));
     handle.dispose();

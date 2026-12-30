@@ -64,6 +64,7 @@ class AppIcons {
   static const video = CupertinoIcons.videocam;
   static const photoLibrary = CupertinoIcons.photo_on_rectangle;
   static const sound = CupertinoIcons.speaker_2;
+  static const soundOff = CupertinoIcons.speaker_slash;
 
   // Account and status.
   static const lock = CupertinoIcons.lock;

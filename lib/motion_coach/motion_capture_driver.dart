@@ -27,6 +27,11 @@ abstract interface class MotionCaptureDriver {
   });
   Widget buildPreview();
 
+  /// Turns the pose model off while nobody needs its answer, such as during a
+  /// pause. The camera stays open and its frames are dropped. It is on at
+  /// first.
+  void setMeasuring({required bool isOn});
+
   /// Start recording while frames keep arriving. When this throws, frames
   /// still arrive, so coaching can go on without a recording.
   Future<void> startRecording();
@@ -118,6 +123,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
   int _consecutiveDetectionFailures = 0;
   bool _persistentFailureReported = false;
   bool _processingFrame = false;
+  bool _isMeasuring = true;
   bool _disposed = false;
 
   @override
@@ -182,7 +188,18 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
     await controller.startImageStream(_handleImage);
     _throwIfDisposedDuringInitialize();
     controller.addListener(_onCameraValue);
-    _watch.start();
+    if (_isMeasuring) _watch.start();
+  }
+
+  @override
+  void setMeasuring({required bool isOn}) {
+    if (_isMeasuring == isOn || _disposed) return;
+    _isMeasuring = isOn;
+    if (!isOn) {
+      _watch.stop();
+    } else if (isInitialized && !_persistentFailureReported) {
+      _watch.start();
+    }
   }
 
   void _onCameraValue() {
@@ -236,7 +253,9 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       }
       rethrow;
     } finally {
-      if (!_disposed && !_persistentFailureReported) _watch.start();
+      if (!_disposed && !_persistentFailureReported && _isMeasuring) {
+        _watch.start();
+      }
     }
   }
 
@@ -322,7 +341,9 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       (description?.sensorOrientation ?? 0).abs() % 180 == 90;
 
   Future<void> _handleImage(CameraImage image) async {
-    if (_processingFrame || _disposed || _onSample == null) return;
+    if (_processingFrame || _disposed || !_isMeasuring || _onSample == null) {
+      return;
+    }
     _processingFrame = true;
     final int timestampMs = _clock.elapsedMilliseconds;
     try {
@@ -335,7 +356,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       );
       _consecutiveDetectionFailures = 0;
       _watch.onFrame();
-      if (!_disposed) {
+      if (!_disposed && _isMeasuring) {
         final bool swapsDimensions = _swapsDimensions(description);
         _onSample?.call(
           MotionPoseSample(
@@ -359,7 +380,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
           stackTrace,
         );
       }
-      if (!_disposed) {
+      if (!_disposed && _isMeasuring) {
         final bool swapsDimensions = _swapsDimensions(_description);
         _onSample?.call(
           MotionPoseSample(

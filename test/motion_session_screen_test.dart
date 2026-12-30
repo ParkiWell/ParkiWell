@@ -69,6 +69,15 @@ void main() {
     await tester.pump();
   }
 
+  /// Ends the exercise before its target, which asks first.
+  Future<void> endEarly(WidgetTester tester) async {
+    await tester.tap(find.text('Finish'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('End and view results'));
+    await tester.pump();
+  }
+
   void background(WidgetTester tester, AppLifecycleState state) =>
       tester.binding.handleAppLifecycleStateChanged(state);
 
@@ -89,10 +98,9 @@ void main() {
       await tester.pump();
 
       expect(driver.startCalls, 1);
-      expect(find.text('of 5'), findsOneWidget);
       expect(find.text('Follow the guide'), findsOneWidget);
       expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
-      expect(find.text('Recording'), findsOneWidget);
+      expect(find.bySemanticsLabel('Recording on this device'), findsOneWidget);
     });
 
     testWidgets('finishes a sentence before it counts', (tester) async {
@@ -145,7 +153,7 @@ void main() {
       }
       await tester.pump();
       expect(find.text('3'), findsNothing);
-      expect(find.text("You're in view."), findsOneWidget);
+      expect(find.text("You're in view"), findsOneWidget);
     });
 
     testWidgets('keeps a start button for people who prefer it', (
@@ -157,7 +165,7 @@ void main() {
       expect(driver.startCalls, 0, reason: 'nobody is in view yet');
       await startByHand(tester, body);
       expect(driver.startCalls, 1);
-      expect(find.text('of 5'), findsOneWidget);
+      expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
     });
 
     testWidgets('explains how to recover from denied camera access', (
@@ -173,7 +181,7 @@ void main() {
       expect(find.textContaining('Try again and allow access'), findsOneWidget);
       // Finding this app in the phone's settings by hand is a real barrier
       // for someone with a tremor.
-      expect(find.text('Open settings'), findsOneWidget);
+      expect(find.text('Open device settings'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(driver.disposeCalls, 1);
 
@@ -195,7 +203,7 @@ void main() {
         ),
       );
       expect(find.textContaining('needs a front camera'), findsOneWidget);
-      expect(find.text('Open settings'), findsNothing);
+      expect(find.text('Open device settings'), findsNothing);
       // Opening the camera again would fail in the same way.
       expect(find.text('Try again'), findsNothing);
       expect(find.text('Go back'), findsOneWidget);
@@ -250,7 +258,7 @@ void main() {
         body.raise();
       }
       await tester.pump();
-      expect(find.text('Session complete'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
       // The recording holds the end of the last movement.
       expect(driver.stopCalls, 0);
       body.wait(5);
@@ -273,7 +281,7 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
-      await tester.tap(find.text('Finish'));
+      await endEarly(tester);
       await tester.pumpAndSettle();
       expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
       expect(reports.all.single.samples, hasLength(repPhase.length));
@@ -288,12 +296,12 @@ void main() {
       );
       await startByHand(tester, body);
       expect(find.text('Not recording'), findsOneWidget);
-      expect(find.text('Recording'), findsNothing);
+      expect(find.bySemanticsLabel('Recording on this device'), findsNothing);
       body.raise();
       await tester.pump();
       expect(find.text('1'), findsOneWidget);
 
-      await tester.tap(find.text('Finish'));
+      await endEarly(tester);
       await tester.pumpAndSettle();
       expect(reports.all.single.videoPath, isEmpty);
       expect(reports.all.single.samples, hasLength(repPhase.length));
@@ -312,7 +320,11 @@ void main() {
       await tester.pump();
       expect(find.text('Session paused'), findsOneWidget);
       expect(
-        find.textContaining('1 completed repetition is saved'),
+        find.textContaining('Your repetition is kept while the app stays open'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('The camera stays on, and nothing is recorded'),
         findsOneWidget,
       );
       expect(driver.holdCalls, 1);
@@ -333,8 +345,9 @@ void main() {
 
       body.raise();
       await tester.pump();
-      expect(find.text('2'), findsOneWidget);
-      await tester.tap(find.text('Finish'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.bySemanticsLabel('2 of 5 repetitions'), findsOneWidget);
+      await endEarly(tester);
       await tester.pumpAndSettle();
       final List<MotionPoseSample> samples = reports.all.single.samples;
       expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
@@ -360,7 +373,7 @@ void main() {
       expect(driver.cancelCalls, 1);
       expect(driver.disposeCalls, 1);
       expect(
-        find.textContaining('there is no video of this session'),
+        find.textContaining('There is no video of this session'),
         findsOneWidget,
       );
 
@@ -416,8 +429,7 @@ void main() {
       body.raise();
       await tester.pump();
       driver.stopGate = Completer<void>();
-      await tester.tap(find.text('Finish'));
-      await tester.pump();
+      await endEarly(tester);
       background(tester, AppLifecycleState.paused);
       await tester.pump();
       expect(driver.cancelCalls, 0);
@@ -469,7 +481,7 @@ void main() {
       expect(find.text('Movement tracking stopped'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(find.text('End session and view results'), findsOneWidget);
-      expect(find.textContaining('1 completed repetition is'), findsOneWidget);
+      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
       expect(driver.disposeCalls, 1);
     });
 
@@ -495,12 +507,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('End and view results'));
       await tester.pumpAndSettle();
-      expect(find.text('Session ended'), findsOneWidget);
+      expect(find.text('Ended'), findsOneWidget);
 
       driver.initializeGate!.complete();
       await tester.pump();
       await tester.pump();
-      expect(find.text('Session ended'), findsOneWidget);
+      expect(find.text('Ended'), findsOneWidget);
       driver.disposeGate!.complete();
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
@@ -600,18 +612,20 @@ void main() {
       await tester.pump();
       const String sentence =
           'Raise your arms a little higher, if comfortable.';
-      expect(find.text('Raise your arms a little higher'), findsOneWidget);
+      expect(find.text('Higher'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^$sentence')), findsOneWidget);
+      // The correction takes the place of the number.
       expect(speaker.spoken.last, sentence);
-      expect(find.byType(MotionPoseCompare), findsOneWidget);
+      expect(speaker.spoken, isNot(contains('One.')));
       expect(find.text('1'), findsOneWidget);
-
-      // The picture leaves once the person moves, and the words stay.
-      body.lift(80);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      // Nothing covers the person while they move.
       expect(find.byType(MotionPoseCompare), findsNothing);
-      expect(find.text('Raise your arms a little higher'), findsOneWidget);
+
+      // The whole sentence and the picture wait for a pause at the phone.
+      await tester.tap(find.byTooltip('Pause session'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining(sentence), findsOneWidget);
     });
 
     testWidgets('says that tracking was lost and what to do', (tester) async {
@@ -621,14 +635,19 @@ void main() {
         ..raise()
         ..wait(6, wellFramed: false);
       await tester.pump();
-      expect(find.text('Move back to show your face'), findsOneWidget);
-      expect(find.text('Counting is paused.'), findsOneWidget);
+      expect(find.text('Move back'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Move back to show your face Counting is paused.',
+        ),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 1));
       expect(speaker.spoken.last, 'Move back to show your face');
 
       body.wait(8);
       await tester.pump();
-      expect(find.text('Counting is paused.'), findsNothing);
+      expect(find.text('Move back'), findsNothing);
       expect(find.text('1'), findsOneWidget);
     });
 

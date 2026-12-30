@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_session_cue.dart';
+import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/theme/app_icons.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+
+import 'real_font.dart';
 
 /// Every sentence the engine can send while [spec] is coached.
 List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
@@ -75,6 +78,57 @@ void main() {
     }
   });
 
+  test('every cue has one or two short words for across the room', () {
+    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+      for (final LiveExerciseCue cue in _cuesOf(exercise.engineSpec)) {
+        final String words = MotionMessage.fromCue(cue).words!;
+        expect(words.split(' ').length, lessThanOrEqualTo(2), reason: words);
+        expect(
+          words.split(' ').every((String word) => word.length <= 8),
+          isTrue,
+          reason: words,
+        );
+      }
+    }
+  });
+
+  testWidgets('those words are at least 64 points on an ordinary phone', (
+    tester,
+  ) async {
+    await loadAppFont();
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final Map<String, double> sizes = <String, double>{};
+    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+      for (final LiveExerciseCue cue in _cuesOf(exercise.engineSpec)) {
+        final MotionMessage message = MotionMessage.fromCue(cue);
+        if (sizes.containsKey(message.words)) continue;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme(),
+            home: Align(
+              alignment: Alignment.bottomCenter,
+              child: MotionSessionPanel(
+                headline: MotionMessageBand(message: message),
+                status: const SizedBox(),
+              ),
+            ),
+          ),
+        );
+        sizes[message.words!] = tester
+            .widget<Text>(find.text(message.words!))
+            .style!
+            .fontSize!;
+      }
+    }
+    expect(sizes, hasLength(greaterThan(15)));
+    expect(
+      sizes.entries.where((MapEntry<String, double> e) => e.value < 64),
+      isEmpty,
+    );
+  });
+
   test("keeps the engine's sentence when it is short, and always says it", () {
     final MotionMessage short = MotionMessage.fromCue(
       const LiveExerciseCue(
@@ -91,7 +145,8 @@ void main() {
         isCorrective: true,
       ),
     );
-    expect(long.text, 'Straighten your arms, if comfortable');
+    expect(long.text, 'Keep your arms a little straighter');
+    expect(long.detail, 'Only if comfortable.');
     expect(long.spoken, 'Keep your arms a little straighter, if comfortable.');
   });
 

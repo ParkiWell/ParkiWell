@@ -6,12 +6,24 @@ import 'motion_session_cue.dart';
 
 /// What to do next so that the coach can see enough, one step at a time.
 ///
-/// The words are read from 2 meters away and spoken as well.
+/// The sentence is spoken as well. [isAway] says that the session has paused
+/// because nobody was in view.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
   bool midMovement = false,
+  bool isAway = false,
 }) {
+  if (isAway &&
+      controller.framingStatus == MotionFramingStatus.lookingForPerson) {
+    return const MotionMessage(
+      tone: MotionMessageTone.lost,
+      icon: AppIcons.pause,
+      words: 'Paused',
+      text: 'Step back into view to continue.',
+      spoken: 'Paused. Step back into view to continue.',
+    );
+  }
   final bool seated = exercise.posture == MotionExercisePosture.seated;
   final MotionBodyPart? hidden = controller.hiddenPart;
   final String text = switch (controller.framingStatus) {
@@ -29,10 +41,24 @@ MotionMessage framingMessage(
     MotionFramingStatus.moveCloser => 'Come a little closer',
     MotionFramingStatus.ready => "You're in view.",
   };
+  final String words = switch (controller.framingStatus) {
+    MotionFramingStatus.lookingForPerson =>
+      midMovement
+          ? 'Come back'
+          : seated
+          ? 'Sit here'
+          : 'Stand here',
+    MotionFramingStatus.multiplePeople => 'One person',
+    MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
+      controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Move back',
+    MotionFramingStatus.moveCloser => 'Closer',
+    MotionFramingStatus.ready => 'In view',
+  };
   return MotionMessage(
     tone: MotionMessageTone.lost,
     icon: AppIcons.hide,
     text: text,
+    words: words,
     detail: midMovement ? 'Counting is paused.' : null,
   );
 }

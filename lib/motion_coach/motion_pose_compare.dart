@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart' show ExerciseCueKind;
 
@@ -9,6 +9,7 @@ import 'motion_body_painter.dart';
 import 'motion_coach_layout.dart';
 import 'motion_demonstration_view.dart' show GuideFigureTones;
 import 'motion_exercise_catalog.dart';
+import 'motion_session_gauge.dart' show MotionGauge;
 
 /// Color of the limb to change. It differs from the guide's blue in
 /// brightness as well as hue, and a label always goes with it.
@@ -299,7 +300,58 @@ class _ComparePainter extends CustomPainter {
       oldDelegate.tones != tones;
 }
 
-/// The comparison over the live picture, while a correction is on screen.
+/// Rebuilds [builder] when the person starts or ends a movement, and not with
+/// every camera frame, which would repaint everything around it.
+class MotionWhileStill extends StatefulWidget {
+  const MotionWhileStill({
+    super.key,
+    required this.gauge,
+    required this.builder,
+  });
+
+  final ValueListenable<MotionGauge> gauge;
+  final Widget Function(BuildContext context, {required bool isStill}) builder;
+
+  @override
+  State<MotionWhileStill> createState() => _MotionWhileStillState();
+}
+
+class _MotionWhileStillState extends State<MotionWhileStill> {
+  late bool _isStill = _read();
+
+  bool _read() => widget.gauge.value.progress < 0.25;
+
+  void _onGauge() {
+    if (_read() != _isStill) setState(() => _isStill = !_isStill);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.gauge.addListener(_onGauge);
+  }
+
+  @override
+  void didUpdateWidget(MotionWhileStill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gauge == widget.gauge) return;
+    oldWidget.gauge.removeListener(_onGauge);
+    widget.gauge.addListener(_onGauge);
+    _isStill = _read();
+  }
+
+  @override
+  void dispose() {
+    widget.gauge.removeListener(_onGauge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, isStill: _isStill);
+}
+
+/// The comparison over a picture, while a correction is explained.
 class MotionCorrectionCard extends StatelessWidget {
   const MotionCorrectionCard({
     super.key,
@@ -311,6 +363,20 @@ class MotionCorrectionCard extends StatelessWidget {
   final List<Offset>? you;
   final List<Offset>? guide;
   final MotionExerciseDefinition exercise;
+
+  /// A static function, because the switcher rebuilds its transitions when it
+  /// gets a new one.
+  static Widget _rise(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.12),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -324,17 +390,7 @@ class MotionCorrectionCard extends StatelessWidget {
           duration: Duration(milliseconds: still ? 0 : 320),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (Widget child, Animation<double> animation) =>
-              FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.12),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
+          transitionBuilder: _rise,
           child: you == null || guide == null
               ? const SizedBox.expand()
               : Align(

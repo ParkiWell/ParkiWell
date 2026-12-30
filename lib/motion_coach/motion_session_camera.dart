@@ -137,6 +137,10 @@ class MotionSessionCamera {
   MotionCaptureDriver? get live =>
       _driver?.isInitialized ?? false ? _driver : null;
   bool get isOn => _driver != null;
+
+  /// See [MotionCaptureDriver.setMeasuring]. A camera that opens later
+  /// measures again.
+  void setMeasuring({required bool isOn}) => _driver?.setMeasuring(isOn: isOn);
   bool get isRecording => _recording;
 
   /// Opens a fresh camera. Throws when it cannot start, and then leaves

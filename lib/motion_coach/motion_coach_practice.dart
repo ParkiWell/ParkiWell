@@ -182,7 +182,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     if (_isPlacing) {
       _publish();
       setState(() {});
-      if (_lift.value >= 0.97) _complete("You're in view.");
+      if (_lift.value >= 0.97) _complete("You're in view");
       return;
     }
     final double lift = _lift.value;
@@ -342,7 +342,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     _Lesson.place => 'Fit the instructor inside the outline',
     _Lesson.ring => "Raise and lower the instructor's arms",
     _Lesson.pace => 'Move in time with the guide',
-    _Lesson.correction => 'See how movement feedback works',
+    _Lesson.correction => 'See how a suggestion works',
   };
 
   /// What to look for in the picture, and what it means in a session.
@@ -420,7 +420,10 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         SizedBox(
           height: motionHeadlineSize(context) * 2.24 + AppSpace.s4,
           child: switch (_message) {
-            null => MotionPlainHeadline(text: _headline),
+            null => MotionPlainHeadline(
+              text: _headline,
+              maximumSize: motionHeadlineSize(context),
+            ),
             final MotionMessage message => MotionMessageBand(message: message),
           },
         ),

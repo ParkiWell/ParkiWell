@@ -7,6 +7,7 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
+import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
@@ -249,13 +250,15 @@ void main() {
       }
       expect(controller.phase, MotionRoutinePhase.rest);
       expect(controller.restRemainingSeconds, 0);
-      expect(controller.waitingForNextFraming, isTrue);
+      expect(controller.isRestOver, isTrue);
 
-      for (int index = 0; index < 5; index += 1) {
+      // Being in view does not start the exercise. The countdown does.
+      for (int index = 0; index < 60; index += 1) {
         controller.handleSample(armRaiseSample(10, 31_000 + index * 60));
       }
       expect(controller.phase, MotionRoutinePhase.rest);
-      controller.handleSample(armRaiseSample(10, 31_300));
+      expect(controller.isSettled, isTrue);
+      controller.startNextStep();
       expect(controller.phase, MotionRoutinePhase.active);
       expect(controller.stepIndex, 1);
     });
@@ -427,6 +430,10 @@ void main() {
       speaker = FakeCueSpeaker();
       history = MotionSessionHistory();
       logged = <MotionSessionRecord>[];
+      tester.view
+        ..physicalSize = const Size(402, 874)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpSession(
         tester,
         MotionSessionScreen.routine(
@@ -461,7 +468,7 @@ void main() {
       await tester.pump();
       const String adjustment =
           "When you're ready, return to the starting position.";
-      expect(find.text('Return to the starting position'), findsOneWidget);
+      expect(find.text('Go back'), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
       expect(find.text('0'), findsOneWidget);
 
@@ -578,9 +585,52 @@ void main() {
       expect(drivers.single.disposeCalls, 1);
     });
 
-    testWidgets('shows the next exercise while resting and skips the rest', (
+    /// The seconds that the page shows during a rest.
+    int restLeft(WidgetTester tester) =>
+        tester.widget<MotionBigNumber>(find.byType(MotionBigNumber)).value;
+
+    /// Taps [label] and lets a sheet open or close.
+    Future<void> press(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('rests, then gets into place before the next exercise', (
       tester,
     ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(find.text('Next: Forward reach'), findsOneWidget);
+      // The routine asks for 5 seconds, which is too short to recover.
+      expect(find.text('20'), findsOneWidget);
+      expect(speaker.spoken.sublist(speaker.spoken.length - 2), <String>[
+        'One.',
+        'Rest. Next: forward reaches.',
+      ]);
+
+      // Being in view for the whole rest starts nothing.
+      for (int index = 0; index < 20; index += 1) {
+        body.wait(17);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('Next: Forward reach'), findsNothing);
+      expect(speaker.spoken, contains(seatedForwardReachExercise.setupHint));
+      expect(speaker.spoken.last, 'Three. Two. One.');
+      for (int second = 0; second < 4; second += 1) {
+        body.wait(17);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
+      expect(speaker.spoken.last, seatedForwardReachExercise.instructions);
+    });
+
+    testWidgets('a rest and a countdown can both be cut short', (tester) async {
       await open(
         tester,
         _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
@@ -588,47 +638,134 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
-      expect(find.text('Next: Forward reach'), findsOneWidget);
       expect(find.text('40'), findsOneWidget);
-      expect(
-        speaker.spoken.last,
-        startsWith('Take a short rest. Next: forward reaches.'),
-      );
-
-      body.wait(10);
-      await tester.tap(find.text('Skip rest'));
-      await tester.pump();
+      await press(tester, 'Skip rest');
       expect(find.text('Skip rest'), findsNothing);
-      body.wait(3);
+      body.wait(8);
       await tester.pump();
-      expect(find.text('of 3'), findsOneWidget);
+      await press(tester, 'Start now');
+      expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
     });
 
-    testWidgets('confirming a skip after the step ended is a no-op', (
+    testWidgets('an exercise that does not fit the room can be left out', (
       tester,
     ) async {
       await open(
         tester,
-        _routine(<_Step>[(_armRaise, 1, 1), (_forwardReach, 5, 0)]),
+        _routine(<_Step>[
+          (_armRaise, 3, 5),
+          (_forwardReach, 3, 5),
+          (_armRaise, 2, 0),
+        ]),
       );
-      await startByHand(tester, body);
-      await tester.tap(find.text('Skip'));
-      await tester.pumpAndSettle();
-      expect(find.text('Skip arm raise?'), findsOneWidget);
+      // The first exercise has not started yet.
+      body.wait(10, wellFramed: false);
+      await tester.pump();
+      await press(tester, 'Skip exercise');
+      await press(tester, 'Skip exercise');
 
-      // Behind the question the first step completes on its own and, after
-      // the one second rest, the second step becomes active.
+      // Nobody needs a rest after an exercise that was left out.
+      expect(find.text('Forward reach'), findsOneWidget);
+      expect(speaker.spoken.last, seatedForwardReachExercise.setupHint);
+      await press(tester, 'Skip exercise');
+      await press(tester, 'Skip exercise');
+
+      body.wait(8);
+      await tester.pump();
+      await press(tester, 'Start now');
       body
         ..raise()
-        ..timestampMs += 1200
-        ..wait(8);
+        ..raise();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final MotionSessionRecord record = history.entries.single;
+      expect(record.steps.map((step) => step.completedRepetitions), <int>[
+        0,
+        0,
+        2,
+      ]);
+    });
+
+    testWidgets('a pause during a rest goes on with the rest', (tester) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body
+        ..raise()
+        ..wait(40);
+      await tester.pump();
+      final int left = restLeft(tester);
+      expect(left, lessThan(39));
+      await tester.tap(find.byTooltip('Pause session'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Session paused'), findsOneWidget);
+      expect(drivers.single.isInitialized, isFalse);
+
+      await press(tester, 'Resume session');
+      // Nobody has to be in view to rest, and the new camera has a new clock.
+      body = ArmRaises(drivers.last)..wait(20, wellFramed: false);
+      await tester.pump();
+      expect(restLeft(tester), left - 1);
+      expect(find.text('Next: Forward reach'), findsOneWidget);
+    });
+
+    testWidgets('nothing counts behind the question whether to skip', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 2, 5), (_forwardReach, 5, 0)]),
+      );
+      await startByHand(tester, body);
+      await press(tester, 'Skip');
+      expect(find.text('Skip arm raise?'), findsOneWidget);
+      expect(drivers.single.isMeasuring, isFalse);
+      body.raise();
       await tester.pump();
 
-      // Confirming now must not skip the newly active step.
-      await tester.tap(find.text('Skip exercise'));
-      await tester.pumpAndSettle();
-      expect(history.entries, isEmpty);
-      expect(find.text('of 5'), findsOneWidget);
+      await press(tester, 'Continue exercise');
+      body.wait(8);
+      await tester.pump();
+      await press(tester, 'Resume now');
+      expect(find.bySemanticsLabel('0 of 2 repetitions'), findsOneWidget);
+
+      await press(tester, 'Skip');
+      await press(tester, 'Skip exercise');
+      expect(find.text('Next: Forward reach'), findsOneWidget);
+      body.wait(20);
+      await tester.pump();
+      expect(find.text('19'), findsOneWidget);
+    });
+
+    testWidgets('warns before an exercise ends, and lets a movement finish', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[
+          (_armRaise, 3, 5),
+          (_forwardReach, 5, 0),
+        ], maximumDurationS: 60),
+      );
+      await startByHand(tester, body);
+      body.wait(760);
+      await tester.pump();
+      const String warning =
+          'Fifteen seconds left. The exercise will end automatically.';
+      expect(
+        speaker.spoken.where((String line) => line == warning),
+        hasLength(1),
+      );
+      // A movement begins 58 seconds in and ends after the minute is over.
+      body
+        ..wait(200)
+        ..raise(stepMs: 400);
+      await tester.pump();
+      expect(find.text('Next: Forward reach'), findsOneWidget);
+      expect(speaker.spoken, contains('One.'));
     });
   });
 
