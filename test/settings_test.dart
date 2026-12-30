@@ -778,6 +778,23 @@ void main() {
       expect(await MedicationReminderService().remindersEnabled(), isFalse);
     });
 
+    testWidgets('have their switch above the explanation at large text', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        RemindersPage(readPermission: () async => true),
+        size: const Size(375, 667),
+        textScale: 3.12,
+      );
+      final toggle = tester.getRect(find.byType(Switch));
+      expect(toggle.bottom, lessThan(667));
+      expect(
+        tester.getTopLeft(find.textContaining('Get a notification')).dy,
+        greaterThanOrEqualTo(toggle.bottom),
+      );
+    });
+
     testWidgets('turn on in place and name the next dose', (tester) async {
       await pump(
         tester,

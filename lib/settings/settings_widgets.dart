@@ -77,6 +77,9 @@ class ValueRow extends StatelessWidget {
 
 /// A row whose whole surface toggles [value]. A null [onChanged] disables
 /// the row and its switch together.
+///
+/// At large text the switch is between the title and the explanation, which can
+/// fill a screen by itself.
 class SwitchRow extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -103,30 +106,45 @@ class SwitchRow extends StatelessWidget {
       value: value,
       onChanged: onChanged == null ? null : change,
     );
-    final row = GroupedRow(
-      title: title,
-      subtitle: subtitle,
-      onTap: onChanged == null ? null : () => change(!value),
-      chevron: false,
-      trailing: usesLargeText(context) ? null : toggle,
-    );
-    if (!usesLargeText(context)) return MergeSemantics(child: row);
-    // Large text needs the full width, so the switch moves below it.
+    final onTap = onChanged == null ? null : () => change(!value);
+    if (!usesLargeText(context)) {
+      return MergeSemantics(
+        child: GroupedRow(
+          title: title,
+          subtitle: subtitle,
+          onTap: onTap,
+          chevron: false,
+          trailing: toggle,
+        ),
+      );
+    }
+    final textTheme = Theme.of(context).textTheme;
     return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          row,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.card,
-              0,
-              AppSpace.card,
-              AppSpace.s4,
-            ),
-            child: toggle,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.card,
+            vertical: AppSpace.s3,
           ),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WholeWordText(
+                title,
+                style: textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppSpace.s1),
+              toggle,
+              if (subtitle case final subtitle?) ...[
+                const SizedBox(height: AppSpace.s1),
+                Text(subtitle, style: textTheme.bodyMedium),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

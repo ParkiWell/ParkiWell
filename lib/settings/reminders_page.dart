@@ -274,8 +274,7 @@ class _RemindersPageState extends State<RemindersPage> {
                     SwitchRow(
                       title: 'Medication reminders',
                       subtitle:
-                          'Receive notifications at the times in your '
-                          'medication schedule.',
+                          'Get a notification at each scheduled dose time.',
                       value: _enabled,
                       onChanged: _toggle,
                     ),
@@ -284,17 +283,6 @@ class _RemindersPageState extends State<RemindersPage> {
                         child: GroupedRow(
                           title: 'Next reminder',
                           subtitle: _nextReminder(slots, now),
-                        ),
-                      ),
-                    if (status != null &&
-                        status.isComplete &&
-                        status.planned > 0)
-                      const MergeSemantics(
-                        child: GroupedRow(
-                          title: 'All reminders are set',
-                          subtitle:
-                              'Every dose time in your schedule has a '
-                              'reminder.',
                         ),
                       ),
                     if (_enabled)
