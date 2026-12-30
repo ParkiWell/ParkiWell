@@ -65,7 +65,7 @@ void main() {
     );
     await tap('Take a quick tour');
 
-    await see(find.text("Today's activities"));
+    await see(find.text('Your medications'));
     while (find.text('Done').hitTestable().evaluate().isEmpty) {
       await tap('Next');
       await tester.pump(const Duration(seconds: 1));

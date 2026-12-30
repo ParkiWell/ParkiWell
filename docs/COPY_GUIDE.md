@@ -146,7 +146,7 @@ Use one word for one thing, and repeat it.
 | Not recorded | No record for that dose | Missed, Not recorded yet |
 | Taken at 8:02 AM, Skipped | What the person recorded | Done |
 | Mark as taken | Records the dose now | Take, Taken (as a button) |
-| Other recording options | Opens the ways to record a dose | Record dose |
+| Taken earlier or skipped | Opens the other ways to record a dose | Other recording options |
 | Clear dose record | Removes the person's answer about a dose | Mark as not recorded |
 | Dose history | All recorded and unrecorded doses by day | Medication log |
 | Taken at another time, Edit time taken | Records or corrects the actual time | |

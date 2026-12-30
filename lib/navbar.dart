@@ -223,10 +223,10 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     return <TutorialStep>[
       TutorialStep(
         targetKey: _nextStepKey,
-        title: "Today's activities",
+        title: 'Your medications',
         description:
-            'Home shows your medication schedule and activities for today. '
-            'You can record a dose from here.',
+            'Your next dose appears here. When a dose is scheduled, you can '
+            'record it from this card.',
         onStepStarted: () => showTab(AppTab.home),
       ),
       TutorialStep(
