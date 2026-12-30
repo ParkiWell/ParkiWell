@@ -25,6 +25,34 @@ String motionVideoId(String routineId) {
   return '${motionSessionIdPrefix}h:${digest.substring(0, 22)}';
 }
 
+const String _otherMovementStart = 'other:';
+
+/// The routine id of a movement that the person names, such as a walk or a
+/// class.
+///
+/// It is stored like a Motion Coach session. Earlier versions of the app and
+/// their backup files know no other id beside the ones of videos and would drop
+/// the record.
+String otherMovementId(String name) {
+  final digest = sha256.convert(utf8.encode(name.trim().toLowerCase()));
+  return '$_otherMovementStart${'$digest'.substring(0, 19)}';
+}
+
+/// Whether a practice record is a movement that the person named.
+bool isOtherMovement(Map<String, dynamic> session) => '${session['video_id']}'
+    .startsWith('$motionSessionIdPrefix$_otherMovementStart');
+
+/// Speech videos that are talks or introductions, by video id. They are there to
+/// learn from. The app does not suggest them, and they count toward no goal.
+const Set<String> speechTalks = {
+  '0ndTdBnVwFY',
+  'fJXCDDZJLDg',
+  'zO5KQb4mUFA',
+  'kGZYg19rYCU',
+  'BNZ3XrGc-aw',
+  'WjQRwn8SFZk',
+};
+
 /// How the routine id of a single exercise starts. Earlier versions wrote the
 /// second form.
 const List<String> _singleExerciseIds = ['check:', 'single_'];
@@ -45,10 +73,12 @@ final Map<String, String> _exerciseByTitle = {
 };
 
 /// The Motion Coach exercise that a practice record is about, or null for a
-/// routine and for a video.
+/// routine, a video, and a movement that the person named.
 String? motionExerciseOf(Map<String, dynamic> session) {
   final videoId = session['video_id']?.toString() ?? '';
-  if (!videoId.startsWith(motionSessionIdPrefix)) return null;
+  if (!videoId.startsWith(motionSessionIdPrefix) || isOtherMovement(session)) {
+    return null;
+  }
   return _exerciseByVideoId[videoId] ??
       _exerciseByTitle['${session['title'] ?? ''}'.replaceFirst(
         motionTitlePrefix,
@@ -59,14 +89,16 @@ String? motionExerciseOf(Map<String, dynamic> session) {
 /// The practice of one week, Monday to Sunday.
 ///
 /// Single Motion Coach exercises take a few minutes each. Those of one day
-/// count together as one movement session. A routine and a video count as one
-/// each. The history still lists every one of them.
+/// count together as one movement session. A routine, a video, and a movement
+/// that the person named count as one each. The history still lists every one of
+/// them.
 class PracticeWeek {
   const PracticeWeek({
     this.movement = const [],
     this.speech = const [],
     this.movementGoal = 0,
     this.speechGoal = 0,
+    this.combinesExercises = false,
   });
 
   /// Counts [sessions], which are the stored practice records, for the week of
@@ -82,15 +114,17 @@ class PracticeWeek {
     final movement = <DateTime>[];
     final speech = <DateTime>[];
     final exerciseDays = <DateTime, DateTime>{};
+    var exercises = 0;
     for (final session in sessions) {
       final at = readMoment(session['completed_at'])?.toLocal();
       if (at == null || at.isBefore(start) || !at.isBefore(end)) continue;
       if (session['type'] == 'speech') {
-        speech.add(at);
+        if (!speechTalks.contains(session['video_id'])) speech.add(at);
       } else if (motionExerciseOf(session) == null) {
         movement.add(at);
       } else {
         // The first exercise of the day stands for all of them.
+        exercises += 1;
         final day = DateTime(at.year, at.month, at.day);
         final first = exerciseDays[day];
         if (first == null || at.isBefore(first)) exerciseDays[day] = at;
@@ -101,6 +135,7 @@ class PracticeWeek {
       speech: speech..sort(),
       movementGoal: movementGoal,
       speechGoal: speechGoal,
+      combinesExercises: exercises > exerciseDays.length,
     );
   }
 
@@ -115,6 +150,9 @@ class PracticeWeek {
   /// Sessions planned for each week, or 0 without a goal.
   final int movementGoal;
   final int speechGoal;
+
+  /// Whether a day of this week has several exercises that count as one session.
+  final bool combinesExercises;
 
   int get movementDone => movement.length;
   int get speechDone => speech.length;

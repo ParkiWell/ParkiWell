@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/practice_week.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/weekly_goal.dart';
@@ -12,6 +13,9 @@ import 'recovery_data.dart';
 /// goals.
 class WeekPanel extends StatelessWidget {
   final PracticeWeek week;
+
+  /// The goals in the order shown.
+  final List<PracticeKind> kinds;
   final VoidCallback onEditGoal;
 
   /// Records a session done away from the app.
@@ -23,6 +27,7 @@ class WeekPanel extends StatelessWidget {
   const WeekPanel({
     super.key,
     required this.week,
+    required this.kinds,
     required this.onEditGoal,
     required this.onLog,
     this.editGoalKey,
@@ -52,7 +57,7 @@ class WeekPanel extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
                 child: Semantics(
                   header: true,
-                  child: Text(
+                  child: WholeWordText(
                     "This week's practice",
                     style: textTheme.titleLarge,
                   ),
@@ -75,16 +80,22 @@ class WeekPanel extends StatelessWidget {
               style: textTheme.bodyMedium,
             )
           else
-            for (final (kind, done, goal) in week.byKind) ...[
-              if (kind == PracticeKind.speech)
-                const SizedBox(height: AppSpace.tight),
-              WeeklyGoalProgress(
-                label: kind.label,
-                done: done,
-                goal: goal,
-                color: kind.colorOf(colors),
-              ),
-            ],
+            for (final shown in kinds)
+              for (final (kind, done, goal) in week.byKind)
+                if (kind == shown) ...[
+                  if (kind != kinds.first)
+                    const SizedBox(height: AppSpace.tight),
+                  WeeklyGoalProgress(
+                    label: kind.label,
+                    done: done,
+                    goal: goal,
+                    color: kind.colorOf(colors),
+                  ),
+                ],
+          if (week.combinesExercises) ...[
+            const SizedBox(height: AppSpace.s3),
+            Text(exerciseCountRule, style: textTheme.bodySmall),
+          ],
           const SizedBox(height: AppSpace.tight),
           Divider(height: 1, color: colors.divider),
           _EdgeAligned(

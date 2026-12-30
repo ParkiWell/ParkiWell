@@ -4,9 +4,7 @@ import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
-import 'package:parkiwell/Recovery/exerciseVideo.dart';
 import 'package:parkiwell/Recovery/speech.dart';
-import 'package:parkiwell/Recovery/speechAudio.dart';
 import 'package:parkiwell/settings.dart';
 
 final Map<String, WidgetBuilder> _routeBuilders = {
@@ -15,8 +13,6 @@ final Map<String, WidgetBuilder> _routeBuilders = {
   '/logScreen': (context) => const LogScreen(),
   '/scheduleScreen': (context) => const ScheduleScreen(),
   '/exerciseScreen': (context) => const ExerciseScreen(),
-  '/exerciseVideoScreen': (context) => const ExerciseVideo(),
-  '/speechAudio': (context) => const SpeechAudio(),
   '/speechScreen': (context) => const SpeechScreen(),
   '/settingsScreen': (context) => const SettingsScreen(),
 };

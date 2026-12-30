@@ -82,13 +82,16 @@ class RecoveryLessonCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(session.title, style: textTheme.titleSmall),
+                        WholeWordText(
+                          session.title,
+                          style: textTheme.titleSmall,
+                        ),
                         if (facts.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           MetadataLine(facts),
                         ],
                         if (source.isNotEmpty)
-                          Text(source, style: textTheme.bodySmall),
+                          WholeWordText(source, style: textTheme.bodySmall),
                         if (sessionCount > 0)
                           _Fact(
                             icon: AppIcons.checkCircle,
@@ -136,7 +139,10 @@ class _Fact extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+            child: WholeWordText(
+              text,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ],
       ),

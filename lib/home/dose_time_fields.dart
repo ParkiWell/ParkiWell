@@ -7,7 +7,7 @@ import '../widgets/date_time_controls.dart';
 import '../widgets/day_chooser.dart';
 
 /// The date and time a dose was taken, each with its own picker. Neither can
-/// lead to a time in the future.
+/// lead to a time in the future. Another record names the two in its own words.
 class DoseTimeFields extends StatelessWidget {
   final DateTime value;
 
@@ -17,6 +17,8 @@ class DoseTimeFields extends StatelessWidget {
   /// The latest day to choose from. Defaults to today.
   final DateTime? last;
   final ValueChanged<DateTime> onChanged;
+  final String dateLabel;
+  final String timeLabel;
 
   const DoseTimeFields({
     super.key,
@@ -24,6 +26,8 @@ class DoseTimeFields extends StatelessWidget {
     required this.first,
     required this.onChanged,
     this.last,
+    this.dateLabel = 'Date taken',
+    this.timeLabel = 'Time taken',
   });
 
   void _set(DateTime day, TimeOfDay time) {
@@ -46,7 +50,7 @@ class DoseTimeFields extends StatelessWidget {
     final end = latest == null || latest.isAfter(now) ? now : latest;
     final date = await showDayChooser(
       context: context,
-      title: 'Date taken',
+      title: dateLabel,
       selected: value,
       first: first,
       last: end,
@@ -60,7 +64,7 @@ class DoseTimeFields extends StatelessWidget {
       context: context,
       selectedDate: value,
       initialTime: TimeOfDay.fromDateTime(value),
-      title: 'Time taken',
+      title: timeLabel,
     );
     if (time != null) _set(value, time);
   }
@@ -69,12 +73,12 @@ class DoseTimeFields extends StatelessWidget {
   Widget build(BuildContext context) => GroupedSection(
     children: [
       ParkiWellDateTimeField(
-        label: 'Date taken',
+        label: dateLabel,
         value: shortDayLabel(value, DateTime.now()),
         onTap: () => _pickDate(context),
       ),
       ParkiWellDateTimeField(
-        label: 'Time taken',
+        label: timeLabel,
         value: clockTime(context, value),
         onTap: () => _pickTime(context),
       ),

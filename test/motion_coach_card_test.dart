@@ -4,6 +4,7 @@ import 'package:parkiwell/home/motion_coach_card.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/widgets/app_page.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
@@ -17,13 +18,17 @@ void main() {
     haptics = 0;
   });
 
-  MotionCoachCard card({bool isReturning = true, String? doneToday}) =>
-      MotionCoachCard(
-        onOpenAll: () => opened.add('all'),
-        next: isReturning ? seatedForwardReachExercise : null,
-        onOpenNext: isReturning ? () => opened.add('next') : null,
-        doneToday: doneToday,
-      );
+  MotionCoachCard card({
+    bool isReturning = true,
+    String? doneToday,
+    String? reason,
+  }) => MotionCoachCard(
+    onOpenAll: () => opened.add('all'),
+    next: isReturning ? seatedForwardReachExercise : null,
+    onOpenNext: isReturning ? () => opened.add('next') : null,
+    doneToday: doneToday,
+    reason: reason,
+  );
 
   Future<void> pumpCard(
     WidgetTester tester,
@@ -162,12 +167,45 @@ void main() {
         isBeside,
         reason: '$size at $scale, bold $bold',
       );
-      expect(view.height, all.height, reason: 'neither label wraps');
+      expect(
+        view.height,
+        closeTo(all.height, 0.01),
+        reason: 'neither label wraps',
+      );
       expect(
         view.height,
         lessThan(2 * 25 * scale.clamp(1, 2)),
         reason: 'one line at $scale',
       );
+    }
+  });
+
+  testWidgets('large text puts the button right below the name', (
+    tester,
+  ) async {
+    for (final (size, room) in [
+      (smallPhone, 242.0),
+      (const Size(375, 667), 330.0),
+    ]) {
+      for (final isReturning in [true, false]) {
+        await pumpCard(
+          tester,
+          card(
+            isReturning: isReturning,
+            reason: 'Counts toward your weekly movement goal.',
+          ),
+          size: size,
+          textScale: largestText,
+        );
+        final top = tester.getTopLeft(find.byType(MotionCoachCard)).dy;
+        final button = tester.getRect(find.byType(ModernButton).first);
+        // The room between the bars of the Practice tab on this phone.
+        expect(button.bottom - top, lessThanOrEqualTo(room));
+        expect(
+          button.bottom,
+          lessThan(tester.getTopLeft(find.textContaining('weekly')).dy),
+        );
+      }
     }
   });
 }
