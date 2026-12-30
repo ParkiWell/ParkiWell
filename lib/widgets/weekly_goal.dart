@@ -66,7 +66,7 @@ class WeeklyGoalProgress extends StatelessWidget {
             spacing: AppSpace.s3,
             runSpacing: 2,
             children: [
-              Text(label, style: textTheme.titleSmall),
+              WholeWordText(label, style: textTheme.titleSmall),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -189,14 +189,57 @@ class WeeklyGoalStepper extends StatelessWidget {
       icon: Icon(icon, size: 24),
     );
 
+    final fewer = step(
+      AppIcons.remove,
+      'Fewer ${label.toLowerCase()}',
+      value - 1,
+    );
+    final more = step(AppIcons.add, 'More ${label.toLowerCase()}', value + 1);
+
+    // Large text puts the number between its buttons. Two goals then fit a small
+    // phone together.
+    if (usesLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ExcludeSemantics(child: _fitted(label, textTheme.bodyMedium)),
+          const SizedBox(height: AppSpace.s1),
+          Row(
+            children: [
+              fewer,
+              const SizedBox(width: AppSpace.s2),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: '$label, $amount',
+                  excludeSemantics: true,
+                  child: SizedBox(
+                    height: AppSpace.control,
+                    child: _fitted(
+                      value == 0 ? 'No goal' : '$value',
+                      textTheme.headlineSmall,
+                      alignment: Alignment.center,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.s2),
+              more,
+            ],
+          ),
+        ],
+      );
+    }
+
     return AdaptiveRow(
       stackedGap: AppSpace.s3,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          step(AppIcons.remove, 'Fewer ${label.toLowerCase()}', value - 1),
+          fewer,
           const SizedBox(width: AppSpace.s3),
-          step(AppIcons.add, 'More ${label.toLowerCase()}', value + 1),
+          more,
         ],
       ),
       child: Semantics(
@@ -213,4 +256,15 @@ class WeeklyGoalStepper extends StatelessWidget {
       ),
     );
   }
+
+  /// One line that gives up some of its size on a narrow phone.
+  static Widget _fitted(
+    String text,
+    TextStyle? style, {
+    Alignment alignment = Alignment.centerLeft,
+  }) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: alignment,
+    child: Text(text, maxLines: 1, style: style),
+  );
 }
