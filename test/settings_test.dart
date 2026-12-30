@@ -207,7 +207,7 @@ void main() {
         );
         expect(failed.title, 'Backup failed');
         expect(failed.detail, contains('still stored on this device'));
-        expect(failed.detail, endsWith('try again.'));
+        expect(failed.detail, endsWith('Try again in a few minutes.'));
       }
     });
 
@@ -494,21 +494,34 @@ void main() {
       expect(find.textContaining('will be available'), findsNothing);
     });
 
-    for (final (description, snapshot, text) in [
+    for (final (description, snapshot, text, keep, destroy) in [
       (
         'names records that cannot be opened',
-        account(unopened: true),
+        account(unopened: true, waiting: 1),
         'Signing out permanently deletes them.',
+        'Stay signed in',
+        'Sign out and delete records',
       ),
       (
         'names the way to keep the records of a deleted account',
         account(deletion: DeletionState.gone, waiting: 2),
-        'continue without an account in Backup and data',
+        'this device has the only copy of your records',
+        'Continue without an account',
+        'Sign out and delete records',
+      ),
+      (
+        'names the way to keep records whose account may be deleted',
+        account(deletion: DeletionState.unconfirmed),
+        'signing out permanently deletes the only copy of your records',
+        'Export a backup file',
+        'Sign out and delete records',
       ),
       (
         'names results that are only here',
         account(resultsKeptHere: 3),
         '3 Motion Coach results from before you signed in are only',
+        'Export a backup file',
+        'Sign out and delete results',
       ),
     ]) {
       testWidgets(description, (tester) async {
@@ -519,6 +532,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining(text), findsOneWidget);
         expect(find.text('Back up first'), findsNothing);
+        // The first answer keeps the records, and the last one names the loss.
+        expect(find.widgetWithText(FilledButton, keep), findsOneWidget);
+        expect(find.widgetWithText(TextButton, destroy), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Sign out'), findsNothing);
+        expect(
+          find.textContaining('Signing out removes all records'),
+          description.contains('account') ? findsNothing : findsOneWidget,
+        );
       });
     }
 
@@ -532,7 +553,7 @@ void main() {
 
       // These are in no account, so the dialog must not promise them back.
       expect(
-        find.textContaining('weekly goals, health priorities, added symptom'),
+        find.textContaining('weekly goals, health priorities, custom symptoms'),
         findsOneWidget,
       );
       expect(find.text('3 changes have not been backed up'), findsOneWidget);
@@ -543,6 +564,36 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(singleton.log, isNotEmpty);
+    });
+
+    testWidgets('says that reminders and drafts go too', (tester) async {
+      await pump(tester, const SettingsScreen(readAccount: account));
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('will be turned off'), findsNothing);
+      expect(find.textContaining('unfinished community'), findsNothing);
+
+      final reminders = MedicationReminderService();
+      await reminders.setRemindersEnabled(true);
+      await tester.runAsync(
+        () => singleton.saveCommunityDraft('post', 'Not finished'),
+      );
+      addTearDown(() async {
+        await reminders.setRemindersEnabled(false);
+        await singleton.saveCommunityDraft('post', '');
+      });
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, const SettingsScreen(readAccount: account));
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Medication reminders will be turned off.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('unfinished community posts and comments'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('names a single change, and none when all are backed up', (

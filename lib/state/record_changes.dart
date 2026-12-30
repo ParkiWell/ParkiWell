@@ -13,12 +13,30 @@ import 'health_records.dart';
 import 'practice_log.dart';
 import 'record_sync.dart';
 
+/// A finished practice video, and how often it has been done now.
+typedef SavedPractice = ({String id, int count});
+
+/// What a form saves when the record can have changed while it was open.
+///
+/// [edited] has the fields of the form now and [opened] the ones it began with.
+/// A field that the person left alone comes from [current], so that a change of
+/// another device to it stays. In a field that both changed, the person who is
+/// here decides.
+List<String> keepOtherChanges(
+  List<String> edited, {
+  required List<String> opened,
+  required List<String> current,
+}) => <String>[
+  for (final (index, value) in edited.indexed)
+    value == opened[index] && index < current.length ? current[index] : value,
+];
+
 /// Records, changes, and deletes symptoms, medications, doses, and practice
 /// sessions.
 ///
-/// Each change of a symptom, a medication, or a dose enters the queue first,
-/// and then memory and the cache. A list can be replaced while the queue is
-/// written, so a position in it is looked up only after that.
+/// Each change enters the queue first, and then memory and the cache. A list
+/// can be replaced while the queue is written, so a position in it is looked up
+/// only after that.
 class RecordChanges {
   RecordChanges({
     required HealthRecords records,
@@ -40,8 +58,22 @@ class RecordChanges {
   final AppLogger _logger = AppLogger();
   final Uuid _uuid = const Uuid();
 
-  /// Save a new log entry
-  Future<bool> saveLog(String time, String symptom, String severity) async {
+  /// Ends each change of a record, once the queue and the lists in memory have
+  /// it.
+  ///
+  /// The queue on this device keeps the change safe, so the person does not
+  /// wait for the network. The screens are told last and once. A frame in the
+  /// middle would delay the write, and could show a change that is not stored.
+  Future<void> _stored({bool changesMedications = false}) async {
+    _records.invalidateAnalytics();
+    if (changesMedications) unawaited(_sync.syncMedicationReminders());
+    await _sync.persist();
+    unawaited(_sync.syncPendingMutations());
+    _notify();
+  }
+
+  /// Saves a new symptom entry. Returns its id, or null when it was not saved.
+  Future<String?> saveLog(String time, String symptom, String severity) async {
     try {
       final logId = _uuid.v4();
       final payload = <String, dynamic>{
@@ -72,17 +104,11 @@ class RecordChanges {
         _records.log[index] = entry;
       }
       _records.sortTime();
-      _records.invalidateAnalytics();
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
-      return true;
+      await _stored();
+      return logId;
     } catch (e, stackTrace) {
       _logger.error('Error saving log', e, stackTrace);
-      return false;
+      return null;
     }
   }
 
@@ -122,13 +148,7 @@ class RecordChanges {
         );
         _records.sortTime();
       }
-      _records.invalidateAnalytics();
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
+      await _stored();
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error updating log', e, stackTrace);
@@ -153,13 +173,7 @@ class RecordChanges {
         _records.log.removeAt(index);
         _records.logIDs.removeAt(index);
       }
-      _records.invalidateAnalytics();
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
+      await _stored();
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error deleting log', e, stackTrace);
@@ -167,8 +181,8 @@ class RecordChanges {
     }
   }
 
-  /// Save a new schedule entry
-  Future<bool> saveSchedule(
+  /// Saves a new medication. Returns its id, or null when it was not saved.
+  Future<String?> saveSchedule(
     String medName,
     String details,
     String days, {
@@ -205,18 +219,11 @@ class RecordChanges {
       } else {
         _records.schedule[index] = row;
       }
-      _records.invalidateAnalytics();
-      unawaited(_sync.syncMedicationReminders());
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
-      return true;
+      await _stored(changesMedications: true);
+      return scheduleId;
     } catch (e, stackTrace) {
       _logger.error('Error saving schedule', e, stackTrace);
-      return false;
+      return null;
     }
   }
 
@@ -256,14 +263,7 @@ class RecordChanges {
           times: doseTimes,
         );
       }
-      _records.invalidateAnalytics();
-      unawaited(_sync.syncMedicationReminders());
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
+      await _stored(changesMedications: true);
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error updating schedule', e, stackTrace);
@@ -288,14 +288,7 @@ class RecordChanges {
         _records.schedule.removeAt(index);
         _records.scheduleIDs.removeAt(index);
       }
-      _records.invalidateAnalytics();
-      unawaited(_sync.syncMedicationReminders());
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
+      await _stored(changesMedications: true);
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error deleting schedule', e, stackTrace);
@@ -385,12 +378,7 @@ class RecordChanges {
     } else {
       _records.medicationEvents[index] = saved;
     }
-    _records.invalidateAnalytics();
-    await _sync.persist();
-    // The queue on the device keeps the change safe, so the button does not
-    // wait for the network.
-    unawaited(_sync.syncPendingMutations());
-    _notify();
+    await _stored();
     return (
       result: DoseResult.saved,
       change: DoseChange(eventId: id, before: before, version: version),
@@ -513,18 +501,29 @@ class RecordChanges {
         );
       });
 
-  void setTherapyGoals({
+  /// Changes the weekly goals. Returns false when they could not be stored,
+  /// and the earlier goals are then back.
+  Future<bool> setTherapyGoals({
     required int weeklySpeech,
     required int weeklyPhysical,
-  }) {
-    _practice.weeklySpeechExerciseGoal = weeklySpeech.clamp(0, 99).toInt();
-    _practice.weeklyPhysicalExerciseGoal = weeklyPhysical.clamp(0, 99).toInt();
-    _records.invalidateAnalytics();
-    _sync.persist();
+  }) async {
+    void use(int speech, int physical) {
+      _practice.weeklySpeechExerciseGoal = speech.clamp(0, 99);
+      _practice.weeklyPhysicalExerciseGoal = physical.clamp(0, 99);
+      _records.invalidateAnalytics();
+    }
+
+    final speech = _practice.weeklySpeechExerciseGoal;
+    final physical = _practice.weeklyPhysicalExerciseGoal;
+    use(weeklySpeech, weeklyPhysical);
+    await _sync.persist();
+    final isStored = !_sync.localPersistenceFailed;
+    if (!isStored) use(speech, physical);
     _notify();
+    return isStored;
   }
 
-  Future<int> recordPhysicalExerciseSession(
+  Future<SavedPractice?> recordPhysicalExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) {
@@ -535,7 +534,7 @@ class RecordChanges {
     );
   }
 
-  Future<int> recordSpeechExerciseSession(
+  Future<SavedPractice?> recordSpeechExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) {
@@ -598,82 +597,60 @@ class RecordChanges {
       'type': PracticeLog.recoveryTypePhysical,
       'video_id': videoId,
       'title': trimmedTitle,
-      'completed_at': completionTime.toIso8601String(),
+      'completed_at': completionTime.toUtc().toIso8601String(),
     };
-    _practice.recoverySessions.add(session);
-    _practice.exerNum = _practice.totalRecoverySessions;
-    _records.invalidateAnalytics();
-    _notify();
-
-    try {
-      await _queue.add(
-        entityType: SyncEntityType.recoverySession,
-        entityId: session['id']!.toString(),
-        operation: SyncMutationOperation.upsert,
-        payload: session,
-      );
-      await _sync.persist();
-      unawaited(_sync.syncPendingMutations());
-    } catch (error) {
-      _practice.recoverySessions.removeWhere(
-        (entry) => entry['id']?.toString() == session['id']?.toString(),
-      );
-      _practice.exerNum = _practice.totalRecoverySessions;
-      _records.invalidateAnalytics();
-      _notify();
-      rethrow;
-    }
+    await _addPractice(session);
   }
 
-  Future<int> _recordRecoverySession(
+  /// Records a finished video. Returns null for a video or a time that cannot
+  /// be right, and throws when the session could not be stored.
+  Future<SavedPractice?> _recordRecoverySession(
     String type,
     String videoId, {
     DateTime? completedAt,
   }) async {
     final normalized = _practice.normalizeYouTubeVideoId(videoId);
-    if (normalized == null) return 0;
+    if (normalized == null) return null;
 
     final completionTime = (completedAt ?? DateTime.now()).toLocal();
     if (completionTime.isAfter(
       DateTime.now().add(const Duration(minutes: 1)),
     )) {
-      return 0;
+      return null;
     }
 
     final title = type == PracticeLog.recoveryTypeSpeech
-        ? _practice.speeches[normalized]?.first ?? 'Speech exercise'
-        : _practice.exercises[normalized]?.first ?? 'Physical exercise';
+        ? _practice.speeches[normalized]?.first ?? 'Speech session'
+        : _practice.exercises[normalized]?.first ?? 'Movement session';
     final session = <String, dynamic>{
       'id': _uuid.v4(),
       'type': type,
       'video_id': normalized,
       'title': title,
-      'completed_at': completionTime.toIso8601String(),
+      'completed_at': completionTime.toUtc().toIso8601String(),
     };
-    _practice.recoverySessions.add(session);
-    _practice.exerNum = _practice.totalRecoverySessions;
-    _records.invalidateAnalytics();
-    _notify();
+    await _addPractice(session);
+    return (
+      id: session['id'] as String,
+      count: _practice.recoverySessionCountForVideo(type, normalized),
+    );
+  }
 
-    try {
-      await _queue.add(
-        entityType: SyncEntityType.recoverySession,
-        entityId: session['id']!.toString(),
-        operation: SyncMutationOperation.upsert,
-        payload: session,
-      );
-      await _sync.persist();
-      unawaited(_sync.syncPendingMutations());
-      return _practice.recoverySessionCountForVideo(type, normalized);
-    } catch (error) {
-      _practice.recoverySessions.removeWhere(
-        (entry) => entry['id']?.toString() == session['id']?.toString(),
-      );
-      _practice.exerNum = _practice.totalRecoverySessions;
-      _records.invalidateAnalytics();
-      _notify();
-      rethrow;
+  Future<void> _addPractice(Map<String, dynamic> session) async {
+    final id = session['id'] as String;
+    await _queue.add(
+      entityType: SyncEntityType.recoverySession,
+      entityId: id,
+      operation: SyncMutationOperation.upsert,
+      payload: session,
+    );
+    // An account that was loaded while the queue was written has already added
+    // the session from it.
+    if (!_practice.recoverySessions.any((entry) => entry['id'] == id)) {
+      _practice.recoverySessions.add(session);
     }
+    _practice.exerNum = _practice.totalRecoverySessions;
+    await _stored();
   }
 
   Future<bool> deleteRecoverySessionById(String id) async {
@@ -692,10 +669,7 @@ class RecordChanges {
     // The list can have changed while the queue was written.
     _practice.recoverySessions.removeWhere(isIt);
     _practice.exerNum = _practice.totalRecoverySessions;
-    _records.invalidateAnalytics();
-    await _sync.persist();
-    unawaited(_sync.syncPendingMutations());
-    _notify();
+    await _stored();
     return true;
   }
 }

@@ -138,7 +138,13 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   Future<Set<String>> blockedUserIds() async => blocked;
 
   @override
-  Future<void> blockCommunityUser(String userId) async => blocked.add(userId);
+  final Map<String, String> blockedMemberNames = {};
+
+  @override
+  Future<void> blockCommunityUser(String userId, {String? name}) async {
+    blocked.add(userId);
+    if (name != null) blockedMemberNames[userId] = name;
+  }
 
   @override
   Future<void> unblockCommunityUser(String userId) async =>
@@ -536,6 +542,38 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Never mind');
     await tester.pump();
     await leave('Delete draft');
+    expect(singleton.drafts, isEmpty);
+  });
+
+  testWidgets('an edit that the system interrupted is offered again', (
+    tester,
+  ) async {
+    Future<void> openEdit() async {
+      await tapVisible(tester, find.byTooltip('Post options').first);
+      await tapVisible(tester, find.text('Edit post'));
+    }
+
+    String text() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    await pumpCommunity(tester);
+    await openEdit();
+    expect(find.text('Use the published text'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Better words');
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // The system ends the app here, so nothing asks about the draft.
+    await tester.pumpWidget(const SizedBox());
+
+    await pumpCommunity(tester);
+    await openEdit();
+    expect(text(), 'Better words');
+    expect(find.textContaining('your changes from before'), findsOneWidget);
+    await tapVisible(tester, find.text('Use the published text'));
+    expect(text(), 'Words of mine');
+    expect(find.text('Use the published text'), findsNothing);
     expect(singleton.drafts, isEmpty);
   });
 

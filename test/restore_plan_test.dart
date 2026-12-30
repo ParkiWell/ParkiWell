@@ -106,6 +106,59 @@ void main() {
     });
   });
 
+  group('a medication with the name of one that is here', () {
+    final here = _records(
+      medications: [
+        {..._med('new'), 'times': '08:00,12:00', 'details': '1 tablet'},
+      ],
+    );
+    final file = _file(
+      _records(
+        medications: [_med('old'), _med('other', 'Amantadine')],
+        doses: [_dose('d1', 'old')],
+      ),
+    );
+
+    test('stays out, and its dose records are added', () {
+      final plan = planRestore(file, DeviceRecords(records: here));
+      expect(_ids(plan, RecordKind.medications), ['other']);
+      expect(_ids(plan, RecordKind.doses), ['d1']);
+      expect(plan.namesHere, {'old'});
+      expect(plan.leftOut, {'old'});
+      expect(plan.counts[RecordKind.medications]!.leftOut, 1);
+      expect(plan.counts[RecordKind.medications]!.inFile, 2);
+    });
+
+    test('is added when the person chooses it', () {
+      final plan = planRestore(
+        file,
+        DeviceRecords(records: here),
+      ).choose({'other'});
+      expect(_ids(plan, RecordKind.medications), ['old']);
+      expect(
+        _ids(
+          planRestore(
+            file,
+            DeviceRecords(records: here),
+            leftOut: plan.leftOut,
+          ),
+          RecordKind.medications,
+        ),
+        ['old'],
+      );
+    });
+
+    test('is not merged with a medication that was stopped', () {
+      final stopped = {..._med('here'), 'ends_at': '2026-11-01T00:00:00.000'};
+      final plan = planRestore(
+        _file(_records(medications: [_med('old')])),
+        DeviceRecords(records: _records(medications: [stopped])),
+      );
+      expect(plan.leftOut, {'old'});
+      expect(plan.counts[RecordKind.medications]!.alreadyHere, 0);
+    });
+  });
+
   test('a profile and goals fill gaps only', () {
     final file = _file(_records(symptoms: [_log('a')]), email: 'j@example.com');
     final empty = planRestore(file, DeviceRecords(records: _records()));

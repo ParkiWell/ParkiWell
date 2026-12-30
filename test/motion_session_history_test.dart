@@ -60,7 +60,7 @@ void main() {
       expect(entry.assessedSteps, 1);
       expect(entry.totalSteps, 2);
       expect(entry.completedRepetitions, 3);
-      expect(entry.completedAt, DateTime.utc(2026, 7, 30, 9, 15));
+      expect(entry.completedAt.toUtc(), DateTime.utc(2026, 7, 30, 9, 15));
       expect(entry.strengths, <String>['Both sides moved evenly.']);
       expect(entry.steps.first.rangeScore, 78);
       expect(entry.steps.last.assessed, isFalse);

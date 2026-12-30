@@ -156,7 +156,9 @@ BackupStatus describeBackup(
       detail:
           'Your records are not backed up to an account. If this device is '
           'lost or reset, you may lose them unless you have exported a backup '
-          'file.',
+          'file. Moving to a new phone does not move your records. Export a '
+          'backup file first'
+          "${account.accountsAvailable ? ', or create an account' : ''}.",
     );
   }
 
@@ -242,9 +244,9 @@ BackupStatus describeBackup(
       short: 'Failed',
       title: 'Backup failed',
       detail: missing > 0
-          ? '$notBackedUp Check your connection and try again.'
-          : 'Your records are still stored on this device. Check your '
-                'connection and try again.',
+          ? '$notBackedUp Try again in a few minutes.'
+          : 'Your records are still stored on this device. Try again in a few '
+                'minutes.',
     );
   }
   if (missing > 0) {

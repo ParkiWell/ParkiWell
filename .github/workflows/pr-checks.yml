@@ -171,6 +171,7 @@ jobs:
             test/account_load_test.dart test/account_link_test.dart \
             test/community_sending_test.dart test/account_ownership_test.dart \
             test/launch_after_deletion_test.dart test/auth_flow_test.dart \
+            test/two_devices_test.dart test/guest_sign_in_test.dart \
             --dart-define=BACKEND_PROVIDER=supabase \
             --dart-define=SUPABASE_URL=https://example.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=ci-placeholder-anon-key

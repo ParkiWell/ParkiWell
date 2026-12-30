@@ -377,7 +377,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget(find.byType(RecoveryPlanView)), same(before));
 
-    singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 1);
+    await tester.runAsync(
+      () => singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 1),
+    );
     await tester.pumpAndSettle();
     expect(tester.widget(find.byType(RecoveryPlanView)), isNot(same(before)));
   });

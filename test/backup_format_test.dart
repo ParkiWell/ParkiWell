@@ -122,6 +122,30 @@ Matcher _refuses(BackupProblem problem) => throwsA(
 );
 
 void main() {
+  test('a medication keeps the fields that this version does not '
+      'read', () {
+    final medication = {
+      ..._medication,
+      'times': '08:00',
+      'starts_at': '2026-12-01T08:00:00.000',
+      'earlier': [
+        {'until': '2026-12-20T00:00:00.000', 'days': 'Everyday', 'times': ''},
+      ],
+    };
+    final file = parseBackup(
+      jsonEncode({
+        'backup_version': 1,
+        'snapshot': {
+          'version': 1,
+          'profile': _profile,
+          'logs': <Object?>[],
+          'schedules': [medication],
+        },
+      }),
+    );
+    expect(file.of(RecordKind.medications).single, medication);
+  });
+
   test('an endless list of symptom names is cut short', () {
     final file = parseBackup(
       _current(

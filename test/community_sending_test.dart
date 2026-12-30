@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parkiwell/community/community_feed_controller.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
@@ -249,6 +250,44 @@ void main() {
       expect(blocks, {'stale'});
     });
 
+    test('blocked members keep their names after a restart', () async {
+      Future<Map<String, String>> listed() async {
+        final feed = CommunityFeedController(singleton: singleton);
+        await feed.refresh();
+        final names = {...feed.blockedMembers};
+        feed.dispose();
+        return names;
+      }
+
+      final feed = CommunityFeedController(singleton: singleton);
+      await feed.block('user-1', 'Member-100001');
+      await feed.block('user-2', 'Member-100002');
+      feed.dispose();
+      await settle();
+      expect(await listed(), {
+        'stale': 'Blocked member 1',
+        'user-1': 'Member-100001',
+        'user-2': 'Member-100002',
+      });
+
+      final prefs = await SharedPreferences.getInstance();
+      Future<Object?> stored() async {
+        final text = await EncryptedCacheStore().open(
+          prefs.getString(cacheKey)!,
+        );
+        return (jsonDecode(text!) as Map)['blocked_names'];
+      }
+
+      expect(await stored(), {
+        'user-1': 'Member-100001',
+        'user-2': 'Member-100002',
+      });
+      await singleton.unblockCommunityUser('user-1');
+      await singleton.unblockCommunityUser('user-2');
+      await settle();
+      expect(await stored(), isEmpty);
+    });
+
     test('a member who is already blocked can be blocked again', () async {
       blocks.add('elsewhere');
       await singleton.blockCommunityUser('elsewhere');
@@ -308,7 +347,9 @@ void main() {
     for (var i = 0; i < 50 && scheduled.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    expect(scheduled, ['Scheduled: Levodopa']);
+    expect(scheduled, [
+      'Scheduled: Levodopa. Open ParkiWell to see what you have recorded.',
+    ]);
     singleton.notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(scheduled, hasLength(1));

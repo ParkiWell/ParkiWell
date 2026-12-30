@@ -56,7 +56,7 @@ void main() {
     expect(CustomSymptomStore.shared.names, ['Hand cramps']);
     expect(
       await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild'),
-      true,
+      isNotNull,
     );
     final cache = await store.open(
       prefs.getString('parkiwell_local_cache_v1')!,

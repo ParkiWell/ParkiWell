@@ -134,14 +134,13 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       title: session.title,
       timesRecorded: (day) => timesRecordedOn(singleton, session.videoId, day),
       onSave: (completedAt) async {
-        final before = _sessionIds();
-        final count = await recordGuidedSession(
+        final saved = await recordGuidedSession(
           singleton,
           session,
           completedAt,
         );
-        savedId = _sessionIds().difference(before).singleOrNull;
-        return count;
+        savedId = saved?.id;
+        return saved?.count ?? 0;
       },
     );
     if (!mounted || count == null) return;
@@ -153,11 +152,6 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       onUndo: id == null ? null : () => unawaited(_removeSession(id)),
     );
   }
-
-  Set<String> _sessionIds() => {
-    for (final session in singleton.recoverySessions)
-      if (session['id'] case final id?) id.toString(),
-  };
 
   Future<void> _editGoal() => showGoalEditorSheet(
     context,
