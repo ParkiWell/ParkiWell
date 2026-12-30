@@ -231,7 +231,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             const SizedBox(height: AppSpace.s1),
             Text(
               'Other members will see this name with your post. You can change '
-              'it in Settings, under Community privacy.',
+              'it in Profile, under Community privacy.',
               style: textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.s6),

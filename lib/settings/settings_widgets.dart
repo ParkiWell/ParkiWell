@@ -40,7 +40,9 @@ class ValueRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? value;
-  final Widget? trailing;
+
+  /// True for the way to a page that deletes records. The page asks first.
+  final bool isDestructive;
   final VoidCallback onTap;
 
   const ValueRow({
@@ -49,7 +51,7 @@ class ValueRow extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.value,
-    this.trailing,
+    this.isDestructive = false,
   });
 
   @override
@@ -64,7 +66,7 @@ class ValueRow extends StatelessWidget {
           title: title,
           subtitle: stacked ? [value, ?subtitle].join('\n') : subtitle,
           value: stacked ? null : value,
-          trailing: trailing,
+          destructive: isDestructive,
           onTap: () {
             HapticUtils.lightImpact();
             onTap();

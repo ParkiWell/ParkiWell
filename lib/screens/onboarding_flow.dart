@@ -715,7 +715,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           ? 'Your records are encrypted and stored on this device. You can '
                 'create an account now or later to back them up.'
           : 'Your records are encrypted and stored only on this device. You '
-                'can export a backup file from Settings.',
+                'can export a backup file from Profile.',
       child: TermsAgreement(
         key: _agreementKey,
         isChecked: _agreed,

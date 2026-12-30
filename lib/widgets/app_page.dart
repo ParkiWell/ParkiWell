@@ -129,7 +129,6 @@ class AppTopBar extends StatelessWidget {
   /// A large left-aligned title for a top-level tab. Pushed screens use
   /// the smaller centered title.
   final bool large;
-  final Key? titleKey;
 
   const AppTopBar({
     super.key,
@@ -137,7 +136,6 @@ class AppTopBar extends StatelessWidget {
     this.leading,
     this.actions = const [],
     this.large = false,
-    this.titleKey,
   });
 
   /// The bar stays on screen while the page scrolls, so its title grows less
@@ -171,7 +169,6 @@ class AppTopBar extends StatelessWidget {
           header: true,
           child: Text(
             title,
-            key: titleKey,
             textAlign: align,
             textScaler: scaler,
             style: style,

@@ -7,7 +7,6 @@ import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/Recovery/exerciseVideo.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
-import 'package:parkiwell/settings.dart';
 
 final Map<String, WidgetBuilder> _routeBuilders = {
   '/editLogScreen': (context) => const EditLogScreen(),
@@ -18,7 +17,6 @@ final Map<String, WidgetBuilder> _routeBuilders = {
   '/exerciseVideoScreen': (context) => const ExerciseVideo(),
   '/speechAudio': (context) => const SpeechAudio(),
   '/speechScreen': (context) => const SpeechScreen(),
-  '/settingsScreen': (context) => const SettingsScreen(),
 };
 
 /// Builds named routes as [MaterialPageRoute] so each platform gets its own

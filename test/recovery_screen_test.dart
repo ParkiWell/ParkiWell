@@ -11,7 +11,6 @@ import 'package:parkiwell/Recovery/recovery_plan_view.dart';
 import 'package:parkiwell/Recovery/session_player.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
-import 'package:parkiwell/profile/profile_facts.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -175,11 +174,8 @@ void main() {
         speechGoal: 4,
         now: now,
       ).week;
-      final profile = ProfileFacts.of(singleton).week;
-      for (final other in [home, profile]) {
-        expect(week.movement, other.movement);
-        expect(week.speech, other.speech);
-      }
+      expect(week.movement, home.movement);
+      expect(week.speech, home.speech);
       expect(week.done, greaterThan(0));
     });
   });

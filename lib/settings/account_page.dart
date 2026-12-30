@@ -1,0 +1,134 @@
+import 'package:flutter/material.dart';
+
+import '../screens/account_screen.dart';
+import '../singleton.dart';
+import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart';
+import 'account_snapshot.dart';
+import 'erase_page.dart';
+import 'settings_widgets.dart';
+import 'sign_out.dart';
+
+/// The account of a member, and the two ways to end its use on this device.
+class AccountPage extends StatefulWidget {
+  /// Replaced in tests, which have no backend to sign in to.
+  final AccountReader readAccount;
+
+  const AccountPage({super.key, this.readAccount = readAccountSnapshot});
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  final _singleton = Singleton();
+  late AccountSnapshot _account = widget.readAccount();
+
+  @override
+  void initState() {
+    super.initState();
+    _singleton.addListener(_onChange);
+  }
+
+  @override
+  void dispose() {
+    _singleton.removeListener(_onChange);
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    final next = widget.readAccount();
+    if (next == _account) return;
+    // The sign-out dialog also offers to go on without the account, and nothing
+    // on this page is about a guest.
+    if (next.isGuest && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() => _account = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = _account;
+    final exists = account.deletion != DeletionState.gone;
+    return AppPage(
+      title: 'Account',
+      body: SettingsScroll(
+        children: [
+          GroupedSection(
+            children: [
+              GroupedRow(
+                title: describeSession(account),
+                subtitle: account.email,
+              ),
+              if (!account.signedIn && exists)
+                ValueRow(
+                  title: 'Sign in again',
+                  onTap: () => openSettingsPage<bool>(
+                    context,
+                    const AccountScreen(startInSignIn: true),
+                  ),
+                ),
+              _SignOutRow(onTap: () => confirmSignOut(context, account)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            footer: account.signedIn && exists
+                ? 'To delete your account and keep your records on this '
+                      'device, open Backup and data and choose Stop storing '
+                      'health data online.'
+                : null,
+            children: [
+              ValueRow(
+                title: 'Delete account',
+                subtitle:
+                    'Permanently deletes your account and your records, both '
+                    'online and on this device.',
+                isDestructive: true,
+                onTap: () => openSettingsPage<void>(
+                  context,
+                  const ErasePage(isGuest: false),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether someone is signed in, in the words of the Account row in Profile.
+String describeSession(AccountSnapshot account) =>
+    account.deletion == DeletionState.gone
+    ? 'No account'
+    : account.signedIn
+    ? 'Signed in'
+    : 'Signed out';
+
+/// It opens a question and no page, so it has no chevron.
+class _SignOutRow extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _SignOutRow({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: GroupedRow(
+        title: 'Sign out',
+        subtitle: 'Removes your records from this device.',
+        chevron: false,
+        onTap: () {
+          HapticUtils.lightImpact();
+          onTap();
+        },
+      ),
+    ),
+  );
+}

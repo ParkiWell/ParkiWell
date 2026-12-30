@@ -6,13 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parkiwell/Main/profile.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart';
 import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
-import 'package:parkiwell/settings/settings_screen.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -277,9 +277,9 @@ void main() {
     expect(singleton.isGuest, isTrue);
     expect(singleton.hasFullAccount, isFalse);
 
-    await show(tester, const SettingsScreen());
+    await show(tester, const Scaffold(body: ProfileScreen()));
     expectGuest();
-    expect(find.text('Sign out'), findsNothing);
+    expect(find.text('Account'), findsNothing);
 
     await show(tester, AccountScreen(onComplete: () {}));
     await openVerifiedLink(tester);

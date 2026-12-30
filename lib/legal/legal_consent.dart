@@ -244,7 +244,7 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'In Settings, open Backup and data and choose Stop storing health '
+          'In Profile, open Backup and data and choose Stop storing health '
               'data online. This deletes your account and its online records. '
               'Your records on this device are kept.',
         ),

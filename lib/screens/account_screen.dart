@@ -24,7 +24,7 @@ import 'password_reset_sheet.dart';
 
 /// Creates an account or signs in to one.
 ///
-/// Setup, Settings, and Community open this screen. A person who already
+/// Setup, Profile, and Community open this screen. A person who already
 /// uses ParkiWell without an account keeps their records: they upload once
 /// the account exists.
 class AccountScreen extends StatefulWidget {
