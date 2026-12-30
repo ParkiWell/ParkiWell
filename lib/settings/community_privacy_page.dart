@@ -5,7 +5,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
-import '../widgets/liquid_glass.dart' show surfaceShadow;
+import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/profile_avatar.dart';
 import 'settings_widgets.dart';
 
@@ -108,12 +108,7 @@ class _SamplePost extends StatelessWidget {
       liveRegion: true,
       child: ExcludeSemantics(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: colors.hairline),
-            boxShadow: surfaceShadow(context),
-          ),
+          decoration: surfaceDecoration(context),
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.card),
             child: Row(

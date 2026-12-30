@@ -94,7 +94,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                       key: const ValueKey('community-feed'),
                       feed: _feed,
                     )
-                  : CustomScrollView(
+                  : PageScroll.slivers(
                       key: const PageStorageKey('community-resources'),
                       physics: const BouncingScrollPhysics(),
                       slivers: [

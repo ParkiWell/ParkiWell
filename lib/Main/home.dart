@@ -23,6 +23,7 @@ import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/reveal.dart';
+import '../widgets/updates_while_shown.dart';
 
 /// Home shows what needs a record now, the quick actions, the day, the week, and
 /// trends.
@@ -101,7 +102,7 @@ class _HomeData {
   }
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   final Singleton _store = Singleton();
   final DoseRecorder _recorder = DoseRecorder();
   late final HomeClock _clock = HomeClock(widget.readClock);
@@ -113,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _store.addListener(_onRecords);
     _recorder.addListener(_onRecords);
-    CareFocusStore.shared.addListener(_reload);
+    CareFocusStore.shared.addListener(updateWhenShown);
     _clock.addListener(_onMinute);
   }
 
@@ -121,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _store.removeListener(_onRecords);
     _recorder.dispose();
-    CareFocusStore.shared.removeListener(_reload);
+    CareFocusStore.shared.removeListener(updateWhenShown);
     _clock.dispose();
     super.dispose();
   }
@@ -130,26 +131,24 @@ class _HomeScreenState extends State<HomeScreen> {
   /// health data changes Home.
   void _onRecords() {
     if (_recorder.isSaving) return;
-    if (_store.healthDataVersion != _data.version) _reload();
+    if (_store.healthDataVersion != _data.version) updateWhenShown();
   }
 
   void _onMinute() {
     final now = _clock.value;
     _recorder.expire(now);
     if (!DateUtils.isSameDay(now, _data.plan.day)) {
-      _reload();
+      updateWhenShown();
     } else if (_data.plan.phaseKeyAt(now) != _phaseKey) {
       setState(() => _phaseKey = _data.plan.phaseKeyAt(now));
     }
   }
 
-  void _reload() {
-    if (!mounted) return;
+  @override
+  void applyUpdate() {
     final now = _clock.now();
-    setState(() {
-      _data = _HomeData.read(_store, now);
-      _phaseKey = _data.plan.phaseKeyAt(now);
-    });
+    _data = _HomeData.read(_store, now);
+    _phaseKey = _data.plan.phaseKeyAt(now);
   }
 
   Future<void> _answer(
@@ -223,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final step = plan.nextStepAt(now);
     final trends = _trends(plan, now);
 
-    return CustomScrollView(
+    return PageScroll.slivers(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),

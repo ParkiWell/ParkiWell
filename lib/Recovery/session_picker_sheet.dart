@@ -4,6 +4,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/sheet_frame.dart';
 import 'recovery_data.dart';
@@ -23,10 +24,8 @@ Future<GuidedSession?> showSessionPickerSheet(
     for (final MapEntry(:key, :value) in catalog.entries)
       if (!planned.contains(key)) GuidedSession.fromCatalog(key, kind, value),
   ];
-  return showModalBottomSheet<GuidedSession>(
+  return showAppSheet<GuidedSession>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _SessionPickerSheet(
       groups: [
         if (plan.isNotEmpty) ('Suggested', plan),

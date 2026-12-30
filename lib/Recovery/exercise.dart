@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../motion_coach/motion_analysis.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
-import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import 'recovery_data.dart';
 import 'recovery_library_screen.dart';
@@ -30,7 +29,6 @@ class ExerciseScreen extends StatelessWidget {
           motionCoachAvailable && motionExerciseForVideo(videoId) != null
           ? 'Motion Coach available'
           : null,
-      firstCardKey: TutorialTargets.firstExerciseCardKey,
     );
   }
 }

@@ -83,6 +83,7 @@ void main() {
 
   Future<void> addOwn(WidgetTester tester, String name) async {
     await tester.ensureVisible(find.text('Add a custom symptom'));
+    await tester.pump();
     await tester.tap(find.text('Add a custom symptom'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, name);
@@ -110,8 +111,10 @@ void main() {
   testWidgets('adding a symptom keeps the rest of the entry', (tester) async {
     await openForm(tester);
     await tester.ensureVisible(find.text('Severe'));
+    await tester.pump();
     await tester.tap(find.text('Severe'));
     await tester.enterText(find.byType(TextField), 'after lunch');
+    await tester.pumpAndSettle();
     await addOwn(tester, 'hand cramps');
 
     expect(
@@ -121,6 +124,7 @@ void main() {
     expect(find.text('after lunch'), findsOneWidget);
     // Closing the sheet without a name changes nothing either.
     await tester.ensureVisible(find.text('Add or remove custom symptoms'));
+    await tester.pump();
     await tester.tap(find.text('Add or remove custom symptoms'));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(200, 20));
@@ -162,6 +166,7 @@ void main() {
     await store.add('Hand cramps');
     await openForm(tester, textScale: 2);
     await tester.ensureVisible(find.text('Add or remove custom symptoms'));
+    await tester.pump();
     await tester.tap(find.text('Add or remove custom symptoms'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('Remove Hand cramps'));

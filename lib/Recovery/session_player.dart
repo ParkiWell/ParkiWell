@@ -130,9 +130,8 @@ class SessionPlayerPage extends StatelessWidget {
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
-        builder: (context) => SingleChildScrollView(
+        builder: (context) => PageScroll(
           physics: const BouncingScrollPhysics(),
-          padding: pagePadding(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -361,8 +360,7 @@ class SessionUnavailablePage extends StatelessWidget {
     return AppPage(
       title: '${kind.label} session',
       body: Builder(
-        builder: (context) => SingleChildScrollView(
-          padding: pagePadding(context),
+        builder: (context) => PageScroll(
           child: EmptyState(
             title: 'Session unavailable',
             body: 'This session is no longer in the library.',

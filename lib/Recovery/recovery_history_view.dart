@@ -43,7 +43,7 @@ class RecoveryHistoryView extends StatelessWidget {
       for (final month in data.months) ...[month, ...month.entries],
     ];
 
-    return CustomScrollView(
+    return PageScroll.slivers(
       key: const PageStorageKey('recovery-history-scroll'),
       physics: const BouncingScrollPhysics(),
       slivers: [
@@ -205,6 +205,7 @@ class _HistoryRow extends StatelessWidget {
               onSelected: (action) => action(),
               itemBuilder: (_) => [
                 PopupMenuItem(
+                  padding: AppSpace.menuItem,
                   value: onDelete,
                   height: AppSpace.control,
                   child: Text(

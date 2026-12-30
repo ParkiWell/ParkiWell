@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/custom_symptoms.dart';
-import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -13,7 +12,9 @@ import '../utils/log_timestamp.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
+import '../widgets/day_chooser.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
 import 'confirm_delete.dart';
@@ -62,7 +63,22 @@ class _EditLogScreenState extends State<EditLogScreen> {
   /// Characters allowed in the note.
   late final int _noteLimit;
 
+  /// What the form showed when it opened, to tell whether something changed.
+  late final String? _openedSymptom;
+  late final Severity? _openedSeverity;
+  late final String _openedNote;
+
   bool get _isEditing => widget.entryId != null;
+  bool get _isChanged =>
+      _symptom != _openedSymptom ||
+      _severity != _openedSeverity ||
+      _note.text != _openedNote ||
+      _chosenTime != null;
+
+  /// Whether a tap on the main button would save the entry.
+  bool get _isComplete =>
+      composeSymptom(_symptom, _note.text).isNotEmpty &&
+      (_severity != null || _original != null);
   DateTime get _shownTime => _chosenTime ?? _original?.at ?? DateTime.now();
 
   @override
@@ -81,6 +97,9 @@ class _EditLogScreenState extends State<EditLogScreen> {
     }
     // An imported note can be longer, and it must stay editable.
     _noteLimit = math.max(260, _note.text.length);
+    _openedSymptom = _symptom;
+    _openedSeverity = _severity;
+    _openedNote = _note.text;
   }
 
   @override
@@ -129,18 +148,13 @@ class _EditLogScreenState extends State<EditLogScreen> {
   Future<void> _pickDate() async {
     HapticUtils.selectionClick();
     final now = DateTime.now();
-    final first = DateTime(2000);
     final shown = _shownTime;
-    final date = await showDatePicker(
+    final date = await showDayChooser(
       context: context,
-      initialDate: shown.isBefore(first)
-          ? first
-          : (shown.isAfter(now) ? now : shown),
-      firstDate: first,
-      lastDate: now,
-      helpText: 'Date of the symptom',
-      cancelText: 'Cancel',
-      confirmText: 'Set date',
+      title: 'Date of the symptom',
+      selected: shown,
+      first: DateTime(2000),
+      last: now,
     );
     if (date == null || !mounted) return;
     final chosen = DateTime(
@@ -297,20 +311,27 @@ class _EditLogScreenState extends State<EditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AppPage(
-      title: _isEditing ? 'Edit symptom entry' : 'Log a symptom',
-      dock: KeyedSubtree(
-        key: TutorialTargets.saveSymptomButtonKey,
-        child: ModernButton(
+    return LeaveGuard(
+      changes: _note,
+      isChanged: () => _isChanged && !_isSaving,
+      title: _isEditing ? 'Save your changes?' : 'Save this symptom?',
+      message: _isEditing
+          ? "Your changes to this symptom entry haven't been saved."
+          : "This symptom entry hasn't been saved.",
+      saveLabel: _isEditing ? 'Save changes' : 'Save symptom',
+      canSave: () => _isComplete,
+      onSave: _save,
+      discardLabel: _isEditing ? 'Discard changes' : 'Discard entry',
+      child: AppPage(
+        title: _isEditing ? 'Edit symptom entry' : 'Log a symptom',
+        dock: ModernButton(
           text: _isEditing ? 'Save changes' : 'Save symptom',
           icon: AppIcons.check,
           isLoading: _isSaving,
           onPressed: _save,
         ),
+        body: _buildForm(context),
       ),
-      // AppPage reports the extent of its bars through MediaQuery, so the
-      // padding needs a context below the page.
-      body: Builder(builder: _buildForm),
     );
   }
 
@@ -318,32 +339,29 @@ class _EditLogScreenState extends State<EditLogScreen> {
     final symptomError = _symptomError;
     final severityError = _severityError;
 
-    return SingleChildScrollView(
+    return PageScroll(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LabeledField(
             key: _symptomKey,
             label: 'Symptom',
+            isGroup: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                KeyedSubtree(
-                  key: TutorialTargets.symptomInputKey,
-                  child: ChoiceGrid(
-                    columns: 3,
-                    minCellWidth: 100,
-                    children: [
-                      for (final symptom in _choices)
-                        ChoiceTile(
-                          label: symptom,
-                          selected: _symptom == symptom,
-                          onTap: () => _chooseSymptom(symptom),
-                        ),
-                    ],
-                  ),
+                ChoiceGrid(
+                  columns: 3,
+                  minCellWidth: 100,
+                  children: [
+                    for (final symptom in _choices)
+                      ChoiceTile(
+                        label: symptom,
+                        selected: _symptom == symptom,
+                        onTap: () => _chooseSymptom(symptom),
+                      ),
+                  ],
                 ),
                 if (symptomError != null) FieldError(symptomError),
                 const SizedBox(height: ChoiceGrid.gap),
@@ -363,6 +381,7 @@ class _EditLogScreenState extends State<EditLogScreen> {
           LabeledField(
             key: _severityKey,
             label: 'Severity',
+            isGroup: true,
             help: _severityHelp,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

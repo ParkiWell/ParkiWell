@@ -10,6 +10,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/updates_while_shown.dart';
 import 'confirm_delete.dart';
 import 'day_words.dart';
 import 'dose_day_listener.dart';
@@ -33,7 +34,7 @@ class MedicationDetailScreen extends StatefulWidget {
 }
 
 class _MedicationDetailScreenState extends State<MedicationDetailScreen>
-    with HealthRecordsListener, DoseDayListener {
+    with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
   /// Earlier doses on this page. The others are in the dose history.
   static const int _earlierShown = 5;
 
@@ -184,8 +185,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         if (!onCard.any((shown) => shown.key == dose.key)) dose,
     ];
 
-    return SingleChildScrollView(
-      padding: pagePadding(context),
+    return PageScroll(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

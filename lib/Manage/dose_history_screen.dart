@@ -8,6 +8,7 @@ import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/updates_while_shown.dart';
 import 'day_words.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
@@ -28,7 +29,7 @@ class DoseHistoryScreen extends StatefulWidget {
 }
 
 class _DoseHistoryScreenState extends State<DoseHistoryScreen>
-    with HealthRecordsListener {
+    with UpdatesWhileShown, HealthRecordsListener {
   /// Days added each time. A long history does not have to be read at once.
   static const int _step = 30;
 
@@ -163,8 +164,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     // padding needs a context below the page.
     body: Builder(
       builder: (context) => _firstDay == null
-          ? SingleChildScrollView(
-              padding: pagePadding(context),
+          ? PageScroll(
               child: const EmptyState(
                 title: 'No doses recorded yet',
                 body: 'Doses you mark as taken or skipped will appear here.',
@@ -174,8 +174,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     ),
   );
 
-  Widget _buildList(BuildContext context) => ListView.builder(
-    padding: pagePadding(context),
+  Widget _buildList(BuildContext context) => PageScroll.builder(
     itemCount: _items.length + 2,
     itemBuilder: (context, index) {
       if (index == 0) return _buildHeader(context);

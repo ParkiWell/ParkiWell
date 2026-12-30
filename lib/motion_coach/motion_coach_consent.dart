@@ -8,6 +8,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 
@@ -21,11 +22,8 @@ Future<bool> ensureMotionCoachConsent(BuildContext context) async {
   final LegalAcceptance acceptance = LegalAcceptance.shared;
   if (acceptance.has(LegalConsent.motionCoach)) return true;
 
-  final bool? accepted = await showModalBottomSheet<bool>(
+  final bool? accepted = await showAppSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 720),
     builder: (_) => const _ConsentSheet(),
   );
   if (accepted != true) return false;
@@ -73,7 +71,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return SafeArea(
-      minimum: const EdgeInsets.only(bottom: 16),
+      bottom: false,
       child: SizedBox(
         height: double.infinity,
         child: Column(
@@ -81,7 +79,12 @@ class _ConsentSheetState extends State<_ConsentSheet> {
           children: <Widget>[
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpace.gutter),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.gutter,
+                  AppSpace.gutter,
+                  AppSpace.s6,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -174,13 +177,8 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.gutter,
-                AppSpace.s2,
-                AppSpace.gutter,
-                0,
-              ),
+            ActionDock(
+              ground: context.colors.surfaceSheet,
               child: ModernButton(
                 text: 'Agree and continue',
                 onPressed: _continue,

@@ -221,7 +221,7 @@ class _Bar extends StatelessWidget {
       duration: still
           ? Duration.zero
           : Duration(milliseconds: 150 + 45 * severity.index),
-      curve: Curves.easeOutCubic,
+      curve: AppMotion.curve,
       height: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -229,9 +229,12 @@ class _Bar extends StatelessWidget {
             ? colors.primary
             : filled
             ? fill
-            : colors.primary.withValues(
-                alpha: context.isDarkMode ? 0.18 : 0.10,
-              ),
+            : colors.surface,
+        // The fill of an empty bar is too faint to show a control.
+        border: Border.all(
+          color: filled ? colors.primary : colors.border,
+          width: AppEdge.control,
+        ),
         borderRadius: BorderRadius.circular(AppRadius.chip),
       ),
       child: current

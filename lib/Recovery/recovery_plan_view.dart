@@ -53,7 +53,7 @@ class RecoveryPlanView extends StatelessWidget {
     final next = data.plan.firstOrNull;
     final later = data.plan.skip(1).toList(growable: false);
 
-    return CustomScrollView(
+    return PageScroll.slivers(
       key: const PageStorageKey('recovery-plan-scroll'),
       physics: const BouncingScrollPhysics(),
       slivers: [
