@@ -392,10 +392,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
           const SizedBox(height: AppSpace.s1),
           Text(
             _times.isEmpty
-                ? 'Reminders are turned on or off in Settings. For a medication '
-                      'without a dose time, they use the default time there.'
-                : 'Reminders are turned on or off in Settings. When they are '
-                      "on, you'll receive a notification at each dose time.",
+                ? "If medication reminders are on in Profile, you'll get one at "
+                      'the default time set there.'
+                : "If medication reminders are on in Profile, you'll get one at "
+                      'each dose time.',
             style: textTheme.bodyMedium,
           ),
           if (!_isEditing) ...[

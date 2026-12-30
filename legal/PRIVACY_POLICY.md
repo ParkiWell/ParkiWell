@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective and last updated: December 29, 2026
+Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. About this policy
 
@@ -21,12 +21,12 @@ If you live in Washington or Nevada, or your health data is collected there, a s
 
 ParkiWell stores the following on your device, whether or not you have an account:
 
-- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions, and weekly goals.
+- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions (including the name of another movement that you type, such as a walk), and weekly goals.
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
 
-Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Settings, and are not encrypted by ParkiWell either.
+Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Profile, under "Medication reminders", and are not encrypted by ParkiWell either.
 
 **Camera and recordings.** Motion Coach estimates body positions from camera images as you move, and then discards the images and positions. A single exercise is also recorded on your device so that you can review it with your report. ParkiWell deletes the recording when you close the report. Routines are not recorded. If you record yourself during a practice session, ParkiWell deletes the video when you leave the page. ParkiWell never deletes a video that you choose from your photo library. If you share or save a video yourself, the copy is outside our control.
 
@@ -40,7 +40,7 @@ If you create an account, we collect and store:
 
 - **Account information:** your email address, your name, and an account identifier. Our authentication provider stores a protected form of your password. If you use Apple or Google to sign in, that company gives us your email address and, depending on your settings, your name. Google may also provide a link to your profile picture, which the app does not use.
 - **Health records:** the symptoms, medications, doses, and practice sessions listed in section 3. A dose record contains the scheduled time on your local clock, which shows your time zone. When you create an account or sign in, records already on the device are added to it.
-- **Motion Coach results:** scores, repetition counts, joint angles, timing, and short feedback sentences, if result backup is on. It is on by default, and you can turn it off in Settings. The name and time of a completed exercise are stored as a practice session either way.
+- **Motion Coach results:** scores, repetition counts, joint angles, timing, and short feedback sentences, if result backup is on. It is on by default, and you can turn it off in Profile, under "Motion Coach". The name and time of a completed exercise are stored as a practice session either way.
 - **AI summaries,** if you turn them on.
 - **Community activity:** posts, comments, likes, reports, the members you block, and your alias.
 - **Consent records:** what you agreed to, in which version, and when.
@@ -105,7 +105,7 @@ You can delete your posts and comments in the app. Automated filters check for c
 - **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. Movement progress tells you before this happens. Export a backup file if you want to keep them.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
-- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, choose "Stop storing health data online" under Settings, then "Backup and data" instead. That also deletes the account.
+- **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, open Profile, then "Backup and data", and choose "Stop storing health data online" instead. That also deletes the account.
 - **What can remain after deletion:** a random identifier in the block list of a member who blocked you, technical logs until our providers delete them, and information that we must keep by law.
 - **Sign-in details on an iPhone or iPad** can stay in the device's secure storage after you remove the app. Sign out or delete your account before you remove it.
 
@@ -119,7 +119,7 @@ In the app, you can:
 - turn off result backup and AI summaries
 - stop storing health data online and keep your records on your device
 - change or refuse camera, microphone, photo, and notification access in your device settings
-- delete your account under Settings, then "Delete account"
+- delete your account in Profile, under "Account"
 
 Wherever you live in the United States, you can also write to jcscen@gmail.com to:
 
@@ -130,9 +130,9 @@ Wherever you live in the United States, you can also write to jcscen@gmail.com t
 
 You do not need an account to make a request, and we will not treat you differently because of it. We may ask for information that confirms your identity. You can use an authorized agent. We answer within 45 days. If we need up to 45 more days, we will tell you why. We complete a deletion request within 30 days of confirming your identity, except for the backup copies described above.
 
-**Withdrawing consent to health data in your account.** In the app, choose "Stop storing health data online" under Settings, then "Backup and data". This deletes your account with its online records and posts. The records on your device stay, and you can keep using ParkiWell without an account. You can also write to us, and we will stop the processing within 15 days.
+**Withdrawing consent to health data in your account.** In the app, open Profile, then "Backup and data", and choose "Stop storing health data online". This deletes your account with its online records and posts. The records on your device stay, and you can keep using ParkiWell without an account. You can also write to us, and we will stop the processing within 15 days.
 
-**Withdrawing consent to Motion Coach or AI summaries.** Open Settings, then Motion Coach. Withdrawing does not delete earlier results. You can delete those in your Motion Coach history.
+**Withdrawing consent to Motion Coach or AI summaries.** Open Profile, then "Motion Coach". Withdrawing does not delete earlier results. You can delete those in your Motion Coach history.
 
 **Appeals.** If we refuse a request, you can appeal by writing to the same address with the subject "Privacy appeal." We will answer in writing within 45 days. If you are not satisfied, you can contact your state's attorney general, including in [Connecticut](https://portal.ct.gov/ag) and [Washington](https://www.atg.wa.gov/file-complaint).
 

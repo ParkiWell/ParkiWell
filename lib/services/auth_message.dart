@@ -35,7 +35,7 @@ class AuthMessage {
   static const linkExpired = AuthMessage(
     'This link has expired',
     'It may be too old, or it was already used. Request a new one, or sign in '
-        'if you have already verified your address.',
+        'if you have already confirmed your address.',
   );
 
   static const emailRefused = AuthMessage(
@@ -67,7 +67,7 @@ class AuthMessage {
         AuthFailure.expiredLink => linkExpired,
         AuthFailure.otherAccount => otherAccount,
         AuthFailure.emailNotVerified => const AuthMessage(
-          'Verify your email address',
+          'Confirm your email address',
           'Open the link in the email we sent you, then sign in.',
         ),
         AuthFailure.rateLimited => tooManyAttempts,
@@ -110,13 +110,13 @@ String passwordNotSaved(AuthFailure? failure) => switch (failure) {
     'Choose a stronger password. Use at least 8 characters, and avoid '
         'common passwords.',
   AuthFailure.expiredLink =>
-    'This recovery link has expired. Request a new one from the sign-in '
+    'This reset link has expired. Request a new one from the sign-in '
         'screen.',
   AuthFailure.rateLimited =>
     'Too many attempts. Wait a few minutes, then try again.',
   AuthFailure.noConnection =>
     "Couldn't connect. Check your internet connection and try again.",
   _ =>
-    "Couldn't change your password. Try again, or request a new recovery "
-        'link from the sign-in screen.',
+    "Couldn't change your password. Try again, or request a new reset link "
+        'from the sign-in screen.',
 };

@@ -425,7 +425,7 @@ class ContentModerationService {
   String _getHumanReadableReason(ModerationViolation violation) {
     switch (violation.type) {
       case ViolationType.profanity:
-        return 'This text contains language that violates the community guidelines. '
+        return "This text contains language that isn't allowed in the community. "
             'Edit it and try again.';
       case ViolationType.spam:
         return 'This text looks like spam. Edit it and try again.';

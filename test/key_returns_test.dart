@@ -99,7 +99,7 @@ void main() {
     expect(singleton.communityDraft('comment:a'), 'New words');
     expect(symptoms.names.toSet(), {'Hand cramps', 'Dizziness'});
     expect(symptoms.known, contains('Drooling'));
-    expect(status().title, 'Records stored on this device');
+    expect(status().title, 'Saved only on this device');
     expect(prefs.getKeys().where((key) => key.contains('unopened')), isEmpty);
   });
 }

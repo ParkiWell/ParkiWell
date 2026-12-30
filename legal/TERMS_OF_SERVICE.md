@@ -1,6 +1,6 @@
 # Terms of Service
 
-Effective and last updated: December 29, 2026
+Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. Agreement to these Terms
 
@@ -141,7 +141,7 @@ The Service is free. We may add, change, or remove features, and the Service may
 
 ## 17. Ending your use
 
-You can stop using ParkiWell at any time. You can delete your account in Settings, or write to us if you no longer have the app.
+You can stop using ParkiWell at any time. You can delete your account in Profile, under "Account", or write to us if you no longer have the app.
 
 We may limit or close an account that seriously or repeatedly breaks these Terms, that puts others or the Service at risk, or when the law requires it. When we reasonably can, we will tell you why and give you a chance to export your records first. Sections that by their nature should continue, such as sections 2, 10, 18, 19, and 20, still apply afterward.
 

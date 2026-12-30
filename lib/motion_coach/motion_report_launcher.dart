@@ -215,10 +215,11 @@ Future<void> _explainPickerError(
         : 'Photo access is turned off',
     message: restricted
         ? 'A restriction on this device, such as Screen Time, blocks access. '
-              'Change it in Settings, or ask the person who manages the device.'
+              'Change it in your device settings, or ask the person who manages '
+              'the device.'
         : 'Allow ${camera ? 'camera' : 'photo'} access for ParkiWell in '
-              'Settings, then try again.',
-    primary: const DialogChoice<bool>('Open Settings', true),
+              'your device settings, then try again.',
+    primary: const DialogChoice<bool>('Open device settings', true),
     cancelLabel: 'Not now',
   );
   if (settings == true) await AppSettings.openAppSettings();

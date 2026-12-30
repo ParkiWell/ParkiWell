@@ -759,6 +759,10 @@ class CommunityStore {
   static const String _blockedUsersKey = 'community_blocked_users_v1';
   Set<String>? _blockedUserIds;
 
+  /// The blocked members as this device knows them now, without asking the
+  /// server. Empty until [blockedUserIds] was called.
+  Set<String> get knownBlockedIds => _blockedUserIds ?? const {};
+
   bool _blockedUsersSynced = false;
 
   static const String _pendingBlockOpsKey = 'community_pending_block_ops_v1';

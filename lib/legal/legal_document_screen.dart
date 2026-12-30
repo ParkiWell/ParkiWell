@@ -56,6 +56,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
       LegalDocumentType.nevadaHealthData => 'Nevada health data',
       _ => widget.type.title,
     },
+    hasPageTitle: true,
     body: ContentColumn(
       maxWidth: _measure + AppSpace.gutter * 2,
       child: FutureBuilder(
@@ -66,13 +67,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
           return PageScroll.builder(
             itemCount: blocks.length + 1,
             itemBuilder: (context, index) => index == 0
-                ? Semantics(
-                    header: true,
-                    child: Text(
-                      widget.type.title,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                  )
+                ? PageTitle(widget.type.title)
                 : _Block(block: blocks[index - 1], onOpen: _open),
           );
         },

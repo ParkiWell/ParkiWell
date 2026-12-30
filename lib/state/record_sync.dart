@@ -553,6 +553,10 @@ class RecordSync {
     await (await _prefs).remove(loadedKey);
   }
 
+  /// When this device last stored what the account in use has, or null.
+  DateTime? get accountCheckedAt =>
+      _loaded?.uid == _account.loadOwner ? _loaded?.at : null;
+
   /// True when the records here came from the account in use less than
   /// [staleAfter] ago.
   bool get isAccountFresh {

@@ -9,6 +9,7 @@ import 'Main/manage.dart';
 import 'Main/recovery.dart';
 import 'Main/community.dart';
 import 'Main/profile.dart';
+import 'motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import 'services/tutorial_service.dart';
 import 'singleton.dart';
 import 'theme/app_icons.dart';
@@ -35,26 +36,16 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   );
 
   final singleton = Singleton();
-  final tutorialService = TutorialService();
   AppTab _current = AppTab.home;
   AppTab _previous = AppTab.home;
   bool _tabTransitionMovesForward = true;
 
-  late final List<TutorialStep> _tutorialSteps;
+  late final List<TutorialStep> _tutorialSteps = _buildTutorialSteps();
 
-  final GlobalKey _titleKey = GlobalKey();
-  final GlobalKey _settingsKey = GlobalKey();
-  final GlobalKey _nextStepKey = GlobalKey();
-  final GlobalKey _logSymptomKey = GlobalKey();
-  final GlobalKey _motionCoachKey = GlobalKey();
-  final GlobalKey _planCardKey = GlobalKey();
-  final GlobalKey _logSymptomQuickActionKey = GlobalKey();
-  final GlobalKey _addMedicationQuickActionKey = GlobalKey();
-  final GlobalKey _medicationsToolCardKey = GlobalKey();
-  final List<GlobalKey> _navItemKeys = List<GlobalKey>.generate(
-    5,
-    (_) => GlobalKey(),
-  );
+  /// The tabs in the bar, which the tour points at.
+  final Map<AppTab, GlobalKey> _tabKeys = {
+    for (final tab in AppTab.values) tab: GlobalKey(),
+  };
 
   static const Map<AppTab, LiquidTab> _tabs = {
     AppTab.home: LiquidTab(
@@ -114,26 +105,9 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     super.initState();
     _buildNextTabEarly();
     _current = singleton.page;
-    _lastSeenName = singleton.name;
-    _lastSeenImage = singleton.image;
     _lastSeenPersistenceFailed = singleton.localPersistenceFailed;
     _tabFade.value = 1;
     singleton.addListener(_onSingletonPageChange);
-    tutorialService.addListener(_onTourChange);
-    _tutorialSteps = _buildTutorialSteps();
-  }
-
-  /// Counts finished tours. Home and Practice are keyed by it, so a scroll
-  /// that the tour made does not stay afterwards.
-  int _tourRuns = 0;
-  bool _tourWasActive = false;
-
-  void _onTourChange() {
-    final active = tutorialService.isActive;
-    if (_tourWasActive && !active && mounted) {
-      setState(() => _tourRuns += 1);
-    }
-    _tourWasActive = active;
   }
 
   @override
@@ -141,20 +115,12 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     _earlyBuild?.cancel();
     _tabFade.dispose();
     singleton.removeListener(_onSingletonPageChange);
-    tutorialService.removeListener(_onTourChange);
     super.dispose();
   }
 
   void _onTabTapped(int index) =>
       _select(AppTab.values[index], syncSingleton: true);
 
-  void _switchTabForTutorial(AppTab tab) {
-    if (!mounted) return;
-    _select(tab, syncSingleton: true);
-  }
-
-  String _lastSeenName = '';
-  String _lastSeenImage = '';
   bool _lastSeenPersistenceFailed = false;
 
   void _onSingletonPageChange() {
@@ -164,16 +130,12 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       _select(target, syncSingleton: false);
       return;
     }
-    // Rebuild only when something this scaffold actually renders changed;
-    // a bare setState here made every sync tick and community persist
-    // rebuild the whole active tab tree.
-    if (singleton.name != _lastSeenName ||
-        singleton.image != _lastSeenImage ||
-        singleton.localPersistenceFailed != _lastSeenPersistenceFailed) {
-      _lastSeenName = singleton.name;
-      _lastSeenImage = singleton.image;
-      _lastSeenPersistenceFailed = singleton.localPersistenceFailed;
-      setState(() {});
+    // The warning above the tabs is all that this scaffold shows from the
+    // store. A rebuild for every other change would reach the whole tab.
+    if (singleton.localPersistenceFailed != _lastSeenPersistenceFailed) {
+      setState(
+        () => _lastSeenPersistenceFailed = singleton.localPersistenceFailed,
+      );
     }
   }
 
@@ -207,62 +169,50 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     }
   }
 
-  void _popToNavbarRoot() {
-    final navigator = Navigator.of(context);
-    navigator.popUntil((route) => route.isFirst);
-  }
-
-  /// The guided tour. Every target is on a tab of this shell, so the
-  /// overlay that wraps the shell can always spotlight it.
+  /// The guided tour goes through the five tabs. Each step opens a tab and
+  /// points at its button, which stays in the same place whatever the tab shows.
   List<TutorialStep> _buildTutorialSteps() {
-    void showTab(AppTab tab) {
-      _popToNavbarRoot();
-      _switchTabForTutorial(tab);
-    }
+    TutorialStep step(AppTab tab, String description, {TabView? view}) =>
+        TutorialStep(
+          targetKey: _tabKeys[tab],
+          title: _tabs[tab]!.label,
+          description: description,
+          tooltipPosition: TutorialTooltipPosition.above,
+          onStepStarted: () {
+            Navigator.of(context).popUntil((route) => route.isFirst);
+            view == null ? singleton.setPage(tab) : singleton.openView(view);
+          },
+        );
 
-    return <TutorialStep>[
-      TutorialStep(
-        targetKey: _nextStepKey,
-        title: "Today's activities",
-        description:
-            'Home shows your medication schedule and activities for today. '
-            'You can record a dose from here.',
-        onStepStarted: () => showTab(AppTab.home),
+    return [
+      step(
+        AppTab.home,
+        'Your next dose and your activities for today. You can record a dose '
+        'or log a symptom here.',
       ),
-      TutorialStep(
-        targetKey: _logSymptomKey,
-        title: 'Log a symptom',
-        description:
-            'Record symptoms whenever you notice them. Select the symptom and '
-            "its severity, and add a note if you'd like.",
-        onStepStarted: () => showTab(AppTab.home),
+      step(
+        AppTab.health,
+        'Your medications and symptoms. Add a medication here to see its '
+        'doses on Home.',
+        view: TabView.medications,
       ),
-      TutorialStep(
-        targetKey: _addMedicationQuickActionKey,
-        title: 'Add your medications',
-        description:
-            'Add your medications and their schedules here. You can also turn '
-            'on reminders for scheduled doses.',
-        onStepStarted: () => showTab(AppTab.health),
+      step(
+        AppTab.practice,
+        motionCoachAvailable
+            ? 'Exercises with Motion Coach, movement and speech videos, and '
+                  'your practice history.'
+            : 'Movement and speech videos, and your practice history.',
+        view: TabView.practicePlan,
       ),
-      TutorialStep(
-        targetKey: _planCardKey,
-        title: 'Movement and speech exercises',
-        description:
-            'Browse guided exercises, try Motion Coach, review completed '
-            'sessions, and set weekly goals.',
-        onStepStarted: () => showTab(AppTab.practice),
+      step(
+        AppTab.community,
+        'Helplines and resources for daily life. With an account, you can '
+        'also read and write posts.',
       ),
-      TutorialStep(
-        targetKey: _settingsKey,
-        title: 'Settings',
-        description: singleton.isCloudConfigured && singleton.isGuest
-            ? 'Set up reminders, manage your data, or replay this tour. You can '
-                  'use ParkiWell without an account, or create one with Apple, '
-                  'Google, or email to back up your records.'
-            : 'Set up reminders, back up your data, or replay this tour.',
-        actionLabel: 'Done',
-        onStepStarted: () => showTab(AppTab.home),
+      step(
+        AppTab.profile,
+        'Medication reminders, your backup, and your preferences. To see '
+        'this tour again, open Help and about.',
       ),
     ];
   }
@@ -299,7 +249,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           extendBody: true,
           appBar: PreferredSize(
             preferredSize: topBarLimit(context),
-            child: _buildTopBar(colors),
+            child: _buildTopBar(),
           ),
           // Content dissolves under the title and runs behind the tab bar,
           // where the glass refracts it.
@@ -329,7 +279,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
                     tabs: [for (final tab in AppTab.values) _tabs[tab]!],
                     currentIndex: _current.index,
                     onSelected: _onTabTapped,
-                    itemKeys: _navItemKeys,
+                    itemKeys: [for (final tab in AppTab.values) _tabKeys[tab]!],
                   ),
                 ),
               ),
@@ -387,7 +337,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _buildTopBar(AppColors colors) {
+  Widget _buildTopBar() {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return AnimatedSwitcher(
@@ -401,15 +351,6 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         key: ValueKey<AppTab>(_current),
         large: true,
         title: _appBarTitle(),
-        titleKey: _titleKey,
-        actions: [
-          GlassIconButton(
-            key: _settingsKey,
-            icon: AppIcons.settings,
-            tooltip: 'Settings',
-            onPressed: () => Navigator.pushNamed(context, '/settingsScreen'),
-          ),
-        ],
       ),
     );
   }
@@ -428,39 +369,20 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
               isCurrent: tab == _current,
               isLeaving: tab == _previous && tab != _current,
               movesForward: _tabTransitionMovesForward,
-              child: _tabWidgets.putIfAbsent((
-                tab: tab,
-                tourRuns: _tourRuns,
-              ), () => _buildTab(tab)),
+              child: _tabWidgets[tab]!,
             ),
       ],
     );
   }
 
-  /// The tabs by what they are built from. The same widget comes back on a tab
-  /// change, so Flutter rebuilds none of the tabs. Theme and text size still
-  /// reach them as inherited values. Anything that [_buildTab] passes to a tab
-  /// and that can change belongs in the key.
-  final Map<({AppTab tab, int tourRuns}), Widget> _tabWidgets = {};
-
-  Widget _buildTab(AppTab tab) => switch (tab) {
-    AppTab.home => HomeScreen(
-      key: ValueKey<String>('home-tab-$_tourRuns'),
-      nextStepKey: _nextStepKey,
-      logSymptomKey: _logSymptomKey,
-      motionCoachKey: _motionCoachKey,
-    ),
-    AppTab.health => ManageScreen(
-      logSymptomQuickActionKey: _logSymptomQuickActionKey,
-      addMedicationQuickActionKey: _addMedicationQuickActionKey,
-      medicationsToolCardKey: _medicationsToolCardKey,
-    ),
-    AppTab.practice => RecoveryScreen(
-      key: PageStorageKey<String>('recovery-tab-$_tourRuns'),
-      planCardKey: _planCardKey,
-    ),
-    AppTab.community => const CommunityScreen(),
-    AppTab.profile => const ProfileScreen(),
+  /// The same widget comes back on a tab change, so Flutter rebuilds none of the
+  /// tabs. Theme and text size still reach them as inherited values.
+  static const Map<AppTab, Widget> _tabWidgets = {
+    AppTab.home: HomeScreen(),
+    AppTab.health: ManageScreen(),
+    AppTab.practice: RecoveryScreen(),
+    AppTab.community: CommunityScreen(),
+    AppTab.profile: ProfileScreen(),
   };
 }
 

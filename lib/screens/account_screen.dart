@@ -24,7 +24,7 @@ import 'password_reset_sheet.dart';
 
 /// Creates an account or signs in to one.
 ///
-/// Setup, Settings, and Community open this screen. A person who already
+/// Setup, Profile, and Community open this screen. A person who already
 /// uses ParkiWell without an account keeps their records: they upload once
 /// the account exists.
 class AccountScreen extends StatefulWidget {
@@ -268,9 +268,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _passwordError = switch (password.length) {
         < 8 when _isSignUp => 'Use at least 8 characters.',
         0 => 'Enter your password.',
-        < 6 =>
-          'Your password is at least 6 characters long. Check it and try '
-              'again.',
+        < 6 => 'This password is too short. Check it and try again.',
         _ => null,
       };
       _notice = null;
@@ -370,7 +368,7 @@ class _AccountScreenState extends State<AccountScreen> {
       // it does not say so.
       showAppMessage(
         context,
-        'If $email still needs to be verified, a new email is on its way.',
+        "If $email still needs to be confirmed, you'll receive a new email.",
       );
     } else {
       final message = AuthMessage.emailNotSent(_cloud.lastAuthFailure);
@@ -674,7 +672,7 @@ class _AccountScreenState extends State<AccountScreen> {
     lines: [AuthMessage.linkExpired.detail],
     actions: [
       ModernButton(
-        text: 'Send a new verification link',
+        text: 'Send a new confirmation link',
         isOutlined: true,
         onPressed: _requestVerificationLink,
       ),
@@ -695,9 +693,9 @@ class _AccountScreenState extends State<AccountScreen> {
         title: 'Check your email',
         lines: [
           _isSignUp
-              ? 'If $email is new to ParkiWell, we sent a link to it. Open the '
-                    'link on this device to finish creating your account.'
-              : 'Your email address still needs to be verified. Open the link '
+              ? "If you're new to ParkiWell, you'll receive a link at $email. "
+                    'Open it on this device to finish creating your account.'
+              : 'Your email address still needs to be confirmed. Open the link '
                     'we sent to $email on this device to finish signing in.',
         ],
         actions: [
