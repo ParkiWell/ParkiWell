@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/choice_tile.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';

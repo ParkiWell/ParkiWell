@@ -22,7 +22,7 @@ import '../widgets/date_time_controls.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
-import 'choice_tile.dart';
+import '../widgets/choice_tile.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
 import 'medication_name.dart';

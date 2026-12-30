@@ -10,7 +10,7 @@ import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/recovery_plan_view.dart';
 import 'package:parkiwell/Recovery/session_player.dart';
 import 'package:parkiwell/Recovery/speech.dart';
-import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
+import 'package:parkiwell/widgets/choice_pill.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/services/practice_week.dart'
     show motionSessionIdPrefix;

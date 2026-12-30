@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
-import '../community/community_widgets.dart' show ChoicePill;
-import '../home/dose_time_fields.dart';
+import '../widgets/choice_pill.dart';
+import '../widgets/dose_time_fields.dart';
 import '../services/app_logger.dart';
 import '../services/practice_week.dart';
 import '../singleton.dart';

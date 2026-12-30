@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../Recovery/recovery_data.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
-import 'practice_card.dart';
+import '../widgets/practice_card.dart';
 
 /// The guided video that comes next, for a person whose first priority is
 /// speech. A movement video stands in for Motion Coach where that is not

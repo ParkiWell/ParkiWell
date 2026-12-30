@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../home/motion_coach_card.dart';
+import 'motion_coach_card.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_coach_home_screen.dart';
 import '../motion_coach/motion_exercise_page.dart';

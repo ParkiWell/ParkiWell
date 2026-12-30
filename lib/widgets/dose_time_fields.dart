@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
-import '../widgets/app_page.dart';
-import '../widgets/date_time_controls.dart';
-import '../widgets/day_chooser.dart';
+import 'app_page.dart';
+import 'date_time_controls.dart';
+import 'day_chooser.dart';
 
 /// The date and time a dose was taken, each with its own picker. Neither can
 /// lead to a time in the future. Another record names the two in its own words.

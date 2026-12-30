@@ -12,7 +12,7 @@ import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
 import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'dose_recorder.dart';
-import 'dose_time_fields.dart';
+import '../widgets/dose_time_fields.dart';
 import 'dose_words.dart';
 
 /// What the person chose in the dose sheet.

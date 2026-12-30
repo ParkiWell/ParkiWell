@@ -6,7 +6,7 @@ import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
-import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
+import 'package:parkiwell/widgets/choice_pill.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/services/practice_week.dart' show speechTalks;

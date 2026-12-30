@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/custom_symptoms.dart';
 import '../utils/haptic_utils.dart';
-import 'choice_tile.dart';
+import '../widgets/choice_tile.dart';
 import 'editLog.dart';
 
 /// Five symptoms and "Other". A tap opens the symptom form with that symptom

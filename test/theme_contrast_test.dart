@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/choice_tile.dart';
-import 'package:parkiwell/home/motion_coach_card.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/motion_coach_card.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/liquid_glass.dart';

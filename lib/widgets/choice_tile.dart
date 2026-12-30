@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
+import 'adaptive_layout.dart';
+import 'app_page.dart' show scaledIconSize;
 
 /// A large choice that fills with blue when selected.
 class ChoiceTile extends StatelessWidget {

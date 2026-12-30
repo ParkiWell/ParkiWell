@@ -6,7 +6,7 @@ import '../services/app_logger.dart';
 import '../services/cloud_backend_service.dart';
 import '../services/feature_flags.dart';
 import '../services/practice_suggestion.dart' show suggestExercise;
-import '../community/community_widgets.dart' show ChoicePill;
+import '../widgets/choice_pill.dart';
 import '../settings/coaching_page.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';

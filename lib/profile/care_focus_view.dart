@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../Manage/choice_tile.dart';
+import '../widgets/choice_tile.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
