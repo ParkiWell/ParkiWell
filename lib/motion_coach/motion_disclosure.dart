@@ -16,8 +16,6 @@ class MotionDisclosure extends StatefulWidget {
     super.key,
     required this.header,
     required this.child,
-    this.startsOpen = false,
-    this.padding = const EdgeInsets.all(AppSpace.card),
   });
 
   /// A disclosure with one line of text in its row.
@@ -25,32 +23,29 @@ class MotionDisclosure extends StatefulWidget {
     String title, {
     Key? key,
     required Widget child,
-    bool startsOpen = false,
   }) => MotionDisclosure(
     key: key,
     header: Builder(
       builder: (BuildContext context) =>
           WholeWordText(title, style: Theme.of(context).textTheme.titleMedium),
     ),
-    startsOpen: startsOpen,
     child: child,
   );
 
   final Widget header;
   final Widget child;
-  final bool startsOpen;
-  final EdgeInsets padding;
 
   @override
   State<MotionDisclosure> createState() => _MotionDisclosureState();
 }
 
 class _MotionDisclosureState extends State<MotionDisclosure> {
-  late bool _open = widget.startsOpen;
+  static const EdgeInsets _padding = EdgeInsets.all(AppSpace.card);
+
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets padding = widget.padding;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -66,7 +61,7 @@ class _MotionDisclosureState extends State<MotionDisclosure> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
                 child: Padding(
-                  padding: padding,
+                  padding: _padding,
                   child: Row(
                     children: <Widget>[
                       Expanded(child: widget.header),
@@ -91,7 +86,7 @@ class _MotionDisclosureState extends State<MotionDisclosure> {
         ),
         SmoothSize(
           child: _open
-              ? Padding(padding: padding.copyWith(top: 0), child: widget.child)
+              ? Padding(padding: _padding.copyWith(top: 0), child: widget.child)
               : const SizedBox(width: double.infinity),
         ),
       ],

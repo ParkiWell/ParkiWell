@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/choice_tile.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
@@ -59,14 +59,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapLive(WidgetTester tester, Finder finder) async {
-    await tester.runAsync(() async {
-      await tester.tap(finder);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-    });
-    await tester.pumpAndSettle();
-  }
-
   final save = find.widgetWithText(ModernButton, 'Save symptom');
 
   bool isInView(WidgetTester tester, Finder finder) {
@@ -84,7 +76,7 @@ void main() {
     expect(isInView(tester, find.text('Very severe')), isTrue);
     await tester.tap(find.text('Severe'));
     await tester.pump();
-    await tapLive(tester, save);
+    await tapAndSettle(tester, save);
     expect(store.log.single.sublist(1), ['Tremor', 'Severe']);
   });
 
@@ -96,7 +88,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mild'));
     await tester.pump();
-    await tapLive(tester, save);
+    await tapAndSettle(tester, save);
     expect(store.log.single.sublist(1), ['Stiffness', 'Mild']);
   });
 
@@ -128,7 +120,7 @@ void main() {
       await tester.pump(kTouchSettle);
       await tester.tap(find.text('Very mild'));
       await tester.pump();
-      await tapLive(tester, save);
+      await tapAndSettle(tester, save);
       expect(store.log.single.sublist(1), ['Stiffness', 'Very Mild']);
       expect(tester.takeException(), isNull);
     });
@@ -210,13 +202,13 @@ void main() {
     await tester.pump();
     store.log.clear();
     store.logIDs.clear();
-    await tapLive(tester, find.text('Save changes'));
+    await tapAndSettle(tester, find.text('Save changes'));
     expect(
       find.text('This entry was deleted on another device'),
       findsOneWidget,
     );
     expect(store.log, isEmpty);
-    await tapLive(tester, find.text('Save as new'));
+    await tapAndSettle(tester, find.text('Save as new'));
     expect(store.log.single, ['08:30, 12 February 2026', 'Tremor', 'Severe']);
     expect(find.byType(EditLogScreen), findsNothing);
   });
@@ -278,7 +270,7 @@ void main() {
         findsOneWidget,
         reason: 'It has the time of the entry and not the present one.',
       );
-      await tapLive(tester, save);
+      await tapAndSettle(tester, save);
       expect(store.log.single.sublist(1), [
         'Tremor: Left hand, all morning',
         'Moderate',

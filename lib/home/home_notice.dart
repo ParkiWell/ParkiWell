@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../profile/care_focus_view.dart';
@@ -55,18 +54,14 @@ class HomeNoticeCard extends StatelessWidget {
   Widget build(BuildContext context) => switch (notice) {
     HomeNotice.leftBehind => const LeftBehindNotice(gap: 0),
     HomeNotice.remindersBlocked => StatusCard(
-      title: "Medication reminders can't arrive",
+      title: BlockedRemindersNotice.title,
       tone: StatusTone.attention,
       isLive: true,
-      lines: const [
-        'Notifications are turned off for ParkiWell in your device settings.',
-      ],
+      lines: const [BlockedRemindersNotice.text],
       actions: [
-        ModernButton.tinted(
+        const ModernButton.tinted(
           text: 'Open device settings',
-          onPressed: () => unawaited(
-            AppSettings.openAppSettings(type: AppSettingsType.notification),
-          ),
+          onPressed: BlockedRemindersNotice.openDeviceSettings,
         ),
         TextActionButton(
           text: 'View reminder settings',

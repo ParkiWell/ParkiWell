@@ -6,9 +6,9 @@ import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/choice_tile.dart';
 import '../widgets/modern_button.dart' show TextActionButton;
 import '../widgets/sheet_frame.dart';
-import 'choice_tile.dart';
 
 /// A control that shows which records are in view and opens the choices. One that
 /// leaves records out looks different from one that shows all of them.

@@ -11,6 +11,7 @@ import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
+import 'stores.dart';
 
 /// "Keep one record" says that a dose without a record is the one that is
 /// recorded beside it. The app then stops asking, and it never hides a dose that
@@ -195,24 +196,17 @@ void main() {
     await pumpOnPhone(tester, const Scaffold(body: ManageScreen()));
     await tester.pump(const Duration(seconds: 1));
 
-    Future<void> tapLive(Finder finder) async {
-      await tester.runAsync(() async {
-        await tester.tap(finder);
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-      });
-      await tester.pump();
+    /// Taps and waits until a new dialog accepts touches.
+    Future<void> tapAndRead(Finder finder) async {
+      await tapLive(tester, finder);
       await tester.pump(kTouchSettle * 2);
     }
 
     final take = find.widgetWithText(ModernButton, 'Mark as taken');
-    await tapLive(take);
-    await tapLive(find.text('Keep one record'));
+    await tapAndRead(take);
+    await tapAndRead(find.text('Keep one record'));
     expect(find.textContaining('Kept one record.'), findsOneWidget);
-    await tester.runAsync(
-      () => Future<void>.delayed(
-        DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
-      ),
-    );
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pump(const Duration(seconds: 1));
     expect(take, findsNothing);
     expect(
@@ -220,7 +214,7 @@ void main() {
       hasLength(1),
     );
 
-    await tapLive(find.text('Undo'));
+    await tapAndRead(find.text('Undo'));
     expect(take, findsOneWidget);
     // The message closes on the clock that opened it.
     await tester.pumpAndSettle();
@@ -228,5 +222,25 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pump();
+  });
+
+  testWidgets('a failed undo of "Keep one record" says so', (tester) async {
+    final now = DateTime.now();
+    addMedication('b', '00:00');
+    addTaken('gone', DateTime(now.year, now.month, now.day), now);
+    await pumpOnPhone(tester, const Scaffold(body: ManageScreen()));
+    await tester.pump(const Duration(seconds: 1));
+    await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
+    await tester.pump(kTouchSettle * 2);
+    await tapLive(tester, find.text('Keep one record'));
+    await tester.pump(kTouchSettle * 2);
+
+    FullStore.install(refused: 'mutations');
+    await tapAndSettle(tester, find.text('Undo'));
+    expect(find.textContaining("Couldn't undo."), findsOneWidget);
+    expect(
+      store.medicationEvents.where((event) => event['status'] == 'taken'),
+      hasLength(1),
+    );
   });
 }

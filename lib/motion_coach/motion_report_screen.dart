@@ -331,7 +331,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   Widget _unmeasured(MotionReportReady state) {
     final SessionReport report = state.report;
     final bool different = report.match == ExerciseMatch.different;
-    final MotionExerciseDefinition? likely = _exercise(report.likelyExerciseId);
+    final MotionExerciseDefinition? likely = findMotionExercise(
+      report.likelyExerciseId,
+    );
     return MotionReportProblem(
       exercise: state.exercise,
       library: widget.library,
@@ -355,13 +357,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           : 0,
       onShare: _onShare,
     );
-  }
-
-  static MotionExerciseDefinition? _exercise(String? id) {
-    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
-      if (exercise.exerciseId == id) return exercise;
-    }
-    return null;
   }
 
   Widget _report(MotionReportReady state) {
@@ -438,8 +433,9 @@ class StoredMotionReportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final SessionReport report = record.report!;
-    final MotionExerciseDefinition? exercise =
-        _MotionReportScreenState._exercise(report.exerciseId);
+    final MotionExerciseDefinition? exercise = findMotionExercise(
+      report.exerciseId,
+    );
     return MotionReportPage(
       title: exercise?.shortTitle ?? record.routineName,
       report: report,

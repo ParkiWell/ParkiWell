@@ -77,8 +77,6 @@ class CareFocusStore extends ChangeNotifier {
   /// See [Priorities.first].
   CareFocus? get first => _priorities.first;
 
-  bool includes(CareFocus focus) => _priorities.includes(focus);
-
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final names = prefs.getStringList(storageKey) ?? const <String>[];

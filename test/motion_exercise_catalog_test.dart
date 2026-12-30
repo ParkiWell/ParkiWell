@@ -5,7 +5,8 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
-import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +95,9 @@ void main() {
     test('looks exercises up by their engine id', () {
       expect(motionExerciseById('sit_to_stand'), same(sitToStandExercise));
       expect(() => motionExerciseById('not_an_exercise'), throwsArgumentError);
+      // A record of a newer version of the app can name one.
+      expect(findMotionExercise('not_an_exercise'), isNull);
+      expect(exerciseName('not_an_exercise'), 'not an exercise');
     });
 
     test('builds an official bounded YouTube embed URL', () {
@@ -211,7 +215,7 @@ void main() {
     // The server and older versions accept at most 32 characters.
     final Set<String> ids = <String>{
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
-        '${Singleton.motionSessionIdPrefix}${manualExerciseId(exercise)}',
+        '$motionSessionIdPrefix${manualExerciseId(exercise)}',
     };
     expect(ids, hasLength(motionExerciseCatalog.length));
     for (final String id in ids) {

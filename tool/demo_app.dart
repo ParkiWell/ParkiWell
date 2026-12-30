@@ -205,7 +205,6 @@ Future<void> _addMotionReports() async {
             height: video.height,
             template: await MotionReferenceLibrary.shared.templateFor(id),
           );
-      if (result.comparison == null) continue;
       final DateTime at = now.subtract(Duration(days: day, minutes: 40));
       final MotionSessionRecord record = MotionSessionRecord.fromMotionCheck(
         exerciseId: id,
@@ -217,7 +216,7 @@ Future<void> _addMotionReports() async {
         engineVersion: motionCoachEngineVersion,
         report: result.report,
         repetitions: <MotionSessionRep>[
-          for (final rep in result.comparison!.repetitions)
+          for (final rep in result.comparison.repetitions)
             MotionSessionRep(
               index: rep.index,
               side: rep.side,

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../community/community_widgets.dart' show ChoicePill;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -10,6 +9,7 @@ import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_pill.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/labeled_field.dart';
@@ -155,11 +155,12 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
 
   LibraryFilter _filter = const LibraryFilter();
   late Map<String, int> _counts = _readCounts();
-  late int _version = singleton.healthDataVersion;
+  late int _version;
 
   @override
   void initState() {
     super.initState();
+    _version = singleton.healthDataVersion;
     singleton.addListener(_onSingletonUpdate);
   }
 

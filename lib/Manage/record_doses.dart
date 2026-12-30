@@ -41,21 +41,8 @@ void _show(ScaffoldMessengerState messenger, DoseReport report) {
   showAppMessageOn(
     messenger,
     report.message(messenger.context),
-    onUndo: receipt == null ? null : () => _undo(messenger, receipt),
+    onUndo: receipt == null ? null : () => undoFromMessage(messenger, receipt),
   );
-}
-
-Future<void> _undo(
-  ScaffoldMessengerState messenger,
-  DoseReceipt receipt,
-) async {
-  final (report, _) = await undoDoses(receipt);
-  if (report.isComplete) {
-    HapticUtils.mediumImpact();
-  } else {
-    HapticUtils.error();
-    if (messenger.mounted) showAppMessageOn(messenger, report.refusal);
-  }
 }
 
 /// Asks what happened with [doses], which share one time, and records the

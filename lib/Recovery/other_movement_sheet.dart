@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
-import '../Manage/choice_tile.dart' show FieldError;
-import '../community/community_widgets.dart' show ChoicePill;
-import '../home/dose_time_fields.dart';
+import '../widgets/app_feedback.dart' show FieldError;
+import '../widgets/choice_pill.dart';
 import '../services/app_logger.dart';
 import '../services/practice_week.dart';
 import '../singleton.dart';
@@ -12,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
+import '../widgets/dose_time_fields.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
@@ -120,7 +120,8 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
   @override
   Widget build(BuildContext context) => LeaveGuard(
     changes: _name,
-    isChanged: () => _isSaving || _name.text.trim().isNotEmpty,
+    isChanged: () => _name.text.trim().isNotEmpty,
+    isSaving: _isSaving,
     title: 'Add this session?',
     message: "This session hasn't been added to your history.",
     saveLabel: 'Add to history',

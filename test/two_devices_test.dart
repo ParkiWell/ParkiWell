@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'account_fixture.dart';
+import 'stores.dart';
 
 /// What one account means on two devices: times that the server returns, and
 /// records that another device changed.

@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_sheet.dart';
-import '../home/dose_time_fields.dart';
+import '../widgets/choice_tile.dart';
 import '../home/dose_words.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/dose_time_fields.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart' show SheetTitle;
-import 'choice_tile.dart';
 import 'medication_day.dart';
 
 /// Asks about a dose of [entry] that was taken earlier and has no record: when

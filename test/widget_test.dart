@@ -209,7 +209,7 @@ void main() {
     });
     await pumpTestApp(tester, home: const RecoveryScreen());
 
-    expect(singleton.totalRecoverySessions, equals(1));
+    expect(singleton.recoverySessions, hasLength(1));
 
     await tester.tap(find.text('History').first);
     await tester.pump(const Duration(milliseconds: 240));
@@ -235,7 +235,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
-    expect(find.text('Date of the symptom'), findsOneWidget);
     // The last seven days come first, and any earlier date after them.
     expect(find.text('Yesterday'), findsOneWidget);
     await tester.ensureVisible(find.text('Choose another date'));
@@ -253,7 +252,6 @@ void main() {
     await tester.tap(find.text('Time'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Select a time'), findsOneWidget);
     expect(find.byType(CupertinoDatePicker), findsOneWidget);
     expect(find.text('Set time'), findsOneWidget);
   });

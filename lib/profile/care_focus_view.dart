@@ -2,47 +2,40 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../Manage/choice_tile.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_tile.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 
-/// The name and the glyph of each area, and what Home shows when it comes
-/// first.
-({String label, String contents, IconData icon}) careFocusWords(
-  CareFocus focus,
-) => switch (focus) {
-  CareFocus.medications => (
-    label: 'Medications',
-    contents: 'Doses left today, history, and reminders',
-    icon: AppIcons.medication,
-  ),
-  CareFocus.symptoms => (
-    label: 'Symptoms',
-    contents: 'Quick choices and your latest entry',
-    icon: AppIcons.symptom,
-  ),
-  CareFocus.movement => (
-    label: 'Movement',
-    contents: motionCoachAvailable
-        ? 'A Motion Coach exercise and your goal'
-        : 'A movement session and your goal',
-    icon: AppIcons.motionCoach,
-  ),
-  CareFocus.speech => (
-    label: 'Speech',
-    contents: 'A speech session and your goal',
-    icon: AppIcons.speech,
-  ),
-};
+/// The name of each area, and what Home shows when it comes first.
+({String label, String contents}) careFocusWords(CareFocus focus) =>
+    switch (focus) {
+      CareFocus.medications => (
+        label: 'Medications',
+        contents: 'Doses left today, history, and reminders',
+      ),
+      CareFocus.symptoms => (
+        label: 'Symptoms',
+        contents: 'Quick choices and your latest entry',
+      ),
+      CareFocus.movement => (
+        label: 'Movement',
+        contents: motionCoachAvailable
+            ? 'A Motion Coach exercise and your goal'
+            : 'A movement session and your goal',
+      ),
+      CareFocus.speech => (
+        label: 'Speech',
+        contents: 'A speech session and your goal',
+      ),
+    };
 
 /// The saved priorities in one line: "Speech first, then medications".
 String describePriorities(Priorities priorities) {

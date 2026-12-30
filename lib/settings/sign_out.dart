@@ -142,9 +142,7 @@ Future<void> confirmSignOut(
       await leaveAccount(ScaffoldMessenger.of(context));
     case _SignOutChoice.backUp:
       final messenger = ScaffoldMessenger.of(context);
-      // Refused changes go back in the queue, or the backup skips them.
-      await singleton.retryDeadLetteredMutations();
-      final done = await singleton.syncNow();
+      final done = await singleton.backUpNow();
       done ? HapticUtils.success() : HapticUtils.error();
       showAppMessageOn(
         messenger,

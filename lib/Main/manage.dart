@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../Manage/dose_day_listener.dart';
@@ -12,7 +11,6 @@ import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/record_summary.dart';
-import '../Manage/reminder_state.dart';
 import '../Manage/saved_symptom.dart';
 import '../Manage/symptom_row.dart';
 import '../Manage/symptom_shortcuts.dart';
@@ -23,6 +21,8 @@ import '../services/care_focus.dart';
 import '../services/home_layout.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart';
+import '../settings/reminders_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_tab.dart';
@@ -49,6 +49,8 @@ class ManageScreen extends StatefulWidget {
 
 class _ManageScreenState extends State<ManageScreen>
     with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
+  static final List<TabView> _views = TabView.of(AppTab.health);
+
   static const int _recentShown = 3;
 
   /// Doses in view before the day is unfolded.
@@ -56,7 +58,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   /// The view that the person or a link chose. Until then the health priorities
   /// decide, and the choice holds for as long as the app runs.
-  HealthView? _chosenView;
+  TabView? _chosenView;
 
   List<MedicationEntry> _medications = const [];
   bool _hasDoseRecords = false;
@@ -73,13 +75,13 @@ class _ManageScreenState extends State<ManageScreen>
   String _plan = '';
   bool _showWholeDay = false;
 
-  HealthView get _view =>
+  TabView get _view =>
       _chosenView ?? HomeLayout.of(CareFocusStore.shared.priorities).healthView;
 
   @override
   void initState() {
     super.initState();
-    _chosenView = _wantedView();
+    _chosenView = singleton.takeView(AppTab.health);
     singleton.addListener(_showWantedView);
     CareFocusStore.shared.addListener(updateWhenShown);
   }
@@ -91,18 +93,12 @@ class _ManageScreenState extends State<ManageScreen>
     super.dispose();
   }
 
-  HealthView? _wantedView() => switch (singleton.takeView(AppTab.health)) {
-    TabView.medications => HealthView.medications,
-    TabView.symptoms => HealthView.symptoms,
-    _ => null,
-  };
-
   /// Follows a link from another tab to one of the two views.
   void _showWantedView() {
-    if (_wantedView() case final view?) _showView(view);
+    if (singleton.takeView(AppTab.health) case final view?) _showView(view);
   }
 
-  void _showView(HealthView view) {
+  void _showView(TabView view) {
     if (mounted) setState(() => _chosenView = view);
   }
 
@@ -160,8 +156,8 @@ class _ManageScreenState extends State<ManageScreen>
       child: FloatingTabsView(
         labels: const ['Medications', 'Symptoms'],
         semanticLabel: 'Health view',
-        index: view.index,
-        onChanged: (index) => _showView(HealthView.values[index]),
+        index: _views.indexOf(view),
+        onChanged: (index) => _showView(_views[index]),
         child: KeyedSubtree(
           key: ValueKey(view),
           child: PageScroll.slivers(
@@ -173,10 +169,9 @@ class _ManageScreenState extends State<ManageScreen>
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: switch (view) {
-                      HealthView.medications => _medicationSections(context),
-                      HealthView.symptoms => _symptomSections(context),
-                    },
+                    children: view == TabView.symptoms
+                        ? _symptomSections(context)
+                        : _medicationSections(context),
                   ),
                 ),
               ),
@@ -210,7 +205,7 @@ class _ManageScreenState extends State<ManageScreen>
               reminders?.state == ReminderState.blocked
               ? const Padding(
                   padding: EdgeInsets.only(top: AppSpace.s4),
-                  child: _BlockedReminders(),
+                  child: BlockedRemindersNotice(),
                 )
               : const SizedBox.shrink(),
         ),
@@ -359,7 +354,7 @@ class _ManageScreenState extends State<ManageScreen>
                     : _describeWaiting(context, waiting),
                 onTap: () {
                   HapticUtils.selectionClick();
-                  _showView(HealthView.medications);
+                  _showView(TabView.medications);
                 },
               ),
             ],
@@ -427,28 +422,4 @@ class _ManageScreenState extends State<ManageScreen>
       if (slot != null) clockTime(context, slot),
     ].join(', ');
   }
-}
-
-/// Says that the device holds the reminders back, and leads to the setting.
-class _BlockedReminders extends StatelessWidget {
-  const _BlockedReminders();
-
-  @override
-  Widget build(BuildContext context) => StatusCard(
-    title: 'Reminders are blocked',
-    lines: const [
-      "Notifications are turned off for ParkiWell, so you won't receive "
-          'reminders.',
-    ],
-    tone: StatusTone.attention,
-    leadsWithActions: true,
-    actions: [
-      ModernButton(
-        text: 'Open device settings',
-        isOutlined: true,
-        onPressed: () =>
-            AppSettings.openAppSettings(type: AppSettingsType.notification),
-      ),
-    ],
-  );
 }

@@ -6,6 +6,8 @@
 /// app cannot know whether someone is steady on their feet.
 library;
 
+import 'package:flutter/material.dart' show DateUtils;
+
 import '../motion_coach/motion_exercise_catalog.dart';
 import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
@@ -13,22 +15,19 @@ import 'home_layout.dart';
 import 'practice_week.dart';
 
 sealed class PracticeSuggestion {
-  const PracticeSuggestion({this.lastDone});
-
-  /// When it was last done, or null when it is not in the history.
-  final DateTime? lastDone;
+  const PracticeSuggestion();
 }
 
 /// An exercise with Motion Coach.
 class ExerciseSuggestion extends PracticeSuggestion {
-  const ExerciseSuggestion(this.exercise, {super.lastDone});
+  const ExerciseSuggestion(this.exercise);
 
   final MotionExerciseDefinition exercise;
 }
 
 /// A guided video of the catalog.
 class VideoSuggestion extends PracticeSuggestion {
-  const VideoSuggestion(this.videoId, {required this.isSpeech, super.lastDone});
+  const VideoSuggestion(this.videoId, {required this.isSpeech});
 
   final String videoId;
   final bool isSpeech;
@@ -53,14 +52,40 @@ const List<MotionExerciseDefinition> suggestedExercises =
 /// The exercise that is not in the practice records yet, or else the one done
 /// longest ago.
 ExerciseSuggestion suggestExercise(Iterable<Map<String, dynamic>> sessions) {
-  final last = _lastDone(sessions, motionExerciseOf);
+  final last = _lastDone(sessions);
   final next = suggestedExercises.reduce((a, b) {
     final first = last[a.exerciseId];
     final second = last[b.exerciseId];
     if (first == null) return a;
     return second == null || second.isBefore(first) ? b : a;
   });
-  return ExerciseSuggestion(next, lastDone: last[next.exerciseId]);
+  return ExerciseSuggestion(next);
+}
+
+/// What the practice records say about Motion Coach: the exercise to offer next,
+/// or null before the first one, and the short name of the last exercise or
+/// routine of today.
+typedef CoachPractice = ({MotionExerciseDefinition? next, String? doneToday});
+
+/// Reads every record, so a page asks once for each change of the records.
+CoachPractice coachPracticeOf(
+  Iterable<Map<String, dynamic>> sessions,
+  DateTime now,
+) {
+  final coached = sessions.where(isMotionCoachSession);
+  DateTime? latest;
+  String? doneToday;
+  for (final session in coached) {
+    final at = readMoment(session['completed_at'])?.toLocal();
+    if (at == null || !DateUtils.isSameDay(at, now)) continue;
+    if (latest != null && at.isBefore(latest)) continue;
+    latest = at;
+    doneToday = motionSessionTitle('${session['title'] ?? ''}');
+  }
+  return (
+    next: coached.isEmpty ? null : suggestExercise(sessions).exercise,
+    doneToday: doneToday,
+  );
 }
 
 /// The practice to lead with.
@@ -82,11 +107,7 @@ PracticeSuggestion? suggestPractice({
     sessions,
   ).firstOrNull;
   if (videoId == null) return null;
-  return VideoSuggestion(
-    videoId,
-    isSpeech: isSpeech,
-    lastDone: _lastDone(sessions, _videoOf)[videoId],
-  );
+  return VideoSuggestion(videoId, isSpeech: isSpeech);
 }
 
 /// The ids of [catalog] with the least completed video first. Among equals the
@@ -132,16 +153,14 @@ bool describesChair(String title, String description) =>
 String? _videoOf(Map<String, dynamic> session) =>
     session['video_id']?.toString();
 
-Map<String, DateTime> _lastDone(
-  Iterable<Map<String, dynamic>> sessions,
-  String? Function(Map<String, dynamic> session) keyOf,
-) {
+/// When each exercise was last done, by its id.
+Map<String, DateTime> _lastDone(Iterable<Map<String, dynamic>> sessions) {
   final last = <String, DateTime>{};
   for (final session in sessions) {
-    final key = keyOf(session);
+    final exercise = motionExerciseOf(session);
     final at = readMoment(session['completed_at'])?.toLocal();
-    if (key == null || at == null) continue;
-    if (last[key]?.isBefore(at) ?? true) last[key] = at;
+    if (exercise == null || at == null) continue;
+    if (last[exercise]?.isBefore(at) ?? true) last[exercise] = at;
   }
   return last;
 }

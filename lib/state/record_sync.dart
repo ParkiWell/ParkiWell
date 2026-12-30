@@ -361,7 +361,7 @@ class RecordSync {
 
   /// True while a change of the person is on its way to the storage of this
   /// device.
-  bool get _isSaving => _persists > 0 || _queue.engine.isWriting;
+  bool get isSaving => _persists > 0 || _queue.engine.isWriting;
 
   Future<void>? _queuedPersist;
 
@@ -616,7 +616,7 @@ class RecordSync {
         _refreshIsDue = true;
         return false;
       }
-      if (!_work.isTouched && !_isSaving) return true;
+      if (!_work.isTouched && !isSaving) return true;
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     return true;
@@ -922,6 +922,20 @@ class RecordSync {
       await store.restore(missing);
     } catch (error, stackTrace) {
       _logger.warning('Custom symptoms were not stored', error, stackTrace);
+    }
+  }
+
+  /// Backs up now, for a person who asked for it. Returns whether the account
+  /// has every change.
+  Future<bool> backUpNow() async {
+    try {
+      // Refused changes go back in the queue, or the backup skips them.
+      await retryDeadLetteredMutations();
+      return await syncNow();
+    } on Object catch (error, stackTrace) {
+      // The queue could not be written, and is what it was before.
+      _logger.warning('The backup could not start', error, stackTrace);
+      return false;
     }
   }
 

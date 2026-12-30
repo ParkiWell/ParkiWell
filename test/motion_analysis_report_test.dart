@@ -32,15 +32,15 @@ void main() {
       );
       expect(result.needsSetupHelp, isFalse);
       expect(result.repCount, greaterThanOrEqualTo(3));
-      expect(result.report!.hasMeasurements, isTrue);
-      expect(result.report!.repetitions, hasLength(result.repCount!));
-      expect(result.report!.plainText.split(' ').length, greaterThan(120));
-      expect(result.comparison!.match, ExerciseMatch.match);
+      expect(result.report.hasMeasurements, isTrue);
+      expect(result.report.repetitions, hasLength(result.repCount!));
+      expect(result.report.plainText.split(' ').length, greaterThan(120));
+      expect(result.comparison.match, ExerciseMatch.match);
       final Map<String, Object?> template = await library.templateFor(
         exercise.exerciseId,
       );
       expect(
-        result.report!.provenance,
+        result.report.provenance,
         (template['review']! as Map<String, Object?>)['status'] == 'measured'
             ? ReferenceProvenance.measuredFootage
             : ReferenceProvenance.draftModel,
@@ -56,7 +56,7 @@ void main() {
     expect(result.needsSetupHelp, isTrue);
     expect(result.rangeDegrees, isNull);
     expect(result.reasonCodes, contains('different_movement'));
-    expect(result.report!.plainText, contains('arm raises'));
+    expect(result.report.plainText, contains('arm raises'));
   });
 }
 

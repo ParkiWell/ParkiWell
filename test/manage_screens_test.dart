@@ -19,6 +19,8 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -34,30 +36,9 @@ void main() {
     singleton.medicationEvents.clear();
   });
 
-  Future<void> waitInRealTime(WidgetTester tester, Duration time) async {
-    await tester.runAsync(() => Future<void>.delayed(time));
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-  }
-
-  /// Taps something that saves, or opens a dialog whose answer saves. The
-  /// store chains its writes across tests, so they run on the real clock and
-  /// never stay behind in a fake one.
-  Future<void> tapLive(WidgetTester tester, Finder finder) async {
-    await tester.runAsync(() async {
-      await tester.tap(finder);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-    });
-    await waitInRealTime(tester, const Duration(milliseconds: 20));
-  }
-
   /// Waits until the recorder accepts the next dose.
   Future<void> settle(WidgetTester tester) async {
-    await waitInRealTime(
-      tester,
-      DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
-    );
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pump(const Duration(milliseconds: 500));
   }
 
@@ -264,7 +245,7 @@ void main() {
       expect(singleton.medicationEvents.single['status'], 'skipped');
       // The message closes on the clock that opened it.
       await tester.pumpAndSettle();
-      await waitInRealTime(tester, const Duration(milliseconds: 20));
+      await waitForSaves(tester);
     });
 
     testWidgets('follows the records without a rebuild from the shell', (
@@ -372,7 +353,7 @@ void main() {
         'Mild',
       ]);
       await tester.pumpAndSettle();
-      await waitInRealTime(tester, const Duration(milliseconds: 20));
+      await waitForSaves(tester);
     });
   });
 
@@ -584,7 +565,7 @@ void main() {
       await settle(tester);
       expect(find.text('Taken at 9:20\u00A0AM'), findsOneWidget);
       await tester.pumpAndSettle();
-      await waitInRealTime(tester, const Duration(milliseconds: 20));
+      await waitForSaves(tester);
     });
 
     testWidgets('records an earlier dose under its scheduled time', (
@@ -603,7 +584,7 @@ void main() {
       expect(DateTime.parse('${event['taken_at']}').toLocal(), on(0, 0));
       await settle(tester);
       await tester.pumpAndSettle();
-      await waitInRealTime(tester, const Duration(milliseconds: 20));
+      await waitForSaves(tester);
     });
 
     testWidgets('says when an earlier dose becomes a separate record', (
@@ -721,7 +702,7 @@ void main() {
       expect(singleton.medicationEvents, hasLength(5));
       await settle(tester);
       await tester.pumpAndSettle();
-      await waitInRealTime(tester, const Duration(milliseconds: 20));
+      await waitForSaves(tester);
     });
 
     for (final scale in [1.0, 3.1]) {
@@ -765,7 +746,7 @@ void main() {
         await settle(tester);
         expect(tester.takeException(), isNull);
         await tester.pumpAndSettle();
-        await waitInRealTime(tester, const Duration(milliseconds: 20));
+        await waitForSaves(tester);
       });
     }
   });

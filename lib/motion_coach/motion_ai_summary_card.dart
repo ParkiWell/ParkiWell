@@ -164,7 +164,7 @@ List<String> measuredSessionSummary(MotionSessionRecord record) {
           step.reasonCodes.contains(reasonLowCoverage) &&
           record.statusOf(step) != MotionStepStatus.skipped &&
           record.statusOf(step) != MotionStepStatus.notStarted)
-        ?_exerciseName(step),
+        ?findMotionExercise(step.exerciseId)?.shortTitle,
   ];
   return <String>[
     if (isShort)
@@ -185,16 +185,6 @@ List<String> measuredSessionSummary(MotionSessionRecord record) {
   ];
 }
 
-/// The name of the exercise, or null when a newer app version stored one that
-/// this version does not know.
-String? _exerciseName(MotionSessionStep step) {
-  try {
-    return motionExerciseById(step.exerciseId).shortTitle;
-  } on ArgumentError {
-    return null;
-  }
-}
-
 String? _closestAndLeastClose(MotionSessionStep step) {
   final List<(String, int)> scores =
       <(String, double?)>[
@@ -210,7 +200,7 @@ String? _closestAndLeastClose(MotionSessionStep step) {
   if (scores.length < 2) return null;
   final (String best, int high) = scores.first;
   final (String least, int low) = scores.last;
-  final String? name = _exerciseName(step);
+  final String? name = findMotionExercise(step.exerciseId)?.shortTitle;
   if (name == null) return null;
   // A tie leaves nothing to single out.
   if (high == scores[1].$2 || low == scores[scores.length - 2].$2) return null;

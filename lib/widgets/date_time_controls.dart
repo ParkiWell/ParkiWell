@@ -101,8 +101,8 @@ class ParkiWellDateTimeField extends StatelessWidget {
 Future<TimeOfDay?> showParkiWellTimePicker({
   required BuildContext context,
   required TimeOfDay initialTime,
+  required String title,
   DateTime? selectedDate,
-  String title = 'Select a time',
 }) => showAppSheet<TimeOfDay>(
   context: context,
   builder: (_) => _TimeSheet(

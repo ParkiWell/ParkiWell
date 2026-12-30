@@ -46,7 +46,8 @@ void main() {
   }
 
   group('a double tap on Save', () {
-    for (final gap in [120, 200, 300, 450, 700]) {
+    // The controls below work again 600 ms after the form starts to leave.
+    for (final gap in [120, 200, 300, 450, 550]) {
       for (final (list, open, save, form, isSymptom) in [
         (
           const LogScreen() as Widget,

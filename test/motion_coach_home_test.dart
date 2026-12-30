@@ -19,7 +19,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final library = MotionReferenceLibrary();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A save cannot wait for work that began on the clock of an earlier test.
+    Singleton();
+  });
 
   Future<void> pump(
     WidgetTester tester,
@@ -173,16 +177,19 @@ void main() {
     // A finished exercise is also a practice record.
     final singleton = Singleton()..recoverySessions.clear();
     addTearDown(singleton.recoverySessions.clear);
-    singleton
-      ..recoverySessions.add({
-        'id': 'done',
-        'type': Singleton.recoveryTypePhysical,
-        'video_id': motionVideoId('check:${seatedArmRaiseExercise.exerciseId}'),
-        'title': 'Motion coach: ${seatedArmRaiseExercise.shortTitle}',
-        'completed_at': DateTime.now().toUtc().toIso8601String(),
-      })
-      ..setPage(AppTab.practice);
+    singleton.recoverySessions.add({
+      'id': 'done',
+      'type': Singleton.recoveryTypePhysical,
+      'video_id': motionVideoId('check:${seatedArmRaiseExercise.exerciseId}'),
+      'title': 'Motion coach: ${seatedArmRaiseExercise.shortTitle}',
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    // A new goal changes the version of the records as a new session does.
+    await tester.runAsync(
+      () => singleton.setTherapyGoals(weeklySpeech: 1, weeklyPhysical: 1),
+    );
     // The open page follows both without being opened again.
+    await tester.pump();
     await tester.pump();
     expect(find.text('Motion Coach results'), findsOneWidget);
     expect(find.text('1 session · Last session: Today'), findsOneWidget);

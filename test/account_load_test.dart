@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'account_fixture.dart';
+import 'stores.dart';
 
 /// What happens to the records on the device when the account is loaded, and
 /// when the account is deleted afterwards.
@@ -506,6 +507,13 @@ void main() {
     expect(singleton.deadLetteredMutations, hasLength(1));
     expect(await singleton.loadUser(), isTrue);
     expect(singleton.log, hasLength(1));
+
+    // A backup that cannot start says so, and leaves the change where it is.
+    final device = SharedPreferencesStorePlatform.instance;
+    FullStore.install(refused: 'mutations');
+    expect(await singleton.backUpNow(), isFalse);
+    SharedPreferencesStorePlatform.instance = device;
+    expect(singleton.deadLetteredMutations, hasLength(1));
 
     // Giving the change up is not a backup.
     final last = singleton.lastSyncAt;

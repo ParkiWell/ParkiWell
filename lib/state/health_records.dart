@@ -1,4 +1,3 @@
-import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
@@ -20,7 +19,6 @@ class HealthRecords {
 
   final AccountState _account;
   final PracticeLog _practice;
-  final AppLogger _logger = AppLogger();
   final LongitudinalAnalytics _longitudinalAnalytics =
       const LongitudinalAnalytics();
 
@@ -130,58 +128,34 @@ class HealthRecords {
     }
   }
 
-  /// Puts the symptom entries in order. The caller tells the screens once the
-  /// change is stored, so that no screen is drawn in the middle of a save.
-  void sortTime({bool descending = true}) {
+  /// Puts the symptom entries in order, the newest first and the ones without a
+  /// readable time last. The caller tells the screens once the change is stored,
+  /// so that no screen is drawn in the middle of a save.
+  void sortTime() {
     if (log.length <= 1) return;
-
-    try {
-      // Parse each timestamp once up front; the comparator otherwise
-      // re-parses strings O(n log n) times per sort.
-      final parsed = List<DateTime?>.generate(
-        log.length,
-        (i) => parseLogTimestamp(SymptomRow(log[i]).time),
-        growable: false,
-      );
-      final order = List<int>.generate(log.length, (i) => i);
-      order.sort((a, b) {
-        final dateA = parsed[a];
-        final dateB = parsed[b];
-
-        if (dateA == null && dateB == null) return a.compareTo(b);
-        if (dateA == null) return 1;
-        if (dateB == null) return -1;
-
-        return descending ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
+    final times = [
+      for (final entry in log) parseLogTimestamp(SymptomRow(entry).time),
+    ];
+    final order = List<int>.generate(log.length, (index) => index)
+      ..sort((a, b) {
+        final first = times[a];
+        final second = times[b];
+        if (first == null && second == null) return a.compareTo(b);
+        if (first == null) return 1;
+        if (second == null) return -1;
+        final byTime = second.compareTo(first);
+        return byTime != 0 ? byTime : a.compareTo(b);
       });
-
-      sortLog(order);
-    } catch (e) {
-      _logger.error('Error sorting time', e);
-    }
-  }
-
-  void sortLog(List<int> order) {
-    final oldLogs = List<List<String>>.from(
-      log.map((entry) => List<String>.from(entry)),
-    );
-    final oldLogIds = List<String>.from(logIDs);
-
-    final sortedLogs = <List<String>>[];
-    final sortedLogIds = <String>[];
-
-    for (final index in order) {
-      if (index < 0 || index >= oldLogs.length) continue;
-      sortedLogs.add(oldLogs[index]);
-      sortedLogIds.add(index < oldLogIds.length ? oldLogIds[index] : '');
-    }
-
+    final entries = [for (final index in order) log[index]];
+    final ids = [
+      for (final index in order) index < logIDs.length ? logIDs[index] : '',
+    ];
     log
       ..clear()
-      ..addAll(sortedLogs);
+      ..addAll(entries);
     logIDs
       ..clear()
-      ..addAll(sortedLogIds);
+      ..addAll(ids);
   }
 
   /// Everything that the cache and a backup file store about this person,
@@ -436,18 +410,7 @@ class HealthRecords {
       ..clear()
       ..addAll(events.values);
 
-    if (log.length > 1) {
-      final order = List<int>.generate(log.length, (index) => index)
-        ..sort((a, b) {
-          final dateA = parseLogTimestamp(SymptomRow(log[a]).time);
-          final dateB = parseLogTimestamp(SymptomRow(log[b]).time);
-          if (dateA == null && dateB == null) return a.compareTo(b);
-          if (dateA == null) return 1;
-          if (dateB == null) return -1;
-          return dateB.compareTo(dateA);
-        });
-      sortLog(order);
-    }
+    sortTime();
     _practice.exerNum = _practice.totalRecoverySessions;
     invalidateAnalytics();
   }
