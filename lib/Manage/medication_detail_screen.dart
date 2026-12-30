@@ -289,8 +289,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               title: stoppedLabel(endsAt, DateTime.now()),
               leadsWithActions: true,
               lines: const [
-                'ParkiWell no longer shows its doses or sends reminders for '
-                    'it.',
+                'It no longer has scheduled doses or reminders in ParkiWell.',
               ],
               actions: [
                 ModernButton(
