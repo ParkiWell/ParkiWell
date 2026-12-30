@@ -54,9 +54,9 @@ would choose it.
 - Use sentence case. Motion Coach, ParkiWell, Parkinson's, Apple, Google, and
   official program titles keep their capitals.
 - Use numerals for counts, times, scores, and durations. Write a range as
-  "3–5 repetitions".
+  "3 to 5 repetitions".
 - Join short facts with a middle dot through `MetadataLine`:
-  "3–5 repetitions · Seated".
+  "3 to 5 repetitions · Seated".
 - Put a comma before "and" in a list of three or more.
 - Dates: "Today, 7:29 PM", "Yesterday, 11:30 AM", "Sat, Dec 26, 6:45 PM", and
   "Monday, December 28" as a heading. Add the year for another year.
