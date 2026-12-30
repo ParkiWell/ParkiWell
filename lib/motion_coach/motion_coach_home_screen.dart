@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../services/app_logger.dart';
 import '../services/cloud_backend_service.dart';
 import '../services/feature_flags.dart';
+import '../services/practice_suggestion.dart' show suggestExercise;
 import '../settings/coaching_page.dart';
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -138,30 +140,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     );
   }
 
-  /// The exercise to suggest: a seated one the person has not tried yet, and
-  /// after that the one they did longest ago. Each has real footage and
-  /// measured reference data. Standing exercises are never suggested,
-  /// because the app cannot know whether someone is steady on their feet.
-  static const List<MotionExerciseDefinition> _suggestions =
-      <MotionExerciseDefinition>[
-        seatedArmRaiseExercise,
-        seatedForwardReachExercise,
-        seatedElbowFlexionExercise,
-      ];
-
-  MotionExerciseDefinition get _suggested {
-    var choice = _suggestions.first;
-    DateTime? oldest;
-    for (final exercise in _suggestions) {
-      final last = _history.lastResultFor(exercise.exerciseId);
-      if (last == null) return exercise;
-      if (oldest == null || last.completedAt.isBefore(oldest)) {
-        oldest = last.completedAt;
-        choice = exercise;
-      }
-    }
-    return choice;
-  }
+  MotionExerciseDefinition get _suggested =>
+      suggestExercise(Singleton().recoverySessions).exercise;
 
   @override
   Widget build(BuildContext context) {

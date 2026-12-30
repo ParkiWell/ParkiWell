@@ -80,7 +80,7 @@ class _HomeData {
         recoverySessions: store.recoverySessions,
         movementGoal: store.weeklyPhysicalExerciseGoal,
         speechGoal: store.weeklySpeechExerciseGoal,
-        focus: CareFocusStore.shared.selected,
+        priorities: CareFocusStore.shared.priorities,
         now: now,
       ),
       // The note after a symptom name would make each entry a symptom of its

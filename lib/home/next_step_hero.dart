@@ -194,10 +194,6 @@ class _NextStepHeroState extends State<NextStepHero> {
         ),
       ],
     ),
-    LogSymptomStep() => const _Suggestion(
-      title: 'How are you feeling today?',
-      line: 'Record any symptoms you notice.',
-    ),
     PracticeStep(:final isSpeech) => _Suggestion(
       title: isSpeech ? 'Speech practice' : 'Movement practice',
       line: 'No ${isSpeech ? 'speech' : 'movement'} session recorded today.',
@@ -226,7 +222,11 @@ class _NextStepHeroState extends State<NextStepHero> {
             doseCounts(taken: dosesTaken, skipped: dosesSkipped),
           if (next != null) laterDoseLabel(context, next, widget.clock.now()),
         ],
-        tone: StatusTone.done,
+        // A check confirms records, so a day without any has none.
+        tone: dosesTaken + dosesSkipped > 0
+            ? StatusTone.done
+            : StatusTone.neutral,
+        icon: dosesTaken + dosesSkipped > 0 ? null : AppIcons.clock,
       ),
     TakeDoseStep() => const SizedBox.shrink(),
   };

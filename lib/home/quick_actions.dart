@@ -61,7 +61,6 @@ class QuickActions extends StatelessWidget {
   Widget _build(BuildContext context, double width) {
     final colors = context.colors;
     final step = this.step;
-    final suggestsSymptom = step is LogSymptomStep;
     final suggestsSpeech = step is PracticeStep && step.isSpeech;
     final suggestsMovement = step is PracticeStep && !step.isSpeech;
 
@@ -79,7 +78,7 @@ class QuickActions extends StatelessWidget {
         icon: AppIcons.symptom,
         label: 'Log a symptom',
         tint: colors.symptom,
-        isSuggested: suggestsSymptom,
+        isSuggested: false,
         isUpright: sideBySide,
         onPressed: actions.logSymptom,
       ),

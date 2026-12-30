@@ -88,7 +88,10 @@ void main() {
   test('a guest can erase everything on the device', () async {
     await singleton.createLocalOnlyUser(displayName: 'Ada');
     await singleton.saveSchedule('Levodopa', '1 tablet', 'Everyday');
-    await CareFocusStore.shared.save({CareFocus.medications});
+    await CareFocusStore.shared.save({
+      CareFocus.medications,
+      CareFocus.speech,
+    }, first: CareFocus.speech);
 
     expect(await singleton.deleteAccount(), isTrue);
 
@@ -97,6 +100,24 @@ void main() {
     expect(singleton.pendingMutationCount, 0);
     expect(singleton.firstTime, isTrue);
     expect(CareFocusStore.shared.selected, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.get(CareFocusStore.storageKey), isNull);
+    expect(prefs.get(CareFocusStore.firstKey), isNull);
     expect(singleton.accountDeletionWasPartial, isFalse);
+  });
+
+  test('signing out forgets the health priorities', () async {
+    await singleton.createLocalOnlyUser(displayName: 'Ada');
+    await CareFocusStore.shared.save({
+      CareFocus.symptoms,
+      CareFocus.speech,
+    }, first: CareFocus.speech);
+
+    await singleton.signOut();
+
+    expect(CareFocusStore.shared.first, isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.get(CareFocusStore.storageKey), isNull);
+    expect(prefs.get(CareFocusStore.firstKey), isNull);
   });
 }

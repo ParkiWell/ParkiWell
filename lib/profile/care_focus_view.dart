@@ -38,7 +38,7 @@ class _CareFocusSheet extends StatelessWidget {
     HapticUtils.selectionClick();
     final next = {...CareFocusStore.shared.selected};
     if (!next.remove(focus)) next.add(focus);
-    CareFocusStore.shared.save(next);
+    CareFocusStore.shared.save(next, first: CareFocusStore.shared.first);
   }
 
   @override

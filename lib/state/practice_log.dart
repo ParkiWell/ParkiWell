@@ -1,3 +1,4 @@
+import 'package:parkiwell/services/practice_suggestion.dart';
 import 'package:parkiwell/services/practice_week.dart'
     show motionSessionIdPrefix;
 import 'package:uuid/uuid.dart';
@@ -254,29 +255,38 @@ class PracticeLog {
     return recoverySessionCountForVideo(recoveryTypeSpeech, videoId);
   }
 
-  List<String> recommendedPhysicalExerciseIds({int limit = 2}) {
-    final ids = exercises.keys.toList();
-    ids.sort((a, b) {
-      final countCompare = exerciseSessionCountForVideo(
-        a,
-      ).compareTo(exerciseSessionCountForVideo(b));
-      if (countCompare != 0) return countCompare;
-      return exercises[a]!.first.compareTo(exercises[b]!.first);
-    });
-    return ids.take(limit).toList();
-  }
+  /// Speech videos that are talks or introductions. They are in the library, and
+  /// they are no practice to suggest.
+  static const Set<String> _speechTalks = {
+    '0ndTdBnVwFY',
+    'fJXCDDZJLDg',
+    'zO5KQb4mUFA',
+    'kGZYg19rYCU',
+    'BNZ3XrGc-aw',
+    'WjQRwn8SFZk',
+  };
 
-  List<String> recommendedSpeechExerciseIds({int limit = 1}) {
-    final ids = speeches.keys.toList();
-    ids.sort((a, b) {
-      final countCompare = speechSessionCountForVideo(
-        a,
-      ).compareTo(speechSessionCountForVideo(b));
-      if (countCompare != 0) return countCompare;
-      return speeches[a]!.first.compareTo(speeches[b]!.first);
-    });
-    return ids.take(limit).toList();
-  }
+  /// A speech video that also has movement exercises. Its description does not
+  /// say that they are seated.
+  static const String _speechWithMovement = 'RmWOwGvyVZI';
+
+  /// The catalog entries that the app may suggest.
+  late final Map<String, List<String>> suggestedExerciseVideos = {
+    for (final MapEntry(:key, :value) in exercises.entries)
+      if (describesChair(value.first, value[1])) key: value,
+  };
+  late final Map<String, List<String>> suggestedSpeechVideos = {
+    for (final MapEntry(:key, :value) in speeches.entries)
+      if (!_speechTalks.contains(key) && key != _speechWithMovement) key: value,
+  };
+
+  List<String> recommendedPhysicalExerciseIds({int limit = 2}) => videosByUse(
+    suggestedExerciseVideos,
+    recoverySessions,
+  ).take(limit).toList();
+
+  List<String> recommendedSpeechExerciseIds({int limit = 1}) =>
+      videosByUse(suggestedSpeechVideos, recoverySessions).take(limit).toList();
 
   static final RegExp _youtubeIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
 

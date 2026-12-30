@@ -41,6 +41,7 @@ void main() {
     List<List<String>> log = const [],
     List<Map<String, dynamic>> sessions = const [],
     Set<CareFocus> focus = const {CareFocus.medications},
+    CareFocus? first,
     int movementGoal = 4,
     int speechGoal = 4,
     DateTime? now,
@@ -52,7 +53,7 @@ void main() {
     recoverySessions: sessions,
     movementGoal: movementGoal,
     speechGoal: speechGoal,
-    focus: focus,
+    priorities: Priorities(chosen: focus, first: first),
     now: now ?? at(9),
   );
 
@@ -275,12 +276,13 @@ void main() {
       expect(today.nextStepAt(at(9)), isA<AddMedicationStep>());
     });
 
-    test('someone who tracks only symptoms is not asked for one', () {
+    test('a person who tracks only symptoms is asked for nothing', () {
       final today = plan(schedule: const [], focus: {CareFocus.symptoms});
-      expect(today.nextStepAt(at(9)), isA<LogSymptomStep>());
+      final step = today.nextStepAt(at(9)) as AllDoneStep;
+      expect(step.dosesTaken + step.dosesSkipped, 0);
     });
 
-    test('a logged symptom and a session finish those focuses', () {
+    test('a session today leaves the lead to the other kind', () {
       final today = plan(
         schedule: const [],
         focus: {CareFocus.symptoms, CareFocus.movement, CareFocus.speech},

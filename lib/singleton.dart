@@ -597,6 +597,10 @@ class Singleton extends ChangeNotifier {
       _practice.exerciseSessionCountForVideo(videoId);
   int speechSessionCountForVideo(String videoId) =>
       _practice.speechSessionCountForVideo(videoId);
+  Map<String, List<String>> get suggestedExerciseVideos =>
+      _practice.suggestedExerciseVideos;
+  Map<String, List<String>> get suggestedSpeechVideos =>
+      _practice.suggestedSpeechVideos;
   List<String> recommendedPhysicalExerciseIds({int limit = 2}) =>
       _practice.recommendedPhysicalExerciseIds(limit: limit);
   List<String> recommendedSpeechExerciseIds({int limit = 1}) =>

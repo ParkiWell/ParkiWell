@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
+import 'home_layout.dart';
 import 'medication_reminder_service.dart';
 import 'practice_week.dart';
 import 'record_rows.dart';
@@ -235,6 +236,58 @@ List<DoseDay> doseDays({
   only: scheduleId,
 ).chart(first, count, now);
 
+/// What the place for medications at the top of Home says. It is the same place
+/// for everyone, whatever the priorities are.
+sealed class MedicationSlot {
+  const MedicationSlot();
+}
+
+/// Doses need a record now.
+class DosesWaiting extends MedicationSlot {
+  final DoseMoment moment;
+
+  const DosesWaiting(this.moment);
+}
+
+/// No dose needs a record now, and [next] comes later today.
+class NextDoseToday extends MedicationSlot {
+  final DoseMoment next;
+
+  /// How many of the [total] doses of today have a record.
+  final int recorded;
+  final int total;
+
+  const NextDoseToday(this.next, {required this.recorded, required this.total});
+}
+
+/// Every dose of today has a record.
+class DosesComplete extends MedicationSlot {
+  final int taken;
+  final int skipped;
+  final LaterDose? next;
+
+  const DosesComplete({
+    required this.taken,
+    required this.skipped,
+    required this.next,
+  });
+}
+
+/// The person has medications, and none of them is scheduled for today.
+class NoDosesToday extends MedicationSlot {
+  final LaterDose? next;
+
+  const NoDosesToday(this.next);
+}
+
+class NoMedications extends MedicationSlot {
+  /// True for a card, and false for one row. The card is for a person who has
+  /// recorded nothing yet, unless another area comes first for them.
+  final bool isCard;
+
+  const NoMedications({required this.isCard});
+}
+
 /// The one thing Home leads with.
 sealed class NextStep {
   const NextStep();
@@ -261,13 +314,6 @@ class AddMedicationStep extends NextStep {
 
   @override
   String get key => 'add-medication';
-}
-
-class LogSymptomStep extends NextStep {
-  const LogSymptomStep();
-
-  @override
-  String get key => 'log-symptom';
 }
 
 class PracticeStep extends NextStep {
@@ -330,7 +376,7 @@ class TodayPlan {
 
   /// False for a person who has recorded nothing so far.
   final bool hasHistory;
-  final Set<CareFocus> focus;
+  final Priorities priorities;
 
   const TodayPlan({
     required this.day,
@@ -343,7 +389,7 @@ class TodayPlan {
     required this.nextLaterDose,
     required this.hasMedications,
     required this.hasHistory,
-    required this.focus,
+    required this.priorities,
   });
 
   /// How long after midnight an unrecorded evening dose stays on Home.
@@ -362,7 +408,7 @@ class TodayPlan {
     required int movementGoal,
     required int speechGoal,
     required DateTime now,
-    Set<CareFocus> focus = const {},
+    Priorities priorities = Priorities.none,
   }) {
     final today = DateTime(now.year, now.month, now.day);
     final monday = PracticeWeek.startOf(today);
@@ -418,7 +464,7 @@ class TodayPlan {
       hasMedications: schedule.any((entry) => entry.isNotEmpty),
       hasHistory:
           log.isNotEmpty || recoverySessions.isNotEmpty || doses.all.isNotEmpty,
-      focus: focus,
+      priorities: priorities,
     );
   }
 
@@ -467,57 +513,80 @@ class TodayPlan {
   /// both show this answer.
   DoseMoment? doseMomentAt(DateTime now) => doseMomentOf(dosesAt(now), now);
 
-  /// Picks what Home leads with: doses that need a record, the person's focus,
-  /// then a wait for the next dose.
-  NextStep nextStepAt(DateTime now) {
+  /// The next scheduled dose of today that needs no record yet at [now]. It
+  /// stays the next one while the app confirms the dose before it.
+  DoseMoment? nextDoseAt(DateTime now) {
+    final waiting = doseMomentAt(now);
+    final coming = doses.where(
+      (dose) =>
+          (dose.slot?.isAfter(now) ?? false) &&
+          !(waiting != null &&
+              waiting.isWaiting &&
+              waiting.doses.contains(dose)),
+    );
+    return doseMomentOf(coming, now);
+  }
+
+  MedicationSlot medicationSlotAt(DateTime now) {
     final moment = doseMomentAt(now);
-    if (moment != null && moment.isWaiting) return TakeDoseStep(moment.doses);
-
-    final step = _focusStep();
-    if (step != null) return step;
-    if (moment != null) return WaitStep(moment.doses);
-
-    final recorded = doses.map((dose) => dose.record).nonNulls;
-    return AllDoneStep(
-      dosesTaken: recorded.where((record) => record.taken).length,
-      dosesSkipped: recorded.where((record) => !record.taken).length,
+    final recorded = doses.where((dose) => !dose.isOpen);
+    if (moment != null) {
+      return moment.isWaiting
+          ? DosesWaiting(moment)
+          : NextDoseToday(
+              moment,
+              recorded: recorded.length,
+              total: doses.length,
+            );
+    }
+    if (!hasMedications) {
+      final first = priorities.first;
+      return NoMedications(
+        isCard:
+            !hasHistory && (first == null || first == CareFocus.medications),
+      );
+    }
+    if (recorded.isEmpty) return NoDosesToday(nextLaterDose);
+    final taken = recorded.where((dose) => dose.record!.taken).length;
+    return DosesComplete(
+      taken: taken,
+      skipped: recorded.length - taken,
       next: nextLaterDose,
     );
   }
 
-  /// The first focus that still has something to do today, or null.
-  NextStep? _focusStep() {
-    // Without a choice Home covers the basics and asks for one practice
-    // session a day at most.
-    final chosen = focus.isEmpty
-        ? {
-            if (!hasHistory) CareFocus.medications,
-            CareFocus.symptoms,
-            if (practice.isEmpty) CareFocus.movement,
-          }
-        : focus;
+  /// Picks the one thing to lead with: the medications while they need
+  /// something, then a practice session, then the state of the medications.
+  NextStep nextStepAt(DateTime now) {
+    final slot = medicationSlotAt(now);
+    if (slot is DosesWaiting) return TakeDoseStep(slot.moment.doses);
+    if (slot is NoMedications && slot.isCard) return const AddMedicationStep();
 
-    for (final item in CareFocus.values) {
-      if (!chosen.contains(item)) continue;
-      final step = switch (item) {
-        CareFocus.medications =>
-          hasMedications ? null : const AddMedicationStep(),
-        CareFocus.symptoms => symptoms.isEmpty ? const LogSymptomStep() : null,
-        CareFocus.movement => _practiceStep(isSpeech: false),
-        CareFocus.speech => _practiceStep(isSpeech: true),
-      };
-      if (step != null) return step;
+    final layout = HomeLayout.of(priorities);
+    for (final kind in layout.practiceKinds) {
+      final isSpeech = kind == CareFocus.speech;
+      final leads =
+          layout.lead == (isSpeech ? HomeLead.speech : HomeLead.movement);
+      if (!leads && !priorities.includes(kind)) continue;
+      if (_practiceStep(isSpeech: isSpeech) case final step?) return step;
     }
-    return null;
+    return switch (slot) {
+      NextDoseToday(:final next) => WaitStep(next.doses),
+      DosesComplete(:final taken, :final skipped, :final next) => AllDoneStep(
+        dosesTaken: taken,
+        dosesSkipped: skipped,
+        next: next,
+      ),
+      _ => AllDoneStep(next: nextLaterDose),
+    };
   }
 
-  /// One session a day is enough, and a reached weekly goal asks for no
-  /// more.
+  /// One session a day is enough, and a reached weekly goal asks for no more.
+  /// A person without a goal can still practice, so its absence stops nothing.
   PracticeStep? _practiceStep({required bool isSpeech}) {
     final doneToday = practice.any((session) => session.isSpeech == isSpeech);
-    final goal = isSpeech ? week.speechGoal : week.movementGoal;
     final reached = isSpeech ? week.reachedSpeech : week.reachedMovement;
-    if (doneToday || goal == 0 || reached) return null;
+    if (doneToday || reached) return null;
     return PracticeStep(isSpeech: isSpeech, week: week);
   }
 }

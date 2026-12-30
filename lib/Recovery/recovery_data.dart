@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart' show Color, DateUtils, IconData;
 
+import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_exercise_catalog.dart' show motionSessionTitle;
 import '../services/care_focus.dart';
+import '../services/home_layout.dart';
+import '../services/practice_suggestion.dart';
 import '../services/practice_week.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
+
+export '../services/practice_suggestion.dart' show sessionMinutes;
 
 /// What a session practices.
 enum PracticeKind {
@@ -26,15 +31,6 @@ enum PracticeKind {
 /// The still picture YouTube serves for a video.
 String sessionThumbnailUrl(String videoId) =>
     'https://img.youtube.com/vi/$videoId/hqdefault.jpg';
-
-/// Whole minutes in a catalog length such as "14:05", or null when the
-/// catalog has none.
-int? sessionMinutes(String length) {
-  final parts = length.split(':').map(int.tryParse).toList();
-  if (parts.length < 2 || parts.contains(null)) return null;
-  final minutes = parts.length == 3 ? parts[0]! * 60 + parts[1]! : parts.first!;
-  return minutes < 1 ? 1 : minutes;
-}
 
 /// "1 minute" or "35 minutes".
 String minutesLabel(int minutes) =>
@@ -86,14 +82,8 @@ class GuidedSession {
 
   String? get lengthLabel => minutes == null ? null : '$minutes min';
 
-  static final RegExp _chairWords = RegExp(
-    r'\b(chair|seated)\b',
-    caseSensitive: false,
-  );
-
-  /// Whether the catalog describes the session as seated or done with a chair.
-  /// False means that the catalog does not say, so it never reads as standing.
-  bool get usesChair => _chairWords.hasMatch('$title $description');
+  /// See [describesChair].
+  bool get usesChair => describesChair(title, description);
 
   /// The kind and the length for a screen reader, which reads "min" as a word.
   String get spokenSummary => [
@@ -147,6 +137,17 @@ PracticeWeek practiceWeekOf(Singleton singleton, DateTime now) =>
       now: now,
     );
 
+/// The practice to lead with, for every screen that suggests one. See
+/// [suggestPractice].
+PracticeSuggestion? practiceSuggestionOf(Singleton singleton) =>
+    suggestPractice(
+      sessions: singleton.recoverySessions,
+      priorities: CareFocusStore.shared.priorities,
+      isCoachAvailable: motionCoachAvailable,
+      movementVideos: singleton.suggestedExerciseVideos,
+      speechVideos: singleton.suggestedSpeechVideos,
+    );
+
 /// One completed session, ready to show.
 class HistoryEntry {
   final String id;
@@ -173,7 +174,7 @@ class HistoryMonth {
 
 /// Identifies the inputs of a [RecoverySnapshot]. Equal versions give equal
 /// snapshots, so a notification that leaves the version alone needs no work.
-typedef RecoveryVersion = (int, int, int, int, DateTime, Set<CareFocus>);
+typedef RecoveryVersion = (int, int, int, int, DateTime, Priorities);
 
 /// Why the plan starts with a session, in terms of the two things that chose
 /// it: how often it has been completed, and the goal it counts toward.
@@ -229,7 +230,7 @@ class RecoverySnapshot {
     singleton.weeklySpeechExerciseGoal,
     singleton.weeklyPhysicalExerciseGoal,
     DateUtils.dateOnly(DateTime.now()),
-    CareFocusStore.shared.selected,
+    CareFocusStore.shared.priorities,
   );
 
   factory RecoverySnapshot.read(Singleton singleton) {
@@ -284,14 +285,14 @@ class RecoverySnapshot {
   static List<GuidedSession> _planFor(
     Singleton singleton,
     PracticeWeek week,
-    Set<CareFocus> focus,
+    Priorities priorities,
   ) {
+    final layout = HomeLayout.of(priorities);
     final kinds = planKinds(
       movementLeft: week.movementLeft,
       speechLeft: week.speechLeft,
-      speechFirst:
-          focus.contains(CareFocus.speech) &&
-          !focus.contains(CareFocus.movement),
+      speechFirst: layout.practiceKinds.first == CareFocus.speech,
+      leadsWithSpeech: layout.leadsWithSpeech,
       limit: planLength,
     );
     final movement = singleton
@@ -355,17 +356,23 @@ class RecoverySnapshot {
 /// speech when [speechFirst] is true.
 ///
 /// With both goals met, or none set, one session of each kind is offered so
-/// that a person can still practice.
+/// that a person can still practice. With [leadsWithSpeech], a speech session
+/// comes first in any case.
 List<PracticeKind> planKinds({
   required int movementLeft,
   required int speechLeft,
   required bool speechFirst,
   required int limit,
+  bool leadsWithSpeech = false,
 }) {
   var movement = movementLeft;
   var speech = speechLeft;
   if (movement + speech == 0) movement = speech = 1;
   final kinds = <PracticeKind>[];
+  if (leadsWithSpeech) {
+    kinds.add(PracticeKind.speech);
+    if (speech > 0) speech -= 1;
+  }
   while (kinds.length < limit && movement + speech > 0) {
     if (speech > movement || (speech == movement && speechFirst)) {
       kinds.add(PracticeKind.speech);
