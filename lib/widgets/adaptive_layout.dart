@@ -17,8 +17,8 @@ bool usesLargeText(BuildContext context) =>
 /// line [width] wide. A word that is wider than its line breaks in the middle,
 /// and "medication" on one line with "s" on the next is hard to read.
 ///
-/// The parts of a compound such as "Carbidopa-Levodopa" are words. Its hyphen
-/// stays at the end of the first part.
+/// The parts of a compound such as "Carbidopa-Levodopa" or "Carbidopa/levodopa"
+/// are words. The hyphen or slash stays at the end of the first part.
 TextScaler wholeWordScaler(
   BuildContext context, {
   required Iterable<String> texts,
@@ -32,29 +32,43 @@ TextScaler wholeWordScaler(
   if (MediaQuery.boldTextOf(context)) {
     merged = merged.copyWith(fontWeight: FontWeight.bold);
   }
-  double longest = 0;
-  for (final text in texts) {
-    final painter = TextPainter(
-      // Each word on a line of its own, so the widest line is the widest word.
-      text: TextSpan(text: text.replaceAll(_wordEnd, '\n'), style: merged),
-      textDirection: Directionality.of(context),
-      textScaler: wanted,
-    )..layout();
-    longest = math.max(longest, painter.width);
-    painter.dispose();
+  // Each word on a line of its own, so the widest line is the widest word.
+  final lines = [for (final text in texts) text.replaceAll(_wordEnd, '\n')];
+  double widestWord(TextScaler scaler) {
+    var widest = 0.0;
+    for (final line in lines) {
+      final painter = TextPainter(
+        text: TextSpan(text: line, style: merged),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest;
   }
-  if (longest <= width || width <= 0) return wanted;
+
+  if (width <= 0) return wanted;
   final size = merged.fontSize ?? 14;
-  // One percent of slack covers the rounding of glyph widths.
-  return TextScaler.linear(
-    wanted.scale(size) / size * (width / longest) * 0.99,
-  );
+  var fitting = wanted;
+  // The space between letters does not shrink with them, so a long word can need
+  // a second step.
+  for (var step = 0; step < 4; step++) {
+    final widest = widestWord(fitting);
+    if (widest <= width) break;
+    // One percent of slack covers the rounding of glyph widths.
+    fitting = TextScaler.linear(
+      fitting.scale(size) / size * (width / widest) * 0.99,
+    );
+  }
+  return fitting;
 }
 
 /// The places where a line may end: white space, a soft break, and after a hyphen
-/// between letters.
+/// or a slash between letters. A line never ends at a no-break space, so the
+/// words on both sides of one count as a single word.
 final RegExp _wordEnd = RegExp(
-  r'[\s\u200B]+|(?<=\p{L}-)(?=\p{L})',
+  r'(?:[^\S\u00A0\u202F]|\u200B)+|(?<=\p{L}[-/])(?=\p{L})',
   unicode: true,
 );
 

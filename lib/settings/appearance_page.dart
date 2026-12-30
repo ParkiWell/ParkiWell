@@ -134,7 +134,7 @@ class _AppearanceTile extends StatelessWidget {
         color: selected ? colors.primary : colors.border,
       ),
     );
-    final label = Text(
+    final label = WholeWordText(
       choice.label,
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,

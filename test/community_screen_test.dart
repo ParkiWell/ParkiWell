@@ -14,6 +14,9 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'real_font.dart';
+import 'whole_words.dart';
+
 /// The community members of [Singleton] without a backend.
 class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   @override
@@ -977,6 +980,22 @@ void main() {
         ..notifyListeners();
       expect(feed.visiblePosts, isEmpty);
       expect(feed.isMember, isFalse);
+    });
+  });
+
+  group('with the real font', () {
+    setUpAll(loadAppFont);
+
+    testWidgets('no word of the feed breaks at the largest text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 3000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpCommunity(tester, textScale: 3.12);
+      expect(find.text('Comment'), findsWidgets);
+      expect(splitWords(tester), isEmpty);
     });
   });
 

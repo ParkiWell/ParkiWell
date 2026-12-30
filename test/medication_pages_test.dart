@@ -350,6 +350,7 @@ void main() {
   // Long names of medications that people with Parkinson's take.
   const names = [
     'Carbidopa-Levodopa-Entacapone',
+    'Carbidopa/levodopa/entacapone extended-release',
     'Dihydroergocryptine',
     'Apomorphine hydrochloride',
     'Trihexyphenidyl hydrochloride',
