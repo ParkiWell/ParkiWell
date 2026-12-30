@@ -560,6 +560,8 @@ void main() {
 
     test('the question survives a restart and leaves nothing behind', () async {
       final focus = CareFocusStore.shared;
+      // The bench clears the store without waiting for it.
+      await focus.clear();
       await focus.setAsksAgain(true);
       await focus.load();
       expect(focus.asksAgain, isTrue);

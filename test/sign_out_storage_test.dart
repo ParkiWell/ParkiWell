@@ -43,6 +43,7 @@ void main() {
     'parkiwell_account_mode_v1': 'account',
     'parkiwell_care_focus_v1': ['movement'],
     'parkiwell_care_focus_first_v1': 'movement',
+    'parkiwell_care_focus_ask_again_v1': true,
     'parkiwell_community_cache_v1': 'sealed',
     'parkiwell_custom_symptoms_v1': ['Drooling'],
     'parkiwell_custom_symptoms_removed_v1': ['Drooling'],

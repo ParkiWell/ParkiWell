@@ -122,10 +122,11 @@ class CareFocusStore extends ChangeNotifier {
   /// Forgets the choice, for sign-out and account deletion.
   Future<void> clear() async {
     _priorities = Priorities.none;
+    _asksAgain = false;
     notifyListeners();
-    await setAsksAgain(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(storageKey);
     await prefs.remove(firstKey);
+    await prefs.remove(askAgainKey);
   }
 }
