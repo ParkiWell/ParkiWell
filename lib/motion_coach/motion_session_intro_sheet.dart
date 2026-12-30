@@ -131,8 +131,9 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                   const SizedBox(height: AppSpace.s6),
                   Text(
                     'Move within a comfortable range, and stop if you feel '
-                    'unwell. Camera frames are processed on your device and '
-                    'discarded. Routines are not recorded.',
+                    'pain, dizziness, or shortness of breath. Camera frames '
+                    'are processed on your device and discarded. Routines are '
+                    'not recorded.',
                     style: text.bodyMedium,
                   ),
                 ],

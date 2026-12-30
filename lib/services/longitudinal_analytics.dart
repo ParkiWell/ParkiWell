@@ -225,8 +225,8 @@ class LongitudinalAnalytics {
     final SeverityComparison(:kind, :symptom, :near, :other) = comparison;
     final (first, second) = switch (kind) {
       ComparisonKind.doses => (
-        'within ${medicationWindow.inHours} hours after a recorded dose',
-        'at other times on days with a recorded dose',
+        'within ${medicationWindow.inHours} hours after a dose recorded as taken',
+        'at other times on days with a dose recorded as taken',
       ),
       ComparisonKind.practice => (
         'on days with a recorded practice session',

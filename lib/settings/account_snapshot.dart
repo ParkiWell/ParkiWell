@@ -323,7 +323,7 @@ BackupStatus describeBackup(
       : kept > 0
       ? ' ${counted(kept, 'result')} from before you signed in '
             '${kept == 1 ? 'is' : 'are'} saved only on this device, because '
-            'the Motion Coach history of your account was deleted after '
+            'the Motion Coach results in your account were deleted after '
             '${kept == 1 ? 'it was' : 'they were'} made.'
       : '';
   return status(

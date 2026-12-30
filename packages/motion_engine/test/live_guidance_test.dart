@@ -133,20 +133,19 @@ void main() {
           <ArmRep>[..._reps(2, problem), ..._reps(4, later)],
         );
 
-    test('both sides, with the body turned away', () {
+    test('both sides, because their timing is not compared', () {
       const ArmRep uneven = ArmRep(left: 90, right: 40);
-      const String praise = 'Both sides moved together.';
       final _Run turned = _coach(
         after(changeMs, session(uneven, uneven), turnDeg: 25),
         armRaise,
       );
-      expect(turned.kinds, contains(ExerciseCueKind.symmetry));
-      expect(turned.kinds, contains(ExerciseCueKind.positive));
       expect(turned.repetitions.last.score.symmetryScore, isNull);
-      expect(turned.texts, isNot(contains(praise)));
-
       final _Run even = _coach(session(uneven, const ArmRep()), armRaise);
-      expect(even.texts, contains(praise));
+      for (final _Run run in <_Run>[turned, even]) {
+        expect(run.kinds, contains(ExerciseCueKind.symmetry));
+        expect(run.kinds, contains(ExerciseCueKind.positive));
+        expect(run.texts, isNot(contains(matches('[Bb]oth sides moved'))));
+      }
     });
 
     test('straighter arms, with the elbows out of view', () {

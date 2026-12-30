@@ -51,8 +51,8 @@ void main() {
     expect(
       result.summary,
       'Tremor entries had an average severity of 2.0 out of 5 within 4 hours '
-      'after a recorded dose, and 4.0 at other times on days with a recorded '
-      'dose. This compares 6 entries on 6 days with 6 entries on 6 days, '
+      'after a dose recorded as taken, and 4.0 at other times on days with a '
+      'dose recorded as taken. This compares 6 entries on 6 days with 6 entries on 6 days, '
       'recorded from March 1, 2026 to March 6, 2026.',
     );
   });

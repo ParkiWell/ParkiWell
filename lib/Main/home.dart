@@ -169,6 +169,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
 
   void _onMinute() {
     final now = _clock.value;
+    _store.refreshWhileOpen();
     _recorder.expire(now);
     if (!DateUtils.isSameDay(now, _data.plan.day)) {
       updateWhenShown();

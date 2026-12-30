@@ -87,8 +87,10 @@ Future<void> confirmSignOut(
     if (hasUnsentBlocks)
       'Some members you blocked or unblocked are not updated in your account '
           'yet. If you sign out while offline, those changes will be lost.',
-    'Your weekly goals, health priorities, custom symptoms, and photo are '
-        'stored only on this device, so you will need to set them up again.',
+    'Your weekly goals, health priorities, and photo are stored only on this '
+        'device, so you will need to set them up again. Custom symptoms that '
+        'are not in an entry will be lost too. A backup file can restore your '
+        'goals and custom symptoms.',
   ].join('\n\n');
 
   const export = DialogChoice('Export a backup file', _SignOutChoice.export);

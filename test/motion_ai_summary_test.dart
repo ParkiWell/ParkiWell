@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart'
     show reasonLowCoverage, reasonNoCompleteReps;
 import 'package:parkiwell/motion_coach/motion_ai_summary_card.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart'
+    show motionCoachEngineVersion;
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
@@ -21,15 +23,16 @@ void main() {
 
   Future<void> pump(
     WidgetTester tester,
-    Future<MotionSummaryReply> Function(String) fetch,
-  ) => tester.pumpWidget(
+    Future<MotionSummaryReply> Function(String) fetch, {
+    MotionSessionRecord? record,
+  }) => tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.lightTheme(),
       home: Scaffold(
         body: SingleChildScrollView(
           child: MotionAiSummaryCard(
             sessionId: 'session',
-            record: _record(<MotionSessionStep>[_step()]),
+            record: record ?? _record(<MotionSessionStep>[_step()]),
             fetch: fetch,
           ),
         ),
@@ -53,7 +56,7 @@ void main() {
       }),
       (text: 'Your movement match score was 80.', isFinal: true),
     );
-    // The function that is deployed today sends no version.
+    // An earlier function sent no version.
     expect(
       await reply({'summary': 'You completed 80 repetitions.', 'cached': true}),
       (text: null, isFinal: true),
@@ -107,6 +110,42 @@ void main() {
     );
   });
 
+  testWidgets('writes its own summary where the server could contradict it', (
+    WidgetTester tester,
+  ) async {
+    int requests = 0;
+    MotionSessionRecord started(MotionStepStatus last) =>
+        _record(<MotionSessionStep>[
+          _step(status: MotionStepStatus.endedEarly),
+          _step(completed: 0, assessed: false, score: null, status: last),
+        ], endedEarly: true);
+    for (final (MotionSessionRecord record, int asked)
+        in <(MotionSessionRecord, int)>[
+          (started(MotionStepStatus.skipped), 0),
+          (started(MotionStepStatus.notStarted), 0),
+          (_record(<MotionSessionStep>[_step()], engineVersion: '0.3.0'), 0),
+          // Every exercise was done, at least in part.
+          (started(MotionStepStatus.timeLimit), 1),
+        ]) {
+      requests = 0;
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, (_) async {
+        requests += 1;
+        return (text: '1 of 2 exercises could be measured.', isFinal: true);
+      }, record: record);
+      await tester.pumpAndSettle();
+      expect(requests, asked);
+      expect(
+        find.text('Session summary'),
+        asked == 0 ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.textContaining('exercises could be measured'),
+        asked == 0 ? findsNothing : findsOneWidget,
+      );
+    }
+  });
+
   testWidgets('asks again while the session is still being synced', (
     WidgetTester tester,
   ) async {
@@ -149,8 +188,8 @@ void main() {
         measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
         <String>[
           'You completed 8 of 10 planned repetitions.',
-          'Sit to stand: The closest match to the reference movement was '
-              'smoothness (91/100). The least close was pace (72/100).',
+          'Sit to stand: Smoothness matched the reference movement most '
+              'closely (91/100). Pace matched it least closely (72/100).',
         ],
       );
     });
@@ -261,13 +300,14 @@ MotionSessionStep _step({
 MotionSessionRecord _record(
   List<MotionSessionStep> steps, {
   bool endedEarly = false,
+  String engineVersion = motionCoachEngineVersion,
 }) => MotionSessionRecord(
   endedEarly: endedEarly,
   id: 'session',
   completedAt: DateTime(2026, 12, 29, 10),
   routineId: 'routine',
   routineName: 'Routine',
-  engineVersion: '1',
+  engineVersion: engineVersion,
   overallScore: 80,
   assessedSteps: steps.length,
   totalSteps: steps.length,

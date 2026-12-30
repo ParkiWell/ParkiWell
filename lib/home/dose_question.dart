@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/dose_changes.dart' show TakenNearby;
 import '../services/today_plan.dart';
 import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
@@ -73,7 +74,7 @@ String _keptMessage(
   }
   final dose = kept.doses.single;
   return 'Kept one record. The ${dose.name} dose for ${timeOf(dose.slot)} is '
-      'the one taken at ${clockTime(context, question.takenNearby[dose]!)}.';
+      'the one taken at ${clockTime(context, question.takenNearby[dose]!.at)}.';
 }
 
 /// Returns true for one more dose, false for the one that is recorded, and null
@@ -83,15 +84,25 @@ Future<bool?> _askIfAnother(
   DoseQuestion question,
   DateTime now,
 ) {
-  final recorded = [
-    for (final MapEntry(key: dose, value: time) in question.takenNearby.entries)
-      '${dose.name} is already recorded as taken at ${clockTime(context, time)}'
-          '${DateUtils.isSameDay(time, now) ? '' : ' on ${shortDate(time, now)}'}.',
-  ];
+  String describe(PlannedDose dose, TakenNearby near) {
+    final name = near.details.isEmpty
+        ? dose.name
+        : '${dose.name} (${near.details})';
+    final day = DateUtils.isSameDay(near.at, now)
+        ? ''
+        : ' on ${shortDate(near.at, now)}';
+    return '$name is already recorded as taken at '
+        '${clockTime(context, near.at)}$day.';
+  }
+
   return showChoiceDialog<bool>(
     context,
     title: 'Record another dose?',
-    message: recorded.join('\n'),
+    message: [
+      for (final MapEntry(key: dose, value: near)
+          in question.takenNearby.entries)
+        describe(dose, near),
+    ].join('\n'),
     primary: const DialogChoice('Keep one record', false),
     others: const [DialogChoice('Record another dose', true)],
     cancelLabel: null,

@@ -55,7 +55,7 @@ void main() {
     expect(row, hasLength(7));
     expect(row.startsAt, DateTime(2026, 12, 1, 7));
     expect(row.earlier.single.times, '08:00,13:30');
-    expect(row.isStoppedAt(DateTime(2026, 12, 29, 12)), isTrue);
+    expect(row.isStopped, isTrue);
     expect(row.toRecord('m1'), record);
 
     // Only the dates that have a value are stored.
@@ -86,7 +86,7 @@ void main() {
       'ends_at': 3,
     });
     expect(row, ['Levodopa', '', 'Everyday']);
-    expect(row.isStoppedAt(DateTime(2030)), isFalse);
+    expect(row.isStopped, isFalse);
   });
 
   test('a field that an earlier version did not store reads as empty', () {

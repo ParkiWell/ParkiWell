@@ -21,12 +21,16 @@ export type Metric = {
   id: string;
   kind: MetricKind;
   value: number;
-  /// Position of the exercise in the session from 1, or null for a
+  /// Position from 1 among the exercises that the person did, or null for a
   /// measurement of the whole session.
   exercise: number | null;
 };
 
 const MAX_EXERCISES = 10;
+
+/// The statuses of an exercise that the person did not do. A record from an
+/// earlier app version has no status.
+const NOT_DONE: unknown[] = ["skipped", "not_started"];
 
 const STEP_SCORES: [string, MetricKind][] = [
   ["overall_score", "match_score"],
@@ -58,7 +62,8 @@ function count(value: unknown): number | null {
 }
 
 /// Select the validated measurements of one session. Names, identifiers,
-/// dates, and written feedback in the record are left out.
+/// dates, and written feedback in the record are left out, and so is every
+/// exercise that the person did not do.
 ///
 /// `previousScore` is the score of the session before this one in the same
 /// routine, or null when the two cannot be compared.
@@ -87,16 +92,19 @@ export function buildMetrics(
       score(previousScore),
     );
   }
-  const total = count(session.total_steps);
+  const planned = Array.isArray(session.steps) ? session.steps.map(object) : [];
+  const steps = planned.filter((step) => !NOT_DONE.includes(step.status));
+  const stored = count(session.total_steps);
+  const total = stored === null
+    ? null
+    : count(stored - (planned.length - steps.length));
   const measured = count(session.assessed_steps);
   if (total !== null && measured !== null && measured <= total) {
     add("session.measured_exercises", "measured_exercises", measured);
     add("session.total_exercises", "total_exercises", total);
   }
 
-  const steps = Array.isArray(session.steps) ? session.steps : [];
-  steps.slice(0, MAX_EXERCISES).forEach((value, index) => {
-    const step = object(value);
+  steps.slice(0, MAX_EXERCISES).forEach((step, index) => {
     // The camera could not measure this exercise, so its counts say nothing
     // about what the person did.
     if (step.assessed === false) return;

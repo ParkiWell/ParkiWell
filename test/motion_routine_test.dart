@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -300,6 +301,75 @@ void main() {
       expect(controller.completedRepetitions, 1);
     });
 
+    test('counts the time out of view against the time in view', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 4,
+        maximumDurationS: 60,
+      );
+      addTearDown(controller.dispose);
+      int now = 0;
+      int inView = 0;
+      int frames = 0;
+      void feed(double seconds, MotionPoseSample Function(int at) sample) {
+        for (int index = 0; index < seconds * 15; index += 1) {
+          final MotionPoseSample next = sample(now);
+          controller.handleSample(next);
+          if (next.detection.poseCount == 1) inView += 1;
+          frames += 1;
+          now += 66;
+        }
+      }
+
+      void raise() {
+        final int from = now;
+        feed(5, (int at) {
+          final double turn = 2 * math.pi * (at - from) / 4950;
+          return armRaiseSample(10 + 36 * (1 - math.cos(turn)), at);
+        });
+        feed(1, (int at) => armRaiseSample(10, at));
+      }
+
+      controller.start();
+      feed(1, (int at) => armRaiseSample(10, at));
+      raise();
+      raise();
+      // Too short for a pause each, and long enough together to matter.
+      for (int absence = 0; absence < 3; absence += 1) {
+        feed(7, emptySample);
+        feed(1, (int at) => armRaiseSample(10, at));
+      }
+      raise();
+      raise();
+
+      expect(controller.phase, MotionRoutinePhase.complete);
+      final Map<String, Object?> step =
+          (controller.evaluation!['steps']! as List<Object?>).single!
+              as Map<String, Object?>;
+      expect(step['completed_repetitions'], 4);
+      expect(step['coverage'], closeTo(inView / frames, 0.03));
+      expect(step['reason_codes'], contains(reasonLowCoverage));
+    });
+
+    test(
+      'a camera that was away for a minute costs no exercise time',
+      () async {
+        final MotionRoutineController controller = await _controller(
+          targetRepetitions: 3,
+          maximumDurationS: 60,
+        );
+        addTearDown(controller.dispose);
+        controller.start();
+        _driveRepetitions(controller, count: 1, startMs: 200);
+        for (int index = 0; index < 5; index += 1) {
+          controller.handleSample(armRaiseSample(10, 80_000 + index * 300));
+        }
+        _driveRepetitions(controller, count: 1, startMs: 81_500);
+        expect(controller.phase, MotionRoutinePhase.active);
+        expect(controller.isNearTimeLimit, isFalse);
+        expect(controller.completedRepetitions, 2);
+      },
+    );
+
     test('resumes with a new camera clock and keeps measured reps', () async {
       final MotionRoutineController controller = await _controller(
         targetRepetitions: 3,
@@ -548,7 +618,8 @@ void main() {
       await tester.pump();
       const String adjustment =
           "When you're ready, return to the starting position.";
-      expect(find.text('Go back'), findsOneWidget);
+      expect(find.text('Return'), findsOneWidget);
+      expect(find.text('Return to the starting position'), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
       expect(find.text('0'), findsOneWidget);
 
@@ -620,9 +691,7 @@ void main() {
         _routine(<_Step>[(_armRaise, 1, 0)], maximumDurationS: 1),
       );
       await startByHand(tester, body);
-      body
-        ..timestampMs += 1500
-        ..wait(1);
+      body.wait(25);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Routine results'), findsOneWidget);
@@ -653,6 +722,35 @@ void main() {
       expect(history.entries.single.steps.single.repetitions, isNotEmpty);
       expect(drivers.single.startCalls, 0);
       expect(drivers.single.disposeCalls, 1);
+    });
+
+    testWidgets('a camera that stopped answering keeps no results back', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 3, 0), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body
+        ..raise()
+        ..raise();
+      await tester.pump();
+      drivers.single
+        ..disposeGate = Completer<void>()
+        ..reportPersistentFailure!();
+      await tester.pump();
+      expect(find.text('Movement tracking stopped'), findsOneWidget);
+
+      await tester.tap(find.text('End session and save results'));
+      await tester.pump();
+      await tester.pump();
+      expect(history.entries.single.completedRepetitions, 2);
+      expect(logged, hasLength(1));
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Routine results'), findsOneWidget);
     });
 
     testWidgets('leaving without saving keeps nothing', (tester) async {
@@ -712,6 +810,93 @@ void main() {
       }
       expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
       expect(speaker.spoken.last, seatedForwardReachExercise.instructions);
+    });
+
+    testWidgets('the camera waits two minutes for someone after a rest', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      Future<void> nobody({required int seconds}) async {
+        for (int second = 0; second < seconds; second += 1) {
+          drivers.last.emit(emptySample(body.timestampMs));
+          body.timestampMs += 1000;
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      // The rest takes 20 seconds, and the wait starts after it.
+      await nobody(seconds: 130);
+      expect(drivers.last.disposeCalls, 0);
+      // Someone in the picture starts the wait again.
+      body.wait(4, wellFramed: false);
+      await tester.pump();
+      await nobody(seconds: 110);
+      expect(drivers.last.disposeCalls, 0);
+      await nobody(seconds: 15);
+      expect(drivers.last.disposeCalls, 1);
+      expect(
+        find.textContaining('The camera turned off after 2 minutes.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
+
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      await tester.pump();
+      expect(drivers, hasLength(2));
+      body.driver = drivers.last;
+      await startByHand(tester, body);
+      expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
+    });
+
+    testWidgets('the camera waits two minutes for someone before the start', (
+      tester,
+    ) async {
+      await open(tester, _routine(<_Step>[(_armRaise, 1, 0)]));
+      await tester.pump(const Duration(seconds: 121));
+      await tester.pump();
+      expect(drivers.single.disposeCalls, 1);
+      expect(
+        find.textContaining('The camera turned off after 2 minutes.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Open the camera'));
+      await tester.pump();
+      await tester.pump();
+      body.driver = drivers.last;
+      await startByHand(tester, body);
+      expect(find.bySemanticsLabel('0 of 1 repetitions'), findsOneWidget);
+    });
+
+    testWidgets('an exercise belongs to one person, and a rest does not', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      expect(drivers.single.keepsPerson, isFalse);
+      await startByHand(tester, body);
+      expect(drivers.single.keepsPerson, isTrue);
+      body.raise();
+      await tester.pump();
+      expect(find.text('Rest'), findsOneWidget);
+      expect(drivers.single.keepsPerson, isFalse);
+
+      await tester.tap(find.text('Skip rest'));
+      await tester.pump();
+      await startByHand(tester, body);
+      expect(drivers.single.keepsPerson, isTrue);
+      // Someone who was away for a while can be another person afterwards.
+      body.wait(140, wellFramed: false);
+      await tester.pump();
+      expect(drivers.single.keepsPerson, isFalse);
     });
 
     testWidgets('a rest and a countdown can both be cut short', (tester) async {

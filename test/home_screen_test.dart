@@ -193,6 +193,20 @@ void main() {
     await home.waitFor(tester, () => home.shows('Undo'));
   });
 
+  testWidgets('the question about a second dose tells two medications with '
+      'one name apart', (tester) async {
+    home.addMedication('m1', 'Levodopa', '07:00', '100 mg');
+    home.addMedication('m2', 'Levodopa', '07:30', '25 mg');
+    home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 7));
+    await home.pump(tester);
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Record another dose?'));
+    expect(
+      find.text('Levodopa (100 mg) is already recorded as taken at 7:00 AM.'),
+      findsOneWidget,
+    );
+  });
+
   // Large text puts the button of one medication where the button of another
   // one was before the page moved.
   for (final (width, scale) in const [

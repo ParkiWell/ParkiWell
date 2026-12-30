@@ -470,7 +470,7 @@ class _ProgressLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final last = history.entries.first.completedAt;
+    final last = history.lastSessionAt;
     final count = history.entries.length;
     return GroupedSection(
       children: [
@@ -482,7 +482,7 @@ class _ProgressLine extends StatelessWidget {
               'Last $count sessions'
             else
               count == 1 ? '1 session' : '$count sessions',
-            'Last session: ${sessionDayLabel(context, last)}',
+            if (last != null) 'Last session: ${sessionDayLabel(context, last)}',
           ],
           onTap: onTap,
         ),

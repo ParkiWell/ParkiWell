@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart' show strengthTexts;
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -221,8 +222,27 @@ void main() {
       expect(find.text('Suggested focus'), findsNothing);
       await openRow(tester, 'Movement match score');
       expect(find.textContaining('Previous session: 84/100'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('^Previous session: 84 out of 100 ')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('/100')), findsNothing);
     },
   );
+
+  testWidgets('names the measure that its observation is about', (
+    tester,
+  ) async {
+    for (final (String strength, String title) in <(String, String)>[
+      (strengthTexts['tempo']!, 'Pace'),
+      (strengthTexts['symmetry']!, 'Left and right sides'),
+      (_earlierStrength, 'In this session'),
+    ]) {
+      await show(tester, _record(strength: strength));
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(strength), findsOneWidget);
+    }
+  });
 }
 
 class _FlakyHistory extends MotionSessionHistory {
@@ -255,9 +275,13 @@ Map<String, Object?> _emptyStep(
   'cues': <Object?>[],
 };
 
+/// A sentence that an earlier version of the app stored.
+const String _earlierStrength = 'Both sides moved evenly.';
+
 Map<String, Object?> _evaluation(
-  List<Map<String, Object?>> steps,
-) => <String, Object?>{
+  List<Map<String, Object?>> steps, {
+  String strength = _earlierStrength,
+}) => <String, Object?>{
   'schema_version': 'session-evaluation.v1',
   'engine_version': '0.5.0',
   'routine': <String, Object?>{
@@ -273,7 +297,7 @@ Map<String, Object?> _evaluation(
     'reason_codes': <Object?>[],
   },
   'summary': <String, Object?>{
-    'strengths': <Object?>['Both sides moved evenly.'],
+    'strengths': <Object?>[strength],
     'focus_areas': <Object?>[],
   },
 };
@@ -282,6 +306,7 @@ MotionSessionRecord _record({
   int cues = 0,
   int daysAgo = 0,
   bool endedEarly = false,
+  String strength = _earlierStrength,
   List<Map<String, Object?>> others = const <Map<String, Object?>>[],
 }) => MotionSessionRecord.fromEvaluation(
   _evaluation(<Map<String, Object?>>[
@@ -331,7 +356,7 @@ MotionSessionRecord _record({
       ],
     },
     ...others,
-  ]),
+  ], strength: strength),
   endedEarly: endedEarly,
   completedAt: DateTime.now().subtract(Duration(days: daysAgo)),
 );

@@ -129,6 +129,47 @@ void main() {
     );
   });
 
+  testWidgets('a request for more never loses its comfort condition', (
+    tester,
+  ) async {
+    await loadAppFont();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final Size size in const <Size>[
+      Size(402, 874),
+      Size(375, 667),
+      Size(320, 568),
+    ]) {
+      tester.view.physicalSize = size;
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+        for (final LiveExerciseCue cue in _cuesOf(exercise.engineSpec)) {
+          if (!cue.text.contains('if comfortable')) continue;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme(),
+              home: Align(
+                alignment: Alignment.bottomCenter,
+                child: MotionSessionPanel(
+                  headline: MotionMessageBand(
+                    message: MotionMessage.fromCue(cue),
+                  ),
+                  status: const SizedBox(),
+                ),
+              ),
+            ),
+          );
+          final Finder condition = find.text('Only if comfortable.');
+          expect(condition, findsOneWidget, reason: '$size: ${cue.text}');
+          final Rect line = tester.getRect(condition);
+          final Rect band = tester.getRect(find.byType(MotionMessageBand));
+          expect(band.contains(line.topLeft), isTrue, reason: '$size');
+          expect(band.contains(line.bottomRight), isTrue, reason: '$size');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+  });
+
   test("keeps the engine's sentence when it is short, and always says it", () {
     final MotionMessage short = MotionMessage.fromCue(
       const LiveExerciseCue(
@@ -148,6 +189,27 @@ void main() {
     expect(long.text, 'Keep your arms a little straighter');
     expect(long.detail, 'Only if comfortable.');
     expect(long.spoken, 'Keep your arms a little straighter, if comfortable.');
+  });
+
+  test('reads whole sentences, and the comfort condition once', () {
+    expect(
+      MotionMessage.fromCue(
+        LiveExerciseCue(
+          kind: ExerciseCueKind.amplitude,
+          text: seatedArmRaiseExercise.engineSpec.cues.amplitude,
+          isCorrective: true,
+        ),
+      ).label,
+      'Raise your arms a little higher, if comfortable.',
+    );
+    expect(
+      const MotionMessage(
+        tone: MotionMessageTone.adjust,
+        text: 'Raise your arms a little higher',
+        detail: onlyIfComfortable,
+      ).label,
+      'Raise your arms a little higher. Only if comfortable.',
+    );
   });
 
   test('says that a different movement was not counted', () {

@@ -139,7 +139,18 @@ class MotionMovingPanel extends StatelessWidget {
     final int count = controller.completedRepetitions;
     final int target = controller.targetRepetitions;
     final MotionMessage? message =
-        lost ?? tip ?? (cue == null ? null : MotionMessage.fromCue(cue));
+        lost ??
+        tip ??
+        (cue != null
+            ? MotionMessage.fromCue(cue)
+            : controller.isNearTimeLimit
+            ? motionEndsSoon
+            : null);
+    final Widget number = MotionBigNumber(
+      value: count,
+      target: target,
+      label: '$count of $target repetitions',
+    );
     return MotionSessionPanel(
       headline: message != null
           ? MotionMessageBand(message: message)
@@ -149,11 +160,26 @@ class MotionMovingPanel extends StatelessWidget {
                   : controller.currentExercise.shortTitle,
               isSpoken: true,
             ),
-      status: MotionBigNumber(
-        value: count,
-        target: target,
-        label: '$count of $target repetitions',
-      ),
+      status: lost?.detail == null
+          ? number
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Flexible(child: number),
+                const SizedBox(height: 4),
+                // The band above says it to a screen reader.
+                ExcludeSemantics(
+                  child: Text(
+                    lost!.detail!,
+                    style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
       side: guide,
       sideShare: MotionGuideTile.share,
     );

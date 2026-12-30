@@ -215,7 +215,7 @@ String? framingAdvice(MotionFramingStatus? status) => switch (status) {
     "Another person appeared in the video. Make sure you're the only person "
         'in view.',
   MotionFramingStatus.lookingForPerson =>
-    'You were difficult to see for much of the video. Try again with more '
-        'light in front of you.',
+    "The camera couldn't see you clearly for much of the video. Try again with "
+        'more light in front of you.',
   MotionFramingStatus.ready || null => null,
 };

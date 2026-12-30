@@ -22,6 +22,8 @@ Future<void> _restartApp() => TerminateRestart.instance.restartApp(
   options: const TerminateRestartOptions(terminate: false),
 );
 
+bool _hasLeftAccount() => Singleton().hasLeftAccount;
+
 /// Deletes a member's account, or everything a guest stores on this device.
 ///
 /// The page starts with the consequence and a backup file, and then names what is
@@ -34,12 +36,14 @@ class ErasePage extends StatefulWidget {
   final bool isGuest;
 
   /// Replaced in tests.
+  final bool Function() hasLeftAccount;
   final Future<bool> Function()? erase;
   final Future<void> Function() restart;
 
   const ErasePage({
     super.key,
     required this.isGuest,
+    this.hasLeftAccount = _hasLeftAccount,
     this.erase,
     this.restart = _restartApp,
   });
@@ -122,8 +126,8 @@ class _ErasePageState extends State<ErasePage> {
       // server removes it.
       showAppMessageOn(
         messenger,
-        'Your health records were deleted, but your sign-in record was not. '
-        'Email us at $legalContactEmail to have it removed.',
+        'Your health records were deleted, but your sign-in details were not. '
+        'Email us at $legalContactEmail to have them removed.',
       );
       await Future<void>.delayed(const Duration(seconds: 3));
     }
@@ -161,11 +165,18 @@ class _ErasePageState extends State<ErasePage> {
             title: 'This cannot be undone',
             tone: StatusTone.attention,
             lines: [
-              guest
-                  ? 'All your records will be permanently erased from this '
-                        'device. ParkiWell has no other copy of them.'
-                  : 'Your account and all your records will be permanently '
-                        'deleted, both online and on this device.',
+              if (!guest)
+                'Your account and all your records will be permanently '
+                    'deleted, both online and on this device.'
+              else if (!widget.hasLeftAccount())
+                'All your records will be permanently erased from this device. '
+                    'ParkiWell has no other copy of them.'
+              else ...[
+                'All your records will be permanently erased from this device.',
+                'If you still have an account from before, the records in it '
+                    'are not erased. To delete them, sign in, and then delete '
+                    'the account in Profile, under "Account".',
+              ],
             ],
           ),
           const SizedBox(height: AppSpace.s4),

@@ -10,6 +10,7 @@ import 'package:parkiwell/Manage/record_filter.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
+import 'package:parkiwell/services/dose_changes.dart' show localDoseTime;
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
@@ -344,6 +345,25 @@ void main() {
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Additional dose'), 400);
       expect(find.text('Additional dose'), findsOneWidget);
+    });
+
+    testWidgets('names the second dose of one local time after a flight', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa', times: '12:00');
+      final noon = ago(1).add(const Duration(hours: 12));
+      addDose('a', 'Levodopa', noon);
+      addDose('a', 'Levodopa', noon.subtract(const Duration(hours: 17)));
+      store.medicationEvents.last['scheduled_local'] = localDoseTime(noon);
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      await tester.scrollUntilVisible(find.text('Additional dose'), 400);
+      // The dose of today is above the earlier ones.
+      Finder earlier(String text) => find.descendant(
+        of: find.byType(DoseHistoryRow),
+        matching: find.text(text),
+      );
+      expect(earlier('Additional dose'), findsOneWidget);
+      expect(earlier('Scheduled for 12:00 PM'), findsOneWidget);
     });
   });
 

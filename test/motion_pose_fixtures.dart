@@ -28,6 +28,7 @@ MotionPoseSample armRaiseSample(
   double angleDegrees,
   int timestampMs, {
   bool wellFramed = true,
+  int people = 1,
 }) {
   final List<MotionPoseLandmark> normalized = _framedNormalizedLandmarks();
   if (!wellFramed) {
@@ -100,6 +101,7 @@ MotionPoseSample armRaiseSample(
       normalizedLandmarks: normalized,
       worldLandmarks: world,
       inferenceMs: 8,
+      poseCount: people,
     ),
     frameWidth: 480,
     frameHeight: 640,

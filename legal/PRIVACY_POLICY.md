@@ -46,7 +46,7 @@ If you create an account, we collect and store:
 - **Community activity:** posts, comments, likes, reports, the members you block, and your alias.
 - **Consent records:** what you agreed to, in which version, and when.
 
-Your profile photo, weekly goals, and health priorities are not sent to your account.
+Your profile photo, weekly goals, and health priorities are not sent to your account. The name of a custom symptom is sent only with the entries that use it.
 
 ## 5. Information collected automatically
 
@@ -103,9 +103,9 @@ You can delete your posts and comments in the app. Automated filters check for c
 
 ## 9. How long we keep information
 
-- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. The Motion Coach results page tells you before this happens. Export a backup file if you want to keep them.
-- **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
-- **Signing out** removes your records from the device. They stay in your account.
+- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. The Motion Coach results page tells you before this happens. Export a backup file if you want to keep them. "Erase all data" does not delete the records in an account that you used before. To delete those, sign in and delete that account.
+- **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach results does not delete the practice sessions in your history.
+- **Signing out** removes your records from the device. Records that were backed up stay in your account. Changes that were not backed up are lost.
 - **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, open Profile, then "Backup and data", and choose "Stop storing health data online" instead. That also deletes the account.
 - **What can remain after deletion:** a random identifier in the block list of a member who blocked you, technical logs until our providers delete them, and information that we must keep by law.
 - **Sign-in details on an iPhone or iPad** can stay in the device's secure storage after you remove the app. Sign out or delete your account before you remove it.
@@ -133,7 +133,7 @@ You do not need an account to make a request, and we will not treat you differen
 
 **Withdrawing consent to health data in your account.** In the app, open Profile, then "Backup and data", and choose "Stop storing health data online". This deletes your account with its online records and posts. The records on your device stay, and you can keep using ParkiWell without an account. You can also write to us, and we will stop the processing within 15 days.
 
-**Withdrawing consent to Motion Coach or AI summaries.** Open Profile, then "Motion Coach". Withdrawing does not delete earlier results. You can delete those in your Motion Coach history.
+**Withdrawing consent to Motion Coach or AI summaries.** Open Profile, then "Motion Coach". Withdrawing does not delete earlier results. You can delete those on the Motion Coach results page.
 
 **Appeals.** If we refuse a request, you can appeal by writing to the same address with the subject "Privacy appeal." We will answer in writing within 45 days. If you are not satisfied, you can contact your state's attorney general, including in [Connecticut](https://portal.ct.gov/ag) and [Washington](https://www.atg.wa.gov/file-complaint).
 

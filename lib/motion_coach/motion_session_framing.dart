@@ -7,7 +7,8 @@ import 'motion_session_cue.dart';
 /// What to do next so that the coach can see enough, one step at a time.
 ///
 /// The sentence is spoken as well. [isAway] says that the session has paused
-/// because nobody was in view.
+/// because nobody was in view. No sentence asks for a step backward, which makes
+/// a fall more likely.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
@@ -20,8 +21,8 @@ MotionMessage framingMessage(
       tone: MotionMessageTone.lost,
       icon: AppIcons.pause,
       words: 'Paused',
-      text: 'Step back into view to continue.',
-      spoken: 'Paused. Step back into view to continue.',
+      text: 'Come back into view to continue.',
+      spoken: 'Paused. Come back into view to continue.',
     );
   }
   final bool seated = exercise.posture == MotionExercisePosture.seated;
@@ -33,11 +34,11 @@ MotionMessage framingMessage(
           : seated
           ? 'Sit where the camera can see you'
           : 'Stand where the camera can see you',
-    MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
+    MotionFramingStatus.multiplePeople => 'Stay in the middle',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       controller.isHiddenPartUnclear
           ? "The camera can't see your ${_name(hidden)} clearly"
-          : 'Move back to show your ${_name(hidden)}',
+          : 'Move farther from the phone to show your ${_name(hidden)}',
     MotionFramingStatus.moveCloser => 'Come a little closer',
     MotionFramingStatus.ready => "You're in view.",
   };
@@ -48,9 +49,9 @@ MotionMessage framingMessage(
           : seated
           ? 'Sit here'
           : 'Stand here',
-    MotionFramingStatus.multiplePeople => 'One person',
+    MotionFramingStatus.multiplePeople => 'Stay in the middle',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
-      controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Move back',
+      controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Farther away',
     MotionFramingStatus.moveCloser => 'Closer',
     MotionFramingStatus.ready => 'In view',
   };
@@ -68,7 +69,7 @@ MotionMessage framingMessage(
 /// second one may be there for safety and should not leave.
 String? framingHelp(MotionRoutineController controller) =>
     controller.framingStatus == MotionFramingStatus.multiplePeople
-    ? 'Stay in the middle. A helper can stand at your side.'
+    ? 'A helper can stand at your side.'
     : !controller.isFramingStuck
     ? null
     : switch (controller.framingStatus) {

@@ -200,7 +200,11 @@ class RecordChanges {
       details: details,
       days: days,
       times: doseTimes,
-      startsAt: scheduleStart(at, lastRecorded: _lastOfFormer(medName, at)),
+      startsAt: scheduleStart(
+        at,
+        times: doseTimes,
+        lastRecorded: _lastOfFormer(medName, at),
+      ),
     );
     return await _writeSchedule(id, (_) => row, isNew: true) ? id : null;
   }
@@ -225,7 +229,7 @@ class RecordChanges {
     final inUse = {
       for (final (index, id) in _records.scheduleIDs.indexed)
         if (index < _records.schedule.length &&
-            !MedicationRow(_records.schedule[index]).isStoppedAt(now))
+            !MedicationRow(_records.schedule[index]).isStopped)
           id,
     };
     return _lastRecorded([
@@ -248,7 +252,7 @@ class RecordChanges {
     if (index < 0) return false;
     final at = now ?? DateTime.now();
     final row = MedicationRow(_records.schedule[index]);
-    return !row.isStoppedAt(at) &&
+    return !row.isStopped &&
         !isSameSchedule(
           (days: row.days, times: row.times),
           (days: days, times: doseTimes),
@@ -284,7 +288,7 @@ class RecordChanges {
             ? DateTime(at.year, at.month, at.day)
             : start == NewTimesStart.tomorrow
             ? DateTime(at.year, at.month, at.day + 1)
-            : scheduleStart(at, lastRecorded: last),
+            : scheduleStart(at, times: doseTimes, lastRecorded: last),
       ),
     );
   }
@@ -394,18 +398,26 @@ class RecordChanges {
       .where((event) => event['id']?.toString() == eventId)
       .firstOrNull;
 
-  /// The newest event of [scheduleId] for the local time [scheduledAt]. Two can
-  /// exist after changes on two devices.
-  Map<String, dynamic>? _doseEventAt(String scheduleId, DateTime scheduledAt) {
+  /// The newest cleared event of [scheduleId] for [scheduledAt] in this time
+  /// zone. A new record takes its place.
+  Map<String, dynamic>? _clearedEventAt(
+    String scheduleId,
+    DateTime scheduledAt,
+  ) {
     Map<String, dynamic>? newest;
     for (final event in _records.medicationEvents) {
-      if (event['schedule_id']?.toString() != scheduleId) continue;
-      final at = readDoseTimes(event)?.scheduled;
-      if (at == null || !at.isAtSameMomentAs(scheduledAt)) continue;
-      if (isNewerVersion(
-        newest?['client_updated_at'],
-        event['client_updated_at'],
-      )) {
+      if (event['schedule_id']?.toString() != scheduleId ||
+          DoseMark.of(event['status']) != DoseMark.open) {
+        continue;
+      }
+      final times = readDoseTimes(event);
+      if (times == null ||
+          !times.scheduled.isAtSameMomentAs(scheduledAt) ||
+          !times.moment.isAtSameMomentAs(scheduledAt) ||
+          isNewerVersion(
+            newest?['client_updated_at'],
+            event['client_updated_at'],
+          )) {
         continue;
       }
       newest = event;
@@ -413,8 +425,31 @@ class RecordChanges {
     return newest;
   }
 
-  static DoseWrite _refused(DoseResult result, {DateTime? takenNearby}) =>
+  static DoseWrite _refused(DoseResult result, {TakenNearby? takenNearby}) =>
       (result: result, change: null, takenNearby: takenNearby);
+
+  /// The refusal of a dose of [scheduleId] near the recorded dose [near].
+  DoseWrite _askAbout(RecordedDose near, String scheduleId) {
+    final rows = {
+      for (final (index, id) in _records.scheduleIDs.indexed)
+        if (index < _records.schedule.length)
+          id: MedicationRow(_records.schedule[index]),
+    };
+    final sharesName =
+        near.scheduleId != scheduleId ||
+        rows.entries.any(
+          (row) =>
+              row.key != scheduleId &&
+              isSameMedicationName(row.value.name, near.name),
+        );
+    return _refused(
+      DoseResult.needsConfirmation,
+      takenNearby: (
+        at: near.record.takenAt!,
+        details: sharesName ? rows[near.scheduleId]?.details.trim() ?? '' : '',
+      ),
+    );
+  }
 
   bool _isSkippedNear(String scheduleId, DateTime time) =>
       _records.doses.all.any((dose) {
@@ -429,13 +464,14 @@ class RecordChanges {
   ///
   /// A medication is the same by its id or by its name, because it can have
   /// been deleted and added again, or restored beside itself. [slot] is the
-  /// scheduled time of the dose, and [except] has the events that cannot be the
-  /// other record.
+  /// scheduled time of the dose, which counts under the rule of [isDoseOfSlot],
+  /// and [except] has the events that cannot be the other record.
   RecordedDose? _takenNear(
     String scheduleId, {
     required String name,
     required DateTime time,
     required DateTime? slot,
+    required DateTime now,
     required Set<String> except,
   }) {
     final window = _repeatWindow(scheduleId, slot);
@@ -454,7 +490,11 @@ class RecordChanges {
           !isSameMedicationName(dose.name, name)) {
         continue;
       }
-      if (!isNear(moment, time) && !isNear(record.slot, slot)) continue;
+      final hasNearSlot =
+          slot != null &&
+          isNear(record.slot, slot) &&
+          isDoseOfSlot(record.scheduledMoment, slot, now: now);
+      if (!isNear(moment, time) && !hasNearSlot) continue;
       final distance = moment.difference(time).abs();
       if (shortest == null || distance < shortest) {
         shortest = distance;
@@ -483,10 +523,11 @@ class RecordChanges {
   ///
   /// Returns null when the other record cannot be this dose: it belongs to
   /// another dose of the schedule, or this one is due long after it. The dose
-  /// then stays without a record. [time] and [savedTogether] are the ones that
-  /// [recordDose] was asked with.
+  /// then stays without a record. [now], [time], and [savedTogether] are the
+  /// ones that [recordDose] was asked with.
   Future<DoseWrite?> keepOneDose(
     String scheduleId, {
+    required DateTime now,
     required DateTime time,
     DateTime? slot,
     Set<String> savedTogether = const {},
@@ -499,6 +540,7 @@ class RecordChanges {
       name: row.name,
       time: time,
       slot: slot,
+      now: now,
       except: savedTogether,
     );
     final taken = near?.moment;
@@ -524,7 +566,7 @@ class RecordChanges {
 
     final scheduledAt = slot ?? unscheduledDoseTime(time);
     return _guardDose('$scheduleId@$slot', () {
-      final cleared = _doseEventAt(scheduleId, scheduledAt);
+      final cleared = _clearedEventAt(scheduleId, scheduledAt);
       return _writeDoseEvent({
         'id': cleared?['id'] ?? _uuid.v4(),
         'schedule_id': scheduleId,
@@ -604,24 +646,21 @@ class RecordChanges {
       return _refused(DoseResult.recordedNearby);
     }
     final scheduledAt = slot ?? unscheduledDoseTime(time);
-    final cleared = _doseEventAt(scheduleId, scheduledAt);
-    if (cleared != null && DoseMark.of(cleared['status']) != DoseMark.open) {
+    final records = _records.doses.of(scheduleId);
+    if (recordOfSlot(scheduledAt, records, now: now) != null) {
       return _refused(DoseResult.alreadyRecorded);
     }
+    final cleared = _clearedEventAt(scheduleId, scheduledAt);
     if (mark == DoseMark.taken && !isConfirmed) {
       final near = _takenNear(
         scheduleId,
         name: name,
         time: time,
         slot: slot,
+        now: now,
         except: savedTogether,
       );
-      if (near != null) {
-        return _refused(
-          DoseResult.needsConfirmation,
-          takenNearby: near.record.takenAt,
-        );
-      }
+      if (near != null) return _askAbout(near, scheduleId);
     }
     return _writeDoseEvent({
       'id': cleared?['id'] ?? _uuid.v4(),
@@ -657,7 +696,16 @@ class RecordChanges {
       return _refused(DoseResult.gone);
     }
     final time = takenAt ?? now;
-    if (time.isAfter(now)) {
+    // The same local time as a dose from far away is another dose here. The
+    // record therefore stays on its own clock, on which the person corrects the
+    // time. Only a dose that is taken now is one of here.
+    final isAfar = !isOneDose(times.moment, times.scheduled);
+    final isNow = time.isAtSameMomentAs(now);
+    final shift = isAfar && !isNow
+        ? times.scheduled.difference(times.moment)
+        : Duration.zero;
+    final moment = time.subtract(shift);
+    if (time.isAfter(now) || moment.isAfter(now)) {
       return _refused(DoseResult.futureTime);
     }
     final taken = mark == DoseMark.taken;
@@ -667,14 +715,15 @@ class RecordChanges {
       return _refused(DoseResult.alreadyRecorded);
     }
     var identity = times.scheduled;
-    if (taken && !isScheduledTime(identity)) {
-      identity = unscheduledDoseTime(time);
+    final isScheduled = isScheduledTime(identity);
+    if (taken && (!isScheduled || (isAfar && isNow))) {
+      if (!isScheduled) identity = unscheduledDoseTime(time);
       // Two events at one moment count as one dose, so this record would hide
       // the other one.
-      final other = _doseEventAt(event['schedule_id'].toString(), identity);
-      if (other != null &&
-          other['id'] != event['id'] &&
-          DoseMark.of(other['status']) != DoseMark.open) {
+      final others = _records.doses
+          .of(event['schedule_id'].toString())
+          .where((record) => record.id != eventId);
+      if (recordOfSlot(identity, others, now: now) != null) {
         return _refused(DoseResult.recordedNearby);
       }
     }
@@ -682,26 +731,22 @@ class RecordChanges {
       final near = _takenNear(
         event['schedule_id'].toString(),
         name: event['medication_name']?.toString() ?? '',
-        time: time,
-        slot: isScheduledTime(times.scheduled) ? times.scheduled : null,
+        time: moment,
+        slot: isScheduled ? identity : null,
+        now: now,
         except: {eventId, ...savedTogether},
       );
-      if (near != null) {
-        return _refused(
-          DoseResult.needsConfirmation,
-          takenNearby: near.record.takenAt,
-        );
-      }
+      if (near != null) return _askAbout(near, event['schedule_id'].toString());
     }
     final before = storedDoseFields(event);
     return _writeDoseEvent({
       ...before,
       // Both fields use the clock on which the person gives the time taken.
       if (taken) ...{
-        'scheduled_at': identity.toUtc().toIso8601String(),
+        'scheduled_at': identity.subtract(shift).toUtc().toIso8601String(),
         scheduledLocalField: localDoseTime(identity),
       },
-      'taken_at': taken ? time.toUtc().toIso8601String() : null,
+      'taken_at': taken ? moment.toUtc().toIso8601String() : null,
       'status': mark.status,
     }, before: before);
   });

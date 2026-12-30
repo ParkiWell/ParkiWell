@@ -87,7 +87,7 @@ void main() {
     await practice(tester);
     expect(find.text('Step 1 of 4'), findsOneWidget);
     for (int step = 0; step < 3; step += 1) {
-      await tester.tap(find.text('Move back'));
+      await tester.tap(find.text('Move farther away'));
       await run(tester, 700);
     }
     await tester.tap(find.text('Next'));
@@ -131,6 +131,7 @@ void main() {
     }
     await run(tester, 3400);
     expect(find.text('Raise your arms a little higher'), findsOneWidget);
+    expect(find.text('Only if comfortable.'), findsOneWidget);
     expect(find.byType(MotionPoseCompare), findsOneWidget);
 
     await tester.tap(find.text('Show me'));

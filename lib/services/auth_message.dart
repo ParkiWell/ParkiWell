@@ -29,7 +29,8 @@ class AuthMessage {
 
   static const otherAccount = AuthMessage(
     'This device has records from another account',
-    'Sign in to that account, or sign out first.',
+    'Sign in to that account. If you sign out instead, its records are removed '
+        "from this device, and changes that weren't backed up are lost.",
   );
 
   static const linkExpired = AuthMessage(
