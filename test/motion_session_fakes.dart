@@ -57,6 +57,12 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   @override
   void setMeasuring({required bool isOn}) => isMeasuring = isOn;
 
+  /// Whether only the person followed so far is measured.
+  bool keepsPerson = false;
+
+  @override
+  void keepPerson({required bool isOn}) => keepsPerson = isOn;
+
   @override
   bool get isInitialized => _initialized;
 

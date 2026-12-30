@@ -147,6 +147,9 @@ class MotionSessionCamera {
   /// See [MotionCaptureDriver.setMeasuring]. A camera that opens later
   /// measures again.
   void setMeasuring({required bool isOn}) => _driver?.setMeasuring(isOn: isOn);
+
+  /// See [MotionCaptureDriver.keepPerson].
+  void keepPerson({required bool isOn}) => _driver?.keepPerson(isOn: isOn);
   bool get isRecording => _recording;
 
   /// Opens a fresh camera. Throws when it cannot start, and then leaves

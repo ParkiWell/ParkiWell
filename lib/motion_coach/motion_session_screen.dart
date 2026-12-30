@@ -166,21 +166,28 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   MotionSessionStage get _stage => _currentStage;
   set _stage(MotionSessionStage stage) {
     _currentStage = stage;
-    _syncMeasuring();
+    _syncCamera();
   }
 
   /// Whether a question is open. Nobody has to be seen behind it.
   bool get _asking => _isAsking;
   set _asking(bool asking) {
     _isAsking = asking;
-    _syncMeasuring();
+    _syncCamera();
   }
 
   /// The pose model runs only while its answer is used. That includes the wait
-  /// for someone who left the picture.
-  void _syncMeasuring() => _camera.setMeasuring(
-    isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
-  );
+  /// for someone who left the picture. An exercise belongs to one person, and
+  /// between exercises the camera may choose again.
+  void _syncCamera() => _camera
+    ..setMeasuring(
+      isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
+    )
+    ..keepPerson(
+      isOn:
+          _currentStage == MotionSessionStage.moving &&
+          _controller.phase == MotionRoutinePhase.active,
+    );
 
   /// Changes whenever the camera is opened or turned off, so work that
   /// waited across the change can tell that it is out of date.
@@ -308,6 +315,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    _syncCamera();
     final bool newRep = _controller.repSerial > _handledReps;
     _handledReps = _controller.repSerial;
     final bool newCue = _controller.cueSerial > _handledCues;

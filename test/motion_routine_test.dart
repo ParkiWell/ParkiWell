@@ -811,6 +811,31 @@ void main() {
       expect(speaker.spoken.last, seatedForwardReachExercise.instructions);
     });
 
+    testWidgets('an exercise belongs to one person, and a rest does not', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      expect(drivers.single.keepsPerson, isFalse);
+      await startByHand(tester, body);
+      expect(drivers.single.keepsPerson, isTrue);
+      body.raise();
+      await tester.pump();
+      expect(find.text('Rest'), findsOneWidget);
+      expect(drivers.single.keepsPerson, isFalse);
+
+      await tester.tap(find.text('Skip rest'));
+      await tester.pump();
+      await startByHand(tester, body);
+      expect(drivers.single.keepsPerson, isTrue);
+      // Someone who was away for a while can be another person afterwards.
+      body.wait(140, wellFramed: false);
+      await tester.pump();
+      expect(drivers.single.keepsPerson, isFalse);
+    });
+
     testWidgets('a rest and a countdown can both be cut short', (tester) async {
       await open(
         tester,

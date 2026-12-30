@@ -32,6 +32,10 @@ abstract interface class MotionCaptureDriver {
   /// first.
   void setMeasuring({required bool isOn});
 
+  /// Measures nobody but the person followed so far, also after they were out
+  /// of view. When it is off, as at first, someone else can take their place.
+  void keepPerson({required bool isOn});
+
   /// Start recording while frames keep arriving. When this throws, frames
   /// still arrive, so coaching can go on without a recording.
   Future<void> startRecording();
@@ -201,6 +205,9 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       _watch.start();
     }
   }
+
+  @override
+  void keepPerson({required bool isOn}) => _poseBridge.keepsPerson = isOn;
 
   void _onCameraValue() {
     final String? error = _camera?.value.errorDescription;
