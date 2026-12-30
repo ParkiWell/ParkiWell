@@ -11,7 +11,10 @@ import 'settings_widgets.dart' show openSettingsPage;
 /// Tells someone who moved to this phone what stayed on the earlier one, and
 /// how to bring it here. It is empty when there is nothing to tell.
 class LeftBehindNotice extends StatelessWidget {
-  const LeftBehindNotice({super.key});
+  const LeftBehindNotice({super.key, this.gap = AppSpace.section});
+
+  /// Space below the notice.
+  final double gap;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,7 @@ class LeftBehindNotice extends StatelessWidget {
       builder: (context, leftBehind, _) {
         if (leftBehind == null) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpace.section),
+          padding: EdgeInsets.only(bottom: gap),
           child: StatusCard(
             title: switch (leftBehind) {
               LeftBehind.records => "Your earlier records can't be opened here",
