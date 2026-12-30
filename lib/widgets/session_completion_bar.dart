@@ -17,11 +17,15 @@ class SessionCompletionBar extends StatefulWidget {
   final RecoveryLogSave onLog;
   final int Function(DateTime day)? timesRecorded;
 
+  /// A button for what to do next, shown with the confirmation.
+  final Widget? next;
+
   const SessionCompletionBar({
     super.key,
     required this.title,
     required this.onLog,
     this.timesRecorded,
+    this.next,
   });
 
   @override
@@ -77,6 +81,7 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
               tone: StatusTone.done,
               isLive: true,
               actions: [
+                ?widget.next,
                 ModernButton(
                   text: 'Done',
                   isOutlined: true,

@@ -55,6 +55,8 @@ class AppIcons {
   static const movement = Icons.accessibility_new_rounded;
   static const speech = CupertinoIcons.waveform;
   static const motionCoach = CupertinoIcons.camera_viewfinder;
+  static const routine = CupertinoIcons.list_bullet;
+  static const walk = Icons.directions_walk_rounded;
   static const trend = CupertinoIcons.chart_bar_alt_fill;
   static const calendar = CupertinoIcons.calendar;
   static const clock = CupertinoIcons.clock;

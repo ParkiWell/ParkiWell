@@ -77,6 +77,52 @@ void main() {
     }
   });
 
+  test('each walk or class that someone names counts as one', () {
+    final named = [
+      for (final (index, name) in ['Walk', 'walk ', 'Marching'].indexed)
+        session(
+          DateTime(2026, 12, 21, 10 + index),
+          videoId: motionVideoId(otherMovementId(name)),
+          title: name,
+        ),
+    ];
+    // "Marching" is also the name of an exercise. The person wrote it here.
+    expect(named.map(motionExerciseOf), everyElement(isNull));
+    expect(named.map(isOtherMovement), everyElement(isTrue));
+    expect(week(named).movementDone, 3);
+    expect(week(named).combinesExercises, isFalse);
+
+    final ids = [for (final entry in named) '${entry['video_id']}'];
+    // The account stores 32 characters, and backup files know this prefix.
+    expect(ids, everyElement(matches(RegExp(r'^motion:other:.{1,19}$'))));
+    expect(ids[0], ids[1]);
+    expect(ids[0], isNot(ids[2]));
+    expect(
+      isOtherMovement(exercise(DateTime(2026, 12, 21), seatedArmRaiseExercise)),
+      isFalse,
+    );
+  });
+
+  test('a talk about speech is no practice toward the goal', () {
+    final sessions = [
+      for (final id in [...speechTalks, 'dzKy4vKp5_I'])
+        session(DateTime(2026, 12, 21, 10), type: 'speech', videoId: id),
+    ];
+    expect(speechTalks, hasLength(6));
+    expect(week(sessions).speechDone, 1);
+  });
+
+  test('a week knows when exercises of one day became one session', () {
+    final first = exercise(DateTime(2026, 12, 21, 9), seatedArmRaiseExercise);
+    final sameDay = exercise(
+      DateTime(2026, 12, 21, 10),
+      seatedHeelRaiseExercise,
+    );
+    final otherDay = exercise(DateTime(2026, 12, 22), seatedHeelRaiseExercise);
+    expect(week([first, otherDay]).combinesExercises, isFalse);
+    expect(week([first, sameDay]).combinesExercises, isTrue);
+  });
+
   test('only Monday to Sunday of this week counts', () {
     final sessions = [
       session(DateTime(2026, 12, 20, 23, 59)),

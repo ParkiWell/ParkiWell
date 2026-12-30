@@ -1,6 +1,6 @@
 import 'package:parkiwell/services/practice_suggestion.dart';
 import 'package:parkiwell/services/practice_week.dart'
-    show motionSessionIdPrefix;
+    show motionSessionIdPrefix, speechTalks;
 import 'package:uuid/uuid.dart';
 
 /// The practice videos, the finished sessions, and the weekly goals, with
@@ -256,17 +256,6 @@ class PracticeLog {
     return recoverySessionCountForVideo(recoveryTypeSpeech, videoId);
   }
 
-  /// Speech videos that are talks or introductions. They are in the library, and
-  /// they are no practice to suggest.
-  static const Set<String> _speechTalks = {
-    '0ndTdBnVwFY',
-    'fJXCDDZJLDg',
-    'zO5KQb4mUFA',
-    'kGZYg19rYCU',
-    'BNZ3XrGc-aw',
-    'WjQRwn8SFZk',
-  };
-
   /// A speech video that also has movement exercises. Its description does not
   /// say that they are seated.
   static const String _speechWithMovement = 'RmWOwGvyVZI';
@@ -278,7 +267,7 @@ class PracticeLog {
   };
   late final Map<String, List<String>> suggestedSpeechVideos = {
     for (final MapEntry(:key, :value) in speeches.entries)
-      if (!_speechTalks.contains(key) && key != _speechWithMovement) key: value,
+      if (!speechTalks.contains(key) && key != _speechWithMovement) key: value,
   };
 
   List<String> recommendedPhysicalExerciseIds({int limit = 2}) => videosByUse(

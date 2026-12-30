@@ -41,10 +41,18 @@ import 'motion_session_launcher.dart';
 /// the exercises by position and body area or the routines, the analysis of an
 /// existing video, and the tutorial.
 class MotionCoachHomeScreen extends StatefulWidget {
-  const MotionCoachHomeScreen({super.key, this.library, this.history});
+  const MotionCoachHomeScreen({
+    super.key,
+    this.library,
+    this.history,
+    this.showsRoutines = false,
+  });
 
   final MotionReferenceLibrary? library;
   final MotionSessionHistory? history;
+
+  /// Whether the page opens on the routines and not on the exercises.
+  final bool showsRoutines;
 
   @override
   State<MotionCoachHomeScreen> createState() => _MotionCoachHomeScreenState();
@@ -56,7 +64,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
 
-  bool _showsRoutines = false;
+  late bool _showsRoutines = widget.showsRoutines;
 
   /// Seated comes first, because the app cannot know whether someone is steady
   /// on their feet.

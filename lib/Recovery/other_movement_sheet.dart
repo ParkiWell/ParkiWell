@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
+
+import '../Manage/choice_tile.dart' show FieldError;
+import '../community/community_widgets.dart' show ChoicePill;
+import '../home/dose_time_fields.dart';
+import '../services/app_logger.dart';
+import '../services/practice_week.dart';
+import '../singleton.dart';
+import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
+import '../widgets/labeled_field.dart';
+import '../widgets/leave_guard.dart';
+import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart';
+import 'recovery_data.dart' show completionAt;
+
+/// Asks for a movement that is neither an exercise nor a video of the app, such
+/// as a walk, and adds it to the history. Returns its name and the id of the new
+/// record, or null when the person closed the sheet.
+Future<({String name, String id})?> showOtherMovementSheet(
+  BuildContext context,
+  Singleton singleton,
+) => showAppSheet<({String name, String id})>(
+  context: context,
+  builder: (_) => _OtherMovementSheet(singleton: singleton),
+);
+
+/// The names to offer for a tap: the ones used last, then two common ones.
+List<String> otherMovementNames(List<Map<String, dynamic>> sessions) {
+  final used = sessions.where(isOtherMovement).toList()
+    ..sort((a, b) => '${b['completed_at']}'.compareTo('${a['completed_at']}'));
+  final names = <String, String>{};
+  for (final name in [
+    for (final session in used) '${session['title'] ?? ''}',
+    'Walk',
+    'Exercise class',
+  ]) {
+    names.putIfAbsent(name.toLowerCase(), () => name);
+  }
+  return names.values.take(3).toList();
+}
+
+class _OtherMovementSheet extends StatefulWidget {
+  const _OtherMovementSheet({required this.singleton});
+
+  final Singleton singleton;
+
+  @override
+  State<_OtherMovementSheet> createState() => _OtherMovementSheetState();
+}
+
+class _OtherMovementSheetState extends State<_OtherMovementSheet> {
+  /// Longer than any short name.
+  static const int _maximumLength = 60;
+
+  /// The account counts code points, and one emoji can have several.
+  static const int _maximumStored = 200;
+
+  final TextEditingController _name = TextEditingController();
+  late final List<String> _names = otherMovementNames(
+    widget.singleton.recoverySessions,
+  );
+  DateTime _time = DateTime.now();
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _use(String name) {
+    HapticUtils.selectionClick();
+    _name.value = TextEditingValue(
+      text: name,
+      selection: TextSelection.collapsed(offset: name.length),
+    );
+    setState(() => _error = null);
+  }
+
+  void _fail(String message) {
+    HapticUtils.error();
+    setState(() {
+      _isSaving = false;
+      _error = message;
+    });
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    final name = String.fromCharCodes(
+      _name.text.trim().runes.take(_maximumStored),
+    );
+    if (name.isEmpty) return _fail('Enter a name, such as Walk.');
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    final id = const Uuid().v4();
+    try {
+      await widget.singleton.recordMotionCoachSession(
+        recordId: id,
+        routineId: otherMovementId(name),
+        title: name,
+        completedAt: completionAt(_time),
+      );
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Movement could not be saved', error, stackTrace);
+      if (mounted) _fail("Couldn't save this session. Try again.");
+      return;
+    }
+    if (mounted) Navigator.pop(context, (name: name, id: id));
+  }
+
+  @override
+  Widget build(BuildContext context) => LeaveGuard(
+    changes: _name,
+    isChanged: () => _isSaving || _name.text.trim().isNotEmpty,
+    title: 'Add this session?',
+    message: "This session hasn't been added to your history.",
+    saveLabel: 'Add to history',
+    onSave: _save,
+    discardLabel: 'Discard session',
+    child: SheetFrame(
+      title: 'Other movement',
+      action: ModernButton(
+        text: 'Add to history',
+        isLoading: _isSaving,
+        onPressed: _save,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LabeledField(
+              label: 'Name',
+              child: TextField(
+                controller: _name,
+                style: Theme.of(context).textTheme.bodyLarge,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(_maximumLength),
+                ],
+                onChanged: (_) => setState(() => _error = null),
+                decoration: InputDecoration(
+                  hintText: usesLargeText(context)
+                      ? null
+                      : 'For example, a walk or a class',
+                ),
+              ),
+            ),
+            if (_error case final error?) FieldError(error),
+            const SizedBox(height: AppSpace.s3),
+            Wrap(
+              spacing: AppSpace.s2,
+              runSpacing: AppSpace.s2,
+              children: [
+                for (final name in _names)
+                  ChoicePill(
+                    label: name,
+                    selected: _name.text.trim() == name,
+                    onTap: () => _use(name),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s6),
+            DoseTimeFields(
+              dateLabel: 'Date',
+              timeLabel: 'Time',
+              value: _time,
+              first: DateTime(2000),
+              onChanged: (time) => setState(() => _time = time),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

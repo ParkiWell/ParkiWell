@@ -50,7 +50,7 @@ void main() {
   ]) {
     testWidgets('$name opens Motion Coach directly', (tester) async {
       await showApp(tester, screen);
-      // Motion Coach follows the day's primary content, so it can sit
+      // On Home, Motion Coach follows the day's primary content, so it can sit
       // below the fold.
       await tester.scrollUntilVisible(
         find.text('Motion Coach'),
@@ -95,8 +95,6 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      // The suggested session comes first, then the ways to browse with Motion
-      // Coach, then the goals.
       for (final text in ['Motion Coach', 'Log a completed session']) {
         await tester.scrollUntilVisible(
           find.text(text),
@@ -160,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final resultAction = find.bySemanticsLabel(
-      'View results for Seated foundation',
+      RegExp('^View results for Seated foundation, Motion Coach routine'),
     );
     await tester.scrollUntilVisible(
       find.text('Whole-body movement'),
@@ -170,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(resultAction, findsOneWidget);
     expect(
-      find.bySemanticsLabel('View results for Whole-body movement'),
+      find.bySemanticsLabel(RegExp('^View results for Whole-body')),
       findsNothing,
     );
 
