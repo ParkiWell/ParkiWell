@@ -111,10 +111,10 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                               'when you stand. Place your phone far enough '
                               'away that your head and feet are visible in '
                               'the camera.'
-                        : 'This routine is performed while seated. Use a '
-                              'stable chair with room for your arms, and '
-                              'position your phone so your body is visible in '
-                              'the camera.',
+                        : 'You stay seated for this routine. Use a stable '
+                              'chair with room for your arms, and position '
+                              'your phone so the camera can see your whole '
+                              'body.',
                     style: text.bodyLarge,
                   ),
                   const SizedBox(height: AppSpace.section),
