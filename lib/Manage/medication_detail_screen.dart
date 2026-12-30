@@ -143,6 +143,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       message:
           'This deletes its schedule and reminders. Doses you recorded stay in '
           'your dose history, where you can still correct them.',
+      keepLabel: 'Keep medication',
     );
     if (!confirmed || !mounted) return;
     final navigator = Navigator.of(context);

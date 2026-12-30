@@ -154,18 +154,18 @@ class CustomSymptomStore extends ChangeNotifier {
         return true;
       });
 
-  /// Adds [name], which must come from [clean].
-  Future<void> add(String name) => _save(
-    [
+  /// Adds [name], which must come from [clean], as the last choice or at the
+  /// position [index].
+  Future<void> add(String name, {int? index}) {
+    final names = [
       for (final other in _names)
         if (!_same(other, name)) other,
-      name,
-    ],
-    [
+    ];
+    return _save(names..insert(index ?? names.length, name), [
       for (final other in _removed)
         if (!_same(other, name)) other,
-    ],
-  );
+    ]);
+  }
 
   /// Takes [name] out of the choices. Entries that use it do not change.
   Future<void> remove(String name) => _save(

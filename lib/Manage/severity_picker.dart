@@ -3,19 +3,15 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import 'choice_tile.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/adaptive_layout.dart';
 import 'saved_symptom.dart';
 
-/// One hue that deepens with each level. Height and text carry the same
-/// meaning, so the color is never needed to read a level.
-Color severityFill(AppColors colors, int level) =>
-    colors.surface.blend(colors.primary, 0.34 + 0.165 * (level - 1));
-
-/// Sets how severe a symptom was, with one labeled choice for each level.
+/// Sets how severe a symptom was, with one choice of the same size for each
+/// level.
 ///
-/// The choices are rising bars where five labels fit side by side, and a list
-/// otherwise. A finger that slides across the bars also ticks through the
-/// levels.
+/// The word names a level. The bars beside it are the picture that the lists
+/// use for the same level.
 class SeverityPicker extends StatelessWidget {
   /// Null until the person selects a level.
   final Severity? value;
@@ -26,29 +22,6 @@ class SeverityPicker extends StatelessWidget {
     required this.value,
     required this.onChanged,
   });
-
-  static const double _height = 88;
-
-  /// Width of the longest word in the labels, in the weight of a selected
-  /// one, so no label breaks inside a word.
-  static double _widestWord(BuildContext context) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: [
-          for (final severity in Severity.values)
-            severity.label.replaceAll(' ', '\n'),
-        ].join('\n'),
-        style: Theme.of(
-          context,
-        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
 
   void _select(Severity next) {
     if (next == value) return;
@@ -64,131 +37,29 @@ class SeverityPicker extends StatelessWidget {
     onChanged(next);
   }
 
-  void _slideTo(double x, double width) {
-    final index = (x / width * Severity.values.length).floor();
-    _select(Severity.values[index.clamp(0, Severity.values.length - 1)]);
-  }
-
-  static String _semanticLabel(Severity severity) =>
-      '${severity.label}, severity ${severity.level} of 5';
-
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      return box.maxWidth / Severity.values.length < _widestWord(context)
-          ? _buildList()
-          : _buildBars(context, box.maxWidth);
-    },
-  );
-
-  Widget _buildList() => Column(
-    children: [
-      for (final severity in Severity.values) ...[
-        if (severity.index > 0) const SizedBox(height: AppSpace.s2),
-        ChoiceTile(
-          label: severity.label,
-          detail: severity.feeling,
-          semanticLabel: _semanticLabel(severity),
-          selected: severity == value,
-          onTap: () => _select(severity),
-        ),
-      ],
-    ],
-  );
-
-  Widget _buildBars(BuildContext context, double width) {
-    final colors = context.colors;
-    final textTheme = Theme.of(context).textTheme;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final level = value?.level ?? 0;
-
+  Widget build(BuildContext context) {
+    final chosen = value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          excludeFromSemantics: true,
-          onHorizontalDragUpdate: (details) =>
-              _slideTo(details.localPosition.dx, width),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final severity in Severity.values)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      inMutuallyExclusiveGroup: true,
-                      checked: severity == value,
-                      label: _semanticLabel(severity),
-                      onTap: () => _select(severity),
-                      excludeSemantics: true,
-                      // The gap belongs to the target, so a tap between two
-                      // bars still counts.
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _select(severity),
-                        child: Column(
-                          children: [
-                            Container(
-                              height: _height,
-                              alignment: Alignment.bottomCenter,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpace.s1,
-                              ),
-                              child: _Bar(
-                                severity: severity,
-                                height:
-                                    _height * (0.36 + 0.16 * severity.index),
-                                filled: severity.level <= level,
-                                current: severity == value,
-                                fill: severityFill(colors, severity.level),
-                                still: still,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpace.s2),
-                            Text(
-                              severity.label,
-                              textAlign: TextAlign.center,
-                              style: textTheme.labelMedium?.copyWith(
-                                height: 1.2,
-                                color: severity == value
-                                    ? colors.textPrimary
-                                    : null,
-                                fontWeight: severity == value
-                                    ? FontWeight.w800
-                                    : null,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+        for (final severity in Severity.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.s2),
+            child: _Level(
+              severity: severity,
+              isSelected: severity == chosen,
+              onTap: () => _select(severity),
             ),
           ),
-        ),
-        const SizedBox(height: AppSpace.s3),
-        Semantics(
-          liveRegion: true,
-          child: Column(
-            children: [
-              Text(
-                value == null
-                    ? 'No severity selected'
-                    : '${value!.label}, $level of 5',
-                textAlign: TextAlign.center,
-                style: textTheme.titleSmall?.copyWith(
-                  color: value == null ? colors.textSecondary : null,
-                ),
-              ),
-              if (value case final chosen?)
-                Text(
-                  chosen.feeling,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium,
-                ),
-            ],
+        // The choices already read their meaning aloud.
+        ExcludeSemantics(
+          child: Text(
+            chosen == null
+                ? 'From ${Severity.values.first.feeling.toLowerCase()} to '
+                      '${Severity.values.last.feeling.toLowerCase()}.'
+                : '${chosen.label}: ${chosen.feeling.toLowerCase()}.',
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
       ],
@@ -196,66 +67,116 @@ class SeverityPicker extends StatelessWidget {
   }
 }
 
-class _Bar extends StatelessWidget {
-  final Severity severity;
-  final double height;
-  final bool filled;
-  final bool current;
-  final Color fill;
-  final bool still;
-
-  const _Bar({
+class _Level extends StatelessWidget {
+  const _Level({
     required this.severity,
-    required this.height,
-    required this.filled,
-    required this.current,
-    required this.fill,
-    required this.still,
+    required this.isSelected,
+    required this.onTap,
   });
+
+  final Severity severity;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return AnimatedContainer(
-      // Later bars finish later, so the fill runs up the steps.
-      duration: still
-          ? Duration.zero
-          : Duration(milliseconds: 150 + 45 * severity.index),
-      curve: AppMotion.curve,
-      height: height,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: current
-            ? colors.primary
-            : filled
-            ? fill
-            : colors.surface,
-        // The fill of an empty bar is too faint to show a control.
-        border: Border.all(
-          color: filled ? colors.primary : colors.border,
-          width: AppEdge.control,
+    final foreground = isSelected ? colors.textOnPrimary : colors.textPrimary;
+    final radius = BorderRadius.circular(AppRadius.control);
+    return Semantics(
+      container: true,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      checked: isSelected,
+      label: '${severity.label}, severity ${severity.level} of 5',
+      hint: severity.feeling,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.quick,
+        curve: AppMotion.curve,
+        decoration: BoxDecoration(
+          color: isSelected ? colors.primary : colors.surface,
+          borderRadius: radius,
+          border: Border.all(
+            color: isSelected ? colors.primary : colors.border,
+            width: AppEdge.control,
+          ),
         ),
-        borderRadius: BorderRadius.circular(AppRadius.chip),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s4,
+                  vertical: AppSpace.s2,
+                ),
+                child: Row(
+                  children: [
+                    // Large text needs the width for the word.
+                    if (!usesLargeText(context)) ...[
+                      SeverityMeter(
+                        severity: severity,
+                        color: isSelected ? foreground : null,
+                      ),
+                      const SizedBox(width: AppSpace.s4),
+                    ],
+                    Expanded(
+                      child: WholeWordText(
+                        severity.label,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: foreground,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s2),
+                    Icon(
+                      isSelected ? AppIcons.checkCircle : AppIcons.circle,
+                      size: scaledIconSize(context, 24),
+                      color: isSelected ? foreground : colors.border,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: current
-          ? Icon(AppIcons.check, size: 20, color: colors.textOnPrimary)
-          : null,
     );
   }
 }
 
-/// The same five bars at the size of a word, for a list.
+/// The level of a symptom as five small bars. The words beside it carry the same
+/// meaning, so the picture is never needed to read a level.
 class SeverityMeter extends StatelessWidget {
   final Severity? severity;
 
-  const SeverityMeter({super.key, required this.severity});
+  /// Replaces the color of the bars, on a filled surface.
+  final Color? color;
+
+  const SeverityMeter({super.key, required this.severity, this.color});
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fill = color ?? colors.primary;
     return ExcludeSemantics(
       child: CustomPaint(
         size: const Size(38, 30),
-        painter: _MeterPainter(severity?.level ?? 0, context.colors),
+        painter: _MeterPainter(
+          severity?.level ?? 0,
+          fill,
+          color == null ? colors.divider : fill.withValues(alpha: 0.35),
+        ),
       ),
     );
   }
@@ -263,9 +184,10 @@ class SeverityMeter extends StatelessWidget {
 
 class _MeterPainter extends CustomPainter {
   final int level;
-  final AppColors colors;
+  final Color fill;
+  final Color rest;
 
-  const _MeterPainter(this.level, this.colors);
+  const _MeterPainter(this.level, this.fill, this.rest);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -277,14 +199,11 @@ class _MeterPainter extends CustomPainter {
         Rect.fromLTWH(i * (width + gap), size.height - height, width, height),
         const Radius.circular(2.5),
       );
-      canvas.drawRRect(
-        bar,
-        Paint()..color = i < level ? colors.primary : colors.divider,
-      );
+      canvas.drawRRect(bar, Paint()..color = i < level ? fill : rest);
     }
   }
 
   @override
   bool shouldRepaint(_MeterPainter old) =>
-      old.level != level || old.colors != colors;
+      old.level != level || old.fill != fill || old.rest != rest;
 }

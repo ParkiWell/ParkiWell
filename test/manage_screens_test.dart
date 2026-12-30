@@ -334,14 +334,14 @@ void main() {
     ) async {
       addSymptom('x', 'some other time', 'Shaky after lunch', '3');
       await openScreen(tester, const EditLogScreen(entryId: 'x'));
-      expect(find.text('Hard to ignore'), findsOneWidget);
+      expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Shaky after tea');
       await tapLive(tester, find.text('Save changes'));
       expect(singleton.log.single, ['some other time', 'Shaky after tea', '3']);
       expect(singleton.logIDs.single, 'x');
     });
 
-    testWidgets('deleting asks first', (tester) async {
+    testWidgets('deleting asks first and can be undone', (tester) async {
       addSymptom('x', '08:30, 12 February 2026', 'Tremor', 'Mild');
       await openScreen(
         tester,
@@ -350,7 +350,7 @@ void main() {
       );
       await tapLive(tester, find.text('Delete entry'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Keep entry'));
       await tester.pumpAndSettle();
       expect(singleton.log, hasLength(1));
 
@@ -358,49 +358,15 @@ void main() {
       await tester.pumpAndSettle();
       await tapLive(tester, find.text('Delete'));
       expect(singleton.log, isEmpty);
-    });
-
-    testWidgets('a slide across the bars ticks once for each level', (
-      tester,
-    ) async {
-      final ticks = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'HapticFeedback.vibrate') {
-            ticks.add('${call.arguments}');
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-      // The test font is wide, and the bars need room for their labels.
-      await openScreen(
-        tester,
-        const EditLogScreen(),
-        size: const Size(760, 1400),
-      );
-      ticks.clear();
-      final start = tester.getCenter(
-        find.bySemanticsLabel('Moderate, severity 3 of 5'),
-      );
-      final gesture = await tester.startGesture(start);
-      for (var i = 0; i < 16; i++) {
-        await gesture.moveBy(const Offset(18, 0));
-        await tester.pump();
-      }
-      await gesture.up();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(
-        find.text('Severe enough to prevent daily activities'),
-        findsOneWidget,
-      );
-      expect(ticks, hasLength(3));
+      await tester.pumpAndSettle();
+      await tapLive(tester, find.text('Undo'));
+      expect(singleton.log.single, [
+        '08:30, 12 February 2026',
+        'Tremor',
+        'Mild',
+      ]);
+      await tester.pumpAndSettle();
+      await waitInRealTime(tester, const Duration(milliseconds: 20));
     });
   });
 
@@ -789,7 +755,7 @@ void main() {
     await openScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
     await tapLive(tester, find.text('Delete medication'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Keep medication'));
     await tester.pumpAndSettle();
     expect(singleton.schedule, hasLength(1));
 

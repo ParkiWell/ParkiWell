@@ -24,9 +24,6 @@ void main() {
     singleton.logIDs.clear();
   });
 
-  // The test font is wide, so the severity bars need more than a phone.
-  const wide = Size(760, 1400);
-
   Future<void> pumpScreen(
     WidgetTester tester,
     Widget screen, {
@@ -108,12 +105,10 @@ void main() {
   });
 
   testWidgets('the severity says which level is selected', (tester) async {
-    await pumpScreen(tester, const EditLogScreen(), size: wide);
-    expect(find.text('No severity selected'), findsOneWidget);
+    await pumpScreen(tester, const EditLogScreen());
     await tester.tap(find.text('Moderate'));
     await tester.pump();
-    expect(find.text('Moderate, 3 of 5'), findsOneWidget);
-    expect(find.text('Hard to ignore'), findsOneWidget);
+    expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
     final handle = tester.ensureSemantics();
     expect(
       tester.getSemantics(find.bySemanticsLabel('Moderate, severity 3 of 5')),
@@ -203,7 +198,6 @@ void main() {
               ),
             ),
           ),
-          size: wide,
         );
 
     testWidgets('charts one symptom, and another one on request', (
