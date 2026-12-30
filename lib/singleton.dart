@@ -302,6 +302,14 @@ class Singleton extends ChangeNotifier {
     unawaited(syncPendingMutations().then((_) => _sync.refreshIfStale()));
   }
 
+  /// Reads the account again on a device that stays open, such as a tablet on a
+  /// table. The clock on Home calls this every minute.
+  void refreshWhileOpen() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_initialized || state != AppLifecycleState.resumed) return;
+    unawaited(_sync.refreshWhileOpen());
+  }
+
   AppLifecycleListener? _reminderLifecycle;
   String? _remindedSchedule;
 
@@ -422,6 +430,9 @@ class Singleton extends ChangeNotifier {
   /// See [AccountState.isGuest].
   bool get isGuest => _account.isGuest;
   bool get hasProfile => _account.hasProfile;
+
+  /// Whether a guest used an account before. It can still have their records.
+  bool get hasLeftAccount => _account.leftAccount != null;
   bool get hasPersonalName => _account.hasPersonalName;
   String? get firstName => _account.firstName;
   Future<void> setUID(String uid) => _account.setUID(uid);
@@ -710,11 +721,13 @@ class Singleton extends ChangeNotifier {
   /// See [RecordChanges.keepOneDose].
   Future<DoseWrite?> keepOneDose(
     String scheduleId, {
+    required DateTime now,
     required DateTime time,
     DateTime? slot,
     Set<String> savedTogether = const {},
   }) => _changes.keepOneDose(
     scheduleId,
+    now: now,
     time: time,
     slot: slot,
     savedTogether: savedTogether,

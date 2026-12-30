@@ -66,6 +66,10 @@ class AccountState {
   int age = 0;
   static const String defaultImage = 'images/711128.png';
   String image = defaultImage;
+
+  /// Whether [image] is a photo that the person selected. The account never has
+  /// it, so nothing that comes from the account may take its place.
+  bool get hasDevicePhoto => image.isNotEmpty && !image.startsWith('images/');
   int postNum = 0;
   bool firstTime = true;
 

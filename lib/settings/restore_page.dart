@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../Manage/medication_day.dart' show describeDaysAndTimes;
+import '../Manage/medication_day.dart' show describeDaysAndTimes, stoppedLabel;
 import '../services/backup_format.dart';
 import '../services/medication_reminder_service.dart';
 import '../services/record_rows.dart';
@@ -345,14 +345,17 @@ class _Contents extends StatelessWidget {
       title: row.name,
       subtitle: [
         if (row.details.trim().isNotEmpty) row.details,
-        describeDaysAndTimes(
-          context,
-          weekdays: MedicationReminderService.weekdaysFromScheduleText(
-            row.days,
+        if (row.endsAt case final endsAt?)
+          stoppedLabel(endsAt, DateTime.now())
+        else
+          describeDaysAndTimes(
+            context,
+            weekdays: MedicationReminderService.weekdaysFromScheduleText(
+              row.days,
+            ),
+            times: MedicationReminderService.doseTimesFromText(row.times),
+            daysText: row.days,
           ),
-          times: MedicationReminderService.doseTimesFromText(row.times),
-          daysText: row.days,
-        ),
         if (plan.namesHere.contains(id))
           'You already have a medication with this name.',
       ].join('\n'),
@@ -371,7 +374,9 @@ class _Contents extends StatelessWidget {
     final file = plan.file;
     final now = DateTime.now();
     final isGuest = Singleton().isGuest;
-    final addsMedications = plan.added[RecordKind.medications]!.isNotEmpty;
+    final addsMedications = plan.added[RecordKind.medications]!.any(
+      (record) => !MedicationRow.fromRecord(record).isStopped,
+    );
     final exportedAt = file.exportedAt;
     final goals = plan.usesGoals
         ? 'Weekly goals: ${file.weeklyPhysicalGoal} movement and '

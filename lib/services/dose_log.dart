@@ -16,6 +16,12 @@ class DoseRecord {
   /// outside the schedule.
   final DateTime scheduledAt;
 
+  final DateTime? _moment;
+
+  /// The real moment of [scheduledAt], which is on the clock of the person. The
+  /// two differ after a trip.
+  DateTime get scheduledMoment => _moment ?? scheduledAt;
+
   /// Null for a skipped dose.
   final DateTime? takenAt;
 
@@ -28,11 +34,35 @@ class DoseRecord {
     this.id,
     this.name,
     this.takenAt,
-  });
+    DateTime? scheduledMoment,
+  }) : _moment = scheduledMoment;
 
   /// The time the dose was scheduled for when it was recorded. Null for a dose
   /// outside the schedule.
   DateTime? get slot => isScheduledTime(scheduledAt) ? scheduledAt : null;
+}
+
+/// The one of [records], all of one medication, that is the dose at [slot].
+/// Null when it has none. Of two with the same local time, it is the one nearest
+/// to this moment.
+DoseRecord? recordOfSlot(
+  DateTime slot,
+  Iterable<DoseRecord> records, {
+  required DateTime now,
+}) {
+  Duration distance(DoseRecord record) =>
+      record.scheduledMoment.difference(slot).abs();
+  DoseRecord? nearest;
+  for (final record in records) {
+    if (!record.scheduledAt.isAtSameMomentAs(slot) ||
+        !isDoseOfSlot(record.scheduledMoment, slot, now: now)) {
+      continue;
+    }
+    if (nearest == null || distance(record) < distance(nearest)) {
+      nearest = record;
+    }
+  }
+  return nearest;
 }
 
 /// A recorded dose with the medication it belongs to.
@@ -51,14 +81,14 @@ typedef RecordedDose = ({
 class DoseLog {
   const DoseLog._(this.all, this._sameDose, this._events, this._read);
 
-  static const DoseLog empty = DoseLog._([], {}, [], {});
+  static const DoseLog empty = DoseLog._([], [], [], {});
 
   /// In the order of the stored events.
   final List<RecordedDose> all;
 
-  /// Medications and scheduled times that belong to a dose in [all] with
-  /// another time or another id. See `RecordChanges.keepOneDose`.
-  final Set<(String, DateTime)> _sameDose;
+  /// The notes that a dose is one in [all] with another time or another id. See
+  /// `RecordChanges.keepOneDose`.
+  final List<_ReadEvent> _sameDose;
   final List<Map<String, dynamic>> _events;
 
   /// What each event says. A change puts a new event in the place of the old
@@ -69,31 +99,39 @@ class DoseLog {
   ///
   /// Two events can exist for one dose, for example after a change on two
   /// devices. The newest one is the answer, and any status other than taken or
-  /// skipped means that the answer was cleared.
+  /// skipped means that the answer was cleared. [isOneDose] tells them from two
+  /// doses that have the same local time because of a trip.
   factory DoseLog.read(
     Iterable<Map<String, dynamic>> events, {
     DoseLog earlier = empty,
   }) {
     final read = Map<Map<String, dynamic>, _ReadEvent?>.identity();
-    final newest = <(String, DateTime), _ReadEvent>{};
+    final sameTime = <(String, DateTime), List<_ReadEvent>>{};
     for (final event in events) {
       final item = read[event] = earlier._read.containsKey(event)
           ? earlier._read[event]
           : _ReadEvent.of(event);
       if (item == null) continue;
-      final key = (item.scheduleId, item.scheduled);
-      final other = newest[key];
-      if (other?.version case final version?
-          when item.version == null || version.isAfter(item.version!)) {
-        continue;
-      }
-      newest[key] = item;
+      (sameTime[(item.scheduleId, item.scheduled)] ??= []).add(item);
     }
-    final all = [for (final item in newest.values) ?item.dose];
+    final answers = [
+      for (final items in sameTime.values)
+        for (final (index, item) in items.indexed)
+          // Of two events with one version, the later one in the list counts.
+          if (!items.indexed.any(
+            (other) =>
+                isOneDose(other.$2.moment, item.moment) &&
+                (other.$1 > index
+                    ? !other.$2.isOlderThan(item)
+                    : item.isOlderThan(other.$2)),
+          ))
+            item,
+    ];
+    final all = [for (final item in answers) ?item.dose];
     return DoseLog._(
       all,
-      {
-        for (final item in newest.values)
+      [
+        for (final item in answers)
           // Once the record it points to is gone or has another time, nobody has
           // said anything about this dose.
           if (item.sameAs case final taken?)
@@ -104,8 +142,8 @@ class DoseLog {
                   (dose.scheduleId == item.scheduleId ||
                       isSameMedicationName(dose.name, item.name)),
             ))
-              (item.scheduleId, item.scheduled),
-      },
+              item,
+      ],
       [...events],
       read,
     );
@@ -117,20 +155,20 @@ class DoseLog {
     String scheduleId, {
     DateTime? slot,
     required DateTime day,
-  }) {
-    if (_sameDose.isEmpty) return false;
-    if (slot != null) return _sameDose.contains((scheduleId, slot));
-    return _sameDose.any(
-      (item) =>
-          item.$1 == scheduleId &&
-          !isScheduledTime(item.$2) &&
-          _isOn(item.$2, day),
-    );
-  }
+    required DateTime now,
+  }) => _sameDose.any(
+    (item) =>
+        item.scheduleId == scheduleId &&
+        (slot != null
+            ? item.scheduled == slot &&
+                  isDoseOfSlot(item.moment, slot, now: now)
+            : !isScheduledTime(item.scheduled) && _isOn(item.scheduled, day)),
+  );
 
-  /// Whether [isRecordedElsewhere] is true for any dose of [scheduleId] on [day].
-  bool hasRecordElsewhere(String scheduleId, DateTime day) =>
-      _sameDose.any((item) => item.$1 == scheduleId && _isOn(item.$2, day));
+  /// Whether [scheduleId] has a dose on [day] that is recorded elsewhere.
+  bool hasRecordElsewhere(String scheduleId, DateTime day) => _sameDose.any(
+    (item) => item.scheduleId == scheduleId && _isOn(item.scheduled, day),
+  );
 
   static bool _isOn(DateTime at, DateTime day) =>
       at.year == day.year && at.month == day.month && at.day == day.day;
@@ -156,6 +194,7 @@ class _ReadEvent {
     this.scheduleId,
     this.name,
     this.scheduled,
+    this.moment,
     this.version,
     this.dose,
     this.sameAs,
@@ -164,6 +203,9 @@ class _ReadEvent {
   final String scheduleId;
   final String name;
   final DateTime scheduled;
+
+  /// The real moment of [scheduled].
+  final DateTime moment;
   final DateTime? version;
 
   /// Null when the answer was cleared.
@@ -172,6 +214,12 @@ class _ReadEvent {
   /// When the dose was taken that this one is the same as. An answer that was
   /// cleared has no time.
   final DateTime? sameAs;
+
+  bool isOlderThan(_ReadEvent other) => switch ((version, other.version)) {
+    (_, null) => false,
+    (null, _) => true,
+    (final own?, final theirs?) => own.isBefore(theirs),
+  };
 
   /// Null for an event without a medication or without a readable time.
   static _ReadEvent? of(Map<String, dynamic> event) {
@@ -184,6 +232,7 @@ class _ReadEvent {
       id,
       name ?? '',
       times.scheduled,
+      times.moment,
       readMoment(event['client_updated_at']),
       mark == DoseMark.open
           ? null
@@ -198,6 +247,7 @@ class _ReadEvent {
                 name: name,
                 taken: mark == DoseMark.taken,
                 scheduledAt: times.scheduled,
+                scheduledMoment: times.moment,
                 takenAt: mark == DoseMark.taken ? times.taken : null,
               ),
             ),

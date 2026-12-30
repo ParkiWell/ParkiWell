@@ -63,12 +63,17 @@ class DoseChange {
   });
 }
 
-/// The outcome of a change. [takenNearby] is the time of the dose that is
-/// already recorded, for [DoseResult.needsConfirmation].
+/// The dose that is already recorded as taken: when, and what tells its
+/// medication from another one with the same name. The details are empty when
+/// the name is enough.
+typedef TakenNearby = ({DateTime at, String details});
+
+/// The outcome of a change. [takenNearby] is there for
+/// [DoseResult.needsConfirmation].
 typedef DoseWrite = ({
   DoseResult result,
   DoseChange? change,
-  DateTime? takenNearby,
+  TakenNearby? takenNearby,
 });
 
 /// Two doses outside the schedule that are closer together than this are most
@@ -112,15 +117,16 @@ DateTime? readMoment(Object? value) {
 }
 
 /// The scheduled time and the time taken of a stored event, on the clock that
-/// the person used. Null for an event without a readable time.
-({DateTime scheduled, DateTime? taken})? readDoseTimes(
+/// the person used, and the real [moment] of the scheduled time. Null for an
+/// event without a readable time.
+({DateTime moment, DateTime scheduled, DateTime? taken})? readDoseTimes(
   Map<String, dynamic> event,
 ) {
   final moment = readMoment(event['scheduled_at'])?.toLocal();
   if (moment == null) return null;
   final taken = readMoment(event['taken_at'])?.toLocal();
   final local = readMoment(event[scheduledLocalField]);
-  final asWritten = (scheduled: moment, taken: taken);
+  final asWritten = (moment: moment, scheduled: moment, taken: taken);
   if (local == null || local.isUtc) return asWritten;
   final shift = local.difference(moment);
   // No two time zones are further apart than 26 hours, so a larger difference
@@ -130,8 +136,29 @@ DateTime? readMoment(Object? value) {
   }
   // An hour that occurs twice when the clocks go back reads as its first one.
   if (localDoseTime(moment) == localDoseTime(local)) return asWritten;
-  return (scheduled: local, taken: taken?.add(shift));
+  return (moment: moment, scheduled: local, taken: taken?.add(shift));
 }
+
+/// How far apart the real moments of one scheduled dose can be.
+///
+/// A dose keeps its time of day on a trip, so its moment moves with the time
+/// zone. Noon in Tokyo and noon in Los Angeles are 17 hours apart, and a person
+/// who takes both has taken two doses.
+const Duration _oneDoseSpan = Duration(hours: 12);
+
+/// Whether two events of a medication with the same local time are one dose.
+/// [first] and [second] are the real moments of that time.
+bool isOneDose(DateTime first, DateTime second) =>
+    first.difference(second).abs() <= _oneDoseSpan;
+
+/// Whether an event for the local time [slot], whose real moment is [moment],
+/// is the one of that dose here.
+///
+/// On a day before the one of [now] the local time decides alone, so a trip
+/// opens no dose of the past.
+bool isDoseOfSlot(DateTime moment, DateTime slot, {required DateTime now}) =>
+    slot.isBefore(DateTime(now.year, now.month, now.day)) ||
+    slot.difference(moment) <= _oneDoseSpan;
 
 /// Whether two names mean one medication. The same medication has another id
 /// after it was deleted and added again, or restored beside itself.

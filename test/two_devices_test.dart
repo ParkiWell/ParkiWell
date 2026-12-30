@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
@@ -279,6 +280,56 @@ void main() {
       comeBack();
       await settle();
       expect(loads(), 0);
+    });
+
+    test('appears on a device that stays open, every 15 minutes', () async {
+      Future<int> readsAfter(int minutes) async {
+        server.requests.clear();
+        later(Duration(minutes: minutes));
+        singleton.refreshWhileOpen();
+        await settle();
+        return loads();
+      }
+
+      await takeADoseElsewhere();
+      comeBack();
+      await settle();
+      expect(await readsAfter(14), 0);
+      expect(await readsAfter(16), greaterThan(0));
+      expect(singleton.medicationEvents, hasLength(1));
+      expect(await readsAfter(30), 0);
+
+      // An attempt that fails counts too.
+      server.failing.add('medication_events');
+      expect(await readsAfter(32), greaterThan(0));
+      expect(await readsAfter(46), 0);
+      server.failing.clear();
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(await readsAfter(50), 0);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    testWidgets('is asked for by the clock on Home', (tester) async {
+      await tester.runAsync(takeADoseElsewhere);
+      later(const Duration(minutes: 16));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const Scaffold(body: HomeScreen()),
+        ),
+      );
+      await tester.pump(const Duration(minutes: 1));
+      // The timer of the clock is one of the test, and so is all that follows.
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(singleton.medicationEvents, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
     });
 
     test('is not downloaded again by a start shortly after', () async {

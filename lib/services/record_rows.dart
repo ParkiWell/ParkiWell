@@ -96,6 +96,9 @@ extension type const MedicationRow(List<String> _row) implements List<String> {
   /// The dose times, such as "08:00,13:30". Empty without set times.
   String get times => _cell(_row, 3);
 
+  /// The fields with [startsAt], [earlier], and [endsAt].
+  static const Set<String> dateFields = {'starts_at', 'earlier', 'ends_at'};
+
   /// The first moment for which the app may ask for a dose. Null for a
   /// medication that an earlier version added.
   DateTime? get startsAt => _localTime(_cell(_row, 4));
@@ -111,7 +114,9 @@ extension type const MedicationRow(List<String> _row) implements List<String> {
   /// When the person stopped the medication. Null while it is in use.
   DateTime? get endsAt => _localTime(_cell(_row, 6));
 
-  bool isStoppedAt(DateTime now) => !(endsAt?.isAfter(now) ?? true);
+  /// It does not depend on the time. After a flight to the west, the local time
+  /// of a stop can be hours ahead.
+  bool get isStopped => endsAt != null;
 
   /// The fields that the queue and the account store. The account keeps them as
   /// one text, so a new field needs no change of the database, and an earlier

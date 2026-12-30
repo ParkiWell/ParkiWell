@@ -91,8 +91,12 @@ bool isAdditionalDose(PlannedDose dose, Iterable<PlannedDose> doses) {
 
 /// Recorded doses of one medication, newest first.
 List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) =>
-    [...singleton.doses.of(scheduleId)]
-      ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+    [...singleton.doses.of(scheduleId)]..sort((a, b) {
+      final order = b.scheduledAt.compareTo(a.scheduledAt);
+      return order != 0
+          ? order
+          : b.scheduledMoment.compareTo(a.scheduledMoment);
+    });
 
 /// One saved medication, read for the screens from its [MedicationRow].
 class MedicationEntry {

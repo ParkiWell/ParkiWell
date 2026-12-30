@@ -192,6 +192,27 @@ void main() {
     expect(find.text('1 medication was left out.'), findsOneWidget);
   });
 
+  testWidgets('a stopped medication says so', (tester) async {
+    await pump(
+      tester,
+      file(
+        meds: [
+          {
+            'id': 'm',
+            'name': 'Levodopa',
+            'details': '1 tablet',
+            'days': 'Everyday',
+            'times': '08:00',
+            'ends_at': '2025-11-03T09:00:00.000',
+          },
+        ],
+      ),
+    );
+    await choose(tester);
+    expect(find.text('1 tablet\nStopped on November 3, 2025'), findsOneWidget);
+    expect(find.textContaining('appear on Home'), findsNothing);
+  });
+
   testWidgets('a wrong file is explained and changes nothing', (tester) async {
     await pump(tester, 'a shopping list');
     await choose(tester);
