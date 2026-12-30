@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../community/community_widgets.dart' show ChoicePill;
@@ -10,6 +12,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/recovery_lesson_card.dart';
+import 'open_guided_session.dart';
 import 'recovery_data.dart';
 
 /// A range of session lengths. The sections of a library and its filter use the
@@ -161,10 +164,8 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     footnote: 'Each session page lists the source of its video.',
   );
 
-  void _open(GuidedSession session) {
-    singleton.setCurrentUrl(session.videoId);
-    Navigator.pushNamed(context, session.playerRoute);
-  }
+  void _open(GuidedSession session) =>
+      unawaited(openGuidedSession(context, session));
 
   @override
   Widget build(BuildContext context) {

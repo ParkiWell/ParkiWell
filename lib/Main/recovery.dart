@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../Recovery/goal_editor_sheet.dart';
+import '../Recovery/open_guided_session.dart';
 import '../Recovery/recovery_data.dart';
 import '../Recovery/recovery_history_view.dart';
 import '../Recovery/recovery_plan_view.dart';
@@ -116,10 +117,8 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     }
   }
 
-  void _startSession(GuidedSession session) {
-    singleton.setCurrentUrl(session.videoId);
-    Navigator.pushNamed(context, session.playerRoute);
-  }
+  void _startSession(GuidedSession session) =>
+      unawaited(openGuidedSession(context, session));
 
   Future<void> _logSession() async {
     final session = await showSessionPickerSheet(

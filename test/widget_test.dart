@@ -46,7 +46,6 @@ void main() {
     singleton.email = '[Email]';
     singleton.firstTime = true;
     singleton.page = AppTab.home;
-    singleton.currentURL = '';
     singleton.postNum = 0;
     singleton.recoverySessions.clear();
     singleton.weeklySpeechExerciseGoal = 4;

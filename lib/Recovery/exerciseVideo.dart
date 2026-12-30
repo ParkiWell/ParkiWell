@@ -20,10 +20,13 @@ import 'exercise_practice_sections.dart';
 import 'recovery_data.dart';
 import 'session_player.dart';
 
-/// Plays the movement session in [Singleton.currentURL], with Motion
-/// Coach and an optional practice recording.
+/// Plays the movement video [videoId], with Motion Coach and an optional
+/// practice recording.
 class ExerciseVideo extends StatefulWidget {
-  const ExerciseVideo({super.key});
+  const ExerciseVideo({super.key, required this.videoId});
+
+  /// A key of the movement catalog.
+  final String videoId;
 
   @override
   State<ExerciseVideo> createState() => _ExerciseVideoState();
@@ -35,7 +38,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   VideoPlayerController? _recordingController;
   WebViewController? _webViewController;
-  late final String _catalogId = singleton.currentURL;
+  late final String _catalogId = widget.videoId;
   final GlobalKey _playerKey = GlobalKey();
   String? _videoId;
   MotionExerciseDefinition? _motionExercise;

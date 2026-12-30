@@ -90,9 +90,6 @@ class GuidedSession {
     kind.label,
     if (minutes case final minutes?) minutesLabel(minutes),
   ].join(', ');
-
-  String get playerRoute =>
-      kind == PracticeKind.speech ? '/speechAudio' : '/exerciseVideoScreen';
 }
 
 /// Saves a completed [session]. Returns null when it was not saved.

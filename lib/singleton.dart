@@ -338,18 +338,9 @@ class Singleton extends ChangeNotifier {
 
   /// The selected tab. It is not stored, so the app starts on Home.
   AppTab page = AppTab.home;
-  String currentURL = "";
 
   void setPage(AppTab tab) {
     page = tab;
-    notifyListenersSafe();
-  }
-
-  void setCurrentUrl(String? url) {
-    final normalized = normalizeYouTubeVideoId(url ?? '');
-    final next = normalized ?? '';
-    if (next == currentURL) return;
-    currentURL = next;
     notifyListenersSafe();
   }
 

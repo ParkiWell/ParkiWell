@@ -21,12 +21,16 @@ import 'package:parkiwell/widgets/session_completion_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'fake_web_view.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Singleton singleton;
+  late FakeWebViews videos;
 
   setUpAll(() {
+    videos = FakeWebViews.install();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     singleton = Singleton();
   });
@@ -35,7 +39,7 @@ void main() {
     singleton.recoverySessions.clear();
     singleton.weeklySpeechExerciseGoal = 4;
     singleton.weeklyPhysicalExerciseGoal = 4;
-    singleton.currentURL = '';
+    videos.loaded.clear();
   });
 
   void addSession(
@@ -53,21 +57,16 @@ void main() {
     'completed_at': completedAt.toIso8601String(),
   });
 
-  Future<List<String?>> pumpRecovery(
+  Future<void> pumpRecovery(
     WidgetTester tester, {
     double textScale = 1,
     ThemeMode mode = ThemeMode.light,
   }) async {
-    final routes = <String?>[];
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme(),
         darkTheme: AppTheme.darkTheme(),
         themeMode: mode,
-        onGenerateRoute: (settings) {
-          routes.add(settings.name);
-          return MaterialPageRoute<void>(builder: (_) => const Scaffold());
-        },
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -78,8 +77,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    routes.clear();
-    return routes;
+  }
+
+  /// The address of the video on the page that is open. The page keeps a
+  /// spinner while its video loads, so it never settles.
+  Future<String> openedVideo(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    return videos.loaded.single.pathSegments.last;
   }
 
   group('planKinds', () {
@@ -275,15 +280,13 @@ void main() {
   });
 
   testWidgets('one tap starts the suggested session', (tester) async {
-    final routes = await pumpRecovery(tester);
+    await pumpRecovery(tester);
     await tester.tap(find.text('Start session'));
-    await tester.pumpAndSettle();
 
     expect(
-      singleton.currentURL,
+      await openedVideo(tester),
       singleton.recommendedPhysicalExerciseIds(limit: 1).single,
     );
-    expect(routes, ['/exerciseVideoScreen']);
   });
 
   test('a suggestion says why it is shown', () {
@@ -387,16 +390,14 @@ void main() {
   });
 
   testWidgets('another suggestion starts its own session', (tester) async {
-    final routes = await pumpRecovery(tester);
+    await pumpRecovery(tester);
     final speechId = singleton.recommendedSpeechExerciseIds(limit: 1).single;
     final row = find.text(singleton.speeches[speechId]!.first);
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     await tester.tap(row);
-    await tester.pumpAndSettle();
 
-    expect(singleton.currentURL, speechId);
-    expect(routes, ['/speechAudio']);
+    expect(await openedVideo(tester), speechId);
   });
 
   testWidgets('notifications without new sessions do not rebuild the tab', (
