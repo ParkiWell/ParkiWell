@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
-import '../home/dose_week_chart.dart' show DoseDaysChart;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -14,6 +13,7 @@ import '../widgets/modern_button.dart';
 import '../widgets/updates_while_shown.dart';
 import 'confirm_delete.dart';
 import 'dose_day_listener.dart';
+import 'dose_days_chart.dart';
 import 'dose_hero.dart';
 import 'dose_history_screen.dart';
 import 'dose_thread.dart';

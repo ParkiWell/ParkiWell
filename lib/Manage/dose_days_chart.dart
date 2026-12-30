@@ -5,38 +5,10 @@ import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
-import '../widgets/modern_button.dart';
-import 'dose_legend.dart';
 
-/// The doses of this week with all medications together.
-class DoseWeekChart extends StatelessWidget {
-  final List<DoseDay> days;
-  final DateTime now;
-  final VoidCallback onOpen;
-
-  const DoseWeekChart({
-    super.key,
-    required this.days,
-    required this.now,
-    required this.onOpen,
-  });
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      DoseDaysChart(days: days, now: now),
-      const SizedBox(height: AppSpace.s2),
-      Center(
-        child: TextActionButton(text: 'View medications', onPressed: onOpen),
-      ),
-    ],
-  );
-}
-
-/// Seven days of doses, one mark for each dose, with the totals in words and a
-/// legend. Home and the page of a medication share it, so a mark means the
-/// same on both.
+/// Days of doses, one mark for each dose, with the totals in words and a legend.
+/// The page of a medication and the one with all of them share it, so a mark
+/// means the same on both.
 class DoseDaysChart extends StatelessWidget {
   final List<DoseDay> days;
   final DateTime now;
@@ -56,26 +28,30 @@ class DoseDaysChart extends StatelessWidget {
         '$n ${_label(state).toLowerCase()}',
   ];
 
+  /// How many doses of [days] were taken, skipped, or not recorded, in words.
+  ///
+  /// Doses still to come say nothing about what was recorded. The chart shows
+  /// them, and the totals leave them out.
+  static List<String> totals(List<DoseDay> days, DateTime now) {
+    final past = _count([
+      for (final day in days)
+        for (final state in day.statesAt(now))
+          if (state != DoseState.scheduled) state,
+    ]);
+    return past.isEmpty ? const ['No doses recorded'] : past;
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final states = [for (final day in days) day.statesAt(now)];
     final all = states.expand((day) => day).toList();
-    // Doses still to come say nothing about what was recorded. The chart shows
-    // them, and the totals leave them out.
-    final past = _count([
-      for (final state in all)
-        if (state != DoseState.scheduled) state,
-    ]);
     final shown = DoseState.values.where(all.contains);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MetadataLine(
-          past.isEmpty ? const ['No doses recorded'] : past,
-          style: textTheme.bodyLarge,
-        ),
+        MetadataLine(totals(days, now), style: textTheme.bodyLarge),
         const SizedBox(height: AppSpace.s4),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -92,7 +68,7 @@ class DoseDaysChart extends StatelessWidget {
         ),
         if (shown.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s4),
-          DoseLegend([
+          _Legend([
             for (final state in shown)
               (
                 DoseStateMark(state, size: scaledIconSize(context, 16)),
@@ -101,6 +77,38 @@ class DoseDaysChart extends StatelessWidget {
           ]),
         ],
       ],
+    );
+  }
+}
+
+/// Names the marks of a dose chart. The charts describe their days to a
+/// screen reader in words, so the legend is only for sight.
+class _Legend extends StatelessWidget {
+  final List<(Widget mark, String label)> items;
+
+  const _Legend(this.items);
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary);
+    return ExcludeSemantics(
+      child: Wrap(
+        spacing: AppSpace.s4,
+        runSpacing: AppSpace.s2,
+        children: [
+          for (final (mark, label) in items)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                mark,
+                const SizedBox(width: AppSpace.s2),
+                Flexible(child: Text(label, style: style)),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

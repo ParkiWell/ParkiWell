@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/record_filter.dart';
+import '../services/record_rows.dart';
 import '../services/symptom_trend.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
@@ -11,6 +12,24 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart' show TextActionButton;
+import 'record_filter.dart';
+import 'saved_symptom.dart' show splitSymptom;
+
+/// The entries of the stored symptom [log], for the chart.
+///
+/// The note after the name of a symptom is left out. With it, each entry would
+/// be a symptom of its own in the counts.
+List<SymptomEntry> readSymptomEntries(List<List<String>> log) =>
+    SymptomEntry.parse([
+      for (final SymptomRow row in log.map(SymptomRow.new))
+        row.length < 2
+            ? row
+            : SymptomRow.of(
+                time: row.time,
+                symptom: splitSymptom(row.symptom).symptom ?? row.symptom,
+                severity: row.severity,
+              ),
+    ]);
 
 /// What was recorded in a period, and how severe one symptom was over time.
 ///
@@ -19,15 +38,23 @@ import '../widgets/modern_button.dart' show TextActionButton;
 /// entry. A time without entries stays empty, because no entry does not mean
 /// no symptoms.
 class SymptomTrendCard extends StatefulWidget {
+  /// See [readSymptomEntries].
   final List<SymptomEntry> entries;
   final DateTime now;
-  final VoidCallback onOpenLog;
+
+  /// What the records say about one symptom beside doses or practice. Leave it
+  /// out when there are too few records to compare.
+  final String? comparison;
+
+  /// Opens the symptom history. Leave it out on a page that has its own way.
+  final VoidCallback? onOpenLog;
 
   const SymptomTrendCard({
     super.key,
     required this.entries,
     required this.now,
-    required this.onOpenLog,
+    this.comparison,
+    this.onOpenLog,
   });
 
   @override
@@ -94,7 +121,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
   Future<void> _chooseSymptom() async {
     final chosen = await showFilterSheet<String>(
       context,
-      title: 'Symptom in the chart',
+      title: 'Choose a symptom',
       selected: _trend.symptom,
       options: [
         for (final (:name, :count) in _trend.symptoms)
@@ -125,6 +152,27 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     if (nearest == null || nearest == _selected) return;
     HapticUtils.selectionClick();
     setState(() => _selected = nearest);
+  }
+
+  VoidCallback? _stepper(int direction) => switch (_neighbor(direction)) {
+    null => null,
+    final next => () {
+      HapticUtils.selectionClick();
+      setState(() => _selected = next);
+    },
+  };
+
+  /// The nearest bucket with entries before or after the selected one, for
+  /// [direction] -1 or 1. Null when there is none.
+  int? _neighbor(int direction) {
+    for (
+      var i = _selected! + direction;
+      i >= 0 && i < _trend.buckets.length;
+      i += direction
+    ) {
+      if (_trend.buckets[i].count > 0) return i;
+    }
+    return null;
   }
 
   String _bucketName(TrendBucket bucket) {
@@ -169,29 +217,54 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
               onChanged: (index) => _setRange(TrendRange.values[index]),
             ),
             const SizedBox(height: AppSpace.s4),
+            // The control above shows the period, which a screen reader hears
+            // again with the facts.
             Semantics(
-              header: true,
-              child: Text(_range.title, style: textTheme.titleMedium),
-            ),
-            for (final fact in _trend.facts)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpace.s1),
-                child: Text(fact, style: textTheme.bodyLarge),
+              container: true,
+              label: _range.title,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (index, fact) in _trend.facts.indexed) ...[
+                    if (index > 0) const SizedBox(height: AppSpace.s1),
+                    Text(fact, style: textTheme.bodyLarge),
+                  ],
+                ],
               ),
+            ),
             if (_trend.isEmpty)
               ..._buildEmpty(textTheme)
             else if (_trend.symptom case final symptom?)
               ..._buildChart(symptom, textTheme),
-            const SizedBox(height: AppSpace.s1),
-            TextActionButton(
-              text: 'View symptom history',
-              onPressed: widget.onOpenLog,
-            ),
+            if (widget.comparison case final comparison?)
+              ..._buildComparison(comparison, textTheme),
+            if (widget.onOpenLog case final open?) ...[
+              const SizedBox(height: AppSpace.s1),
+              TextActionButton(text: 'View symptom history', onPressed: open),
+            ] else
+              const SizedBox(height: AppSpace.s3),
           ],
         ),
       ),
     );
   }
+
+  List<Widget> _buildComparison(String comparison, TextTheme textTheme) => [
+    const SizedBox(height: AppSpace.s4),
+    MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(comparison, style: textTheme.bodyLarge),
+          const SizedBox(height: AppSpace.s1),
+          Text(
+            'A comparison does not show what causes a symptom.',
+            style: textTheme.bodySmall,
+          ),
+        ],
+      ),
+    ),
+  ];
 
   /// Says when the latest entry was made, and offers the shortest period
   /// that includes it.
@@ -215,7 +288,6 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
   }
 
   List<Widget> _buildChart(String symptom, TextTheme textTheme) {
-    final colors = context.colors;
     final selected = _selected == null ? null : _trend.buckets[_selected!];
     final unit = _range.unit;
     // A symptom that was selected in another period stays selected here.
@@ -223,11 +295,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     return [
       const SizedBox(height: AppSpace.card),
       if (hasChoice)
-        FilterField(
-          label: 'Symptom in the chart',
-          value: symptom,
-          onTap: _chooseSymptom,
-        )
+        FilterField(label: 'Symptom', value: symptom, onTap: _chooseSymptom)
       else
         Text('$symptom severity', style: textTheme.titleSmall),
       const SizedBox(height: AppSpace.s2),
@@ -252,21 +320,94 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
           ),
         ),
         const SizedBox(height: AppSpace.s3),
-        ExcludeSemantics(
-          child: Text(
-            selected == null
-                ? 'Each dot is the average severity for one $unit, and each '
-                      'bar runs from the mildest to the most severe entry. A '
-                      '$unit without a dot has no data. Tap the chart for '
-                      'details.'
-                : '${_bucketName(selected)}\n${selected.description}',
-            style: textTheme.bodySmall?.copyWith(
-              color: selected == null ? null : colors.textPrimary,
+        if (selected == null)
+          ExcludeSemantics(
+            child: Text(
+              'Dots show the average severity for each $unit, and bars show '
+              'the range. Tap the chart for details.',
+              style: textTheme.bodySmall,
             ),
+          )
+        else
+          _SelectedBucket(
+            name: _bucketName(selected),
+            description: selected.description,
+            unit: unit,
+            onPrevious: _stepper(-1),
+            onNext: _stepper(1),
           ),
-        ),
       ],
     ];
+  }
+}
+
+/// The values of one day, week, or month, with a button to each side. A column of
+/// the chart is narrow, and these need no aim.
+class _SelectedBucket extends StatelessWidget {
+  final String name;
+  final String description;
+  final String unit;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  const _SelectedBucket({
+    required this.name,
+    required this.description,
+    required this.unit,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final large = usesLargeText(context);
+    Widget step(IconData icon, String direction, VoidCallback? onPressed) =>
+        IconButton(
+          tooltip: '$direction $unit with entries',
+          onPressed: onPressed,
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(AppSpace.target),
+          ),
+          icon: Icon(icon, size: 22),
+        );
+    final words = Semantics(
+      liveRegion: true,
+      container: true,
+      child: Column(
+        crossAxisAlignment: large
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          Text(name, style: textTheme.titleSmall),
+          Text(description, style: textTheme.bodyMedium),
+        ],
+      ),
+    );
+    final previous = step(AppIcons.back, 'Previous', onPrevious);
+    final next = step(AppIcons.forward, 'Next', onNext);
+    if (!large) {
+      return Row(
+        children: [
+          previous,
+          Expanded(child: words),
+          next,
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        words,
+        Row(
+          children: [
+            previous,
+            const SizedBox(width: AppSpace.s6),
+            next,
+          ],
+        ),
+      ],
+    );
   }
 }
 

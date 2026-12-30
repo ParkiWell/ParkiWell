@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/home/next_step_hero.dart';
-import 'package:parkiwell/home/symptom_trend_card.dart';
+import 'package:parkiwell/Manage/symptom_trend_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/care_focus.dart';
@@ -385,7 +385,7 @@ void main() {
     }
     await pumpHome(tester);
     expect(find.text('3 symptom entries'), findsOneWidget);
-    expect(find.text('Symptom: Tremor'), findsOneWidget);
+    expect(find.text('Tremor severity'), findsOneWidget);
     expect(find.text('Tremor'), findsNWidgets(3));
   });
 
@@ -572,13 +572,16 @@ void main() {
       find.bySemanticsLabel(RegExp('Tremor severity, last 14 days')),
       findsOneWidget,
     );
-    handle.dispose();
 
     await tester.ensureVisible(find.text('1 year'));
     await tester.pump();
     await tester.tap(find.text('1 year'));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Last 12 months'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Tremor severity, last 12 months')),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {

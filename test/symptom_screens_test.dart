@@ -3,9 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/symptom_row.dart';
-import 'package:parkiwell/home/symptom_trend_card.dart';
+import 'package:parkiwell/Manage/symptom_trend_card.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_icons.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/app_page.dart';
@@ -226,7 +227,7 @@ void main() {
         'Monday, December 21: 1 entry, severe. No entries in 12 other days.',
       );
 
-      await tester.tap(find.text('Symptom in the chart'));
+      await tester.tap(find.text('Symptom'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pain'));
       await tester.pumpAndSettle();
@@ -236,6 +237,56 @@ void main() {
         'No entries in 13 other days.',
       );
       handle.dispose();
+    });
+
+    testWidgets('buttons step through the days with entries', (tester) async {
+      await pumpCard(tester, [
+        ['09:00, 12 December 2026', 'Tremor', 'Mild'],
+        ['09:00, 20 December 2026', 'Tremor', 'Severe'],
+        ['11:00, 20 December 2026', 'Tremor', 'Moderate'],
+      ]);
+      expect(find.byTooltip('Next day with entries'), findsNothing);
+      final handle = tester.ensureSemantics();
+      final chart = find.bySemanticsLabel('Tremor severity, last 14 days');
+      await tester.tapAt(
+        tester.getRect(chart).centerRight - const Offset(9, 0),
+      );
+      await tester.pump();
+      expect(find.text('Sunday, December 20'), findsOneWidget);
+      expect(find.text('2 entries, moderate to severe'), findsOneWidget);
+      final next = find.widgetWithIcon(IconButton, AppIcons.forward);
+      expect(tester.widget<IconButton>(next).onPressed, isNull);
+      expect(tester.getSize(next).shortestSide, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.byTooltip('Previous day with entries'));
+      await tester.pump();
+      expect(find.text('Saturday, December 12'), findsOneWidget);
+      expect(find.text('1 entry, mild'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a comparison comes with what it cannot say', (tester) async {
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            child: SymptomTrendCard(
+              entries: readSymptomEntries([
+                ['09:00, 20 December 2026', 'Tremor: left hand', 'Mild'],
+                ['09:00, 21 December 2026', 'Tremor: at rest', 'Mild'],
+              ]),
+              now: now,
+              comparison: 'Tremor was rated the same.',
+            ),
+          ),
+        ),
+        size: wide,
+      );
+      expect(find.text('Tremor was rated the same.'), findsOneWidget);
+      expect(find.textContaining('what causes a symptom'), findsOneWidget);
+      expect(find.text('View symptom history'), findsNothing);
+      // The note is no part of the name.
+      expect(find.text('Tremor severity'), findsOneWidget);
     });
 
     testWidgets('an empty period leads to the latest entry', (tester) async {
