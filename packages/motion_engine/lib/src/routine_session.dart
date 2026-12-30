@@ -2,8 +2,9 @@
 ///
 /// Dart port of `motion_coach_cv.routine`. The state machine is driven
 /// entirely by frame timestamps — it never reads a wall clock — and the
-/// emitted evaluation mirrors the `session-evaluation.v1` contract field for
-/// field. Cross-language behavior is pinned by the routine parity fixture.
+/// emitted evaluation follows the `session-evaluation.v1` contract. It adds a
+/// `status` to every step, lists the planned steps that were not reached, and
+/// uses [movementMatchScore] for its scores, which the Python version does not.
 library;
 
 import 'dart:math' as math;
@@ -11,6 +12,7 @@ import 'dart:math' as math;
 import 'exercise_specs.dart';
 import 'live_exercise_coach.dart';
 import 'models.dart';
+import 'reference_motion.dart';
 import 'scoring.dart';
 
 const String reasonNoCompleteReps = 'no_complete_reps';
@@ -35,8 +37,15 @@ const Map<String, String> focusTexts = <String, String>{
   'symmetry': 'If comfortable, try to move both sides through a similar range.',
 };
 const String focusVisibility =
-    'Some exercises could not be measured. Keep your whole body in view of '
-    'the camera.';
+    'You were out of view for part of the session. Keep your whole body in '
+    'view of the camera.';
+
+/// How a planned exercise ended. Whether it was measured is separate.
+const String stepCompleted = 'completed';
+const String stepEndedEarly = 'ended_early';
+const String stepTimeLimit = 'time_limit';
+const String stepSkipped = 'skipped';
+const String stepNotStarted = 'not_started';
 const List<String> _componentOrder = <String>[
   'range',
   'tempo',
@@ -312,11 +321,11 @@ final class RoutineSession {
     if (_phase != RoutineSessionPhase.active) {
       throw StateError('skipStep() requires an active step');
     }
-    return _finishStep(timestampMs);
+    return _finishStep(timestampMs, ifShort: stepSkipped);
   }
 
   /// Evaluate the exercises reached so far, including the active exercise.
-  /// Exercises after a rest or an active step remain unattempted.
+  /// Exercises after a rest or an active step are listed as not started.
   List<RoutineSessionEvent> finishEarly() {
     if (_phase != RoutineSessionPhase.active &&
         _phase != RoutineSessionPhase.rest) {
@@ -324,7 +333,8 @@ final class RoutineSession {
     }
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[];
     if (_phase == RoutineSessionPhase.active) {
-      final Map<String, Object?> result = _buildStepResult();
+      final Map<String, Object?> result =
+          _buildStepResult(ifShort: stepEndedEarly);
       _stepResults.add(result);
       events.add(RoutineStepCompleted(stepIndex: _stepIndex, result: result));
     }
@@ -356,8 +366,11 @@ final class RoutineSession {
     counts[cue.kind.code] = (counts[cue.kind.code] ?? 0) + 1;
   }
 
-  List<RoutineSessionEvent> _finishStep(int timestampMs) {
-    final Map<String, Object?> result = _buildStepResult();
+  List<RoutineSessionEvent> _finishStep(
+    int timestampMs, {
+    String ifShort = stepTimeLimit,
+  }) {
+    final Map<String, Object?> result = _buildStepResult(ifShort: ifShort);
     _stepResults.add(result);
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[
       RoutineStepCompleted(stepIndex: _stepIndex, result: result),
@@ -385,7 +398,9 @@ final class RoutineSession {
     return events;
   }
 
-  Map<String, Object?> _buildStepResult() {
+  /// The result of the current step. [ifShort] is its status when it has fewer
+  /// repetitions than planned.
+  Map<String, Object?> _buildStepResult({required String ifShort}) {
     final RoutineStepDefinition step = routine.steps[_stepIndex];
     final ExerciseSpec spec = _specs[_stepIndex];
     final Map<String, Object?> template = _templates[_stepIndex];
@@ -395,6 +410,12 @@ final class RoutineSession {
     final double minimumCoverage = ((template['confidence_policy']!
             as Map<String, Object?>)['minimum_session_coverage']! as num)
         .toDouble();
+    final String status = repetitions.length >= step.targetRepetitions
+        ? stepCompleted
+        // Someone who skips an exercise after a few repetitions did part of it.
+        : ifShort == stepSkipped && repetitions.isNotEmpty
+            ? stepEndedEarly
+            : ifShort;
 
     final List<String> reasonCodes = <String>[];
     if (repetitions.isEmpty) {
@@ -403,34 +424,31 @@ final class RoutineSession {
         reasonCodes.add(reasonDifferentMovement);
       }
     }
-    if (coverage < minimumCoverage) {
+    if (coach.totalFrames > 0 && coverage < minimumCoverage) {
       reasonCodes.add(reasonLowCoverage);
     }
-    final bool assessed = reasonCodes.isEmpty;
+    // The coach counts a repetition only when it could see all of it, so low
+    // coverage around the repetitions does not remove their measurements.
+    final bool assessed = repetitions.isNotEmpty;
 
     Map<String, Object?>? score;
     if (assessed) {
-      final double rangeScore = _mean(
-        repetitions.map((LiveExerciseRepetition rep) => rep.score.rangeScore),
-      );
-      final double tempoScore = _mean(
-        repetitions.map((LiveExerciseRepetition rep) => rep.score.tempoScore),
-      );
-      final double smoothnessScore = _mean(
-        repetitions
-            .map((LiveExerciseRepetition rep) => rep.score.smoothnessScore),
-      );
-      final double? symmetryScore = _stepSymmetry(spec, repetitions);
-      final double completion =
-          math.min(1.0, repetitions.length / step.targetRepetitions);
-      final double overall = completion *
-          combineScores(rangeScore, tempoScore, smoothnessScore, symmetryScore);
       score = <String, Object?>{
-        'overall': overall,
-        'range': rangeScore,
-        'tempo': tempoScore,
-        'smoothness': smoothnessScore,
-        'symmetry': symmetryScore,
+        'overall': movementMatchScore(
+          repetitions.map((LiveExerciseRepetition rep) => rep.score.overall),
+          isMeasured: _isMeasured(template),
+        ),
+        'range': _mean(
+          repetitions.map((LiveExerciseRepetition rep) => rep.score.rangeScore),
+        ),
+        'tempo': _mean(
+          repetitions.map((LiveExerciseRepetition rep) => rep.score.tempoScore),
+        ),
+        'smoothness': _mean(
+          repetitions
+              .map((LiveExerciseRepetition rep) => rep.score.smoothnessScore),
+        ),
+        'symmetry': _stepSymmetry(spec, repetitions),
       };
     }
 
@@ -440,6 +458,7 @@ final class RoutineSession {
       'template_version': template['template_version']! as int,
       'target_repetitions': step.targetRepetitions,
       'completed_repetitions': repetitions.length,
+      'status': status,
       'assessed': assessed,
       'coverage': coverage,
       'reason_codes': reasonCodes,
@@ -476,26 +495,49 @@ final class RoutineSession {
     };
   }
 
+  static bool _isMeasured(Map<String, Object?> template) =>
+      ReferenceMotion.fromTemplate(template).isMeasured;
+
+  /// A planned exercise that the session never reached.
+  Map<String, Object?> _notStarted(int index) => <String, Object?>{
+        'step_index': index,
+        'exercise_id': _specs[index].exerciseId,
+        'template_version': _templates[index]['template_version']! as int,
+        'target_repetitions': routine.steps[index].targetRepetitions,
+        'completed_repetitions': 0,
+        'status': stepNotStarted,
+        'assessed': false,
+        'coverage': 0.0,
+        'reason_codes': const <String>[],
+        'score': null,
+        'repetitions': const <Object?>[],
+        'cues': const <Object?>[],
+      };
+
   Map<String, Object?> _buildEvaluation() {
+    final List<Map<String, Object?>> planned = <Map<String, Object?>>[
+      ..._stepResults,
+      for (int index = _stepResults.length;
+          index < routine.steps.length;
+          index += 1)
+        _notStarted(index),
+    ];
     final List<Map<String, Object?>> assessed = _stepResults
         .where((Map<String, Object?> result) => result['assessed']! as bool)
         .toList(growable: false);
-    double? overallScore;
-    final List<String> overallReasons = <String>[];
-    if (assessed.isNotEmpty) {
-      double weightedSum = 0;
-      int weightTotal = 0;
-      for (final Map<String, Object?> result in assessed) {
-        final int weight = result['target_repetitions']! as int;
-        final Map<String, Object?> score =
-            result['score']! as Map<String, Object?>;
-        weightedSum += weight * (score['overall']! as double);
-        weightTotal += weight;
-      }
-      overallScore = weightedSum / weightTotal;
-    } else {
-      overallReasons.add(reasonNoAssessedSteps);
-    }
+    final double? overallScore = movementMatchScore(
+      <double>[
+        for (final Map<String, Object?> result in assessed)
+          if (_isMeasured(_templates[result['step_index']! as int]))
+            for (final LiveExerciseRepetition rep
+                in _coaches[result['step_index']! as int].completedRepetitions)
+              rep.score.overall,
+      ],
+      isMeasured: true,
+    );
+    final List<String> overallReasons = <String>[
+      if (assessed.isEmpty) reasonNoAssessedSteps,
+    ];
 
     final List<String> strengths = <String>[];
     final List<String> focusAreas = <String>[];
@@ -520,7 +562,12 @@ final class RoutineSession {
         focusAreas.add(focusTexts[component]!);
       }
     }
-    if (assessed.length < _stepResults.length && focusAreas.length < 3) {
+    final bool wasOutOfView = _stepResults.any(
+      (Map<String, Object?> result) =>
+          result['status'] != stepSkipped &&
+          (result['reason_codes']! as List<String>).contains(reasonLowCoverage),
+    );
+    if (wasOutOfView && focusAreas.length < 3) {
       focusAreas.add(focusVisibility);
     }
 
@@ -532,11 +579,11 @@ final class RoutineSession {
         'routine_version': routine.routineVersion,
         'display_name': routine.displayName,
       },
-      'steps': _stepResults,
+      'steps': planned,
       'overall': <String, Object?>{
         'score': overallScore,
         'assessed_steps': assessed.length,
-        'total_steps': _stepResults.length,
+        'total_steps': planned.length,
         'reason_codes': overallReasons,
       },
       'summary': <String, Object?>{

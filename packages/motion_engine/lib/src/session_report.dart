@@ -205,7 +205,10 @@ final class SessionReport {
       provenance: ReferenceProvenance.values.byName(
         json['provenance']! as String,
       ),
-      provenanceLabel: json['provenance_label']! as String,
+      provenanceLabel: _provenanceLabel(
+        isMeasured:
+            json['provenance'] == ReferenceProvenance.measuredFootage.name,
+      ),
       score: (json['score'] as num?)?.toDouble(),
     );
   }
@@ -232,10 +235,10 @@ final class SessionReport {
   final String? likelyExerciseId;
   final ReferenceProvenance provenance;
 
-  /// Short label for the source of the comparison.
+  /// What the movement was compared with, as a sentence without its period.
   final String provenanceLabel;
 
-  /// Mean repetition score from 0 to 100, or null when nothing was measured.
+  /// The [movementMatchScore] of the repetitions.
   final double? score;
 
   /// Whether the report describes measured repetitions.
@@ -285,10 +288,20 @@ Map<String, num> _evidenceFromJson(Object? json) =>
     );
 
 /// Build the report for one analyzed session.
-SessionReport buildSessionReport(MovementComparison comparison) =>
+///
+/// [usualRangeRatio] is the range that this person usually reaches in the
+/// exercise, as a share of the reference range. The report does not ask for
+/// more range when the session came close to it.
+SessionReport buildSessionReport(
+  MovementComparison comparison, {
+  double? usualRangeRatio,
+}) =>
     comparison.isMeasurable
-        ? _ReportBuilder(comparison).build()
+        ? _ReportBuilder(comparison, usualRangeRatio).build()
         : _unmeasuredReport(comparison);
+
+/// Share of the usual range from which on no more range is asked for.
+const double usualRangeShare = 0.9;
 
 // Limits that decide which observations are worth a sentence. They sit well
 // outside the variation of the reference footage.
@@ -301,10 +314,15 @@ const double _farPastRange = 1.5;
 const double _largerRange = 1.15;
 const double _quickTempo = 0.75;
 const double _slowTempo = 1.5;
-const double _unevenSides = 0.8;
 const double _evenSides = 0.88;
-const double _declining = 0.88;
-const double _growing = 1.1;
+const double _consistentLow = 0.88;
+const double _consistentHigh = 1.1;
+
+/// A difference between sides, or between the start and the end of a session,
+/// is described only below this ratio and with at least [_clearRepetitions].
+/// Two measurements of the same movement can differ by a fifth.
+const double _clearDifference = 0.7;
+const int _clearRepetitions = 4;
 const double _unsteady = 0.25;
 
 /// Collects text and the values it mentions.
@@ -342,9 +360,9 @@ final class _Prose {
       );
 }
 
-String _provenanceLabel(ReferenceMotion reference) => reference.isMeasured
-    ? 'Compared with measurements from the reference video'
-    : 'Compared with an estimated reference movement';
+String _provenanceLabel({required bool isMeasured}) => isMeasured
+    ? 'Your movement was compared with measurements from the reference video'
+    : 'Your movement was compared with an estimated reference movement';
 
 /// Report for a session that supports no measurements. It explains what
 /// happened and how to fix it, and it contains no numbers.
@@ -365,8 +383,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     if (comparison.reasons.contains(ReasonCode.lowSamplingRate)) {
       limits.add(
         'The phone could not process the video quickly enough to measure your '
-        'movement. Close other apps, and let the phone cool down before you '
-        'try again.',
+        'movement. Wait a few minutes before you try again.',
       );
     }
     if (comparison.reasons.contains(ReasonCode.noFrames) ||
@@ -448,7 +465,8 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     match: comparison.match,
     likelyExerciseId: comparison.likelyExerciseId,
     provenance: comparison.reference.provenance,
-    provenanceLabel: _provenanceLabel(comparison.reference),
+    provenanceLabel:
+        _provenanceLabel(isMeasured: comparison.reference.isMeasured),
     score: null,
   );
 }
@@ -457,11 +475,12 @@ const String _safetySentence = 'Move within a comfortable range, and stop if '
     'you feel pain, dizziness, or discomfort.';
 
 final class _ReportBuilder {
-  _ReportBuilder(this.comparison)
+  _ReportBuilder(this.comparison, this.usualRangeRatio)
       : wording = wordingFor(comparison.reference.exerciseId),
         reps = comparison.repetitions;
 
   final MovementComparison comparison;
+  final double? usualRangeRatio;
   final ExerciseWording wording;
   final List<RepetitionComparison> reps;
 
@@ -489,6 +508,24 @@ final class _ReportBuilder {
   /// Late range as a share of early range. Three repetitions are the fewest
   /// that can show a direction.
   late final double? sequence = reps.length < 3 ? null : lastRange / firstRange;
+
+  /// Whether there is enough evidence to describe a difference within the
+  /// session. A sentence about a smaller side or a fading movement can worry
+  /// someone, so an unclear one is left out.
+  bool get _canCompareWithin =>
+      comparison.confidence == ConfidenceLevel.high &&
+      reps.length >= _clearRepetitions;
+
+  late final bool _sidesDiffer =
+      _canCompareWithin && sideRatio != null && sideRatio! < _clearDifference;
+  late final bool _declines =
+      _canCompareWithin && sequence != null && sequence! < _clearDifference;
+  late final bool _grows =
+      _canCompareWithin && sequence != null && sequence! > 1 / _clearDifference;
+
+  /// Whether the range was as large as this person usually makes it.
+  bool get _isUsualRange =>
+      usualRangeRatio != null && range >= usualRangeShare * usualRangeRatio!;
 
   static double _meanRange(Iterable<RepetitionComparison> group) {
     double total = 0;
@@ -545,8 +582,14 @@ final class _ReportBuilder {
       match: comparison.match,
       likelyExerciseId: null,
       provenance: comparison.reference.provenance,
-      provenanceLabel: _provenanceLabel(comparison.reference),
-      score: comparison.score,
+      provenanceLabel:
+          _provenanceLabel(isMeasured: comparison.reference.isMeasured),
+      score: movementMatchScore(
+        <double>[
+          for (final RepetitionComparison rep in reps) rep.score.overall
+        ],
+        isMeasured: comparison.reference.isMeasured,
+      ),
     );
   }
 
@@ -679,9 +722,10 @@ final class _ReportBuilder {
   void _describeSteadiness(_Prose prose) => prose.add(
         hesitation! <= 0.05
             ? 'Your movement was smooth, without noticeable pauses.'
-            : 'Your movement nearly stopped or changed direction for '
-                '${prose.percent('paused_percent', hesitation!)} of the time '
-                'you were moving.',
+            : '${reps.length == 1 ? 'Your' : 'In a typical repetition, your'} '
+                'movement slowed almost to a stop or changed direction for '
+                'about ${prose.percent('paused_percent', hesitation!)} of the '
+                'moving time.',
       );
 
   ReportSection? _sides() {
@@ -691,7 +735,7 @@ final class _ReportBuilder {
     final _Prose prose = _Prose();
     if (_onlyOneDirection) {
       _describeOneDirection(prose);
-    } else if (sides != null) {
+    } else if (sides != null && (_sidesDiffer || sideRatio! >= _evenSides)) {
       _describeSides(prose);
     } else {
       return null;
@@ -720,9 +764,9 @@ final class _ReportBuilder {
     final String larger = isLeft ? 'right' : 'left';
     // An exercise that goes to each side in turn has directions, not limbs.
     final String subject = wording.limb == 'side'
-        ? 'Your range of motion was smaller to your $smaller than to your '
-            '$larger'
-        : 'Your $smaller ${wording.limb} moved through a smaller range than '
+        ? 'In this session, your range of motion was smaller to your $smaller '
+            'than to your $larger'
+        : 'In this session, your $smaller ${wording.limb} moved through a smaller range than '
             'your $larger ${wording.limb}';
     prose.add(
       '$subject: about ${isLeft ? leftDeg : rightDeg} degrees compared with '
@@ -734,31 +778,33 @@ final class _ReportBuilder {
     if (sequence == null || _inFocus.contains('sequence')) {
       return null;
     }
+    if (!_isConsistent && !_declines && !_grows) {
+      return null;
+    }
     final _Prose prose = _Prose();
     _describeSequence(prose);
     return prose.section(
         ReportSectionKind.sequence, 'First to last repetition');
   }
 
+  bool get _isConsistent =>
+      sequence! >= _consistentLow && sequence! <= _consistentHigh;
+
   void _describeSequence(_Prose prose) {
-    if (sequence! >= _declining && sequence! <= _growing) {
+    if (_isConsistent) {
       prose.add(
         'Your range of motion stayed consistent from the first repetition to '
         'the last.',
       );
       return;
     }
-    final String change = sequence! < _declining ? 'decreased' : 'increased';
     final String first = prose.percent('first_percent', firstRange);
     final String last = prose.percent('last_percent', lastRange);
     prose.add(
-      groupSize == 1
-          ? 'Your range of motion $change during the set, from $first of the '
-              'reference in the first repetition to $last in the last.'
-          : 'Your range of motion $change during the set, from an average of '
-              '$first of the reference in the first '
-              '${prose.number('group_size', groupSize)} repetitions to $last '
-              'in the last $groupSize.',
+      'In this session, your range of motion '
+      '${_declines ? 'decreased' : 'increased'} from an average of $first of '
+      'the reference in the first ${prose.number('group_size', groupSize)} '
+      'repetitions to $last in the last $groupSize.',
     );
   }
 
@@ -859,7 +905,7 @@ final class _ReportBuilder {
     }
 
     void size() {
-      if (range < _shortRange + 0.05) {
+      if (range < _shortRange + 0.05 && !_isUsualRange) {
         add('range', 'Range of motion', _describeRange, wording.largerTip);
       } else if (range > _farPastRange) {
         add(
@@ -883,33 +929,29 @@ final class _ReportBuilder {
         'switch_sides',
         'Left and right sides',
         _describeOneDirection,
-        'Try starting the next set on your '
-            '${reps.first.side == 'left' ? 'right' : 'left'} side, and switch '
-            'after every repetition.',
+        'Next time, try switching sides after every repetition.',
       );
     }
     if (tempo < _quickTempo) {
       add('pace', 'Pace', _describePace, wording.slowerTip);
     }
-    if ((sequence ?? 1) < _declining) {
+    if (_declines) {
       add(
         'sequence',
         'First to last repetition',
         _describeSequence,
-        'A short rest halfway through the set may help.',
+        'You can pause for a rest at any time.',
       );
     }
-    if (sideRatio != null && sideRatio! < _unevenSides) {
-      final String smaller = sides!.$1 < sides!.$2 ? 'left' : 'right';
+    if (_sidesDiffer) {
       add(
         'sides',
         'Left and right sides',
         _describeSides,
-        comparison.laterality == ExerciseLaterality.bilateralSync
-            ? 'Try starting both ${wording.limbs} at the same moment, at a '
-                'pace that suits your $smaller side.'
-            : 'Give your $smaller side a little more time to finish before '
-                'you switch.',
+        wording.limb == 'side'
+            ? 'If comfortable, try a similar range on each side.'
+            : 'If comfortable, try moving both ${wording.limbs} through a '
+                'similar range.',
       );
     }
     if (form[FormIssue.bentElbow] case final FormSummary summary) {
@@ -1048,7 +1090,7 @@ final class _ReportBuilder {
       return 'There were only a few repetitions to compare, so the results are '
           'approximate.';
     }
-    return 'You were clearly in view, and every repetition was measured.';
+    return 'You were clearly in view.';
   }
 
   int _bestIndex() {
@@ -1121,7 +1163,7 @@ final class _ReportBuilder {
     if (issues.contains(FormIssue.bentKnee)) {
       return 'The knee of the lifted leg was bent.';
     }
-    if ((rep.sideRatio ?? 1) < 0.7) {
+    if (_sidesDiffer && (rep.sideRatio ?? 1) < _clearDifference) {
       return rep.leftDeg! < rep.rightDeg!
           ? 'Smaller range on your left side.'
           : 'Smaller range on your right side.';

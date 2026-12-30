@@ -11,12 +11,14 @@ SessionReport _report(List<PoseFrame> frames, String exerciseId) =>
     );
 
 final List<ArmRep> _good = List<ArmRep>.filled(5, const ArmRep(seconds: 6.6));
+
+/// Clearly smaller on the right and clearly fading.
 const List<ArmRep> _mediocre = <ArmRep>[
-  ArmRep(left: 60, right: 45, seconds: 3.6),
-  ArmRep(left: 56, right: 41, seconds: 3.6),
-  ArmRep(left: 50, right: 36, seconds: 3.5),
-  ArmRep(left: 44, right: 32, seconds: 3.4),
-  ArmRep(left: 40, right: 28, seconds: 3.4),
+  ArmRep(left: 64, right: 42, seconds: 3.6),
+  ArmRep(left: 60, right: 39, seconds: 3.6),
+  ArmRep(left: 50, right: 33, seconds: 3.5),
+  ArmRep(left: 42, right: 27, seconds: 3.4),
+  ArmRep(left: 38, right: 25, seconds: 3.4),
 ];
 
 /// Sessions that together reach every branch of the report.
@@ -140,9 +142,9 @@ void main() {
       section(ReportSectionKind.timing).evidence['back_s'],
       closeTo(comparison.backS!, 0.051),
     );
-    // The parametric arms travel 60 and 45 degrees in the first repetition.
-    expect(comparison.repetitions.first.leftDeg, greaterThan(45));
-    expect(comparison.repetitions.first.leftDeg, lessThan(60));
+    // The parametric arms travel 64 and 42 degrees in the first repetition.
+    expect(comparison.repetitions.first.leftDeg, greaterThan(48));
+    expect(comparison.repetitions.first.leftDeg, lessThan(64));
   });
 
   final RegExp number = RegExp(r'\d+(?:\.\d+)?');

@@ -120,9 +120,12 @@ final class MovementComparison {
   /// Machine-readable reasons for anything below high confidence.
   final List<ReasonCode> reasons;
 
-  /// Share of frames in which every needed landmark could be trusted.
+  /// Share of frames in which every needed landmark could be trusted, between
+  /// the first and the last stable view of the body.
   final double coverage;
   final double samplingHz;
+
+  /// Seconds between those two moments.
   final double durationS;
   final int trackingJumps;
 
@@ -258,7 +261,7 @@ MovementComparison compareToReference({
         reasons: reasons,
         coverage: signals.coverage.coverage,
         samplingHz: signals.samplingHz,
-        durationS: times.isEmpty ? 0 : (times.last - origin) / 1000,
+        durationS: signals.durationS,
         trackingJumps: signals.discontinuities,
         match: match,
         similarity: similarity,
@@ -274,7 +277,11 @@ MovementComparison compareToReference({
         ),
       );
 
-  if (signals.coverage.level == ConfidenceLevel.insufficient) {
+  // A repetition is accepted only when its own tracking has no long gap. Low
+  // coverage around the repetitions therefore limits the confidence and does
+  // not remove them.
+  if (signals.coverage.level == ConfidenceLevel.insufficient &&
+      !_isOnlyLowCoverage(signals.coverage)) {
     return result(
       confidence: ConfidenceLevel.insufficient,
       reasons: signals.coverage.reasons,
@@ -389,6 +396,14 @@ MovementComparison compareToReference({
   discarded.sort((DiscardedMovement a, DiscardedMovement b) =>
       a.startTimestampMs.compareTo(b.startTimestampMs));
 
+  if (repetitions.isEmpty &&
+      signals.coverage.level == ConfidenceLevel.insufficient) {
+    return result(
+      confidence: ConfidenceLevel.insufficient,
+      reasons: signals.coverage.reasons,
+    );
+  }
+
   final bool lostRepetitions = discarded.any((DiscardedMovement movement) =>
       movement.reason == DiscardReason.trackingGap);
   final List<ReasonCode> reasons = <ReasonCode>[
@@ -436,6 +451,10 @@ MovementComparison compareToReference({
     ],
   );
 }
+
+bool _isOnlyLowCoverage(CoverageAssessment coverage) =>
+    coverage.validFrames > 0 &&
+    !coverage.reasons.contains(ReasonCode.lowSamplingRate);
 
 double _finiteShare(List<double> values) => values.isEmpty
     ? 0
