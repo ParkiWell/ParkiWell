@@ -33,8 +33,12 @@ mixin UpdatesWhileShown<T extends StatefulWidget> on State<T> {
     }
   }
 
+  /// Runs when another tab or another page covers this one.
+  void onHidden() {}
+
   void _onTickerMode() {
-    if (_isBehind && _isShown) updateWhenShown();
+    if (!_isShown) return onHidden();
+    if (_isBehind) updateWhenShown();
   }
 
   void _listen() {

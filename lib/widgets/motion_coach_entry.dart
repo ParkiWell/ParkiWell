@@ -26,13 +26,25 @@ void openMotionCoach(BuildContext context, {bool showsRoutines = false}) {
 /// It reads the records when it is built. The page that shows it builds it again
 /// after they changed.
 class MotionCoachEntry extends StatelessWidget {
-  const MotionCoachEntry({super.key, this.isFilled = false, this.reason});
+  const MotionCoachEntry({
+    super.key,
+    this.isFilled = false,
+    this.reason,
+    this.progress,
+    this.now,
+  });
 
   /// See [MotionCoachCard.isFilled].
   final bool isFilled;
 
   /// See [MotionCoachCard.reason].
   final String? reason;
+
+  /// See [MotionCoachCard.progress].
+  final Widget? progress;
+
+  /// The time on the page that shows the card. Null for the current time.
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +57,8 @@ class MotionCoachEntry extends StatelessWidget {
       // A person who has not started yet has no next exercise to give a
       // reason for.
       reason: next == null ? null : reason,
-      doneToday: motionCoachDoneOn(sessions, DateTime.now()),
+      progress: progress,
+      doneToday: motionCoachDoneOn(sessions, now ?? DateTime.now()),
       next: next,
       onOpenNext: next == null
           ? null
@@ -58,12 +71,6 @@ class MotionCoachEntry extends StatelessWidget {
     );
   }
 }
-
-/// Whether [session] is an exercise or a routine of Motion Coach, with or
-/// without the camera.
-bool isMotionCoachSession(Map<String, dynamic> session) =>
-    '${session['video_id']}'.startsWith(motionSessionIdPrefix) &&
-    !isOtherMovement(session);
 
 bool hasUsedMotionCoach(Iterable<Map<String, dynamic>> sessions) =>
     sessions.any(isMotionCoachSession);
