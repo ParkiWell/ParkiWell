@@ -550,8 +550,7 @@ class Singleton extends ChangeNotifier {
   int get healthDataVersion => _records.healthDataVersion;
   LongitudinalAnalyticsResult get longitudinalInsights =>
       _records.longitudinalInsights;
-  void sortTime({bool descending = true}) =>
-      _records.sortTime(descending: descending);
+  void sortTime() => _records.sortTime();
 
   Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
