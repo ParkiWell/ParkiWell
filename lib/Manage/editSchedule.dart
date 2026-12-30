@@ -407,7 +407,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     });
     final words = switch (index) {
       2 => describeSchedule(context, entry),
-      3 => joinWords([for (final time in entry.times) time.format(context)]),
+      3 => joinWords([
+        for (final time in entry.times) timeOfDayText(context, time),
+      ]),
       _ => value,
     };
     return words.isEmpty ? 'None' : words;
@@ -559,7 +561,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
                     'You can turn them on for all your medications.',
                   ReminderState.on when _times.isEmpty =>
                     "You'll get one at "
-                        '${reminders.defaultTime.format(context)}, the default '
+                        '${timeOfDayText(context, reminders.defaultTime)}, the default '
                         'reminder time.',
                   ReminderState.on => "You'll get one at each dose time.",
                   ReminderState.incomplete =>
@@ -646,7 +648,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
             for (final preset in _presets)
               ChoiceTile(
                 label: preset.label,
-                detail: preset.time.format(context),
+                detail: timeOfDayText(context, preset.time),
                 selected: _times.contains(preset.time),
                 exclusive: false,
                 onTap: () => _toggleTime(preset.time),
@@ -654,7 +656,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
             for (final time in custom)
               ChoiceTile(
                 label: 'Custom time',
-                detail: time.format(context),
+                detail: timeOfDayText(context, time),
                 selected: _times.contains(time),
                 exclusive: false,
                 onTap: () => _toggleTime(time),

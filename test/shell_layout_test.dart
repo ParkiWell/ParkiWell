@@ -281,7 +281,7 @@ void main() {
   testWidgets('a link opens a tab with the view that it names', (tester) async {
     await pumpShell(tester, size: const Size(402, 874));
     Future<void> settle() async {
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
     }

@@ -385,7 +385,9 @@ void main() {
       }
       await tester.pump();
       expect(
-        find.text('Monday, Wednesday, and Friday at 8:00 AM and 6:00 PM'),
+        find.text(
+          'Monday, Wednesday, and Friday at 8:00\u00A0AM and 6:00\u00A0PM',
+        ),
         findsOneWidget,
       );
       await tapLive(tester, find.text('Save medication'));
@@ -542,9 +544,9 @@ void main() {
       addMedication('a', 'Levodopa', times: '08:00');
       addRecord('x', on(2, 8), takenAt: on(2, 9, 15));
       await pumpScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      expect(find.text('Scheduled for 8:00 AM'), findsWidgets);
+      expect(find.text('Scheduled for 8:00\u00A0AM'), findsWidgets);
 
-      await tapLive(tester, find.text('Taken at 9:15 AM'));
+      await tapLive(tester, find.text('Taken at 9:15\u00A0AM'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit time taken'));
       await tester.pumpAndSettle();
@@ -561,7 +563,7 @@ void main() {
       expect(DateTime.parse('${event['scheduled_at']}').toLocal(), on(2, 8));
       expect(DateTime.parse('${event['taken_at']}').toLocal(), on(2, 9, 20));
       await settle(tester);
-      expect(find.text('Taken at 9:20 AM'), findsOneWidget);
+      expect(find.text('Taken at 9:20\u00A0AM'), findsOneWidget);
       await tester.pumpAndSettle();
       await waitForSaves(tester);
     });
@@ -694,7 +696,7 @@ void main() {
       // An old dose without a record was not taken just now.
       await tapLive(tester, find.text('Not recorded').last);
       await tester.pumpAndSettle();
-      expect(find.text('Taken at 12:00 AM'), findsWidgets);
+      expect(find.text('Taken at 12:00\u00A0AM'), findsWidgets);
       expect(find.text('Taken just now'), findsNothing);
       await tapLive(tester, find.text('Mark as skipped'));
       expect(singleton.medicationEvents, hasLength(5));

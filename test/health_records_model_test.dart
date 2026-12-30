@@ -23,10 +23,12 @@ void main() {
                 builder: (context) {
                   for (final hour in [0, 7, 12, 19]) {
                     final time = DateTime(2026, 3, 9, hour, 5);
-                    // Other widgets ask the framework for the same time.
+                    // The format of the framework, on one line.
                     expect(
                       clockTime(context, time),
-                      TimeOfDay.fromDateTime(time).format(context),
+                      TimeOfDay.fromDateTime(
+                        time,
+                      ).format(context).replaceFirst(' ', '\u00A0'),
                     );
                   }
                   return Text(clockTime(context, DateTime(2026, 3, 9, 19, 29)));
@@ -35,7 +37,7 @@ void main() {
             ),
           ),
         );
-        expect(find.text(is24Hour ? '19:29' : '7:29 PM'), findsOneWidget);
+        expect(find.text(is24Hour ? '19:29' : '7:29\u00A0PM'), findsOneWidget);
       }
     });
 

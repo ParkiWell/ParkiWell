@@ -9,7 +9,6 @@ import 'package:parkiwell/legal/legal_consent.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_report_source_sheet.dart';
 import 'package:parkiwell/services/today_plan.dart';
-import 'package:parkiwell/settings/reminder_time_sheet.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/app_feedback.dart';
 import 'package:parkiwell/widgets/app_modal.dart';
@@ -135,11 +134,6 @@ void main() {
           initialTime: const TimeOfDay(hour: 8, minute: 0),
           title: 'Time',
         ),
-      ),
-      (
-        'Cancel',
-        (context) =>
-            showReminderTimeSheet(context, const TimeOfDay(hour: 8, minute: 0)),
       ),
     ];
 

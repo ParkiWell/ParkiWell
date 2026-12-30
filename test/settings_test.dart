@@ -91,12 +91,15 @@ void main() {
     test('use a 12-hour clock', () {
       expect(
         clockText(DateTime(2026, 1, 1, 0, 5), is24Hour: false),
-        '12:05 AM',
+        '12:05\u00A0AM',
       );
-      expect(clockText(DateTime(2026, 1, 1, 12), is24Hour: false), '12:00 PM');
+      expect(
+        clockText(DateTime(2026, 1, 1, 12), is24Hour: false),
+        '12:00\u00A0PM',
+      );
       expect(
         clockText(DateTime(2026, 1, 1, 14, 40), is24Hour: false),
-        '2:40 PM',
+        '2:40\u00A0PM',
       );
       expect(clockText(DateTime(2026, 1, 1, 14, 40), is24Hour: true), '14:40');
       expect(clockText(DateTime(2026, 1, 1, 8, 5), is24Hour: true), '08:05');
@@ -128,14 +131,14 @@ void main() {
     test('gives the time only of a backup that happened', () {
       final done = status(account(lastBackup: last));
       expect(done.title, 'Records backed up');
-      expect(done.detail, 'Your last backup was today at 2:40 PM.');
+      expect(done.detail, 'Your last backup was today at 2:40\u00A0PM.');
       expect(status(account()).title, 'Not backed up yet');
     });
 
     test('says when this device last read the account', () {
       final checkedAt = DateTime(2026, 12, 28, 9, 40);
       final done = status(account(lastBackup: last, checkedAt: checkedAt));
-      expect(done.checked, 'Checked with your account today at 9:40 AM.');
+      expect(done.checked, 'Checked with your account today at 9:40\u00A0AM.');
       // One time is enough for records that are in both places.
       expect(done.detail, isNot(contains('2:40')));
       expect(done.detail, contains('on this device and in your account'));
@@ -1007,7 +1010,7 @@ void main() {
         find.text('Used for 1 medication without a dose time.'),
         findsOneWidget,
       );
-      expect(find.text('9:00 AM'), findsOneWidget);
+      expect(find.text('9:00\u00A0AM'), findsOneWidget);
       expect(await MedicationReminderService().remindersEnabled(), isTrue);
     });
   });

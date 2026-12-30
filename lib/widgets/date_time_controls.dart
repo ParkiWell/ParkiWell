@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
 import 'adaptive_layout.dart';
 import 'app_feedback.dart' show SaveErrorLine;
@@ -155,7 +156,7 @@ class _TimeSheetState extends State<_TimeSheet> {
     final large = usesLargeText(context);
     // Pinned on a small phone, it would hide the last pair of buttons.
     final cancelScrolls = large || MediaQuery.sizeOf(context).height < 600;
-    final time = _time.format(context);
+    final time = timeOfDayText(context, _time);
     NudgeButton nudge(String label, String short, int minutes) => NudgeButton(
       label: label,
       shortLabel: short,

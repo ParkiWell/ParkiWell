@@ -34,7 +34,10 @@ void main() {
     await home.pump(tester);
 
     expect(home.inCard(find.text('Levodopa')), findsOneWidget);
-    expect(find.text('Scheduled for 8:00 AM, in 40 minutes'), findsOneWidget);
+    expect(
+      find.text('Scheduled for 8:00\u00A0AM, in 40 minutes'),
+      findsOneWidget,
+    );
 
     await home.tapAndSave(tester, take());
     await waitUntil(tester, () => home.shows('Undo'));
@@ -54,7 +57,7 @@ void main() {
     expect(DateTime.parse(event['taken_at'] as String).toLocal(), home.now);
 
     await tester.pump(const Duration(milliseconds: 400));
-    expect(home.inCard(find.text('Taken at 7:20 AM')), findsOneWidget);
+    expect(home.inCard(find.text('Taken at 7:20\u00A0AM')), findsOneWidget);
     expect(home.inCard(find.text('Levodopa')), findsOneWidget);
     expect(
       home.inCard(find.text("All of today's doses are recorded")),
@@ -94,7 +97,10 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Undo'), findsNothing);
-    expect(home.inCard(find.text('Next dose at 12:00 PM')), findsOneWidget);
+    expect(
+      home.inCard(find.text('Next dose at 12:00\u00A0PM')),
+      findsOneWidget,
+    );
     expect(tester.getSize(find.byType(MedicationCard)).height, height);
   });
 
@@ -147,7 +153,8 @@ void main() {
     });
     await waitUntil(
       tester,
-      () => home.inCard(find.text('Taken at 7:20 AM')).evaluate().isNotEmpty,
+      () =>
+          home.inCard(find.text('Taken at 7:20\u00A0AM')).evaluate().isNotEmpty,
     );
     await tester.runAsync(() => tester.tapAt(button));
     expect(home.store.medicationEvents, hasLength(1));
@@ -155,13 +162,13 @@ void main() {
     // The next dose has just rolled in and is still settling.
     await waitUntil(
       tester,
-      () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
+      () => home.shows('Scheduled for 7:30\u00A0AM, in 10 minutes'),
     );
     await tester.runAsync(() => tester.tapAt(button));
     await home.wait(tester, kTouchSettle);
     expect(home.store.medicationEvents, hasLength(1));
     expect(
-      home.inCard(find.text('Levodopa marked as taken at 7:20 AM')),
+      home.inCard(find.text('Levodopa marked as taken at 7:20\u00A0AM')),
       findsOneWidget,
     );
 
@@ -191,14 +198,14 @@ void main() {
     await home.tapAndSave(tester, take());
     await waitUntil(
       tester,
-      () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
+      () => home.shows('Scheduled for 7:30\u00A0AM, in 10 minutes'),
     );
     await home.wait(tester, kTouchSettle);
 
     await tester.runAsync(() => tester.tapAt(button));
     await waitUntil(tester, () => home.shows('Record another dose?'));
     expect(
-      find.text('Levodopa is already recorded as taken at 7:20 AM.'),
+      find.text('Levodopa is already recorded as taken at 7:20\u00A0AM.'),
       findsOneWidget,
     );
     expect(home.store.medicationEvents, hasLength(1));
@@ -218,7 +225,9 @@ void main() {
     await home.tapAndSave(tester, take());
     await waitUntil(tester, () => home.shows('Record another dose?'));
     expect(
-      find.text('Levodopa (100 mg) is already recorded as taken at 7:00 AM.'),
+      find.text(
+        'Levodopa (100 mg) is already recorded as taken at 7:00\u00A0AM.',
+      ),
       findsOneWidget,
     );
   });
@@ -313,11 +322,14 @@ void main() {
     home.addMedication('m1', 'Levodopa', '08:00');
     await home.pump(tester);
 
-    expect(home.inCard(find.text('Scheduled for 8:00 AM')), findsOneWidget);
+    expect(
+      home.inCard(find.text('Scheduled for 8:00\u00A0AM')),
+      findsOneWidget,
+    );
     expect(home.inCard(find.text('Not recorded')), findsOneWidget);
     await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
-    await home.tapAndSave(tester, find.text('Taken at 8:00 AM'));
+    await home.tapAndSave(tester, find.text('Taken at 8:00\u00A0AM'));
     await waitUntil(tester, () => home.store.medicationEvents.isNotEmpty);
     await tester.pump(kTouchSettle);
 
@@ -398,7 +410,7 @@ void main() {
     );
     await home.pump(tester);
     expect(home.inCard(find.text('1 dose taken, 1 skipped')), findsOneWidget);
-    expect(find.text('Next dose tomorrow at 8:00 AM'), findsOneWidget);
+    expect(find.text('Next dose tomorrow at 8:00\u00A0AM'), findsOneWidget);
   });
 
   testWidgets('a line of the day records its dose and offers the way back', (
@@ -420,7 +432,10 @@ void main() {
     // message, in reach from every scroll position.
     expect(home.inCard(find.text('Levodopa')), findsOneWidget);
     expect(home.inCard(find.text('Undo')), findsNothing);
-    expect(find.text('Vitamin D marked as taken at 7:20 AM.'), findsOneWidget);
+    expect(
+      find.text('Vitamin D marked as taken at 7:20\u00A0AM.'),
+      findsOneWidget,
+    );
 
     await home.wait(tester, DoseRecorder.defaultSettle);
     await home.tapAndSave(tester, find.text('Undo'));
@@ -470,7 +485,10 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     debugOnRebuildDirtyWidget = null;
 
-    expect(find.text('Scheduled for 8:00 AM, in 39 minutes'), findsOneWidget);
+    expect(
+      find.text('Scheduled for 8:00\u00A0AM, in 39 minutes'),
+      findsOneWidget,
+    );
     expect(rebuilt, isNot(contains(TodayTimeline)));
     expect(rebuilt, isNot(contains(HomeScreen)));
   });

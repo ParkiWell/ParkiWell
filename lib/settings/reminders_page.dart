@@ -10,8 +10,8 @@ import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart';
 import '../widgets/app_page.dart';
+import '../widgets/date_time_controls.dart';
 import '../widgets/empty_state.dart';
-import 'reminder_time_sheet.dart';
 import 'settings_widgets.dart';
 
 typedef _ReminderSlot = ({String name, int weekday, TimeOfDay time});
@@ -168,7 +168,11 @@ class _RemindersPageState extends State<RemindersPage> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showReminderTimeSheet(context, _time);
+    final picked = await showParkiWellTimePicker(
+      context: context,
+      initialTime: _time,
+      title: 'Default reminder time',
+    );
     if (picked == null) return;
     await _reminders.setReminderTime(picked);
     await _reminders.syncFromSchedule(_singleton.schedule);
@@ -200,7 +204,7 @@ class _RemindersPageState extends State<RemindersPage> {
     if (days == 0 && passedToday) days = 7;
     final day = DateTime(now.year, now.month, now.day + days);
     return '${names.join(', ')}\n${sentence(relativeDay(day, now))} at '
-        '${next.time.format(context)}';
+        '${timeOfDayText(context, next.time)}';
   }
 
   static const int _maximumListed = 5;
@@ -223,7 +227,7 @@ class _RemindersPageState extends State<RemindersPage> {
         for (final reminder in missing.take(_maximumListed))
           '${reminder.names.join(', ')}, '
               '${reminder.weekday == null ? 'every day' : _weekdays[reminder.weekday! - 1]} '
-              'at ${reminder.time.format(context)}',
+              'at ${timeOfDayText(context, reminder.time)}',
         if (rest > 0) 'And $rest more',
       ].join('\n'),
       actionLabel: status.exceedsLimit ? null : 'Try again',
@@ -290,7 +294,7 @@ class _RemindersPageState extends State<RemindersPage> {
                     if (_enabled)
                       ValueRow(
                         title: 'Default time',
-                        value: _time.format(context),
+                        value: timeOfDayText(context, _time),
                         subtitle: _defaultTimeNote(hasMedications),
                         onTap: _pickTime,
                       ),

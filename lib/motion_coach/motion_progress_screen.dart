@@ -151,8 +151,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
             borderRadius: BorderRadius.circular(24),
             onSelected: (bool export) =>
                 unawaited(export ? _export() : _confirmClear()),
-            itemBuilder: (BuildContext context) => const <PopupMenuEntry<bool>>[
-              PopupMenuItem<bool>(
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<bool>>[
+              const PopupMenuItem<bool>(
                 padding: AppSpace.menuItem,
                 value: true,
                 child: Text('Export results'),
@@ -160,7 +160,10 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
               PopupMenuItem<bool>(
                 padding: AppSpace.menuItem,
                 value: false,
-                child: Text('Delete all results'),
+                child: Text(
+                  'Delete all results',
+                  style: TextStyle(color: context.colors.error),
+                ),
               ),
             ],
             child: const _MenuGlyph(),

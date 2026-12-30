@@ -159,7 +159,7 @@ void main() {
     singleton.recoverySessions.add(oneOfEach().last);
     await pumpHistory(tester);
     expect(rows(tester), ['Walk with Sam']);
-    expect(find.text('Other movement · 8:05 AM'), findsOneWidget);
+    expect(find.text('Other movement · 8:05\u00A0AM'), findsOneWidget);
     // One kind needs no filter, and nothing here has a Motion Coach result.
     expect(find.text('Type'), findsNothing);
     expect(find.text('Motion Coach results'), findsNothing);

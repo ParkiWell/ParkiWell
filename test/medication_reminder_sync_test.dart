@@ -404,7 +404,7 @@ void main() {
       await pump(tester);
       expect(find.text("1 reminder couldn't be set"), findsOneWidget);
       expect(
-        find.textContaining('Levodopa, every day at 8:00 PM'),
+        find.textContaining('Levodopa, every day at 8:00\u00A0PM'),
         findsOneWidget,
       );
       expect(state(), ReminderState.incomplete);

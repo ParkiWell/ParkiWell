@@ -175,7 +175,7 @@ void main() {
       home.choose(choice.chosen, first: choice.first);
       await home.pump(tester);
       expect(
-        home.inCard(find.text('Next dose at 1:00 PM')),
+        home.inCard(find.text('Next dose at 1:00\u00A0PM')),
         findsOneWidget,
         reason: '${choice.chosen} ${choice.first}',
       );
@@ -404,7 +404,10 @@ void main() {
       await tester.pumpAndSettle();
       navigator.pop();
       await tester.pumpAndSettle();
-      expect(home.inCard(find.text('Next dose at 1:00 PM')), findsOneWidget);
+      expect(
+        home.inCard(find.text('Next dose at 1:00\u00A0PM')),
+        findsOneWidget,
+      );
       expect(
         tester.getSize(find.byType(MedicationCard)).height,
         lessThanOrEqualTo(68),
@@ -795,7 +798,7 @@ void main() {
     home.addSymptom(at(8, 30), 'Tremor: left hand');
     home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
     await home.pump(tester);
-    expect(find.text('Latest: Tremor, mild, 8:30 AM'), findsOneWidget);
+    expect(find.text('Latest: Tremor, mild, 8:30\u00A0AM'), findsOneWidget);
     expect(find.textContaining('left hand'), findsNothing);
   });
 

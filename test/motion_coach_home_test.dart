@@ -224,6 +224,8 @@ void main() {
     expect(find.text('Counts and compares'), findsNWidgets(3));
     expect(find.text('Without the camera'), findsNothing);
 
+    // A list ignores touches for a moment after it appears.
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Standing'));
     await tester.pump();
     expect(find.text('Toe lifts'), findsNothing);

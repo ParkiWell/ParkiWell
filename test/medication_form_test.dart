@@ -102,7 +102,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('1 tablet\nEvery day at 8:00 AM'),
+        find.text('1 tablet\nEvery day at 8:00\u00A0AM'),
         findsOneWidget,
         reason: 'It says which one that is.',
       );
@@ -156,13 +156,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Monday and Thursday at'), findsOneWidget);
 
-    await tester.tap(find.text('3:20 PM'));
+    await tester.tap(find.text('3:20\u00A0PM'));
     await tester.pumpAndSettle();
-    expect(find.text('Monday and Thursday at 8:00 AM'), findsOneWidget);
-    await tester.tap(find.text('3:20 PM'));
+    expect(find.text('Monday and Thursday at 8:00\u00A0AM'), findsOneWidget);
+    await tester.tap(find.text('3:20\u00A0PM'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Monday and Thursday at 8:00 AM and 3:20 PM'),
+      find.text('Monday and Thursday at 8:00\u00A0AM and 3:20\u00A0PM'),
       findsOneWidget,
     );
   });
@@ -192,8 +192,8 @@ void main() {
       expect(
         find.text(
           'Dose times\n'
-          'On the other device: 8:00 AM and 6:00 PM\n'
-          'Here: 8:00 AM and 12:00 PM',
+          'On the other device: 8:00\u00A0AM and 6:00\u00A0PM\n'
+          'Here: 8:00\u00A0AM and 12:00\u00A0PM',
         ),
         findsOneWidget,
       );
