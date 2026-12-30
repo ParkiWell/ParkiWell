@@ -422,6 +422,9 @@ class Singleton extends ChangeNotifier {
   /// See [AccountState.isGuest].
   bool get isGuest => _account.isGuest;
   bool get hasProfile => _account.hasProfile;
+
+  /// Whether a guest used an account before. It can still have their records.
+  bool get hasLeftAccount => _account.leftAccount != null;
   bool get hasPersonalName => _account.hasPersonalName;
   String? get firstName => _account.firstName;
   Future<void> setUID(String uid) => _account.setUID(uid);

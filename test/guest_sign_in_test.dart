@@ -283,6 +283,7 @@ void main() {
     Future<void> leave() async {
       await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
       expect(await singleton.continueWithoutAccount(), isTrue);
+      expect(singleton.hasLeftAccount, isTrue);
     }
 
     Map<String, List<Map<String, Object?>>> rows() => {
