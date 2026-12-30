@@ -10,7 +10,7 @@ import '../Manage/editLog.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/saved_symptom.dart';
-import '../Manage/settling_recorder.dart';
+import '../Manage/record_doses.dart';
 import '../Manage/symptom_row.dart';
 import '../home/dose_recorder.dart' show DoseMark;
 import '../services/custom_symptoms.dart';

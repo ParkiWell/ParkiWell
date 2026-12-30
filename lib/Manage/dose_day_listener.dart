@@ -2,16 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../home/dose_recorder.dart' show DoseMark;
+import '../home/dose_recorder.dart';
 import '../services/today_plan.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
-import 'settling_recorder.dart';
 
 /// Holds the doses of the day for a screen, and keeps them right as the
 /// records change and as time passes.
 mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
-  final SettlingRecorder recorder = SettlingRecorder();
+  final DoseRecorder recorder = DoseRecorder();
   late final AppLifecycleListener _lifecycle;
   Timer? _clock;
 

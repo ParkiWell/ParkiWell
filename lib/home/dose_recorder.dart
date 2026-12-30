@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/dose_changes.dart';
@@ -102,14 +104,22 @@ class DoseReport {
   }
 }
 
-/// Records answers about doses, one at a time for each dose.
+/// Records answers about doses for one screen, and ignores taps that follow
+/// too closely.
 ///
-/// A second tap on a dose that is still being saved is ignored, so a tremor
-/// double tap makes one record.
+/// A recorded dose moves the page, and the button of another medication can
+/// arrive under the finger. A tremor can turn one tap into two, so no other
+/// answer is accepted until [settle] has passed.
 class DoseRecorder extends ChangeNotifier {
-  DoseRecorder() {
+  DoseRecorder({this.settle = defaultSettle}) {
     _store.addListener(_dropOldReceipt);
   }
+
+  static const Duration defaultSettle = Duration(milliseconds: 1200);
+
+  /// How long the next answer is ignored after one was given.
+  final Duration settle;
+  Timer? _settling;
 
   final Singleton _store = Singleton();
   final Set<String> _saving = {};
@@ -122,19 +132,37 @@ class DoseRecorder extends ChangeNotifier {
   /// for the end, so doses taken together leave the screen together.
   bool get isSaving => _saving.isNotEmpty;
 
+  /// True while a tap can still belong to the last answer. No dose is saved
+  /// then, and a screen opens no recording options.
+  bool get isSettling => _settling != null || isSaving;
+
+  void _settle() {
+    _settling?.cancel();
+    _settling = settle > Duration.zero ? Timer(settle, _endSettling) : null;
+  }
+
+  void _endSettling() {
+    _settling?.cancel();
+    _settling = null;
+    if (!_disposed) notifyListeners();
+  }
+
   /// Saves [mark] for [doses]. A dose with a record is changed, and one without
-  /// is recorded. Returns null when every dose is still being saved.
+  /// is recorded. Returns null when the answer was ignored, see [isSettling].
   Future<DoseReport?> save(
     List<PlannedDose> doses,
     DoseMark mark, {
     required DateTime now,
     DateTime? takenAt,
   }) async {
+    if (isSettling) return null;
+    // It starts before the save, because the store notifies its listeners first
+    // and a screen reads isSettling when it hears from them.
+    _settle();
     final accepted = [
       for (final dose in doses)
         if (_saving.add(dose.key)) dose,
     ];
-    if (accepted.isEmpty) return null;
     notifyListeners();
 
     final time = takenAt ?? now;
@@ -161,6 +189,10 @@ class DoseRecorder extends ChangeNotifier {
           takenAt: mark == DoseMark.taken ? time : null,
           changes: changes,
         );
+      } else {
+        // Nothing moved, so the person can answer again at once.
+        _settling?.cancel();
+        _settling = null;
       }
       if (!_disposed) notifyListeners();
     }
@@ -198,6 +230,9 @@ class DoseRecorder extends ChangeNotifier {
   Future<DoseReport?> undoLast() async {
     final last = _receipt;
     if (last == null || isSaving) return null;
+    // Undo is an answer to the last one, so it does not wait for the end of it.
+    _settling?.cancel();
+    _settling = null;
     _saving.addAll(last.doses.map((dose) => dose.key));
     notifyListeners();
     try {
@@ -230,6 +265,7 @@ class DoseRecorder extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settling?.cancel();
     _store.removeListener(_dropOldReceipt);
     super.dispose();
   }

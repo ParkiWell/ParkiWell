@@ -40,7 +40,7 @@ void main() {
     store.schedule.clear();
     store.scheduleIDs.clear();
     store.medicationEvents.clear();
-    recorder = DoseRecorder();
+    recorder = DoseRecorder(settle: Duration.zero);
   });
   tearDown(() => recorder.dispose());
 
@@ -114,6 +114,42 @@ void main() {
       expect(store.medicationEvents, hasLength(1));
       expect(reports[1], isNull);
       expect(reports[2]!.refused, isNotEmpty);
+    });
+
+    test('an answer keeps the recorder closed until it has settled', () async {
+      addMedication('Levodopa', '08:00');
+      addMedication('Rasagiline', '09:00');
+      final slow = DoseRecorder(settle: const Duration(milliseconds: 60));
+      addTearDown(slow.dispose);
+      final [first, second] = dosesAt(at(9));
+
+      await slow.save([first], DoseMark.taken, now: at(9));
+      expect(slow.isSettling, isTrue);
+      expect(await slow.save([second], DoseMark.taken, now: at(9)), isNull);
+      expect(store.medicationEvents, hasLength(1));
+
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(slow.isSettling, isFalse);
+      expect(await slow.save([second], DoseMark.taken, now: at(9)), isNotNull);
+      expect(store.medicationEvents, hasLength(2));
+    });
+
+    test('Undo and a refused answer open the recorder at once', () async {
+      addMedication('Levodopa', '08:00');
+      final slow = DoseRecorder();
+      addTearDown(slow.dispose);
+      await slow.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
+      expect((await slow.undoLast())!.isComplete, isTrue);
+      expect(slow.isSettling, isFalse);
+
+      final refused = await slow.save(
+        dosesAt(at(9)),
+        DoseMark.taken,
+        now: at(9),
+        takenAt: at(10),
+      );
+      expect(refused!.refused.keys, [DoseResult.futureTime]);
+      expect(slow.isSettling, isFalse);
     });
 
     test('one more dose outside the schedule is a separate record', () async {

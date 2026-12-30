@@ -157,7 +157,6 @@ class _HomeScreenState extends State<HomeScreen> {
     DoseMark mark, {
     DateTime? takenAt,
   }) async {
-    if (_recorder.isSaving) return;
     final report = await _recorder.save(
       doses,
       mark,
@@ -186,6 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openDoses(List<PlannedDose> doses) async {
+    if (_recorder.isSettling) return;
     final answer = await showDoseSheet(
       context,
       doses,

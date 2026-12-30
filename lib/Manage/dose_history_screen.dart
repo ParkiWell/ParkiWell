@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../home/dose_recorder.dart' show DoseRecorder;
 import '../home/dose_words.dart';
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
@@ -12,7 +13,7 @@ import 'day_words.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'record_filter.dart';
-import 'settling_recorder.dart';
+import 'record_doses.dart';
 
 /// The doses of the past, newest day first, with the scheduled ones that have
 /// no record. The list can be limited to one medication, to one status, or to
@@ -38,7 +39,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     DoseState.notRecorded: 'Not recorded',
   };
 
-  final SettlingRecorder _recorder = SettlingRecorder();
+  final DoseRecorder _recorder = DoseRecorder();
   late String? _medication = widget.scheduleId;
   DoseState? _status;
   int _dayCount = _step;

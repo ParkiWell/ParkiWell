@@ -7,9 +7,9 @@ import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
-import 'package:parkiwell/Manage/schedule.dart';
-import 'package:parkiwell/Manage/settling_recorder.dart';
 import 'package:parkiwell/Manage/record_summary.dart';
+import 'package:parkiwell/Manage/schedule.dart';
+import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
@@ -54,7 +54,7 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     await waitInRealTime(
       tester,
-      SettlingRecorder.settle + const Duration(milliseconds: 50),
+      DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
     );
     await tester.pump(const Duration(milliseconds: 500));
   }

@@ -20,7 +20,7 @@ import 'earlier_dose_sheet.dart';
 import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
-import 'settling_recorder.dart';
+import 'record_doses.dart';
 
 /// One medication: its next dose, its schedule, and its recent doses.
 class MedicationDetailScreen extends StatefulWidget {

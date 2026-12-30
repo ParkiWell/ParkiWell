@@ -11,6 +11,8 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'real_font.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -182,6 +184,64 @@ void main() {
     await tapAndSave(tester, target);
     await waitFor(tester, () => singleton.medicationEvents.length == 2);
   });
+
+  // Large text puts the button of one medication where the button of another
+  // one was before the page moved.
+  for (final (width, scale) in const [
+    (320.0, 1.5),
+    (320.0, 2.0),
+    (402.0, 2.0),
+  ]) {
+    testWidgets('a double tap in the day records one medication at width '
+        '$width and text $scale', (tester) async {
+      await loadAppFont();
+      now = DateTime(2026, 12, 23, 14);
+      const names = ['Rytary', 'Azilect', 'Amantadine', 'Ropinirole'];
+      for (var i = 0; i < names.length; i++) {
+        addMedication('m$i', names[i], '0${7 + i}:00');
+      }
+      final list = find.byType(TodayTimeline);
+      final buttons = find.descendant(
+        of: list,
+        matching: find.widgetWithText(FilledButton, 'Mark as taken'),
+      );
+
+      for (var index = 0; index < 3; index++) {
+        singleton.medicationEvents.clear();
+        singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+        await tester.pumpWidget(const SizedBox());
+        await pumpHome(tester, textScale: scale, size: Size(width, 874));
+        // The part of the list that holds the button is built and in view.
+        await tester.ensureVisible(buttons.at(index));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // A finger near the upper edge of the button.
+        final point =
+            tester.getTopLeft(buttons.at(index)) + const Offset(60, 8);
+        await tester.runAsync(() => tester.tapAt(point));
+        await waitFor(tester, () => shows('Undo'));
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.runAsync(() async {
+          await tester.tapAt(point);
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+        });
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(singleton.medicationEvents, hasLength(1), reason: names[index]);
+        expect(
+          find.text('Taken just now'),
+          findsNothing,
+          reason: 'The second tap must not open the recording options.',
+        );
+        // The pause can end on either clock.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1300)),
+        );
+        await tester.pump(const Duration(seconds: 3));
+      }
+    });
+  }
 
   testWidgets('doses due together are named and recorded together', (
     tester,

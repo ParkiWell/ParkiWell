@@ -20,7 +20,7 @@ import 'dose_history_screen.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
-import 'settling_recorder.dart';
+import 'record_doses.dart';
 
 /// Every saved medication with its schedule and its next dose.
 class ScheduleScreen extends StatefulWidget {
