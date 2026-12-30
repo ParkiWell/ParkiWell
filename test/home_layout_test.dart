@@ -64,7 +64,9 @@ void main() {
   test('an area is offered beside the first one only when it changes Home', () {
     const areas = CareFocus.values;
     for (final first in areas) {
-      final offered = HomeLayout.othersBeside(first);
+      final offered = HomeLayout.othersBeside(
+        Priorities(chosen: {first}, first: first),
+      );
       expect(offered, isNot(contains(first)));
       for (final area in areas) {
         if (area == first) continue;
@@ -85,10 +87,23 @@ void main() {
         }
       }
     }
-    expect(HomeLayout.othersBeside(CareFocus.medications), [
-      CareFocus.movement,
-      CareFocus.speech,
-    ]);
+    const medications = CareFocus.medications;
+    expect(
+      HomeLayout.othersBeside(
+        const Priorities(chosen: {medications}, first: medications),
+      ),
+      [CareFocus.movement, CareFocus.speech],
+    );
+    // One that is chosen already stays, so that it can be turned off.
+    expect(
+      HomeLayout.othersBeside(
+        const Priorities(
+          chosen: {medications, CareFocus.symptoms},
+          first: medications,
+        ),
+      ),
+      [CareFocus.symptoms, CareFocus.movement, CareFocus.speech],
+    );
   });
 
   group('for every choice of priorities', () {

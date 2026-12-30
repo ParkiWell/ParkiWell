@@ -96,6 +96,29 @@ void main() {
     );
   });
 
+  testWidgets('an area that is chosen can always be turned off', (
+    tester,
+  ) async {
+    await store.save({
+      CareFocus.movement,
+      CareFocus.symptoms,
+    }, first: CareFocus.movement);
+    await open(tester);
+    await tester.tap(find.text('Medications').first);
+    await tester.pumpAndSettle();
+    expect(store.selected, {CareFocus.medications, CareFocus.symptoms});
+
+    // Symptoms already come right after the medications, so the choice goes
+    // once it is taken back. The other areas then move up.
+    final tile = tester.getCenter(find.text('Symptoms').last);
+    await tester.tapAt(tile);
+    await tester.pump();
+    expect(find.text('Symptoms'), findsOneWidget);
+    await tester.tapAt(tile);
+    await tester.pumpAndSettle();
+    expect(store.selected, {CareFocus.medications});
+  });
+
   testWidgets('a new first area replaces the one before', (tester) async {
     await store.save({
       CareFocus.speech,
