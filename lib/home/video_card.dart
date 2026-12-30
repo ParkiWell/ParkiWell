@@ -51,9 +51,9 @@ class VideoCard extends StatelessWidget {
       progress: progress,
       isFilled: isFilled,
       main: PracticeAction(
-        'View session',
+        'View video',
         onOpen,
-        semanticLabel: 'View session, ${session.title}',
+        semanticLabel: 'View video, ${session.title}',
       ),
       other: PracticeAction(
         'All videos',

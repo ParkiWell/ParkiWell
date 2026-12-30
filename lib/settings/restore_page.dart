@@ -473,7 +473,8 @@ class _Contents extends StatelessWidget {
                     'and in your reminders if those are on. Turn off the ones '
                     'you no longer take.',
               if (plan.addedRecords > 0)
-                'Records you deleted after the export will be added again. '
+                'Records you deleted after the export will be added again'
+                    '${plan.counts[RecordKind.motion]!.deleted > 0 ? ', except Motion Coach results you deleted from your account' : ''}. '
                     'You can delete added records one at a time, but not all '
                     'at once.',
               'Your app settings do not change.',
@@ -483,7 +484,8 @@ class _Contents extends StatelessWidget {
                           'account.'
                     : "Your account couldn't be checked. If it has a newer "
                           'version of a record, or if you deleted the record '
-                          'there, the account decides at the next backup.',
+                          'there, the next backup applies that change to this '
+                          'device.',
             ],
           ),
         ],
@@ -532,7 +534,7 @@ class _Result extends StatelessWidget {
           "${counted(unreadable, 'record')} couldn't be read and "
               '${unreadable == 1 ? 'was' : 'were'} left out.',
         if (plan.added[RecordKind.medications]!.isNotEmpty)
-          'Check your medication schedule, and delete the medications you no '
+          'Check your medication schedule, and stop the medications you no '
               'longer take.',
       ],
     );

@@ -113,7 +113,7 @@ class RecordSummary {
       'ParkiWell app. It is not a clinical assessment.',
     );
     line(
-      'If a day has no record, nothing was entered. It does not mean that '
+      'If a day has no record, nothing was entered. This does not mean that '
       'there were no symptoms or that a dose was missed.',
     );
     if (mayBeIncomplete) {

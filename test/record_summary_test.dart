@@ -90,7 +90,7 @@ ParkiWell health summary
 December 10, 2026 to December 23, 2026
 
 This summary lists health information that a person recorded in the ParkiWell app. It is not a clinical assessment.
-If a day has no record, nothing was entered. It does not mean that there were no symptoms or that a dose was missed.
+If a day has no record, nothing was entered. This does not mean that there were no symptoms or that a dose was missed.
 
 Symptoms
 3 symptom entries on 2 days

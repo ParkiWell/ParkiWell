@@ -31,7 +31,7 @@ class SuggestedVideoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final large = usesLargeText(context);
-    final kind = 'Suggested ${session.kind.label.toLowerCase()} session';
+    final kind = 'Suggested ${session.kind.label.toLowerCase()} video';
     final title = Semantics(
       header: true,
       label: '$kind, ${session.title}',
@@ -43,8 +43,8 @@ class SuggestedVideoCard extends StatelessWidget {
       ),
     );
     final button = ModernButton(
-      text: 'View session',
-      semanticLabel: 'View session, ${session.title}',
+      text: 'View video',
+      semanticLabel: 'View video, ${session.title}',
       trailingIcon: AppIcons.forward,
       onPressed: onOpen,
     );

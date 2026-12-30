@@ -53,7 +53,7 @@ class _Invitation extends StatelessWidget {
         openSettingsPage<bool>(context, AccountScreen(startInSignIn: signIn));
     return StatusCard(
       title: isGuest
-          ? 'You need an account for posts'
+          ? 'Create an account to read and write posts'
           : 'Sign in to read and write posts',
       icon: AppIcons.community,
       leadsWithActions: true,
