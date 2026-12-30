@@ -88,7 +88,7 @@ void main() {
     await tapText(tester, 'Continue');
 
     expect(find.text('What would you like to focus on?'), findsOneWidget);
-    await tapText(tester, 'Movement exercises');
+    await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
 
     expect(find.text('Set your weekly goals'), findsOneWidget);
@@ -203,7 +203,7 @@ void main() {
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
-    await tapText(tester, 'Movement exercises');
+    await tapText(tester, 'Movement');
     await tapText(tester, 'Skip for now');
     expect(find.text('Set your weekly goals'), findsOneWidget);
     await tapText(tester, 'Skip for now');
