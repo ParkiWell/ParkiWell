@@ -94,11 +94,11 @@ class HealthRecords {
 
   /// The doses as every screen shows them, so a cleared one does not count.
   Iterable<MedicationAdherenceEvent> _medicationAdherenceEvents() => [
-    for (final (scheduleId: _, :name, :record) in doses.all)
+    for (final dose in doses.all)
       MedicationAdherenceEvent(
-        medicationName: name,
-        scheduledAt: record.scheduledAt,
-        takenAt: record.takenAt,
+        medicationName: dose.name,
+        scheduledAt: dose.record.scheduledAt,
+        takenAt: dose.record.takenAt,
       ),
   ];
 

@@ -18,6 +18,7 @@ import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/practice_week.dart' as practice;
 import 'package:parkiwell/services/restore_guard.dart';
@@ -536,20 +537,54 @@ class Singleton extends ChangeNotifier {
     String details,
     String days, {
     String doseTimes = '',
-  }) => _changes.saveSchedule(medName, details, days, doseTimes: doseTimes);
+    DateTime? now,
+  }) => _changes.saveSchedule(
+    medName,
+    details,
+    days,
+    doseTimes: doseTimes,
+    now: now,
+  );
+
+  /// See [RecordChanges.asksWhenTimesStart].
+  bool asksWhenTimesStart(
+    String scheduleId, {
+    required String days,
+    required String doseTimes,
+    DateTime? now,
+  }) => _changes.asksWhenTimesStart(
+    scheduleId,
+    days: days,
+    doseTimes: doseTimes,
+    now: now,
+  );
+
+  /// See [RecordChanges.updateScheduleEntryById].
   Future<bool> updateScheduleEntryById(
     String scheduleId,
     String medName,
     String details,
     String days, {
     String doseTimes = '',
+    NewTimesStart start = NewTimesStart.tomorrow,
+    DateTime? now,
   }) => _changes.updateScheduleEntryById(
     scheduleId,
     medName,
     details,
     days,
     doseTimes: doseTimes,
+    start: start,
+    now: now,
   );
+
+  /// See [RecordChanges.stopMedication].
+  Future<bool> stopMedication(String scheduleId, {DateTime? now}) =>
+      _changes.stopMedication(scheduleId, now: now);
+
+  /// See [RecordChanges.restartMedication].
+  Future<bool> restartMedication(String scheduleId, {DateTime? now}) =>
+      _changes.restartMedication(scheduleId, now: now);
   Future<bool> deleteScheduleEntryById(String scheduleId) =>
       _changes.deleteScheduleEntryById(scheduleId);
 
@@ -560,19 +595,32 @@ class Singleton extends ChangeNotifier {
     required DateTime now,
     DateTime? slot,
     DateTime? takenAt,
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
   }) => _changes.recordDose(
     scheduleId,
     mark: mark,
     now: now,
     slot: slot,
     takenAt: takenAt,
+    isConfirmed: isConfirmed,
+    savedTogether: savedTogether,
   );
   Future<DoseWrite> changeDose(
     String eventId, {
     required DoseMark mark,
     required DateTime now,
     DateTime? takenAt,
-  }) => _changes.changeDose(eventId, mark: mark, now: now, takenAt: takenAt);
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
+  }) => _changes.changeDose(
+    eventId,
+    mark: mark,
+    now: now,
+    takenAt: takenAt,
+    isConfirmed: isConfirmed,
+    savedTogether: savedTogether,
+  );
   Future<DoseWrite> undoDose(DoseChange change) => _changes.undoDose(change);
   bool isLatestDoseChange(DoseChange change) =>
       _changes.isLatestDoseChange(change);

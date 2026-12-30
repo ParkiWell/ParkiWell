@@ -201,9 +201,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
       return DoseHistoryRow(
         dose,
         showsName: true,
-        onOpen: dose.canChange
-            ? () => askAboutDoses(context, _recorder, [dose])
-            : null,
+        onOpen: () => askAboutDoses(context, _recorder, [dose]),
       );
     },
   );
@@ -284,8 +282,8 @@ class DoseHistoryRow extends StatelessWidget {
   /// False on a page about one medication.
   final bool showsName;
 
-  /// Opens the recording options. Null for a dose of a deleted medication.
-  final VoidCallback? onOpen;
+  /// Opens the recording options.
+  final VoidCallback onOpen;
 
   const DoseHistoryRow(
     this.dose, {
@@ -309,14 +307,14 @@ class DoseHistoryRow extends StatelessWidget {
     final day = dose.at;
 
     return Semantics(
-      button: onOpen != null,
+      button: true,
       label: [
         if (showsName) dose.name,
         if (day != null) shortDayLabel(slot ?? dose.record!.scheduledAt, now),
         ?scheduled,
         status,
       ].join(', '),
-      hint: onOpen == null ? null : 'Opens the recording options',
+      hint: 'Opens the recording options',
       onTap: onOpen,
       child: ExcludeSemantics(
         child: InkWell(
@@ -349,10 +347,8 @@ class DoseHistoryRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onOpen != null) ...[
-                  const SizedBox(width: AppSpace.s3),
-                  const RowChevron(),
-                ],
+                const SizedBox(width: AppSpace.s3),
+                const RowChevron(),
               ],
             ),
           ),

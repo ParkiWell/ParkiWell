@@ -221,7 +221,7 @@ class _DoseSheetState extends State<_DoseSheet> {
           )
         else if (time != null)
           ..._timeForm(context, time)
-        else if (_dose.canChange)
+        else
           ..._answers(context),
         if (time == null && openMedications != null)
           TextActionButton(
@@ -305,7 +305,8 @@ class _DoseSheetState extends State<_DoseSheet> {
           ('Taken at another time', _chooseTime),
         ] else
           ('Change to taken', _chooseTime),
-        if (slot == null && record.taken)
+        // No other dose can be added to a deleted medication.
+        if (slot == null && record.taken && !_dose.isDeleted)
           ('Record another dose', () => _chooseTime(another: true)),
         ('Clear dose record', () => _answer(DoseMark.open)),
       ],

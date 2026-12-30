@@ -159,7 +159,8 @@ void main() {
   testWidgets('a double tap records one dose and spares the next one', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '07:00,07:30');
+    addMedication('m1', 'Levodopa', '07:00');
+    addMedication('m2', 'Rasagiline', '07:30');
     await pumpHome(tester);
 
     // The later dose has a button of its own in the day below.
@@ -183,6 +184,32 @@ void main() {
 
     await tapAndSave(tester, target);
     await waitFor(tester, () => singleton.medicationEvents.length == 2);
+  });
+
+  testWidgets('a second dose close to the first one asks once', (tester) async {
+    addMedication('m1', 'Levodopa', '07:00,07:30');
+    await pumpHome(tester);
+    final target = inHero(find.text('Mark as taken'));
+    await tapAndSave(tester, target);
+    await waitFor(tester, () => shows('Scheduled for 7:30 AM, in 10 minutes'));
+    await tester.runAsync(() => Future<void>.delayed(NextStepHero.settle));
+    await tester.pump(NextStepHero.settle);
+
+    await tapAndSave(tester, target);
+    await waitFor(tester, () => shows('Record another dose?'));
+    expect(
+      find.text('Levodopa is already recorded as taken at 7:20 AM.'),
+      findsOneWidget,
+    );
+    expect(singleton.medicationEvents, hasLength(1));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 650)),
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await tapAndSave(tester, find.text('Record another dose'));
+    await waitFor(tester, () => singleton.medicationEvents.length == 2);
+    expect(statuses(), ['taken', 'taken']);
+    await waitFor(tester, () => shows('Undo'));
   });
 
   // Large text puts the button of one medication where the button of another

@@ -11,6 +11,7 @@ import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/routes.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -169,6 +170,59 @@ void main() {
         {for (final event in singleton.medicationEvents) event['schedule_id']},
         {'a', 'b'},
       );
+    });
+
+    testWidgets('a repeated dose is asked about before it is recorded', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      // It was entered again after its dose of now was recorded.
+      addMedication('b', 'Levodopa', times: '00:00');
+      singleton.medicationEvents.add({
+        'id': 'x',
+        'schedule_id': 'gone',
+        'medication_name': 'Levodopa',
+        'scheduled_at': today.toUtc().toIso8601String(),
+        'taken_at': now.toUtc().toIso8601String(),
+        'status': 'taken',
+      });
+      await pumpScreen(tester, const ManageScreen());
+      final take = find.widgetWithText(ModernButton, 'Mark as taken');
+
+      Future<void> read() =>
+          waitInRealTime(tester, const Duration(milliseconds: 650));
+
+      await tapLive(tester, take);
+      expect(find.text('Record another dose?'), findsOneWidget);
+      expect(
+        find.textContaining('Levodopa is already recorded as taken at'),
+        findsOneWidget,
+      );
+      // The second tap of a tremor answers nothing.
+      await tapLive(tester, find.text('Record another dose'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Record another dose?'), findsOneWidget);
+      expect(singleton.medicationEvents, hasLength(1));
+
+      await read();
+      await tapLive(tester, find.text('Keep one record'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Record another dose?'), findsNothing);
+      expect(find.text('No other dose was recorded.'), findsOneWidget);
+      expect(singleton.medicationEvents, hasLength(1));
+
+      await tapLive(tester, take);
+      await read();
+      await tapLive(tester, find.text('Record another dose'));
+      expect(singleton.medicationEvents, hasLength(2));
+      expect(singleton.medicationEvents.last['status'], 'taken');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Levodopa marked as taken at'), findsOne);
+      await settle(tester);
+      await tapLive(tester, find.text('Undo'));
+      expect(singleton.medicationEvents.first['status'], 'taken');
+      expect(singleton.medicationEvents.last['status'], 'scheduled');
     });
 
     testWidgets('a skip binds to its planned time and can be corrected', (
@@ -377,7 +431,7 @@ void main() {
       );
       await tapLive(tester, find.text('Save medication'));
 
-      expect(singleton.schedule.single, [
+      expect(singleton.schedule.single.take(4), [
         'Levodopa',
         '',
         'Every Monday, Wednesday, Friday',
@@ -397,7 +451,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Rasagiline');
       await tapLive(tester, find.text('Save medication'));
-      expect(singleton.schedule.last, ['Rasagiline', '', 'Everyday']);
+      expect(singleton.schedule.last.take(4), [
+        'Rasagiline',
+        '',
+        'Everyday',
+        '',
+      ]);
 
       await tester.pumpAndSettle();
       expect(find.text('Start page'), findsOneWidget);
@@ -428,6 +487,45 @@ void main() {
         ['Other', '', 'Everyday'],
         ['Levodopa 100 mg', '', 'Everyday', '08:00,10:30'],
       ]);
+    });
+
+    testWidgets('new times on a day with a record ask when they start', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      addMedication('a', 'Levodopa', times: '00:00');
+      singleton.medicationEvents.add({
+        'id': 'x',
+        'schedule_id': 'a',
+        'medication_name': 'Levodopa',
+        'scheduled_at': today.toUtc().toIso8601String(),
+        'taken_at': today.toUtc().toIso8601String(),
+        'status': 'taken',
+      });
+      await openScreen(tester, const EditScheduleScreen(scheduleId: 'a'));
+      await tester.tap(find.text('Evening'));
+      await tester.pump();
+
+      await tapLive(tester, find.text('Save changes'));
+      expect(find.text('When should the new schedule start?'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tapLive(tester, find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(singleton.schedule.single, hasLength(4));
+      expect(find.text('Edit medication'), findsOneWidget);
+
+      await tapLive(tester, find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tapLive(tester, find.text('Tomorrow'));
+      final row = MedicationRow(singleton.schedule.single);
+      expect(row.times, '00:00,18:00');
+      expect(row.earlier, [
+        (until: tomorrow, days: 'Everyday', times: '00:00'),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Start page'), findsOneWidget);
     });
 
     testWidgets('free text from an earlier version is kept until changed', (
@@ -612,10 +710,15 @@ void main() {
       await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
 
-      // A dose of a deleted medication cannot be changed.
-      await tester.tap(find.text('Amantadine'));
+      // A dose of a deleted medication can be corrected, and no further one
+      // can be added to it.
+      await tapLive(tester, find.text('Amantadine'));
       await tester.pumpAndSettle();
-      expect(find.text('Clear dose record'), findsNothing);
+      expect(find.text('Clear dose record'), findsOneWidget);
+      expect(find.text('Record another dose'), findsNothing);
+      await tapLive(tester, find.text('Change to skipped'));
+      expect(singleton.medicationEvents.last['status'], 'skipped');
+      await settle(tester);
 
       // An old dose without a record was not taken just now.
       await tapLive(tester, find.text('Not recorded').last);

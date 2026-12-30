@@ -135,11 +135,11 @@ void main() {
       expect(taken.doses.every((dose) => !dose.isOpen), isTrue);
     });
 
-    test('a dose of a deleted medication stays visible and fixed', () {
+    test('a dose of a deleted medication stays visible', () {
       final today = plan(events: [event('gone', at(8))]);
       final dose = today.doses.firstWhere((dose) => dose.scheduleId == 'gone');
       expect(dose.name, 'Levodopa');
-      expect(dose.canChange, isFalse);
+      expect(dose.isDeleted, isTrue);
     });
 
     test('an evening dose carries over for a few hours after midnight', () {

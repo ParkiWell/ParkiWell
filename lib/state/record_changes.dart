@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/dose_log.dart';
+import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/practice_week.dart' show motionVideoId;
 import 'package:parkiwell/services/record_rows.dart';
@@ -166,43 +168,157 @@ class RecordChanges {
     }
   }
 
-  /// Save a new schedule entry
+  /// Adds a medication. Its doses count from an hour before [now] on, so that
+  /// one that is due appears and the earlier ones of the day do not.
   Future<bool> saveSchedule(
     String medName,
     String details,
     String days, {
     String doseTimes = '',
+    DateTime? now,
+  }) async {
+    final id = _uuid.v4();
+    final at = now ?? DateTime.now();
+    final row = MedicationRow.of(
+      name: medName,
+      details: details,
+      days: days,
+      times: doseTimes,
+      startsAt: scheduleStart(at, lastRecorded: _lastOfFormer(medName, at)),
+    );
+    return _writeSchedule(id, (_) => row, isNew: true);
+  }
+
+  /// The scheduled time of the last dose recorded on the day of [now] in
+  /// [records].
+  static DateTime? _lastRecorded(Iterable<DoseRecord> records, DateTime now) {
+    DateTime? last;
+    for (final record in records) {
+      final at = record.scheduledAt;
+      if (at.year != now.year || at.month != now.month || at.day != now.day) {
+        continue;
+      }
+      if (last == null || at.isAfter(last)) last = at;
+    }
+    return last;
+  }
+
+  /// The last dose of today of a medication named [name] that was deleted or
+  /// stopped. The one that is added now then takes its place.
+  DateTime? _lastOfFormer(String name, DateTime now) {
+    final inUse = {
+      for (final (index, id) in _records.scheduleIDs.indexed)
+        if (index < _records.schedule.length &&
+            !MedicationRow(_records.schedule[index]).isStoppedAt(now))
+          id,
+    };
+    final sameName = name.trim().toLowerCase();
+    return _lastRecorded([
+      for (final dose in _records.doses.all)
+        if (!inUse.contains(dose.scheduleId) &&
+            dose.name.trim().toLowerCase() == sameName)
+          dose.record,
+    ], now);
+  }
+
+  /// Whether the person has to say when new days or times start. That is when
+  /// they differ from the present ones and a dose of today is recorded.
+  bool asksWhenTimesStart(
+    String scheduleId, {
+    required String days,
+    required String doseTimes,
+    DateTime? now,
+  }) {
+    final index = _records.scheduleIDs.indexOf(scheduleId);
+    if (index < 0) return false;
+    final at = now ?? DateTime.now();
+    final row = MedicationRow(_records.schedule[index]);
+    return !row.isStoppedAt(at) &&
+        !isSameSchedule(
+          (days: row.days, times: row.times),
+          (days: days, times: doseTimes),
+        ) &&
+        _lastRecorded(_records.doses.of(scheduleId), at) != null;
+  }
+
+  /// Changes a medication. It is found by its stable ID, see
+  /// [updateLogEntryById].
+  ///
+  /// New days and times apply to the whole day when none of its doses is
+  /// recorded. Otherwise [start] decides, and see [asksWhenTimesStart].
+  Future<bool> updateScheduleEntryById(
+    String scheduleId,
+    String medName,
+    String details,
+    String days, {
+    String doseTimes = '',
+    NewTimesStart start = NewTimesStart.tomorrow,
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now();
+    final last = _lastRecorded(_records.doses.of(scheduleId), at);
+    return _writeSchedule(
+      scheduleId,
+      (row) => changedMedication(
+        row,
+        name: medName,
+        details: details,
+        days: days,
+        times: doseTimes,
+        from: last == null
+            ? DateTime(at.year, at.month, at.day)
+            : start == NewTimesStart.tomorrow
+            ? DateTime(at.year, at.month, at.day + 1)
+            : scheduleStart(at, lastRecorded: last),
+      ),
+    );
+  }
+
+  /// Ends a medication. It asks for no more doses and sets no reminders, and
+  /// its history stays open to corrections.
+  Future<bool> stopMedication(String scheduleId, {DateTime? now}) =>
+      _writeSchedule(
+        scheduleId,
+        (row) => stoppedMedication(row, now ?? DateTime.now()),
+      );
+
+  /// Takes a stopped medication into use again. The time in between has no
+  /// doses.
+  Future<bool> restartMedication(String scheduleId, {DateTime? now}) =>
+      _writeSchedule(
+        scheduleId,
+        (row) => restartedMedication(row, now ?? DateTime.now()),
+      );
+
+  /// Stores what [change] makes of the medication [scheduleId]. Returns false
+  /// when the medication does not exist or cannot be stored.
+  Future<bool> _writeSchedule(
+    String scheduleId,
+    MedicationRow Function(MedicationRow row) change, {
+    bool isNew = false,
   }) async {
     try {
-      final scheduleId = _uuid.v4();
-      final payload = <String, dynamic>{
-        'name': medName,
-        'details': details,
-        'days': days,
-        'times': doseTimes,
-      };
+      final known = _records.scheduleIDs.indexOf(scheduleId);
+      if (known < 0 && !isNew) return false;
+      final row = change(
+        MedicationRow(known < 0 ? const [] : _records.schedule[known]),
+      );
 
       await _queue.add(
         entityType: SyncEntityType.schedule,
         entityId: scheduleId,
         operation: SyncMutationOperation.upsert,
-        payload: payload,
+        payload: row.toPayload(),
       );
 
-      final row = MedicationRow.of(
-        name: medName,
-        details: details,
-        days: days,
-        times: doseTimes,
-      );
-      // An account that was loaded while the queue was written has already
-      // added the medication from it.
+      // The list can be reloaded while the queue is written. A new medication
+      // can then already be in it.
       final index = _records.scheduleIDs.indexOf(scheduleId);
-      if (index < 0) {
+      if (index >= 0) {
+        _records.schedule[index] = row;
+      } else if (isNew) {
         _records.schedule.add(row);
         _records.scheduleIDs.add(scheduleId);
-      } else {
-        _records.schedule[index] = row;
       }
       _records.invalidateAnalytics();
       unawaited(_sync.syncMedicationReminders());
@@ -215,57 +331,6 @@ class RecordChanges {
       return true;
     } catch (e, stackTrace) {
       _logger.error('Error saving schedule', e, stackTrace);
-      return false;
-    }
-  }
-
-  /// Update an existing schedule entry by its stable ID
-  /// (see [updateLogEntryById] for why identity beats position).
-  Future<bool> updateScheduleEntryById(
-    String scheduleId,
-    String medName,
-    String details,
-    String days, {
-    String doseTimes = '',
-  }) async {
-    try {
-      if (!_records.scheduleIDs.contains(scheduleId)) return false;
-
-      final payload = <String, dynamic>{
-        'name': medName,
-        'details': details,
-        'days': days,
-        'times': doseTimes,
-      };
-
-      await _queue.add(
-        entityType: SyncEntityType.schedule,
-        entityId: scheduleId,
-        operation: SyncMutationOperation.upsert,
-        payload: payload,
-      );
-
-      // The list can be reloaded while the queue is written.
-      final index = _records.scheduleIDs.indexOf(scheduleId);
-      if (index >= 0) {
-        _records.schedule[index] = MedicationRow.of(
-          name: medName,
-          details: details,
-          days: days,
-          times: doseTimes,
-        );
-      }
-      _records.invalidateAnalytics();
-      unawaited(_sync.syncMedicationReminders());
-      await _sync.persist();
-      // Local persistence is the durability guarantee (mutation journal);
-      // the network replay must not hold the save button hostage on a
-      // flaky connection.
-      unawaited(_sync.syncPendingMutations());
-      _notify();
-      return true;
-    } catch (e, stackTrace) {
-      _logger.error('Error updating schedule', e, stackTrace);
       return false;
     }
   }
@@ -311,13 +376,13 @@ class RecordChanges {
     Future<DoseWrite> Function() write,
   ) async {
     if (!_dosesInFlight.add(key)) {
-      return (result: DoseResult.alreadyRecorded, change: null);
+      return _refused(DoseResult.alreadyRecorded);
     }
     try {
       return await write();
     } catch (e, stackTrace) {
       _logger.error('Error saving a dose record', e, stackTrace);
-      return (result: DoseResult.notSaved, change: null);
+      return _refused(DoseResult.notSaved);
     } finally {
       _dosesInFlight.remove(key);
     }
@@ -347,14 +412,61 @@ class RecordChanges {
     return newest;
   }
 
-  bool _hasDoseNear(String scheduleId, DateTime time, DoseMark mark) {
-    final field = mark == DoseMark.taken ? 'taken_at' : 'scheduled_at';
-    return _records.medicationEvents.any((event) {
-      if (event['schedule_id']?.toString() != scheduleId) return false;
-      if (event['status'] != mark.status) return false;
-      final at = doseTime(event, field);
-      return at != null && at.difference(time).abs() < doseRepeatWindow;
-    });
+  static DoseWrite _refused(DoseResult result, {DateTime? takenNearby}) =>
+      (result: result, change: null, takenNearby: takenNearby);
+
+  bool _isSkippedNear(String scheduleId, DateTime time) =>
+      _records.doses.all.any((dose) {
+        if (dose.scheduleId != scheduleId || dose.record.taken) return false;
+        final moment = dose.moment;
+        return moment != null &&
+            moment.difference(time).abs() < doseRepeatWindow;
+      });
+
+  /// The time of the "taken" record that a dose taken at [time] could repeat, or
+  /// null when there is none.
+  ///
+  /// A medication is the same by its id or by its name, because it can have
+  /// been deleted and added again, or restored beside itself. [slot] is the
+  /// scheduled time of the dose, and [except] has the events that cannot be the
+  /// other record.
+  DateTime? _takenNear(
+    String scheduleId, {
+    required String name,
+    required DateTime time,
+    required DateTime? slot,
+    required Set<String> except,
+  }) {
+    final index = _records.scheduleIDs.indexOf(scheduleId);
+    final window = slot == null
+        ? doseRepeatWindow - const Duration(microseconds: 1)
+        : repeatWindowOf(
+            index < 0 ? '' : MedicationRow(_records.schedule[index]).times,
+          );
+    final sameName = name.trim().toLowerCase();
+    bool isNear(DateTime? a, DateTime? b) =>
+        a != null && b != null && a.difference(b).abs() <= window;
+
+    DateTime? nearest;
+    Duration? shortest;
+    for (final dose in _records.doses.all) {
+      final record = dose.record;
+      final moment = dose.moment;
+      if (!record.taken || moment == null || except.contains(record.id)) {
+        continue;
+      }
+      if (dose.scheduleId != scheduleId &&
+          dose.name.trim().toLowerCase() != sameName) {
+        continue;
+      }
+      if (!isNear(moment, time) && !isNear(record.slot, slot)) continue;
+      final distance = moment.difference(time).abs();
+      if (shortest == null || distance < shortest) {
+        shortest = distance;
+        nearest = record.takenAt;
+      }
+    }
+    return nearest;
   }
 
   /// Queues [event] for the account, then puts it in the list of records.
@@ -393,6 +505,7 @@ class RecordChanges {
     return (
       result: DoseResult.saved,
       change: DoseChange(eventId: id, before: before, version: version),
+      takenNearby: null,
     );
   }
 
@@ -402,31 +515,52 @@ class RecordChanges {
   /// schedule and becomes a record of its own. [takenAt] is [now] unless the
   /// person gave another time. An existing record is never changed: see
   /// [changeDose].
+  ///
+  /// A dose near one that is already recorded as taken needs [isConfirmed].
+  /// [savedTogether] has the events of the same answer, which do not count as
+  /// already recorded.
   Future<DoseWrite> recordDose(
     String scheduleId, {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
     DateTime? takenAt,
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
   }) => _guardDose('$scheduleId@$slot', () async {
     final index = _records.scheduleIDs.indexOf(scheduleId);
-    if (index < 0) return (result: DoseResult.gone, change: null);
+    if (index < 0) return _refused(DoseResult.gone);
     final time = takenAt ?? now;
     if (time.isAfter(now)) {
-      return (result: DoseResult.futureTime, change: null);
+      return _refused(DoseResult.futureTime);
     }
-    if (slot == null && _hasDoseNear(scheduleId, time, mark)) {
-      return (result: DoseResult.recordedNearby, change: null);
+    final name = MedicationRow(_records.schedule[index]).name;
+    if (slot == null &&
+        mark == DoseMark.skipped &&
+        _isSkippedNear(scheduleId, time)) {
+      return _refused(DoseResult.recordedNearby);
     }
     final scheduledAt = slot ?? unscheduledDoseTime(time);
     final cleared = _doseEventAt(scheduleId, scheduledAt);
     if (cleared != null && DoseMark.of(cleared['status']) != DoseMark.open) {
-      return (result: DoseResult.alreadyRecorded, change: null);
+      return _refused(DoseResult.alreadyRecorded);
+    }
+    if (mark == DoseMark.taken && !isConfirmed) {
+      final near = _takenNear(
+        scheduleId,
+        name: name,
+        time: time,
+        slot: slot,
+        except: savedTogether,
+      );
+      if (near != null) {
+        return _refused(DoseResult.needsConfirmation, takenNearby: near);
+      }
     }
     return _writeDoseEvent({
       'id': cleared?['id'] ?? _uuid.v4(),
       'schedule_id': scheduleId,
-      'medication_name': MedicationRow(_records.schedule[index]).name,
+      'medication_name': name,
       'scheduled_at': scheduledAt.toUtc().toIso8601String(),
       scheduledLocalField: localDoseTime(scheduledAt),
       'taken_at': mark == DoseMark.taken
@@ -439,29 +573,32 @@ class RecordChanges {
   /// Changes the record [eventId], or clears it with [DoseMark.open].
   ///
   /// The scheduled time and the name stay as they were recorded, also when the
-  /// medication has a different schedule by now.
+  /// medication has a different schedule by now or was deleted. A change to
+  /// taken needs [isConfirmed] as in [recordDose].
   Future<DoseWrite> changeDose(
     String eventId, {
     required DoseMark mark,
     required DateTime now,
     DateTime? takenAt,
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
   }) => _guardDose(eventId, () async {
     final event = _doseEventById(eventId);
     final times = event == null ? null : readDoseTimes(event);
     if (event == null ||
         times == null ||
         DoseMark.of(event['status']) == DoseMark.open) {
-      return (result: DoseResult.gone, change: null);
+      return _refused(DoseResult.gone);
     }
     final time = takenAt ?? now;
     if (time.isAfter(now)) {
-      return (result: DoseResult.futureTime, change: null);
+      return _refused(DoseResult.futureTime);
     }
     final taken = mark == DoseMark.taken;
     final known = times.taken;
     if (event['status'] == mark.status &&
         (!taken || (known != null && known.isAtSameMomentAs(time)))) {
-      return (result: DoseResult.alreadyRecorded, change: null);
+      return _refused(DoseResult.alreadyRecorded);
     }
     var identity = times.scheduled;
     if (taken && !isScheduledTime(identity)) {
@@ -472,7 +609,19 @@ class RecordChanges {
       if (other != null &&
           other['id'] != event['id'] &&
           DoseMark.of(other['status']) != DoseMark.open) {
-        return (result: DoseResult.recordedNearby, change: null);
+        return _refused(DoseResult.recordedNearby);
+      }
+    }
+    if (taken && known == null && !isConfirmed) {
+      final near = _takenNear(
+        event['schedule_id'].toString(),
+        name: event['medication_name']?.toString() ?? '',
+        time: time,
+        slot: isScheduledTime(times.scheduled) ? times.scheduled : null,
+        except: {eventId, ...savedTogether},
+      );
+      if (near != null) {
+        return _refused(DoseResult.needsConfirmation, takenNearby: near);
       }
     }
     final before = storedDoseFields(event);
@@ -500,9 +649,9 @@ class RecordChanges {
   Future<DoseWrite> undoDose(DoseChange change) =>
       _guardDose(change.eventId, () async {
         final event = _doseEventById(change.eventId);
-        if (event == null) return (result: DoseResult.gone, change: null);
+        if (event == null) return _refused(DoseResult.gone);
         if (!isLatestDoseChange(change)) {
-          return (result: DoseResult.changedSince, change: null);
+          return _refused(DoseResult.changedSince);
         }
         final current = storedDoseFields(event);
         return _writeDoseEvent(

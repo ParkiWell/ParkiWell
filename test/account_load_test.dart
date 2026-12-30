@@ -601,6 +601,46 @@ void main() {
     },
   );
 
+  test('the account keeps the dates of a schedule', () async {
+    await signIn();
+    final added = DateTime(2026, 12, 1, 8);
+    await singleton.saveSchedule(
+      'Levodopa',
+      '',
+      'Everyday',
+      doseTimes: '08:00',
+      now: added,
+    );
+    final id = singleton.scheduleIDs.single;
+    final now = DateTime(2026, 12, 23, 12);
+    await singleton.updateScheduleEntryById(
+      id,
+      'Levodopa',
+      '',
+      'Everyday',
+      doseTimes: '09:00',
+      now: now,
+    );
+    await singleton.stopMedication(id, now: now);
+    final row = [...singleton.schedule.single];
+    expect(row, hasLength(7));
+
+    await singleton.syncPendingMutations();
+    singleton.schedule.clear();
+    expect(await singleton.loadUser(), isTrue);
+    expect(singleton.schedule.single, row);
+
+    // An earlier version of the app edits it and stores only what it knows.
+    server.rows['schedules']!.single['data'] = jsonEncode({
+      'name': 'Levodopa',
+      'details': '',
+      'days': 'Everyday',
+      'times': '10:00',
+    });
+    expect(await singleton.loadUser(), isTrue);
+    expect(singleton.schedule.single, ['Levodopa', '', 'Everyday', '10:00']);
+  });
+
   test('a record deleted on another device leaves this one', () async {
     server.rows['medication_events'] = [_dose(0), _dose(1)];
     await signIn();

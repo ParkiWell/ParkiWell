@@ -6,6 +6,7 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/backup_format.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -152,6 +153,35 @@ void main() {
     // A second restore of the same file finds nothing new.
     final again = await singleton.previewRestore(file());
     expect(again.plan.changesAnything, isFalse);
+  });
+
+  test('the dates of a medication survive a backup and a restore', () async {
+    final id = singleton.scheduleIDs.single;
+    final now = DateTime.now().add(const Duration(days: 3));
+    await singleton.updateScheduleEntryById(
+      id,
+      'Levodopa',
+      '',
+      'Everyday',
+      doseTimes: '09:00',
+      now: now,
+    );
+    await singleton.stopMedication(id, now: now);
+    final row = MedicationRow(singleton.schedule.single);
+    expect(row.earlier, hasLength(1));
+    expect(row.endsAt, now);
+
+    final file = parseBackup(await singleton.exportBackupJson());
+    await singleton.deleteScheduleEntryById(id);
+    final preview = await singleton.previewRestore(file);
+    expect(await singleton.restoreBackup(preview), isNotNull);
+    expect(singleton.schedule.single, row);
+
+    // The next launch reads the same from the device.
+    singleton.schedule.clear();
+    singleton.scheduleIDs.clear();
+    await singleton.initialize();
+    expect(singleton.schedule.single, row);
   });
 
   test('a write that fails at any step changes nothing', () async {

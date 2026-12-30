@@ -36,7 +36,16 @@ class DoseRecord {
 }
 
 /// A recorded dose with the medication it belongs to.
-typedef RecordedDose = ({String scheduleId, String name, DoseRecord record});
+///
+/// The times of [record] are on the clock that the person used then. After a
+/// trip they are not the moment itself, which [moment] has, for comparing with
+/// the present: when the dose was taken, or when a skipped one was scheduled.
+typedef RecordedDose = ({
+  String scheduleId,
+  String name,
+  DoseRecord record,
+  DateTime? moment,
+});
 
 /// Every dose that is recorded as taken or skipped.
 class DoseLog {
@@ -125,6 +134,9 @@ class _ReadEvent {
           : (
               scheduleId: id,
               name: name ?? 'Medication',
+              moment: readMoment(
+                event[mark == DoseMark.taken ? 'taken_at' : 'scheduled_at'],
+              ),
               record: DoseRecord(
                 id: event['id']?.toString(),
                 name: name,

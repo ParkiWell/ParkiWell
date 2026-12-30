@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../home/dose_question.dart';
 import '../home/dose_recorder.dart';
 import '../home/dose_sheet.dart';
 import '../services/today_plan.dart';
@@ -16,7 +17,9 @@ Future<void> recordDoses(
   DateTime? takenAt,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  final report = await recorder.save(
+  final report = await saveDoses(
+    context,
+    recorder,
     doses,
     mark,
     now: DateTime.now(),
@@ -63,7 +66,7 @@ Future<void> askAboutDoses(
   List<PlannedDose> doses, {
   VoidCallback? onOpenMedications,
 }) async {
-  if (recorder.isSettling || !doses.first.canChange) return;
+  if (recorder.isSettling) return;
   final answer = await showDoseSheet(
     context,
     doses,

@@ -3,6 +3,8 @@ import 'package:parkiwell/Manage/earlier_dose_sheet.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/medication_schedule.dart' show NewTimesStart;
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -162,8 +164,23 @@ void main() {
         DoseMark.taken,
         now: at(9, 5),
       );
-      expect(tooSoon!.refused.keys, [DoseResult.recordedNearby]);
-      expect(tooSoon.refusal, contains('within 10 minutes'));
+      expect(tooSoon!.receipt, isNull);
+      expect(tooSoon.question!.takenNearby, {another: at(9)});
+      final skipped = await recorder.save(
+        [another],
+        DoseMark.skipped,
+        now: at(9, 5),
+      );
+      expect(skipped!.isComplete, isTrue);
+      final again = await recorder.save(
+        [another],
+        DoseMark.skipped,
+        now: at(9, 9),
+      );
+      expect(again!.refused.keys, [DoseResult.recordedNearby]);
+      expect(again.refusal, contains('within 10 minutes'));
+      await recorder.undoLast();
+      expect(store.medicationEvents, hasLength(2));
 
       final later = await recorder.save(
         [another],
@@ -172,7 +189,13 @@ void main() {
         takenAt: at(13),
       );
       expect(later!.isComplete, isTrue);
-      expect([for (final item in stored()) item.$3], [at(9), at(13)]);
+      expect(
+        [
+          for (final (status, _, taken) in stored())
+            if (status == 'taken') taken,
+        ],
+        [at(9), at(13)],
+      );
       expect(dosesAt(at(14)), hasLength(2));
     });
 
@@ -218,6 +241,350 @@ void main() {
       );
       expect(store.medicationEvents, hasLength(1));
     });
+  });
+
+  group('a second record of a medication', () {
+    /// The doses of the day that have no record.
+    List<PlannedDose> openAt(DateTime now) => [
+      for (final dose in dosesAt(now))
+        if (dose.isOpen) dose,
+    ];
+
+    test('close to the first one needs an answer, and is then saved', () async {
+      addMedication('Levodopa', '08:00,08:40,20:00');
+      await recorder.save(
+        openAt(at(8, 30)).take(1).toList(),
+        DoseMark.taken,
+        now: at(8, 30),
+      );
+      final next = openAt(at(8, 35)).first;
+      final report = await recorder.save(
+        [next],
+        DoseMark.taken,
+        now: at(8, 35),
+      );
+      expect(report!.question!.takenNearby, {next: at(8, 30)});
+      expect(report.isComplete, isFalse);
+      expect(recorder.isSettling, isFalse);
+      expect(store.medicationEvents, hasLength(1));
+
+      final saved = await recorder.confirm(report.question!);
+      expect(saved.isComplete, isTrue);
+      expect(stored().last, ('taken', at(8, 40), at(8, 35)));
+    });
+
+    test('further from the first one is saved at once', () async {
+      addMedication('Levodopa', '08:00,12:00');
+      await recorder.save(
+        openAt(at(9)).take(1).toList(),
+        DoseMark.taken,
+        now: at(9),
+      );
+      final report = await recorder.save(
+        openAt(at(12)),
+        DoseMark.taken,
+        now: at(12),
+      );
+      expect(report!.isComplete, isTrue);
+      expect(store.medicationEvents, hasLength(2));
+    });
+
+    test('is found by the name after a medication was entered again', () async {
+      addMedication('old', '08:00', 'Levodopa');
+      await recorder.save(dosesAt(at(8)), DoseMark.taken, now: at(8, 5));
+      store.schedule.clear();
+      store.scheduleIDs.clear();
+      addMedication('new', '08:00', ' levodopa');
+      final report = await recorder.save(
+        openAt(at(8, 40)),
+        DoseMark.taken,
+        now: at(8, 40),
+      );
+      expect(report!.question!.takenNearby.values, [at(8, 5)]);
+    });
+
+    test('is no question for a skipped dose', () async {
+      addMedication('Levodopa', '08:00,08:30');
+      await recorder.save(
+        openAt(at(8, 5)).take(1).toList(),
+        DoseMark.taken,
+        now: at(8, 5),
+      );
+      final report = await recorder.save(
+        openAt(at(8, 10)),
+        DoseMark.skipped,
+        now: at(8, 10),
+      );
+      expect(report!.isComplete, isTrue);
+    });
+
+    test('also counts when a skipped dose becomes taken', () async {
+      addMedication('Levodopa', '08:00,08:30');
+      final [first, second] = dosesAt(at(8, 5));
+      await recorder.save([first], DoseMark.taken, now: at(8, 5));
+      await recorder.save([second], DoseMark.skipped, now: at(8, 10));
+      final skipped = dosesAt(at(8, 12)).last;
+      final report = await recorder.save(
+        [skipped],
+        DoseMark.taken,
+        now: at(8, 12),
+      );
+      expect(report!.question!.takenNearby.values, [at(8, 5)]);
+      expect((await recorder.confirm(report.question!)).isComplete, isTrue);
+      expect([for (final item in stored()) item.$1], ['taken', 'taken']);
+    });
+
+    test('does not stop the time of a record from being corrected', () async {
+      addMedication('Levodopa', '08:00,08:30');
+      final [first, second] = dosesAt(at(8, 5));
+      await recorder.save([first], DoseMark.taken, now: at(8, 5));
+      final asked = await recorder.save(
+        [second],
+        DoseMark.taken,
+        now: at(8, 30),
+      );
+      expect(asked!.isComplete, isTrue);
+      final report = await recorder.save(
+        [dosesAt(at(8, 40)).last],
+        DoseMark.taken,
+        now: at(8, 40),
+        takenAt: at(8, 10),
+      );
+      expect(report!.isComplete, isTrue);
+    });
+
+    test('taken together with others is no repeat of them', () async {
+      addMedication('tablet', '08:00', 'Levodopa');
+      addMedication('capsule', '08:00', 'Levodopa');
+      final report = await recorder.save(
+        dosesAt(at(8, 5)),
+        DoseMark.taken,
+        now: at(8, 5),
+      );
+      expect(report!.isComplete, isTrue);
+      expect(store.medicationEvents, hasLength(2));
+    });
+
+    test('joins the answer it belongs to, so Undo takes back both', () async {
+      addMedication('old', '08:00', 'Levodopa');
+      await recorder.save(dosesAt(at(8)), DoseMark.taken, now: at(8));
+      addMedication('new', '08:30', 'Levodopa');
+      addMedication('other', '08:30', 'Rasagiline');
+      final report = await recorder.save(
+        openAt(at(8, 30)),
+        DoseMark.taken,
+        now: at(8, 30),
+      );
+      expect(report!.receipt!.names, 'Rasagiline');
+      expect(report.question!.takenNearby.keys.single.name, 'Levodopa');
+      await recorder.confirm(report.question!);
+      expect(recorder.receipt!.doses, hasLength(2));
+      expect(store.medicationEvents, hasLength(3));
+      await recorder.undoLast();
+      expect(
+        [for (final item in stored()) item.$1],
+        ['taken', 'scheduled', 'scheduled'],
+      );
+    });
+
+    for (final hours in [3, -3]) {
+      test('is compared by its real moment, $hours hours away', () async {
+        addMedication('Levodopa', '08:00,20:00');
+        final moment = at(12).toUtc();
+        store.medicationEvents.add({
+          'id': 'x',
+          'schedule_id': 'Levodopa',
+          'medication_name': 'Levodopa',
+          'scheduled_at': moment.toIso8601String(),
+          'scheduled_local': at(12 + hours).toIso8601String(),
+          'taken_at': moment.toIso8601String(),
+          'status': 'taken',
+          'client_updated_at': '2026-12-23T00:00:00.000Z',
+        });
+        Future<DoseResult> takenAt(DateTime time) async =>
+            (await store.recordDose(
+              'Levodopa',
+              mark: DoseMark.taken,
+              now: at(18),
+              takenAt: time,
+            )).result;
+        expect(await takenAt(at(12, 5)), DoseResult.needsConfirmation);
+        expect(await takenAt(at(12 + hours, 5)), DoseResult.saved);
+      });
+    }
+  });
+
+  group('a medication that changes', () {
+    Future<String> add(String times, DateTime now) async {
+      expect(
+        await store.saveSchedule(
+          'Levodopa',
+          '',
+          'Everyday',
+          doseTimes: times,
+          now: now,
+        ),
+        isTrue,
+      );
+      return store.scheduleIDs.last;
+    }
+
+    Future<bool> change(
+      String id,
+      String times,
+      DateTime now, [
+      NewTimesStart start = NewTimesStart.tomorrow,
+    ]) => store.updateScheduleEntryById(
+      id,
+      'Levodopa',
+      '',
+      'Everyday',
+      doseTimes: times,
+      start: start,
+      now: now,
+    );
+
+    List<DateTime?> openSlots(DateTime now) => [
+      for (final dose in dosesAt(now))
+        if (dose.isOpen) dose.slot,
+    ];
+
+    test('in the afternoon has no dose of this morning', () async {
+      await add('08:00,12:00,14:30,18:00', at(15));
+      expect(openSlots(at(15)), [at(14, 30), at(18)]);
+      expect(openSlots(at(9, 0, 24)), hasLength(4));
+    });
+
+    test('its times does not ask again for a recorded dose', () async {
+      for (final start in NewTimesStart.values) {
+        store.schedule.clear();
+        store.scheduleIDs.clear();
+        store.medicationEvents.clear();
+        final id = await add('08:00', at(7));
+        await recorder.save(dosesAt(at(8, 5)), DoseMark.taken, now: at(8, 5));
+        expect(
+          store.asksWhenTimesStart(
+            id,
+            days: 'Everyday',
+            doseTimes: '08:30',
+            now: at(8, 10),
+          ),
+          isTrue,
+        );
+        await change(id, '08:30', at(8, 10), start);
+        // Today can start with a later dose, and that one is asked for.
+        expect(
+          openSlots(at(8, 40)),
+          start == NewTimesStart.today ? [at(8, 30)] : isEmpty,
+          reason: start.name,
+        );
+        expect(openSlots(at(9, 0, 24)), [at(8, 30, 24)]);
+      }
+    });
+
+    test('before any record of today applies to the whole day', () async {
+      final id = await add('08:00', at(7, 0, 20));
+      expect(
+        store.asksWhenTimesStart(
+          id,
+          days: 'Everyday',
+          doseTimes: '10:00',
+          now: at(9),
+        ),
+        isFalse,
+      );
+      await change(id, '10:00', at(9));
+      expect(openSlots(at(9)), [at(10)]);
+      // Yesterday was still planned with the earlier time.
+      final yesterday = doseDays(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        first: at(0, 0, 22),
+        count: 1,
+        now: at(9),
+      ).single;
+      expect(yesterday.doses.single.slot, at(8, 0, 22));
+    });
+
+    test(
+      'and is added again after a deletion asks for no dose twice',
+      () async {
+        final id = await add('08:00,20:00', at(7));
+        await recorder.save(
+          [dosesAt(at(8, 5)).first],
+          DoseMark.taken,
+          now: at(8, 5),
+        );
+        await store.deleteScheduleEntryById(id);
+        await add('08:00,20:00', at(8, 40));
+        expect(openSlots(at(8, 40)), [at(20)]);
+      },
+    );
+
+    test('only its instructions keeps the schedule and its dates', () async {
+      final id = await add('08:00', at(7));
+      final since = MedicationRow(store.schedule.single).startsAt;
+      expect(since, at(6));
+      expect(
+        await store.updateScheduleEntryById(
+          id,
+          'Levodopa',
+          '2 tablets',
+          'Everyday',
+          doseTimes: '08:00',
+          now: at(12),
+        ),
+        isTrue,
+      );
+      final row = MedicationRow(store.schedule.single);
+      expect((row.details, row.startsAt), ('2 tablets', since));
+      expect(row.earlier, isEmpty);
+    });
+
+    test('can be stopped and started again', () async {
+      final id = await add('08:00,20:00', at(7, 0, 20));
+      expect(await store.stopMedication(id, now: at(12)), isTrue);
+      final row = MedicationRow(store.schedule.single);
+      expect(row.endsAt, at(12));
+      expect(MedicationEntry(id, row).isStopped, isTrue);
+      expect(openSlots(at(21)), isEmpty);
+      expect(openSlots(at(9, 0, 24)), isEmpty);
+
+      expect(await store.restartMedication(id, now: at(7, 30, 26)), isTrue);
+      expect(openSlots(at(9, 0, 26)), [at(8, 0, 26), at(20, 0, 26)]);
+      expect(MedicationRow(store.schedule.single).endsAt, isNull);
+      expect(await store.stopMedication('unknown'), isFalse);
+      expect(store.schedule, hasLength(1));
+    });
+
+    for (final (name, end) in <(String, Future<bool> Function(String))>[
+      (
+        'stopped',
+        (id) => Singleton().stopMedication(id, now: DateTime(2026, 12, 23, 9)),
+      ),
+      ('deleted', (id) => Singleton().deleteScheduleEntryById(id)),
+    ]) {
+      test('to $name keeps its records open to corrections', () async {
+        final id = await add('08:00', at(7));
+        await recorder.save(dosesAt(at(8, 5)), DoseMark.taken, now: at(8, 5));
+        expect(await end(id), isTrue);
+        final dose = doseDays(
+          schedule: store.schedule,
+          scheduleIds: store.scheduleIDs,
+          doses: store.doses,
+          first: at(0),
+          count: 1,
+          now: at(10),
+        ).single.doses.single;
+        expect(dose.isDeleted, name == 'deleted');
+
+        await recorder.save([dose], DoseMark.skipped, now: at(10));
+        expect(stored(), [('skipped', at(8), null)]);
+        expect((await recorder.undoLast())!.isComplete, isTrue);
+        expect(stored(), [('taken', at(8), at(8, 5))]);
+      });
+    }
   });
 
   group('storage that fails', () {

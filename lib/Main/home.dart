@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../home/dose_receipt_row.dart';
+import '../home/dose_question.dart';
 import '../home/dose_recorder.dart';
 import '../home/dose_sheet.dart';
 import '../home/dose_week_chart.dart';
@@ -157,7 +158,9 @@ class _HomeScreenState extends State<HomeScreen> {
     DoseMark mark, {
     DateTime? takenAt,
   }) async {
-    final report = await _recorder.save(
+    final report = await saveDoses(
+      context,
+      _recorder,
       doses,
       mark,
       now: _clock.now(),

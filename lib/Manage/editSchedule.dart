@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/medication_schedule.dart' show NewTimesStart;
 import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -156,12 +157,19 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     }
 
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _isSaving = true);
     final id = widget.scheduleId;
     final name = _name.text.trim();
     final details = _details.text.trim();
     final days = _unreadDays ?? storedDays(_days);
     final times = storedTimes(_times);
+    var start = NewTimesStart.tomorrow;
+    if (id != null &&
+        _singleton.asksWhenTimesStart(id, days: days, doseTimes: times)) {
+      final answer = await _askForStart();
+      if (answer == null || !mounted) return;
+      start = answer;
+    }
+    setState(() => _isSaving = true);
     final known = {..._singleton.scheduleIDs};
     final saved = id == null
         ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
@@ -171,6 +179,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
             details,
             days,
             doseTimes: times,
+            start: start,
           );
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -201,6 +210,18 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     final navigator = Navigator.of(context);
     if (navigator.canPop()) navigator.pop();
   }
+
+  /// Asks from when the new schedule applies. Null keeps the form open.
+  Future<NewTimesStart?> _askForStart() => showChoiceDialog<NewTimesStart>(
+    context,
+    title: 'When should the new schedule start?',
+    message:
+        'You already recorded a dose today. If you choose Tomorrow, the rest '
+        'of today keeps the old schedule.\n\n'
+        'If reminders are on, they use the new schedule right away.',
+    primary: const DialogChoice('Tomorrow', NewTimesStart.tomorrow),
+    others: const [DialogChoice('Today', NewTimesStart.today)],
+  );
 
   static Future<void> _undo(ScaffoldMessengerState messenger, String id) async {
     if (await Singleton().deleteScheduleEntryById(id)) {
@@ -372,8 +393,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
         if (_isEditing) ...[
           const SizedBox(height: AppSpace.s2),
           Text(
-            "Doses you've already recorded keep their scheduled and recorded "
-            'times. Doses without a record follow the new schedule.',
+            "Doses you've already recorded won't change. Earlier days keep "
+            'the schedule they had.',
             style: textTheme.bodyMedium,
           ),
         ],

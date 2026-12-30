@@ -28,9 +28,14 @@ enum DoseResult {
   /// The dose already has a record, or the record already says this.
   alreadyRecorded,
 
-  /// Another dose of the medication is recorded at almost the same time, so
-  /// this is most likely the same dose entered twice.
+  /// Another record of the medication has almost the same time, so this is most
+  /// likely the same one entered twice.
   recordedNearby,
+
+  /// The medication is already recorded as taken near this time. It can be the
+  /// same dose or one more, so the person has to say which. The same call with
+  /// `isConfirmed` records it.
+  needsConfirmation,
   futureTime,
   notSaved,
 
@@ -58,11 +63,17 @@ class DoseChange {
   });
 }
 
-typedef DoseWrite = ({DoseResult result, DoseChange? change});
+/// The outcome of a change. [takenNearby] is the time of the dose that is
+/// already recorded, for [DoseResult.needsConfirmation].
+typedef DoseWrite = ({
+  DoseResult result,
+  DoseChange? change,
+  DateTime? takenNearby,
+});
 
-/// Two doses recorded closer together than this count as one dose entered
-/// twice. The time is short because some medications are taken several times a
-/// day without a schedule.
+/// Two doses outside the schedule that are closer together than this are most
+/// likely one dose entered twice. The time is short because some medications
+/// are taken several times a day without a schedule.
 const Duration doseRepeatWindow = Duration(minutes: 10);
 
 /// Whether [time] can be a time of a medication schedule.

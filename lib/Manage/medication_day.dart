@@ -76,6 +76,9 @@ class MedicationEntry {
   final Set<int> weekdays;
   final List<TimeOfDay> times;
 
+  /// When the person stopped the medication. Null while it is in use.
+  final DateTime? endsAt;
+
   MedicationEntry(String id, List<String> row) : this._(id, MedicationRow(row));
 
   MedicationEntry._(this.id, MedicationRow row)
@@ -84,7 +87,10 @@ class MedicationEntry {
       daysText = row.days.trim(),
       weekdays = MedicationReminderService.weekdaysFromScheduleText(row.days),
       times = MedicationReminderService.doseTimesFromText(row.times)
-        ..sort(compareTimes);
+        ..sort(compareTimes),
+      endsAt = row.endsAt;
+
+  bool get isStopped => endsAt != null;
 
   /// The saved medication with [id], or null after it was deleted.
   static MedicationEntry? find(Singleton singleton, String id) {

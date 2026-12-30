@@ -141,7 +141,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       title: 'Delete $name?',
       message:
           'This deletes its schedule and reminders. Doses you recorded stay in '
-          'your dose history, but you can no longer change them.',
+          'your dose history, where you can still correct them.',
     );
     if (!confirmed || !mounted) return;
     final navigator = Navigator.of(context);

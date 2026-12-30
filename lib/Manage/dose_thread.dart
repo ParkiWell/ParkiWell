@@ -147,13 +147,13 @@ class _DoseRow extends StatelessWidget {
     );
     Widget opener({required Widget child, required EdgeInsets padding}) =>
         Semantics(
-          button: dose.canChange,
+          button: true,
           label: [if (showName) dose.name, time, ...facts].join(', '),
-          hint: dose.canChange ? 'Opens the recording options' : null,
-          onTap: dose.canChange ? onOpen : null,
+          hint: 'Opens the recording options',
+          onTap: onOpen,
           child: ExcludeSemantics(
             child: InkWell(
-              onTap: dose.canChange ? onOpen : null,
+              onTap: onOpen,
               borderRadius: BorderRadius.circular(AppRadius.control),
               child: Padding(padding: padding, child: child),
             ),
@@ -248,16 +248,12 @@ class _DoseBead extends StatelessWidget {
     final waiting = phase == DosePhase.due || phase == DosePhase.overdue;
 
     return Semantics(
-      button: dose.canChange,
+      button: true,
       label: dose.isOpen
           ? 'Mark ${dose.name}, $time, as taken'
           : 'Change the record of ${dose.name}, $time',
       child: InkResponse(
-        onTap: !dose.canChange
-            ? null
-            : dose.isOpen
-            ? onTaken
-            : onOpen,
+        onTap: dose.isOpen ? onTaken : onOpen,
         radius: _beadTarget / 2,
         child: SizedBox.square(
           dimension: _beadTarget,
