@@ -115,6 +115,7 @@ class _PostMenu extends StatelessWidget {
       VoidCallback action, {
       Color? color,
     }) => PopupMenuItem(
+      padding: AppSpace.menuItem,
       value: action,
       height: AppSpace.control,
       child: Padding(

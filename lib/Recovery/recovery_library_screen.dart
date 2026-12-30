@@ -73,7 +73,6 @@ class RecoveryLibraryScreen extends StatefulWidget {
   final String? Function(String videoId)? badgeLabelForVideo;
 
   /// Tour target on the first session.
-  final GlobalKey? firstCardKey;
 
   const RecoveryLibraryScreen({
     super.key,
@@ -85,7 +84,6 @@ class RecoveryLibraryScreen extends StatefulWidget {
     required this.catalog,
     required this.sessionCountForVideo,
     this.badgeLabelForVideo,
-    this.firstCardKey,
   });
 
   @override
@@ -182,9 +180,8 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
       // AppPage reports the extent of its bar through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
-        builder: (context) => ListView.builder(
+        builder: (context) => PageScroll.builder(
           physics: const BouncingScrollPhysics(),
-          padding: pagePadding(context),
           itemCount: _items.isEmpty ? 2 : _items.length + 1,
           itemBuilder: _buildItem,
         ),
@@ -224,7 +221,6 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     return switch (_items[index - 1]) {
       final GuidedSession session => KeyedSubtree(
         // The first item is a heading, and the first session follows it.
-        key: index == 2 ? widget.firstCardKey : null,
         child: RecoveryLessonCard(
           session: session,
           sessionCount: _counts[session.videoId] ?? 0,

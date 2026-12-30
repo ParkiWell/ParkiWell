@@ -221,6 +221,7 @@ void main() {
     expect(find.text('Now'), findsOneWidget);
     expect(find.text('Date'), findsNothing);
     await tester.ensureVisible(find.text('Date and time'));
+    await tester.pump();
     await tester.tap(find.text('Date and time'));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
@@ -230,11 +231,16 @@ void main() {
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
     expect(find.text('Date of the symptom'), findsOneWidget);
-    final picker = tester.widget<DatePickerDialog>(
-      find.byType(DatePickerDialog),
+    // The last seven days come first, and any earlier date after them.
+    expect(find.text('Yesterday'), findsOneWidget);
+    await tester.ensureVisible(find.text('Choose another date'));
+    await tester.tap(find.text('Choose another date'));
+    await tester.pumpAndSettle();
+    final picker = tester.widget<CalendarDatePicker>(
+      find.byType(CalendarDatePicker),
     );
     expect(picker.firstDate, DateTime(2000));
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Time'));

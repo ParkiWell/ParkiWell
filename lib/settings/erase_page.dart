@@ -9,6 +9,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
@@ -79,9 +80,9 @@ class _ErasePageState extends State<ErasePage> {
     // The deletion runs here and not in the dialog builder, because a
     // builder can run more than once.
     unawaited(
-      showDialog<void>(
+      showAppDialog<void>(
         context: context,
-        barrierDismissible: false,
+        isDismissible: false,
         builder: (_) => _ErasingDialog(isGuest: widget.isGuest),
       ),
     );

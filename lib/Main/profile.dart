@@ -18,6 +18,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
+import '../widgets/updates_while_shown.dart';
 
 /// Everything about the person that this tab shows. An equal value means a
 /// notification changed nothing here.
@@ -38,7 +39,7 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
   /// Width limit that matches the Home tab on tablets.
   static const double _maxContentWidth = 760;
 
@@ -67,7 +68,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     _singleton.addListener(_onChange);
     // "Today" and the week move on while the app is in the background.
-    _lifecycle = AppLifecycleListener(onResume: _refreshFacts);
+    _lifecycle = AppLifecycleListener(onResume: updateWhenShown);
     _checkEmail();
   }
 
@@ -85,11 +86,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final accountChanged =
         next.isMember != _version.isMember || next.isGuest != _version.isGuest;
     _version = next;
-    _refreshFacts();
+    updateWhenShown();
     if (accountChanged) _checkEmail();
   }
 
-  void _refreshFacts() => setState(() => _facts = ProfileFacts.of(_singleton));
+  @override
+  void applyUpdate() => _facts = ProfileFacts.of(_singleton);
 
   Future<void> _checkEmail() async {
     final verified = await _singleton.isCurrentUserEmailVerified();
@@ -140,8 +142,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // The transparent Material draws ink for the rows above the canvas.
     return Material(
       type: MaterialType.transparency,
-      child: SingleChildScrollView(
-        padding: pagePadding(context),
+      child: PageScroll(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: _maxContentWidth),

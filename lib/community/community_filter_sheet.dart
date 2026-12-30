@@ -4,6 +4,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
@@ -18,10 +19,8 @@ Future<void> showFeedFilterSheet(
   CommunityFeedController feed,
 ) {
   HapticUtils.lightImpact();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _FeedFilterSheet(feed: feed),
   );
 }

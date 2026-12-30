@@ -13,9 +13,11 @@ import 'services/tutorial_service.dart';
 import 'singleton.dart';
 import 'theme/app_icons.dart';
 import 'theme/app_theme.dart';
+import 'widgets/accessibility_scope.dart';
 import 'widgets/app_page.dart';
 import 'widgets/liquid_glass.dart';
 import 'widgets/liquid_tab_bar.dart';
+import 'widgets/settle_touches.dart';
 import 'widgets/tutorial_overlay.dart';
 
 class Navbar extends StatefulWidget {
@@ -29,7 +31,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   /// Runs from 0 to 1 while the selected tab replaces the previous one.
   late final AnimationController _tabFade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: AppMotion.standard,
   );
 
   final singleton = Singleton();
@@ -270,10 +272,19 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   double _tabBarBottomGap(MediaQueryData media) =>
       math.max(media.viewPadding.bottom - 14, 12.0);
 
+  /// Opacity of the canvas color behind the tab bar, from its top to the bottom
+  /// of the screen. Most of it is below the labels. The glass then has content to
+  /// refract, and no sharp text shows under the bar.
+  static const List<double> _glassScrim = [0, 0.35, 0.94, 1];
+
+  /// An opaque bar hides what is behind it, so content fades out sooner.
+  static const List<double> _solidScrim = [0, 0.86, 1];
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final media = MediaQuery.of(context);
+    final solid = usesSolidSurfaces(context);
 
     return TutorialOverlay(
       steps: _tutorialSteps,
@@ -292,28 +303,35 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           ),
           // Content dissolves under the title and runs behind the tab bar,
           // where the glass refracts it.
-          body: BelowTopBar(child: _buildBody()),
-          bottomNavigationBar: DecoratedBox(
-            // Content fades into the canvas before it reaches the labels.
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  colors.background.withValues(alpha: 0),
-                  colors.background.withValues(alpha: 0.86),
-                  colors.background,
-                ],
-                stops: const [0, 0.36, 1],
+          body: FocusTraversalGroup(child: BelowTopBar(child: _buildBody())),
+          bottomNavigationBar: FocusTraversalGroup(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    for (final alpha in solid ? _solidScrim : _glassScrim)
+                      colors.background.withValues(alpha: alpha),
+                  ],
+                  stops: solid ? const [0, 0.36, 1] : const [0, 0.42, 0.86, 1],
+                ),
               ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(12, 14, 12, _tabBarBottomGap(media)),
-              child: LiquidTabBar(
-                tabs: _tabs,
-                currentIndex: currentIndex,
-                onSelected: _onTabTapped,
-                itemKeys: _navItemKeys,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  14,
+                  12,
+                  _tabBarBottomGap(media),
+                ),
+                child: SettleTouches.afterReturn(
+                  child: LiquidTabBar(
+                    tabs: _tabs,
+                    currentIndex: currentIndex,
+                    onSelected: _onTabTapped,
+                    itemKeys: _navItemKeys,
+                  ),
+                ),
               ),
             ),
           ),
@@ -373,9 +391,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return AnimatedSwitcher(
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
+      duration: reduceMotion ? Duration.zero : AppMotion.standard,
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
       // The outgoing title leaves at once so two titles never overlap.
@@ -411,11 +427,20 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             isCurrent: index == currentIndex,
             isLeaving: index == _previousIndex && index != currentIndex,
             movesForward: _tabTransitionMovesForward,
-            child: _buildTab(index),
+            child: _tabWidgets.putIfAbsent((
+              index: index,
+              tourRuns: _tourRuns,
+            ), () => _buildTab(index)),
           ),
       ],
     );
   }
+
+  /// The tabs by what they are built from. The same widget comes back on a tab
+  /// change, so Flutter rebuilds none of the tabs. Theme and text size still
+  /// reach them as inherited values. Anything that [_buildTab] passes to a tab
+  /// and that can change belongs in the key.
+  final Map<({int index, int tourRuns}), Widget> _tabWidgets = {};
 
   Widget _buildTab(int index) {
     switch (index) {
@@ -472,7 +497,7 @@ class _TabLayer extends StatelessWidget {
       animation: progress,
       child: content,
       builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(progress.value);
+        final t = AppMotion.curve.transform(progress.value);
         final visible = isCurrent || (isLeaving && progress.value < 1);
         final direction = movesForward ? 1.0 : -1.0;
         return Offstage(

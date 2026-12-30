@@ -23,6 +23,7 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
+import '../widgets/updates_while_shown.dart';
 
 /// The Health tab: the doses of today, a quick way to log a symptom, and the
 /// latest symptoms.
@@ -44,7 +45,7 @@ class ManageScreen extends StatefulWidget {
 }
 
 class _ManageScreenState extends State<ManageScreen>
-    with HealthRecordsListener, DoseDayListener {
+    with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
   static const int _recentShown = 3;
 
   /// Doses in view before the day is unfolded.
@@ -107,8 +108,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: pagePadding(context),
+    return PageScroll(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

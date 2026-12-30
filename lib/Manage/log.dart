@@ -7,6 +7,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/updates_while_shown.dart';
 import 'day_words.dart';
 import 'health_records.dart';
 import 'record_filter.dart';
@@ -23,7 +24,8 @@ class LogScreen extends StatefulWidget {
   State<LogScreen> createState() => _LogScreenState();
 }
 
-class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
+class _LogScreenState extends State<LogScreen>
+    with UpdatesWhileShown, HealthRecordsListener {
   List<SavedSymptom> _entries = const [];
 
   /// How many entries pass the filters.
@@ -133,8 +135,7 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
       // padding needs a context below the page.
       body: Builder(
         builder: (context) => _entries.isEmpty
-            ? SingleChildScrollView(
-                padding: pagePadding(context),
+            ? PageScroll(
                 child: const EmptyState(
                   title: 'No symptom entries yet',
                   body: 'Log a symptom to start building your history.',
@@ -146,8 +147,7 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
   }
 
   Widget _buildList(BuildContext context) {
-    return ListView.builder(
-      padding: pagePadding(context),
+    return PageScroll.builder(
       itemCount: _items.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {

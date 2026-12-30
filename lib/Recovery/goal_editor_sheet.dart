@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../Manage/choice_tile.dart' show FieldError;
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import '../widgets/weekly_goal.dart';
@@ -18,10 +19,8 @@ Future<void> showGoalEditorSheet(
   required int speechGoal,
   required int movementGoal,
   required GoalSave onSave,
-}) => showModalBottomSheet<void>(
+}) => showAppSheet<void>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   builder: (_) => _GoalEditorSheet(
     speechGoal: speechGoal,
     movementGoal: movementGoal,

@@ -11,6 +11,7 @@ import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -394,19 +395,21 @@ void main() {
   testWidgets('a suggestion fills its action and brings it to the top', (
     tester,
   ) async {
-    Color fill(String label) => tester
-        .widget<Material>(
-          find
-              .ancestor(of: find.text(label), matching: find.byType(Material))
-              .first,
-        )
-        .color!;
+    Color? fill(String label) {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+            .first,
+      );
+      return (box.decoration as BoxDecoration).color;
+    }
+
     double top(String label) => tester.getTopLeft(find.text(label)).dy;
 
     await CareFocusStore.shared.save({CareFocus.speech});
     await pumpHome(tester);
     expect(fill('Speech sessions'), AppTheme.lightColors.primary);
-    expect(fill('Log a symptom'), AppTheme.lightColors.surface);
+    expect(fill('Log a symptom'), AppTheme.lightColors.surfaceRaised);
     expect(top('Speech sessions'), lessThan(top('Motion Coach')));
 
     await CareFocusStore.shared.save({CareFocus.movement});
@@ -513,7 +516,7 @@ void main() {
         reduceMotion: true,
       );
       for (var i = 0; i < 60 && !shows("This week's doses"); i++) {
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
+        await tester.drag(find.byType(PageScroll), const Offset(0, -420));
         await tester.pump(const Duration(milliseconds: 60));
       }
       expect(tester.takeException(), isNull);
