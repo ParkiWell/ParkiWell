@@ -432,8 +432,31 @@ class RecordChanges {
     return found;
   }
 
-  static DoseWrite _refused(DoseResult result, {DateTime? takenNearby}) =>
+  static DoseWrite _refused(DoseResult result, {TakenNearby? takenNearby}) =>
       (result: result, change: null, takenNearby: takenNearby);
+
+  /// The refusal of a dose of [scheduleId] near the recorded dose [near].
+  DoseWrite _askAbout(RecordedDose near, String scheduleId) {
+    final rows = {
+      for (final (index, id) in _records.scheduleIDs.indexed)
+        if (index < _records.schedule.length)
+          id: MedicationRow(_records.schedule[index]),
+    };
+    final sharesName =
+        near.scheduleId != scheduleId ||
+        rows.entries.any(
+          (row) =>
+              row.key != scheduleId &&
+              isSameMedicationName(row.value.name, near.name),
+        );
+    return _refused(
+      DoseResult.needsConfirmation,
+      takenNearby: (
+        at: near.record.takenAt!,
+        details: sharesName ? rows[near.scheduleId]?.details.trim() ?? '' : '',
+      ),
+    );
+  }
 
   bool _isSkippedNear(String scheduleId, DateTime time) =>
       _records.doses.all.any((dose) {
@@ -643,12 +666,7 @@ class RecordChanges {
         now: now,
         except: savedTogether,
       );
-      if (near != null) {
-        return _refused(
-          DoseResult.needsConfirmation,
-          takenNearby: near.record.takenAt,
-        );
-      }
+      if (near != null) return _askAbout(near, scheduleId);
     }
     return _writeDoseEvent({
       'id': cleared?['id'] ?? _uuid.v4(),
@@ -728,12 +746,7 @@ class RecordChanges {
         now: now,
         except: {eventId, ...savedTogether},
       );
-      if (near != null) {
-        return _refused(
-          DoseResult.needsConfirmation,
-          takenNearby: near.record.takenAt,
-        );
-      }
+      if (near != null) return _askAbout(near, event['schedule_id'].toString());
     }
     final before = storedDoseFields(event);
     return _writeDoseEvent({

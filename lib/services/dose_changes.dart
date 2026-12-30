@@ -63,12 +63,17 @@ class DoseChange {
   });
 }
 
-/// The outcome of a change. [takenNearby] is the time of the dose that is
-/// already recorded, for [DoseResult.needsConfirmation].
+/// The dose that is already recorded as taken: when, and what tells its
+/// medication from another one with the same name. The details are empty when
+/// the name is enough.
+typedef TakenNearby = ({DateTime at, String details});
+
+/// The outcome of a change. [takenNearby] is there for
+/// [DoseResult.needsConfirmation].
 typedef DoseWrite = ({
   DoseResult result,
   DoseChange? change,
-  DateTime? takenNearby,
+  TakenNearby? takenNearby,
 });
 
 /// Two doses outside the schedule that are closer together than this are most

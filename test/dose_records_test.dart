@@ -165,7 +165,9 @@ void main() {
         now: at(9, 5),
       );
       expect(tooSoon!.receipt, isNull);
-      expect(tooSoon.question!.takenNearby, {another: at(9)});
+      expect(tooSoon.question!.takenNearby, {
+        another: (at: at(9), details: ''),
+      });
       final skipped = await recorder.save(
         [another],
         DoseMark.skipped,
@@ -263,7 +265,9 @@ void main() {
         DoseMark.taken,
         now: at(8, 35),
       );
-      expect(report!.question!.takenNearby, {next: at(8, 30)});
+      expect(report!.question!.takenNearby, {
+        next: (at: at(8, 30), details: ''),
+      });
       expect(report.isComplete, isFalse);
       expect(recorder.isSettling, isFalse);
       expect(store.medicationEvents, hasLength(1));
@@ -300,7 +304,45 @@ void main() {
         DoseMark.taken,
         now: at(8, 40),
       );
-      expect(report!.question!.takenNearby.values, [at(8, 5)]);
+      expect(report!.question!.takenNearby.values.single.at, at(8, 5));
+    });
+
+    test('names the dose of the first one when two medications share a '
+        'name', () async {
+      addMedication('regular', '08:00', 'Levodopa');
+      addMedication('extended', '08:30', 'Levodopa');
+      store.schedule.first[1] = '100 mg';
+      store.schedule.last[1] = '25 mg, extended release';
+      await recorder.save(
+        openAt(at(8, 5)).take(1).toList(),
+        DoseMark.taken,
+        now: at(8, 5),
+      );
+      Future<String> details(PlannedDose dose) async {
+        final report = await recorder.save(
+          [dose],
+          DoseMark.taken,
+          now: at(8, 12),
+        );
+        return report!.question!.takenNearby.values.single.details;
+      }
+
+      expect(await details(openAt(at(8, 12)).single), '100 mg');
+      const more = PlannedDose(scheduleId: 'regular', name: 'Levodopa');
+      expect(
+        (await store.recordDose(
+          'regular',
+          mark: DoseMark.taken,
+          now: at(8, 12),
+        )).takenNearby?.details,
+        '100 mg',
+      );
+      expect(await details(more), '100 mg');
+
+      // One name says enough when only one medication has it.
+      store.schedule.removeLast();
+      store.scheduleIDs.removeLast();
+      expect(await details(more), isEmpty);
     });
 
     test('is no question for a skipped dose', () async {
@@ -329,7 +371,7 @@ void main() {
         DoseMark.taken,
         now: at(8, 12),
       );
-      expect(report!.question!.takenNearby.values, [at(8, 5)]);
+      expect(report!.question!.takenNearby.values.single.at, at(8, 5));
       expect((await recorder.confirm(report.question!)).isComplete, isTrue);
       expect([for (final item in stored()) item.$1], ['taken', 'taken']);
     });
