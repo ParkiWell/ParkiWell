@@ -17,10 +17,11 @@ It works offline and does not need an account.
 ---
 
 <p align="center">
-  <img src="marketing/readme/home.jpg" alt="Home" width="24%">
-  <img src="marketing/readme/health.jpg" alt="Health" width="24%">
-  <img src="marketing/readme/motion-coach.jpg" alt="Motion Coach" width="24%">
-  <img src="marketing/readme/practice-dark.jpg" alt="Practice in dark mode" width="24%">
+  <img src="marketing/readme/welcome.jpg" alt="Welcome" width="19%">
+  <img src="marketing/readme/focus.jpg" alt="Setup: what to focus on" width="19%">
+  <img src="marketing/readme/create-account.jpg" alt="Create an account" width="19%">
+  <img src="marketing/readme/sign-in.jpg" alt="Sign in" width="19%">
+  <img src="marketing/readme/ready.jpg" alt="Setup finished" width="19%">
 </p>
 
 ## What it does
