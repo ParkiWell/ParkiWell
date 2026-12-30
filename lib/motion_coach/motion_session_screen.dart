@@ -435,6 +435,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _voice.say('Three. Two. One.');
     _clock.close(const Duration(seconds: _countdownFrom), still: _reduceMotion);
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_stage != MotionSessionStage.placing) {
+        setState(_cancelCountdown);
+        return;
+      }
       final int next = _countdown! - 1;
       if (next == 0) {
         unawaited(_go());
@@ -481,17 +485,19 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       unawaited(_openCamera());
       return;
     }
+    // The controller reports the start while it happens. A session that was
+    // still in the placing stage then would begin a second countdown.
+    _stage = MotionSessionStage.moving;
     if (!_controller.isPaused) {
-      // The start is reported while the stage is already the moving one.
-      _stage = MotionSessionStage.moving;
       _controller.start();
     } else if (_controller.resume()) {
       _voice.say("Continue when you're ready.");
     } else {
+      setState(() => _stage = MotionSessionStage.placing);
       return;
     }
     _tap(HapticUtils.mediumImpact);
-    setState(() => _stage = MotionSessionStage.moving);
+    setState(() {});
   }
 
   // The end of a session.

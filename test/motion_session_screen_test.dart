@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
@@ -12,6 +13,7 @@ import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
 import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
+import 'package:parkiwell/motion_coach/motion_session_stage.dart';
 import 'package:parkiwell/motion_coach/motion_session_view.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,7 +38,10 @@ void main() {
   late FakeCueSpeaker speaker;
   late ReportCalls reports;
   late ArmRaises body;
-  Widget session({FakeCaptureDriver? camera}) {
+  Widget session({
+    FakeCaptureDriver? camera,
+    MotionCoachPreferences? preferences,
+  }) {
     driver = camera ?? FakeCaptureDriver();
     speaker = FakeCueSpeaker();
     reports = ReportCalls();
@@ -46,12 +51,20 @@ void main() {
       library: library,
       driverFactory: () => driver,
       cueSpeaker: speaker,
+      preferences: preferences,
       openReport: reports.open,
     );
   }
 
-  Future<void> open(WidgetTester tester, {FakeCaptureDriver? camera}) async {
-    await pumpSession(tester, session(camera: camera));
+  Future<void> open(
+    WidgetTester tester, {
+    FakeCaptureDriver? camera,
+    MotionCoachPreferences? preferences,
+  }) async {
+    await pumpSession(
+      tester,
+      session(camera: camera, preferences: preferences),
+    );
     await tester.pump();
     await tester.pump();
   }
@@ -492,6 +505,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
     });
+  });
+
+  group('resuming', () {
+    for (final bool byHand in <bool>[true, false]) {
+      testWidgets('leaves no countdown over the person, without speech, '
+          '${byHand ? 'after a tap' : 'by itself'}', (tester) async {
+        final MotionCoachPreferences silent = MotionCoachPreferences();
+        await silent.setSpeechEnabled(false);
+        await open(tester, preferences: silent);
+        await startByHand(tester, body);
+        body.raise();
+        await tester.pump();
+        await tester.tap(find.byTooltip('Pause session'));
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.text('Resume session'));
+        await tester.pump();
+        body.wait(30);
+        await tester.pump();
+        if (byHand) await tester.tap(find.text('Resume now'));
+        for (int second = 0; second < 4; second += 1) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        for (int second = 0; second < 6; second += 1) {
+          body.wait(8);
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byType(MotionCountdownNumber), findsNothing);
+        }
+        expect(driver.resumeCalls, 1);
+      });
+    }
   });
 
   group('moving', () {
