@@ -246,6 +246,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     } else {
       // Weekly goals are not in the account, and nobody has chosen any here.
       unawaited(_singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0));
+      unawaited(CareFocusStore.shared.setAsksAgain(true));
       await _finish(showTour: false);
     }
   }

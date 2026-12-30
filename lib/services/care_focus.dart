@@ -61,7 +61,15 @@ class CareFocusStore extends ChangeNotifier {
   /// read the other one.
   static const String firstKey = 'parkiwell_care_focus_first_v1';
 
+  /// Set while Home asks a person who signed in again to choose again.
+  static const String askAgainKey = 'parkiwell_care_focus_ask_again_v1';
+
   Priorities _priorities = Priorities.none;
+  bool _asksAgain = false;
+
+  /// Whether the priorities and the weekly goals of this person were lost with
+  /// a sign-out. They stay on the device and do not return from the account.
+  bool get asksAgain => _asksAgain;
 
   Priorities get priorities => _priorities;
   Set<CareFocus> get selected => _priorities.chosen;
@@ -81,7 +89,19 @@ class CareFocusStore extends ChangeNotifier {
       }),
       first: CareFocus.values.asNameMap()[prefs.getString(firstKey)],
     );
+    _asksAgain = prefs.getBool(askAgainKey) ?? false;
     notifyListeners();
+  }
+
+  /// Asks for the choice again on Home, or stops asking.
+  Future<void> setAsksAgain(bool value) async {
+    if (value == _asksAgain) return;
+    _asksAgain = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    value
+        ? await prefs.setBool(askAgainKey, true)
+        : await prefs.remove(askAgainKey);
   }
 
   /// Saves the [chosen] areas and the one that comes [first]. A [first] that is
@@ -89,6 +109,7 @@ class CareFocusStore extends ChangeNotifier {
   Future<void> save(Set<CareFocus> chosen, {CareFocus? first}) async {
     _priorities = Priorities(chosen: Set.unmodifiable(chosen), first: first);
     notifyListeners();
+    await setAsksAgain(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(storageKey, [
       for (final item in chosen) item.name,
@@ -102,6 +123,7 @@ class CareFocusStore extends ChangeNotifier {
   Future<void> clear() async {
     _priorities = Priorities.none;
     notifyListeners();
+    await setAsksAgain(false);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(storageKey);
     await prefs.remove(firstKey);
