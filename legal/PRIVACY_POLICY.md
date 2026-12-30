@@ -102,7 +102,7 @@ You can delete your posts and comments in the app. Automated filters check for c
 
 ## 9. How long we keep information
 
-- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. Movement progress tells you before this happens. Export a backup file if you want to keep them.
+- **Without an account:** records stay on your device until you delete them, choose "Erase all data," or remove the app. The app keeps your latest 1,000 Motion Coach sessions and removes older ones automatically. The Motion Coach results page tells you before this happens. Export a backup file if you want to keep them.
 - **With an account:** we keep account data until you delete it or your account. Deleting a medication does not delete the record of its past doses. Deleting your Motion Coach history does not delete the practice sessions in your history.
 - **Signing out** removes your records from the device. They stay in your account.
 - **Deleting your account** removes your account, health records, posts, and comments from our active database right away. Backup copies are overwritten on our provider's schedule, and no later than six months after deletion. Deleting your account in the app also erases the records on that device, so export a backup file first if you want to keep them. To keep the records on the device, open Profile, then "Backup and data", and choose "Stop storing health data online" instead. That also deletes the account.
