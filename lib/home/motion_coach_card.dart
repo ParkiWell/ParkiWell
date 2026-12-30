@@ -27,6 +27,7 @@ class MotionCoachCard extends StatefulWidget {
     this.next,
     this.onOpenNext,
     this.doneToday,
+    this.reason,
     this.isFilled = false,
   }) : assert(
          next == null || onOpenNext != null,
@@ -44,6 +45,10 @@ class MotionCoachCard extends StatefulWidget {
 
   /// Short name of the exercise or the routine practiced today.
   final String? doneToday;
+
+  /// Why the exercise is worth doing now, as one short sentence. Leave it out
+  /// when the records give no reason.
+  final String? reason;
 
   /// Fills the main button, for a day that suggests movement.
   final bool isFilled;
@@ -87,23 +92,22 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
             padding: const EdgeInsets.all(AppSpace.s4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    // Large text needs the width of the picture.
-                    if (!large) ...[
-                      _Picture(
-                        exercise: next ?? seatedArmRaiseExercise,
-                        size: _pictureSize,
+              children: large
+                  ? _stacked(context)
+                  : [
+                      Row(
+                        children: [
+                          _Picture(
+                            exercise: next ?? seatedArmRaiseExercise,
+                            size: _pictureSize,
+                          ),
+                          const SizedBox(width: AppSpace.s4),
+                          Expanded(child: _words(context)),
+                        ],
                       ),
-                      const SizedBox(width: AppSpace.s4),
+                      const SizedBox(height: AppSpace.s4),
+                      _buttons(context),
                     ],
-                    Expanded(child: _words(context, showsFacts: !large)),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.s4),
-                _buttons(context),
-              ],
             ),
           ),
         ),
@@ -111,7 +115,46 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
     );
   }
 
-  Widget _words(BuildContext context, {required bool showsFacts}) {
+  /// The card for large text. It leaves out the picture and starts with the name
+  /// and the main button, so both are in the first view of a small phone.
+  List<Widget> _stacked(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final next = widget.next;
+    return [
+      Semantics(
+        header: true,
+        child: WholeWordText(
+          next?.shortTitle ?? 'Motion Coach',
+          style: textTheme.titleLarge,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.17,
+        ),
+      ),
+      const SizedBox(height: AppSpace.s3),
+      if (next == null) _chooseButton() else _viewButton(next),
+      const SizedBox(height: AppSpace.s4),
+      MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (next == null)
+              WholeWordText(_introduction, style: textTheme.bodyMedium)
+            else
+              WholeWordText('Motion Coach', style: textTheme.titleSmall),
+            if (widget.doneToday case final done?)
+              WholeWordText('Done today: $done', style: textTheme.bodyMedium),
+            if (widget.reason case final reason?)
+              WholeWordText(reason, style: textTheme.bodyMedium),
+          ],
+        ),
+      ),
+      if (next != null) ...[const SizedBox(height: AppSpace.s4), _allButton()],
+    ];
+  }
+
+  static const String _introduction =
+      'Exercise with feedback from your camera.';
+
+  Widget _words(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final next = widget.next;
     final doneToday = widget.doneToday;
@@ -133,17 +176,16 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
                   style: textTheme.bodyMedium,
                 ),
               if (next == null)
-                WholeWordText(
-                  'Exercise with feedback from your camera.',
-                  style: textTheme.bodyMedium,
-                )
+                WholeWordText(_introduction, style: textTheme.bodyMedium)
               else ...[
                 WholeWordText(
                   'Next: ${next.shortTitle}',
                   style: textTheme.titleSmall,
                 ),
-                if (doneToday == null && showsFacts) MetadataLine(next.facts),
+                if (doneToday == null) MetadataLine(next.facts),
               ],
+              if (widget.reason case final reason?)
+                Text(reason, style: textTheme.bodyMedium),
             ],
           ),
         ),
@@ -153,20 +195,9 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
 
   Widget _buttons(BuildContext context) {
     final next = widget.next;
-    if (next == null) {
-      return _mainButton('Choose an exercise', onPressed: widget.onOpenAll);
-    }
-    final view = _mainButton(
-      _viewLabel,
-      semanticLabel: 'View exercise, ${next.shortTitle}',
-      onPressed: widget.onOpenNext!,
-    );
-    final all = ModernButton(
-      text: 'All exercises',
-      isOutlined: true,
-      padding: _buttonPadding,
-      onPressed: widget.onOpenAll,
-    );
+    if (next == null) return _chooseButton();
+    final view = _viewButton(next);
+    final all = _allButton();
     return LayoutBuilder(
       builder: (context, box) => _labelsFit(context, box.maxWidth)
           ? Row(
@@ -186,6 +217,22 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
             ),
     );
   }
+
+  Widget _chooseButton() =>
+      _mainButton('Choose an exercise', onPressed: widget.onOpenAll);
+
+  Widget _viewButton(MotionExerciseDefinition next) => _mainButton(
+    _viewLabel,
+    semanticLabel: 'View exercise, ${next.shortTitle}',
+    onPressed: widget.onOpenNext!,
+  );
+
+  Widget _allButton() => ModernButton(
+    text: 'All exercises',
+    isOutlined: true,
+    padding: _buttonPadding,
+    onPressed: widget.onOpenAll,
+  );
 
   static const EdgeInsets _buttonPadding = EdgeInsets.symmetric(
     horizontal: AppSpace.s2,

@@ -235,12 +235,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(log);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('Chair Workout for Balance'),
-      ),
+    await tester.tap(find.text('Movement video'));
+    await tester.pumpAndSettle();
+    Finder inSheet(Finder finder) =>
+        find.descendant(of: find.byType(BottomSheet), matching: finder);
+    final video = inSheet(find.text('Chair Workout for Balance'));
+    await tester.scrollUntilVisible(
+      video,
+      160,
+      scrollable: inSheet(find.byType(Scrollable)).first,
     );
+    await tester.pumpAndSettle();
+    await tester.tap(video);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add to history'));
     // The save and the removal wait for the encrypted cache.

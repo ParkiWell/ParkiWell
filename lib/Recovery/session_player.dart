@@ -103,6 +103,10 @@ class SessionPlayerPage extends StatelessWidget {
   final String? youtubeUrl;
   final Future<int> Function(DateTime completedAt) onLog;
 
+  /// Offered once the session is in the history, when Motion Coach has an
+  /// exercise that goes with it.
+  final Widget? next;
+
   /// Goes on the player, for the guided tour and for scrolling back to it.
   final GlobalKey? playerKey;
 
@@ -117,6 +121,7 @@ class SessionPlayerPage extends StatelessWidget {
     required this.isLoading,
     required this.youtubeUrl,
     required this.onLog,
+    this.next,
     this.onRetry,
     this.playerKey,
     this.belowPlayer,
@@ -126,7 +131,7 @@ class SessionPlayerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      title: '${session.kind.label} session',
+      title: '${session.kind.label} video',
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
@@ -151,12 +156,20 @@ class SessionPlayerPage extends StatelessWidget {
                 youtubeUrl: controller == null ? null : youtubeUrl,
               ),
               const SizedBox(height: AppSpace.s6),
-              SessionCompletionBar(
-                title: session.title,
-                onLog: onLog,
-                timesRecorded: (day) =>
-                    timesRecordedOn(Singleton(), session.videoId, day),
-              ),
+              if (session.isTalk)
+                WholeWordText(
+                  "This is a talk to learn from. It doesn't count toward your "
+                  'weekly goal.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                )
+              else
+                SessionCompletionBar(
+                  title: session.title,
+                  onLog: onLog,
+                  timesRecorded: (day) =>
+                      timesRecordedOn(Singleton(), session.videoId, day),
+                  next: next,
+                ),
               ...extras,
             ],
           ),
@@ -181,21 +194,17 @@ class _SessionFacts extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(session.title, style: textTheme.headlineMedium),
+          child: WholeWordText(session.title, style: textTheme.headlineMedium),
         ),
         const SizedBox(height: AppSpace.s1),
         MetadataLine([
           session.kind.label,
           if (session.minutes case final minutes?) minutesLabel(minutes),
         ]),
-        const SizedBox(height: AppSpace.s3),
-        Text(
-          [
-            if (session.description.isNotEmpty) session.description,
-            'Pause or replay any part of the session as needed.',
-          ].join(' '),
-          style: textTheme.bodyLarge,
-        ),
+        if (session.description.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s3),
+          WholeWordText(session.description, style: textTheme.bodyLarge),
+        ],
         if (session.source.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s3),
           SourceCredit(session.source),
@@ -358,7 +367,7 @@ class SessionUnavailablePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      title: '${kind.label} session',
+      title: '${kind.label} video',
       body: Builder(
         builder: (context) => PageScroll(
           child: EmptyState(

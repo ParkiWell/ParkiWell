@@ -338,19 +338,31 @@ class Singleton extends ChangeNotifier {
 
   /// The selected tab. It is not stored, so the app starts on Home.
   AppTab page = AppTab.home;
-  String currentURL = "";
 
+  /// The view that a link asked for, until its tab takes it.
+  TabView? _wantedView;
+
+  /// Selects [tab] with the view that it showed last.
   void setPage(AppTab tab) {
     page = tab;
+    _wantedView = null;
     notifyListenersSafe();
   }
 
-  void setCurrentUrl(String? url) {
-    final normalized = normalizeYouTubeVideoId(url ?? '');
-    final next = normalized ?? '';
-    if (next == currentURL) return;
-    currentURL = next;
+  /// Selects the tab of [view] and shows that view in it.
+  void openView(TabView view) {
+    page = view.tab;
+    _wantedView = view;
     notifyListenersSafe();
+  }
+
+  /// The view that [tab] has to show now, or null. It is given once. A tab asks
+  /// when it is built and whenever this object notifies.
+  TabView? takeView(AppTab tab) {
+    final view = _wantedView;
+    if (view?.tab != tab) return null;
+    _wantedView = null;
+    return view;
   }
 
   int colorMode = 0;

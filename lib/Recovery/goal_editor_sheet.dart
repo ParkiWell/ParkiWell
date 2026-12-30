@@ -9,6 +9,7 @@ import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import '../widgets/weekly_goal.dart';
+import 'recovery_data.dart' show exerciseCountRule;
 
 /// Stores the goals. Returns false when the device did not store them.
 typedef GoalSave = Future<bool> Function(int speech, int movement);
@@ -88,22 +89,13 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Scrolls with the steppers, which large text would push off the
-            // sheet.
-            Text(
-              "Choose how many sessions you'd like to complete each week. "
-              'Motion Coach sessions count as movement. For no goal, choose '
-              'zero.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.s6),
             WeeklyGoalStepper(
               label: 'Movement sessions',
               value: _movement,
               maximum: _maximumFor(widget.movementGoal),
               onChanged: (value) => setState(() => _movement = value),
             ),
-            const SizedBox(height: AppSpace.s6),
+            const SizedBox(height: AppSpace.s3),
             WeeklyGoalStepper(
               label: 'Speech sessions',
               value: _speech,
@@ -112,6 +104,13 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
             ),
             if (_hasFailed)
               const FieldError("Couldn't save your goals. Try again."),
+            // After the goals, which large text would otherwise push out of
+            // view.
+            const SizedBox(height: AppSpace.s6),
+            Text(
+              '$exerciseCountRule For no goal, choose zero.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ],
         ),
       ),
