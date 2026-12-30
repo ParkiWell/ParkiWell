@@ -120,7 +120,7 @@ class _TutorialTooltipState extends State<TutorialTooltip> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Text(
+                          WholeWordText(
                             description,
                             style: textTheme.bodyLarge?.copyWith(
                               color: colors.textSecondary,

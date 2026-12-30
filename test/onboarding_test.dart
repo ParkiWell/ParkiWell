@@ -87,14 +87,16 @@ void main() {
     await tester.pump();
     await tapText(tester, 'Continue');
 
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    expect(find.text('What should Home show first?'), findsOneWidget);
+    await tapText(tester, 'Speech');
     await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
 
-    expect(find.text('Set your weekly goals'), findsOneWidget);
-    await tester.tap(find.byTooltip('More speech sessions'));
+    expect(find.text('Would you like a weekly goal?'), findsOneWidget);
+    expect(find.text('Speech sessions'), findsNothing);
+    await tester.tap(find.byTooltip('More movement sessions'));
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('5 per week'), findsOneWidget);
+    expect(find.text('1 per week'), findsOneWidget);
     await tapText(tester, 'Continue');
 
     // Setup does not end before the person agrees.
@@ -118,27 +120,74 @@ void main() {
     expect(singleton.isGuest, isTrue);
     expect(singleton.firstName, 'Ada');
     expect(singleton.firstTime, isFalse);
-    expect(singleton.weeklySpeechExerciseGoal, 5);
-    expect(singleton.weeklyPhysicalExerciseGoal, 4);
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+    expect(singleton.weeklyPhysicalExerciseGoal, 1);
     expect(CareFocusStore.shared.selected, {CareFocus.movement});
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('parkiwell_main_tutorial_completed_v1'), isTrue);
   });
 
-  testWidgets('every question can be skipped', (tester) async {
+  testWidgets('no question needs an answer, and none leaves a goal', (
+    tester,
+  ) async {
     await pumpSetup(tester);
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    expect(find.text('What should Home show first?'), findsOneWidget);
     await tapText(tester, 'Continue');
-    await tapText(tester, 'Continue');
+    // Goals are a question for someone who wants to practice.
+    expect(find.text('Your records stay on this device'), findsOneWidget);
     await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
 
     expect(find.text("You're all set."), findsOneWidget);
     expect(singleton.hasProfile, isTrue);
     expect(singleton.firstName, isNull);
+    expect(CareFocusStore.shared.selected, isEmpty);
+    expect(singleton.weeklyPhysicalExerciseGoal, 0);
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+  });
+
+  testWidgets('one area comes first and others can follow', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Symptoms');
+    expect(find.text('Also important (optional)'), findsOneWidget);
+    final speech = find.text('Speech').last;
+    await tester.ensureVisible(speech);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(speech);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tapText(tester, 'Continue');
+    expect(find.text('Speech sessions'), findsOneWidget);
+    expect(find.text('Movement sessions'), findsNothing);
+    expect(find.text('No goal'), findsOneWidget);
+    await tapText(tester, 'Continue');
+    await tapText(tester, TermsAgreement.text);
+    await tapText(tester, 'Finish setup');
+
+    expect(find.textContaining('Home starts with symptoms'), findsOneWidget);
+    expect(CareFocusStore.shared.first, CareFocus.symptoms);
+    expect(CareFocusStore.shared.selected, {
+      CareFocus.symptoms,
+      CareFocus.speech,
+    });
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+  });
+
+  testWidgets('back skips the goals that were not asked for', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Continue');
+    await tester.tap(find.byTooltip('Go back'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('What should Home show first?'), findsOneWidget);
   });
 
   testWidgets('the tour starts only when asked for', (tester) async {
@@ -149,7 +198,6 @@ void main() {
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
-    await tapText(tester, 'Continue');
     await tapText(tester, 'Continue');
     await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
@@ -176,17 +224,13 @@ void main() {
     expect(find.text('Ada'), findsNothing);
   });
 
-  testWidgets('a goal of zero reads as no goal and cannot go lower', (
-    tester,
-  ) async {
-    singleton.weeklyPhysicalExerciseGoal = 1;
+  testWidgets('a goal starts at none and cannot go lower', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
-    await tester.tap(find.byTooltip('Fewer movement sessions'));
-    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('No goal'), findsOneWidget);
     final fewer = tester.widget<IconButton>(
@@ -198,21 +242,25 @@ void main() {
     expect(fewer.onPressed, isNull);
   });
 
-  testWidgets('skipping priorities and goals saves none', (tester) async {
+  testWidgets('a goal goes away with the area it belongs to', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'Get started');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Skip for now');
     await tapText(tester, 'Movement');
-    await tapText(tester, 'Skip for now');
-    expect(find.text('Set your weekly goals'), findsOneWidget);
-    await tapText(tester, 'Skip for now');
+    await tapText(tester, 'Continue');
+    await tester.tap(find.byTooltip('More movement sessions'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byTooltip('Go back'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tapText(tester, 'No preference');
+    await tapText(tester, 'Continue');
     await tapText(tester, TermsAgreement.text);
     await tapText(tester, 'Finish setup');
 
     expect(CareFocusStore.shared.selected, isEmpty);
     expect(singleton.weeklyPhysicalExerciseGoal, 0);
-    expect(singleton.weeklySpeechExerciseGoal, 0);
   });
 
   testWidgets('back returns to the previous question with its answer', (
@@ -280,13 +328,16 @@ void main() {
       for (final (action, next) in <(String, String)>[
         ('Get started', 'Meet Motion Coach'),
         ('Continue', 'What should we call you?'),
-        ('Skip for now', 'What would you like to focus on?'),
-        ('Continue', 'Set your weekly goals'),
+        ('Skip for now', 'What should Home show first?'),
+        ('Continue', 'Would you like a weekly goal?'),
         ('Continue', 'Your records stay on this device'),
         ('Finish setup', "You're all set."),
       ]) {
         if (action == 'Finish setup') {
           await tapText(tester, TermsAgreement.text);
+        }
+        if (next == 'Would you like a weekly goal?') {
+          await tapText(tester, 'Movement');
         }
         await tapText(tester, action);
         expect(tester.takeException(), isNull, reason: next);

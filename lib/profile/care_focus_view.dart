@@ -126,10 +126,14 @@ class PriorityChoices extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.isTitled = true,
   });
 
   final Priorities value;
   final ValueChanged<Priorities> onChanged;
+
+  /// False on a page whose own title asks the first question.
+  final bool isTitled;
 
   void _chooseFirst(CareFocus? first) {
     HapticUtils.selectionClick();
@@ -161,8 +165,10 @@ class PriorityChoices extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeading(title: 'Show first on Home'),
-        const SizedBox(height: AppSpace.heading),
+        if (isTitled) ...[
+          const SectionHeading(title: 'Show first on Home'),
+          const SizedBox(height: AppSpace.heading),
+        ],
         ChoiceTile(
           label: 'No preference',
           detail: motionCoachAvailable
