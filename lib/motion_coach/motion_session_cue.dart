@@ -156,6 +156,30 @@ String _largerWords(String text) {
   return 'More';
 }
 
+/// What the ring and its marker mean. The first session says each of them
+/// after a repetition, when the person has just seen it move.
+const List<MotionMessage> motionPictureTips = <MotionMessage>[
+  MotionMessage(
+    tone: MotionMessageTone.notice,
+    text: 'The ring shows how far you move',
+    spoken:
+        "The ring shows how far you move. The check mark is the guide's full "
+        'range.',
+  ),
+  MotionMessage(
+    tone: MotionMessageTone.notice,
+    text: "The white marker shows the guide's pace",
+    spoken: "The white marker shows the guide's pace.",
+  ),
+];
+
+/// Said after the fewest repetitions that a report needs.
+const MotionMessage motionMayStop = MotionMessage(
+  tone: MotionMessageTone.notice,
+  text: 'Stop here, or continue',
+  spoken: 'You can stop here, or continue.',
+);
+
 const Map<String, String> _praiseWords = <String, String>{
   neutralEncouragement: 'Keep going',
   'Your range of motion increased.': 'More range',

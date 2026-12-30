@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/app_logger.dart';
 import '../utils/haptic_utils.dart';
@@ -45,6 +46,10 @@ typedef MotionReportOpener =
       MotionReferenceLibrary? library,
       MotionSessionHistory? history,
     });
+
+/// Set once a session has explained the ring and its marker. Someone who saw
+/// the tutorial of an earlier version has it as well.
+const String motionTipsGivenKey = 'parkiwell_motion_coach_practice_v1';
 
 /// The live session: get in place, move with the guide, see how it went.
 ///
@@ -188,6 +193,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   /// Whether the camera turned off because the pause was long.
   bool _pausedTooLong = false;
+
+  /// How many of [motionPictureTips] are still to come. None after the first
+  /// session.
+  int _tipsLeft = 0;
+
+  /// Stays until the next repetition or correction.
+  MotionMessage? _tip;
   MotionRoutinePhase _lastPhase = MotionRoutinePhase.framing;
   MotionProblem? _problem;
 
@@ -221,11 +233,18 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (!_preferences.isLoaded) unawaited(_preferences.load());
     unawaited(_voice.initialize());
     unawaited(_loadGuidePoses());
+    unawaited(_loadTips());
     unawaited(_openCamera());
   }
 
   void _onPreferences() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _loadTips() async {
+    final SharedPreferences stored = await SharedPreferences.getInstance();
+    if (stored.getBool(motionTipsGivenKey) ?? false) return;
+    _tipsLeft = motionPictureTips.length;
   }
 
   /// The corrections show these. Without them the words still appear.
@@ -296,7 +315,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       // the next repetition.
       final bool isCorrected =
           newCue && (_controller.cue?.isCorrective ?? false);
-      if (newRep && !isCorrected) _sayCount();
+      if (isCorrected) {
+        _tip = null;
+      } else if (newRep) {
+        _tip = _nextTip();
+        _sayCount();
+      }
       _announce(newCue: newCue);
       if (_isResting) {
         _clock.drain(
@@ -320,11 +344,35 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     setState(() {});
   }
 
-  /// A number that comes late would be about an earlier repetition.
-  void _sayCount() => _voice.sayNext(
-    countLine(_controller.completedRepetitions),
-    patience: const Duration(seconds: 1),
-  );
+  /// What to say after this repetition in place of its number, or null.
+  MotionMessage? _nextTip() {
+    final MotionExerciseDefinition? recorded = widget.recordedExercise;
+    if (recorded != null &&
+        _controller.completedRepetitions ==
+            recorded.minimumRecordingRepetitions &&
+        _controller.completedRepetitions < _controller.targetRepetitions) {
+      return motionMayStop;
+    }
+    if (_tipsLeft == 0) return null;
+    _tipsLeft -= 1;
+    if (_tipsLeft == 0) unawaited(_storeTipsGiven());
+    return motionPictureTips[motionPictureTips.length - 1 - _tipsLeft];
+  }
+
+  Future<void> _storeTipsGiven() async =>
+      (await SharedPreferences.getInstance()).setBool(motionTipsGivenKey, true);
+
+  void _sayCount() {
+    if (_tip case final MotionMessage tip) {
+      _voice.sayNext(tip.sentence);
+      return;
+    }
+    _voice.sayNext(
+      countLine(_controller.completedRepetitions),
+      // A number that comes late would be about an earlier repetition.
+      patience: const Duration(seconds: 1),
+    );
+  }
 
   void _announce({required bool newCue}) {
     final MotionRoutinePhase phase = _controller.phase;
@@ -339,6 +387,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_controller.stepIndex != _announcedStep) {
       _announcedStep = _controller.stepIndex;
       _showsInstructions = false;
+      _tip = null;
       _voice
         ..forgetGuidance()
         ..say(_exercise.instructions);
@@ -873,6 +922,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         countdown: _countdown,
         isLaunching: _launching,
         guidance: _guidance,
+        tip: _tip,
         problem: _problem,
         showsInstructions: _showsInstructions,
         onGuide: () {

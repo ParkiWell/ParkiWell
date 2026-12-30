@@ -12,6 +12,7 @@ import 'motion_exercise_catalog.dart';
 /// This file must not import Flutter, because the script runs it with `dart`.
 Set<String> coachVoiceLines() => <String>{
   ..._sessionLines,
+  ..._tipLines,
   ..._framingLines,
   for (final String part in _bodyParts) ...<String>[
     'Move back to show your $part',
@@ -62,6 +63,13 @@ const List<String> _sessionLines = <String>[
   'Thirty seconds left. The exercise will end automatically.',
   'Fifteen seconds left. The exercise will end automatically.',
   'Your session has ended.',
+];
+
+/// Written in `motion_session_cue.dart`.
+const List<String> _tipLines = <String>[
+  "The ring shows how far you move. The check mark is the guide's full range.",
+  "The white marker shows the guide's pace.",
+  'You can stop here, or continue.',
 ];
 
 /// Written in `motion_session_framing.dart`.

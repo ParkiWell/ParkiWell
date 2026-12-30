@@ -159,7 +159,7 @@ class MotionNotice extends StatelessWidget {
 class MotionNoticePage extends StatelessWidget {
   const MotionNoticePage({
     super.key,
-    this.onClose,
+    required this.onClose,
     required this.picture,
     required this.title,
     required this.body,
@@ -167,8 +167,7 @@ class MotionNoticePage extends StatelessWidget {
     this.note,
   });
 
-  /// Null leaves the close button out, when [actions] has the way on.
-  final VoidCallback? onClose;
+  final VoidCallback onClose;
 
   /// Fills the space above the text. It gives way to large text.
   final Widget picture;
@@ -191,17 +190,16 @@ class MotionNoticePage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (onClose case final VoidCallback close)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Row(
-                    children: <Widget>[
-                      MotionCloseButton(onPressed: close),
-                      const Spacer(),
-                      ?note,
-                    ],
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Row(
+                  children: <Widget>[
+                    MotionCloseButton(onPressed: onClose),
+                    const Spacer(),
+                    ?note,
+                  ],
                 ),
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints box) =>

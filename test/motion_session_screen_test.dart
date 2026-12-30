@@ -12,6 +12,7 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
+import 'package:parkiwell/motion_coach/motion_session_cue.dart';
 import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
 import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
@@ -35,7 +36,11 @@ void main() {
     library = MotionReferenceLibrary();
     await library.templateFor(seatedArmRaiseExercise.exerciseId);
   });
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(
+    () => SharedPreferences.setMockInitialValues(<String, Object>{
+      motionTipsGivenKey: true,
+    }),
+  );
 
   late FakeCaptureDriver driver;
   late FakeCueSpeaker speaker;
@@ -757,7 +762,8 @@ void main() {
         // The arms of the test body are bent.
         'Keep your arms a little straighter, if comfortable.',
         'Two.',
-        'Three.',
+        // Three repetitions are enough for a report.
+        'You can stop here, or continue.',
         'Four.',
         'Keep going at your own pace.',
         'Five.',
@@ -765,6 +771,47 @@ void main() {
       ]);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('the first session explains the ring and its marker once', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      Future<void> raise() async {
+        body.raise(size: 85, stepMs: 340);
+        await tester.pump();
+      }
+
+      await open(tester);
+      await startByHand(tester, body);
+      await raise();
+      // The first movement earned a correction, which comes before any tip.
+      expect(find.text('The ring shows how far you move'), findsNothing);
+      await raise();
+      expect(find.text('The ring shows how far you move'), findsOneWidget);
+      await raise();
+      expect(find.text('Stop here, or continue'), findsOneWidget);
+      await raise();
+      expect(
+        find.text("The white marker shows the guide's pace"),
+        findsOneWidget,
+      );
+      expect(
+        speaker.spoken,
+        containsAllInOrder(<String>[
+          motionPictureTips.first.sentence,
+          motionMayStop.sentence,
+          motionPictureTips.last.sentence,
+        ]),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      await startByHand(tester, body);
+      await raise();
+      await raise();
+      expect(find.text('The ring shows how far you move'), findsNothing);
+      expect(speaker.spoken.last, 'Two.');
     });
 
     testWidgets('does not say a number over the instructions', (tester) async {

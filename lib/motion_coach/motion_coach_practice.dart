@@ -20,7 +20,16 @@ import 'motion_session_stage.dart';
 import 'motion_session_panel.dart';
 import 'motion_tutorial_instructor.dart';
 
-/// The lessons, in the order in which a session shows the same things.
+/// What the tutorial teaches, in the order in which a session shows the same
+/// things. It can start at any of them, with or without the camera.
+const List<String> motionTutorialTopics = <String>[
+  'Get into view',
+  'Follow the ring',
+  'Keep pace with the guide',
+  'Use a suggestion',
+];
+
+/// The lessons, one for each of [motionTutorialTopics].
 enum _Lesson { place, ring, pace, correction }
 
 /// The tutorial without a camera: the person moves the instructor.
@@ -36,7 +45,7 @@ class MotionCoachPractice extends StatefulWidget {
     required this.instructor,
     required this.loop,
     required this.guidePose,
-    this.leadsToSession = false,
+    this.firstTopic = 0,
   });
 
   final TutorialInstructor instructor;
@@ -45,8 +54,8 @@ class MotionCoachPractice extends StatefulWidget {
   final MotionDemonstrationLoop loop;
   final List<Offset>? guidePose;
 
-  /// Whether a session starts after the last lesson.
-  final bool leadsToSession;
+  /// Where to start in [motionTutorialTopics].
+  final int firstTopic;
 
   @override
   State<MotionCoachPractice> createState() => _MotionCoachPracticeState();
@@ -78,7 +87,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
     const MotionGauge(progress: 0, guide: 0, reached: false, isTracking: true),
   );
 
-  _Lesson _lesson = _Lesson.place;
+  late _Lesson _lesson;
   bool _done = false;
   bool _reached = false;
   double _followed = 0;
@@ -113,6 +122,14 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         DeviceOrientation.portraitUp,
       ]),
     );
+    _lesson = _Lesson.values[widget.firstTopic];
+    // The picture and its controllers have to exist before a lesson moves
+    // them.
+    if (!_isPlacing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _open(_lesson);
+      });
+    }
   }
 
   @override
@@ -452,11 +469,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       return MotionButtonStack(
         buttons: <Widget>[
           MotionCapsuleButton(
-            label: !isLast
-                ? 'Next'
-                : widget.leadsToSession
-                ? 'Start exercise'
-                : 'Done',
+            label: isLast ? 'Done' : 'Next',
             onPressed: _next,
           ),
         ],
@@ -607,19 +620,9 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
               Positioned(
                 left: MotionGaugeRing.inset + 18,
                 top: top + 26,
-                child: widget.leadsToSession
-                    // The button lies over the picture and must not cover it.
-                    ? MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.2,
-                        child: MotionCapsuleButton(
-                          label: 'Skip',
-                          isPrimary: false,
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      )
-                    : MotionCloseButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
+                child: MotionCloseButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
             ],
           ),

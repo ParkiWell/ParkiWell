@@ -425,7 +425,9 @@ void main() {
     late ArmRaises body;
 
     Future<void> open(WidgetTester tester, RoutineDefinition routine) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        motionTipsGivenKey: true,
+      });
       drivers = <FakeCaptureDriver>[];
       speaker = FakeCueSpeaker();
       history = MotionSessionHistory();
@@ -771,7 +773,9 @@ void main() {
 
   group('MotionCoachPreferences', () {
     test('persists toggles and defaults to everything on', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        motionTipsGivenKey: true,
+      });
       final MotionCoachPreferences preferences = MotionCoachPreferences();
       await preferences.load();
 

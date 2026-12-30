@@ -55,6 +55,7 @@ class MotionSessionView extends StatelessWidget {
     required this.countdown,
     required this.isLaunching,
     required this.guidance,
+    required this.tip,
     required this.problem,
     required this.showsInstructions,
     required this.onGuide,
@@ -91,6 +92,9 @@ class MotionSessionView extends StatelessWidget {
   final int? countdown;
   final bool isLaunching;
   final MotionMessage? guidance;
+
+  /// Something to know that belongs to the latest repetition.
+  final MotionMessage? tip;
   final MotionProblem? problem;
   final bool showsInstructions;
   final VoidCallback onGuide;
@@ -279,6 +283,7 @@ class MotionSessionView extends StatelessWidget {
       _ => MotionMovingPanel(
         controller: controller,
         lost: guidance,
+        tip: tip,
         guide: guide,
       ),
     };

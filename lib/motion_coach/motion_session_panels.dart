@@ -120,6 +120,7 @@ class MotionMovingPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.lost,
+    required this.tip,
     required this.guide,
   });
 
@@ -127,6 +128,9 @@ class MotionMovingPanel extends StatelessWidget {
 
   /// Set while too little of the body is in view to count.
   final MotionMessage? lost;
+
+  /// Newer than the cue of [controller] when it is set.
+  final MotionMessage? tip;
   final Widget guide;
 
   @override
@@ -135,7 +139,7 @@ class MotionMovingPanel extends StatelessWidget {
     final int count = controller.completedRepetitions;
     final int target = controller.targetRepetitions;
     final MotionMessage? message =
-        lost ?? (cue == null ? null : MotionMessage.fromCue(cue));
+        lost ?? tip ?? (cue == null ? null : MotionMessage.fromCue(cue));
     return MotionSessionPanel(
       headline: message != null
           ? MotionMessageBand(message: message)
