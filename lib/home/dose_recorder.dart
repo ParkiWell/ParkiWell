@@ -223,6 +223,7 @@ class DoseRecorder extends ChangeNotifier {
       final outcome = await _store.keepOneDose(
         dose.scheduleId,
         slot: dose.slot,
+        now: answer.at,
         time: answer.takenAt ?? answer.at,
         savedTogether: {for (final change in answer.changes) change.eventId},
       );

@@ -10,7 +10,7 @@ library;
 import 'dart:math' as math;
 
 import 'care_focus.dart';
-import 'dose_changes.dart' show readMoment;
+import 'dose_changes.dart' show isDoseOfSlot, readMoment;
 import 'dose_log.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
@@ -196,6 +196,7 @@ LaterDose? laterDose({
   log: DoseLog.empty,
   from: now,
   to: now,
+  now: now,
   only: scheduleId,
 ).firstAfter(now);
 
@@ -243,6 +244,7 @@ List<DoseDay> doseDays({
   log: doses,
   from: first,
   to: _addDays(first, count),
+  now: now,
   only: scheduleId,
 ).chart(first, count, now);
 
@@ -373,6 +375,7 @@ class TodayPlan {
       log: doses,
       from: _addDays(monday, -1),
       to: _addDays(monday, 8),
+      now: now,
     );
 
     final symptoms = <SymptomMoment>[];
@@ -571,12 +574,14 @@ List<PlannedDose> dosesOfMedication({
   required DoseLog doses,
   required String scheduleId,
   required DateTime day,
+  required DateTime now,
 }) => _DoseBook(
   schedule: schedule,
   scheduleIds: scheduleIds,
   log: doses,
   from: day,
   to: _addDays(day, 1),
+  now: now,
   only: scheduleId,
 ).dosesOn(day);
 
@@ -597,6 +602,7 @@ class _DoseBook {
   final Map<String, int> _lastOnOldSchedule = {};
   final Map<String, _Medication> _medications = {};
   final DoseLog _log;
+  final DateTime _now;
 
   /// Keeps the records between [from] and [to], and with [only] those of one
   /// medication.
@@ -606,8 +612,10 @@ class _DoseBook {
     required DoseLog log,
     required DateTime from,
     required DateTime to,
+    required DateTime now,
     String? only,
-  }) : _log = log {
+  }) : _log = log,
+       _now = now {
     for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++) {
       final entry = schedule[i];
       if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
@@ -656,6 +664,24 @@ class _DoseBook {
   static (int, int)? _clock(DateTime? slot) =>
       slot == null ? null : (slot.hour, slot.minute);
 
+  /// The record of the dose at [slot], or null when it has none. Of two with
+  /// the same local time, it is the one nearest to this moment.
+  DoseRecord? _recordOf(DateTime slot, List<DoseRecord> records) {
+    Duration distance(DoseRecord record) =>
+        record.scheduledMoment.difference(slot).abs();
+    DoseRecord? nearest;
+    for (final record in records) {
+      if (!record.scheduledAt.isAtSameMomentAs(slot) ||
+          !isDoseOfSlot(record.scheduledMoment, slot, now: _now)) {
+        continue;
+      }
+      if (nearest == null || distance(record) < distance(nearest)) {
+        nearest = record;
+      }
+    }
+    return nearest;
+  }
+
   /// The doses planned on [day] by the schedule of that time, then doses
   /// recorded on it outside the plan, such as one of a deleted medication.
   List<PlannedDose> dosesOn(DateTime day, {bool includeUnplanned = true}) {
@@ -666,16 +692,14 @@ class _DoseBook {
     for (final medication in _medications.values) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
       for (final slot in medication.schedule.slotsOn(day)) {
-        DoseRecord? record;
-        for (final candidate in records) {
-          if (candidate.scheduledAt.isAtSameMomentAs(slot)) record = candidate;
-        }
+        final record = _recordOf(slot, records);
         if (record != null) {
           matched.add(record);
         } else if (_log.isRecordedElsewhere(
           medication.id,
           slot: slot,
           day: day,
+          now: _now,
         )) {
           continue;
         }
@@ -683,7 +707,7 @@ class _DoseBook {
       }
       if (medication.schedule.hasAnytimeOn(day) &&
           !records.any((record) => _sameDay(record.scheduledAt, day)) &&
-          !_log.isRecordedElsewhere(medication.id, day: day)) {
+          !_log.isRecordedElsewhere(medication.id, day: day, now: _now)) {
         untimed.add(medication.dose());
       }
     }
@@ -695,7 +719,14 @@ class _DoseBook {
           if (matched.contains(record) || !_sameDay(record.scheduledAt, day)) {
             continue;
           }
-          final slot = record.slot;
+          // Two doses can have one local time after a trip. The second one is
+          // in addition to the dose of that time.
+          final slot =
+              timed.any(
+                (dose) => dose.scheduleId == id && dose.slot == record.slot,
+              )
+              ? null
+              : record.slot;
           final dose = medication != null
               ? medication.dose(slot: slot, record: record)
               : PlannedDose(

@@ -74,6 +74,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       now: now,
     );
     final history = doseHistory(singleton, widget.scheduleId);
+    // Of two doses with one local time, which a trip can lead to, the second is
+    // in addition to the dose of that time.
+    final slots = <DateTime?>{};
     _earlier = [
       if (entry != null)
         for (final record
@@ -83,7 +86,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           PlannedDose(
             scheduleId: entry.id,
             name: record.name ?? entry.name,
-            slot: record.slot,
+            slot: slots.add(record.slot) ? record.slot : null,
             record: record,
           ),
     ];

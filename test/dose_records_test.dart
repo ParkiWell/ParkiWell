@@ -725,6 +725,124 @@ void main() {
       });
     }
 
+    test('12 hours are still one dose, and 13 hours are two', () {
+      addFromAfar(-12);
+      expect(dosesAt(at(9)).single.isTaken, isTrue);
+      store.medicationEvents.clear();
+      store.schedule.clear();
+      store.scheduleIDs.clear();
+      addFromAfar(-13);
+      expect(dosesAt(at(9)), hasLength(2));
+    });
+
+    // Tokyo is 17 hours ahead of Los Angeles.
+    test('from far away, the dose of here is asked for and recorded', () async {
+      addFromAfar(-17);
+      var [here, afar] = dosesAt(at(9));
+      expect((here.slot, here.isOpen), (at(8), true));
+      expect((afar.slot, afar.record!.takenAt), (null, at(8, 4)));
+      expect(isAdditionalDose(afar, [here, afar]), isTrue);
+
+      final report = await recorder.save([here], DoseMark.taken, now: at(9));
+      expect(report!.isComplete, isTrue);
+      expect(store.medicationEvents, hasLength(2));
+      [here, afar] = dosesAt(at(9));
+      expect((here.slot, here.record!.takenAt), (at(8), at(9)));
+      expect(afar.record!.id, 'x');
+
+      // The next day still shows both.
+      final past = dosesOfMedication(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        scheduleId: 'Levodopa',
+        day: at(0),
+        now: at(9, 0, 24),
+      );
+      expect(
+        [for (final dose in past) (dose.slot, dose.record!.takenAt)],
+        [(at(8), at(9)), (null, at(8, 4))],
+      );
+    });
+
+    test('from far away, a past day keeps its answer', () async {
+      addFromAfar(-17);
+      final past = dosesOfMedication(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        scheduleId: 'Levodopa',
+        day: at(0),
+        now: at(9, 0, 24),
+      );
+      expect((past.single.slot, past.single.record!.id), (at(8), 'x'));
+      final again = await store.recordDose(
+        'Levodopa',
+        mark: DoseMark.taken,
+        now: at(9, 0, 24),
+        slot: at(8),
+      );
+      expect(again.result, DoseResult.alreadyRecorded);
+    });
+
+    test('from far away, a corrected time does not answer for here', () async {
+      addFromAfar(-17);
+      final moment = store.medicationEvents.single['scheduled_at'];
+      await recorder.save(
+        [dosesAt(at(9)).last],
+        DoseMark.taken,
+        now: at(9),
+        takenAt: at(8, 20),
+      );
+      final [here, afar] = dosesAt(at(9));
+      expect(here.isOpen, isTrue);
+      expect(afar.record!.takenAt, at(8, 20));
+      final event = store.medicationEvents.single;
+      expect(event['scheduled_at'], moment);
+      expect(time(event, 'taken_at'), at(15, 20, 22));
+    });
+
+    test('from far away, a dose skipped there and taken here is the one of '
+        'here', () async {
+      addFromAfar(-17);
+      store.medicationEvents.single
+        ..['status'] = 'skipped'
+        ..['taken_at'] = null;
+      final [here, afar] = dosesAt(at(9));
+      await recorder.save([afar], DoseMark.taken, now: at(9));
+      expect(dosesAt(at(9)).single.record!.takenAt, at(9));
+      await recorder.undoLast();
+
+      // It cannot take the place of a dose that is recorded here.
+      await recorder.save([here], DoseMark.taken, now: at(9));
+      final report = await recorder.save([afar], DoseMark.taken, now: at(9, 1));
+      expect(report!.refused.keys, [DoseResult.recordedNearby]);
+      expect(dosesAt(at(9)), hasLength(2));
+    });
+
+    test(
+      'from far away, a second dose near the real time needs an answer',
+      () async {
+        addFromAfar(-17);
+        final near = await store.recordDose(
+          'Levodopa',
+          mark: DoseMark.taken,
+          now: at(9),
+          takenAt: at(15, 6, 22),
+        );
+        expect(near.result, DoseResult.needsConfirmation);
+        // The same medication beside itself, a quarter of an hour later.
+        addMedication('other', '08:15', 'Levodopa');
+        final here = await store.recordDose(
+          'other',
+          mark: DoseMark.taken,
+          now: at(9),
+          slot: at(8, 15),
+        );
+        expect(here.result, DoseResult.saved);
+      },
+    );
+
     test('a row without the local time gets the one of this device', () {
       addFromAfar(3);
       final held = store.medicationEvents.single;

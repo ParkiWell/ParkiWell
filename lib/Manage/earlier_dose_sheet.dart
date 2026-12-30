@@ -42,6 +42,7 @@ List<PlannedDose> openDosesAround(
         doses: singleton.doses,
         scheduleId: scheduleId,
         day: DateTime(day.year, day.month, day.day + offset),
+        now: now,
       ))
         if (dose.slot case final slot? when dose.isOpen)
           if (!slot.isAfter(now.add(PlannedDose.leadTime)) &&

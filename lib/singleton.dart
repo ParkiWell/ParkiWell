@@ -710,11 +710,13 @@ class Singleton extends ChangeNotifier {
   /// See [RecordChanges.keepOneDose].
   Future<DoseWrite?> keepOneDose(
     String scheduleId, {
+    required DateTime now,
     required DateTime time,
     DateTime? slot,
     Set<String> savedTogether = const {},
   }) => _changes.keepOneDose(
     scheduleId,
+    now: now,
     time: time,
     slot: slot,
     savedTogether: savedTogether,
