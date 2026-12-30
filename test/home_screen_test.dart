@@ -301,7 +301,7 @@ void main() {
 
     expect(inHero(find.text('Scheduled for 8:00 AM')), findsOneWidget);
     expect(inHero(find.text('Not recorded')), findsOneWidget);
-    await tapAndSave(tester, find.text('Other recording options'));
+    await tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
     await tapAndSave(tester, find.text('Taken at 8:00 AM'));
     await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
@@ -340,7 +340,7 @@ void main() {
     addMedication('m2', 'Rasagiline', '08:00');
     await pumpHome(tester);
 
-    await tapAndSave(tester, find.text('Other recording options'));
+    await tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
     // The sheet lists both, and this leaves one of them out.
     await tester.tap(find.text('Levodopa').last);
