@@ -133,7 +133,7 @@ class MotionNotice extends StatelessWidget {
         Semantics(
           header: true,
           liveRegion: true,
-          child: Text(
+          child: WholeWordText(
             title,
             style: theme.headlineMedium!.copyWith(color: Colors.white),
           ),

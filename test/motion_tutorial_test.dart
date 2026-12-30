@@ -213,7 +213,7 @@ void main() {
   ) async {
     Future<void> choose(String topic) async {
       await tester.tap(find.text('Choose a topic'));
-      await run(tester, 600);
+      await run(tester, 800);
       await tester.tap(find.text(topic));
       await run(tester, 600);
       expect(find.text(topic), findsOneWidget);

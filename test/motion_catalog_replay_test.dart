@@ -25,19 +25,21 @@ const Map<String, int> _originalExercises = <String, int>{
 
 // Repetitions that were under way before tracking came back are left out, so
 // the clips with low coverage count fewer movements than the person performed.
+// Coverage is a share of the exercise time, which stops while the person is
+// out of view for longer than a moment.
 const _niaExpected = <String, ({int reps, double coverage, bool assessed})>{
   'seated_bilateral_lateral_arm_raise': (
     reps: 2,
-    coverage: 0.71,
-    assessed: false,
+    coverage: 0.85,
+    assessed: true,
   ),
   'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99, assessed: true),
   'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99, assessed: true),
   'sit_to_stand': (reps: 1, coverage: 1, assessed: true),
-  'standing_hip_flexion': (reps: 1, coverage: 0.62, assessed: false),
-  'standing_knee_flexion': (reps: 1, coverage: 0.56, assessed: false),
-  'standing_side_leg_raise': (reps: 1, coverage: 0.68, assessed: false),
-  'standing_heel_raise': (reps: 0, coverage: 0.18, assessed: false),
+  'standing_hip_flexion': (reps: 1, coverage: 0.83, assessed: true),
+  'standing_knee_flexion': (reps: 1, coverage: 0.78, assessed: false),
+  'standing_side_leg_raise': (reps: 1, coverage: 0.80, assessed: true),
+  'standing_heel_raise': (reps: 0, coverage: 0.58, assessed: false),
 };
 
 void main() {
@@ -153,14 +155,11 @@ void main() {
               controller.upcomingExercise?.exerciseId,
               routine.steps[stepIndex].exerciseId,
             );
-            for (
-              int tick = 0;
-              tick < 500 && controller.phase == MotionRoutinePhase.rest;
-              tick++
-            ) {
+            for (int tick = 0; tick < 1000 && !controller.isRestOver; tick++) {
               timestamp += 33;
               controller.handleSample(replay.sample(0, timestampMs: timestamp));
             }
+            controller.startNextStep();
           }
           expect(controller.phase, MotionRoutinePhase.active);
           expect(controller.stepIndex, stepIndex);

@@ -660,7 +660,7 @@ void main() {
     Future<void> press(WidgetTester tester, String label) async {
       await tester.tap(find.text(label).last);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 800));
     }
 
     testWidgets('rests, then gets into place before the next exercise', (

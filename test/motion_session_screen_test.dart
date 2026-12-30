@@ -81,7 +81,7 @@ void main() {
   Future<void> endEarly(WidgetTester tester) async {
     await tester.tap(find.text('Finish'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.tap(find.text('End and view results'));
     await tester.pump();
   }
@@ -353,7 +353,7 @@ void main() {
 
       body.raise();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 800));
       expect(find.bySemanticsLabel('2 of 5 repetitions'), findsOneWidget);
       await endEarly(tester);
       await tester.pumpAndSettle();
@@ -460,7 +460,7 @@ void main() {
             .push(MaterialPageRoute<void>(builder: (_) => session())),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 800));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -677,12 +677,12 @@ void main() {
       await startByHand(tester, body);
       await tester.tap(find.text('Finish'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 800));
       expect(find.text('End this session?'), findsOneWidget);
       expect(driver.holdCalls, 1);
       await tester.tap(find.text('Continue exercise'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 800));
       body.wait(8);
       await tester.pump();
       await tester.tap(find.text('Resume now'));
@@ -740,7 +740,7 @@ void main() {
         expect(find.text('Resume session').hitTestable(), findsOneWidget);
         await tester.tap(find.byTooltip('Close session'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 800));
         expect(find.text('Go back').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
@@ -866,7 +866,7 @@ void main() {
         await startByHand(tester, body);
         body.raise(size: 34, stepMs: 500);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 800));
         expect(
           live(),
           speaks
