@@ -152,7 +152,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
     final (String title, String text)? observation = _observation(report);
     const Widget gap = SizedBox(height: AppSpace.section);
     return AppPage(
-      title: 'Session results',
+      title: 'Exercise report',
       body: MotionScreenScroll(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,7 +241,8 @@ class _MotionReportPageState extends State<MotionReportPage> {
             const SizedBox(height: AppSpace.s6),
             Text(
               'These results are not a diagnosis. Move within a comfortable '
-              'range, and stop if you feel pain, dizziness, or discomfort.',
+              'range, and stop if you feel pain, dizziness, or shortness of '
+              'breath.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

@@ -122,7 +122,8 @@ they should take.
 A label gives the name, the value, and the state in the order a person would
 say them: "Moderate, severity 3 of 5", with the selected state set through
 semantics and not in the text. A chart has a sentence with the same facts. An
-icon that repeats its label is hidden from the screen reader.
+icon that repeats its label is hidden from the screen reader. Show a score such
+as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 
 ## Vocabulary
 
@@ -140,6 +141,9 @@ Use one word for one thing, and repeat it.
 | reference movement, reference video | What a report compares with | the size in the video |
 | range of motion | How far a movement goes | size, how big |
 | movement match score, "76/100" | How closely a movement matched the reference | movement score, mark, points out of |
+| Exercise report | The page about one exercise, with its recording | Session results |
+| Motion Coach results | The list of sessions with their scores and reports | Motion Coach history |
+| Spoken feedback | The setting for the coach's voice | Coach voice |
 | weekly goal | Sessions a person wants each week: "2 of 4 sessions completed", "6 sessions completed · Goal reached", "No goal set" | rhythm, pace, target |
 | medication, dose | The drug, and one scheduled occurrence | pill |
 | Scheduled for 8:00 AM | A dose with a time | Was due, Due |
@@ -170,6 +174,7 @@ Use one word for one thing, and repeat it.
 | create an account, sign in (verb), sign-in (noun) | | add an account, log in |
 | display name, alias | The name shown in Community | private name |
 | in view | Visible to the camera | in the picture |
+| Move farther from the phone, Come back into view | How to get into view, without a step backward | Move back, Step back |
 | device | Where data is stored | this phone |
 | phone | The object someone positions | |
 
@@ -184,6 +189,8 @@ The app knows what was recorded, and nothing more.
   nothing about health, progress of the disease, or recovery.
 - Suggestions stay optional: "If comfortable, ...". Do not suggest that everyone
   should move more or further.
+- Every exercise names the same reasons to stop: "pain, dizziness, or shortness
+  of breath".
 - A weekly goal is a personal choice, not a recommendation.
 
 The legal documents in `legal/` rest on the same facts, so change both together.
@@ -238,7 +245,10 @@ medication or exercise name.
 
 Live feedback names what changed ("Your range of motion increased."). When
 nothing specific was measured, it states the fact ("Repetition counted.")
-instead of praising. An instruction starts with its verb, without "Let's".
+instead of praising. The engine compares how far each side moves. It does not
+compare their timing, so no line says that both sides moved together. An
+instruction starts with its verb, without "Let's". It never asks for a step
+backward, which makes a fall more likely.
 
 The coach has a recording for each sentence in
 `lib/motion_coach/motion_voice_lines.dart`. After you change one, run
