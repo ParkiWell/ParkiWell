@@ -7,6 +7,7 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
@@ -276,8 +277,8 @@ class _ExerciseResults extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           MetadataLine(<String>[
-            _count(practice.sessions, 'session'),
-            _count(practice.repetitions, 'repetition'),
+            counted(practice.sessions, 'session'),
+            counted(practice.repetitions, 'repetition'),
           ]),
         ],
       ),
@@ -306,8 +307,6 @@ class _ExerciseResults extends StatelessWidget {
     );
   }
 }
-
-String _count(int count, String unit) => '$count $unit${count == 1 ? '' : 's'}';
 
 class _LoadFailed extends StatelessWidget {
   const _LoadFailed({required this.onRetry});
@@ -375,9 +374,9 @@ class _Totals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<(String, String)> totals = <(String, String)>[
-      (_count(history.sessionsThisWeek(), 'session'), 'This week'),
-      (_count(history.entries.length, 'session'), 'In total'),
-      (_count(history.totalRepetitions, 'repetition'), 'In total'),
+      (counted(history.sessionsThisWeek(), 'session'), 'This week'),
+      (counted(history.entries.length, 'session'), 'In total'),
+      (counted(history.totalRepetitions, 'repetition'), 'In total'),
     ];
     final TextTheme text = Theme.of(context).textTheme;
     return LayoutBuilder(
