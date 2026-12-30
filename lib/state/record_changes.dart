@@ -598,7 +598,7 @@ class RecordChanges {
       'type': PracticeLog.recoveryTypePhysical,
       'video_id': videoId,
       'title': trimmedTitle,
-      'completed_at': completionTime.toIso8601String(),
+      'completed_at': completionTime.toUtc().toIso8601String(),
     };
     _practice.recoverySessions.add(session);
     _practice.exerNum = _practice.totalRecoverySessions;
@@ -641,14 +641,14 @@ class RecordChanges {
     }
 
     final title = type == PracticeLog.recoveryTypeSpeech
-        ? _practice.speeches[normalized]?.first ?? 'Speech exercise'
-        : _practice.exercises[normalized]?.first ?? 'Physical exercise';
+        ? _practice.speeches[normalized]?.first ?? 'Speech session'
+        : _practice.exercises[normalized]?.first ?? 'Movement session';
     final session = <String, dynamic>{
       'id': _uuid.v4(),
       'type': type,
       'video_id': normalized,
       'title': title,
-      'completed_at': completionTime.toIso8601String(),
+      'completed_at': completionTime.toUtc().toIso8601String(),
     };
     _practice.recoverySessions.add(session);
     _practice.exerNum = _practice.totalRecoverySessions;

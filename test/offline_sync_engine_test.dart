@@ -30,6 +30,29 @@ void main() {
       expect(mutation.payload['routine_id'], 'seated_foundation_v1');
     });
 
+    test('a queued practice session of an earlier version gets a time '
+        'zone', () async {
+      final store = _MemoryMutationJournalStore();
+      final engine = OfflineSyncEngine(store);
+      await engine.initialize();
+      final at = DateTime(2026, 12, 28, 20, 30);
+      await engine.enqueue(
+        mutationId: 'practice-1',
+        entityType: SyncEntityType.recoverySession,
+        entityId: 'session-1',
+        operation: SyncMutationOperation.upsert,
+        payload: <String, dynamic>{'completed_at': at.toIso8601String()},
+        clientUpdatedAt: DateTime.utc(2026, 12, 29),
+      );
+
+      final restored = OfflineSyncEngine(store);
+      await restored.initialize();
+      expect(
+        restored.pendingMutations.single.payload['completed_at'],
+        at.toUtc().toIso8601String(),
+      );
+    });
+
     test(
       'an unknown entity type from a future build is dropped, not fatal',
       () async {

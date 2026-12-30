@@ -90,14 +90,21 @@ class SyncMutation {
     }
 
     final rawPayload = json['payload'];
+    final payload = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : <String, dynamic>{};
+    if (entityType == SyncEntityType.recoverySession) {
+      // Earlier versions queued the local time without a zone, and the server
+      // reads such a time as UTC.
+      final at = DateTime.tryParse(payload['completed_at']?.toString() ?? '');
+      if (at != null) payload['completed_at'] = at.toUtc().toIso8601String();
+    }
     return SyncMutation(
       mutationId: mutationId,
       entityType: entityType,
       entityId: entityId,
       operation: operation,
-      payload: rawPayload is Map
-          ? Map<String, dynamic>.from(rawPayload)
-          : <String, dynamic>{},
+      payload: payload,
       clientUpdatedAt: clientUpdatedAt.toUtc(),
       sequence: (json['sequence'] as num?)?.toInt() ?? 0,
     );

@@ -8,6 +8,13 @@ import 'package:parkiwell/config/backend_config.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// The way Postgres reads a time in a session that uses UTC. A time without a
+/// zone becomes another moment there, unless this device is in UTC too.
+Object? _asTimestamp(Object? value) =>
+    value is String && !RegExp(r'(Z|[+-]\d\d(:?\d\d)?)$').hasMatch(value)
+    ? '$value+00:00'
+    : value;
+
 /// An account server that keeps rows, pages them by id, and can fail.
 class AccountServer {
   final Map<String, List<Map<String, Object?>>> rows = {};
@@ -166,8 +173,12 @@ class AccountServer {
         'severity': payload['severity'],
         'details': payload['details'],
         'days': payload['days'],
-      } else
+      } else ...{
         ...payload,
+        for (final column in const ['completed_at', 'scheduled_at', 'taken_at'])
+          if (payload.containsKey(column))
+            column: _asTimestamp(payload[column]),
+      },
       'client_updated_at': at,
     });
     return true;
