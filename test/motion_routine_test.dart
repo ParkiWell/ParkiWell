@@ -811,6 +811,68 @@ void main() {
       expect(speaker.spoken.last, seatedForwardReachExercise.instructions);
     });
 
+    testWidgets('the camera waits two minutes for someone after a rest', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      Future<void> nobody({required int seconds}) async {
+        for (int second = 0; second < seconds; second += 1) {
+          drivers.last.emit(emptySample(body.timestampMs));
+          body.timestampMs += 1000;
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      // The rest takes 20 seconds, and the wait starts after it.
+      await nobody(seconds: 130);
+      expect(drivers.last.disposeCalls, 0);
+      // Someone in the picture starts the wait again.
+      body.wait(4, wellFramed: false);
+      await tester.pump();
+      await nobody(seconds: 110);
+      expect(drivers.last.disposeCalls, 0);
+      await nobody(seconds: 15);
+      expect(drivers.last.disposeCalls, 1);
+      expect(
+        find.textContaining('The camera turned off after 2 minutes.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
+
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      await tester.pump();
+      expect(drivers, hasLength(2));
+      body.driver = drivers.last;
+      await startByHand(tester, body);
+      expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
+    });
+
+    testWidgets('the camera waits two minutes for someone before the start', (
+      tester,
+    ) async {
+      await open(tester, _routine(<_Step>[(_armRaise, 1, 0)]));
+      await tester.pump(const Duration(seconds: 121));
+      await tester.pump();
+      expect(drivers.single.disposeCalls, 1);
+      expect(
+        find.textContaining('The camera turned off after 2 minutes.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Open the camera'));
+      await tester.pump();
+      await tester.pump();
+      body.driver = drivers.last;
+      await startByHand(tester, body);
+      expect(find.bySemanticsLabel('0 of 1 repetitions'), findsOneWidget);
+    });
+
     testWidgets('an exercise belongs to one person, and a rest does not', (
       tester,
     ) async {

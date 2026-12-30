@@ -296,3 +296,25 @@ class MotionSessionCamera {
     }
   }
 }
+
+/// How long the camera stays on without a use for it, such as during a pause.
+const Duration motionCameraIdleLimit = Duration(minutes: 2);
+
+/// Calls [onReached] when nobody has been in view for [motionCameraIdleLimit].
+class MotionAbsenceLimit {
+  MotionAbsenceLimit(this.onReached);
+
+  final VoidCallback onReached;
+  Timer? _timer;
+
+  /// Whether the camera waits for someone and sees nobody. The time runs from
+  /// the first true value after a false one.
+  set isAlone(bool isAlone) {
+    if (!isAlone) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer(motionCameraIdleLimit, onReached);
+  }
+}

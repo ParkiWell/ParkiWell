@@ -387,7 +387,10 @@ class MotionSessionView extends StatelessWidget {
   /// What the pause keeps and what the camera does meanwhile.
   String get _pausedText {
     if (!controller.isStarted) {
-      return "Open the camera when you're ready to get into position.";
+      return <String>[
+        if (pausedTooLong) 'The camera turned off after 2 minutes.',
+        "Open the camera when you're ready to get into position.",
+      ].join(' ');
     }
     return <String>[
       ?_kept,

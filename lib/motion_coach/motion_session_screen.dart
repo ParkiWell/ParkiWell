@@ -126,9 +126,6 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// holds its end.
   static const Duration _tail = Duration(milliseconds: 900);
 
-  /// The camera turns off when a session has waited this long.
-  static const Duration _pauseLimit = Duration(minutes: 2);
-
   final AppLogger _logger = AppLogger();
   late final MotionRoutineController _controller = MotionRoutineController(
     routine: widget.routine,
@@ -179,15 +176,20 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// The pose model runs only while its answer is used. That includes the wait
   /// for someone who left the picture. An exercise belongs to one person, and
   /// between exercises the camera may choose again.
-  void _syncCamera() => _camera
-    ..setMeasuring(
-      isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
-    )
-    ..keepPerson(
-      isOn:
-          _currentStage == MotionSessionStage.moving &&
-          _controller.phase == MotionRoutinePhase.active,
-    );
+  void _syncCamera() {
+    _camera
+      ..setMeasuring(
+        isOn: !_isAsking && _currentStage != MotionSessionStage.paused,
+      )
+      ..keepPerson(
+        isOn:
+            _currentStage == MotionSessionStage.moving &&
+            _controller.phase == MotionRoutinePhase.active,
+      );
+    _absence.isAlone =
+        _currentStage == MotionSessionStage.placing &&
+        _controller.framingStatus == MotionFramingStatus.lookingForPerson;
+  }
 
   /// Changes whenever the camera is opened or turned off, so work that
   /// waited across the change can tell that it is out of date.
@@ -201,11 +203,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   int _announcedStep = -1;
   int _warnedStep = -1;
   Timer? _pauseTimer;
+  late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_turnOffUnused);
 
   /// Whether the session paused by itself because nobody was in view.
   bool _isAway = false;
 
-  /// Whether the camera turned off because the pause was long.
+  /// Whether the camera turned off because it had no use for a long time.
   bool _pausedTooLong = false;
 
   /// How many of [motionPictureTips] are still to come. None after the first
@@ -277,6 +280,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _pauseTimer?.cancel();
+    _absence.isAlone = false;
     _preferences.removeListener(_onPreferences);
     _controller
       ..removeListener(_onControllerChanged)
@@ -526,11 +530,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   void _limitPause() {
     _pauseTimer?.cancel();
     if (!_controller.isPaused) return;
-    _pauseTimer = Timer(_pauseLimit, () {
-      if (!_camera.isOn) return;
-      _suspend();
-      setState(() => _pausedTooLong = true);
-    });
+    _pauseTimer = Timer(motionCameraIdleLimit, _turnOffUnused);
+  }
+
+  void _turnOffUnused() {
+    if (!_camera.isOn) return;
+    _suspend();
+    setState(() => _pausedTooLong = true);
   }
 
   /// Turns the camera off when the app leaves the screen.
