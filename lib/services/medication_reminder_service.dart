@@ -299,6 +299,8 @@ class MedicationReminderService {
     for (final entry in schedule) {
       if (entry.isEmpty) continue;
       final row = MedicationRow(entry);
+      // No reminder comes for a medication that the person has stopped.
+      if (row.isStoppedAt(DateTime.now())) continue;
       final daysText = entry.length > 2 ? row.days : 'Everyday';
       final doseTimes = doseTimesFromText(row.times);
       final times = doseTimes.isEmpty ? [fallbackTime] : doseTimes;

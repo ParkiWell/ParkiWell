@@ -28,6 +28,9 @@ const int _maximumIdLength = 64;
 const int _maximumTextLength = 10000;
 const int _maximumNames = 300;
 
+/// The app keeps fewer earlier schedules of a medication than this.
+const int _maximumEarlier = 100;
+
 /// Why a file cannot be used, in a sentence for the person who chose it.
 enum BackupProblem {
   empty('The file is empty. Choose another backup file.'),
@@ -420,12 +423,50 @@ class _BackupReader {
     final times = value['times'] ?? '';
     if (name == null || details is! String || days is! String) return null;
     if (details.length > _maximumTextLength || days.length > 200) return null;
-    if (times is! String || times.length > 1000) return null;
-    if (times.split(',').any((time) => !_isClockTime(time.trim()))) {
-      if (times.trim().isNotEmpty) return null;
-    }
-    return {'name': name, 'details': details, 'days': days, 'times': times};
+    if (!_areClockTimes(times)) return null;
+    return {
+      'name': name,
+      'details': details,
+      'days': days,
+      'times': times,
+      ..._scheduleDates(value),
+    };
   }
+
+  /// Since when the schedule applies, what it replaced, and when it ended. The
+  /// medication is still usable without them, so damaged ones are left out.
+  static Map<String, dynamic> _scheduleDates(Map<String, dynamic> value) {
+    final earlier = value['earlier'] ?? const <Object?>[];
+    final isReadable =
+        (value['starts_at'] == null || _moment(value['starts_at']) != null) &&
+        earlier is List &&
+        earlier.length <= _maximumEarlier &&
+        earlier.every(
+          (item) =>
+              item is Map<String, dynamic> &&
+              _moment(item['until']) != null &&
+              item['days'] is String &&
+              (item['days'] as String).length <= 200 &&
+              _areClockTimes(item['times']),
+        );
+    return {
+      // Without one of the two, the app would show doses as not recorded that
+      // were never scheduled.
+      if (isReadable) ...{
+        'starts_at': ?value['starts_at'],
+        if (earlier.isNotEmpty) 'earlier': earlier,
+      },
+      if (_moment(value['ends_at']) != null) 'ends_at': value['ends_at'],
+    };
+  }
+
+  /// Whether [value] is the text of dose times, such as "08:00,13:30". It is
+  /// empty for a medication without set times.
+  static bool _areClockTimes(Object? value) =>
+      value is String &&
+      value.length <= 1000 &&
+      (value.trim().isEmpty ||
+          value.split(',').every((time) => _isClockTime(time.trim())));
 
   static bool _isClockTime(String text) {
     final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(text);

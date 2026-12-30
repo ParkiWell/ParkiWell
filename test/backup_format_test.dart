@@ -195,6 +195,68 @@ void main() {
     expect(file.removedCustomSymptoms, ['Old name']);
   });
 
+  group('the dates of a schedule', () {
+    const dates = {
+      'starts_at': '2026-11-01T07:00:00.000',
+      'earlier': [
+        {
+          'until': '2026-12-01T00:00:00.000',
+          'days': 'Everyday',
+          'times': '07:00',
+        },
+      ],
+      'ends_at': '2026-12-20T09:00:00.000',
+    };
+    Map<String, dynamic> read(Map<String, Object?> changes) => parseBackup(
+      _current(
+        (file) => (file['snapshot']['schedules'] as List).single.addAll({
+          ...dates,
+          ...changes,
+        }),
+      ),
+    ).of(RecordKind.medications).single;
+
+    test('are kept', () {
+      final record = read(const {});
+      for (final MapEntry(:key, :value) in dates.entries) {
+        expect(record[key], value);
+      }
+    });
+
+    for (final (reason, changes) in [
+      ('a start that is no date', {'starts_at': 'soon'}),
+      (
+        'an earlier schedule without an end',
+        {
+          'earlier': [
+            {'days': 'Everyday', 'times': '07:00'},
+          ],
+        },
+      ),
+      (
+        'an earlier schedule with a wrong time',
+        {
+          'earlier': [
+            {
+              'until': '2026-12-01T00:00:00.000',
+              'days': 'Everyday',
+              'times': '25:00',
+            },
+          ],
+        },
+      ),
+      ('a list that is none', {'earlier': 'none'}),
+    ]) {
+      test('are left out with $reason, and the medication stays', () {
+        final record = read(changes);
+        expect(record['name'], _medication['name']);
+        expect(record.keys, isNot(contains('starts_at')));
+        expect(record.keys, isNot(contains('earlier')));
+        expect(record['ends_at'], dates['ends_at']);
+      });
+    }
+  });
+
   group('a file is refused', () {
     test('when it is something else', () {
       expect(() => parseBackup(' \n'), _refuses(BackupProblem.empty));
