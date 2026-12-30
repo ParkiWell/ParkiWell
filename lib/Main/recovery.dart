@@ -47,6 +47,11 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   @override
   void initState() {
     super.initState();
+    if (singleton.takeView(AppTab.practice) == TabView.practiceHistory) {
+      _view = _historyView;
+      unawaited(_loadMotionHistory());
+    }
+    singleton.addListener(_showWantedView);
     singleton.addListener(_refresh);
     CareFocusStore.shared.addListener(_refresh);
     FeatureFlags.shared.addListener(_refresh);
@@ -61,6 +66,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     CareFocusStore.shared.removeListener(_refresh);
     FeatureFlags.shared.removeListener(_refresh);
     singleton.removeListener(_refresh);
+    singleton.removeListener(_showWantedView);
     super.dispose();
   }
 
@@ -88,6 +94,13 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   /// Updates the rows that link to a Motion Coach result.
   void _showResults() {
     if (mounted && _view == _historyView) setState(() {});
+  }
+
+  /// Follows a link from another tab to one of the two views.
+  void _showWantedView() {
+    final wanted = singleton.takeView(AppTab.practice);
+    if (wanted == null) return;
+    _showView(wanted == TabView.practiceHistory ? _historyView : _planView);
   }
 
   void _showView(int view) {

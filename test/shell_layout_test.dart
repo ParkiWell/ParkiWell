@@ -229,6 +229,43 @@ void main() {
     });
   }
 
+  testWidgets('a link opens a tab with the view that it names', (tester) async {
+    await pumpShell(tester, size: const Size(402, 874));
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    // The tab is built by the link.
+    singleton.openView(TabView.practiceHistory);
+    await settle();
+    expect(find.text('No completed sessions yet'), findsOneWidget);
+
+    // The tab is hidden and shows its other view.
+    singleton.openView(TabView.practicePlan);
+    await settle();
+    expect(find.text('No completed sessions yet'), findsNothing);
+    singleton.setPage(AppTab.home);
+    await settle();
+    singleton.openView(TabView.practiceHistory);
+    await settle();
+    expect(
+      find.text('No completed sessions yet').hitTestable(),
+      findsOneWidget,
+    );
+
+    // Without a view, the tab keeps what it showed.
+    singleton.setPage(AppTab.home);
+    await settle();
+    singleton.setPage(AppTab.practice);
+    await settle();
+    expect(
+      find.text('No completed sessions yet').hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a focused field rests above the keyboard and the dock', (
     tester,
   ) async {
