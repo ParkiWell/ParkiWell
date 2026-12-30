@@ -62,9 +62,27 @@ class ChangeQueue {
     }
   }
 
+  /// When each record was changed last, by [SyncMutation.entityKey]. The
+  /// server compares this time when a record comes to an account again. Dose
+  /// records carry their own time and are not here.
+  final Map<String, DateTime> versions = {};
+
+  /// Notes the times of [changes] that are newer than the known ones.
+  void noteVersions(Iterable<SyncMutation> changes) {
+    for (final change in changes) {
+      final key = change.entityKey;
+      if (change.operation == SyncMutationOperation.delete) {
+        versions.remove(key);
+      } else if (!(versions[key]?.isAfter(change.clientUpdatedAt) ?? false)) {
+        versions[key] = change.clientUpdatedAt;
+      }
+    }
+  }
+
   /// Removes every change from memory at once. [OfflineSyncEngine.clear] then
   /// removes the stored ones.
   void forget() {
+    versions.clear();
     _store.forgetUnopened();
     engine.forget();
   }
@@ -76,7 +94,7 @@ class ChangeQueue {
     required SyncMutationOperation operation,
     Map<String, dynamic> payload = const <String, dynamic>{},
   }) async {
-    await engine.enqueue(
+    final change = await engine.enqueue(
       mutationId: _uuid.v4(),
       entityType: entityType,
       entityId: entityId,
@@ -84,6 +102,7 @@ class ChangeQueue {
       payload: _queuePayload(entityType, payload),
       clientUpdatedAt: nextTimestamp(),
     );
+    noteVersions([change]);
     if (operation == SyncMutationOperation.delete) {
       await _setAside.noteDeletion('${entityType.name}:$entityId');
     }

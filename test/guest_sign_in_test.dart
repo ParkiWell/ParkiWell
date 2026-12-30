@@ -7,6 +7,7 @@ import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_fixture.dart';
 
@@ -148,5 +149,105 @@ void main() {
       expect(await signIn(), isTrue);
       expect(singleton.scheduleIDs, ['earlier']);
     });
+  });
+
+  test('signing in again keeps the contact address, age, and '
+      'picture', () async {
+    expect(await signIn(), isTrue);
+    await singleton.updateUser(
+      userName: 'Ada',
+      age: 71,
+      userEmail: 'carer@example.com',
+      profileImage: 'images/avatar-2.png',
+    );
+    await singleton.signOut();
+    expect(await signIn(), isTrue);
+    expect(server.profile['email'], 'carer@example.com');
+    expect(server.profile['age'], 71);
+    expect(server.profile['profile_image'], 'images/avatar-2.png');
+    expect(singleton.email, 'carer@example.com');
+    expect(singleton.age, 71);
+  });
+
+  test('a sign-in fills what the account does not have', () async {
+    server.profile.addAll({'email': null, 'age': 0});
+    await singleton.createLocalOnlyUser();
+    await singleton.updateUser(age: 68);
+    expect(await signIn(), isTrue);
+    expect(server.profile['email'], 'ada@example.com');
+    expect(server.profile['age'], 68);
+  });
+
+  test('an edit under a second account survives the return to the '
+      'first', () async {
+    Future<void> leave() async {
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+      expect(await singleton.continueWithoutAccount(), isTrue);
+    }
+
+    Map<String, List<Map<String, Object?>>> rows() => {
+      for (final entry in server.rows.entries) entry.key: [...entry.value],
+    };
+
+    final slot = DateTime(2026, 7, 1, 8);
+    expect(await signIn(), isTrue);
+    await singleton.saveLog('09:00, 1 July 2026', 'Tremor', 'Mild');
+    await singleton.saveSchedule('Levodopa', '', 'Everyday');
+    await singleton.recordDose(
+      singleton.scheduleIDs.single,
+      mark: DoseMark.taken,
+      now: slot,
+      slot: slot,
+    );
+    await sendEverything();
+    final ofAda = rows();
+    await leave();
+
+    server.rows.clear();
+    expect(await signIn('ben'), isTrue);
+    await singleton.updateLogEntryById(
+      singleton.logIDs.single,
+      '09:00, 1 July 2026',
+      'Tremor',
+      'Severe',
+    );
+    await singleton.updateScheduleEntryById(
+      singleton.scheduleIDs.single,
+      'Levodopa',
+      '2 tablets',
+      'Everyday',
+    );
+    await singleton.changeDose(
+      singleton.medicationEvents.single['id'] as String,
+      mark: DoseMark.skipped,
+      now: slot,
+    );
+    await sendEverything();
+    await leave();
+
+    server.rows
+      ..clear()
+      ..addAll(ofAda);
+    expect(await signIn(), isTrue);
+    await sendEverything();
+    expect(await singleton.loadUser(), isTrue);
+    expect(singleton.log.single[2], 'Severe');
+    expect(singleton.schedule.single[1], '2 tablets');
+    expect(singleton.medicationEvents.single['status'], 'skipped');
+  });
+
+  test('a change in the account that is newer than the one here '
+      'stays', () async {
+    expect(await signIn(), isTrue);
+    await singleton.saveLog('09:00, 1 July 2026', 'Tremor', 'Mild');
+    await sendEverything();
+    await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+    expect(await singleton.continueWithoutAccount(), isTrue);
+    server.rows['logs']!.single
+      ..['severity'] = 'Severe'
+      ..['client_updated_at'] = DateTime.now().toUtc().toIso8601String();
+    expect(await signIn(), isTrue);
+    await sendEverything();
+    expect(singleton.log.single[2], 'Severe');
   });
 }

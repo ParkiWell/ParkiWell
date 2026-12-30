@@ -218,7 +218,7 @@ class Singleton extends ChangeNotifier {
     await _step('backup status', _status.load);
     await _step('records', _sync.hydrate);
     await _step('changes', () async {
-      _records.applyChanges(pending: _queue.engine.pendingMutations);
+      _sync.applyQueue();
     });
     await _step('set aside records', _sync.recoverSetAside);
     if (_account.deletion?.isConfirmed ?? false) {
