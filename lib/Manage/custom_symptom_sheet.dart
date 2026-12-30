@@ -5,7 +5,9 @@ import '../services/custom_symptoms.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'choice_tile.dart' show FieldError;
@@ -13,11 +15,8 @@ import 'choice_tile.dart' show FieldError;
 /// Asks for the name of a new symptom and lists the ones added before, which
 /// can be removed here. Returns the name to select, or null.
 Future<String?> showCustomSymptomSheet(BuildContext context) =>
-    showModalBottomSheet<String>(
+    showAppSheet<String>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 620),
       builder: (_) => const _CustomSymptomSheet(),
     );
 
@@ -80,64 +79,73 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     final text = Theme.of(context).textTheme;
     final colors = context.colors;
     final error = _error;
-    return SheetFrame(
-      title: 'Custom symptoms',
-      action: ModernButton(text: 'Add symptom', onPressed: _add),
-      child: ListenableBuilder(
-        listenable: _store,
-        builder: (context, _) => ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          children: [
-            LabeledField(
-              label: 'Symptom name',
-              child: TextField(
-                controller: _name,
-                autofocus: true,
-                style: text.bodyLarge,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.done,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(
-                    CustomSymptomStore.maximumLength,
-                  ),
-                ],
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-                onSubmitted: (_) => _add(),
-                decoration: const InputDecoration(
-                  hintText: 'For example, hand cramps',
-                ),
-              ),
-            ),
-            if (error != null) FieldError(error),
-            if (_store.names.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s6),
-              Semantics(
-                header: true,
-                child: Text('Your symptoms', style: text.titleMedium),
-              ),
-              for (final name in _store.names)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 60),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(name, style: text.bodyLarge)),
-                      IconButton(
-                        onPressed: () => _remove(name),
-                        tooltip: 'Remove $name',
-                        icon: Icon(AppIcons.delete, color: colors.error),
-                      ),
-                    ],
+    return LeaveGuard(
+      changes: _name,
+      isChanged: () => _name.text.trim().isNotEmpty,
+      title: 'Add this symptom?',
+      message: "This custom symptom hasn't been added.",
+      saveLabel: 'Add symptom',
+      onSave: _add,
+      discardLabel: 'Discard symptom',
+      child: SheetFrame(
+        title: 'Custom symptoms',
+        action: ModernButton(text: 'Add symptom', onPressed: _add),
+        child: ListenableBuilder(
+          listenable: _store,
+          builder: (context, _) => ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [
+              LabeledField(
+                label: 'Symptom name',
+                child: TextField(
+                  controller: _name,
+                  autofocus: true,
+                  style: text.bodyLarge,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(
+                      CustomSymptomStore.maximumLength,
+                    ),
+                  ],
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
+                  onSubmitted: (_) => _add(),
+                  decoration: const InputDecoration(
+                    hintText: 'For example, hand cramps',
                   ),
                 ),
-              Text(
-                "Removing a custom symptom won't delete previous entries.",
-                style: text.bodySmall?.copyWith(color: colors.textSecondary),
               ),
+              if (error != null) FieldError(error),
+              if (_store.names.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.s6),
+                Semantics(
+                  header: true,
+                  child: Text('Your symptoms', style: text.titleMedium),
+                ),
+                for (final name in _store.names)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 60),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(name, style: text.bodyLarge)),
+                        IconButton(
+                          onPressed: () => _remove(name),
+                          tooltip: 'Remove $name',
+                          icon: Icon(AppIcons.delete, color: colors.error),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  "Removing a custom symptom won't delete previous entries.",
+                  style: text.bodySmall?.copyWith(color: colors.textSecondary),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

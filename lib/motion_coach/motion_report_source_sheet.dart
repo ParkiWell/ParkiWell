@@ -4,8 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
-import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_framing.dart';
@@ -18,13 +18,9 @@ Future<ImageSource?> showVideoSourceSheet(
   MotionReferenceLibrary? library,
 }) {
   HapticUtils.lightImpact();
-  return showModalBottomSheet<ImageSource>(
+  return showAppSheet<ImageSource>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: true,
-    clipBehavior: Clip.antiAlias,
-    constraints: const BoxConstraints(maxWidth: motionContentMaxWidth),
     builder: (BuildContext context) => SafeArea(
       top: false,
       child: SingleChildScrollView(

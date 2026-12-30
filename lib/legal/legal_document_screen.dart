@@ -63,8 +63,7 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
         builder: (context, snapshot) {
           final blocks = snapshot.data;
           if (blocks == null) return const SizedBox.shrink();
-          return ListView.builder(
-            padding: pagePadding(context),
+          return PageScroll.builder(
             itemCount: blocks.length + 1,
             itemBuilder: (context, index) => index == 0
                 ? Semantics(

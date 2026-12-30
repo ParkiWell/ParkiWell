@@ -12,7 +12,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../motion_coach/motion_analysis.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_session_launcher.dart';
-import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/session_wakelock.dart';
@@ -37,6 +36,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   VideoPlayerController? _recordingController;
   WebViewController? _webViewController;
   late final String _catalogId = singleton.currentURL;
+  final GlobalKey _playerKey = GlobalKey();
   String? _videoId;
   MotionExerciseDefinition? _motionExercise;
   bool _isVideoLoading = false;
@@ -100,8 +100,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
         : sessionEmbedUri(videoId);
     await controller.loadRequest(uri, headers: youTubeEmbeddedPlayerHeaders);
     if (!mounted) return;
-    final BuildContext? playerContext =
-        TutorialTargets.exerciseVideoPlayerKey.currentContext;
+    final BuildContext? playerContext = _playerKey.currentContext;
     if (playerContext != null && playerContext.mounted) {
       await Scrollable.ensureVisible(
         playerContext,
@@ -279,7 +278,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
       onLog: _recordSession,
-      playerKey: TutorialTargets.exerciseVideoPlayerKey,
+      playerKey: _playerKey,
       belowPlayer: _isShowingMotionDemo && segment != null
           ? DemoNotice(
               segment: segment,

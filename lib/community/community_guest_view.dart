@@ -16,10 +16,9 @@ class CommunityGuestView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    return PageScroll(
       key: const PageStorageKey('community-guest-scroll'),
       physics: const BouncingScrollPhysics(),
-      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

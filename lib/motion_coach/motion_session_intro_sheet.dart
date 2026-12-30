@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -22,11 +23,8 @@ Future<bool> showMotionSessionIntro(
   required RoutineDefinition routine,
   required MotionReferenceLibrary library,
 }) async {
-  final bool? start = await showModalBottomSheet<bool>(
+  final bool? start = await showAppSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 720),
     builder: (_) => _RoutineIntroSheet(
       description: description,
       routine: routine,
@@ -64,7 +62,7 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
       (int total, RoutineStepDefinition step) => total + step.targetRepetitions,
     );
     return SafeArea(
-      minimum: const EdgeInsets.only(bottom: 16),
+      bottom: false,
       child: SizedBox(
         height: double.infinity,
         child: Column(
@@ -140,13 +138,8 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.gutter,
-                8,
-                AppSpace.gutter,
-                0,
-              ),
+            ActionDock(
+              ground: context.colors.surfaceSheet,
               child: ModernButton(
                 text: 'Start routine',
                 onPressed: () => Navigator.of(context).pop(true),

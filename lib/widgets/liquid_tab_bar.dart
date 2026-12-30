@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'accessibility_scope.dart';
 import 'adaptive_layout.dart';
 import 'liquid_glass.dart';
 import 'liquid_lens.dart';
@@ -217,7 +218,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final lens = LiquidLens.isSupported && !MediaQuery.highContrastOf(context);
+    final lens = LiquidLens.isSupported && !usesSolidSurfaces(context);
 
     return Center(
       heightFactor: 1,
@@ -384,7 +385,10 @@ class _LiquidTabBarState extends State<LiquidTabBar>
                 decoration: ShapeDecoration(
                   shape: StadiumBorder(
                     side: focused
-                        ? BorderSide(color: colors.textPrimary, width: 3)
+                        ? BorderSide(
+                            color: colors.textPrimary,
+                            width: AppEdge.focus,
+                          )
                         : BorderSide.none,
                   ),
                 ),

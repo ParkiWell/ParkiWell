@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+/// How long something that has just appeared ignores touches.
+const Duration kTouchSettle = Duration(milliseconds: 600);
+
+/// Ignores touches on [child] for [kTouchSettle], so the second tap of a tremor
+/// cannot answer what the first tap opened.
+///
+/// Only touches are held back. A screen reader, a switch, and a keyboard act on
+/// a control that has focus, so their actions work at once. A held touch does
+/// not reach what is behind [child] either.
+class SettleTouches extends StatefulWidget {
+  /// Pauses when [child] first appears, and again each time [trigger] changes.
+  const SettleTouches({super.key, required this.child, this.trigger})
+    : _afterReturn = false;
+
+  /// Pauses while a page above this one is leaving and for [kTouchSettle] after
+  /// it has gone. Two pages can have a button in one place, and a second tap
+  /// would go through the leaving page to the button below.
+  const SettleTouches.afterReturn({super.key, required this.child})
+    : trigger = null,
+      _afterReturn = true;
+
+  final Widget child;
+  final Object? trigger;
+  final bool _afterReturn;
+
+  @override
+  State<SettleTouches> createState() => _SettleTouchesState();
+}
+
+class _SettleTouchesState extends State<SettleTouches>
+    with SingleTickerProviderStateMixin {
+  /// Counts from the first frame that shows the child. A timer would count from
+  /// the call that opened it, and a slow first frame would use up the pause.
+  late final AnimationController _pause;
+  Animation<double>? _pageAbove;
+
+  bool get _holdsTouches =>
+      _pause.isAnimating || !(_pageAbove?.isDismissed ?? true);
+
+  @override
+  void initState() {
+    super.initState();
+    _pause = AnimationController(
+      vsync: this,
+      duration: kTouchSettle,
+      animationBehavior: AnimationBehavior.preserve,
+    );
+    if (!widget._afterReturn) _pause.forward();
+  }
+
+  @override
+  void didUpdateWidget(SettleTouches oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trigger != widget.trigger) _pause.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget._afterReturn) return;
+    final pageAbove = ModalRoute.of(context)?.secondaryAnimation;
+    if (identical(pageAbove, _pageAbove)) return;
+    _pageAbove?.removeStatusListener(_onPageAbove);
+    _pageAbove = pageAbove?..addStatusListener(_onPageAbove);
+  }
+
+  void _onPageAbove(AnimationStatus status) {
+    if (status.isDismissed) _pause.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _pageAbove?.removeStatusListener(_onPageAbove);
+    _pause.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _TouchGate(isClosed: () => _holdsTouches, child: widget.child);
+}
+
+class _TouchGate extends SingleChildRenderObjectWidget {
+  const _TouchGate({required this.isClosed, required super.child});
+
+  final bool Function() isClosed;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTouchGate(isClosed);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTouchGate renderObject,
+  ) => renderObject.isClosed = isClosed;
+}
+
+/// Fails the hit test of its child and changes nothing else. An
+/// [AbsorbPointer] would also block the actions of a screen reader.
+class _RenderTouchGate extends RenderProxyBox {
+  _RenderTouchGate(this.isClosed);
+
+  bool Function() isClosed;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      isClosed()
+      ? size.contains(position)
+      : super.hitTest(result, position: position);
+}

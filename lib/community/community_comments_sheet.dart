@@ -9,6 +9,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart' show buttonTextScaler;
 import '../widgets/sheet_frame.dart';
@@ -24,10 +25,8 @@ Future<void> showCommentsSheet(
   CommunityPost post,
 ) {
   HapticUtils.lightImpact();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _CommentsSheet(feed: feed, post: post),
   );
 }
@@ -401,6 +400,7 @@ class _CommentRow extends StatelessWidget {
           itemBuilder: (_) => [
             if (feed.isOwnComment(comment))
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: onDelete,
                 height: AppSpace.control,
                 child: Text(
@@ -412,11 +412,13 @@ class _CommentRow extends StatelessWidget {
               )
             else ...[
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: () => reportComment(context, feed, comment),
                 height: AppSpace.control,
                 child: Text('Report comment', style: textTheme.bodyLarge),
               ),
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: onBlock,
                 height: AppSpace.control,
                 child: Text('Block member', style: textTheme.bodyLarge),
