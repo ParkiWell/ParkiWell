@@ -409,7 +409,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     final int? topic = await showMotionChoice<int>(
       context,
       title: 'Choose a topic',
-      body: 'The tutorial starts there and goes on with the ones after it.',
+      body: 'The tutorial continues from there.',
       choices: <MotionChoice<int>>[
         for (final (int index, String topic) in motionTutorialTopics.indexed)
           MotionChoice<int>(topic, index, isPrimary: index == _step.index),

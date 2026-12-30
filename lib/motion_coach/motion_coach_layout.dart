@@ -230,12 +230,17 @@ class MotionFittedText extends StatelessWidget {
     final TextStyle base = DefaultTextStyle.of(context).style.merge(style);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        TextStyle sized = base.copyWith(
-          fontSize: maximumSize,
+        TextStyle at(double size) => base.copyWith(
+          fontSize: size,
           height: lineHeight,
           // Large letters look too far apart at the spacing of small ones.
-          letterSpacing: maximumSize > 50 ? -1.6 : -0.4,
+          letterSpacing: size > 50
+              ? -1.6
+              : size > 24
+              ? -0.4
+              : 0,
         );
+        TextStyle sized = at(maximumSize);
         final TextPainter painter = TextPainter(
           textDirection: Directionality.of(context),
         );
@@ -249,7 +254,7 @@ class MotionFittedText extends StatelessWidget {
               painter.minIntrinsicWidth <= constraints.maxWidth;
           if (fits || size <= _minimumSize) break;
           size -= 2;
-          sized = sized.copyWith(fontSize: size);
+          sized = at(size);
         }
         painter.dispose();
         return Text(

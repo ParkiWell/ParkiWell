@@ -150,14 +150,11 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       'Motion Coach.',
                       style: text.bodyMedium,
                     ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextActionButton(
-                        text: 'Read the Privacy Policy',
-                        onPressed: () => openLegalDocument(
-                          context,
-                          LegalDocumentType.privacyPolicy,
-                        ),
+                    TextActionButton(
+                      text: 'Read the Privacy Policy',
+                      onPressed: () => openLegalDocument(
+                        context,
+                        LegalDocumentType.privacyPolicy,
                       ),
                     ),
                     const SizedBox(height: AppSpace.s4),
