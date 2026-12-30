@@ -190,7 +190,8 @@ class _BackupPageState extends State<BackupPage> {
           ? 'Try again'
           : 'Back up now',
       _backUpNow,
-      isOutlined: status.state == BackupState.upToDate,
+      // Neither has anything for the person to do now.
+      isOutlined: status.state == BackupState.upToDate || !account.online,
       isLoading: account.syncing,
     );
     // The Builder gives the share sheet the button it belongs to.
@@ -257,8 +258,9 @@ class _BackupPageState extends State<BackupPage> {
           const LeftBehindNotice(),
           StatusCard(
             title: status.title,
-            lines: [status.detail, ?status.checked],
+            lines: [...status.detail.split('\n'), ?status.checked],
             isLive: true,
+            leadsWithActions: true,
             tone: switch (status.state) {
               BackupState.attention => StatusTone.attention,
               BackupState.upToDate => StatusTone.done,

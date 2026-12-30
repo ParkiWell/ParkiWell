@@ -4,6 +4,8 @@ import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/soft_breaks.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import 'account_snapshot.dart';
 import 'erase_page.dart';
@@ -60,10 +62,7 @@ class _AccountPageState extends State<AccountPage> {
         children: [
           GroupedSection(
             children: [
-              GroupedRow(
-                title: describeSession(account),
-                subtitle: account.email,
-              ),
+              _SessionRow(account),
               if (!account.signedIn && exists)
                 ValueRow(
                   title: 'Sign in again',
@@ -109,6 +108,29 @@ String describeSession(AccountSnapshot account) =>
     : account.signedIn
     ? 'Signed in'
     : 'Signed out';
+
+class _SessionRow extends StatelessWidget {
+  final AccountSnapshot account;
+
+  const _SessionRow(this.account);
+
+  @override
+  Widget build(BuildContext context) {
+    final title = describeSession(account);
+    final email = account.email;
+    return Semantics(
+      container: true,
+      label: [title, ?email].join(', '),
+      excludeSemantics: true,
+      child: GroupedRow(
+        title: title,
+        subtitle: email != null && usesLargeText(context)
+            ? withSoftBreaks(email)
+            : email,
+      ),
+    );
+  }
+}
 
 /// It opens a question and no page, so it has no chevron.
 class _SignOutRow extends StatelessWidget {

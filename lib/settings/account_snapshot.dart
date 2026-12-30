@@ -123,7 +123,7 @@ typedef BackupStatus = ({
   String short,
   String title,
 
-  /// Where the records are now, and what to do about it.
+  /// Where the records are now, and what to do about it, in one or two lines.
   String detail,
 
   /// When this device last read the account, for a state in which that says how
@@ -190,7 +190,7 @@ BackupStatus describeBackup(
       'Only on this device',
       'Saved only on this device',
       'If this device is lost or reset, you lose your records unless you have '
-          'a backup file. Moving to a new phone does not move your records. '
+          'a backup file.\nMoving to a new phone does not move your records. '
           'Export a backup file first'
           "${account.accountsAvailable ? ', or create an account' : ''}.",
     );

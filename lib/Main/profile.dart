@@ -191,9 +191,10 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     if (backup.state == BackupState.attention) {
       return StatusCard(
         title: backup.title,
-        lines: [backup.detail],
+        lines: backup.detail.split('\n'),
         tone: StatusTone.attention,
         isLive: true,
+        leadsWithActions: true,
         actions: [
           ModernButton(
             text: 'View options',
@@ -216,6 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
         ],
         tone: StatusTone.attention,
         icon: AppIcons.mail,
+        leadsWithActions: true,
         actions: [
           ModernButton(
             text: 'Send the email again',
@@ -298,7 +300,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
               if (!guest)
                 ValueRow(
                   title: 'Community privacy',
-                  subtitle: 'Your name on posts, and blocked members',
+                  subtitle: 'Your name and blocked members',
                   value: switch (_realName) {
                     null => null,
                     true => 'Real name',
@@ -319,7 +321,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
               ),
               ValueRow(
                 title: 'Share a summary',
-                subtitle: 'A text summary for you or your care team.',
+                subtitle: 'For you or your care team',
                 onTap: () => _open(const RecordSummaryScreen()),
               ),
               if (guest)

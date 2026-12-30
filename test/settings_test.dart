@@ -371,6 +371,21 @@ void main() {
       expect(find.text('Export a backup file'), findsOneWidget);
     });
 
+    testWidgets('shows the way to keep them first at large text', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        BackupPage(readAccount: () => account(isGuest: true)),
+        size: const Size(375, 667),
+        textScale: 3.12,
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('If this device is lost')).dy,
+        greaterThan(tester.getBottomLeft(main('Create an account')).dy),
+      );
+    });
+
     testWidgets('leads with the file where there are no accounts', (
       tester,
     ) async {

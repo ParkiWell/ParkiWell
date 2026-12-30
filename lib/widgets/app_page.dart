@@ -555,7 +555,7 @@ class GroupedRow extends StatelessWidget {
         ),
         if (subtitle != null) ...[
           const SizedBox(height: AppSpace.s1),
-          Text(
+          WholeWordText(
             subtitle!,
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           ),

@@ -142,7 +142,7 @@ class SwitchRow extends StatelessWidget {
               toggle,
               if (subtitle case final subtitle?) ...[
                 const SizedBox(height: AppSpace.s1),
-                Text(subtitle, style: textTheme.bodyMedium),
+                WholeWordText(subtitle, style: textTheme.bodyMedium),
               ],
             ],
           ),
@@ -173,6 +173,7 @@ class SettingsNotice extends StatelessWidget {
     lines: [body],
     tone: StatusTone.attention,
     isLive: true,
+    leadsWithActions: true,
     actions: [
       if (actionLabel != null)
         ModernButton(
