@@ -105,15 +105,15 @@ class RecordSummary {
       lines.add((text: text, isHeading: true));
     }
 
-    lines.add((text: 'ParkiWell record summary', isHeading: true));
+    lines.add((text: 'ParkiWell health summary', isHeading: true));
     line('${_date(from)} to ${_date(now)}');
     line('');
     line(
-      'This summary lists what one person recorded in the ParkiWell app. It '
-      'is not a clinical assessment.',
+      'This summary lists health information that a person recorded in the '
+      'ParkiWell app. It is not a clinical assessment.',
     );
     line(
-      'A day without a record is a day without data. It does not mean that '
+      'If a day has no record, nothing was entered. It does not mean that '
       'there were no symptoms or that a dose was missed.',
     );
     if (mayBeIncomplete) {
@@ -352,7 +352,7 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
           sliver: SliverList.list(
             children: [
               Text(
-                'Create a readable summary to review or to share with your '
+                'Create a summary to review or share with your '
                 'care team. The file is not encrypted, so anyone who has it '
                 'can read it.',
                 style: textTheme.bodyLarge,
@@ -460,7 +460,7 @@ Future<bool> _shareFile(BuildContext button, String text) async {
     final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'text/plain')],
-        subject: 'ParkiWell record summary',
+        subject: 'ParkiWell health summary',
         sharePositionOrigin: origin,
       ),
     );
