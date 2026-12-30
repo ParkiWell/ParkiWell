@@ -1,216 +1,196 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
-import 'package:parkiwell/Recovery/exercise.dart';
-import 'package:parkiwell/home/next_step_hero.dart';
-import 'package:parkiwell/Manage/symptom_trend_card.dart';
+import 'package:parkiwell/home/dose_recorder.dart';
+import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
-import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/care_focus.dart';
-import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'home_bench.dart';
+import 'phone.dart';
 import 'real_font.dart';
 
+/// Recording doses on Home. `home_sections_test.dart` covers which sections
+/// there are and where they stand.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late Singleton singleton;
-  late DateTime now;
+  late HomeBench home;
 
-  setUp(() async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    singleton = Singleton();
-    singleton.log.clear();
-    singleton.logIDs.clear();
-    singleton.schedule.clear();
-    singleton.scheduleIDs.clear();
-    singleton.medicationEvents.clear();
-    singleton.recoverySessions.clear();
-    // This also drops the comparison that was worked out from the records of
-    // the test before.
-    unawaited(singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4));
-    // A Wednesday.
-    now = DateTime(2026, 12, 23, 7, 20);
-    await CareFocusStore.shared.save({CareFocus.medications});
+  setUp(() {
+    home = HomeBench();
+    home.choose({CareFocus.medications});
   });
 
-  void addMedication(String id, String name, [String times = '']) {
-    singleton.schedule.add([
-      name,
-      '1 tablet',
-      'Everyday',
-      if (times.isNotEmpty) times,
-    ]);
-    singleton.scheduleIDs.add(id);
-  }
+  Finder take() => home.inCard(find.text('Mark as taken'));
 
-  Future<void> pumpHome(
-    WidgetTester tester, {
-    double textScale = 1,
-    bool reduceMotion = false,
-    Size size = const Size(402, 1600),
-    ThemeMode mode = ThemeMode.light,
-  }) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.lightTheme(),
-        darkTheme: AppTheme.darkTheme(),
-        themeMode: mode,
-        routes: namedRoutes,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(textScale),
-            disableAnimations: reduceMotion,
-          ),
-          child: child!,
-        ),
-        home: Scaffold(body: HomeScreen(readClock: () => now)),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 900));
-  }
-
-  Finder inHero(Finder finder) =>
-      find.descendant(of: find.byType(NextStepHero), matching: finder);
-
-  /// Runs in real time until [done], up to five seconds.
-  ///
-  /// The mutation journal and the encrypted cache are shared by all tests,
-  /// so their work cannot run on the fake clock of one test. Timers started
-  /// after a save are real for the same reason.
-  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 250 && !done(); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(done(), isTrue, reason: 'The expected change must arrive.');
-  }
-
-  Future<void> tapAndSave(WidgetTester tester, Finder target) async {
-    final position = tester.getCenter(target);
-    await tester.runAsync(() => tester.tapAt(position));
-  }
-
-  bool shows(String text) => find.text(text).evaluate().isNotEmpty;
-
-  List<Object?> statuses() => [
-    for (final event in singleton.medicationEvents) event['status'],
-  ];
-
-  testWidgets('the hero records the due dose in its slot and moves on', (
+  testWidgets('the card records the due dose in its slot and confirms it', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
 
-    expect(inHero(find.text('Levodopa')), findsOneWidget);
+    expect(home.inCard(find.text('Levodopa')), findsOneWidget);
     expect(find.text('Scheduled for 8:00 AM, in 40 minutes'), findsOneWidget);
 
-    await tapAndSave(tester, find.text('Mark as taken'));
-    await waitFor(tester, () => shows('Dose recorded'));
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
 
     expect(
-      tester.getSize(find.byType(NextStepHero)).width,
+      tester.getSize(find.byType(MedicationCard)).width,
       402 - 2 * AppSpace.gutter,
       reason: 'The card keeps its width while the content changes.',
     );
-    final event = singleton.medicationEvents.single;
+    final event = home.store.medicationEvents.single;
     expect(event['status'], 'taken');
     expect(event['schedule_id'], 'm1');
     expect(
       DateTime.parse(event['scheduled_at'] as String).toLocal(),
       DateTime(2026, 12, 23, 8),
     );
-    expect(DateTime.parse(event['taken_at'] as String).toLocal(), now);
+    expect(DateTime.parse(event['taken_at'] as String).toLocal(), home.now);
 
-    await waitFor(tester, () => shows("Today's medications are recorded"));
-    expect(find.text('1 dose taken'), findsOneWidget);
-    expect(find.text('Levodopa marked as taken at 7:20 AM'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(home.inCard(find.text('Taken at 7:20 AM')), findsOneWidget);
+    expect(home.inCard(find.text('Levodopa')), findsOneWidget);
+    expect(
+      home.inCard(find.text("All of today's doses are recorded")),
+      findsOneWidget,
+    );
+    expect(home.inCard(find.text('Mark as taken')), findsNothing);
   });
 
   testWidgets('Undo opens the dose again on the same record', (tester) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
-    await tapAndSave(tester, find.text('Mark as taken'));
-    await waitFor(tester, () => shows('Undo'));
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
+    await home.wait(tester, DoseRecorder.defaultSettle);
 
+    await home.tapAndSave(tester, find.text('Undo'));
+    await home.waitFor(tester, () => !home.shows('Undo'));
+    await home.wait(tester, DoseRecorder.defaultSettle);
+
+    expect(home.statuses, ['scheduled']);
+    expect(take(), findsOneWidget);
+
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
+    expect(home.statuses, ['taken']);
+  });
+
+  testWidgets('the way back leaves after a few minutes', (tester) async {
+    home.addMedication('m1', 'Levodopa', '08:00,12:00');
+    await home.pump(tester);
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tapAndSave(tester, find.text('Undo'));
-    await waitFor(tester, () => !shows('Undo'));
-    // The settling time can start on either clock.
-    await tester.runAsync(() => Future<void>.delayed(NextStepHero.settle));
-    await tester.pump(NextStepHero.settle);
+    final height = tester.getSize(find.byType(MedicationCard)).height;
 
-    expect(statuses(), ['scheduled']);
-    expect(find.text('Mark as taken'), findsOneWidget);
+    home.now = home.now.add(DoseReceipt.lifetime);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Undo'), findsNothing);
+    expect(home.inCard(find.text('Next dose at 12:00 PM')), findsOneWidget);
+    expect(tester.getSize(find.byType(MedicationCard)).height, height);
+  });
 
-    await tapAndSave(tester, find.text('Mark as taken'));
-    await waitFor(tester, () => shows('Undo'));
-    expect(statuses(), ['taken']);
+  // With one dose, the confirmation with "Undo" takes the place of the button.
+  testWidgets('a second tap does not take the answer back', (tester) async {
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final undo = tester.getCenter(find.text('Undo'));
+    await tester.runAsync(() async {
+      await tester.tapAt(undo);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(home.statuses, ['taken']);
+    expect(find.text('Undo'), findsOneWidget);
   });
 
   testWidgets('a double tap records one dose and spares the next one', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '07:00');
-    addMedication('m2', 'Rasagiline', '07:30');
-    await pumpHome(tester);
+    home.addMedication('m1', 'Levodopa', '07:00');
+    home.addMedication('m2', 'Rasagiline', '07:30');
+    await home.pump(tester);
+    expect(home.visible('1 more dose to record'), findsOneWidget);
 
-    // The later dose has a button of its own in the day below.
-    final target = inHero(find.text('Mark as taken'));
-    final button = tester.getCenter(target);
+    final button = tester.getCenter(take());
     await tester.runAsync(() async {
       await tester.tapAt(button);
       await tester.tapAt(button);
     });
-    await waitFor(tester, () => shows('Dose recorded'));
+    await home.waitFor(
+      tester,
+      () => home.inCard(find.text('Taken at 7:20 AM')).evaluate().isNotEmpty,
+    );
     await tester.runAsync(() => tester.tapAt(button));
-    expect(singleton.medicationEvents, hasLength(1));
+    expect(home.store.medicationEvents, hasLength(1));
 
     // The next dose has just rolled in and is still settling.
-    await waitFor(tester, () => shows('Scheduled for 7:30 AM, in 10 minutes'));
-    await tapAndSave(tester, target);
-    // The settling time can start on either clock.
-    await tester.runAsync(() => Future<void>.delayed(NextStepHero.settle));
-    await tester.pump(NextStepHero.settle);
-    expect(singleton.medicationEvents, hasLength(1));
+    await home.waitFor(
+      tester,
+      () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
+    );
+    await tester.runAsync(() => tester.tapAt(button));
+    await home.wait(tester, MedicationCard.settle);
+    expect(home.store.medicationEvents, hasLength(1));
+    expect(
+      home.inCard(find.text('Levodopa marked as taken at 7:20 AM')),
+      findsOneWidget,
+    );
 
-    await tapAndSave(tester, target);
-    await waitFor(tester, () => singleton.medicationEvents.length == 2);
+    await tester.runAsync(() => tester.tapAt(button));
+    await home.waitFor(tester, () => home.store.medicationEvents.length == 2);
+  });
+
+  testWidgets('a screen reader hears only the question on the card', (
+    tester,
+  ) async {
+    home.now = DateTime(2026, 12, 23, 10);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Rasagiline', '09:00');
+    final handle = tester.ensureSemantics();
+    await home.pump(tester);
+    expect(home.inCard(find.text('Rasagiline')), findsOneWidget);
+    expect(home.inCard(find.text('Levodopa')), findsNothing);
+    expect(find.semantics.byLabel('Mark as taken'), findsOne);
+    expect(find.semantics.byLabel('Taken earlier or skipped'), findsOne);
+    handle.dispose();
   });
 
   testWidgets('a second dose close to the first one asks once', (tester) async {
-    addMedication('m1', 'Levodopa', '07:00,07:30');
-    await pumpHome(tester);
-    final target = inHero(find.text('Mark as taken'));
-    await tapAndSave(tester, target);
-    await waitFor(tester, () => shows('Scheduled for 7:30 AM, in 10 minutes'));
-    await tester.runAsync(() => Future<void>.delayed(NextStepHero.settle));
-    await tester.pump(NextStepHero.settle);
+    home.addMedication('m1', 'Levodopa', '07:00,07:30');
+    await home.pump(tester);
+    final button = tester.getCenter(take());
+    await home.tapAndSave(tester, take());
+    await home.waitFor(
+      tester,
+      () => home.shows('Scheduled for 7:30 AM, in 10 minutes'),
+    );
+    await home.wait(tester, MedicationCard.settle);
 
-    await tapAndSave(tester, target);
-    await waitFor(tester, () => shows('Record another dose?'));
+    await tester.runAsync(() => tester.tapAt(button));
+    await home.waitFor(tester, () => home.shows('Record another dose?'));
     expect(
       find.text('Levodopa is already recorded as taken at 7:20 AM.'),
       findsOneWidget,
     );
-    expect(singleton.medicationEvents, hasLength(1));
+    expect(home.store.medicationEvents, hasLength(1));
     await tester.pump(kTouchSettle * 2);
-    await tapAndSave(tester, find.text('Record another dose'));
-    await waitFor(tester, () => singleton.medicationEvents.length == 2);
-    expect(statuses(), ['taken', 'taken']);
-    await waitFor(tester, () => shows('Undo'));
+    await home.tapAndSave(tester, find.text('Record another dose'));
+    await home.waitFor(tester, () => home.store.medicationEvents.length == 2);
+    expect(home.statuses, ['taken', 'taken']);
+    await home.waitFor(tester, () => home.shows('Undo'));
   });
 
   // Large text puts the button of one medication where the button of another
@@ -223,25 +203,31 @@ void main() {
     testWidgets('a double tap in the day records one medication at width '
         '$width and text $scale', (tester) async {
       await loadAppFont();
-      now = DateTime(2026, 12, 23, 14);
+      home.now = DateTime(2026, 12, 23, 14);
       const names = ['Rytary', 'Azilect', 'Amantadine', 'Ropinirole'];
       for (var i = 0; i < names.length; i++) {
-        addMedication('m$i', names[i], '0${7 + i}:00');
+        home.addMedication('m$i', names[i], '0${7 + i}:00');
       }
-      final list = find.byType(TodayTimeline);
-      final buttons = find.descendant(
-        of: list,
-        matching: find.widgetWithText(FilledButton, 'Mark as taken'),
+      // The last one is on the card, which has the button for it.
+      final buttons = home.inDay(
+        find.widgetWithText(FilledButton, 'Mark as taken'),
       );
 
       for (var index = 0; index < 3; index++) {
-        singleton.medicationEvents.clear();
-        unawaited(
-          singleton.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4),
+        home.store.medicationEvents.clear();
+        await tester.runAsync(
+          () => home.store.setTherapyGoals(
+            weeklySpeech: index,
+            weeklyPhysical: index,
+          ),
         );
-        await tester.pumpWidget(const SizedBox());
-        await pumpHome(tester, textScale: scale, size: Size(width, 874));
+        await home.pump(tester, textScale: scale, size: Size(width, 874));
         // The part of the list that holds the button is built and in view.
+        await tester.scrollUntilVisible(
+          buttons.at(index),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.ensureVisible(buttons.at(index));
         await tester.pump(const Duration(milliseconds: 100));
 
@@ -249,7 +235,7 @@ void main() {
         final point =
             tester.getTopLeft(buttons.at(index)) + const Offset(60, 8);
         await tester.runAsync(() => tester.tapAt(point));
-        await waitFor(tester, () => shows('Undo'));
+        await home.waitFor(tester, () => home.shows('Undo'));
         for (var i = 0; i < 12; i++) {
           await tester.pump(const Duration(milliseconds: 20));
         }
@@ -258,16 +244,17 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 60));
         });
         await tester.pump(const Duration(milliseconds: 400));
-        expect(singleton.medicationEvents, hasLength(1), reason: names[index]);
+        expect(
+          home.store.medicationEvents.single['schedule_id'],
+          'm$index',
+          reason: names[index],
+        );
         expect(
           find.text('Taken just now'),
           findsNothing,
           reason: 'The second tap must not open the recording options.',
         );
-        // The pause can end on either clock.
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 1300)),
-        );
+        await home.wait(tester, const Duration(milliseconds: 1300));
         await tester.pump(const Duration(seconds: 3));
       }
     });
@@ -276,166 +263,166 @@ void main() {
   testWidgets('doses due together are named and recorded together', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    addMedication('m2', 'Rasagiline', '08:00');
-    await pumpHome(tester);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Rasagiline', '08:00');
+    await home.pump(tester);
 
-    expect(inHero(find.text('Levodopa')), findsOneWidget);
-    expect(inHero(find.text('Rasagiline')), findsOneWidget);
-    await tapAndSave(tester, find.text('Mark both as taken'));
-    await waitFor(tester, () => shows('2 doses recorded'));
+    expect(home.inCard(find.text('Levodopa')), findsOneWidget);
+    expect(home.inCard(find.text('Rasagiline')), findsOneWidget);
+    await home.tapAndSave(tester, find.text('Mark both as taken'));
+    await home.waitFor(tester, () => home.shows('Undo'));
 
-    expect(statuses(), ['taken', 'taken']);
-    expect(
-      find.text('Levodopa and Rasagiline marked as taken at 7:20 AM'),
-      findsOneWidget,
-    );
+    expect(home.statuses, ['taken', 'taken']);
+    expect(home.inCard(find.text('Levodopa and Rasagiline')), findsOneWidget);
   });
 
   testWidgets('an overdue dose can be recorded at its scheduled time', (
     tester,
   ) async {
-    now = DateTime(2026, 12, 23, 10);
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
+    home.now = DateTime(2026, 12, 23, 10);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
 
-    expect(inHero(find.text('Scheduled for 8:00 AM')), findsOneWidget);
-    expect(inHero(find.text('Not recorded')), findsOneWidget);
-    await tapAndSave(tester, find.text('Other recording options'));
+    expect(home.inCard(find.text('Scheduled for 8:00 AM')), findsOneWidget);
+    expect(home.inCard(find.text('Not recorded')), findsOneWidget);
+    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
-    await tapAndSave(tester, find.text('Taken at 8:00 AM'));
-    await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
-    await tester.pump(NextStepHero.settle);
+    await home.tapAndSave(tester, find.text('Taken at 8:00 AM'));
+    await home.waitFor(tester, () => home.store.medicationEvents.isNotEmpty);
+    await tester.pump(MedicationCard.settle);
 
-    final event = singleton.medicationEvents.single;
+    final event = home.store.medicationEvents.single;
     expect(
       DateTime.parse(event['taken_at'] as String).toLocal(),
       DateTime(2026, 12, 23, 8),
     );
   });
 
-  testWidgets('the day does not repeat the dose on the card', (tester) async {
-    now = DateTime(2026, 12, 23, 10);
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
-    expect(find.text('Levodopa'), findsOneWidget);
-    expect(inHero(find.text('Not recorded')), findsOneWidget);
+  testWidgets('a skipped dose is confirmed as skipped and never as taken', (
+    tester,
+  ) async {
+    home.now = DateTime(2026, 12, 23, 10);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    await tester.pumpAndSettle();
+    await home.tapAndSave(tester, find.text('Mark as skipped'));
+    await home.waitFor(tester, () => home.shows('Undo'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(home.inCard(find.text('Marked as skipped')), findsOneWidget);
+    expect(find.textContaining('Taken at'), findsNothing);
+  });
 
-    await tapAndSave(tester, find.text('Mark as taken'));
-    await waitFor(tester, () => shows("Today's medications are recorded"));
-    expect(
-      find.descendant(
-        of: find.byType(TodayTimeline),
-        matching: find.text('Levodopa'),
-      ),
-      findsOneWidget,
-    );
+  testWidgets('the day lists the dose on the card without a second button', (
+    tester,
+  ) async {
+    home.now = DateTime(2026, 12, 23, 10);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    expect(home.inDay(find.text('Levodopa')), findsOneWidget);
+    expect(find.text('Mark as taken'), findsOneWidget);
+
+    await home.tapAndSave(tester, take());
+    await home.waitFor(tester, () => home.shows('Undo'));
+    expect(home.inDay(find.text('Levodopa')), findsOneWidget);
+    expect(home.inDay(find.textContaining('Taken at')), findsOneWidget);
   });
 
   testWidgets('one of two doses at the same time can be skipped', (
     tester,
   ) async {
-    now = DateTime(2026, 12, 23, 10);
-    addMedication('m1', 'Levodopa', '08:00');
-    addMedication('m2', 'Rasagiline', '08:00');
-    await pumpHome(tester);
+    home.now = DateTime(2026, 12, 23, 10);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Rasagiline', '08:00');
+    await home.pump(tester);
 
-    await tapAndSave(tester, find.text('Other recording options'));
+    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
     await tester.pumpAndSettle();
     // The sheet lists both, and this leaves one of them out.
     await tester.tap(find.text('Levodopa').last);
     await tester.pumpAndSettle();
-    await tapAndSave(tester, find.text('Mark as skipped'));
-    await waitFor(
-      tester,
-      () => inHero(find.text('Rasagiline')).evaluate().isEmpty,
-    );
+    await home.tapAndSave(tester, find.text('Mark as skipped'));
+    await home.waitFor(tester, () => home.shows('Undo'));
 
-    expect(singleton.medicationEvents.single['schedule_id'], 'm2');
-    expect(statuses(), ['skipped']);
-    expect(inHero(find.text('Levodopa')), findsOneWidget);
-    expect(inHero(find.text('Rasagiline')), findsNothing);
+    expect(home.store.medicationEvents.single['schedule_id'], 'm2');
+    expect(home.statuses, ['skipped']);
+    await home.waitFor(
+      tester,
+      () => home.inCard(find.text('Rasagiline')).evaluate().isEmpty,
+    );
+    expect(home.inCard(find.text('Levodopa')), findsOneWidget);
+    expect(take(), findsOneWidget);
   });
 
   testWidgets('a day with skipped doses does not call them taken', (
     tester,
   ) async {
-    now = DateTime(2026, 12, 23, 20);
-    addMedication('m1', 'Levodopa', '08:00,13:00');
-    for (final (hour, status) in [(8, 'taken'), (13, 'skipped')]) {
-      final at = DateTime(2026, 12, 23, hour).toUtc().toIso8601String();
-      singleton.medicationEvents.add({
-        'id': '$hour',
-        'schedule_id': 'm1',
-        'medication_name': 'Levodopa',
-        'scheduled_at': at,
-        'taken_at': status == 'taken' ? at : null,
-        'status': status,
-      });
-    }
-    await pumpHome(tester);
-    expect(find.text('1 dose taken, 1 skipped'), findsOneWidget);
+    home.now = DateTime(2026, 12, 23, 20);
+    home.addMedication('m1', 'Levodopa', '08:00,13:00');
+    home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 8));
+    home.addDose(
+      'm1',
+      'Levodopa',
+      DateTime(2026, 12, 23, 13),
+      status: 'skipped',
+    );
+    await home.pump(tester);
+    expect(home.inCard(find.text('1 dose taken, 1 skipped')), findsOneWidget);
     expect(find.text('Next dose tomorrow at 8:00 AM'), findsOneWidget);
   });
 
-  testWidgets('a note does not split one symptom into several', (tester) async {
-    for (final (index, note) in ['left hand', 'at rest', 'tired'].indexed) {
-      singleton.log.add(['0$index:10, 23 December 2026', 'Tremor: $note', '3']);
-      singleton.logIDs.add('n$index');
-    }
-    await pumpHome(tester);
-    expect(find.text('3 symptom entries'), findsOneWidget);
-    expect(find.text('Tremor severity'), findsOneWidget);
-    expect(find.text('Tremor'), findsNWidgets(3));
-  });
-
-  testWidgets('a line of the day records its dose directly', (tester) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    addMedication('m2', 'Vitamin D');
-    await pumpHome(tester);
+  testWidgets('a line of the day records its dose and offers the way back', (
+    tester,
+  ) async {
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Vitamin D');
+    await home.pump(tester);
 
     final handle = tester.ensureSemantics();
-    await tapAndSave(tester, find.bySemanticsLabel('Mark Vitamin D as taken'));
-    await waitFor(
-      tester,
-      () => find.bySemanticsLabel('Mark Vitamin D as taken').evaluate().isEmpty,
-    );
+    final button = find.bySemanticsLabel('Mark Vitamin D as taken');
+    await home.tapAndSave(tester, button);
+    await home.waitFor(tester, () => home.shows('Undo'));
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(singleton.medicationEvents.single['schedule_id'], 'm2');
-    expect(inHero(find.text('Levodopa')), findsOneWidget);
+    expect(button, findsNothing);
+    expect(home.store.medicationEvents.single['schedule_id'], 'm2');
+    // The card still asks about its own dose. The answer from the day is in a
+    // message, in reach from every scroll position.
+    expect(home.inCard(find.text('Levodopa')), findsOneWidget);
+    expect(home.inCard(find.text('Undo')), findsNothing);
+    expect(find.text('Vitamin D marked as taken at 7:20 AM.'), findsOneWidget);
+
+    await home.wait(tester, DoseRecorder.defaultSettle);
+    await home.tapAndSave(tester, find.text('Undo'));
+    await home.waitFor(tester, () => button.evaluate().isNotEmpty);
+    expect(home.statuses, ['scheduled']);
     handle.dispose();
   });
 
   testWidgets('a long finished morning folds and opens again', (tester) async {
-    now = DateTime(2026, 12, 23, 12);
+    home.now = DateTime(2026, 12, 23, 12);
     for (var i = 0; i < 6; i++) {
-      singleton.log.add(['0$i:10, 23 December 2026', 'Entry $i', 'Mild']);
-      singleton.logIDs.add('l$i');
+      home.addSymptom(DateTime(2026, 12, 23, i, 10), 'Entry $i');
     }
-    await pumpHome(tester);
+    await home.pump(tester);
 
-    // The trends below the day name symptoms too.
-    Finder inDay(String text) => find.descendant(
-      of: find.byType(TodayTimeline),
-      matching: find.text(text),
-    );
-    expect(inDay('Entry 0'), findsNothing);
-    expect(inDay('Entry 5'), findsOneWidget);
+    expect(home.inDay(find.text('Entry 0')), findsNothing);
+    expect(home.inDay(find.text('Entry 5')), findsOneWidget);
     await tester.tap(find.text('View 5 earlier entries'));
     await tester.pump();
-    expect(inDay('Entry 0'), findsOneWidget);
+    expect(home.inDay(find.text('Entry 0')), findsOneWidget);
   });
 
   testWidgets('a new minute updates the countdown and nothing else', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
 
     final rebuilt = <Type>[];
     debugOnRebuildDirtyWidget = (element, _) =>
         rebuilt.add(element.widget.runtimeType);
-    now = now.add(const Duration(minutes: 1));
+    home.now = home.now.add(const Duration(minutes: 1));
     await tester.pump(const Duration(minutes: 1));
     debugOnRebuildDirtyWidget = null;
 
@@ -447,172 +434,70 @@ void main() {
   testWidgets('a notification without new health data rebuilds nothing', (
     tester,
   ) async {
-    addMedication('m1', 'Levodopa', '08:00');
-    await pumpHome(tester);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
 
     var rebuilds = 0;
     debugOnRebuildDirtyWidget = (_, _) => rebuilds += 1;
-    singleton.notifyListenersSafe();
+    home.store.notifyListenersSafe();
     await tester.pump();
     await tester.pump();
     debugOnRebuildDirtyWidget = null;
     expect(rebuilds, 0);
   });
 
-  testWidgets('every action is on Home whatever the health priorities are', (
-    tester,
-  ) async {
-    for (final focus in [
-      <CareFocus>{},
-      {CareFocus.medications},
-      {CareFocus.speech},
-    ]) {
-      await CareFocusStore.shared.save(focus);
-      await tester.pumpWidget(const SizedBox());
-      await pumpHome(tester, size: const Size(402, 874));
-      for (final label in [
-        'Log a symptom',
-        'Movement sessions',
-        'Speech sessions',
-        'Motion Coach',
-      ]) {
-        expect(find.text(label), findsOneWidget, reason: '$label, $focus');
-      }
-    }
-  });
-
-  testWidgets('a suggestion fills its action and brings it to the top', (
-    tester,
-  ) async {
-    Color? fill(String label) {
-      final box = tester.widget<DecoratedBox>(
-        find
-            .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
-            .first,
-      );
-      return (box.decoration as BoxDecoration).color;
-    }
-
-    double top(String label) => tester.getTopLeft(find.text(label)).dy;
-
-    await CareFocusStore.shared.save({CareFocus.speech});
-    await pumpHome(tester);
-    expect(fill('Speech sessions'), AppTheme.lightColors.primary);
-    expect(fill('Log a symptom'), AppTheme.lightColors.surfaceRaised);
-    expect(top('Speech sessions'), lessThan(top('Motion Coach')));
-
-    await CareFocusStore.shared.save({CareFocus.movement});
-    await tester.pumpAndSettle();
-    expect(top('Motion Coach'), lessThan(top('Movement sessions')));
-  });
-
-  testWidgets('movement sessions open the videos and not Motion Coach', (
-    tester,
-  ) async {
-    await pumpHome(tester);
-    await tester.tap(find.text('Movement sessions'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ExerciseScreen), findsOneWidget);
-  });
-
-  testWidgets('too few records say so and draw no conclusion', (tester) async {
-    singleton.recoverySessions.add({
-      'id': 's1',
-      'type': 'physical',
-      'video_id': '4wB43bbSdm8',
-      'title': 'Seated Workout',
-      'completed_at': DateTime(2026, 12, 22, 9).toIso8601String(),
-    });
-    // Saving makes the store compare the records again.
-    await tester.runAsync(() async {
-      for (final hour in ['07', '08', '09']) {
-        await singleton.saveLog('$hour:00, 22 December 2026', 'Tremor', 'Mild');
-      }
-    });
-    await pumpHome(tester, size: const Size(402, 2600));
-    expect(find.textContaining('enough comparable records'), findsOneWidget);
-    expect(find.textContaining('what causes a symptom'), findsNothing);
-  });
-
-  testWidgets('a comparison is shown with what it cannot say', (tester) async {
-    for (var day = 10; day < 20; day += 2) {
-      singleton.recoverySessions.add({
-        'id': 's$day',
-        'type': 'physical',
-        'video_id': '4wB43bbSdm8',
-        'title': 'Seated Workout',
-        'completed_at': DateTime(2026, 12, day, 9).toIso8601String(),
-      });
-    }
-    await tester.runAsync(() async {
-      for (var day = 10; day < 20; day++) {
-        await singleton.saveLog('10:00, $day December 2026', 'Tremor', 'Mild');
-      }
-    });
-    await pumpHome(tester, size: const Size(402, 2600));
-    expect(find.textContaining('recorded practice session'), findsOneWidget);
-    expect(find.textContaining('what causes a symptom'), findsOneWidget);
-  });
-
-  testWidgets('trends wait for data, then explain themselves', (tester) async {
-    await pumpHome(tester);
-    expect(find.text('Add your medications'), findsOneWidget);
-    expect(find.byType(SymptomTrendCard), findsNothing);
-    expect(find.text('No symptom entries yet'), findsOneWidget);
-
-    singleton.log.add(['09:00, 20 December 2026', 'Tremor', 'Moderate']);
-    singleton.logIDs.add('l1');
-    await tester.pumpWidget(const SizedBox());
-    await pumpHome(tester);
-    expect(find.text('1 symptom entry'), findsOneWidget);
+  testWidgets('every control of the day says what it is', (tester) async {
+    home.now = DateTime(2026, 12, 23, 12);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Vitamin D');
+    home.addSymptom(DateTime(2026, 12, 23, 9), 'Tremor');
+    home.addVideo(DateTime(2026, 12, 23, 10), isSpeech: false);
     final handle = tester.ensureSemantics();
-    await tester.pump();
-    expect(
-      find.bySemanticsLabel(RegExp('Tremor severity, last 14 days')),
-      findsOneWidget,
-    );
+    await home.pump(tester);
 
-    await tester.ensureVisible(find.text('1 year'));
-    await tester.pump();
-    await tester.tap(find.text('1 year'));
-    await tester.pump(const Duration(milliseconds: 500));
+    for (final label in ['Levodopa', 'Vitamin D', 'Tremor', 'Seated workout']) {
+      expect(
+        tester.getSemantics(home.inDay(find.text(label))),
+        isSemantics(isButton: true, hasTapAction: true),
+        reason: label,
+      );
+    }
     expect(
-      find.bySemanticsLabel(RegExp('Tremor severity, last 12 months')),
-      findsOneWidget,
+      tester.getSemantics(home.inDay(find.text('Levodopa'))),
+      isSemantics(hint: 'Opens the options for this dose'),
     );
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     handle.dispose();
   });
 
-  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('a full day lays out at 200 percent text, ${mode.name}', (
+  for (final dark in [false, true]) {
+    testWidgets('a full day lays out at 200 percent text, dark: $dark', (
       tester,
     ) async {
-      addMedication('m1', 'Carbidopa-Levodopa extended release', '06:00,08:00');
-      addMedication('m2', 'Rasagiline', '08:00');
-      addMedication('m3', 'Vitamin D');
-      singleton.log.add(['06:30, 23 December 2026', 'Tremor', 'Moderate']);
-      singleton.logIDs.add('l1');
-      singleton.recoverySessions.add({
-        'id': 's1',
-        'type': 'speech',
-        'video_id': 'x',
-        'title': 'Loud voice practice',
-        'completed_at': DateTime(2026, 12, 23, 6, 40).toIso8601String(),
-      });
-      await pumpHome(
+      home.addMedication(
+        'm1',
+        'Carbidopa-Levodopa extended release',
+        '06:00,08:00',
+      );
+      home.addMedication('m2', 'Rasagiline', '08:00');
+      home.addMedication('m3', 'Vitamin D');
+      home.addSymptom(DateTime(2026, 12, 23, 6, 30), 'Tremor', 'Moderate');
+      home.addVideo(DateTime(2026, 12, 23, 6, 40), isSpeech: true);
+      await home.pump(
         tester,
         textScale: 2,
-        size: const Size(320, 568),
-        mode: mode,
+        size: smallPhone,
+        dark: dark,
         reduceMotion: true,
       );
-      for (var i = 0; i < 60 && !shows("This week's doses"); i++) {
+      const last = 'Choose what Home shows first';
+      for (var i = 0; i < 60 && !home.shows(last); i++) {
         await tester.drag(find.byType(PageScroll), const Offset(0, -420));
         await tester.pump(const Duration(milliseconds: 60));
       }
       expect(tester.takeException(), isNull);
-      expect(find.text("This week's doses"), findsOneWidget);
+      expect(find.text(last), findsOneWidget);
     });
   }
 }

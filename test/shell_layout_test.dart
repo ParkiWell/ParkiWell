@@ -8,7 +8,7 @@ import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
-import 'package:parkiwell/home/next_step_hero.dart';
+import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -97,7 +97,7 @@ void main() {
   ) async {
     await pumpShell(tester, size: const Size(1032, 1376));
 
-    final hero = tester.getRect(find.byType(NextStepHero));
+    final hero = tester.getRect(find.byType(MedicationCard));
     final settings = tester.getRect(find.byTooltip('Settings'));
     // The content column is 720 wide and centred, so it spans 156 to 876.
     expect(hero.center.dx, closeTo(516, 1));

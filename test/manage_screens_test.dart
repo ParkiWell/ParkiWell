@@ -231,7 +231,7 @@ void main() {
       addMedication('a', 'Levodopa', times: '00:00');
       await pumpScreen(tester, const ManageScreen());
 
-      await tapLive(tester, find.text('Other recording options'));
+      await tapLive(tester, find.text('Taken earlier or skipped'));
       await tester.pumpAndSettle();
       await tapLive(tester, find.text('Mark as skipped'));
       final event = singleton.medicationEvents.single;
@@ -744,7 +744,7 @@ void main() {
           size: const Size(375, 667),
           textScale: scale,
         );
-        final options = find.text('Other recording options');
+        final options = find.text('Taken earlier or skipped');
         await tester.ensureVisible(options);
         await tester.pumpAndSettle();
         await tapLive(tester, options);

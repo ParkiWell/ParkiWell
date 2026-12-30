@@ -1,0 +1,717 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Main/home.dart';
+import 'package:parkiwell/Recovery/exercise.dart';
+import 'package:parkiwell/home/medication_card.dart';
+import 'package:parkiwell/home/medication_rows.dart';
+import 'package:parkiwell/home/motion_coach_card.dart';
+import 'package:parkiwell/home/quick_actions.dart';
+import 'package:parkiwell/home/symptom_section.dart';
+import 'package:parkiwell/home/today_timeline.dart';
+import 'package:parkiwell/home/video_card.dart';
+import 'package:parkiwell/home/week_rows.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/navbar.dart';
+import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/utils/app_tab.dart';
+import 'package:parkiwell/widgets/liquid_tab_bar.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/status_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'home_bench.dart';
+import 'phone.dart';
+import 'real_font.dart';
+
+/// Which sections Home has, where they stand, and that nothing moves them.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Heights depend on where the words wrap.
+  setUpAll(loadAppFont);
+
+  late HomeBench home;
+  final wednesday = DateTime(2026, 12, 23);
+  DateTime at(int hour, [int minute = 0]) =>
+      DateTime(2026, 12, 23, hour, minute);
+
+  setUp(() {
+    home = HomeBench();
+    home.now = at(9);
+  });
+
+  /// A person who used the app yesterday and has a dose at 8 AM and 1 PM.
+  void seedUsedBefore() {
+    final yesterday = wednesday.subtract(const Duration(days: 1));
+    home.addMedication('m1', 'Levodopa', '08:00,13:00');
+    home.addDose('m1', 'Levodopa', yesterday.add(const Duration(hours: 8)));
+    home.addSymptom(yesterday.add(const Duration(hours: 9)), 'Tremor');
+    home.addVideo(yesterday.add(const Duration(hours: 10)), isSpeech: true);
+    home.addCoachSession(yesterday.add(const Duration(hours: 11)), id: 'old');
+  }
+
+  /// The parts of Home from top to bottom, and from left to right.
+  List<String> order(WidgetTester tester) {
+    final parts = <(Offset, String)>[
+      for (final type in [
+        MedicationCard,
+        MedicationRows,
+        SymptomSection,
+        MotionCoachCard,
+        VideoCard,
+        TodayTimeline,
+        WeekRows,
+      ])
+        for (final element in find.byType(type).evaluate())
+          (
+            (element.renderObject! as RenderBox).localToGlobal(Offset.zero),
+            '$type',
+          ),
+      for (final (type, labels) in [
+        (QuickActions, ['Log a symptom', 'Movement videos', 'Speech videos']),
+        (
+          WeekRows,
+          ['Doses', 'Symptoms', 'Movement practice', 'Speech practice'],
+        ),
+      ])
+        for (final label in labels)
+          for (final element
+              in find
+                  .descendant(of: find.byType(type), matching: find.text(label))
+                  .evaluate())
+            (
+              (element.renderObject! as RenderBox).localToGlobal(Offset.zero),
+              '$type: $label',
+            ),
+      (
+        tester.getTopLeft(find.text('Choose what Home shows first')),
+        'priorities',
+      ),
+    ];
+    parts.sort((a, b) {
+      final byRow = a.$1.dy.compareTo(b.$1.dy);
+      // Tiles of one row can have labels of one and of two lines.
+      return byRow.abs() == 0 ? a.$1.dx.compareTo(b.$1.dx) : byRow;
+    });
+    return [for (final (_, name) in parts) name];
+  }
+
+  testWidgets('the order is the same before and after every event of the day', (
+    tester,
+  ) async {
+    for (final choice in everyChoice()) {
+      final orders = <String, List<String>>{};
+      for (final (name, events) in <(String, List<void Function()>)>[
+        ('nothing', []),
+        ('dose', [() => home.addDose('m1', 'Levodopa', at(8))]),
+        ('symptom', [() => home.addSymptom(at(8, 30), 'Tremor')]),
+        ('session', [() => home.addCoachSession(at(8, 40))]),
+        (
+          'everything',
+          [
+            () => home.addDose('m1', 'Levodopa', at(8)),
+            () => home.addDose('m1', 'Levodopa', at(13), status: 'skipped'),
+            () => home.addSymptom(at(8, 30), 'Tremor'),
+            () => home.addCoachSession(at(8, 40)),
+            () => home.addVideo(at(8, 50), isSpeech: true),
+          ],
+        ),
+      ]) {
+        home.clear();
+        seedUsedBefore();
+        for (final event in events) {
+          event();
+        }
+        home.choose(choice.chosen, first: choice.first);
+        await home.pump(tester);
+        orders[name] = order(tester);
+      }
+      final before = orders['nothing']!;
+      expect(before.first, 'MedicationCard');
+      expect(before.last, 'priorities');
+      for (final MapEntry(key: event, value: after) in orders.entries) {
+        expect(after, before, reason: '$event, ${choice.chosen}');
+      }
+    }
+  });
+
+  testWidgets('each first priority has its own section below the medications', (
+    tester,
+  ) async {
+    for (final (first, lead) in const [
+      (null, 'MotionCoachCard'),
+      (CareFocus.movement, 'MotionCoachCard'),
+      (CareFocus.medications, 'MedicationRows'),
+      (CareFocus.symptoms, 'SymptomSection'),
+      (CareFocus.speech, 'VideoCard'),
+    ]) {
+      home.clear();
+      seedUsedBefore();
+      home.choose({?first}, first: first);
+      await home.pump(tester);
+      expect(order(tester).take(2), ['MedicationCard', lead]);
+    }
+  });
+
+  testWidgets('the next dose is in the card for every choice of priorities', (
+    tester,
+  ) async {
+    for (final choice in everyChoice()) {
+      home.clear();
+      seedUsedBefore();
+      home.addDose('m1', 'Levodopa', at(8));
+      home.addCoachSession(at(8, 40));
+      home.choose(choice.chosen, first: choice.first);
+      await home.pump(tester);
+      expect(
+        home.inCard(find.text('Next dose at 1:00 PM')),
+        findsOneWidget,
+        reason: '${choice.chosen} ${choice.first}',
+      );
+      // It is one row for a person who did not choose the medications.
+      final height = tester.getSize(find.byType(MedicationCard)).height;
+      expect(
+        height,
+        choice.includes(CareFocus.medications)
+            ? greaterThan(100)
+            : lessThanOrEqualTo(68),
+      );
+    }
+  });
+
+  testWidgets('every action is on Home for every choice of priorities', (
+    tester,
+  ) async {
+    for (final isNew in [true, false]) {
+      for (final choice in everyChoice()) {
+        home.clear();
+        if (!isNew) seedUsedBefore();
+        home.choose(choice.chosen, first: choice.first);
+        await home.pump(tester);
+        final reason = '${choice.chosen} ${choice.first}, new: $isNew';
+        expect(find.text('Log a symptom'), findsOneWidget, reason: reason);
+        expect(find.text('Motion Coach'), findsOneWidget, reason: reason);
+        expect(find.text('Movement videos'), findsOneWidget, reason: reason);
+        expect(
+          choice.first == CareFocus.speech
+              ? find.widgetWithText(VideoCard, 'All videos')
+              : find.text('Speech videos'),
+          findsOneWidget,
+          reason: reason,
+        );
+        expect(find.text('Choose what Home shows first'), findsOneWidget);
+      }
+    }
+  });
+
+  testWidgets('one button at most is filled, and a waiting dose has it', (
+    tester,
+  ) async {
+    int filled() => tester
+        .widgetList<ModernButton>(find.byType(ModernButton))
+        .where((button) => !button.isTinted && !button.isOutlined)
+        .length;
+
+    for (final choice in everyChoice()) {
+      for (final (name, seed) in <(String, void Function())>[
+        ('new', () {}),
+        ('waiting', seedUsedBefore),
+        (
+          'recorded',
+          () {
+            seedUsedBefore();
+            home.addDose('m1', 'Levodopa', at(8));
+          },
+        ),
+      ]) {
+        home.clear();
+        seed();
+        home.choose(choice.chosen, first: choice.first);
+        await home.pump(tester);
+        final reason = '$name ${choice.chosen} ${choice.first}';
+        expect(filled(), lessThanOrEqualTo(1), reason: reason);
+        if (name == 'waiting') {
+          expect(home.inCard(find.text('Mark as taken')), findsOneWidget);
+          expect(filled(), 1, reason: reason);
+        }
+      }
+    }
+  });
+
+  testWidgets('a new choice changes Home at once', (tester) async {
+    seedUsedBefore();
+    await home.pump(tester);
+    expect(order(tester)[1], 'MotionCoachCard');
+
+    home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+    await tester.pump();
+    expect(order(tester)[1], 'SymptomSection');
+    expect(order(tester), contains('MotionCoachCard'));
+
+    home.choose({CareFocus.speech}, first: CareFocus.speech);
+    await tester.pump();
+    expect(order(tester)[1], 'VideoCard');
+    expect(find.byType(SymptomSection), findsNothing);
+  });
+
+  testWidgets('a new person sees no empty section', (tester) async {
+    for (final choice in everyChoice()) {
+      home.clear();
+      home.choose(choice.chosen, first: choice.first);
+      await home.pump(tester);
+      expect(find.byType(WeekRows), findsNothing);
+      expect(find.byType(MedicationRows), findsNothing);
+      expect(find.text('Add your medications'), findsOneWidget);
+      // The card with the button is for a person whom nothing else leads.
+      expect(
+        find.text('Add a medication'),
+        choice.first == null || choice.first == CareFocus.medications
+            ? findsOneWidget
+            : findsNothing,
+      );
+    }
+  });
+
+  group('after an answer', () {
+    /// The top edge of everything below the medication card.
+    Map<String, double> places(WidgetTester tester) => {
+      for (final type in [
+        MedicationRows,
+        SymptomSection,
+        MotionCoachCard,
+        VideoCard,
+        QuickActions,
+        TodayTimeline,
+        WeekRows,
+      ])
+        if (find.byType(type).evaluate().isNotEmpty)
+          '$type': tester.getTopLeft(find.byType(type)).dy,
+      for (final name in [
+        'Levodopa',
+        'Carbidopa-Levodopa extended release',
+        'Rasagiline',
+        'Rasagiline mesylate tablets',
+        'Vitamin D',
+      ])
+        if (home.inDay(find.text(name)).evaluate().isNotEmpty)
+          name: tester.getTopLeft(home.inDay(find.text(name)).first).dy,
+      'end': tester.getTopLeft(find.text('Choose what Home shows first')).dy,
+    };
+
+    void seedThree() {
+      seedUsedBefore();
+      home.store.schedule.clear();
+      home.store.scheduleIDs.clear();
+      home.addMedication('m1', 'Levodopa', '08:00');
+      home.addMedication('m2', 'Rasagiline', '08:30', '1 mg');
+      home.addMedication('m3', 'Vitamin D', '', '');
+    }
+
+    for (final (first, width, longName) in const [
+      (null, 402.0, false),
+      (CareFocus.medications, 402.0, true),
+      (CareFocus.symptoms, 320.0, false),
+      (CareFocus.medications, 320.0, true),
+    ]) {
+      testWidgets('nothing below the card moves, first: ${first?.name}, '
+          'width: $width, long name: $longName', (tester) async {
+        seedThree();
+        if (longName) {
+          // The second question needs the most room, and it comes together
+          // with a long answer to the first one.
+          home.store.schedule[0][0] = 'Carbidopa-Levodopa extended release';
+          home.store.schedule[1][0] = 'Rasagiline mesylate tablets';
+        }
+        home.choose({?first}, first: first);
+        await home.pump(tester, size: Size(width, 2600));
+        final before = places(tester);
+
+        // Three questions, one after the other, on the same card.
+        for (var answers = 1; answers <= 3; answers++) {
+          await home.tapAndSave(
+            tester,
+            home.inCard(find.text('Mark as taken')),
+          );
+          await home.waitFor(
+            tester,
+            () =>
+                home.store.medicationEvents.length == answers + 1 &&
+                home.shows('Undo'),
+          );
+          // Every frame of the change counts, and so does its end.
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+            expect(places(tester), before, reason: 'answer $answers');
+          }
+          await home.wait(tester, MedicationCard.hold + MedicationCard.settle);
+          expect(places(tester), before, reason: 'answer $answers');
+        }
+
+        await home.tapAndSave(tester, home.inCard(find.text('Undo')));
+        await home.waitFor(
+          tester,
+          () => home.inCard(find.text('Mark as taken')).evaluate().isNotEmpty,
+        );
+        await home.wait(tester, MedicationCard.settle);
+        expect(places(tester), before, reason: 'undo');
+      });
+    }
+
+    testWidgets('an answer in the day moves neither the day nor the card', (
+      tester,
+    ) async {
+      seedThree();
+      await home.pump(tester);
+      final before = places(tester);
+      final handle = tester.ensureSemantics();
+      final button = find.bySemanticsLabel('Mark Vitamin D as taken');
+      await home.tapAndSave(tester, button);
+      await home.waitFor(tester, () => home.shows('Undo'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(button, findsNothing);
+      expect(places(tester), before);
+      handle.dispose();
+    });
+
+    testWidgets('the room is given back once the person has left Home', (
+      tester,
+    ) async {
+      seedUsedBefore();
+      await home.pump(tester);
+      final before = places(tester);
+      await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
+      await home.waitFor(tester, () => home.shows('Undo'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(places(tester), before);
+
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const SizedBox.expand()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(home.inCard(find.text('Next dose at 1:00 PM')), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(MedicationCard)).height,
+        lessThanOrEqualTo(68),
+      );
+      expect(places(tester)['end'], lessThan(before['end']!));
+    });
+  });
+
+  group('with large text', () {
+    /// Fails when a line of a text on the card ends inside a word.
+    void expectWholeWords(WidgetTester tester, String text) {
+      final element = home.inCard(find.text(text)).evaluate().single;
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byElementPredicate((other) => other == element),
+          matching: find.byType(RichText),
+        ),
+      );
+      for (final word in RegExp('[^ -]+-?').allMatches(text)) {
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: word.start, extentOffset: word.end),
+        );
+        expect(
+          boxes.map((box) => box.top).toSet(),
+          hasLength(1),
+          reason: '"${word[0]}" is on one line',
+        );
+      }
+    }
+
+    for (final size in const [smallPhone, Size(375, 667)]) {
+      testWidgets('both answers are in the first view on $size', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({
+          'parkiwell_main_tutorial_completed_v1': true,
+        });
+        home.store
+          ..firstTime = false
+          ..page = AppTab.home;
+        // A dose at midnight waits at every time of the day.
+        home.addMedication(
+          'm1',
+          'Carbidopa-Levodopa',
+          '00:00',
+          '25-100 mg extended release',
+        );
+        await pumpOnPhone(
+          tester,
+          const Navbar(),
+          size: size,
+          textScale: largestText,
+        );
+        await tester.pump(const Duration(seconds: 1));
+
+        final bar = tester.getRect(find.byType(LiquidTabBar));
+        final button = find.widgetWithText(ModernButton, 'Mark as taken');
+        expect(tester.getRect(button).bottom, lessThanOrEqualTo(bar.top));
+        expectWholeWords(tester, 'Carbidopa-Levodopa');
+        expect(
+          home.inCard(find.text('25-100 mg extended release')),
+          findsOneWidget,
+        );
+
+        await home.tapAndSave(tester, button);
+        await home.waitFor(tester, () => home.shows('Undo'));
+        await tester.pump(const Duration(seconds: 1));
+        final undo = find.widgetWithText(ModernButton, 'Undo');
+        expect(tester.getRect(undo).bottom, lessThanOrEqualTo(bar.top));
+        expectWholeWords(tester, 'Carbidopa-Levodopa');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('two medications at one time show the strength before the '
+        'button', (tester) async {
+      home.addMedication('m1', 'Levodopa', '08:00', '100 mg');
+      home.addMedication('m2', 'Levodopa', '08:00', '250 mg');
+      await home.pump(
+        tester,
+        size: const Size(320, 2400),
+        textScale: largestText,
+      );
+      final button = tester.getTopLeft(
+        find.widgetWithText(ModernButton, 'Mark both as taken'),
+      );
+      for (final strength in ['100 mg', '250 mg']) {
+        expect(
+          tester.getBottomLeft(home.inCard(find.text(strength))).dy,
+          lessThanOrEqualTo(button.dy),
+        );
+      }
+    });
+
+    for (final first in CareFocus.values) {
+      testWidgets('every section lays out, first: ${first.name}', (
+        tester,
+      ) async {
+        seedUsedBefore();
+        home.addDose('m1', 'Levodopa', at(8));
+        home.addSymptom(at(8, 30), 'Tremor: left hand');
+        home.addCoachSession(at(8, 40));
+        home.choose({first}, first: first);
+        home.store
+          ..weeklySpeechExerciseGoal = 3
+          ..weeklyPhysicalExerciseGoal = 4;
+        for (final size in const [Size(320, 9000), Size(375, 9000)]) {
+          await home.pump(tester, size: size, textScale: largestText);
+          expect(tester.takeException(), isNull);
+          expect(order(tester).last, 'priorities');
+        }
+      });
+    }
+  });
+
+  group('a notice', () {
+    final reminders = MedicationReminderService();
+    tearDown(() => reminders.status.value = null);
+
+    testWidgets('says that the phone blocks reminders, below the card', (
+      tester,
+    ) async {
+      seedUsedBefore();
+      await home.pump(tester);
+      expect(find.byType(StatusCard), findsNothing);
+
+      reminders.status.value = const ReminderStatus(
+        planned: 2,
+        isBlocked: true,
+      );
+      await tester.pump();
+      final notice = find.text("Medication reminders can't arrive");
+      expect(notice, findsOneWidget);
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(tester.getBottomLeft(find.byType(MedicationCard)).dy),
+      );
+      expect(
+        tester.getTopLeft(notice).dy,
+        lessThan(tester.getTopLeft(find.byType(MotionCoachCard)).dy),
+      );
+    });
+
+    testWidgets('asks to choose again after a sign-in, until an answer', (
+      tester,
+    ) async {
+      final focus = CareFocusStore.shared;
+      seedUsedBefore();
+      unawaited(focus.setAsksAgain(true));
+      await home.pump(tester);
+      expect(find.text('Choose priorities'), findsOneWidget);
+      // The row at the end of the page has the same words.
+      expect(find.text('Choose what Home shows first'), findsNWidgets(2));
+
+      // One notice at a time, and the blocked reminders come first.
+      reminders.status.value = const ReminderStatus(
+        planned: 2,
+        isBlocked: true,
+      );
+      await tester.pump();
+      expect(find.byType(StatusCard), findsOneWidget);
+      expect(find.text('Choose priorities'), findsNothing);
+      reminders.status.value = null;
+      await tester.pump();
+      expect(find.text('Choose priorities'), findsOneWidget);
+
+      await tester.tap(find.text('Dismiss'));
+      await tester.pump();
+      expect(find.byType(StatusCard), findsNothing);
+      expect(focus.asksAgain, isFalse);
+
+      unawaited(focus.setAsksAgain(true));
+      await tester.pump();
+      expect(find.byType(StatusCard), findsOneWidget);
+      home.choose({CareFocus.speech}, first: CareFocus.speech);
+      await tester.pump();
+      expect(find.byType(StatusCard), findsNothing);
+    });
+
+    test('the question survives a restart and leaves nothing behind', () async {
+      final focus = CareFocusStore.shared;
+      await focus.setAsksAgain(true);
+      await focus.load();
+      expect(focus.asksAgain, isTrue);
+      await focus.clear();
+      await focus.load();
+      expect(focus.asksAgain, isFalse);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+    });
+
+    testWidgets('does not ask a person without records', (tester) async {
+      unawaited(CareFocusStore.shared.setAsksAgain(true));
+      await home.pump(tester);
+      expect(find.text('Choose priorities'), findsNothing);
+      expect(find.text('Add a medication'), findsOneWidget);
+    });
+  });
+
+  group('the way on', () {
+    testWidgets('a session of the day opens the practice history', (
+      tester,
+    ) async {
+      home.addVideo(at(8), isSpeech: false);
+      await home.pump(tester);
+      await tester.tap(home.inDay(find.text('Seated workout')));
+      await tester.pump();
+      expect(home.store.page, AppTab.practice);
+      expect(home.store.takeView(AppTab.practice), TabView.practiceHistory);
+    });
+
+    testWidgets('a Motion Coach session opens its result', (tester) async {
+      final history = MotionSessionHistory.shared;
+      await tester.runAsync(
+        () => history.add(
+          MotionSessionRecord(
+            id: 'coach',
+            completedAt: at(8),
+            routineId: 'seated_foundation',
+            routineName: 'Seated foundation',
+            engineVersion: '0.3.0',
+            overallScore: 81,
+            assessedSteps: 1,
+            totalSteps: 1,
+            strengths: const [],
+            focusAreas: const [],
+            steps: const [],
+          ),
+        ),
+      );
+      addTearDown(() => tester.runAsync(history.clear));
+      home.addCoachSession(at(8));
+      home.addCoachSession(at(8, 30), id: 'on another phone');
+      home.store.page = AppTab.home;
+      await home.pump(tester);
+
+      final sessions = home.inDay(find.text(seatedArmRaiseExercise.shortTitle));
+      expect(sessions, findsNWidgets(2));
+      await tester.tap(sessions.first);
+      await tester.pumpAndSettle();
+      expect(find.byType(MotionRoutineResultsScreen), findsOneWidget);
+      expect(home.store.page, AppTab.home);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // This phone does not have the other result.
+      await tester.tap(sessions.last);
+      await tester.pumpAndSettle();
+      expect(find.byType(MotionRoutineResultsScreen), findsNothing);
+      expect(home.store.takeView(AppTab.practice), TabView.practiceHistory);
+    });
+
+    testWidgets('each row of the week opens its full view', (tester) async {
+      seedUsedBefore();
+      await home.pump(tester);
+      for (final (label, view) in const [
+        ('Doses', TabView.medications),
+        ('Symptoms', TabView.symptoms),
+        ('Movement practice', TabView.practicePlan),
+        ('Speech practice', TabView.practicePlan),
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pump();
+        expect(home.store.page, view.tab);
+        expect(home.store.takeView(view.tab), view, reason: label);
+      }
+    });
+
+    testWidgets('movement videos open the videos and not Motion Coach', (
+      tester,
+    ) async {
+      await home.pump(tester, size: usualPhone);
+      await tester.tap(find.text('Movement videos'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ExerciseScreen), findsOneWidget);
+    });
+
+    testWidgets('Motion Coach names the next exercise once it was used', (
+      tester,
+    ) async {
+      await home.pump(tester);
+      expect(find.text('Choose an exercise'), findsOneWidget);
+      expect(find.textContaining('Next:'), findsNothing);
+
+      home.addCoachSession(at(8));
+      await home.pump(tester);
+      expect(
+        find.text('Next: ${seatedAlternatingMarchExercise.shortTitle}'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Done today: ${seatedArmRaiseExercise.shortTitle}'),
+        findsOneWidget,
+      );
+      expect(find.text('All exercises'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a note is no part of the latest symptom', (tester) async {
+    home.addSymptom(at(8, 30), 'Tremor: left hand');
+    home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+    await home.pump(tester);
+    expect(find.text('Latest: Tremor, mild, 8:30 AM'), findsOneWidget);
+    expect(find.textContaining('left hand'), findsNothing);
+  });
+
+  testWidgets('Home is empty of notices and errors on a wide screen', (
+    tester,
+  ) async {
+    seedUsedBefore();
+    await home.pump(tester, size: const Size(1032, 1376));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+}

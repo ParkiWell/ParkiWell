@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Schedule'), findsOneWidget);
     expect(find.text('Every day'), findsOneWidget);
     expect(find.widgetWithText(ModernButton, 'Mark as taken'), findsOneWidget);
-    expect(find.text('Other recording options'), findsOneWidget);
+    expect(find.text('Taken earlier or skipped'), findsOneWidget);
 
     final saved = await tester.runAsync(
       () => singleton.recordDose(

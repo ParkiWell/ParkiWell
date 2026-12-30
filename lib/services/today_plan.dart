@@ -1,9 +1,10 @@
-/// Works out what a person has to do today and which item comes first.
+/// Works out what a person has to do today and which dose comes first.
 ///
 /// Everything here is pure: the caller passes the records and the time, and
 /// gets values back. A [TodayPlan] is built once for each change of the
 /// records and each new day. Questions that depend on the minute, such as
-/// [TodayPlan.nextStep], are cheap enough to ask on every tick of a clock.
+/// [TodayPlan.medicationSlotAt], are cheap enough to ask on every tick of a
+/// clock.
 library;
 
 import 'dart:math' as math;
@@ -11,7 +12,6 @@ import 'dart:math' as math;
 import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
-import 'home_layout.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
 import 'record_rows.dart';
@@ -87,22 +87,32 @@ class SymptomMoment {
 
 /// A practice session finished today.
 class PracticeMoment {
+  /// The id of its record. A Motion Coach result has the same one.
+  final String id;
   final DateTime at;
   final String title;
   final bool isSpeech;
+  final bool isMotionCoach;
 
-  const PracticeMoment(this.at, this.title, {required this.isSpeech});
+  const PracticeMoment(
+    this.at,
+    this.title, {
+    this.id = '',
+    required this.isSpeech,
+    this.isMotionCoach = false,
+  });
 }
 
 /// One line of the day: a dose, a symptom, or a practice session.
 class TimelineItem {
+  /// Decides the place of the line. It is null for the lines at the end.
   final DateTime? at;
   final PlannedDose? dose;
   final SymptomMoment? symptom;
   final PracticeMoment? practice;
 
-  TimelineItem.dose(PlannedDose this.dose)
-    : at = dose.at,
+  TimelineItem.dose(PlannedDose this.dose, {bool isLast = false})
+    : at = isLast ? null : dose.at,
       symptom = null,
       practice = null;
   TimelineItem.symptom(SymptomMoment this.symptom)
@@ -288,70 +298,6 @@ class NoMedications extends MedicationSlot {
   const NoMedications({required this.isCard});
 }
 
-/// The one thing Home leads with.
-sealed class NextStep {
-  const NextStep();
-
-  /// Two steps with the same key show the same content.
-  String get key;
-}
-
-/// Record the doses in [doses]. They share one time, or it is a single dose
-/// without a set time.
-class TakeDoseStep extends NextStep {
-  final List<PlannedDose> doses;
-
-  const TakeDoseStep(this.doses);
-
-  DateTime? get slot => doses.first.slot;
-
-  @override
-  String get key => 'dose:${doses.map((dose) => dose.key).join('|')}';
-}
-
-class AddMedicationStep extends NextStep {
-  const AddMedicationStep();
-
-  @override
-  String get key => 'add-medication';
-}
-
-class PracticeStep extends NextStep {
-  final bool isSpeech;
-  final PracticeWeek week;
-
-  const PracticeStep({required this.isSpeech, required this.week});
-
-  @override
-  String get key => isSpeech
-      ? 'practice:speech:${week.speechDone}/${week.speechGoal}'
-      : 'practice:movement:${week.movementDone}/${week.movementGoal}';
-}
-
-/// Nothing is due now, and [next] comes later today.
-class WaitStep extends NextStep {
-  final List<PlannedDose> next;
-
-  const WaitStep(this.next);
-
-  @override
-  String get key => 'wait:${next.map((dose) => dose.key).join('|')}';
-}
-
-/// Everything for today is finished.
-class AllDoneStep extends NextStep {
-  final int dosesTaken;
-  final int dosesSkipped;
-
-  /// The first dose of the days after today.
-  final LaterDose? next;
-
-  const AllDoneStep({this.dosesTaken = 0, this.dosesSkipped = 0, this.next});
-
-  @override
-  String get key => 'done:$dosesTaken:$dosesSkipped:${next?.at}';
-}
-
 /// The records of one day, joined with the medication schedule.
 class TodayPlan {
   /// Local midnight at the start of the day.
@@ -439,7 +385,13 @@ class TodayPlan {
         PracticeMoment(
           at,
           session['title']?.toString() ?? '',
+          id: session['id']?.toString() ?? '',
           isSpeech: session['type'] == 'speech',
+          isMotionCoach:
+              session['video_id']?.toString().startsWith(
+                motionSessionIdPrefix,
+              ) ??
+              false,
         ),
       );
     }
@@ -493,10 +445,18 @@ class TodayPlan {
   }
 
   /// Every line of the day in time order. Open doses without a set time
-  /// come last.
-  List<TimelineItem> timelineAt(DateTime now) {
+  /// come last. So do the ones of the medications in [stayLast], which have a
+  /// record since a moment ago.
+  List<TimelineItem> timelineAt(
+    DateTime now, {
+    Set<String> stayLast = const {},
+  }) {
     final items = [
-      for (final dose in dosesAt(now)) TimelineItem.dose(dose),
+      for (final dose in dosesAt(now))
+        TimelineItem.dose(
+          dose,
+          isLast: dose.slot == null && stayLast.contains(dose.scheduleId),
+        ),
       for (final symptom in symptoms) TimelineItem.symptom(symptom),
       for (final session in practice) TimelineItem.practice(session),
     ];
@@ -518,7 +478,7 @@ class TodayPlan {
   /// Changes when anything on Home that depends on the minute changes,
   /// except the countdown text.
   String phaseKeyAt(DateTime now) => [
-    nextStepAt(now).key,
+    ...?doseMomentAt(now)?.doses.map((dose) => dose.key),
     for (final dose in dosesAt(now)) dose.phaseAt(now).index,
   ].join(',');
 
@@ -568,40 +528,32 @@ class TodayPlan {
     );
   }
 
-  /// Picks the one thing to lead with: the medications while they need
-  /// something, then a practice session, then the state of the medications.
-  NextStep nextStepAt(DateTime now) {
-    final slot = medicationSlotAt(now);
-    if (slot is DosesWaiting) return TakeDoseStep(slot.moment.doses);
-    if (slot is NoMedications && slot.isCard) return const AddMedicationStep();
-
-    final layout = HomeLayout.of(priorities);
-    for (final kind in layout.practiceKinds) {
-      final isSpeech = kind == CareFocus.speech;
-      final leads =
-          layout.lead == (isSpeech ? HomeLead.speech : HomeLead.movement);
-      if (!leads && !priorities.includes(kind)) continue;
-      if (_practiceStep(isSpeech: isSpeech) case final step?) return step;
+  /// The doses that need a record at [now], in the order in which the app asks
+  /// about them. The first item is the answer of [doseMomentAt].
+  List<DoseMoment> waitingMomentsAt(DateTime now) {
+    final open = dosesAt(now).toList();
+    final moments = <DoseMoment>[];
+    for (
+      var moment = doseMomentOf(open, now);
+      moment != null && moment.isWaiting;
+      moment = doseMomentOf(open, now)
+    ) {
+      moments.add(moment);
+      open.removeWhere(moment.doses.contains);
     }
-    return switch (slot) {
-      NextDoseToday(:final next) => WaitStep(next.doses),
-      DosesComplete(:final taken, :final skipped, :final next) => AllDoneStep(
-        dosesTaken: taken,
-        dosesSkipped: skipped,
-        next: next,
-      ),
-      _ => AllDoneStep(next: nextLaterDose),
-    };
+    return moments;
   }
 
-  /// One session a day is enough, and a reached weekly goal asks for no more.
-  /// A person without a goal can still practice, so its absence stops nothing.
-  PracticeStep? _practiceStep({required bool isSpeech}) {
-    final doneToday = practice.any((session) => session.isSpeech == isSpeech);
-    final reached = isSpeech ? week.reachedSpeech : week.reachedMovement;
-    if (doneToday || reached) return null;
-    return PracticeStep(isSpeech: isSpeech, week: week);
-  }
+  /// The scheduled doses of today that need no record yet at [now].
+  Iterable<PlannedDose> laterDosesAt(DateTime now) =>
+      doses.where((dose) => dose.phaseAt(now) == DosePhase.later);
+
+  /// Whether a session of this kind is still open today. One session a day is
+  /// enough, and a reached weekly goal asks for no more. A person without a goal
+  /// can still practice, so its absence stops nothing.
+  bool wantsPractice({required bool isSpeech}) =>
+      !practice.any((session) => session.isSpeech == isSpeech) &&
+      !(isSpeech ? week.reachedSpeech : week.reachedMovement);
 }
 
 /// The doses of one medication on [day], recorded or not.
