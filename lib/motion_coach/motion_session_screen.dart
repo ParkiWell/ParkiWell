@@ -44,8 +44,7 @@ typedef MotionReportOpener =
       required MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample>? liveSamples,
-      int countedRepetitions,
-      bool endedEarly,
+      MotionSessionRecord? count,
       MotionReferenceLibrary? library,
       MotionSessionHistory? history,
     });
@@ -71,11 +70,11 @@ class MotionSessionScreen extends StatefulWidget {
     this.cueSpeaker,
     this.preferences,
     this.onHandOff,
+    this.onSessionLogged,
     this.openReport = openRecordingReport,
   }) : recordedExercise = exercise,
        title = exercise.shortTitle,
-       routine = singleExerciseRoutine(exercise),
-       onSessionLogged = null;
+       routine = singleExerciseRoutine(exercise);
 
   /// [library] must already hold every template of [routine].
   const MotionSessionScreen.routine({
@@ -109,7 +108,7 @@ class MotionSessionScreen extends StatefulWidget {
   /// Receives the future of the page that takes the place of this one.
   final void Function(Future<void> closed)? onHandOff;
 
-  /// Called once when a routine completes, so it counts in the app's shared
+  /// Called once when a session completes, so it counts in the app's shared
   /// recovery tracking. The default logs it through the app.
   final Future<void> Function(MotionSessionRecord record)? onSessionLogged;
   final MotionReportOpener openReport;
@@ -726,9 +725,23 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (_stage == MotionSessionStage.finishing) return;
     final bool completed = _controller.phase == MotionRoutinePhase.complete;
     _enterFinishing();
+    final MotionSessionRecord count = countOfExercise(
+      widget.recordedExercise!,
+      repetitions: _controller.completedRepetitions,
+      endedEarly: !completed,
+    );
+    // The practice is saved first. The camera can take seconds to close, and
+    // the device can close the app during that time.
+    final Future<bool> saved = saveMotionRoutine(
+      count,
+      const <String, Object?>{},
+      history: widget.history ?? MotionSessionHistory.shared,
+      onLogged: widget.onSessionLogged,
+    );
     final String videoPath = await _camera.finish(
       tail: completed ? _tail : Duration.zero,
     );
+    await saved;
     if (!mounted) {
       await MotionSessionCamera.deleteRecording(videoPath);
       return;
@@ -740,8 +753,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       source: MotionVideoSource.inAppFrontCamera,
       replaceRoute: true,
       liveSamples: _controller.takeSamples(),
-      countedRepetitions: _controller.completedRepetitions,
-      endedEarly: !completed,
+      count: count,
       library: widget.library,
       history: widget.history,
     );

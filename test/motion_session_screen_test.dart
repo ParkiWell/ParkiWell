@@ -14,6 +14,7 @@ import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
 import 'package:parkiwell/motion_coach/motion_session_cue.dart';
 import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_stage.dart';
@@ -46,6 +47,12 @@ void main() {
   late FakeCueSpeaker speaker;
   late ReportCalls reports;
   late ArmRaises body;
+  late MotionSessionHistory history;
+  late List<MotionSessionRecord> logged;
+  setUp(() {
+    history = MotionSessionHistory();
+    logged = <MotionSessionRecord>[];
+  });
   Widget session({
     FakeCaptureDriver? camera,
     MotionCoachPreferences? preferences,
@@ -57,9 +64,11 @@ void main() {
     return MotionSessionScreen.exercise(
       exercise: seatedArmRaiseExercise,
       library: library,
+      history: history,
       driverFactory: () => driver,
       cueSpeaker: speaker,
       preferences: preferences,
+      onSessionLogged: (MotionSessionRecord record) async => logged.add(record),
       openReport: reports.open,
     );
   }
@@ -309,8 +318,10 @@ void main() {
       expect(call.videoPath, FakeCaptureDriver.videoPath);
       expect(call.source, MotionVideoSource.inAppFrontCamera);
       expect(call.replaceRoute, isTrue);
-      expect(call.counted, 5);
-      expect(call.endedEarly, isFalse);
+      expect(call.count!.completedRepetitions, 5);
+      expect(call.count!.steps.single.status, MotionStepStatus.completed);
+      expect(history.entries.single.id, call.count!.id);
+      expect(logged.single.id, call.count!.id);
       expect(call.samples.length, greaterThan(5 * repPhase.length));
       expect(driver.stopCalls, 1);
       expect(driver.cancelCalls, 0);
@@ -326,8 +337,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(reports.all.single.videoPath, FakeCaptureDriver.videoPath);
       expect(reports.all.single.samples, hasLength(repPhase.length));
-      expect(reports.all.single.counted, 1);
-      expect(reports.all.single.endedEarly, isTrue);
+      expect(reports.all.single.count!.completedRepetitions, 1);
+      expect(reports.all.single.count!.endedEarly, isTrue);
     });
 
     testWidgets('still coaches when the recording cannot start', (
@@ -485,6 +496,43 @@ void main() {
       expect(driver.disposeCalls, 1);
     });
 
+    testWidgets('keeps the practice before the camera closes', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(history.entries, isEmpty);
+      driver.stopGate = Completer<void>();
+      await endEarly(tester);
+      await tester.pump();
+      expect(driver.stopCalls, 1);
+      expect(reports.all, isEmpty);
+      expect(history.entries.single.completedRepetitions, 1);
+      expect(logged, hasLength(1));
+
+      // The page goes away while the camera still closes.
+      await tester.pumpWidget(const SizedBox());
+      driver.stopGate!.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(reports.all, isEmpty);
+      expect(history.entries, hasLength(1));
+      expect(logged, hasLength(1));
+    });
+
+    testWidgets('keeps nothing without a repetition', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      // Nobody moves until the time limit of the exercise.
+      body.wait(3100);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final MotionSessionRecord count = reports.all.single.count!;
+      expect(count.completedRepetitions, 0);
+      expect(count.steps.single.status, MotionStepStatus.timeLimit);
+      expect(history.entries, isEmpty);
+      expect(logged, isEmpty);
+    });
+
     testWidgets('closing asks first, then deletes the recording', (
       tester,
     ) async {
@@ -510,6 +558,8 @@ void main() {
       expect(driver.cancelCalls, 1);
       expect(driver.disposeCalls, 1);
       expect(reports.all, isEmpty);
+      expect(history.entries, isEmpty);
+      expect(logged, isEmpty);
       expect(speaker.disposed, isTrue);
     });
 
