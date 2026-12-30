@@ -24,6 +24,8 @@ It works offline and does not need an account.
   <img src="marketing/readme/ready.jpg" alt="Setup finished" width="19%">
 </p>
 
+The app is still changing, so these screenshots will be updated again.
+
 ## What it does
 
 ### Medications
@@ -46,6 +48,16 @@ repetitions, compares range of motion, pace, and smoothness with a reference
 movement, and gives feedback while you move. A report shows what you completed,
 your recording next to the reference, and one suggestion. A short tutorial with
 an instructor explains how it works. Motion Coach is not a medical assessment.
+
+<p align="center">
+  <img src="marketing/readme/tutorial.jpg" alt="Motion Coach tutorial" width="19%">
+  <img src="marketing/readme/instructor.jpg" alt="The instructor shows a movement" width="19%">
+  <img src="marketing/readme/suggestion.jpg" alt="A suggestion with a picture" width="19%">
+  <img src="marketing/readme/report.jpg" alt="Session report" width="19%">
+  <img src="marketing/readme/comparison.jpg" alt="Video comparison in the report" width="19%">
+</p>
+
+The instructor videos are from the National Institute on Aging, NIH.
 
 ### Practice
 
