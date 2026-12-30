@@ -6,6 +6,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart' show raisedDecoration;
 import '../widgets/modern_button.dart';
 
@@ -53,9 +54,6 @@ class MotionCoachCard extends StatefulWidget {
 
 class _MotionCoachCardState extends State<MotionCoachCard> {
   static const double _pictureSize = 72;
-
-  /// Above this text size the two labels would wrap side by side.
-  static const double _sideBySideLimit = 1.15;
 
   bool _pressed = false;
 
@@ -159,7 +157,7 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
       return _mainButton('Choose an exercise', onPressed: widget.onOpenAll);
     }
     final view = _mainButton(
-      'View exercise',
+      _viewLabel,
       semanticLabel: 'View exercise, ${next.shortTitle}',
       onPressed: widget.onOpenNext!,
     );
@@ -169,29 +167,48 @@ class _MotionCoachCardState extends State<MotionCoachCard> {
       padding: _buttonPadding,
       onPressed: widget.onOpenAll,
     );
-    if (MediaQuery.textScalerOf(context).scale(1) > _sideBySideLimit) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          view,
-          const SizedBox(height: AppSpace.s3),
-          all,
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: view),
-        const SizedBox(width: AppSpace.s3),
-        Expanded(child: all),
-      ],
+    return LayoutBuilder(
+      builder: (context, box) => _labelsFit(context, box.maxWidth)
+          ? Row(
+              children: [
+                Expanded(child: view),
+                const SizedBox(width: AppSpace.s3),
+                Expanded(child: all),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                view,
+                const SizedBox(height: AppSpace.s3),
+                all,
+              ],
+            ),
     );
   }
 
   static const EdgeInsets _buttonPadding = EdgeInsets.symmetric(
-    horizontal: AppSpace.s3,
+    horizontal: AppSpace.s2,
     vertical: 15,
   );
+
+  /// Whether the longer label and its chevron fit on one line in half of
+  /// [width]. Text size, Bold Text, and high contrast all change the answer.
+  static bool _labelsFit(BuildContext context, double width) {
+    final label = TextPainter.computeMaxIntrinsicWidth(
+      text: TextSpan(
+        text: _viewLabel,
+        style: Theme.of(context).textTheme.labelLarge,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: buttonTextScaler(context),
+    );
+    final chevron = AppSpace.s2 + scaledIconSize(context, 16);
+    return label + chevron + _buttonPadding.horizontal <=
+        (width - AppSpace.s3) / 2;
+  }
+
+  static const String _viewLabel = 'View exercise';
 
   Widget _mainButton(
     String text, {

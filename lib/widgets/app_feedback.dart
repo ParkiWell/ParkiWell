@@ -204,35 +204,46 @@ class _QuestionPage extends StatelessWidget {
         color: colors.surfaceSheet,
         child: SafeArea(
           child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.gutter),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: AppSpace.sheetMaxWidth,
-                    minHeight: math.max(0, box.maxHeight - AppSpace.gutter * 2),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: WholeWordText(
-                          title,
-                          style: textTheme.headlineMedium,
-                        ),
+            // The answers can start below the screen. The thumb stays visible to
+            // show that the page goes on.
+            builder: (context, box) => RawScrollbar(
+              thumbVisibility: true,
+              thumbColor: colors.border,
+              radius: const Radius.circular(3),
+              child: SingleChildScrollView(
+                primary: true,
+                padding: const EdgeInsets.all(AppSpace.gutter),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: AppSpace.sheetMaxWidth,
+                      minHeight: math.max(
+                        0,
+                        box.maxHeight - AppSpace.gutter * 2,
                       ),
-                      const SizedBox(height: AppSpace.s4),
-                      Text(
-                        message,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: colors.textSecondary,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: WholeWordText(
+                            title,
+                            style: textTheme.headlineMedium,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpace.s8),
-                      answers,
-                    ],
+                        const SizedBox(height: AppSpace.s4),
+                        Text(
+                          message,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpace.s8),
+                        answers,
+                      ],
+                    ),
                   ),
                 ),
               ),

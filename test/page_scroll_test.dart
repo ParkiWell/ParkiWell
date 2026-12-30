@@ -7,6 +7,7 @@ import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/settings/erase_page.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/floating_tabs_view.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
@@ -292,4 +293,51 @@ void main() {
     expect(button.bottom, lessThanOrEqualTo(874 - 336));
     expect(button.bottom, greaterThan(874 - 336 - 40));
   });
+
+  for (final keyboard in [0.0, 336.0]) {
+    testWidgets('nothing shows through the dock, keyboard $keyboard', (
+      tester,
+    ) async {
+      await pumpOnPhone(
+        tester,
+        AppPage(
+          title: 'Page',
+          dock: ModernButton(text: 'Save', onPressed: () {}),
+          body: PageScroll(
+            child: Container(height: 3000, color: const Color(0xFFFF0000)),
+          ),
+        ),
+        keyboard: keyboard,
+      );
+      await tester.pumpAndSettle();
+      final button = tester.getRect(find.byType(ModernButton));
+      final view = tester.binding.renderViews.single;
+      final pixels = await tester.runAsync(() async {
+        final image = await (view.debugLayer! as OffsetLayer).toImage(
+          Offset.zero & tester.view.physicalSize,
+        );
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!;
+      });
+      Color at(double x, double y) {
+        final start = (y.floor() * usualPhone.width.toInt() + x.floor()) * 4;
+        return Color.fromARGB(
+          pixels!.getUint8(start + 3),
+          pixels.getUint8(start),
+          pixels.getUint8(start + 1),
+          pixels.getUint8(start + 2),
+        );
+      }
+
+      // The content reaches the dock, fades above it, and is gone beside the
+      // button.
+      expect(at(200, button.top - 60), const Color(0xFFFF0000));
+      final fading = at(200, button.top - 16);
+      expect(fading, isNot(const Color(0xFFFF0000)));
+      for (final y in [button.top + 1, button.center.dy, button.bottom + 4]) {
+        expect(at(4, y), AppTheme.lightColors.background, reason: 'at $y');
+      }
+    });
+  }
 }

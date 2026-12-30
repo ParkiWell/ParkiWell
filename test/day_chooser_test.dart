@@ -117,39 +117,58 @@ void main() {
     expect(chosen, DateTime(2024, 2, 29));
   });
 
-  for (final size in [smallPhone, const Size(375, 667), usualPhone]) {
-    testWidgets(
-      'the time picker needs no scroll at the largest text on $size',
-      (tester) async {
-        TimeOfDay? time;
-        final handle = tester.ensureSemantics();
-        await pumpOnPhone(
-          tester,
-          Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async => time = await showParkiWellTimePicker(
-                  context: context,
-                  initialTime: const TimeOfDay(hour: 8, minute: 0),
-                ),
-                child: const Text('Open'),
+  for (final (size, scale) in [
+    for (final size in [smallPhone, const Size(375, 667), usualPhone])
+      for (final scale in [1.0, 1.4, largestText]) (size, scale),
+  ]) {
+    testWidgets('the time picker needs no scroll on $size at $scale', (
+      tester,
+    ) async {
+      TimeOfDay? time;
+      final handle = tester.ensureSemantics();
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => time = await showParkiWellTimePicker(
+                context: context,
+                initialTime: const TimeOfDay(hour: 8, minute: 0),
               ),
+              child: const Text('Open'),
             ),
           ),
-          size: size,
-          textScale: largestText,
+        ),
+        size: size,
+        textScale: scale,
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final step in [
+        '1 hour later',
+        '1 hour later',
+        '1 hour earlier',
+        '5 minutes later',
+        '5 minutes later',
+        '5 minutes earlier',
+      ]) {
+        final button = find.ancestor(
+          of: find.bySemanticsLabel(step),
+          matching: find.byType(OutlinedButton),
         );
-        await tester.tap(find.text('Open'));
-        await tester.pumpAndSettle();
-        expect(find.text('Set time').hitTestable(), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('1 hour later'));
+        expect(
+          tester.getBottomLeft(button.first).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.byType(FilledButton)).dy),
+          reason: '$step is in view',
+        );
+        await tester.tap(find.bySemanticsLabel(step));
         await tester.pump();
-        expect(find.text('9:00 AM'), findsOneWidget);
-        await tester.tap(find.text('Set time'));
-        await tester.pumpAndSettle();
-        expect(time, const TimeOfDay(hour: 9, minute: 0));
-        handle.dispose();
-      },
-    );
+      }
+      await tester.tap(find.text('Set time'));
+      await tester.pumpAndSettle();
+      expect(time, const TimeOfDay(hour: 9, minute: 5));
+      handle.dispose();
+    });
   }
 }

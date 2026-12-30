@@ -370,9 +370,9 @@ class _AppPageState extends State<AppPage> {
     return AmbientCanvas(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        // With the keyboard open the body stops at the dock, so a focused
-        // field is never revealed behind the keyboard.
-        extendBody: !keyboardOpen,
+        // Content passes under the dock, so the fade of the dock lies over it.
+        // PageScroll keeps a focused field above the dock and the keyboard.
+        extendBody: true,
         resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
         appBar: PreferredSize(
           preferredSize: topBarLimit(context),
@@ -733,7 +733,7 @@ class SegmentedTabs extends StatelessWidget {
       decoration: BoxDecoration(
         color: strong ? colors.surface : colors.surfaceVariant,
         borderRadius: shape,
-        border: strong ? Border.all(color: colors.border) : null,
+        border: Border.all(color: surfaceEdge(context)),
       ),
       child: control,
     );

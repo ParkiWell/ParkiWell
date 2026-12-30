@@ -128,7 +128,10 @@ class _ModernButtonState extends State<ModernButton> {
               constraints: const BoxConstraints(minHeight: AppSpace.control),
               padding:
                   widget.padding ??
-                  const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
+                  EdgeInsets.symmetric(
+                    horizontal: usesLargeText(context) ? AppSpace.s4 : 24,
+                    vertical: 15,
+                  ),
               decoration: ShapeDecoration(
                 color: widget.isOutlined
                     ? (_isPressed ? colors.surfaceVariant : colors.surface)

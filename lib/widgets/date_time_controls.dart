@@ -153,6 +153,8 @@ class _TimeSheetState extends State<_TimeSheet> {
   @override
   Widget build(BuildContext context) {
     final large = usesLargeText(context);
+    // Pinned on a small phone, it would hide the last pair of buttons.
+    final cancelScrolls = large || MediaQuery.sizeOf(context).height < 600;
     final time = _time.format(context);
     NudgeButton nudge(String label, String short, int minutes) => NudgeButton(
       label: label,
@@ -170,7 +172,7 @@ class _TimeSheetState extends State<_TimeSheet> {
             onPressed: _isFuture ? null : () => Navigator.pop(context, _time),
             child: Text('Set time', textScaler: buttonTextScaler(context)),
           ),
-          if (!large) ...[
+          if (!cancelScrolls) ...[
             const SizedBox(height: AppSpace.s2),
             const _CancelButton(),
           ],
@@ -209,7 +211,7 @@ class _TimeSheetState extends State<_TimeSheet> {
                   'This time is in the future. Select an earlier time.',
                 ),
               ),
-            if (large) ...[
+            if (cancelScrolls) ...[
               const SizedBox(height: AppSpace.s2),
               const _CancelButton(),
             ],
@@ -276,19 +278,28 @@ class NudgeButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(AppSpace.s2)),
-    onPressed: onPressed,
-    child: Semantics(
-      value: value,
-      child: Text(
-        usesLargeText(context) ? shortLabel : label,
-        semanticsLabel: label,
-        textAlign: TextAlign.center,
-        textScaler: buttonTextScaler(context),
+  Widget build(BuildContext context) {
+    final large = usesLargeText(context);
+    final text = Text(
+      large ? shortLabel : label,
+      semanticsLabel: label,
+      textAlign: TextAlign.center,
+      maxLines: large ? 1 : null,
+      textScaler: buttonTextScaler(context),
+    );
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.all(AppSpace.s2),
       ),
-    ),
-  );
+      onPressed: onPressed,
+      child: Semantics(
+        value: value,
+        // A short label stays on one line. On the smallest phone it gives up
+        // some of its size for that.
+        child: large ? FittedBox(fit: BoxFit.scaleDown, child: text) : text,
+      ),
+    );
+  }
 }
 
 /// The two directions of one step, side by side and of one height.
