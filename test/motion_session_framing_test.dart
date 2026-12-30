@@ -68,10 +68,10 @@ void main() {
     );
   }
 
-  test('a second person hears where to stand', () {
+  test('a second person sees where to stand', () {
     final (String text, String? help) = wordsFor(0.4, people: 2);
-    expect(text, 'Make sure only you are in view');
-    expect(help, 'Stay in the middle. A helper can stand at your side.');
+    expect(text, 'Stay in the middle');
+    expect(help, 'A helper can stand at your side.');
   });
 
   test('a covered hand asks for light, and a cut-off one for distance', () {

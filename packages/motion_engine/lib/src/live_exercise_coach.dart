@@ -368,6 +368,13 @@ final class LiveExerciseCoach {
   /// Completed repetitions and the measured tracking coverage are retained.
   void interruptTracking() => _invalidateTracking();
 
+  /// Count a frame without the person while the time of the exercise stands
+  /// still. Someone who was away was out of view all the same.
+  void addHiddenFrame() {
+    _totalFrames += 1;
+    _invalidateTracking();
+  }
+
   void reset() {
     _phase = LiveExercisePhase.idle;
     _lastTimestampMs = null;

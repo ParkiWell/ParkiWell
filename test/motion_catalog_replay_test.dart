@@ -30,14 +30,14 @@ const Map<String, int> _originalExercises = <String, int>{
 // trust them. Coverage is a share of the exercise time, which stops while the
 // person is out of view for longer than a moment.
 const _niaExpected = <String, ({int reps, double coverage})>{
-  'seated_bilateral_lateral_arm_raise': (reps: 2, coverage: 0.85),
+  'seated_bilateral_lateral_arm_raise': (reps: 2, coverage: 0.71),
   'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99),
   'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99),
   'sit_to_stand': (reps: 1, coverage: 1),
-  'standing_hip_flexion': (reps: 1, coverage: 0.83),
-  'standing_knee_flexion': (reps: 1, coverage: 0.78),
-  'standing_side_leg_raise': (reps: 1, coverage: 0.80),
-  'standing_heel_raise': (reps: 0, coverage: 0.58),
+  'standing_hip_flexion': (reps: 1, coverage: 0.62),
+  'standing_knee_flexion': (reps: 1, coverage: 0.56),
+  'standing_side_leg_raise': (reps: 1, coverage: 0.68),
+  'standing_heel_raise': (reps: 0, coverage: 0.18),
 };
 
 void main() {

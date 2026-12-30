@@ -378,7 +378,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       guidePose: _controller.library.guidePoses?[state.exercise.exerciseId],
       poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
-      showsDate: widget.request.recordedNow,
       onShare: _onShare,
       actions: MotionReportActions(
         onPractice: () => _practice(state.exercise),

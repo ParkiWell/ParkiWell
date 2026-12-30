@@ -163,6 +163,49 @@ void main() {
       expect(history.totalRepetitions, 9);
     });
 
+    test(
+      'a video of an unknown day counts and has no day of its own',
+      () async {
+        final MotionSessionHistory history = MotionSessionHistory();
+        final MotionSessionRecord video = _reported(day: 9, isDateKnown: false);
+        await history.add(_reported(day: 8));
+        await history.add(video);
+        await history.add(_reported(day: 10));
+
+        // The backup holds the same, and an earlier version stored nothing.
+        for (final Map<String, Object?> json in <Map<String, Object?>>[
+          video.toLocalJson(),
+          video.toJson(),
+        ]) {
+          expect(MotionSessionRecord.fromJson(json).isDateKnown, isFalse);
+        }
+        final Map<String, Object?> dated = history.entries.first.toJson();
+        expect(dated, isNot(contains('date_unknown')));
+        expect(MotionSessionRecord.fromJson(dated).isDateKnown, isTrue);
+
+        expect(history.sessionsThisWeek(now: DateTime(2026, 12, 11)), 2);
+        expect(history.practiceByExercise.single.sessions, 3);
+        expect(
+          history.resultBefore(history.entries.first)!.completedAt.toUtc().day,
+          8,
+        );
+        expect(history.resultBefore(video), isNull);
+        expect(
+          history.rangeComparedWithEarlier(video, video.steps.single),
+          isNull,
+        );
+
+        await history.removeById(history.entries.first.id);
+        expect(history.lastSessionAt!.toUtc().day, 8);
+        expect(history.lastPracticeOf(_exerciseId)!.completedAt.toUtc().day, 8);
+        await history.removeById(history.entries.last.id);
+        expect(history.entries.single.isDateKnown, isFalse);
+        expect(history.lastSessionAt, isNull);
+        expect(history.lastPracticeOf(_exerciseId), isNull);
+        expect(history.practiceByExercise.single.last, isNull);
+      },
+    );
+
     test('tells its listeners about every change', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       int changes = 0;
@@ -876,7 +919,9 @@ MotionSessionRecord _reported({
   double score = 77,
   String exerciseId = _exerciseId,
   String engineVersion = '0.4.0',
+  bool isDateKnown = true,
 }) => MotionSessionRecord.fromMotionCheck(
+  isDateKnown: isDateKnown,
   exerciseId: exerciseId,
   exerciseTitle: 'Seated bilateral arm raise',
   completedAt: DateTime.utc(2026, 12, day),

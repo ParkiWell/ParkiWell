@@ -268,6 +268,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
         tone: MotionMessageTone.adjust,
         text: 'Raise your arms a little higher',
         icon: AppIcons.add,
+        detail: 'Only if comfortable.',
       );
     });
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart' show minimumScoredRepetitions;
 
 import '../theme/app_theme.dart';
+import 'motion_session_history.dart';
 
 /// The match score of a session with what it means and where the last one was,
 /// or the reason why there is none. It belongs in a closed row, because it says
@@ -84,6 +85,12 @@ const String movementScoreMeaning =
 const String movementScoreBasis =
     'The movement match score combines measures such as range of motion, pace, '
     'and smoothness.';
+
+/// The [sessionTimeLabel] of [record]. For a video of an unknown day it says
+/// when the video was added.
+String recordTimeLabel(BuildContext context, MotionSessionRecord record) =>
+    '${record.isDateKnown ? '' : 'Video added: '}'
+    '${sessionTimeLabel(context, record.completedAt)}';
 
 /// The day and time of a session: "Today, 7:29 PM" or "Sat, Dec 26, 6:45 PM".
 /// Another year is written out.

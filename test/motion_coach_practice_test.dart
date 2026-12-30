@@ -131,6 +131,7 @@ void main() {
     }
     await run(tester, 3400);
     expect(find.text('Raise your arms a little higher'), findsOneWidget);
+    expect(find.text('Only if comfortable.'), findsOneWidget);
     expect(find.byType(MotionPoseCompare), findsOneWidget);
 
     await tester.tap(find.text('Show me'));

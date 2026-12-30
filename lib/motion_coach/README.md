@@ -38,23 +38,32 @@ Two product modes, per the engine repo's design docs:
 - A single exercise is recorded and leads to the report. The recording
   covers the whole session or does not exist: a pause inside the app holds
   it for up to 2 minutes, and leaving the app, a detector failure, or closing
-  the session deletes it. If recording cannot start, the coaching goes on and the report uses the
-  measured samples. The video stays on the device.
+  the session deletes it. If recording cannot start, the coaching goes on and
+  the report uses the measured samples. The video stays on the device.
+- The camera turns off after 2 minutes without a use: during a pause, or when
+  nobody comes into view before an exercise or in the tutorial. Every wait for
+  the camera has a limit, and results are saved before the camera closes.
+- An exercise belongs to the person who started it. When they leave the
+  picture, nobody else is measured in their place. The camera may choose again
+  between exercises and after a pause.
 - A routine records nothing. The camera stream is measured frame by frame
   and discarded. Only derived numbers (scores, rep measurements, allowlisted
   sentences) are stored in encrypted history and can be deleted in the app.
   Signed-in users can back up these results.
 - One save per session. The report saves a single exercise, and
   `saveMotionRoutine` saves a routine. A practice is saved when at least one
-  repetition was counted live, even if the video could not be measured.
+  repetition was counted live, even if the video could not be measured. A
+  single exercise is saved with its count before the video is analyzed, and the
+  report then takes the place of that record.
 - One match score. `movementMatchScore` in the engine is the mean of the
   measured repetition scores. It needs three repetitions and a reference that
   was measured from a video. Stored sessions of earlier versions are corrected
   when they are read. Completion is shown apart, as "2 of 5 repetitions".
-- Session time comes from camera frames, and it stops while the person is out
-  of view. Coverage is therefore a share of the exercise time only. The pose
-  model does not run during a pause or behind a question, and
-  `MotionFrameWatch` reports a camera that stops without an error.
+- Session time comes from camera frames. It stops while the person is out of
+  view, and during a gap of more than a second between two frames. Coverage
+  still counts the time out of view. The pose model does not run during a pause
+  or behind a question, and `MotionFrameWatch` reports a camera that stops
+  without an error.
 - A rest never starts the next exercise by itself. The person gets into place
   first, and a countdown follows.
 - Per-frame work stays off the widget tree. Controllers notify only when
@@ -109,7 +118,8 @@ The coach speaks with recordings in `assets/motion/voice`, so it sounds the
 same on every phone and needs no network. `scripts/build-coach-voice.py` makes
 them with the Kokoro-82M voice (Apache 2.0). After you add or reword a
 sentence, update `motion_voice_lines.dart` and run the script.
-`test/motion_voice_test.dart` fails while a sentence has no recording.
+`test/motion_voice_test.dart` fails while a sentence has no recording. A
+`MotionMessage` with `isSilent` is shown without being said.
 
 `MotionSessionVoice.sayNext` waits for the sentence in progress, and it drops
 advice that waited too long. Use `say` only for a line that must replace the

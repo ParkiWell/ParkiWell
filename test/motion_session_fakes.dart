@@ -39,8 +39,10 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   /// Set to make [stopRecording] wait until it completes.
   Completer<void>? stopGate;
 
-  /// The same for [initialize], [pauseRecording], and [dispose].
+  /// The same for [initialize], [startRecording], [pauseRecording], and
+  /// [dispose].
   Completer<void>? initializeGate;
+  Completer<void>? startGate;
   Completer<void>? holdGate;
   Completer<void>? disposeGate;
 
@@ -54,6 +56,12 @@ class FakeCaptureDriver implements MotionCaptureDriver {
 
   @override
   void setMeasuring({required bool isOn}) => isMeasuring = isOn;
+
+  /// Whether only the person followed so far is measured.
+  bool keepsPerson = false;
+
+  @override
+  void keepPerson({required bool isOn}) => keepsPerson = isOn;
 
   @override
   bool get isInitialized => _initialized;
@@ -83,6 +91,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   Future<void> startRecording() async {
     startCalls += 1;
     if (recordingError case final Object error) throw error;
+    await startGate?.future;
     _recording = true;
   }
 
@@ -189,15 +198,27 @@ class ArmRaises {
   FakeCaptureDriver driver;
   int timestampMs = 0;
 
-  void _emit(double angle, int stepMs, {bool wellFramed = true}) {
-    driver.emit(armRaiseSample(angle, timestampMs, wellFramed: wellFramed));
+  void _emit(
+    double angle,
+    int stepMs, {
+    bool wellFramed = true,
+    int people = 1,
+  }) {
+    driver.emit(
+      armRaiseSample(
+        angle,
+        timestampMs,
+        wellFramed: wellFramed,
+        people: people,
+      ),
+    );
     timestampMs += stepMs;
   }
 
   /// Stand still in view for [frames] frames.
-  void wait(int frames, {bool wellFramed = true}) {
+  void wait(int frames, {bool wellFramed = true, int people = 1}) {
     for (int index = 0; index < frames; index += 1) {
-      _emit(10, 60, wellFramed: wellFramed);
+      _emit(10, 60, wellFramed: wellFramed, people: people);
     }
   }
 

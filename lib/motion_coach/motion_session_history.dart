@@ -270,6 +270,7 @@ class MotionSessionHistory extends ChangeNotifier {
     return _entries
         .where(
           (MotionSessionRecord entry) =>
+              entry.isDateKnown &&
               !entry.completedAt.toLocal().isBefore(monday) &&
               !entry.completedAt.isAfter(today),
         )
@@ -282,11 +283,17 @@ class MotionSessionHistory extends ChangeNotifier {
         total + entry.completedRepetitions,
   );
 
+  /// When the latest session was, or null when no date is known.
+  DateTime? get lastSessionAt => _entries
+      .where((MotionSessionRecord entry) => entry.isDateKnown)
+      .firstOrNull
+      ?.completedAt;
+
   /// The latest session with a repetition of [exerciseId], or null.
   ({int repetitions, DateTime completedAt})? lastPracticeOf(String exerciseId) {
     for (final MotionSessionRecord entry in _entries) {
       final int repetitions = entry.repetitionsOf(exerciseId);
-      if (repetitions > 0) {
+      if (repetitions > 0 && entry.isDateKnown) {
         return (repetitions: repetitions, completedAt: entry.completedAt);
       }
     }
@@ -308,7 +315,7 @@ class MotionSessionHistory extends ChangeNotifier {
           exerciseId: id,
           sessions: (before?.sessions ?? 0) + 1,
           repetitions: (before?.repetitions ?? 0) + repetitions,
-          last: before?.last ?? entry.completedAt,
+          last: before?.last ?? (entry.isDateKnown ? entry.completedAt : null),
         );
       }
     }
@@ -316,7 +323,9 @@ class MotionSessionHistory extends ChangeNotifier {
     // sort would keep it. Dart's sort is not stable, so the date decides.
     return found.values.toList()..sort((a, b) {
       final int bySessions = b.sessions.compareTo(a.sessions);
-      return bySessions != 0 ? bySessions : b.last.compareTo(a.last);
+      if (bySessions != 0) return bySessions;
+      final DateTime never = DateTime(0);
+      return (b.last ?? never).compareTo(a.last ?? never);
     });
   }
 
@@ -341,6 +350,7 @@ class MotionSessionHistory extends ChangeNotifier {
     final List<double> earlier = _earlierRanges(step.exerciseId, record);
     final double? usual = _median(earlier);
     if (now == null || usual == null || usual <= 0) return null;
+    if (!record.isDateKnown) return null;
     if (step.repetitions.length < 3) return null;
     final double ratio = now / 100 / usual;
     final bool isClear =
@@ -375,8 +385,10 @@ class MotionSessionHistory extends ChangeNotifier {
   ({double score, DateTime completedAt})? resultBefore(
     MotionSessionRecord record,
   ) {
+    if (!record.isDateKnown) return null;
     for (final MotionSessionRecord entry in _entries) {
-      if (!_measuresAlike(entry.engineVersion, record.engineVersion) ||
+      if (!entry.isDateKnown ||
+          !_measuresAlike(entry.engineVersion, record.engineVersion) ||
           !entry.completedAt.isBefore(record.completedAt)) {
         continue;
       }
@@ -507,7 +519,7 @@ typedef ExercisePractice = ({
   String exerciseId,
   int sessions,
   int repetitions,
-  DateTime last,
+  DateTime? last,
 });
 
 enum RangeChange { similar, larger, smaller }
@@ -550,6 +562,7 @@ class MotionSessionRecord {
     required this.focusAreas,
     required this.steps,
     this.endedEarly = false,
+    this.isDateKnown = true,
     this.report,
   });
 
@@ -611,6 +624,7 @@ class MotionSessionRecord {
     int? completedRepetitions,
     MotionStepStatus? status,
     List<String> reasonCodes = const <String>[],
+    bool isDateKnown = true,
     SessionReport? report,
     String? id,
   }) {
@@ -623,6 +637,7 @@ class MotionSessionRecord {
       engineVersion: engineVersion,
       overallScore: score,
       endedEarly: status == MotionStepStatus.endedEarly,
+      isDateKnown: isDateKnown,
       assessedSteps: assessed ? 1 : 0,
       totalSteps: 1,
       strengths: const <String>[],
@@ -669,6 +684,7 @@ class MotionSessionRecord {
         (json['overall_score'] as num?)?.toDouble(),
       ),
       endedEarly: json['ended_early'] == true,
+      isDateKnown: json['date_unknown'] != true,
       assessedSteps: steps.where((step) => step.assessed).length,
       totalSteps: (json['total_steps']! as num).toInt(),
       strengths: List<String>.from(json['strengths']! as List<Object?>),
@@ -698,7 +714,13 @@ class MotionSessionRecord {
 
   /// Stable identity for cloud sync and restore dedupe.
   final String id;
+
+  /// When the session ended, or when its video was added if [isDateKnown] is
+  /// false.
   final DateTime completedAt;
+
+  /// False for a video from the library, which can show an earlier day.
+  final bool isDateKnown;
   final String routineId;
   final String routineName;
   final String engineVersion;
@@ -774,6 +796,7 @@ class MotionSessionRecord {
     'engine_version': engineVersion,
     'overall_score': overallScore,
     if (endedEarly) 'ended_early': true,
+    if (!isDateKnown) 'date_unknown': true,
     'assessed_steps': assessedSteps,
     'total_steps': totalSteps,
     'strengths': strengths,

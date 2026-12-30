@@ -77,7 +77,6 @@ const List<String> _framingLines = <String>[
   'Come back into view',
   'Sit where the camera can see you',
   'Stand where the camera can see you',
-  'Make sure only you are in view',
   'Come a little closer',
   "You're in view.",
 ];
