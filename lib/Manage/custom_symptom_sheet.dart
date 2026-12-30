@@ -6,13 +6,13 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart' show FieldError;
 import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
 import '../widgets/sheet_frame.dart';
-import 'choice_tile.dart' show FieldError;
 
 /// Asks for the name of a new symptom and lists the ones added before, which
 /// can be removed here and brought back while the sheet is open. Returns the

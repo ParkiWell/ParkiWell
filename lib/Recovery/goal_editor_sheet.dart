@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/choice_tile.dart' show FieldError;
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart' show FieldError;
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';

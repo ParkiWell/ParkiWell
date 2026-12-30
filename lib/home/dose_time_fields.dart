@@ -69,19 +69,20 @@ class DoseTimeFields extends StatelessWidget {
     if (time != null) _set(value, time);
   }
 
+  /// The two rows alone, for a [GroupedSection] that has other rows too.
+  List<Widget> rows(BuildContext context) => [
+    ParkiWellDateTimeField(
+      label: dateLabel,
+      value: shortDayLabel(value, DateTime.now()),
+      onTap: () => _pickDate(context),
+    ),
+    ParkiWellDateTimeField(
+      label: timeLabel,
+      value: clockTime(context, value),
+      onTap: () => _pickTime(context),
+    ),
+  ];
+
   @override
-  Widget build(BuildContext context) => GroupedSection(
-    children: [
-      ParkiWellDateTimeField(
-        label: dateLabel,
-        value: shortDayLabel(value, DateTime.now()),
-        onTap: () => _pickDate(context),
-      ),
-      ParkiWellDateTimeField(
-        label: timeLabel,
-        value: clockTime(context, value),
-        onTap: () => _pickTime(context),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => GroupedSection(children: rows(context));
 }

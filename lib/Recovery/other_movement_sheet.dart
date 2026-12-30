@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
-import '../Manage/choice_tile.dart' show FieldError;
 import '../community/community_widgets.dart' show ChoicePill;
 import '../home/dose_time_fields.dart';
 import '../services/app_logger.dart';
@@ -11,6 +10,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart' show FieldError;
 import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';

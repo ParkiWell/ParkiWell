@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/custom_symptoms.dart';
 import '../services/open_work.dart';
 import '../services/symptom_draft.dart';
+import '../home/dose_time_fields.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -17,7 +18,6 @@ import '../widgets/app_feedback.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
-import '../widgets/day_chooser.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
@@ -258,49 +258,6 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
           !own.contains(chosen))
         chosen,
     ];
-  }
-
-  Future<void> _pickDate() async {
-    HapticUtils.selectionClick();
-    final now = DateTime.now();
-    final shown = _shownTime;
-    final date = await showDayChooser(
-      context: context,
-      title: 'Date of the symptom',
-      selected: shown,
-      first: DateTime(2000),
-      last: now,
-    );
-    if (date == null || !mounted) return;
-    final chosen = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      shown.hour,
-      shown.minute,
-    );
-    final latest = DateTime.now();
-    setState(() => _chosenTime = chosen.isAfter(latest) ? latest : chosen);
-  }
-
-  Future<void> _pickTime() async {
-    HapticUtils.selectionClick();
-    final shown = _shownTime;
-    final time = await showParkiWellTimePicker(
-      context: context,
-      selectedDate: shown,
-      initialTime: TimeOfDay.fromDateTime(shown),
-    );
-    if (time == null || !mounted) return;
-    setState(() {
-      _chosenTime = DateTime(
-        shown.year,
-        shown.month,
-        shown.day,
-        time.hour,
-        time.minute,
-      );
-    });
   }
 
   void _reveal(GlobalKey key) {
@@ -573,16 +530,13 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
                     },
                   ),
                   if (_whenOpen) ...[
-                    ParkiWellDateTimeField(
-                      label: 'Date',
-                      value: shortDayLabel(_shownTime, DateTime.now()),
-                      onTap: _pickDate,
-                    ),
-                    ParkiWellDateTimeField(
-                      label: 'Time',
-                      value: clockTime(context, _shownTime),
-                      onTap: _pickTime,
-                    ),
+                    ...DoseTimeFields(
+                      dateLabel: 'Date',
+                      timeLabel: 'Time',
+                      value: _shownTime,
+                      first: DateTime(2000),
+                      onChanged: (time) => setState(() => _chosenTime = time),
+                    ).rows(context),
                     if (!_isEditing && _chosenTime != null)
                       TextActionButton(
                         text: 'Use the current time',
