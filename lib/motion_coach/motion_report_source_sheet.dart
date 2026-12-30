@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_framing.dart';
@@ -34,13 +35,7 @@ Future<ImageSource?> showVideoSourceSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                'Analyze a video',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-            ),
+            const SheetTitle('Analyze a video'),
             const SizedBox(height: AppSpace.s4),
             MotionReportFraming(
               exercise: exercise,

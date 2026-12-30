@@ -19,6 +19,7 @@ import 'dose_to_record.dart';
 import 'dose_words.dart';
 import 'drawn_check.dart';
 import 'home_clock.dart';
+import 'keeps_height.dart';
 
 /// The medications at the top of Home. The card is in the same place in every
 /// state, for everyone.
@@ -44,6 +45,7 @@ class MedicationCard extends StatefulWidget {
     this.isExpanded = false,
     this.isSaving = false,
     this.visit = 0,
+    this.roomLimit = double.infinity,
   });
 
   final MedicationSlot slot;
@@ -62,6 +64,10 @@ class MedicationCard extends StatefulWidget {
   /// Counts how often the person came back to Home. A new visit starts at the
   /// height of its content, without an animation.
   final int visit;
+
+  /// The height up to which the card leaves room for the next question. Beyond it
+  /// the section below would leave the first view.
+  final double roomLimit;
 
   final ValueChanged<List<PlannedDose>> onTake;
 
@@ -312,50 +318,45 @@ class _MedicationCardState extends State<MedicationCard> {
   /// The question about [moment], and below it the number of doses that follow
   /// or the way back from the last answer.
   ///
-  /// The card has room for every question and every answer to come, so an answer
-  /// moves nothing below it. With large text one question fills the screen, and
-  /// nothing below it is near the finger.
+  /// Before the first answer the card has room for the question that follows, so
+  /// the answer moves nothing below it. With large text one question fills the
+  /// screen, and nothing below it is near the finger.
   Widget _buildDose(DoseMoment moment) {
     final receipt = widget.receipt;
-    final others = usesLargeText(context)
-        ? const <DoseMoment>[]
-        : widget.waiting.skip(1);
-    final count = widget.waiting
-        .skip(1)
-        .fold(0, (count, other) => count + other.doses.length);
+    final others = widget.waiting.skip(1);
+    final count = others.fold(0, (sum, other) => sum + other.doses.length);
+    final question = _QuestionAndFooter(
+      question: _buildQuestion(moment),
+      footer: receipt != null
+          ? _SilkFooter(text: receipt.message(context), onUndo: widget.onUndo)
+          : count > 0
+          ? _SilkFooter(
+              text: '${counted(count, 'more dose')} to record',
+              onUndo: null,
+            )
+          : null,
+    );
+    if (receipt != null || others.isEmpty || usesLargeText(context)) {
+      return question;
+    }
     final now = widget.clock.now();
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Roomy(
-          reserved: [for (final other in others) _buildQuestion(other)],
-          child: _buildQuestion(moment),
+    final answer = DoseReceipt(
+      doses: moment.doses,
+      mark: DoseMark.taken,
+      at: now,
+      takenAt: now,
+      changes: const [],
+    );
+    return LeavesRoomFor(
+      limit: widget.roomLimit - AppSpace.s6 - AppSpace.s4,
+      next: _QuestionAndFooter(
+        question: _buildQuestion(others.first),
+        footer: _SilkFooter(
+          text: answer.message(context),
+          onUndo: widget.onUndo,
         ),
-        if (receipt != null || count > 0)
-          _Roomy(
-            reserved: [
-              if (others.isNotEmpty)
-                for (final asked in widget.waiting)
-                  _SilkFooter(
-                    text: DoseReceipt(
-                      doses: asked.doses,
-                      mark: DoseMark.taken,
-                      at: now,
-                      takenAt: now,
-                      changes: const [],
-                    ).message(context),
-                    onUndo: widget.onUndo,
-                  ),
-            ],
-            child: _SilkFooter(
-              text: receipt == null
-                  ? '${counted(count, 'more dose')} to record'
-                  : receipt.message(context),
-              onUndo: receipt == null ? null : widget.onUndo,
-            ),
-          ),
-      ],
+      ),
+      child: question,
     );
   }
 
@@ -384,27 +385,18 @@ class _MedicationCardState extends State<MedicationCard> {
       };
 }
 
-/// Shows [child] in the room that the tallest of [reserved] needs too.
-class _Roomy extends StatelessWidget {
-  const _Roomy({required this.reserved, required this.child});
+/// A question at the top of the silk, and a line at its end.
+class _QuestionAndFooter extends StatelessWidget {
+  const _QuestionAndFooter({required this.question, required this.footer});
 
-  final List<Widget> reserved;
-  final Widget child;
+  final Widget question;
+  final Widget? footer;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      for (final other in reserved)
-        Visibility(
-          visible: false,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: other,
-        ),
-      child,
-    ],
+  Widget build(BuildContext context) => Column(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [question, ?footer],
   );
 }
 

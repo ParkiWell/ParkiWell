@@ -148,6 +148,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       discardLabel: 'Discard changes',
       child: SheetFrame(
         title: 'Edit profile',
+        showsClose: false,
         action: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

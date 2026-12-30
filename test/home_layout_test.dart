@@ -60,6 +60,36 @@ void main() {
     layout.healthView.name,
   ].join(' ');
 
+  test('an area is offered beside the first one only when it changes Home', () {
+    const areas = CareFocus.values;
+    for (final first in areas) {
+      final offered = HomeLayout.othersBeside(first);
+      expect(offered, isNot(contains(first)));
+      for (final area in areas) {
+        if (area == first) continue;
+        final alone = HomeLayout.of(Priorities(chosen: {first}, first: first));
+        final both = HomeLayout.of(
+          Priorities(chosen: {first, area}, first: first),
+        );
+        final changes =
+            describe(alone) != describe(both) ||
+            alone.detailsNextDose != both.detailsNextDose;
+        expect(offered.contains(area), changes, reason: '$first and $area');
+
+        // The areas also chosen come right after the first one.
+        expect(both.weekRows.take(2), [first, area]);
+        final tiles = both.tiles.map((tile) => tile.area);
+        if (tiles.contains(area)) {
+          expect(tiles.where((other) => other != first).first, area);
+        }
+      }
+    }
+    expect(HomeLayout.othersBeside(CareFocus.medications), [
+      CareFocus.movement,
+      CareFocus.speech,
+    ]);
+  });
+
   group('for every choice of priorities', () {
     test('the events of the day move nothing', () {
       for (final choice in everyChoice()) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -64,46 +65,57 @@ class FloatingTabsView extends StatelessWidget {
         ) +
         fade;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Stack(
-      children: [
-        // The scroll view comes first so that it is the first Scrollable of
-        // the tab. The control floats above it, outside the fade.
-        Positioned.fill(
-          child: EdgeFade(
-            top: visibleTop,
-            topLength: fade,
-            child: _FloatingTabsScope(
-              visibleTop:
-                  visibleTop - (usesLargeText(context) ? AppSpace.s2 : 0),
-              child: AnimatedSwitcher(
-                duration: reduceMotion ? Duration.zero : AppMotion.quick,
-                switchInCurve: AppMotion.curve,
-                switchOutCurve: Curves.easeInCubic,
-                child: child,
+    // The scroll view starts above the control, so a screen reader would read
+    // the whole page before the control. The order is set for this group alone.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Stack(
+        children: [
+          // The scroll view comes first so that it is the first Scrollable of
+          // the tab. The control floats above it, outside the fade.
+          Positioned.fill(
+            child: Semantics(
+              container: true,
+              sortKey: const OrdinalSortKey(1),
+              child: EdgeFade(
+                top: visibleTop,
+                topLength: fade,
+                child: _FloatingTabsScope(
+                  visibleTop:
+                      visibleTop - (usesLargeText(context) ? AppSpace.s2 : 0),
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion ? Duration.zero : AppMotion.quick,
+                    switchInCurve: AppMotion.curve,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: child,
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          top: inset.top + _controlTop,
-          left: inset.left + AppSpace.gutter,
-          right: inset.right + AppSpace.gutter,
-          child: Semantics(
-            container: true,
-            label: semanticLabel,
-            child: SegmentedTabs(
-              labels: labels,
-              index: index,
-              floating: true,
-              onChanged: (next) {
-                if (next == index) return;
-                HapticUtils.selectionClick();
-                onChanged(next);
-              },
+          Positioned(
+            top: inset.top + _controlTop,
+            left: inset.left + AppSpace.gutter,
+            right: inset.right + AppSpace.gutter,
+            child: Semantics(
+              container: true,
+              sortKey: const OrdinalSortKey(0),
+              label: semanticLabel,
+              child: SegmentedTabs(
+                labels: labels,
+                index: index,
+                floating: true,
+                onChanged: (next) {
+                  if (next == index) return;
+                  HapticUtils.selectionClick();
+                  onChanged(next);
+                },
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

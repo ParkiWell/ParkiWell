@@ -161,7 +161,7 @@ Use one word for one thing, and repeat it.
 | Stop this medication, Stopped, Start again | Ends a medication without deleting it, and brings it back | Archive, pause, discontinue |
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
-| health priorities | What Home shows first | what matters to you |
+| health priorities | What Home shows first, and which shortcuts and weekly rows come right after it | what matters to you |
 | movement video, speech video | A guided video of the two libraries | class, lesson |
 | Suggested videos | One video of each kind on Practice, without a personal reason | More sessions to explore |
 | Other movement | A walk, a class, or another movement that the person names | activity |

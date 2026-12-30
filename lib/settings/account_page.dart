@@ -63,7 +63,13 @@ class _AccountPageState extends State<AccountPage> {
           GroupedSection(
             children: [
               _SessionRow(account),
-              if (!account.signedIn && exists)
+              if (!exists)
+                ValueRow(
+                  title: 'Continue without an account',
+                  subtitle: 'Your records stay on this device.',
+                  onTap: () => confirmLeaveAccount(context),
+                )
+              else if (!account.signedIn)
                 ValueRow(
                   title: 'Sign in again',
                   onTap: () => openSettingsPage<bool>(
@@ -82,15 +88,17 @@ class _AccountPageState extends State<AccountPage> {
                       'health data online.'
                 : null,
             children: [
+              // An account that is gone cannot be deleted again.
               ValueRow(
-                title: 'Delete account',
-                subtitle:
-                    'Permanently deletes your account and your records, both '
-                    'online and on this device.',
+                title: exists ? 'Delete account' : 'Erase all data',
+                subtitle: exists
+                    ? 'Permanently deletes your account and your records, both '
+                          'online and on this device.'
+                    : 'Permanently erases your records from this device.',
                 isDestructive: true,
                 onTap: () => openSettingsPage<void>(
                   context,
-                  const ErasePage(isGuest: false),
+                  ErasePage(isGuest: !exists),
                 ),
               ),
             ],
