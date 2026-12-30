@@ -219,6 +219,9 @@ class MotionSessionRecord {
   /// the device that produced it.
   final SessionReport? report;
 
+  /// False for a session of which only the repetitions are known.
+  bool get isMeasured => assessedSteps > 0;
+
   int get completedRepetitions => steps.fold<int>(
     0,
     (int total, MotionSessionStep step) => total + step.completedRepetitions,

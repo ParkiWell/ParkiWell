@@ -7,6 +7,8 @@ import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/state/record_sync.dart';
@@ -331,6 +333,55 @@ void main() {
       expect(singleton.medicationEvents, hasLength(1));
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
+    });
+
+    test('is a report in place of a count that was read before it', () async {
+      await signIn();
+      MotionSessionRecord result({required bool isMeasured}) =>
+          MotionSessionRecord.fromMotionCheck(
+            id: 'exercise',
+            exerciseId: 'seated_bilateral_lateral_arm_raise',
+            exerciseTitle: 'Arm raise',
+            completedAt: DateTime.utc(2026, 12, 30, 9),
+            assessed: isMeasured,
+            coverage: isMeasured ? 1 : 0,
+            targetRepetitions: 5,
+            completedRepetitions: 3,
+            engineVersion: motionCoachEngineVersion,
+            repetitions: <MotionSessionRep>[
+              if (isMeasured)
+                for (int index = 1; index <= 3; index += 1)
+                  MotionSessionRep(
+                    index: index,
+                    side: 'both',
+                    romDeg: 80,
+                    romPctOfReference: 90,
+                    tempoSeconds: 3,
+                    overallScore: 84,
+                  ),
+            ],
+          );
+      Future<MotionSessionRecord> read({required bool isMeasured}) async {
+        final record = result(isMeasured: isMeasured);
+        server.rows['motion_sessions'] = [
+          {
+            'id': record.id,
+            'record': record.toJson(),
+            'completed_at': record.completedAt.toIso8601String(),
+            'client_updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ];
+        expect(await singleton.loadUser(), isTrue);
+        return MotionSessionHistory.shared.entries.single;
+      }
+
+      expect((await read(isMeasured: false)).overallScore, isNull);
+      expect((await read(isMeasured: true)).overallScore, 84);
+      // The phone can have deleted the result meanwhile.
+      server.rows.remove('motion_sessions');
+      server.deletedResults.add('exercise');
+      expect(await singleton.loadUser(), isTrue);
+      expect(MotionSessionHistory.shared.entries, isEmpty);
     });
 
     test('is not downloaded again by a start shortly after', () async {

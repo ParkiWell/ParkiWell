@@ -158,11 +158,13 @@ class MotionSessionHistory extends ChangeNotifier {
 
   /// Merge records restored from the account backend into local history.
   ///
-  /// Union by id with local-wins on collision: the local copy is the one
-  /// the person watched being created, and cloud rows can only ever be
-  /// older uploads of the same session. Returns how many were added. One that
-  /// is older than everything in a full history is not. [deletedThrough] does
-  /// not remove the sessions in [kept].
+  /// Of two records with one id, the local one stays: the person watched it
+  /// being created. The count of an exercise reaches the account before its
+  /// report does, so another device can have the count alone. A measured record
+  /// then takes the place of one without measurements, and never the reverse.
+  ///
+  /// Returns how many were added. One that is older than everything in a full
+  /// history is not. [deletedThrough] does not remove the sessions in [kept].
   Future<int> mergeFromCloud(
     List<MotionSessionRecord> cloud, {
     Set<String> deletedIds = const <String>{},
@@ -175,18 +177,22 @@ class MotionSessionHistory extends ChangeNotifier {
         (deletedThrough == null ||
             kept.contains(entry.id) ||
             entry.completedAt.isAfter(deletedThrough));
-    final List<MotionSessionRecord> local = _entries.where(retained).toList();
-    final Set<String> known = <String>{
-      for (final MotionSessionRecord entry in local) entry.id,
-    };
-    final List<MotionSessionRecord> added = <MotionSessionRecord>[
-      for (final MotionSessionRecord entry in cloud)
-        if (retained(entry) && known.add(entry.id)) entry,
-    ];
-    if (added.isNotEmpty || local.length != _entries.length) {
-      await _replace(<MotionSessionRecord>[...local, ...added]);
+    final Map<String, MotionSessionRecord> merged =
+        <String, MotionSessionRecord>{
+          for (final MotionSessionRecord entry in _entries.where(retained))
+            entry.id: entry,
+        };
+    bool isChanged = merged.length != _entries.length;
+    final Set<String> added = <String>{};
+    for (final MotionSessionRecord entry in cloud.where(retained)) {
+      final MotionSessionRecord? local = merged[entry.id];
+      if (local != null && (local.isMeasured || !entry.isMeasured)) continue;
+      if (local == null) added.add(entry.id);
+      merged[entry.id] = entry;
+      isChanged = true;
     }
-    return added.where((entry) => byId(entry.id) != null).length;
+    if (isChanged) await _replace(merged.values.toList());
+    return added.where((String id) => byId(id) != null).length;
   });
 
   /// Gives every session the id that [newId] returns for its present one.

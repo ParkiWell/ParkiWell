@@ -563,6 +563,39 @@ void main() {
       final MotionSessionHistory reloaded = MotionSessionHistory();
       expect(await reloaded.load(), hasLength(2));
     });
+
+    test('takes the measurements that a count is still without', () async {
+      final MotionSessionRecord measured = _reported();
+      final MotionSessionRecord count = MotionSessionRecord.fromMotionCheck(
+        id: measured.id,
+        exerciseId: _exerciseId,
+        exerciseTitle: measured.routineName,
+        completedAt: measured.completedAt,
+        assessed: false,
+        coverage: 0,
+        targetRepetitions: 3,
+        completedRepetitions: 3,
+        engineVersion: measured.engineVersion,
+        repetitions: const <MotionSessionRep>[],
+      );
+      final MotionSessionHistory history = MotionSessionHistory();
+      Future<int> read(MotionSessionRecord record, {bool isDeleted = false}) =>
+          history.mergeFromCloud(
+            <MotionSessionRecord>[record],
+            deletedIds: <String>{if (isDeleted) record.id},
+          );
+
+      expect(await read(count), 1);
+      expect(await read(measured), 0);
+      expect(history.entries.single.overallScore, 77);
+      expect((await MotionSessionHistory().load()).single.overallScore, 77);
+
+      expect(await read(count), 0);
+      expect(history.entries.single.overallScore, 77);
+
+      await read(measured, isDeleted: true);
+      expect(history.entries, isEmpty);
+    });
   });
 
   group('The match score', () {
