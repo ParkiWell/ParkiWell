@@ -292,7 +292,11 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         unawaited(_waitForReturn());
         return;
       }
-      if (newRep) _sayCount();
+      // A correction takes the place of the number, because both would run into
+      // the next repetition.
+      final bool isCorrected =
+          newCue && (_controller.cue?.isCorrective ?? false);
+      if (newRep && !isCorrected) _sayCount();
       _announce(newCue: newCue);
       if (_isResting) {
         _clock.drain(
@@ -316,15 +320,11 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     setState(() {});
   }
 
-  /// Says the number of the repetition that was just counted. A correction
-  /// takes its place, because both would run into the next repetition.
-  void _sayCount() {
-    if (_controller.cue?.isCorrective ?? false) return;
-    _voice.sayNext(
-      countLine(_controller.completedRepetitions),
-      patience: const Duration(seconds: 1),
-    );
-  }
+  /// A number that comes late would be about an earlier repetition.
+  void _sayCount() => _voice.sayNext(
+    countLine(_controller.completedRepetitions),
+    patience: const Duration(seconds: 1),
+  );
 
   void _announce({required bool newCue}) {
     final MotionRoutinePhase phase = _controller.phase;
