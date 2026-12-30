@@ -471,7 +471,8 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
   Widget build(BuildContext context) {
     return LeaveGuard(
       changes: _note,
-      isChanged: () => _isChanged && !_isSaving,
+      isChanged: () => _isChanged,
+      isSaving: _isSaving,
       title: _isEditing ? 'Save your changes?' : 'Save this symptom?',
       message: _isEditing
           ? "Your changes to this symptom entry haven't been saved."

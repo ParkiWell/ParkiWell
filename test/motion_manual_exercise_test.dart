@@ -2,16 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
+import 'package:parkiwell/motion_coach/motion_manual_page.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+import 'slow_store.dart';
+
 void main() {
   final library = MotionReferenceLibrary();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  late Singleton singleton;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    singleton = Singleton()..recoverySessions.clear();
+  });
 
   Future<void> pump(
     WidgetTester tester,
@@ -41,7 +50,6 @@ void main() {
   testWidgets('an exercise without the camera is added once, with an undo', (
     tester,
   ) async {
-    final singleton = Singleton()..recoverySessions.clear();
     final history = MotionSessionHistory();
     await pump(
       tester,
@@ -61,16 +69,12 @@ void main() {
       findsOneWidget,
     );
 
-    Future<void> settleSave() async {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await tester.tap(find.text('Mark as complete'));
-    await tester.tap(find.text('Mark as complete'));
-    await settleSave();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Mark as complete'));
+      await tester.tap(find.text('Mark as complete'));
+    });
+    await waitForSaves(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Mark as complete'), findsNothing);
     expect(
       find.text('Arm raises added to your practice history'),
@@ -82,8 +86,49 @@ void main() {
     // Nothing was measured, so there is no Motion Coach result.
     expect(history.entries, isEmpty);
 
-    await tester.tap(find.text('Undo'));
-    await settleSave();
+    await tapAndSettle(tester, find.text('Undo'));
     expect(singleton.recoverySessions, isEmpty);
+  });
+
+  testWidgets('going back during a slow save leaves the exercise open', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MotionExercisePage(
+                exercise: seatedArmRaiseExercise,
+                library: library,
+                history: MotionSessionHistory(),
+              ),
+            ),
+          ),
+          child: const Text('Open'),
+        ),
+      ),
+      size: const Size(402, 1400),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Do it without the camera'));
+    await tester.pumpAndSettle();
+
+    final store = await SlowStore.install();
+    await tester.runAsync(() => tester.tap(find.text('Mark as complete')));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    store.release();
+    await waitUntil(
+      tester,
+      () => find.byType(MotionManualPage).evaluate().isEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(singleton.recoverySessions, hasLength(1));
+    expect(find.byType(MotionExercisePage), findsOneWidget);
   });
 }

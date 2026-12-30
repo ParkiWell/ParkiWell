@@ -47,7 +47,7 @@ class _MotionManualPageState extends State<MotionManualPage> {
       return;
     }
     HapticUtils.success();
-    navigator.pop();
+    if (mounted) navigator.pop();
     showAppMessageOn(
       messenger,
       '${widget.exercise.shortTitle} added to your practice history',
@@ -63,7 +63,7 @@ class _MotionManualPageState extends State<MotionManualPage> {
         (MediaQuery.sizeOf(context).height *
                 (usesLargeText(context) ? 0.24 : 0.34))
             .clamp(150.0, 560.0);
-    return AppPage(
+    final Widget page = AppPage(
       title: exercise.shortTitle,
       dock: ModernButton(
         text: 'Mark as complete',
@@ -117,5 +117,8 @@ class _MotionManualPageState extends State<MotionManualPage> {
         ),
       ),
     );
+    // The page closes itself after the save. A person who goes back meanwhile
+    // would leave the page below it as well.
+    return PopScope<Object?>(canPop: !_saving, child: page);
   }
 }

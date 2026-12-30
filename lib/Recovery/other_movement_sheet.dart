@@ -120,7 +120,8 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
   @override
   Widget build(BuildContext context) => LeaveGuard(
     changes: _name,
-    isChanged: () => _isSaving || _name.text.trim().isNotEmpty,
+    isChanged: () => _name.text.trim().isNotEmpty,
+    isSaving: _isSaving,
     title: 'Add this session?',
     message: "This session hasn't been added to your history.",
     saveLabel: 'Add to history',

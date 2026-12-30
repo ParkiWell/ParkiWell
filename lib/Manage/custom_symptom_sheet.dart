@@ -34,6 +34,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
   final _store = CustomSymptomStore.shared;
   final _name = TextEditingController();
   String? _error;
+  bool _isSaving = false;
 
   /// The names when the sheet opened. One that is removed keeps its row, so that
   /// no other row moves under the finger.
@@ -46,6 +47,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
   }
 
   Future<void> _add() async {
+    if (_isSaving) return;
     final name = CustomSymptomStore.clean(_name.text);
     if (name == null) {
       _fail('Enter a name for the symptom.');
@@ -64,9 +66,11 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
         );
         return;
       }
+      setState(() => _isSaving = true);
       try {
         await _store.add(name);
       } catch (_) {
+        _isSaving = false;
         if (mounted) _fail("Couldn't save the symptom. Try again.");
         return;
       }
@@ -108,6 +112,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
     return LeaveGuard(
       changes: _name,
       isChanged: () => _name.text.trim().isNotEmpty,
+      isSaving: _isSaving,
       title: 'Add this symptom?',
       message: "This custom symptom hasn't been added.",
       saveLabel: 'Add symptom',

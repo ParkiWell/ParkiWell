@@ -449,7 +449,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
   Widget build(BuildContext context) {
     return LeaveGuard(
       changes: Listenable.merge([_name, _details]),
-      isChanged: () => _isChanged && !_isSaving,
+      isChanged: () => _isChanged,
+      isSaving: _isSaving,
       title: _isEditing ? 'Save your changes?' : 'Save this medication?',
       message: _isEditing
           ? "Your changes to this medication haven't been saved."
