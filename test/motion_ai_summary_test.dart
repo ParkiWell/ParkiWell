@@ -188,8 +188,8 @@ void main() {
         measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
         <String>[
           'You completed 8 of 10 planned repetitions.',
-          'Sit to stand: The closest match to the reference movement was '
-              'smoothness (91/100). The least close was pace (72/100).',
+          'Sit to stand: Smoothness matched the reference movement most '
+              'closely (91/100). Pace matched it least closely (72/100).',
         ],
       );
     });
