@@ -238,7 +238,7 @@ class MotionReportController extends ChangeNotifier {
         MotionReportReady(
           exercise: exercise,
           result: result,
-          report: result.report!,
+          report: result.report,
           video: _video,
           framingProblem: measured.framingProblemFor(exercise.engineSpec),
         ),
@@ -296,7 +296,7 @@ class MotionReportController extends ChangeNotifier {
     MotionExerciseDefinition exercise,
     MotionAnalysisResult result,
   ) async {
-    final SessionReport report = result.report!;
+    final SessionReport report = result.report;
     if (!report.hasMeasurements) {
       await _keepCount(
         reasonCodes: result.reasonCodes,
@@ -306,7 +306,7 @@ class MotionReportController extends ChangeNotifier {
     }
     if (_record?.report != null) return;
     final List<MotionSessionRep> repetitions = <MotionSessionRep>[
-      for (final RepetitionComparison rep in result.comparison!.repetitions)
+      for (final RepetitionComparison rep in result.comparison.repetitions)
         MotionSessionRep(
           index: rep.index,
           side: rep.side,

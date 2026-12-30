@@ -1087,7 +1087,7 @@ void main() {
       width: 480,
       height: 640,
       template: await library.templateFor(_armRaise),
-    )).comparison!;
+    )).comparison;
     int? shows(String code) => repetitionShowing(
       ReportFocus(
         code: code,
