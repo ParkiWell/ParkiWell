@@ -80,7 +80,7 @@ void main() {
   }
 
   BackupStatus status() =>
-      describeBackup(readAccountSnapshot(), DateTime.now());
+      describeBackup(readAccountSnapshot(), DateTime.now(), is24Hour: false);
 
   setUp(() async {
     server.reset();

@@ -7,10 +7,11 @@ import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/silk.dart';
 import '../widgets/smooth_size.dart';
 import '../widgets/status_card.dart';
-import 'day_words.dart';
 import 'medication_day.dart';
 
 /// The state of today's doses: a prominent card for a dose that needs a record

@@ -253,7 +253,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final tutorial = TutorialService();
     await (showTour ? tutorial.resetTutorial() : tutorial.markCompleted());
     _singleton.setFirstTime(false);
-    _singleton.setPage(0);
+    _singleton.setPage(AppTab.home);
     if (!mounted) return;
     if (!_still) {
       HapticUtils.mediumImpact();

@@ -1,7 +1,8 @@
 import '../motion_coach/motion_coach_preferences.dart';
 import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
-import 'friendly_dates.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 
 /// What the settings and profile screens show about the person and their
 /// backup. Two snapshots with the same content are equal, so a screen can
@@ -123,6 +124,7 @@ typedef BackupStatus = ({
 BackupStatus describeBackup(
   AccountSnapshot account,
   DateTime now, {
+  required bool is24Hour,
   bool lastAttemptFailed = false,
 }) {
   // Every other state says that the records are stored on this device.
@@ -195,7 +197,7 @@ BackupStatus describeBackup(
       '${missing == 1 ? 'It is' : 'They are'} still stored on this device.';
   final lastLine = last == null
       ? null
-      : 'Your last backup was ${relativeMoment(last, now)}.';
+      : 'Your last backup was ${relativeMoment(last, now, is24Hour: is24Hour)}.';
 
   if (account.syncing) {
     return (

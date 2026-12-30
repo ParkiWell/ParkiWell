@@ -316,9 +316,10 @@ void main() {
     await tester.tap(find.text('Levodopa').last);
     await tester.pumpAndSettle();
     await tapAndSave(tester, find.text('Mark as skipped'));
-    await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
-    await tester.pump(NextStepHero.settle);
-    await tester.pump(NextStepHero.settle);
+    await waitFor(
+      tester,
+      () => inHero(find.text('Rasagiline')).evaluate().isEmpty,
+    );
 
     expect(singleton.medicationEvents.single['schedule_id'], 'm2');
     expect(statuses(), ['skipped']);
@@ -365,11 +366,12 @@ void main() {
 
     final handle = tester.ensureSemantics();
     await tapAndSave(tester, find.bySemanticsLabel('Mark Vitamin D as taken'));
-    await waitFor(tester, () => singleton.medicationEvents.isNotEmpty);
-    await tester.pump(const Duration(milliseconds: 500));
+    await waitFor(
+      tester,
+      () => find.bySemanticsLabel('Mark Vitamin D as taken').evaluate().isEmpty,
+    );
 
     expect(singleton.medicationEvents.single['schedule_id'], 'm2');
-    expect(find.bySemanticsLabel('Mark Vitamin D as taken'), findsNothing);
     expect(inHero(find.text('Levodopa')), findsOneWidget);
     handle.dispose();
   });

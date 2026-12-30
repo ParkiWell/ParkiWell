@@ -5,10 +5,10 @@ import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
-import 'day_words.dart';
 import 'medication_day.dart';
 
 /// The doses of a day as beads on a thread, in time order.

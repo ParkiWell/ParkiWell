@@ -8,12 +8,12 @@ import '../motion_coach/motion_exercise_catalog.dart'
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart' show TextActionButton, buttonTextScaler;
 import 'dose_words.dart';
 import 'drawn_check.dart';
-import 'home_clock.dart';
 
 /// The day as one line from top to bottom: doses, logged symptoms, and
 /// practice in time order, with a mark where the day is now.

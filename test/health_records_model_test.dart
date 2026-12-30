@@ -1,17 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/day_words.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/Manage/saved_symptom.dart';
 import 'package:parkiwell/home/dose_words.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:parkiwell/utils/date_words.dart';
+import 'package:parkiwell/utils/words.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('symptoms', () {
+    testWidgets('times follow the clock setting of the device', (tester) async {
+      for (final is24Hour in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(alwaysUse24HourFormat: is24Hour),
+              child: Builder(
+                builder: (context) {
+                  for (final hour in [0, 7, 12, 19]) {
+                    final time = DateTime(2026, 3, 9, hour, 5);
+                    // Other widgets ask the framework for the same time.
+                    expect(
+                      clockTime(context, time),
+                      TimeOfDay.fromDateTime(time).format(context),
+                    );
+                  }
+                  return Text(clockTime(context, DateTime(2026, 3, 9, 19, 29)));
+                },
+              ),
+            ),
+          ),
+        );
+        expect(find.text(is24Hour ? '19:29' : '7:29 PM'), findsOneWidget);
+      }
+    });
+
     test('a chosen symptom and a note survive the trip through one text', () {
       expect(composeSymptom('Tremor', ''), 'Tremor');
       expect(composeSymptom('Tremor', ' left hand '), 'Tremor: left hand');

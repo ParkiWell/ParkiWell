@@ -101,7 +101,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final account = _account;
     final colors = context.colors;
     final realName = _realName;
-    final backup = describeBackup(account, DateTime.now());
+    final backup = describeBackup(
+      account,
+      DateTime.now(),
+      is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
     final invites = account.isGuest && account.accountsAvailable;
     final needsAttention = backup.state == BackupState.attention;
 

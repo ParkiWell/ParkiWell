@@ -5,6 +5,7 @@ import '../services/care_focus.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 
 /// What a session practices.
 enum PracticeKind {
@@ -405,54 +406,16 @@ List<PracticeKind> planKinds({
   return kinds;
 }
 
-const List<String> monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const List<String> weekdayNames = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-
-/// A day as "Today", "Yesterday", "December 20", or "December 20, 2025" for
-/// another year.
-String formatRecoveryDate(DateTime date, [DateTime? now]) {
-  final today = now ?? DateTime.now();
-  return _nearDayName(date, today) ??
-      '${monthNames[date.month - 1]} ${date.day}'
-          '${date.year == today.year ? '' : ', ${date.year}'}';
-}
-
 /// The day and time of a history row, such as "Today, 7:29 PM" or
 /// "Sat, Dec 26, 6:45 PM".
-String formatHistoryTime(DateTime? date, [DateTime? now]) {
+String formatHistoryTime(
+  DateTime? date,
+  DateTime now, {
+  required bool is24Hour,
+}) {
   if (date == null) return 'Date unavailable';
-  final today = now ?? DateTime.now();
-  final day =
-      _nearDayName(date, today) ??
-      '${weekdayNames[date.weekday - 1].substring(0, 3)}, '
-          '${monthNames[date.month - 1].substring(0, 3)} ${date.day}'
-          '${date.year == today.year ? '' : ', ${date.year}'}';
-  if (!_hasTime(date)) return day;
-  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-  final minute = date.minute.toString().padLeft(2, '0');
-  return '$day, $hour:$minute ${date.hour >= 12 ? 'PM' : 'AM'}';
+  final day = shortDayLabel(date, now);
+  return _hasTime(date) ? '$day, ${clockText(date, is24Hour: is24Hour)}' : day;
 }
 
 /// The value to save for a session done on [day], as a date without a time.
@@ -470,9 +433,3 @@ bool _hasTime(DateTime date) =>
     date.second != 0 ||
     date.millisecond != 0 ||
     date.microsecond != 0;
-
-String? _nearDayName(DateTime date, DateTime today) {
-  if (DateUtils.isSameDay(date, today)) return 'Today';
-  final yesterday = DateTime(today.year, today.month, today.day - 1);
-  return DateUtils.isSameDay(date, yesterday) ? 'Yesterday' : null;
-}

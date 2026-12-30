@@ -28,7 +28,7 @@ void main() {
   setUp(() async {
     clearRecords();
     singleton.name = 'Janet Rivera';
-    singleton.page = 4;
+    singleton.page = AppTab.profile;
     singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
     await CareFocusStore.shared.clear();
   });
@@ -152,7 +152,7 @@ void main() {
 
     await tester.tap(find.text('Practice'));
     await tester.pumpAndSettle();
-    expect(singleton.page, 2);
+    expect(singleton.page, AppTab.practice);
   });
 
   testWidgets('a new person sees first steps and no empty counts', (

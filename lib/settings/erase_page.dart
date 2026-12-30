@@ -8,13 +8,13 @@ import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'backup_file.dart';
-import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 Future<void> _restartApp() => TerminateRestart.instance.restartApp(

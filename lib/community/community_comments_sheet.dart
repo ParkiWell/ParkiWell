@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/content_filter.dart';
-import '../settings/friendly_dates.dart' show counted;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart' show buttonTextScaler;

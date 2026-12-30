@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
-import 'day_words.dart';
 import 'editLog.dart';
 import 'severity_picker.dart';
 import 'saved_symptom.dart';

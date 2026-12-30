@@ -7,13 +7,13 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
-import 'day_words.dart';
 import 'medication_day.dart';
 import '../widgets/smooth_size.dart';
 

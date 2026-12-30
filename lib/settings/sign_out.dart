@@ -5,9 +5,9 @@ import '../motion_coach/motion_coach_preferences.dart';
 import '../motion_coach/motion_session_history.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import 'account_snapshot.dart';
-import 'friendly_dates.dart';
 
 enum _SignOutChoice { backUp, signOut }
 

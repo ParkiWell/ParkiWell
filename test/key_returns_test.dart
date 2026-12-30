@@ -74,7 +74,7 @@ void main() {
     expect(singleton.log, isEmpty);
     expect(symptoms.names, isEmpty);
     BackupStatus status() =>
-        describeBackup(readAccountSnapshot(), DateTime.now());
+        describeBackup(readAccountSnapshot(), DateTime.now(), is24Hour: false);
     expect(status().title, "Some records can't be opened");
 
     FlutterSecureStoragePlatform.instance = platform;

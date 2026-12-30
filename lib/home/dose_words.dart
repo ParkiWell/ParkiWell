@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../Manage/day_words.dart' show joinWords, shortDayLabel;
 import '../services/today_plan.dart';
-import '../utils/log_timestamp.dart' show logMonthNames;
-import 'home_clock.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 
 /// When a dose is planned: "Scheduled for 8:00 AM". A null [slot] belongs to
 /// a medication without set times.
@@ -26,13 +25,7 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
   final time = 'Taken at ${clockTime(context, at)}';
   return DateUtils.isSameDay(at, record.scheduledAt)
       ? time
-      : '$time on ${dateWords(at, now)}';
-}
-
-/// "Dec 26" inside a sentence, with the year when it is not this one.
-String dateWords(DateTime day, DateTime now) {
-  final date = '${logMonthNames[day.month - 1].substring(0, 3)} ${day.day}';
-  return day.year == now.year ? date : '$date, ${day.year}';
+      : '$time on ${shortDate(at, now)}';
 }
 
 /// What the app knows about a dose. An open dose is "Not recorded", because

@@ -32,7 +32,11 @@ import 'package:parkiwell/state/practice_log.dart';
 import 'package:parkiwell/state/record_changes.dart';
 import 'package:parkiwell/state/record_sync.dart';
 import 'package:parkiwell/state/sync_status.dart';
+import 'package:parkiwell/utils/app_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// Every screen that selects a tab does it through the singleton.
+export 'package:parkiwell/utils/app_tab.dart';
 
 /// The state of the app, and the only part of it that screens use.
 ///
@@ -132,7 +136,7 @@ class Singleton extends ChangeNotifier {
       community: _community,
       sync: _sync,
       onErased: () => hasExplicitTheme = false,
-      onSignedOut: () => page = 0,
+      onSignedOut: () => page = AppTab.home,
       notify: notifyListenersSafe,
     );
   }
@@ -324,13 +328,12 @@ class Singleton extends ChangeNotifier {
 
   // Navigation and appearance.
 
-  int page = 0;
+  /// The selected tab. It is not stored, so the app starts on Home.
+  AppTab page = AppTab.home;
   String currentURL = "";
 
-  void setPage(int n) {
-    // Navigation state only: not worth re-serializing the whole health
-    // snapshot. The page still rides along with the next real persist.
-    page = n;
+  void setPage(AppTab tab) {
+    page = tab;
     notifyListenersSafe();
   }
 
@@ -581,8 +584,6 @@ class Singleton extends ChangeNotifier {
   Map<String, List<String>> get speeches => _practice.speeches;
   Map<String, List<String>> get exercises => _practice.exercises;
   List<Map<String, dynamic>> get recoverySessions => _practice.recoverySessions;
-  int get exerNum => _practice.exerNum;
-  set exerNum(int value) => _practice.exerNum = value;
   int get weeklySpeechExerciseGoal => _practice.weeklySpeechExerciseGoal;
   set weeklySpeechExerciseGoal(int value) =>
       _practice.weeklySpeechExerciseGoal = value;
@@ -594,7 +595,6 @@ class Singleton extends ChangeNotifier {
       _practice.weeklyPhysicalExerciseSessions;
   int get weeklySpeechExerciseSessions =>
       _practice.weeklySpeechExerciseSessions;
-  double get recoveryProgress => _practice.recoveryProgress;
   int exerciseSessionCountForVideo(String videoId) =>
       _practice.exerciseSessionCountForVideo(videoId);
   int speechSessionCountForVideo(String videoId) =>

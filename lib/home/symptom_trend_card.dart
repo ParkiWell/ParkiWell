@@ -6,12 +6,11 @@ import '../Manage/record_filter.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/modern_button.dart' show TextActionButton;
-import 'home_clock.dart';
 
 /// What was recorded in a period, and how severe one symptom was over time.
 ///

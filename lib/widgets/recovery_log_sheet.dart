@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../Recovery/recovery_data.dart' show completionOn, formatRecoveryDate;
+import '../Recovery/recovery_data.dart' show completionOn;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
+import '../utils/date_words.dart';
 
 /// Saves a completion at the given time and returns how often the session
 /// has now been done.
@@ -142,7 +143,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
             const SizedBox(height: AppSpace.s3),
             _DayOption(
               label: _isOtherDay
-                  ? formatRecoveryDate(_date)
+                  ? nearOrCalendarDay(_date, DateTime.now())
                   : 'Choose another date',
               selected: _isOtherDay,
               onTap: _chooseDate,

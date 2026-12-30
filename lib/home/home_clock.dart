@@ -95,17 +95,3 @@ class _ClockTextState extends State<ClockText> {
     return Text(_shown, style: widget.style);
   }
 }
-
-/// A time of day in the format the device uses, such as "8:00 AM".
-String clockTime(BuildContext context, DateTime time) =>
-    TimeOfDay.fromDateTime(time).format(context);
-
-const List<String> weekdayNames = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];

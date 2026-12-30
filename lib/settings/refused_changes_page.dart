@@ -4,11 +4,12 @@ import '../services/offline_sync_engine.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
-import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 /// Names a change the server refused, in the words of the app.
@@ -154,7 +155,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
                     MetadataLine([
                       ?words.kind,
                       '${words.action} '
-                          '${relativeMoment(change.clientUpdatedAt.toLocal(), now)}',
+                          '${relativeMoment(change.clientUpdatedAt.toLocal(), now, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context))}',
                     ]),
                   ],
                 ),

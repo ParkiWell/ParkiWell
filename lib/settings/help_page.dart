@@ -43,7 +43,7 @@ class _HelpPageState extends State<HelpPage> {
     final navigator = Navigator.of(context);
     final tour = TutorialService();
     await tour.resetTutorial();
-    Singleton().setPage(0);
+    Singleton().setPage(AppTab.home);
     // The overlay around the shell restarts the tour in place, so only the
     // routes above the shell need to go.
     navigator.popUntil((route) => route.isFirst);

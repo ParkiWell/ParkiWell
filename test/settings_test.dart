@@ -13,7 +13,6 @@ import 'package:parkiwell/settings/backup_page.dart';
 import 'package:parkiwell/settings/coaching_page.dart';
 import 'package:parkiwell/settings/community_privacy_page.dart';
 import 'package:parkiwell/settings/erase_page.dart';
-import 'package:parkiwell/settings/friendly_dates.dart';
 import 'package:parkiwell/settings/help_page.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/settings/restore_page.dart';
@@ -22,6 +21,8 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/soft_breaks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:parkiwell/utils/date_words.dart';
+import 'package:parkiwell/utils/words.dart';
 
 AccountSnapshot account({
   bool isGuest = false,
@@ -119,9 +120,17 @@ void main() {
     final now = DateTime(2026, 12, 28, 9);
 
     test('use a 12-hour clock', () {
-      expect(clockTime(DateTime(2026, 1, 1, 0, 5)), '12:05 AM');
-      expect(clockTime(DateTime(2026, 1, 1, 12)), '12:00 PM');
-      expect(clockTime(DateTime(2026, 1, 1, 14, 40)), '2:40 PM');
+      expect(
+        clockText(DateTime(2026, 1, 1, 0, 5), is24Hour: false),
+        '12:05 AM',
+      );
+      expect(clockText(DateTime(2026, 1, 1, 12), is24Hour: false), '12:00 PM');
+      expect(
+        clockText(DateTime(2026, 1, 1, 14, 40), is24Hour: false),
+        '2:40 PM',
+      );
+      expect(clockText(DateTime(2026, 1, 1, 14, 40), is24Hour: true), '14:40');
+      expect(clockText(DateTime(2026, 1, 1, 8, 5), is24Hour: true), '08:05');
     });
 
     test('name nearby days and give the year of an older one', () {
@@ -137,7 +146,7 @@ void main() {
     final now = DateTime(2026, 12, 28, 18);
     final last = DateTime(2026, 12, 28, 14, 40);
     BackupStatus status(AccountSnapshot snapshot) =>
-        describeBackup(snapshot, now);
+        describeBackup(snapshot, now, is24Hour: false);
 
     test('tells a guest where their records are', () {
       final guest = status(account(isGuest: true));
@@ -203,6 +212,7 @@ void main() {
         final failed = describeBackup(
           account(lastBackup: last, waiting: waiting),
           now,
+          is24Hour: false,
           lastAttemptFailed: true,
         );
         expect(failed.title, 'Backup failed');
@@ -276,10 +286,10 @@ void main() {
     });
 
     test('joins what a restore replaces into one phrase', () {
-      expect(listed([]), '');
-      expect(listed(['1 medication']), '1 medication');
-      expect(listed(['a', 'b']), 'a and b');
-      expect(listed(['a', 'b', 'c']), 'a, b, and c');
+      expect(joinWords([]), '');
+      expect(joinWords(['1 medication']), '1 medication');
+      expect(joinWords(['a', 'b']), 'a and b');
+      expect(joinWords(['a', 'b', 'c']), 'a, b, and c');
     });
   });
 

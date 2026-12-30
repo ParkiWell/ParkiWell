@@ -34,8 +34,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
 
   final singleton = Singleton();
   final tutorialService = TutorialService();
-  int currentIndex = 0;
-  int _previousIndex = 0;
+  AppTab _current = AppTab.home;
+  AppTab _previous = AppTab.home;
   bool _tabTransitionMovesForward = true;
 
   late final List<TutorialStep> _tutorialSteps;
@@ -54,49 +54,49 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     (_) => GlobalKey(),
   );
 
-  static const List<LiquidTab> _tabs = [
-    LiquidTab(
+  static const Map<AppTab, LiquidTab> _tabs = {
+    AppTab.home: LiquidTab(
       icon: AppIcons.home,
       activeIcon: AppIcons.homeFill,
       label: 'Home',
     ),
-    LiquidTab(
+    AppTab.health: LiquidTab(
       icon: AppIcons.health,
       activeIcon: AppIcons.healthFill,
       label: 'Health',
     ),
-    LiquidTab(
+    AppTab.practice: LiquidTab(
       icon: AppIcons.practice,
       activeIcon: AppIcons.practiceFill,
       label: 'Practice',
     ),
-    LiquidTab(
+    AppTab.community: LiquidTab(
       icon: AppIcons.community,
       activeIcon: AppIcons.communityFill,
       label: 'Community',
     ),
-    LiquidTab(
+    AppTab.profile: LiquidTab(
       icon: AppIcons.profile,
       activeIcon: AppIcons.profileFill,
       label: 'Profile',
     ),
-  ];
+  };
 
   /// Tabs opened so far. A tab is built on its first visit and then kept,
   /// so its scroll position and loaded content survive a tab change.
-  late final Set<int> _openedTabs = {currentIndex};
+  late final Set<AppTab> _openedTabs = {_current};
 
   /// Health is large, and building it takes long enough to see, so it is
   /// built early while nothing moves. Practice and Community wait for a visit
   /// because they contact YouTube and the community server.
-  static const List<int> _earlyTabs = [1];
+  static const List<AppTab> _earlyTabs = [AppTab.health];
   Timer? _earlyBuild;
 
   void _buildNextTabEarly() {
     _earlyBuild = Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       final next = _earlyTabs
-          .where((i) => !_openedTabs.contains(i))
+          .where((tab) => !_openedTabs.contains(tab))
           .firstOrNull;
       if (next == null) return;
       // A scroll or a tab change in progress keeps the frame to itself.
@@ -111,7 +111,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _buildNextTabEarly();
-    currentIndex = singleton.page;
+    _current = singleton.page;
     _lastSeenName = singleton.name;
     _lastSeenImage = singleton.image;
     _lastSeenPersistenceFailed = singleton.localPersistenceFailed;
@@ -143,11 +143,12 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  void _onTabTapped(int index) => _setCurrentIndex(index, syncSingleton: true);
+  void _onTabTapped(int index) =>
+      _select(AppTab.values[index], syncSingleton: true);
 
-  void _switchTabForTutorial(int index) {
+  void _switchTabForTutorial(AppTab tab) {
     if (!mounted) return;
-    _setCurrentIndex(index, syncSingleton: true);
+    _select(tab, syncSingleton: true);
   }
 
   String _lastSeenName = '';
@@ -156,9 +157,9 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
 
   void _onSingletonPageChange() {
     if (!mounted) return;
-    final targetIndex = singleton.page;
-    if (targetIndex != currentIndex) {
-      _setCurrentIndex(targetIndex, syncSingleton: false);
+    final target = singleton.page;
+    if (target != _current) {
+      _select(target, syncSingleton: false);
       return;
     }
     // Rebuild only when something this scaffold actually renders changed;
@@ -175,8 +176,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   }
 
   String _appBarTitle() {
-    if (currentIndex != 0) return _tabs[currentIndex].label;
-    return _timeGreeting();
+    return _current == AppTab.home ? _timeGreeting() : _tabs[_current]!.label;
   }
 
   /// The Home title. It holds no name, so it fits the bar at large text sizes.
@@ -186,16 +186,16 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     _ => 'Good evening',
   };
 
-  void _setCurrentIndex(int index, {required bool syncSingleton}) {
-    if (index == currentIndex) return;
+  void _select(AppTab tab, {required bool syncSingleton}) {
+    if (tab == _current) return;
 
     setState(() {
-      _previousIndex = currentIndex;
-      _tabTransitionMovesForward = index > currentIndex;
-      currentIndex = index;
-      _openedTabs.add(index);
+      _previous = _current;
+      _tabTransitionMovesForward = tab.index > _current.index;
+      _current = tab;
+      _openedTabs.add(tab);
       if (syncSingleton) {
-        singleton.setPage(index);
+        singleton.setPage(tab);
       }
     });
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -213,9 +213,9 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   /// The guided tour. Every target is on a tab of this shell, so the
   /// overlay that wraps the shell can always spotlight it.
   List<TutorialStep> _buildTutorialSteps() {
-    void showTab(int index) {
+    void showTab(AppTab tab) {
       _popToNavbarRoot();
-      _switchTabForTutorial(index);
+      _switchTabForTutorial(tab);
     }
 
     return <TutorialStep>[
@@ -225,7 +225,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         description:
             'Home shows your medication schedule and activities for today. '
             'You can record a dose from here.',
-        onStepStarted: () => showTab(0),
+        onStepStarted: () => showTab(AppTab.home),
       ),
       TutorialStep(
         targetKey: _logSymptomKey,
@@ -233,7 +233,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         description:
             'Record symptoms whenever you notice them. Select the symptom and '
             "its severity, and add a note if you'd like.",
-        onStepStarted: () => showTab(0),
+        onStepStarted: () => showTab(AppTab.home),
       ),
       TutorialStep(
         targetKey: _addMedicationQuickActionKey,
@@ -241,7 +241,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         description:
             'Add your medications and their schedules here. You can also turn '
             'on reminders for scheduled doses.',
-        onStepStarted: () => showTab(1),
+        onStepStarted: () => showTab(AppTab.health),
       ),
       TutorialStep(
         targetKey: _planCardKey,
@@ -249,7 +249,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
         description:
             'Browse guided exercises, try Motion Coach, review completed '
             'sessions, and set weekly goals.',
-        onStepStarted: () => showTab(2),
+        onStepStarted: () => showTab(AppTab.practice),
       ),
       TutorialStep(
         targetKey: _settingsKey,
@@ -260,7 +260,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
                   'Google, or email to back up your records.'
             : 'Set up reminders, back up your data, or replay this tour.',
         actionLabel: 'Done',
-        onStepStarted: () => showTab(0),
+        onStepStarted: () => showTab(AppTab.home),
       ),
     ];
   }
@@ -310,8 +310,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             child: Padding(
               padding: EdgeInsets.fromLTRB(12, 14, 12, _tabBarBottomGap(media)),
               child: LiquidTabBar(
-                tabs: _tabs,
-                currentIndex: currentIndex,
+                tabs: [for (final tab in AppTab.values) _tabs[tab]!],
+                currentIndex: _current.index,
                 onSelected: _onTabTapped,
                 itemKeys: _navItemKeys,
               ),
@@ -382,7 +382,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       layoutBuilder: (currentChild, _) =>
           currentChild ?? const SizedBox.shrink(),
       child: AppTopBar(
-        key: ValueKey<int>(currentIndex),
+        key: ValueKey<AppTab>(_current),
         large: true,
         title: _appBarTitle(),
         titleKey: _titleKey,
@@ -404,47 +404,39 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     return Stack(
       fit: StackFit.expand,
       children: [
-        for (final index in _openedTabs.toList()..sort())
-          _TabLayer(
-            key: ValueKey<int>(index),
-            progress: _tabFade,
-            isCurrent: index == currentIndex,
-            isLeaving: index == _previousIndex && index != currentIndex,
-            movesForward: _tabTransitionMovesForward,
-            child: _buildTab(index),
-          ),
+        for (final tab in AppTab.values)
+          if (_openedTabs.contains(tab))
+            _TabLayer(
+              key: ValueKey<AppTab>(tab),
+              progress: _tabFade,
+              isCurrent: tab == _current,
+              isLeaving: tab == _previous && tab != _current,
+              movesForward: _tabTransitionMovesForward,
+              child: _buildTab(tab),
+            ),
       ],
     );
   }
 
-  Widget _buildTab(int index) {
-    switch (index) {
-      case 0:
-        return HomeScreen(
-          key: ValueKey<String>('home-tab-$_tourRuns'),
-          nextStepKey: _nextStepKey,
-          logSymptomKey: _logSymptomKey,
-          motionCoachKey: _motionCoachKey,
-        );
-      case 1:
-        return ManageScreen(
-          logSymptomQuickActionKey: _logSymptomQuickActionKey,
-          addMedicationQuickActionKey: _addMedicationQuickActionKey,
-          medicationsToolCardKey: _medicationsToolCardKey,
-        );
-      case 2:
-        return RecoveryScreen(
-          key: PageStorageKey<String>('recovery-tab-$_tourRuns'),
-          planCardKey: _planCardKey,
-        );
-      case 3:
-        return const CommunityScreen();
-      case 4:
-        return const ProfileScreen();
-      default:
-        return const HomeScreen();
-    }
-  }
+  Widget _buildTab(AppTab tab) => switch (tab) {
+    AppTab.home => HomeScreen(
+      key: ValueKey<String>('home-tab-$_tourRuns'),
+      nextStepKey: _nextStepKey,
+      logSymptomKey: _logSymptomKey,
+      motionCoachKey: _motionCoachKey,
+    ),
+    AppTab.health => ManageScreen(
+      logSymptomQuickActionKey: _logSymptomQuickActionKey,
+      addMedicationQuickActionKey: _addMedicationQuickActionKey,
+      medicationsToolCardKey: _medicationsToolCardKey,
+    ),
+    AppTab.practice => RecoveryScreen(
+      key: PageStorageKey<String>('recovery-tab-$_tourRuns'),
+      planCardKey: _planCardKey,
+    ),
+    AppTab.community => const CommunityScreen(),
+    AppTab.profile => const ProfileScreen(),
+  };
 }
 
 /// One tab of the shell. The arriving tab fades in with a short slide, and

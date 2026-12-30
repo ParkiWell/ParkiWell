@@ -13,6 +13,7 @@ import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/recovery_lesson_card.dart';
 import 'package:parkiwell/widgets/session_completion_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -178,33 +179,49 @@ void main() {
   test('history times name the day, and the year only for another year', () {
     final now = DateTime(2026, 12, 28, 19);
     expect(
-      formatHistoryTime(DateTime(2026, 12, 28, 7, 5), now),
+      formatHistoryTime(DateTime(2026, 12, 28, 7, 5), now, is24Hour: false),
       'Today, 7:05 AM',
     );
     expect(
-      formatHistoryTime(DateTime(2026, 12, 27, 0, 30, 9), now),
+      formatHistoryTime(DateTime(2026, 12, 27, 0, 30, 9), now, is24Hour: false),
       'Yesterday, 12:30 AM',
     );
     expect(
-      formatHistoryTime(DateTime(2026, 12, 26, 18, 45, 9), now),
+      formatHistoryTime(
+        DateTime(2026, 12, 26, 18, 45, 9),
+        now,
+        is24Hour: false,
+      ),
       'Sat, Dec 26, 6:45 PM',
     );
     expect(
-      formatHistoryTime(DateTime(2025, 12, 26, 12, 1), now),
-      'Fri, Dec 26, 2025, 12:01 PM',
+      formatHistoryTime(DateTime(2025, 12, 26, 12, 1), now, is24Hour: false),
+      'Dec 26, 2025, 12:01 PM',
     );
     // A session logged for a day has no time, and none is made up.
     expect(
-      formatHistoryTime(completionOn(DateTime(2025, 12, 26)), now),
-      'Fri, Dec 26, 2025',
+      formatHistoryTime(
+        completionOn(DateTime(2025, 12, 26)),
+        now,
+        is24Hour: false,
+      ),
+      'Dec 26, 2025',
     );
     expect(
-      formatHistoryTime(DateTime(2026, 12, 26, 18, 45, 0, 0, 7), now),
+      formatHistoryTime(
+        DateTime(2026, 12, 26, 18, 45, 0, 0, 7),
+        now,
+        is24Hour: false,
+      ),
       'Sat, Dec 26, 6:45 PM',
     );
-    expect(formatHistoryTime(null, now), 'Date unavailable');
-    expect(formatRecoveryDate(DateTime(2026, 3, 4), now), 'March 4');
-    expect(formatRecoveryDate(DateTime(2025, 3, 4), now), 'March 4, 2025');
+    expect(
+      formatHistoryTime(DateTime(2026, 12, 28, 19, 29), now, is24Hour: true),
+      'Today, 19:29',
+    );
+    expect(formatHistoryTime(null, now, is24Hour: false), 'Date unavailable');
+    expect(nearOrCalendarDay(DateTime(2026, 3, 4), now), 'March 4');
+    expect(nearOrCalendarDay(DateTime(2025, 3, 4), now), 'March 4, 2025');
   });
 
   test('a saved Motion Coach title loses its prefix in either spelling', () {

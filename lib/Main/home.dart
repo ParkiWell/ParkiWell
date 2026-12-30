@@ -18,7 +18,7 @@ import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
@@ -205,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openPractice() {
     HapticUtils.selectionClick();
-    _store.setPage(2);
+    _store.setPage(AppTab.practice);
   }
 
   late final HomeActions _actions = HomeActions(

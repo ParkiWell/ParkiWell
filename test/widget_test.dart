@@ -45,9 +45,8 @@ void main() {
     singleton.name = '[Name]';
     singleton.email = '[Email]';
     singleton.firstTime = true;
-    singleton.page = 0;
+    singleton.page = AppTab.home;
     singleton.currentURL = '';
-    singleton.exerNum = 0;
     singleton.postNum = 0;
     singleton.recoverySessions.clear();
     singleton.weeklySpeechExerciseGoal = 4;
@@ -204,7 +203,6 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
 
     expect(singleton.totalRecoverySessions, equals(1));
-    expect(singleton.recoveryProgress, equals(0.125));
 
     await tester.tap(find.text('History').first);
     await tester.pump(const Duration(milliseconds: 240));

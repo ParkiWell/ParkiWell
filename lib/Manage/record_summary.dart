@@ -14,12 +14,11 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceShadow;
 import '../widgets/modern_button.dart';
-import 'day_words.dart';
 import 'health_records.dart';
 import 'saved_symptom.dart';
 

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/weekly_goal.dart' show sessionCount;
-import 'recovery_data.dart';
 
 /// The last four weeks as a calendar with every practice day filled in.
 ///
@@ -55,7 +55,7 @@ class PracticeCalendar extends StatelessWidget {
           '$headline. $period',
           if (practiced.isNotEmpty)
             practiced.reversed
-                .map((day) => '${monthNames[day.month - 1]} ${day.day}')
+                .map((day) => '${logMonthNames[day.month - 1]} ${day.day}')
                 .join(', '),
         ].join('. '),
         excludeSemantics: true,

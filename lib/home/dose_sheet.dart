@@ -2,16 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/day_words.dart' show shortDayLabel;
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/modern_button.dart';
 import 'dose_recorder.dart';
 import 'dose_time_fields.dart';
 import 'dose_words.dart';
-import 'home_clock.dart';
 
 /// What the person chose in the dose sheet.
 class DoseAnswer {

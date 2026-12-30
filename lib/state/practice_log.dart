@@ -178,14 +178,6 @@ class PracticeLog {
     from: _startOfWeek(DateTime.now()),
   );
 
-  double get recoveryProgress {
-    final totalGoal = weeklyPhysicalExerciseGoal + weeklySpeechExerciseGoal;
-    if (totalGoal == 0) return 0;
-    final completed =
-        weeklyPhysicalExerciseSessions + weeklySpeechExerciseSessions;
-    return (completed / totalGoal).clamp(0, 1).toDouble();
-  }
-
   DateTime _startOfWeek(DateTime date) {
     final local = DateTime(date.year, date.month, date.day);
     return local.subtract(Duration(days: local.weekday - DateTime.monday));

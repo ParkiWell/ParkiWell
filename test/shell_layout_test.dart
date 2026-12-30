@@ -30,7 +30,7 @@ void main() {
   setUp(() {
     singleton.firstTime = false;
     singleton.name = 'Janet Rivera';
-    singleton.page = 0;
+    singleton.page = AppTab.home;
   });
 
   Future<void> pumpShell(
@@ -194,7 +194,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await pumpShell(tester, size: size, textScale: scale);
       for (final (index, tab) in tabs.indexed) {
-        singleton.setPage(index);
+        singleton.setPage(AppTab.values[index]);
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
         final layer = find.byWidgetPredicate(

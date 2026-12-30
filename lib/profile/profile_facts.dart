@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-import '../Recovery/recovery_data.dart' show WeekProgress, formatRecoveryDate;
+import '../Recovery/recovery_data.dart' show WeekProgress;
 import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
 
 /// What the Profile tab says about the person's records, worked out once
 /// for each change to them.
@@ -87,11 +88,11 @@ class ProfileFacts {
 
   String? lastSymptomLine(DateTime now) => lastSymptom == null
       ? null
-      : 'Last entry: ${formatRecoveryDate(lastSymptom!, now)}';
+      : 'Last entry: ${nearOrCalendarDay(lastSymptom!, now)}';
 
   String? lastSessionLine(DateTime now) => lastSession == null
       ? null
-      : 'Last session: ${formatRecoveryDate(lastSession!, now)}';
+      : 'Last session: ${nearOrCalendarDay(lastSession!, now)}';
 
   /// The first two names, and how many more there are. A medication with two
   /// schedules is named once.

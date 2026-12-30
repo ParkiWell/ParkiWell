@@ -7,6 +7,7 @@ import '../motion_coach/motion_session_history.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
@@ -102,8 +103,8 @@ class _MonthHeading extends StatelessWidget {
     final name = date == null
         ? 'Date unavailable'
         : date.year == DateTime.now().year
-        ? monthNames[date.month - 1]
-        : '${monthNames[date.month - 1]} ${date.year}';
+        ? logMonthNames[date.month - 1]
+        : '${logMonthNames[date.month - 1]} ${date.year}';
     return Padding(
       padding: const EdgeInsets.only(
         top: AppSpace.section,
@@ -183,7 +184,11 @@ class _HistoryRow extends StatelessWidget {
                     MetadataLine([
                       // Stands in for the icon, which large text replaces.
                       if (large) entry.kind.label,
-                      formatHistoryTime(entry.completedAt),
+                      formatHistoryTime(
+                        entry.completedAt,
+                        DateTime.now(),
+                        is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                      ),
                     ]),
                     if (result case final record?)
                       _ResultButton(

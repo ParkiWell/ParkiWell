@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../Recovery/recovery_data.dart' show WeekProgress;
 import '../services/care_focus.dart';
-import '../settings/friendly_dates.dart' show counted;
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';

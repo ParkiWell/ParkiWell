@@ -42,9 +42,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Width limit that matches the Home tab on tablets.
   static const double _maxContentWidth = 760;
 
-  static const int _recoveryTab = 2;
-  static const int _communityTab = 3;
-
   final _singleton = Singleton();
   late final AppLifecycleListener _lifecycle;
   late _ProfileVersion _version = _readVersion();
@@ -199,7 +196,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onSymptoms: () => _open(
                     facts.symptoms == 0 ? '/editLogScreen' : '/logScreen',
                   ),
-                  onPractice: () => _singleton.setPage(_recoveryTab),
+                  onPractice: () => _singleton.setPage(AppTab.practice),
                 ),
                 if (!guest) ...[
                   const SizedBox(height: AppSpace.tight),
@@ -209,7 +206,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         title: 'Community posts',
                         subtitle: _version.posts == 0 ? 'No posts yet' : null,
                         value: _version.posts == 0 ? null : '${_version.posts}',
-                        onTap: () => _singleton.setPage(_communityTab),
+                        onTap: () => _singleton.setPage(AppTab.community),
                       ),
                     ],
                   ),

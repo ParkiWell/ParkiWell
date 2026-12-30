@@ -14,10 +14,11 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
-import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 /// Opens the system file picker. Returns null when the person cancels.
@@ -371,7 +372,7 @@ class _Contents extends StatelessWidget {
           child: SettingsText(
             [
               if (exportedAt != null)
-                'This backup was exported ${relativeMoment(exportedAt, now)}'
+                'This backup was exported ${relativeMoment(exportedAt, now, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context))}'
                     '${file.name == null ? '' : ' by ${file.name}'}.',
               if (!file.isComplete)
                 'Some records were not available at that time and are missing '
@@ -393,7 +394,7 @@ class _Contents extends StatelessWidget {
                   subtitle: [
                     ?_period(kind, file.of(kind)),
                     if (kind == RecordKind.medications && addsMedications)
-                      listed([
+                      joinWords([
                         for (final record in plan.added[kind]!)
                           record['name'] as String,
                       ]),
@@ -457,7 +458,7 @@ class _Result extends StatelessWidget {
       lines: [
         added.isEmpty
             ? 'Your profile was updated from the file.'
-            : '${sentence(listed(added))} '
+            : '${sentence(joinWords(added))} '
                   '${plan.addedRecords == 1 ? 'was' : 'were'} added to this '
                   'device.',
         if (tooMany > 0)

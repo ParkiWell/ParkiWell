@@ -157,6 +157,7 @@ class _BackupPageState extends State<BackupPage> {
     final status = describeBackup(
       account,
       DateTime.now(),
+      is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
       lastAttemptFailed: _lastAttemptFailed,
     );
     final guest = account.isGuest;

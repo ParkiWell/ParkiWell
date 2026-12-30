@@ -7,9 +7,10 @@ import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
-import 'friendly_dates.dart';
 import 'reminder_time_sheet.dart';
 import 'settings_widgets.dart';
 

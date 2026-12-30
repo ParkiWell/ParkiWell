@@ -6,9 +6,9 @@ import '../services/dose_changes.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/app_feedback.dart';
 import 'dose_words.dart';
-import 'home_clock.dart';
 
 export '../services/dose_changes.dart' show DoseMark, DoseResult;
 
@@ -48,7 +48,7 @@ class DoseReceipt {
       DoseMark.taken when time == null => '$names marked as taken',
       DoseMark.taken =>
         '$names marked as taken at ${clockTime(context, time!)}'
-            '${DateUtils.isSameDay(time, at) ? '' : ' on ${dateWords(time, at)}'}',
+            '${DateUtils.isSameDay(time, at) ? '' : ' on ${shortDate(time, at)}'}',
     };
   }
 }

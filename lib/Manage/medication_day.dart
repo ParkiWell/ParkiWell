@@ -4,7 +4,8 @@ import '../services/medication_reminder_service.dart';
 import '../services/record_rows.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
-import 'day_words.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 
 /// The doses to act on or to expect next. They share one planned time, or
 /// it is a single group without a set time.
@@ -177,12 +178,7 @@ class NextDose {
   /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
   String describe(BuildContext context) {
     final now = DateTime.now();
-    final days = DateTime.utc(
-      at.year,
-      at.month,
-      at.day,
-    ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-    final when = switch (days) {
+    final when = switch (daysFrom(now, at)) {
       1 => 'tomorrow',
       // A week ahead, the name of the day alone could also mean today.
       7 => 'on ${dayLabel(at, now)}',

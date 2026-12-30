@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import 'dose_legend.dart';
-import 'home_clock.dart';
 
 /// The doses of this week with all medications together.
 class DoseWeekChart extends StatelessWidget {
