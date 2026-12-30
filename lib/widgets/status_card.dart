@@ -92,7 +92,7 @@ class StatusCard extends StatelessWidget {
                       WholeWordText(title, style: textTheme.titleLarge),
                       for (final line in lines) ...[
                         const SizedBox(height: AppSpace.s1),
-                        Text(line, style: textTheme.bodyMedium),
+                        WholeWordText(line, style: textTheme.bodyMedium),
                       ],
                     ],
                   ),

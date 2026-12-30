@@ -58,10 +58,19 @@ final RegExp _wordEnd = RegExp(r'\s+|(?<=\p{L}-)(?=\p{L})', unicode: true);
 /// A title that wraps between words. It grows with the text size of the phone
 /// and stops where its longest word fills the line.
 class WholeWordText extends StatelessWidget {
-  const WholeWordText(this.text, {super.key, this.style, this.maxHeight});
+  const WholeWordText(
+    this.text, {
+    super.key,
+    this.style,
+    this.maxHeight,
+    this.semanticsLabel,
+  });
 
   final String text;
   final TextStyle? style;
+
+  /// Read in place of [text].
+  final String? semanticsLabel;
 
   /// With large text, the title also stops growing at this height, so that the
   /// button under it stays in the first view. It keeps at least 1.6 times its
@@ -73,7 +82,9 @@ class WholeWordText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Words are far narrower than the screen at ordinary sizes.
-    if (!usesLargeText(context)) return Text(text, style: style);
+    if (!usesLargeText(context)) {
+      return Text(text, style: style, semanticsLabel: semanticsLabel);
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final scaler = wholeWordScaler(
@@ -85,6 +96,7 @@ class WholeWordText extends StatelessWidget {
         return Text(
           text,
           style: style,
+          semanticsLabel: semanticsLabel,
           textScaler: maxHeight == null
               ? scaler
               : _within(context, scaler, box.maxWidth, maxHeight!),
@@ -348,7 +360,7 @@ class MetadataLine extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => WholeWordText(
     facts.join(usesLargeText(context) ? '\n' : ' · '),
     // The dot would be read aloud as a word.
     semanticsLabel: facts.join(', '),
