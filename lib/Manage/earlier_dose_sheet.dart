@@ -9,6 +9,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'choice_tile.dart';
 import 'medication_day.dart';
 
@@ -124,10 +125,7 @@ class _EarlierDoseState extends State<_EarlierDose> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text('Record an earlier dose', style: textTheme.headlineSmall),
-        ),
+        const SheetTitle('Record an earlier dose'),
         const SizedBox(height: AppSpace.s2),
         Text(widget.entry.name, style: textTheme.bodyLarge),
         const SizedBox(height: AppSpace.s6),

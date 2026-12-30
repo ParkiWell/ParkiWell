@@ -2,9 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
-import 'liquid_glass.dart' show DockGround;
+import 'liquid_glass.dart' show DockGround, GlassIconButton;
 
 /// The frame of a bottom sheet: a grab handle, a title, scrolling content,
 /// and an action that stays in view under it.
@@ -19,12 +20,17 @@ class SheetFrame extends StatelessWidget {
   final Widget child;
   final Widget? action;
 
+  /// False when [action] or [child] has a "Cancel" or "Back" button, so that the
+  /// sheet has one way out and not two.
+  final bool showsClose;
+
   const SheetFrame({
     super.key,
     required this.title,
     required this.child,
     this.description,
     this.action,
+    this.showsClose = true,
   });
 
   @override
@@ -41,16 +47,10 @@ class SheetFrame extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Center(child: _SheetHandle()),
-        const SizedBox(height: AppSpace.s6),
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 2),
-            style: textTheme.headlineSmall,
-          ),
+        SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.s6),
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2,
+          child: SheetTitle(title, showsClose: showsClose),
         ),
         if (description != null) ...[
           const SizedBox(height: AppSpace.s2),
@@ -59,7 +59,7 @@ class SheetFrame extends StatelessWidget {
             style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
           ),
         ],
-        const SizedBox(height: AppSpace.card),
+        SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.card),
         Flexible(child: _FadedEnd(child: child)),
         if (action != null) ...[const SizedBox(height: AppSpace.card), action!],
       ],
@@ -83,6 +83,65 @@ class SheetFrame extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The title of a sheet with a button that closes it.
+///
+/// A tall sheet leaves little space around it to tap, and a drag is hard with a
+/// tremor, so the way out is a button in view.
+class SheetTitle extends StatelessWidget {
+  const SheetTitle(this.title, {super.key, this.showsClose = true});
+
+  final String title;
+
+  /// False while the sheet has a "Cancel" or "Back" button.
+  final bool showsClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.headlineSmall!;
+    final text = Semantics(
+      header: true,
+      // Beside the button, the name of a medication can be too long for the
+      // line at an ordinary text size too.
+      child: LayoutBuilder(
+        builder: (context, box) => Text(
+          title,
+          style: style,
+          textScaler: wholeWordScaler(
+            context,
+            texts: [title],
+            style: style,
+            width: box.maxWidth,
+          ),
+        ),
+      ),
+    );
+    if (!showsClose) return text;
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            // The first line stands beside the middle of the button.
+            padding: EdgeInsets.only(
+              top: math.max(0, (AppSpace.target - line) / 2),
+            ),
+            child: text,
+          ),
+        ),
+        const SizedBox(width: AppSpace.s3),
+        GlassIconButton(
+          icon: AppIcons.close,
+          tooltip: 'Close',
+          // A form with changes asks before it closes.
+          onPressed: () => Navigator.maybePop(context),
+        ),
+      ],
     );
   }
 }
