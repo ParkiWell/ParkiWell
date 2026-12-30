@@ -411,6 +411,43 @@ void main() {
       singleton.recoverySessions.clear();
     });
 
+    testWidgets('an older video never passes for a session of today', (
+      tester,
+    ) async {
+      await openReport(
+        tester,
+        exercise: _reach,
+        source: MotionVideoSource.other,
+        recordedNow: false,
+      );
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      expect(
+        find.textContaining(RegExp('^Video added: Today')),
+        findsOneWidget,
+      );
+      await leave(tester);
+
+      // The same report from the history, as it was stored.
+      final MotionSessionRecord stored = MotionSessionRecord.fromJson(
+        history.entries.single.toLocalJson(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: StoredMotionReportScreen(record: stored, history: history),
+        ),
+      );
+      await settle(tester);
+      expect(find.textContaining(RegExp('^Today')), findsNothing);
+      expect(
+        find.textContaining(RegExp('^Video added: Today')),
+        findsOneWidget,
+      );
+      expect(history.sessionsThisWeek(), 0);
+      expect(history.lastPracticeOf(_reach), isNull);
+    });
+
     testWidgets('tells the person about others and a cut video', (
       tester,
     ) async {

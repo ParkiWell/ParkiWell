@@ -44,7 +44,6 @@ class MotionReportPage extends StatefulWidget {
     this.guidePose,
     this.poseAt,
     this.notes = const <String>[],
-    this.showsDate = true,
     this.onShare,
   });
 
@@ -71,9 +70,6 @@ class MotionReportPage extends StatefulWidget {
 
   /// Facts about the video that affect how far to trust the result.
   final List<String> notes;
-
-  /// False for a video from the library, which can show an earlier day.
-  final bool showsDate;
 
   /// Keeps a recording that is deleted with this page, or null when there is
   /// none.
@@ -166,7 +162,6 @@ class _MotionReportPageState extends State<MotionReportPage> {
                 exercise: widget.title,
                 report: report,
                 record: widget.record,
-                showsDate: widget.showsDate,
               ),
             ),
             for (final String note in <String>[
@@ -319,13 +314,11 @@ class _Summary extends StatelessWidget {
     required this.exercise,
     required this.report,
     required this.record,
-    required this.showsDate,
   });
 
   final String exercise;
   final SessionReport report;
   final MotionSessionRecord record;
-  final bool showsDate;
 
   static String _duration(int seconds) {
     String count(int value, String unit) =>
@@ -360,13 +353,8 @@ class _Summary extends StatelessWidget {
           const SizedBox(height: AppSpace.s1),
           Text(reason, style: text.bodyLarge),
         ],
-        if (showsDate) ...<Widget>[
-          const SizedBox(height: AppSpace.s1),
-          Text(
-            sessionTimeLabel(context, record.completedAt),
-            style: text.bodyMedium,
-          ),
-        ],
+        const SizedBox(height: AppSpace.s1),
+        Text(recordTimeLabel(context, record), style: text.bodyMedium),
       ],
     );
   }

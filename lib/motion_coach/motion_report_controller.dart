@@ -384,6 +384,7 @@ class MotionReportController extends ChangeNotifier {
       exerciseId: exercise.exerciseId,
       exerciseTitle: exercise.shortTitle,
       completedAt: _completedAt,
+      isDateKnown: request.recordedNow,
       assessed: repetitions.isNotEmpty,
       coverage: coverage,
       completedRepetitions: completed,
