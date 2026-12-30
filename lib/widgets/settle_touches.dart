@@ -19,9 +19,10 @@ class SettleTouches extends StatefulWidget {
     this.duration = kTouchSettle,
   }) : _afterReturn = false;
 
-  /// Pauses while a page above this one is leaving and for [duration] after
-  /// it has gone. Two pages can have a button in one place, and a second tap
-  /// would go through the leaving page to the button below.
+  /// Pauses while a page above this one is leaving, and for [duration] from the
+  /// moment it starts to leave if that is longer. Two pages can have a button in
+  /// one place, and a second tap would go through the leaving page to the button
+  /// below.
   const SettleTouches.afterReturn({super.key, required this.child})
     : trigger = null,
       duration = kTouchSettle,
@@ -42,6 +43,10 @@ class _SettleTouchesState extends State<SettleTouches>
   /// the call that opened it, and a slow first frame would use up the pause.
   late final AnimationController _pause;
   Animation<double>? _pageAbove;
+
+  /// Whether the page above is on its way out. A finger that drags it back does
+  /// not count, because the person can still let it return.
+  bool _isLeaving = false;
 
   bool get _holdsTouches =>
       _pause.isAnimating || !(_pageAbove?.isDismissed ?? true);
@@ -75,7 +80,11 @@ class _SettleTouchesState extends State<SettleTouches>
   }
 
   void _onPageAbove(AnimationStatus status) {
-    if (status.isDismissed) _pause.forward(from: 0);
+    final wasLeaving = _isLeaving;
+    _isLeaving = status == AnimationStatus.reverse;
+    // A page can also go at once, or under the finger that dragged it out.
+    final isGone = status.isDismissed && !wasLeaving;
+    if (_isLeaving || isGone) _pause.forward(from: 0);
   }
 
   @override
