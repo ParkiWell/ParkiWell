@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/recovery.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_routine_save.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -131,6 +134,30 @@ void main() {
     });
 
     test(
+      'an exercise without the camera survives the same round trip',
+      () async {
+        final String id = await logManualExercise(sitToStandExercise);
+        final Map<String, dynamic> before = <String, dynamic>{
+          ...singleton.recoverySessions.single,
+        };
+        expect(before['id'], id);
+        expect(
+          manualExerciseFor(before['video_id'] as String),
+          same(sitToStandExercise),
+        );
+        final String backup = await singleton.exportBackupJson();
+        singleton.recoverySessions.clear();
+
+        expect(await singleton.importBackupJson(backup), isTrue);
+        final Map<String, dynamic> after = singleton.recoverySessions
+            .singleWhere((Map<String, dynamic> session) => session['id'] == id);
+        expect(after['video_id'], before['video_id']);
+        expect(after['title'], 'Motion coach: Sit to stand');
+        expect(after['type'], Singleton.recoveryTypePhysical);
+      },
+    );
+
+    test(
       'YouTube sessions still normalize through the same round trip',
       () async {
         await singleton.recordPhysicalExerciseSession('AZV3_NfcpVs');
@@ -147,6 +174,51 @@ void main() {
         );
       },
     );
+  });
+
+  testWidgets('an open history links to a result once it arrives', (
+    tester,
+  ) async {
+    const id = '7deb310c-4d3b-4295-b84f-e760edbe8119';
+    // The encrypted cache writes in real time.
+    await tester.runAsync(
+      () => singleton.recordMotionCoachSession(
+        routineId: 'seated_foundation',
+        title: 'Motion coach: Seated foundation',
+        recordId: id,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: const Scaffold(body: RecoveryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seated foundation'), findsOneWidget);
+    expect(find.text('View results'), findsNothing);
+
+    await tester.runAsync(
+      () => MotionSessionHistory.shared.add(
+        MotionSessionRecord.fromMotionCheck(
+          id: id,
+          exerciseId: seatedArmRaiseExercise.exerciseId,
+          exerciseTitle: 'Arm raises',
+          completedAt: DateTime.now(),
+          assessed: false,
+          coverage: 1,
+          completedRepetitions: 3,
+          targetRepetitions: 3,
+          engineVersion: '0.5.0',
+          repetitions: const <MotionSessionRep>[],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('View results'), findsOneWidget);
+    await tester.runAsync(MotionSessionHistory.shared.clear);
   });
 
   testWidgets('a session logged by hand can be undone', (tester) async {
