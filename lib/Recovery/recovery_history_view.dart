@@ -98,11 +98,13 @@ class _RecoveryHistoryViewState extends State<RecoveryHistoryView> {
       ],
     );
     if (chosen == null || !mounted) return;
-    setState(() {
-      _group = chosen.value;
-      _read();
-    });
+    _show(chosen.value);
   }
+
+  void _show(HistoryGroup? group) => setState(() {
+    _group = group;
+    _read();
+  });
 
   /// The number of rows. A session of the weekly goal can stand for several
   /// exercises, so the rows have a word of their own.
@@ -172,8 +174,14 @@ class _RecoveryHistoryViewState extends State<RecoveryHistoryView> {
         FilterField(
           label: 'Type',
           value: _group?.label ?? 'All practice',
+          isActive: _group != null,
           onTap: _chooseGroup,
         ),
+        if (_group case final group?)
+          FilteredCount(
+            _entryCount(_counts[group] ?? 0),
+            onClear: () => _show(null),
+          ),
       ],
       if (_counts.containsKey(HistoryGroup.motionCoach) &&
           (_group == null || _group == HistoryGroup.motionCoach)) ...[

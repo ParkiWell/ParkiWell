@@ -173,6 +173,43 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a second tap on a view switch reaches nothing in the new view', (
+    tester,
+  ) async {
+    var index = 0;
+    final pressed = <int>[];
+    await pumpOnPhone(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => Scaffold(
+          body: FloatingTabsView(
+            labels: const ['Plan', 'History'],
+            index: index,
+            onChanged: (next) => setState(() => index = next),
+            semanticLabel: 'View',
+            child: Center(
+              key: ValueKey(index),
+              child: TextButton(
+                onPressed: () => pressed.add(index),
+                child: Text('Button $index'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Button 0'));
+    await tester.tap(find.text('History'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Button 1'), warnIfMissed: false);
+    expect(pressed, [0]);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Button 1'));
+    expect(pressed, [0, 1]);
+  });
+
   for (final scale in [1.0, largestText]) {
     testWidgets('no item rests behind a bar of the app at $scale', (
       tester,
