@@ -27,9 +27,9 @@ enum _EmailLink {
     result: 'you will receive a link to reset your password',
   ),
   verification(
-    title: 'Verify your email address',
+    title: 'Confirm your email address',
     action: 'Send a new link',
-    condition: 'still needs to be verified',
+    condition: 'still needs to be confirmed',
     result: 'you will receive a new link',
   );
 

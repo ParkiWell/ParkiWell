@@ -67,7 +67,10 @@ void main() {
       final result = moderation.moderateContent('This app is shit');
 
       expect(result.isApproved, isFalse);
-      expect(result.rejectionReason, contains('community guidelines'));
+      expect(
+        result.rejectionReason,
+        contains("isn't allowed in the community"),
+      );
     });
 
     test('blocked crisis post still carries support resources', () {
@@ -76,7 +79,10 @@ void main() {
       );
 
       expect(result.isApproved, isFalse);
-      expect(result.rejectionReason, contains('community guidelines'));
+      expect(
+        result.rejectionReason,
+        contains("isn't allowed in the community"),
+      );
       expect(result.crisisDetected, isTrue);
       expect(result.supportMessage, ContentModerationService.crisisMessage);
     });

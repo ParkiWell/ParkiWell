@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../Manage/record_summary.dart';
+import '../legal/legal_consent.dart' show AccountConsentForm;
 import '../legal/legal_document.dart' show legalContactEmail;
+import '../legal/legal_update_screen.dart' show agreeToAccountStorage;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -19,7 +20,7 @@ import 'restore_page.dart';
 import 'settings_widgets.dart';
 import 'sign_out.dart' show leaveAccount;
 
-/// The state of the backup with the action it calls for, and backup files the
+/// Where the records are, the action that keeps them, and the backup files a
 /// person keeps on their own.
 class BackupPage extends StatefulWidget {
   final AccountReader readAccount;
@@ -78,6 +79,29 @@ class _BackupPageState extends State<BackupPage> {
       _lastAttemptFailed = !done;
       _account = widget.readAccount();
     });
+  }
+
+  /// Asks for the consent that the backup waits for, and then backs up.
+  Future<void> _turnOnBackup() async {
+    final agreed = await openSettingsPage<bool>(
+      context,
+      Builder(
+        builder: (page) => AppPage(
+          title: 'Online backup',
+          body: SettingsScroll(
+            children: [
+              AccountConsentForm(
+                isMember: true,
+                onAgreed: () => Navigator.pop(page, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (agreed != true) return;
+    await agreeToAccountStorage();
+    if (mounted) await _backUpNow();
   }
 
   /// Keeps the records here and stops using the account.
@@ -144,6 +168,79 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
+  /// What the person can do about [status], the main answer first. When records
+  /// exist only here, that is the way to keep them.
+  List<Widget> _actions(BackupStatus status) {
+    final account = _account;
+    ModernButton button(
+      String text,
+      VoidCallback onPressed, {
+      bool isOutlined = false,
+      bool isLoading = false,
+    }) => ModernButton(
+      text: text,
+      onPressed: onPressed,
+      isOutlined: isOutlined,
+      isLoading: isLoading,
+    );
+    final backUp = button(
+      account.unopened || account.deletion == DeletionState.unconfirmed
+          ? 'Check again'
+          : status.state == BackupState.attention
+          ? 'Try again'
+          : 'Back up now',
+      _backUpNow,
+      // Neither has anything for the person to do now.
+      isOutlined: status.state == BackupState.upToDate || !account.online,
+      isLoading: account.syncing,
+    );
+    // The Builder gives the share sheet the button it belongs to.
+    Widget export({bool isOutlined = false}) => Builder(
+      builder: (context) => button(
+        'Export a backup file',
+        () => saveBackupFile(context),
+        isOutlined: isOutlined,
+      ),
+    );
+    return [
+      if (account.saveFailed)
+        export()
+      else if (account.isGuest) ...[
+        // An account does not help with records that can't be opened.
+        if (account.accountsAvailable && !account.unopened)
+          button(
+            'Create an account',
+            () => openSettingsPage<bool>(context, const AccountScreen()),
+          ),
+        export(isOutlined: account.accountsAvailable || account.unopened),
+      ] else if (account.deletion == DeletionState.gone)
+        button('Continue without an account', _leaveAccount)
+      else if (!account.signedIn)
+        button(
+          'Sign in again',
+          () => openSettingsPage<bool>(
+            context,
+            const AccountScreen(startInSignIn: true),
+          ),
+        )
+      else if (!account.storageAllowed)
+        button('Turn on online backup', _turnOnBackup)
+      else
+        backUp,
+      if (account.mayLeaveAccount && account.deletion != DeletionState.gone)
+        TextActionButton(
+          text: 'Continue without an account',
+          onPressed: _leaveAccount,
+        ),
+      if (account.refused > 0)
+        TextActionButton(
+          text: 'View backup details',
+          onPressed: () =>
+              openSettingsPage<void>(context, const RefusedChangesPage()),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = _account;
@@ -153,7 +250,6 @@ class _BackupPageState extends State<BackupPage> {
       is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
       lastAttemptFailed: _lastAttemptFailed,
     );
-    final guest = account.isGuest;
 
     return AppPage(
       title: 'Backup and data',
@@ -162,8 +258,9 @@ class _BackupPageState extends State<BackupPage> {
           const LeftBehindNotice(),
           StatusCard(
             title: status.title,
-            lines: [status.detail],
+            lines: [...status.detail.split('\n'), ?status.checked],
             isLive: true,
+            leadsWithActions: true,
             tone: switch (status.state) {
               BackupState.attention => StatusTone.attention,
               BackupState.upToDate => StatusTone.done,
@@ -175,53 +272,7 @@ class _BackupPageState extends State<BackupPage> {
               BackupState.waiting => AppIcons.clock,
               _ => null,
             },
-            actions: [
-              if (guest) ...[
-                if (account.accountsAvailable)
-                  ModernButton(
-                    text: 'Create an account',
-                    onPressed: () =>
-                        openSettingsPage<bool>(context, const AccountScreen()),
-                  ),
-              ] else if (account.deletion == DeletionState.gone)
-                ModernButton(
-                  text: 'Continue without an account',
-                  onPressed: _leaveAccount,
-                )
-              else if (account.signedIn)
-                ModernButton(
-                  text:
-                      account.unopened ||
-                          account.deletion == DeletionState.unconfirmed
-                      ? 'Check again'
-                      : 'Back up now',
-                  isOutlined: status.state == BackupState.upToDate,
-                  isLoading: account.syncing,
-                  onPressed: _backUpNow,
-                )
-              else
-                ModernButton(
-                  text: 'Sign in again',
-                  onPressed: () => openSettingsPage<bool>(
-                    context,
-                    const AccountScreen(startInSignIn: true),
-                  ),
-                ),
-              if (account.mayLeaveAccount &&
-                  account.deletion != DeletionState.gone)
-                TextActionButton(
-                  text: 'Continue without an account',
-                  onPressed: _leaveAccount,
-                ),
-              if (account.refused > 0)
-                TextActionButton(
-                  text: 'View backup details',
-                  onPressed: () => openSettingsPage<void>(
-                    context,
-                    const RefusedChangesPage(),
-                  ),
-                ),
-            ],
+            actions: _actions(status),
           ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
@@ -231,31 +282,19 @@ class _BackupPageState extends State<BackupPage> {
                       'device, so a file exported here does not contain them.'
                 : null,
             children: [
-              // The Builder gives the share sheet the row it belongs to.
-              Builder(
-                builder: (context) => ValueRow(
-                  title: 'Export a backup file',
-                  onTap: () => saveBackupFile(context),
+              // The card above already offers it when it is the way to keep the
+              // records.
+              if (!account.isGuest && !account.saveFailed)
+                Builder(
+                  builder: (context) => ValueRow(
+                    title: 'Export a backup file',
+                    onTap: () => saveBackupFile(context),
+                  ),
                 ),
-              ),
               ValueRow(
                 title: 'Restore from a backup file',
                 onTap: () =>
                     openSettingsPage<void>(context, const RestorePage()),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.section),
-          GroupedSection(
-            header: 'Health summary',
-            children: [
-              ValueRow(
-                title: 'Share a summary',
-                subtitle: 'A text summary for you or your care team.',
-                onTap: () => openSettingsPage<void>(
-                  context,
-                  const RecordSummaryScreen(),
-                ),
               ),
             ],
           ),

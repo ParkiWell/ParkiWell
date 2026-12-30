@@ -16,15 +16,7 @@ class QuickActions extends StatelessWidget {
   final List<HomeTile> tiles;
   final ValueChanged<HomeTile> onOpen;
 
-  /// Tour target on the tile that logs a symptom.
-  final GlobalKey? logSymptomKey;
-
-  const QuickActions({
-    super.key,
-    required this.tiles,
-    required this.onOpen,
-    this.logSymptomKey,
-  });
+  const QuickActions({super.key, required this.tiles, required this.onOpen});
 
   @override
   Widget build(BuildContext context) =>
@@ -42,7 +34,6 @@ class QuickActions extends StatelessWidget {
     final children = [
       for (final tile in tiles)
         _ActionTile(
-          key: tile == HomeTile.logSymptom ? logSymptomKey : null,
           tile: tile,
           isUpright: sideBySide,
           onPressed: () => onOpen(tile),
@@ -80,7 +71,6 @@ class _ActionTile extends StatefulWidget {
   final VoidCallback onPressed;
 
   const _ActionTile({
-    super.key,
     required this.tile,
     required this.isUpright,
     required this.onPressed,

@@ -32,6 +32,7 @@ class LeftBehindNotice extends StatelessWidget {
             },
             tone: StatusTone.attention,
             isLive: true,
+            leadsWithActions: true,
             lines: [
               switch (leftBehind) {
                 LeftBehind.records =>

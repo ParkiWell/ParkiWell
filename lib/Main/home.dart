@@ -53,16 +53,8 @@ import '../widgets/weekly_goal.dart' show WeeklyGoalProgress;
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    this.nextStepKey,
-    this.logSymptomKey,
-    this.motionCoachKey,
     @visibleForTesting this.readClock = DateTime.now,
   });
-
-  /// Tutorial targets.
-  final GlobalKey? nextStepKey;
-  final GlobalKey? logSymptomKey;
-  final GlobalKey? motionCoachKey;
 
   final DateTime Function() readClock;
 
@@ -357,11 +349,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         lead,
       ],
       gap,
-      QuickActions(
-        tiles: layout.tiles,
-        logSymptomKey: widget.logSymptomKey,
-        onOpen: _openTile,
-      ),
+      QuickActions(tiles: layout.tiles, onOpen: _openTile),
       if (layout.hasMotionCoachCard && motionCoachAvailable) ...[
         gap,
         _motionCoach(isFilled: false),
@@ -427,7 +415,6 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         child: ListenableBuilder(
           listenable: _recorder,
           builder: (context, _) => MedicationCard(
-            key: widget.nextStepKey,
             slot: slot,
             clock: _clock,
             receipt: _answeredOnCard ? _recorder.receipt : null,
@@ -457,7 +444,6 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
       switch (layout.lead) {
         HomeLead.medications => null,
         HomeLead.symptoms => SymptomSection(
-          key: widget.logSymptomKey,
           latestToday: _data.latestSymptom,
           onOpenHistory: () => _open('/logScreen'),
         ),
@@ -473,7 +459,6 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
 
   Widget _motionCoach({required bool isFilled, bool showsGoal = false}) =>
       MotionCoachEntry(
-        key: widget.motionCoachKey,
         now: _clock.now(),
         progress: showsGoal ? _progress(isSpeech: false) : null,
         isFilled: isFilled,

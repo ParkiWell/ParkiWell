@@ -50,10 +50,10 @@ void main() {
     await tap('Continue');
     await tester.enterText(await see(find.byType(TextField)), 'Janet');
     await tap('Continue');
-    await see(find.text('What would you like to focus on?'));
+    await see(find.text('What should Home show first?'));
     await tap('Movement');
     await tap('Continue');
-    await see(find.text('Set your weekly goals'));
+    await see(find.text('Would you like a weekly goal?'));
     await tap('Continue');
     // A build with an account service offers both ways to finish.
     await see(find.byType(TermsAgreement));
@@ -65,7 +65,7 @@ void main() {
     );
     await tap('Take a quick tour');
 
-    await see(find.text('Your medications'));
+    await see(find.textContaining('Your next dose and your activities'));
     while (find.text('Done').hitTestable().evaluate().isEmpty) {
       await tap('Next');
       await tester.pump(const Duration(seconds: 1));

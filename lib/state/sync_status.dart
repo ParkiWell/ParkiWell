@@ -76,7 +76,7 @@ class SyncStatus {
   }
 
   /// Notes that the account has everything of this device now. Only then may
-  /// the time of the last backup change, because Settings shows it.
+  /// the time of the last backup change, because Backup and data shows it.
   Future<void> markSuccess(String message) async {
     lastSyncAt = DateTime.now();
     lastSyncStatus = message;

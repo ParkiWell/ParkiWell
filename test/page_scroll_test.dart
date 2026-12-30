@@ -273,10 +273,16 @@ void main() {
           await tester.pumpAndSettle();
           expect(node.focusNode.hasFocus, isFalse);
           expect(find.byTooltip('Close keyboard'), findsNothing);
-          expect(
-            tester.getRect(find.text(label).last).bottom,
-            greaterThan(size.height - 140),
-          );
+          final end = tester.getRect(find.text(label).last);
+          if (screen is ErasePage) {
+            // This button never stands in the place of a usual action.
+            expect(
+              tester.getRect(find.widgetWithText(FilledButton, label)).top,
+              greaterThan(tester.getRect(field).bottom),
+            );
+          } else {
+            expect(end.bottom, greaterThan(size.height - 140));
+          }
         });
       }
     }
