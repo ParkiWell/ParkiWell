@@ -811,8 +811,9 @@ class Singleton extends ChangeNotifier {
   Future<bool> reportCommunityComment(String commentId, {String? reason}) =>
       _community.reportCommunityComment(commentId, reason: reason);
   Future<Set<String>> blockedUserIds() => _community.blockedUserIds();
-  Future<void> blockCommunityUser(String userId) =>
-      _community.blockCommunityUser(userId);
+  Map<String, String> get blockedMemberNames => _community.blockedMemberNames;
+  Future<void> blockCommunityUser(String userId, {String? name}) =>
+      _community.blockCommunityUser(userId, name: name);
   Future<void> unblockCommunityUser(String userId) =>
       _community.unblockCommunityUser(userId);
 

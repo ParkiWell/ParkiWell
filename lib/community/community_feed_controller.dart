@@ -253,9 +253,7 @@ class CommunityFeedController extends ChangeNotifier {
     final account = _account;
     final blocked = await singleton.blockedUserIds();
     if (_isDisposed || account != _account) return;
-    final names = <String, String>{
-      for (final id in blocked) id: _blockedMembers[id] ?? 'Blocked member',
-    };
+    final names = {...singleton.blockedMemberNames};
     final posts = <CommunityPost>[];
     for (final row in rows) {
       final post = CommunityPost.fromRow(row);
@@ -266,7 +264,13 @@ class CommunityFeedController extends ChangeNotifier {
       }
     }
     _posts = posts;
-    _blockedMembers = names;
+    // Only the id of a member who was blocked on another device is known. A
+    // number then tells two of them apart.
+    var unnamed = 0;
+    _blockedMembers = {
+      for (final id in blocked.toList()..sort())
+        id: names[id] ?? 'Blocked member ${unnamed += 1}',
+    };
     _applyFilters();
   }
 
@@ -449,9 +453,7 @@ class CommunityFeedController extends ChangeNotifier {
   }
 
   Future<void> block(String memberId, String name) async {
-    // Keeps the name for the list of blocked members.
-    _blockedMembers = {..._blockedMembers, memberId: name};
-    await singleton.blockCommunityUser(memberId);
+    await singleton.blockCommunityUser(memberId, name: name);
     await _readCache();
   }
 

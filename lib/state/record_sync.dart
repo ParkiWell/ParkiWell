@@ -114,8 +114,13 @@ class RecordSync {
 
   // Cache on this device.
 
-  /// Reads the cache of this device into memory.
+  /// Reads the caches of this device into memory.
   Future<void> hydrate() async {
+    await _hydrateRecords();
+    await _community.hydrateCache();
+  }
+
+  Future<void> _hydrateRecords() async {
     try {
       final prefs = await _prefs;
       if (prefs.getStringList(loadedKey) case [final uid, final at]) {
@@ -156,7 +161,6 @@ class RecordSync {
         _community.applySnapshot(decoded);
       }
       _unreadCache = null;
-      await _community.hydrateCache();
       hasHydratedLocalCache = true;
       _logger.info('Local cache hydrated');
       if (wasPlaintext && !_cacheStore.keystoreUnavailable) {
@@ -256,6 +260,7 @@ class RecordSync {
   Future<void> _recoverSetAside() async {
     final removals = _account.removals;
     bool isCurrent() => removals == _account.removals;
+    await _community.readUnopened();
     await _setAside.load();
     if (!_setAside.hasAny) return;
     // The deletions are forgotten with the last text.
