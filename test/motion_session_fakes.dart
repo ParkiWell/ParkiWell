@@ -150,6 +150,8 @@ class ReportCalls {
       MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample> samples,
+      int counted,
+      bool endedEarly,
     })
   >
   all = [];
@@ -161,6 +163,8 @@ class ReportCalls {
     required MotionVideoSource source,
     bool replaceRoute = false,
     List<MotionPoseSample>? liveSamples,
+    int countedRepetitions = 0,
+    bool endedEarly = false,
     MotionReferenceLibrary? library,
     MotionSessionHistory? history,
   }) async {
@@ -169,6 +173,8 @@ class ReportCalls {
       source: source,
       replaceRoute: replaceRoute,
       samples: liveSamples!,
+      counted: countedRepetitions,
+      endedEarly: endedEarly,
     ));
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const Text('Report')),

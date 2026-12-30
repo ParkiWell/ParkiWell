@@ -59,30 +59,6 @@ RoutineDefinition withFullRests(RoutineDefinition routine) => RoutineDefinition(
   ],
 );
 
-/// Sessions of an exercise that show what is usual for a person.
-const int _usualSessions = 3;
-
-/// The median range of [exerciseId], in degrees, over the latest sessions in
-/// [records], which are ordered from new to old. Null until there are enough
-/// of them. Ranges of different engine versions cannot be compared.
-double? usualRangeOf(String exerciseId, List<MotionSessionRecord> records) {
-  final List<List<double>> sessions = <List<double>>[
-    for (final MotionSessionRecord record in records)
-      if (record.engineVersion == motionCoachEngineVersion)
-        for (final MotionSessionStep step in record.steps)
-          if (step.exerciseId == exerciseId && step.repetitions.isNotEmpty)
-            <double>[
-              for (final MotionSessionRep rep in step.repetitions) rep.romDeg,
-            ],
-  ].take(_usualSessions).toList();
-  if (sessions.length < _usualSessions) return null;
-  final List<double> ranges = sessions.expand((s) => s).toList()..sort();
-  final int middle = ranges.length ~/ 2;
-  return ranges.length.isOdd
-      ? ranges[middle]
-      : (ranges[middle - 1] + ranges[middle]) / 2;
-}
-
 /// A suggestion the coach made, with the body it was about.
 typedef MotionCorrection = ({LiveExerciseCue cue, List<Offset>? pose});
 

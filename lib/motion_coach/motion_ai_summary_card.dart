@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show reasonLowCoverage;
 
 import '../legal/legal_acceptance.dart';
 import '../services/cloud_backend_service.dart';
@@ -125,36 +126,39 @@ const int _maximumDescribed = 3;
 
 /// Sentences built from the measurements alone. They name what the results
 /// page shows only after opening an exercise: the measure that matched the
-/// reference most closely, and the one that matched it least. An exercise that
-/// the camera could not measure is named without its counts.
+/// reference most closely, and the one that matched it least. Only an exercise
+/// with a match score has such measures.
 List<String> measuredSessionSummary(MotionSessionRecord record) {
-  final List<MotionSessionStep> measured = record.steps
-      .where((MotionSessionStep step) => step.assessed)
-      .toList(growable: false);
-  final int planned = measured.fold<int>(
-    0,
-    (int total, MotionSessionStep step) => total + step.targetRepetitions,
-  );
-  final int completed = measured.fold<int>(
-    0,
-    (int total, MotionSessionStep step) => total + step.completedRepetitions,
-  );
-  final List<String> unmeasured = <String>[
+  int total(int Function(MotionSessionStep step) count) => record.steps
+      .fold<int>(0, (int sum, MotionSessionStep step) => sum + count(step));
+  final int completed = total((step) => step.completedRepetitions);
+  final int planned = total((step) => step.targetRepetitions);
+  // An earlier version did not store every planned exercise.
+  final bool isShort = completed < planned && record.plannedSteps != null;
+  final List<String> outOfView = <String>[
     for (final MotionSessionStep step in record.steps)
-      // The exercise that the person stopped in was not a camera problem.
-      if (!step.assessed && !(record.endedEarly && step == record.steps.last))
+      if (!step.assessed &&
+          step.reasonCodes.contains(reasonLowCoverage) &&
+          record.statusOf(step) != MotionStepStatus.skipped &&
+          record.statusOf(step) != MotionStepStatus.notStarted)
         ?_exerciseName(step),
   ];
   return <String>[
-    if (planned > 0)
+    if (isShort)
       'You completed $completed of $planned planned '
-          '${planned == 1 ? 'repetition' : 'repetitions'}.',
-    for (final MotionSessionStep step in measured.take(_maximumDescribed))
+          '${planned == 1 ? 'repetition' : 'repetitions'}.'
+    else if (completed > 0)
+      'You completed $completed '
+          '${completed == 1 ? 'repetition' : 'repetitions'}.',
+    for (final MotionSessionStep step
+        in record.steps
+            .where((step) => step.overallScore != null)
+            .take(_maximumDescribed))
       ?_closestAndLeastClose(step),
-    if (unmeasured.isNotEmpty)
-      "The camera couldn't measure "
-          '${unmeasured.length == 1 ? 'this exercise' : 'these exercises'}: '
-          '${unmeasured.join(', ')}.',
+    if (outOfView.isNotEmpty)
+      "The camera couldn't see you well enough to measure "
+          '${outOfView.length == 1 ? 'this exercise' : 'these exercises'}: '
+          '${outOfView.join(', ')}.',
   ];
 }
 

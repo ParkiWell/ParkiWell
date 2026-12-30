@@ -1,6 +1,32 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:motion_engine/motion_engine.dart';
 
 enum MotionExercisePosture { seated, standing }
+
+/// The part of the body that does the work, for grouping exercises.
+enum MotionBodyArea {
+  arms('Arms'),
+  upperBody('Upper body'),
+  legs('Legs'),
+  feet('Feet');
+
+  const MotionBodyArea(this.label);
+
+  final String label;
+}
+
+/// How much the camera can say about an exercise.
+enum MotionCameraFeedback {
+  compares('Counts and compares'),
+  approximate('Counts, approximate feedback'),
+  none('Without the camera');
+
+  const MotionCameraFeedback(this.label);
+
+  final String label;
+}
 
 enum MotionExerciseClinicalStatus { development, clinicianApproved }
 
@@ -113,7 +139,7 @@ class MotionExerciseDefinition {
       : null;
 
   String get recordingRepetitionLabel =>
-      '$minimumRecordingRepetitions–$maximumRecordingRepetitions';
+      '$minimumRecordingRepetitions to $maximumRecordingRepetitions';
 
   /// How much there is to do and in which position, as short facts.
   List<String> get facts => <String>[
@@ -121,13 +147,49 @@ class MotionExerciseDefinition {
     postureLabel,
   ];
 
+  /// The facts for a list that already says the position.
+  List<String> get rowFacts => <String>[
+    '$recordingRepetitionLabel repetitions',
+    equipmentLabel,
+  ];
+
+  bool get _usesSupport => instructions.contains('stable support');
+
   /// What the instructions ask the person to sit on or to hold.
-  String get equipment => instructions.contains('stable support')
-      ? 'a stable support'
-      : 'a stable chair';
+  String get equipment => _usesSupport ? 'a stable support' : 'a stable chair';
+
+  /// The same as a short fact.
+  String get equipmentLabel => _usesSupport
+      ? 'Support to hold'
+      : posture == MotionExercisePosture.seated || exerciseId == 'sit_to_stand'
+      ? 'Chair'
+      : 'Chair to hold';
+
+  MotionCameraFeedback get cameraFeedback => !isMeasurable
+      ? MotionCameraFeedback.none
+      : hasMeasuredReference(exerciseId)
+      ? MotionCameraFeedback.compares
+      : MotionCameraFeedback.approximate;
+
+  MotionBodyArea get bodyArea {
+    final Set<int> active = activeLandmarks;
+    // Wrists, knees, and foot tips, in this order, because a leg includes its
+    // foot and the upper body has only shoulders and hips.
+    return active.contains(15)
+        ? MotionBodyArea.arms
+        : active.contains(23) && active.contains(25)
+        ? MotionBodyArea.legs
+        : active.contains(31)
+        ? MotionBodyArea.feet
+        : MotionBodyArea.upperBody;
+  }
 
   /// The name without its posture, for places that already say it.
-  String get shortTitle {
+  String get shortTitle => _shortTitles[exerciseId] ?? _earlierShortTitle;
+
+  /// The title without its posture. Sessions stored under this name stay
+  /// recognizable where the short title is another one now.
+  String get _earlierShortTitle {
     final String name = title
         .replaceFirst(RegExp('^(Seated|Standing|Supported) '), '')
         .replaceFirst('bilateral ', '');
@@ -153,6 +215,54 @@ class MotionExerciseDefinition {
     MotionExercisePosture.seated => 'Seated',
     MotionExercisePosture.standing => 'Standing',
   };
+}
+
+/// Short names that differ from the title without its posture. The titles stay
+/// as they are, because stored sessions hold them.
+const Map<String, String> _shortTitles = <String, String>{
+  'seated_bilateral_lateral_arm_raise': 'Arm raises',
+  'seated_bilateral_forward_reach': 'Forward reaches',
+  'seated_alternating_march': 'Marching',
+  'seated_lateral_trunk_lean': 'Side leans',
+  'standing_hip_flexion': 'Knee raises',
+  'standing_knee_flexion': 'Leg curls',
+  'standing_side_leg_raise': 'Side leg raises',
+};
+
+/// Whether the reference movement of an exercise was measured from a person.
+/// The other references come from a movement model, so a comparison with them
+/// is approximate and gets no match score.
+bool hasMeasuredReference(String exerciseId) => const <String>{
+  'seated_bilateral_lateral_arm_raise',
+  'seated_bilateral_forward_reach',
+  'seated_bilateral_elbow_flexion',
+  'sit_to_stand',
+  'standing_hip_flexion',
+  'standing_side_leg_raise',
+}.contains(exerciseId);
+
+/// The routine identifier of [exercise] when someone did it without the camera
+/// and marked it as complete.
+///
+/// It differs from the one of a measured session, so the two stay apart in the
+/// practice history. The server allows 32 characters for `motion:` and this
+/// identifier together, and the exercise names are longer.
+String manualExerciseId(MotionExerciseDefinition exercise) {
+  final String digest = sha256
+      .convert(utf8.encode(exercise.exerciseId))
+      .toString();
+  return '$_manualPrefix${digest.substring(0, 18)}';
+}
+
+const String _manualPrefix = 'manual:';
+
+/// The exercise that a practice entry with [videoId] was marked complete for,
+/// or null for a measured session, a routine, or a video.
+MotionExerciseDefinition? manualExerciseFor(String videoId) {
+  for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+    if (videoId == 'motion:${manualExerciseId(exercise)}') return exercise;
+  }
+  return null;
 }
 
 const MotionExerciseVideoSegment sitNFitArmRaiseSegment =
@@ -491,7 +601,9 @@ final RegExp motionTitlePrefix = RegExp(
 String motionSessionTitle(String title) {
   final String name = title.replaceFirst(motionTitlePrefix, '');
   for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
-    if (exercise.title == name) return exercise.shortTitle;
+    if (exercise.title == name || exercise._earlierShortTitle == name) {
+      return exercise.shortTitle;
+    }
   }
   return name;
 }

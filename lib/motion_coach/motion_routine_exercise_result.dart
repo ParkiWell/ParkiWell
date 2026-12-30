@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
@@ -6,12 +7,12 @@ import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import 'motion_coach_layout.dart';
+import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
 import 'motion_session_history.dart';
 import 'motion_session_stage.dart' show guideSource;
-import '../widgets/smooth_size.dart';
 
 /// How often Motion Coach gave each kind of guidance, most frequent first.
 /// Praise and the invitation to start are not guidance.
@@ -36,111 +37,77 @@ List<MapEntry<String, int>> guidanceCounts(Iterable<MotionSessionStep> steps) {
   return counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 }
 
-/// One exercise of a routine: the count and score, and the measurements
-/// behind them after a tap.
-class MotionRoutineExerciseResult extends StatefulWidget {
+/// One planned exercise of a routine: how it ended and what was done, and the
+/// measurements behind it after a tap.
+class MotionRoutineExerciseResult extends StatelessWidget {
   const MotionRoutineExerciseResult({
     super.key,
     required this.step,
+    required this.status,
     this.library,
-    this.startsOpen = false,
   });
 
   final MotionSessionStep step;
+  final MotionStepStatus? status;
   final MotionReferenceLibrary? library;
-  final bool startsOpen;
-
-  @override
-  State<MotionRoutineExerciseResult> createState() =>
-      _MotionRoutineExerciseResultState();
-}
-
-class _MotionRoutineExerciseResultState
-    extends State<MotionRoutineExerciseResult> {
-  late bool _open = widget.startsOpen && widget.step.assessed;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final MotionSessionStep step = widget.step;
-    final double? score = step.overallScore;
-    final bool still = MediaQuery.disableAnimationsOf(context);
-    final Widget measurements = _open
-        ? _Measurements(step: step, library: widget.library)
-        : const SizedBox.shrink();
-    // Large text leaves no room for the score beside the name.
-    final bool stacked = usesLargeText(context);
-    final Widget? number = score == null
-        ? null
-        : Semantics(
-            label: '${score.round()} out of 100',
-            excludeSemantics: true,
-            child: Text('${score.round()}/100', style: text.titleMedium),
-          );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final bool isDone = status == MotionStepStatus.completed;
+    final bool isUnmeasured = !step.assessed && step.completedRepetitions > 0;
+    final Widget header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Semantics(
-          button: step.assessed,
-          expanded: step.assessed ? _open : null,
-          child: InkWell(
-            onTap: step.assessed ? () => setState(() => _open = !_open) : null,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.card),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(_title(step.exerciseId), style: text.titleMedium),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${step.completedRepetitions} of '
-                          '${step.targetRepetitions} '
-                          '${step.targetRepetitions == 1 ? 'repetition' : 'repetitions'}',
-                          style: text.bodyMedium,
-                        ),
-                        if (number != null && stacked) number,
-                        if (!step.assessed) ..._reasons(context),
-                      ],
-                    ),
-                  ),
-                  if (number != null && !stacked) ...<Widget>[
-                    const SizedBox(width: 12),
-                    number,
-                  ],
-                  if (step.assessed) ...<Widget>[
-                    const SizedBox(width: 12),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: Duration(milliseconds: still ? 0 : 200),
-                      child: Icon(
-                        AppIcons.down,
-                        size: scaledIconSize(context, 20),
-                        color: context.colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ],
+        Text(_title(step.exerciseId), style: text.titleMedium),
+        const SizedBox(height: 2),
+        Row(
+          children: <Widget>[
+            // Large text needs the width, and the words say the same.
+            if (isDone && !usesLargeText(context)) ...<Widget>[
+              Icon(
+                AppIcons.checkCircle,
+                size: scaledIconSize(context, 18),
+                color: context.colors.movement,
               ),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: MetadataLine(<String>[
+                ?stepStatusLabel(status),
+                if (step.completedRepetitions > 0 ||
+                    status != MotionStepStatus.skipped &&
+                        status != MotionStepStatus.notStarted)
+                  repetitionsDone(step, status),
+                if (isUnmeasured) 'Not measured',
+              ]),
             ),
-          ),
+          ],
         ),
-        SmoothSize(child: measurements),
+        // The camera is not to blame for an exercise that nobody did.
+        if (!step.assessed &&
+            status != MotionStepStatus.skipped &&
+            status != MotionStepStatus.notStarted)
+          for (final String code in step.reasonCodes)
+            // The count above already says that there were none.
+            if (code != reasonNoCompleteReps)
+              if (reasonCodeLabel(code) case final String reason)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.s1),
+                  child: Text(reason, style: text.bodyMedium),
+                ),
       ],
     );
+    return step.assessed
+        ? MotionDisclosure(
+            header: header,
+            child: _Measurements(step: step, library: library),
+          )
+        : Padding(
+            padding: const EdgeInsets.all(AppSpace.card),
+            child: MergeSemantics(child: header),
+          );
   }
-
-  /// Why this exercise has no result, in fixed wording.
-  List<Widget> _reasons(BuildContext context) => <Widget>[
-    for (final String code in widget.step.reasonCodes)
-      if (reasonCodeLabel(code) case final String reason)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(reason, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-  ];
 
   static String _title(String exerciseId) {
     try {
@@ -163,16 +130,13 @@ class _Measurements extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.card,
-        0,
-        AppSpace.card,
-        AppSpace.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
+    // The parts explain the score, so they need one.
+    final double? score = step.overallScore;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (score != null) ...<Widget>[
+          _ComponentBar(label: 'Movement match score', value: score),
           _ComponentBar(label: 'Range of motion', value: step.rangeScore),
           _ComponentBar(label: 'Pace', value: step.tempoScore),
           _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),
@@ -180,32 +144,30 @@ class _Measurements extends StatelessWidget {
             label: 'Left and right symmetry',
             value: step.symmetryScore,
           ),
-          if (step.repetitions.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.s2),
-            Text('Repetitions', style: text.titleSmall),
-            const SizedBox(height: AppSpace.s1),
-            Text(
-              'Range of motion as a percentage of the reference range.',
-              style: text.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.s2),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final MotionSessionRep rep in step.repetitions)
-                  MotionEvidenceChip(label: _repetition(rep)),
-              ],
-            ),
-            for (final String statement in step.evidenceStatements)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(statement, style: text.bodyMedium),
-              ),
-          ],
-          _GuideSource(exerciseId: step.exerciseId, library: library),
         ],
-      ),
+        if (step.repetitions.isNotEmpty) ...<Widget>[
+          Text(
+            'Range of motion in each repetition, as a percentage of the '
+            'reference range',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: AppSpace.s2),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final MotionSessionRep rep in step.repetitions)
+                MotionEvidenceChip(label: _repetition(rep)),
+            ],
+          ),
+          for (final String statement in step.evidenceStatements)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(statement, style: text.bodyMedium),
+            ),
+        ],
+        _GuideSource(exerciseId: step.exerciseId, library: library),
+      ],
     );
   }
 

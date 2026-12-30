@@ -33,11 +33,15 @@ final Map<String, String> _exerciseByVideoId = {
   for (final exercise in motionExerciseCatalog)
     for (final start in _singleExerciseIds)
       motionVideoId('$start${exercise.exerciseId}'): exercise.exerciseId,
+  // Done without the camera and marked as complete.
+  for (final exercise in motionExerciseCatalog)
+    motionVideoId(manualExerciseId(exercise)): exercise.exerciseId,
 };
 
 final Map<String, String> _exerciseByTitle = {
   for (final exercise in motionExerciseCatalog)
-    exercise.title: exercise.exerciseId,
+    for (final title in {exercise.title, exercise.shortTitle})
+      title: exercise.exerciseId,
 };
 
 /// The Motion Coach exercise that a practice record is about, or null for a

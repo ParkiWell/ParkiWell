@@ -8,20 +8,27 @@ import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show kAppTopBarHeight;
+import '../widgets/app_page.dart'
+    show GroupedRow, GroupedSection, kAppTopBarHeight;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show motionContentMaxWidth, motionStageBlue;
+import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_feedback_copy.dart';
+import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
 import 'motion_report_launcher.dart';
+import 'motion_score.dart' show sessionTimeLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
-/// One exercise: how it looks, how to set up, what is measured, and two ways
-/// to get feedback. The camera is the main one, and a video is the other.
+/// One exercise: what it is, how it looks, how to set up, and how to start.
+///
+/// The camera is the main way, and the exercise can also be done without it.
+/// The last session, what is measured, and the analysis of a video follow.
 class MotionExercisePage extends StatefulWidget {
   const MotionExercisePage({
     super.key,
@@ -84,9 +91,9 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final heroHeight =
-        (media.size.height * (usesLargeText(context) ? 0.28 : 0.38)).clamp(
-          200.0,
-          560.0,
+        (media.size.height * (usesLargeText(context) ? 0.24 : 0.28)).clamp(
+          180.0,
+          420.0,
         );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -174,87 +181,104 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
 
   Widget _details(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final last = _history.lastResultFor(_exercise.exerciseId);
-    final reference = _reference;
-    final hasClip = _exercise.demoVideoAsset != null;
-    final largeText = usesLargeText(context);
+    const gap = SizedBox(height: AppSpace.section);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hasClip && !largeText) ...[
-          const SourceCredit(motionClipSource),
-          const SizedBox(height: AppSpace.s4),
-        ],
         Semantics(
           header: true,
-          child: Text(_exercise.shortTitle, style: text.headlineLarge),
+          child: WholeWordText(_exercise.shortTitle, style: text.headlineLarge),
         ),
         const SizedBox(height: AppSpace.s1),
-        MetadataLine(_exercise.facts),
+        MetadataLine([
+          _exercise.postureLabel,
+          ..._exercise.rowFacts,
+        ], style: text.bodyLarge),
         const SizedBox(height: AppSpace.s4),
         Text(_exercise.instructions, style: text.bodyLarge),
-        if (last != null) ...[
-          const SizedBox(height: AppSpace.s3),
-          Text(
-            'Previous movement match score: ${last.score.round()}/100',
-            style: text.titleSmall,
-          ),
+        gap,
+        const SectionHeading(title: 'Set up'),
+        const SizedBox(height: AppSpace.heading),
+        for (final (index, line) in _setup.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpace.s2),
+          Text(line, style: text.bodyLarge),
         ],
-        const SizedBox(height: AppSpace.section),
-        const SectionHeading(title: 'Before you start'),
-        const SizedBox(height: AppSpace.heading),
-        Text(
-          'You need ${_exercise.equipment} and a place where your phone can '
-          'stand safely.',
-          style: text.bodyLarge,
+        gap,
+        ListenableBuilder(
+          listenable: _history,
+          builder: (context, _) => GroupedSection(
+            children: [
+              if (_history.lastPracticeOf(_exercise.exerciseId)
+                  case final last?)
+                GroupedRow(
+                  title: 'Last time',
+                  subtitle:
+                      '${last.repetitions} '
+                      '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
+                      '${sessionTimeLabel(context, last.completedAt)}',
+                ),
+              if (_exercise.isMeasurable) ...[
+                MotionDisclosure.titled(
+                  'What Motion Coach measures',
+                  child: _measured(context),
+                ),
+                GroupedRow(
+                  title: 'Analyze a video',
+                  subtitle: 'Use a video of yourself doing this exercise',
+                  onTap: motionCoachAvailable && !_busy ? _analyzeVideo : null,
+                ),
+              ],
+              if (_exercise.demoVideoAsset != null)
+                MotionDisclosure.titled(
+                  'About the demonstration',
+                  child: const SourceCredit(motionClipSource),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: AppSpace.s2),
-        Text(
-          _exercise.posture == MotionExercisePosture.standing
-              ? '${_exercise.setupHint} Keep a hand near something stable, '
-                    'and ask someone to stay close if you feel unsteady.'
-              : _exercise.setupHint,
-          style: text.bodyLarge,
-        ),
-        const SizedBox(height: AppSpace.section),
-        const SectionHeading(title: 'What Motion Coach measures'),
-        const SizedBox(height: AppSpace.heading),
+      ],
+    );
+  }
+
+  /// What the person needs, where to put the phone, and what it has to see.
+  List<String> get _setup => [
+    if (_exercise.isMeasurable) ...[
+      'You need ${_exercise.equipment} and a place where your phone can stand '
+          'safely.',
+      _exercise.setupHint,
+      'The camera needs to see you from ${partsInView(_exercise)}.',
+    ] else
+      'You need ${_exercise.equipment}. The camera cannot measure this '
+          'exercise.',
+    if (_exercise.posture == MotionExercisePosture.standing)
+      'Keep a hand near something stable, and ask someone to stay close if you '
+          'feel unsteady.',
+  ];
+
+  Widget _measured(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final reference = _reference;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         for (final measure in _measures) _Measure(text: measure),
-        const SizedBox(height: AppSpace.s1),
-        Text(
-          'The movement match score shows how closely your movement matches '
-          'the reference movement, from 0 to 100. It is not a medical '
-          'assessment.',
-          style: text.bodyMedium,
-        ),
+        if (hasMeasuredReference(_exercise.exerciseId))
+          Text(
+            'The movement match score shows how closely your movement matches '
+            'the reference movement, from 0 to 100. It is not a medical '
+            'assessment.',
+            style: text.bodyMedium,
+          ),
         if (reference != null) ...[
-          const SizedBox(height: AppSpace.s3),
+          const SizedBox(height: AppSpace.s2),
           Text(
             reference.isMeasured
                 ? 'The reference movement was measured from a video of an '
                       'instructor.'
-                : 'The reference movement comes from a movement model, which '
-                      'is less precise than measurements of an instructor.',
+                : 'The reference movement for this exercise is an estimate, '
+                      'so your results are approximate.',
             style: text.bodyMedium,
           ),
-        ],
-        const SizedBox(height: AppSpace.section),
-        const SectionHeading(title: 'Without the camera'),
-        const SizedBox(height: AppSpace.heading),
-        Text(
-          'Follow the demonstration at the top of this page at your own pace. '
-          'Motion Coach then counts no repetitions and saves no results.',
-          style: text.bodyLarge,
-        ),
-        // At large sizes the credit would push the name out of view.
-        if (hasClip && largeText) ...[
-          const SizedBox(height: AppSpace.s6),
-          const SourceCredit(motionClipSource),
-        ],
-        // The video button leaves the bottom bar to the main one.
-        if (largeText) ...[
-          const SizedBox(height: AppSpace.s6),
-          Center(child: _videoButton()),
         ],
       ],
     );
@@ -274,12 +298,12 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   ];
 
   Widget _actions() {
-    final available = motionCoachAvailable;
+    final usesCamera = motionCoachAvailable && _exercise.isMeasurable;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (available)
+        if (usesCamera)
           ModernButton(
             text: 'Start exercise',
             onPressed: () => _leaveFor(
@@ -291,32 +315,47 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               ),
             ),
           )
-        else
+        else if (_exercise.isMeasurable)
           Text(
             'Camera sessions are currently unavailable.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
-        if (!usesLargeText(context)) ...[
-          const SizedBox(height: AppSpace.s1),
-          _videoButton(),
-        ],
+        const SizedBox(height: AppSpace.s1),
+        if (usesCamera)
+          TextActionButton(
+            text: 'Do it without the camera',
+            onPressed: _busy ? null : _openManual,
+          )
+        else
+          ModernButton(
+            text: 'Do it without the camera',
+            onPressed: _openManual,
+          ),
       ],
     );
   }
 
-  Widget _videoButton() => TextActionButton(
-    text: 'Analyze a video instead',
-    onPressed: motionCoachAvailable && !_busy
-        ? () => _leaveFor(
-            () => pickVideoForReport(
-              context,
-              _exercise,
-              library: _library,
-              history: _history,
-            ),
-          )
-        : null,
+  void _openManual() => unawaited(
+    _leaveFor(
+      () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              MotionManualPage(exercise: _exercise, library: _library),
+        ),
+      ),
+    ),
+  );
+
+  void _analyzeVideo() => unawaited(
+    _leaveFor(
+      () => pickVideoForReport(
+        context,
+        _exercise,
+        library: _library,
+        history: _history,
+      ),
+    ),
   );
 }
 

@@ -111,6 +111,29 @@ double combineScores(
   return _clamp(math.min(weighted / weight, rangeScore + rangeLead));
 }
 
+/// Fewest measured repetitions that support a movement match score.
+const int minimumScoredRepetitions = 3;
+
+/// Share of a person's usual range from which on no more range is asked for.
+const double usualRangeShare = 0.9;
+
+/// The movement match score of an exercise or a session: the mean score of
+/// its measured repetitions.
+///
+/// It is null for fewer than [minimumScoredRepetitions], and for a reference
+/// that was not measured from a person, because a number out of 100 would then
+/// claim more than the comparison supports. Completion never changes it.
+double? movementMatchScore(
+  Iterable<double> repetitionScores, {
+  required bool isMeasured,
+}) {
+  final List<double> scores = repetitionScores.toList(growable: false);
+  if (!isMeasured || scores.length < minimumScoredRepetitions) {
+    return null;
+  }
+  return scores.reduce((double a, double b) => a + b) / scores.length;
+}
+
 /// Score one repetition from its measured ratios.
 ExerciseRepScore scoreRepetition({
   required double romRatio,

@@ -303,7 +303,7 @@ class _RenderAdaptiveRow extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// Short facts about one thing, such as "3–5 repetitions · Seated". At large
+/// Short facts about one thing, such as "3 to 5 repetitions · Seated". At large
 /// text sizes each fact takes its own line.
 class MetadataLine extends StatelessWidget {
   const MetadataLine(this.facts, {super.key, this.style});

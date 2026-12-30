@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart';
+
+import 'motion_routine_controller.dart' show withFullRests;
 
 /// App-facing description of a committed `routine.v1` document.
 ///
@@ -18,6 +21,8 @@ class MotionRoutineDescription {
   final String routineAssetId;
   final String title;
   final String summary;
+
+  /// The result of [estimatedRoutineMinutes], which a test compares with it.
   final int approximateMinutes;
   final IconData icon;
 
@@ -40,7 +45,7 @@ seatedFoundationRoutine = MotionRoutineDescription(
   title: 'Seated foundation',
   summary:
       'Arm raises, forward reaches, elbow bends, a seated march, and a side lean.',
-  approximateMinutes: 6,
+  approximateMinutes: 5,
   icon: Icons.event_seat_rounded,
   requiresStanding: false,
 );
@@ -51,7 +56,7 @@ const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   summary:
       'Arm raises, elbow bends, sit-to-stand, and a seated march. Includes '
       'standing, so use a stable chair with space around it.',
-  approximateMinutes: 7,
+  approximateMinutes: 4,
   icon: Icons.accessibility_new_rounded,
   requiresStanding: true,
 );
@@ -84,3 +89,25 @@ const List<MotionRoutineDescription> motionRoutineCatalog =
       seatedMobilityRoutine,
       supportedMovementRoutine,
     ];
+
+/// How long [routine] takes at an unhurried pace, in whole minutes.
+///
+/// It counts a minute to set up, every repetition at twice the length of the
+/// reference with a short stop after it, the rests of a session, and the few
+/// seconds to get into place after each rest. [referenceSeconds] gives the
+/// length of one reference repetition.
+int estimatedRoutineMinutes(
+  RoutineDefinition routine,
+  double Function(String exerciseId) referenceSeconds,
+) {
+  double seconds = 60;
+  for (final (int index, RoutineStepDefinition step) in withFullRests(
+    routine,
+  ).steps.indexed) {
+    if (index > 0) seconds += 5;
+    seconds +=
+        step.targetRepetitions * (2 * referenceSeconds(step.exerciseId) + 1.2) +
+        step.restDurationS;
+  }
+  return (seconds / 60).round();
+}

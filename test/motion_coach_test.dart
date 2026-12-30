@@ -220,11 +220,6 @@ void main() {
     expect(result.repetitions.first.romDegrees, closeTo(80, 1e-9));
     expect(result.repetitions.last.romDegrees, closeTo(48, 1e-9));
     expect(result.amplitudeSequenceLastFirstRatio, closeTo(0.6, 1e-9));
-    expect(
-      result.sequenceSummary,
-      contains('first complete movement measured 80°'),
-    );
-    expect(result.sequenceSummary, contains('last measured 48°'));
   });
 }
 

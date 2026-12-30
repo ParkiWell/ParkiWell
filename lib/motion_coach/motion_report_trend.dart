@@ -2,40 +2,39 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show minimumScoredRepetitions;
 
 import '../theme/app_theme.dart';
-import '../widgets/modern_button.dart';
 import 'motion_score.dart';
 
 /// One scored session of an exercise.
 typedef ScoredSession = ({double score, DateTime completedAt});
 
-/// Leads the progress page: the latest score of one exercise and how the
-/// scores changed.
+/// How the match scores of one exercise changed over time.
 ///
 /// It covers one exercise, because scores of different exercises are not
 /// comparable. Three sessions are the fewest that get a chart.
 class MotionReportTrend extends StatelessWidget {
   const MotionReportTrend({
     super.key,
-    required this.title,
     required this.sessions,
     this.scoredCount,
-    this.onPractice,
+    this.hasMeasuredReference = true,
   });
 
   /// The line shows at most this many sessions, which keeps the points apart.
   static const int _maximumPoints = 12;
 
-  final String title;
-
-  /// The scores that can be compared, oldest first, and never empty.
+  /// The scores that can be compared, oldest first.
   final List<ScoredSession> sessions;
 
   /// How many scores the exercise has, with those that [sessions] leaves out.
   /// Null when it has all of them.
   final int? scoredCount;
-  final VoidCallback? onPractice;
+
+  /// False when the reference comes from a movement model, which gets no
+  /// score.
+  final bool hasMeasuredReference;
 
   /// Why earlier scores are missing, or null when none are.
   String? get _leftOut {
@@ -53,11 +52,11 @@ class MotionReportTrend extends StatelessWidget {
   /// direction.
   String get _change {
     final int latest = sessions.last.score.round();
-    if (sessions.length == 1) {
-      return 'This is the only score recorded for this exercise.';
-    }
+    final String now = 'The latest score was $latest/100';
+    if (sessions.length == 1) return '$now.';
     if (sessions.length == 2) {
-      return 'The score before it was ${sessions.first.score.round()}/100.';
+      return '$now, and the one before it was '
+          '${sessions.first.score.round()}/100.';
     }
     final List<ScoredSession> earlier = sessions.sublist(
       math.max(0, sessions.length - 6),
@@ -66,50 +65,45 @@ class MotionReportTrend extends StatelessWidget {
     final int average = _average(earlier);
     final int change = latest - average;
     final String before =
-        'the average of the ${earlier.length} sessions before';
+        'the average of the ${earlier.length} sessions before it '
+        '($average/100)';
     return change.abs() < 5
-        ? 'Similar to $before ($average/100).'
-        : '${change.abs()} points ${change > 0 ? 'higher' : 'lower'} than '
-              '$before ($average/100).';
+        ? '$now, similar to $before.'
+        : '$now, ${change.abs()} points ${change > 0 ? 'higher' : 'lower'} '
+              'than $before.';
   }
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
     final List<ScoredSession> shown = sessions.length > _maximumPoints
         ? sessions.sublist(sessions.length - _maximumPoints)
         : sessions;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Semantics(
-          header: true,
-          child: Text(title, style: Theme.of(context).textTheme.headlineLarge),
+        Text('Match score over time', style: text.titleSmall),
+        const SizedBox(height: AppSpace.s1),
+        Text(
+          !hasMeasuredReference
+              ? 'The reference movement for this exercise is an estimate, so '
+                    'there is no score.'
+              : sessions.isEmpty
+              ? 'A score needs a session with at least '
+                    '$minimumScoredRepetitions measured repetitions.'
+              : <String>[
+                  _change,
+                  ?_leftOut,
+                  if (shown.length < 3)
+                    'A chart appears after 3 scored sessions.',
+                ].join(' '),
+          style: text.bodyMedium,
         ),
-        const SizedBox(height: AppSpace.s4),
-        MotionScore(
-          label: 'Latest movement match score',
-          isLarge: true,
-          score: sessions.last.score,
-          lines: <String>[
-            if (sessions.length > 1 || _leftOut == null) _change,
-            ?_leftOut,
-            movementScoreMeaning,
-          ],
-        ),
-        if (sessions.length > 1) ...<Widget>[
-          const SizedBox(height: AppSpace.s6),
-          Text(
-            _period(context, sessions),
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-        ],
-        if (shown.length >= 3) ...<Widget>[
-          const SizedBox(height: AppSpace.s6),
+        if (hasMeasuredReference && shown.length >= 3) ...<Widget>[
+          const SizedBox(height: AppSpace.s4),
           _Chart(shown: shown, isPartial: shown.length < sessions.length),
-        ],
-        if (onPractice case final VoidCallback onPractice) ...<Widget>[
-          const SizedBox(height: AppSpace.s6),
-          ModernButton(text: 'Practice again', onPressed: onPractice),
+          const SizedBox(height: AppSpace.s3),
+          Text(movementScoreMeaning, style: text.bodySmall),
         ],
       ],
     );
@@ -127,18 +121,6 @@ String _day(BuildContext context, ScoredSession session) {
   return at.year == DateTime.now().year
       ? dates.formatShortMonthDay(at)
       : dates.formatShortDate(at);
-}
-
-/// Everything recorded for one exercise in a sentence, which also says what
-/// the chart shows.
-String _period(BuildContext context, List<ScoredSession> sessions) {
-  final Iterable<int> scores = sessions.map((s) => s.score.round());
-  final String first = _day(context, sessions.first);
-  final String last = _day(context, sessions.last);
-  return '${sessions.length} scored sessions '
-      '${first == last ? 'on $first' : 'from $first to $last'}. The average '
-      'score was ${_average(sessions)}/100, the lowest '
-      '${scores.reduce(math.min)}, and the highest ${scores.reduce(math.max)}.';
 }
 
 /// The scores as a line, with the values and the period in words for a screen
@@ -170,11 +152,8 @@ class _Chart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          // The sentence above already counts the sessions when all are here.
-          if (isPartial) ...<Widget>[
-            Text(title, style: text.titleSmall),
-            const SizedBox(height: AppSpace.s2),
-          ],
+          Text(title, style: text.labelMedium),
+          const SizedBox(height: AppSpace.s2),
           SizedBox(
             height: 168,
             child: CustomPaint(
@@ -184,7 +163,7 @@ class _Chart extends StatelessWidget {
                 ],
                 label: text.labelMedium!,
                 line: colors.primary,
-                ground: colors.background,
+                ground: colors.surface,
                 grid: colors.border,
                 // The values sit inside a drawing of a fixed height. The words
                 // above it and the list of sessions repeat them at full size.

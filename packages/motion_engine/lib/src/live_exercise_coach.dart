@@ -1088,7 +1088,7 @@ final class LiveExerciseCoach {
     }
     final double? usual = config.usualRomDeg;
     if (score.rangeScore < correctionThreshold &&
-        (usual == null || repetition.romDeg < 0.9 * usual)) {
+        (usual == null || repetition.romDeg < usualRangeShare * usual)) {
       return cue(ExerciseCueKind.amplitude, spec.cues.amplitude);
     }
     if (spec.exerciseId == 'supported_shallow_knee_bend' &&

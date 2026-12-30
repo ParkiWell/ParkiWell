@@ -63,6 +63,20 @@ void main() {
     expect(result.reachedSpeech, isFalse);
   });
 
+  test('every exercise done without the camera is a single exercise', () {
+    for (final what in motionExerciseCatalog) {
+      final result = week([
+        exercise(DateTime(2026, 12, 21, 9), seatedArmRaiseExercise),
+        session(
+          DateTime(2026, 12, 21, 10),
+          videoId: motionVideoId(manualExerciseId(what)),
+          title: 'Motion coach: ${what.shortTitle}',
+        ),
+      ]);
+      expect(result.movementDone, 1, reason: what.exerciseId);
+    }
+  });
+
   test('only Monday to Sunday of this week counts', () {
     final sessions = [
       session(DateTime(2026, 12, 20, 23, 59)),

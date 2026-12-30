@@ -27,6 +27,11 @@ const int discontinuityMarginMs = 100;
 /// skeleton that moves to a bystander and back. The whole stretch is excluded.
 const int discontinuityPairMs = 1000;
 
+/// Shortest unbroken view of the body that counts as the start or the end of
+/// the exercise. Someone who films alone walks to and from the phone, and the
+/// model finds single poses on the way.
+const int stableViewMs = 500;
+
 /// Share of the template's minimum rate that is still accepted. A 15 fps
 /// camera with whole-millisecond timestamps measures 14.9 Hz.
 const double samplingRateTolerance = 0.9;
@@ -35,6 +40,7 @@ final class SessionSignals {
   const SessionSignals({
     required this.frames,
     required this.timestampsMs,
+    required this.durationS,
     required this.coverage,
     required this.samplingHz,
     required this.cutoffHz,
@@ -46,6 +52,12 @@ final class SessionSignals {
   /// Input frames, with untrusted ones replaced by frames without landmarks.
   final List<PoseFrame> frames;
   final List<int> timestampsMs;
+
+  /// Seconds between the first and the last stable view of the body.
+  final double durationS;
+
+  /// Visibility between those two moments. The time before and after them
+  /// belongs to no exercise.
   final CoverageAssessment coverage;
   final double samplingHz;
   final double cutoffHz;
@@ -91,16 +103,18 @@ SessionSignals conditionSession(
           ? frame
           : PoseFrame(timestampMs: frame.timestampMs, landmarks: null),
   ];
-  final PoseStream trusted = PoseStream(
-    schemaVersion: stream.schemaVersion,
-    engineVersion: stream.engineVersion,
-    poseModel: stream.poseModel,
-    camera: stream.camera,
-    frames: frames,
-  );
+  PoseStream streamOf(List<PoseFrame> frames) => PoseStream(
+        schemaVersion: stream.schemaVersion,
+        engineVersion: stream.engineVersion,
+        poseModel: stream.poseModel,
+        camera: stream.camera,
+        frames: frames,
+      );
+  final PoseStream trusted = streamOf(frames);
+  final (int start, int end) = _practiceSpan(frames);
 
   CoverageAssessment coverage = assessTrackingCoverage(
-    trusted,
+    streamOf(frames.sublist(start, end)),
     required,
     visibilityThreshold: policy.visibilityThreshold,
     minimumCoverage: policy.minimumSessionCoverage,
@@ -131,6 +145,9 @@ SessionSignals conditionSession(
   return SessionSignals(
     frames: frames,
     timestampsMs: timestampsMs,
+    durationS: end - start < 2
+        ? 0
+        : (timestampsMs[end - 1] - timestampsMs[start]) / 1000,
     coverage: coverage,
     samplingHz: samplingHz,
     cutoffHz: cutoffHz,
@@ -152,6 +169,25 @@ SessionSignals conditionSession(
             ),
           ),
   );
+}
+
+/// The frames from the start of the first stable view of the body to the end
+/// of the last one, or all of [frames] when there is none.
+(int, int) _practiceSpan(List<PoseFrame> frames) {
+  int? first;
+  int end = frames.length;
+  int run = 0;
+  for (int index = 0; index < frames.length; index += 1) {
+    if (frames[index].landmarks == null) {
+      run = index + 1;
+      continue;
+    }
+    if (frames[index].timestampMs - frames[run].timestampMs >= stableViewMs) {
+      first ??= run;
+      end = index + 1;
+    }
+  }
+  return first == null ? (0, frames.length) : (first, end);
 }
 
 List<(int, int)> _excludedIntervals(List<int> jumpTimesMs) {
