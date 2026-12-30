@@ -162,8 +162,8 @@ class _BackupPageState extends State<BackupPage> {
           ? 'Your account was not deleted. Check your connection and try '
                 'again.'
           : _singleton.accountDeletionWasPartial
-          ? 'Your online records were deleted, but your sign-in record was '
-                'not. Email us at $legalContactEmail to have it removed.'
+          ? 'Your online records were deleted, but your sign-in details were '
+                'not. Email us at $legalContactEmail to have them removed.'
           : 'Your account was deleted. Your records are stored on this device.',
     );
   }

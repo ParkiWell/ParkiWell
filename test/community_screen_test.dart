@@ -295,7 +295,10 @@ void main() {
 
     testWidgets('a guest reads why posts need an account', (tester) async {
       await pumpCommunity(tester);
-      expect(find.text('You need an account for posts'), findsOneWidget);
+      expect(
+        find.text('Create an account to read and write posts'),
+        findsOneWidget,
+      );
       // An account cannot be had without this, so it is said before the sign-up.
       expect(
         find.textContaining('also stores your health records online'),

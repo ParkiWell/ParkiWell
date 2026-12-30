@@ -127,7 +127,7 @@ void main() {
     }, first: CareFocus.speech);
     await pumpPlan(tester);
 
-    final view = find.widgetWithText(ModernButton, 'View session');
+    final view = find.widgetWithText(ModernButton, 'View video');
     expect(isFilled(tester, view), isTrue);
     expect(isFilled(tester, coachButton()), isFalse);
     expect(
@@ -325,7 +325,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           final button = first == null
               ? coachButton()
-              : find.widgetWithText(ModernButton, 'View session');
+              : find.widgetWithText(ModernButton, 'View video');
           expect(
             tester.getRect(button).bottom,
             lessThanOrEqualTo(tester.getRect(find.byType(LiquidTabBar)).top),

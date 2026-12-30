@@ -133,7 +133,8 @@ class _CoachingPageState extends State<CoachingPage> {
                           'Save scores, repetition counts, joint angles, '
                           'timing, and feedback to your account. The name and '
                           'time of each exercise are backed up with your '
-                          'practice history even when this is off.',
+                          'practice history even when this is off. Turning it '
+                          "off doesn't delete results already in your account.",
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),

@@ -903,7 +903,7 @@ void main() {
       expect(restarts, 0);
     });
 
-    testWidgets('says so when the sign-in record remains', (tester) async {
+    testWidgets('says so when the sign-in details remain', (tester) async {
       var restarts = 0;
       await pump(
         tester,
@@ -920,7 +920,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(
-        find.textContaining('but your sign-in record was not'),
+        find.textContaining('but your sign-in details were not'),
         findsOneWidget,
       );
       expect(restarts, 0, reason: 'The message needs time to be read.');
