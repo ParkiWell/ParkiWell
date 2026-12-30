@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart' show Color, DateUtils, IconData;
 
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../motion_coach/motion_exercise_catalog.dart' show motionSessionTitle;
+import '../motion_coach/motion_exercise_catalog.dart'
+    show manualExerciseFor, motionSessionTitle;
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
 import '../services/practice_suggestion.dart';
@@ -13,11 +14,10 @@ import '../utils/date_words.dart';
 
 export '../services/practice_suggestion.dart' show sessionMinutes;
 
-/// What a session practices.
+/// What a session practices. Each one has its own videos and its own goal.
 enum PracticeKind {
   movement('Movement', AppIcons.movement),
-  speech('Speech', AppIcons.speech),
-  motionCoach('Motion Coach', AppIcons.motionCoach);
+  speech('Speech', AppIcons.speech);
 
   const PracticeKind(this.label, this.icon);
 
@@ -27,6 +27,71 @@ enum PracticeKind {
   Color colorOf(AppColors colors) =>
       this == PracticeKind.speech ? colors.speech : colors.movement;
 }
+
+/// The kinds of practice that the history can show on their own.
+enum HistoryGroup {
+  motionCoach('Motion Coach'),
+  withoutCamera('Exercises without the camera'),
+  movementVideos('Movement videos'),
+  speechVideos('Speech videos'),
+  otherMovement('Other movement');
+
+  const HistoryGroup(this.label);
+
+  final String label;
+}
+
+/// What one row of the history is.
+enum HistoryKind {
+  exercise(
+    'Motion Coach exercise',
+    HistoryGroup.motionCoach,
+    AppIcons.motionCoach,
+  ),
+  routine('Motion Coach routine', HistoryGroup.motionCoach, AppIcons.routine),
+  manualExercise(
+    'Exercise without the camera',
+    HistoryGroup.withoutCamera,
+    AppIcons.movement,
+  ),
+  movementVideo(
+    'Movement video',
+    HistoryGroup.movementVideos,
+    AppIcons.practice,
+  ),
+  speechVideo('Speech video', HistoryGroup.speechVideos, AppIcons.speech),
+  speechTalk('Talk about speech', HistoryGroup.speechVideos, AppIcons.book),
+  otherMovement('Other movement', HistoryGroup.otherMovement, AppIcons.walk);
+
+  const HistoryKind(this.label, this.group, this.icon);
+
+  /// Reads the kind of a stored practice record.
+  factory HistoryKind.of(Map<String, dynamic> session) {
+    final videoId = session['video_id']?.toString() ?? '';
+    if (isOtherMovement(session)) return otherMovement;
+    if (videoId.startsWith(motionSessionIdPrefix)) {
+      if (manualExerciseFor(videoId) != null) return manualExercise;
+      return motionExerciseOf(session) == null ? routine : exercise;
+    }
+    if (session['type'] != Singleton.recoveryTypeSpeech) return movementVideo;
+    return speechTalks.contains(videoId) ? speechTalk : speechVideo;
+  }
+
+  final String label;
+  final HistoryGroup group;
+  final IconData icon;
+
+  Color colorOf(AppColors colors) =>
+      group == HistoryGroup.speechVideos ? colors.speech : colors.movement;
+
+  /// Whether Motion Coach may have a result of it.
+  bool get isMeasured => group == HistoryGroup.motionCoach;
+}
+
+/// Says why several exercises raise a count by one.
+const String exerciseCountRule =
+    'Motion Coach exercises done on the same day count as one movement '
+    'session.';
 
 /// The still picture YouTube serves for a video.
 String sessionThumbnailUrl(String videoId) =>
@@ -80,7 +145,32 @@ class GuidedSession {
     );
   }
 
+  /// The video that the app suggests.
+  factory GuidedSession.suggested(
+    Singleton singleton,
+    VideoSuggestion suggestion,
+  ) => GuidedSession._of(
+    singleton,
+    suggestion.isSpeech ? PracticeKind.speech : PracticeKind.movement,
+    suggestion.videoId,
+  );
+
+  factory GuidedSession._of(
+    Singleton singleton,
+    PracticeKind kind,
+    String videoId,
+  ) => GuidedSession.fromCatalog(
+    videoId,
+    kind,
+    (kind == PracticeKind.speech
+        ? singleton.speeches
+        : singleton.exercises)[videoId],
+  );
+
   String? get lengthLabel => minutes == null ? null : '$minutes min';
+
+  /// Whether it is a talk to learn from. A talk has no exercises to complete.
+  bool get isTalk => speechTalks.contains(videoId);
 
   /// See [describesChair].
   bool get usesChair => describesChair(title, description);
@@ -117,7 +207,7 @@ int timesRecordedOn(Singleton singleton, String videoId, DateTime day) =>
     }).length;
 
 extension PracticeWeekKinds on PracticeWeek {
-  /// Movement and speech in the order shown, with the sessions done and the
+  /// Movement and speech in the standard order, with the sessions done and the
   /// goal of each.
   List<(PracticeKind, int, int)> get byKind => [
     (PracticeKind.movement, movementDone, movementGoal),
@@ -148,7 +238,7 @@ PracticeSuggestion? practiceSuggestionOf(Singleton singleton) =>
 /// One completed session, ready to show.
 class HistoryEntry {
   final String id;
-  final PracticeKind kind;
+  final HistoryKind kind;
   final String title;
   final DateTime? completedAt;
 
@@ -160,66 +250,70 @@ class HistoryEntry {
   });
 }
 
-/// The completed sessions of one calendar month, newest first.
-class HistoryMonth {
-  /// The first day of the month, or null for sessions with no date.
-  final DateTime? month;
+/// The completed sessions of one day, newest first.
+class HistoryDay {
+  /// Midnight at the start of the day, or null for sessions with no date.
+  final DateTime? day;
   final List<HistoryEntry> entries;
 
-  const HistoryMonth(this.month, this.entries);
+  const HistoryDay(this.day, this.entries);
+
+  /// Groups [entries], which are in order, by day.
+  static List<HistoryDay> group(Iterable<HistoryEntry> entries) {
+    final days = <HistoryDay>[];
+    for (final entry in entries) {
+      final at = entry.completedAt;
+      final day = at == null ? null : DateUtils.dateOnly(at);
+      if (days.isEmpty || days.last.day != day) days.add(HistoryDay(day, []));
+      days.last.entries.add(entry);
+    }
+    return days;
+  }
 }
 
 /// Identifies the inputs of a [RecoverySnapshot]. Equal versions give equal
 /// snapshots, so a notification that leaves the version alone needs no work.
-typedef RecoveryVersion = (int, int, int, int, DateTime, Priorities);
-
-/// Why the plan starts with a session, in terms of the two things that chose
-/// it: how often it has been completed, and the goal it counts toward.
-String suggestionReason({
-  required PracticeKind kind,
-  required int timesCompleted,
-  required int sessionsLeft,
-}) {
-  final reason = timesCompleted == 0
-      ? "It isn't in your history yet"
-      : "It's one of the ${kind.label.toLowerCase()} sessions you've completed "
-            'least often';
-  return sessionsLeft == 0
-      ? '$reason.'
-      : '$reason, and it counts toward your weekly '
-            '${kind.label.toLowerCase()} goal.';
-}
+typedef RecoveryVersion = (int, int, int, int, DateTime, Priorities, bool);
 
 /// Everything the Practice tab shows, derived once for each change.
 class RecoverySnapshot {
-  /// Most sessions the plan lists at once.
-  static const int planLength = 4;
+  /// Weeks in the calendar of the history.
+  static const int calendarWeeks = 4;
 
   final RecoveryVersion version;
-  final PracticeWeek week;
 
-  /// The next session first. Empty only without a catalog.
-  final List<GuidedSession> plan;
+  /// The last weeks, oldest first. The last one is this week.
+  final List<PracticeWeek> weeks;
 
-  /// Why the first session of [plan] is suggested.
-  final String planReason;
-  final List<HistoryMonth> months;
-  final int total;
+  /// The video to lead with, or null while a Motion Coach exercise leads.
+  final GuidedSession? leadVideo;
 
-  /// Sessions for each local day that has one.
-  final Map<DateTime, int> sessionsByDay;
+  /// Why it is worth doing the suggested practice now, or null when the records
+  /// give no reason.
+  final String? reason;
+
+  /// Movement and speech in the order in which the page shows them.
+  final List<PracticeKind> kinds;
+
+  /// One more video of each kind, in the order of [kinds].
+  final List<GuidedSession> videos;
+
+  /// Every completed session, newest first.
+  final List<HistoryEntry> entries;
   final DateTime today;
 
   const RecoverySnapshot._({
     required this.version,
-    required this.week,
-    required this.plan,
-    required this.planReason,
-    required this.months,
-    required this.total,
-    required this.sessionsByDay,
+    required this.weeks,
+    required this.leadVideo,
+    required this.reason,
+    required this.kinds,
+    required this.videos,
+    required this.entries,
     required this.today,
   });
+
+  PracticeWeek get week => weeks.last;
 
   static RecoveryVersion versionOf(Singleton singleton) => (
     singleton.healthDataVersion,
@@ -228,107 +322,89 @@ class RecoverySnapshot {
     singleton.weeklyPhysicalExerciseGoal,
     DateUtils.dateOnly(DateTime.now()),
     CareFocusStore.shared.priorities,
+    motionCoachAvailable,
   );
 
   factory RecoverySnapshot.read(Singleton singleton) {
     final version = versionOf(singleton);
     final today = version.$5;
-    final entries = [
-      for (final session in singleton.recoverySessions) _entryOf(session),
-    ]..sort(_newestFirst);
+    final sessions = singleton.recoverySessions;
+    final entries = [for (final session in sessions) _entryOf(session)]
+      ..sort(_newestFirst);
 
-    final sessionsByDay = <DateTime, int>{};
-    final months = <HistoryMonth>[];
-    for (final entry in entries) {
-      final date = entry.completedAt;
-      final month = date == null ? null : DateTime(date.year, date.month);
-      if (months.isEmpty || months.last.month != month) {
-        months.add(HistoryMonth(month, []));
-      }
-      months.last.entries.add(entry);
-      if (date == null) continue;
-      sessionsByDay.update(
-        DateUtils.dateOnly(date),
-        (count) => count + 1,
-        ifAbsent: () => 1,
-      );
-    }
+    final weeks = [
+      for (var ago = calendarWeeks - 1; ago >= 0; ago--)
+        practiceWeekOf(
+          singleton,
+          DateTime(today.year, today.month, today.day - 7 * ago),
+        ),
+    ];
 
-    final week = practiceWeekOf(singleton, today);
-    final plan = _planFor(singleton, week, version.$6);
+    final suggestion = practiceSuggestionOf(singleton);
+    final lead = suggestion is VideoSuggestion
+        ? GuidedSession.suggested(singleton, suggestion)
+        : null;
+    final kinds = [
+      for (final area in HomeLayout.of(version.$6).practiceKinds)
+        area == CareFocus.speech ? PracticeKind.speech : PracticeKind.movement,
+    ];
     return RecoverySnapshot._(
       version: version,
-      week: week,
-      plan: plan,
-      planReason: switch (plan.firstOrNull) {
-        null => '',
-        final session => suggestionReason(
-          kind: session.kind,
-          timesCompleted: session.kind == PracticeKind.speech
-              ? singleton.speechSessionCountForVideo(session.videoId)
-              : singleton.exerciseSessionCountForVideo(session.videoId),
-          sessionsLeft: session.kind == PracticeKind.speech
-              ? week.speechLeft
-              : week.movementLeft,
-        ),
-      },
-      months: months,
-      total: entries.length,
-      sessionsByDay: sessionsByDay,
+      weeks: weeks,
+      leadVideo: lead,
+      reason: _reasonFor(lead?.kind, weeks.last, entries, today),
+      kinds: kinds,
+      videos: [
+        for (final kind in kinds)
+          for (final id
+              in (kind == PracticeKind.speech
+                      ? singleton.recommendedSpeechExerciseIds(limit: 2)
+                      : singleton.recommendedPhysicalExerciseIds())
+                  .where((id) => id != lead?.videoId)
+                  .take(1))
+            GuidedSession._of(singleton, kind, id),
+      ],
+      entries: entries,
       today: today,
     );
   }
 
-  static List<GuidedSession> _planFor(
-    Singleton singleton,
+  /// The weekly goal is the one reason that the records support. Another
+  /// exercise on the same day does not bring it closer. A null [video] stands
+  /// for a Motion Coach exercise.
+  static String? _reasonFor(
+    PracticeKind? video,
     PracticeWeek week,
-    Priorities priorities,
+    List<HistoryEntry> entries,
+    DateTime today,
   ) {
-    final layout = HomeLayout.of(priorities);
-    final kinds = planKinds(
-      movementLeft: week.movementLeft,
-      speechLeft: week.speechLeft,
-      speechFirst: layout.practiceKinds.first == CareFocus.speech,
-      leadsWithSpeech: layout.leadsWithSpeech,
-      limit: planLength,
-    );
-    final movement = singleton
-        .recommendedPhysicalExerciseIds(limit: planLength)
-        .iterator;
-    final speech = singleton
-        .recommendedSpeechExerciseIds(limit: planLength)
-        .iterator;
-    final plan = <GuidedSession>[];
-    for (final kind in kinds) {
-      final isSpeech = kind == PracticeKind.speech;
-      final ids = isSpeech ? speech : movement;
-      if (!ids.moveNext()) continue;
-      final catalog = isSpeech ? singleton.speeches : singleton.exercises;
-      plan.add(
-        GuidedSession.fromCatalog(ids.current, kind, catalog[ids.current]),
-      );
+    if (video == PracticeKind.speech) {
+      return week.speechLeft > 0
+          ? 'Counts toward your weekly speech goal.'
+          : null;
     }
-    return plan;
+    final countedToday =
+        video == null &&
+        entries.any(
+          (entry) =>
+              (entry.kind == HistoryKind.exercise ||
+                  entry.kind == HistoryKind.manualExercise) &&
+              DateUtils.isSameDay(entry.completedAt, today),
+        );
+    return week.movementLeft > 0 && !countedToday
+        ? 'Counts toward your weekly movement goal.'
+        : null;
   }
 
   static HistoryEntry _entryOf(Map<String, dynamic> session) {
-    final isMotion =
-        session['video_id']?.toString().startsWith(
-          Singleton.motionSessionIdPrefix,
-        ) ??
-        false;
-    final kind = isMotion
-        ? PracticeKind.motionCoach
-        : session['type'] == Singleton.recoveryTypeSpeech
-        ? PracticeKind.speech
-        : PracticeKind.movement;
+    final kind = HistoryKind.of(session);
     final title = session['title']?.toString().trim() ?? '';
     return HistoryEntry(
       id: session['id']?.toString() ?? '',
       kind: kind,
       title: title.isEmpty
-          ? '${kind.label} session'
-          : isMotion
+          ? kind.label
+          : kind.isMeasured || kind == HistoryKind.manualExercise
           ? motionSessionTitle(title)
           : title,
       completedAt: DateTime.tryParse(
@@ -348,51 +424,10 @@ class RecoverySnapshot {
   }
 }
 
-/// The order of the coming sessions: always the kind with the most left to
-/// do, so the two goals finish together. A tie goes to movement, or to
-/// speech when [speechFirst] is true.
-///
-/// With both goals met, or none set, one session of each kind is offered so
-/// that a person can still practice. With [leadsWithSpeech], a speech session
-/// comes first in any case.
-List<PracticeKind> planKinds({
-  required int movementLeft,
-  required int speechLeft,
-  required bool speechFirst,
-  required int limit,
-  bool leadsWithSpeech = false,
-}) {
-  var movement = movementLeft;
-  var speech = speechLeft;
-  if (movement + speech == 0) movement = speech = 1;
-  final kinds = <PracticeKind>[];
-  if (leadsWithSpeech) {
-    kinds.add(PracticeKind.speech);
-    if (speech > 0) speech -= 1;
-  }
-  while (kinds.length < limit && movement + speech > 0) {
-    if (speech > movement || (speech == movement && speechFirst)) {
-      kinds.add(PracticeKind.speech);
-      speech -= 1;
-    } else {
-      kinds.add(PracticeKind.movement);
-      movement -= 1;
-    }
-  }
-  return kinds;
-}
-
-/// The day and time of a history row, such as "Today, 7:29 PM" or
-/// "Sat, Dec 26, 6:45 PM".
-String formatHistoryTime(
-  DateTime? date,
-  DateTime now, {
-  required bool is24Hour,
-}) {
-  if (date == null) return 'Date unavailable';
-  final day = shortDayLabel(date, now);
-  return _hasTime(date) ? '$day, ${clockText(date, is24Hour: is24Hour)}' : day;
-}
+/// The time of a history row, such as "7:29 PM", or null for a session that was
+/// logged for a day only.
+String? historyTime(DateTime? date, {required bool is24Hour}) =>
+    date != null && _hasTime(date) ? clockText(date, is24Hour: is24Hour) : null;
 
 /// The value to save for a session done on [day], as a date without a time.
 ///
@@ -400,6 +435,11 @@ String formatHistoryTime(
 /// the day the same in nearby time zones.
 DateTime completionOn(DateTime day) =>
     DateTime(day.year, day.month, day.day, 12);
+
+/// The value to save for a session done at a time that the person chose. The
+/// second tells it apart from a value of [completionOn].
+DateTime completionAt(DateTime time) =>
+    DateTime(time.year, time.month, time.day, time.hour, time.minute, 1);
 
 /// Whether a saved completion has a time of day. A value from [completionOn]
 /// falls on an exact quarter of an hour in every time zone, and a real moment

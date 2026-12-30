@@ -164,7 +164,7 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
-    expect(find.text('Start session'), findsOneWidget);
+    expect(find.text('Ways to practice'), findsOneWidget);
     expect(find.text('0 of 4 sessions completed'), findsNWidgets(2));
   });
 
@@ -179,9 +179,15 @@ void main() {
     await tester.tap(find.text('Log a completed session'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Which session did you complete?'), findsOneWidget);
+    await tester.tap(find.text('Movement video'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Which video did you complete?'), findsOneWidget);
     final planned = singleton.recommendedPhysicalExerciseIds(limit: 1).single;
-    await tester.tap(find.text(singleton.exercises[planned]!.first).last);
+    final video = find.text(singleton.exercises[planned]!.first).last;
+    await tester.ensureVisible(video);
+    await tester.pumpAndSettle();
+    await tester.tap(video);
     await tester.pumpAndSettle();
 
     expect(find.text('When did you complete it?'), findsOneWidget);
@@ -207,7 +213,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 240));
 
     expect(find.text('1 practice day'), findsOneWidget);
-    expect(find.text('1 session'), findsOneWidget);
+    expect(find.text('1 session in the last 4 weeks'), findsOneWidget);
   });
 
   testWidgets('Symptom entry exposes historical date logging', (tester) async {

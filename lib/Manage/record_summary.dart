@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../Recovery/recovery_data.dart'
-    show HistoryEntry, PracticeKind, RecoverySnapshot;
+    show HistoryEntry, HistoryGroup, RecoverySnapshot;
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart' show DoseRecord;
 import '../settings/settings_widgets.dart' show SwitchRow;
@@ -171,14 +171,14 @@ class RecordSummary {
       if (practice.isEmpty) {
         line('No completed sessions in this period');
       }
-      for (final kind in PracticeKind.values) {
+      for (final group in HistoryGroup.values) {
         final times = [
           for (final session in practice)
-            if (session.kind == kind) session.completedAt!,
+            if (session.kind.group == group) session.completedAt!,
         ];
         if (times.isEmpty) continue;
         line(
-          '${kind.label}: '
+          '${group.label}: '
           '${times.length == 1 ? '1 session' : '${times.length} sessions'} on '
           '${dayCount(distinctDays(times))}',
         );
@@ -286,10 +286,7 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
   void readRecords() {
     _symptoms = SavedSymptom.readAll(singleton);
     _medications = readMedicationRecords(singleton);
-    _sessions = [
-      for (final month in RecoverySnapshot.read(singleton).months)
-        ...month.entries,
-    ];
+    _sessions = RecoverySnapshot.read(singleton).entries;
   }
 
   void _setPart(SummaryPart part, bool included) => setState(() {

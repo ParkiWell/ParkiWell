@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/saved_symptom.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart'
-    show HistoryEntry, PracticeKind;
+    show HistoryEntry, HistoryKind;
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/services/today_plan.dart' show DoseRecord;
 import 'package:parkiwell/singleton.dart';
@@ -47,7 +47,7 @@ void main() {
         '${time.hour}:${time.minute.toString().padLeft(2, '0')}',
     mayBeIncomplete: mayBeIncomplete,
   );
-  HistoryEntry session(DateTime? at, PracticeKind kind) =>
+  HistoryEntry session(DateTime? at, HistoryKind kind) =>
       HistoryEntry(id: '$at', kind: kind, title: 'Session', completedAt: at);
 
   final symptoms = [
@@ -72,11 +72,11 @@ void main() {
   ];
 
   final sessions = [
-    session(DateTime(2026, 12, 22, 9), PracticeKind.speech),
-    session(DateTime(2026, 12, 22, 10), PracticeKind.movement),
-    session(DateTime(2026, 12, 22, 11), PracticeKind.movement),
-    session(DateTime(2026, 11, 22, 11), PracticeKind.motionCoach),
-    session(null, PracticeKind.movement),
+    session(DateTime(2026, 12, 22, 9), HistoryKind.speechVideo),
+    session(DateTime(2026, 12, 22, 10), HistoryKind.movementVideo),
+    session(DateTime(2026, 12, 22, 11), HistoryKind.movementVideo),
+    session(DateTime(2026, 11, 22, 11), HistoryKind.exercise),
+    session(null, HistoryKind.movementVideo),
   ];
 
   test('the text states the period, the counts, and what it is not', () {
@@ -104,8 +104,8 @@ Levodopa, 100 mg: 2 taken, 1 skipped
 Doses without a record are not counted.
 
 Practice sessions
-Movement: 2 sessions on 1 day
-Speech: 1 session on 1 day
+Movement videos: 2 sessions on 1 day
+Speech videos: 1 session on 1 day
 
 Symptom entries by day
 
