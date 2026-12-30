@@ -13,6 +13,7 @@ import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
@@ -304,6 +305,7 @@ class Singleton extends ChangeNotifier {
   void _watchMedicationReminders() {
     _reminderLifecycle ??= AppLifecycleListener(
       onResume: () {
+        if (_records.followTimeZone()) notifyListenersSafe();
         _refreshReminders();
         unawaited(_step('set aside records', _sync.recoverSetAside));
       },
@@ -506,6 +508,9 @@ class Singleton extends ChangeNotifier {
   List<String> get scheduleIDs => _records.scheduleIDs;
   set scheduleIDs(List<String> value) => _records.scheduleIDs = value;
   List<Map<String, dynamic>> get medicationEvents => _records.medicationEvents;
+
+  /// See [HealthRecords.doses].
+  DoseLog get doses => _records.doses;
 
   /// Changes with every change of a record. A screen compares it to skip the
   /// notifications that do not concern the records.

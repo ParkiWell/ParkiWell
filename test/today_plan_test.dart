@@ -47,7 +47,7 @@ void main() {
   }) => TodayPlan.build(
     schedule: schedule,
     scheduleIds: ids ?? [for (var i = 0; i < schedule.length; i++) 'm$i'],
-    medicationEvents: events,
+    doses: DoseLog.read(events),
     log: log,
     recoverySessions: sessions,
     movementGoal: movementGoal,
@@ -350,7 +350,7 @@ void main() {
                   ['Levodopa', '', days, times],
                 ],
                 scheduleIds: const ['m0'],
-                medicationEvents: [
+                doses: DoseLog.read([
                   for (final item in events)
                     if (!without.any(
                       (day) =>
@@ -358,7 +358,7 @@ void main() {
                           at(8, 0, day).toUtc().toIso8601String(),
                     ))
                       item,
-                ],
+                ]),
                 first: at(0, 0, 14),
                 count: 9,
                 now: at(7),
@@ -408,10 +408,10 @@ void main() {
           ['Levodopa', '', 'Everyday', '02:30'],
         ],
         scheduleIds: const ['m0'],
-        medicationEvents: [
+        doses: DoseLog.read([
           event('m0', DateTime(2027, 2, 28, 2, 30)),
           event('m0', skipped),
-        ],
+        ]),
         first: DateTime(2027, 2, 28),
         count: 15,
         now: DateTime(2027, 3, 15, 12),
@@ -503,7 +503,7 @@ void main() {
       event('m0', at(8), stamp: '2026-12-23T08:00:00.123Z'),
     ];
     for (final order in [events, events.reversed.toList()]) {
-      expect(readDoseRecords(order).single.record.taken, isFalse);
+      expect(DoseLog.read(order).all.single.record.taken, isFalse);
     }
   });
 
@@ -543,7 +543,7 @@ void main() {
       List<PlannedDose> doses() => dosesOfMedication(
         schedule: schedule,
         scheduleIds: const ['m0'],
-        medicationEvents: events,
+        doses: DoseLog.read(events),
         scheduleId: 'm0',
         day: date,
       );

@@ -30,7 +30,7 @@ class MedicationDay {
     final plan = TodayPlan.build(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      medicationEvents: singleton.medicationEvents,
+      doses: singleton.doses,
       log: const [],
       recoverySessions: const [],
       movementGoal: 0,
@@ -95,13 +95,9 @@ extension DoseOutcome on PlannedDose {
 }
 
 /// Recorded doses of one medication, newest first.
-List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) => [
-  for (final item in readDoseRecords(
-    singleton.medicationEvents,
-    scheduleId: scheduleId,
-  ))
-    item.record,
-]..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) =>
+    [...singleton.doses.of(scheduleId)]
+      ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
 
 /// One saved medication, read for the screens from its [MedicationRow].
 class MedicationEntry {

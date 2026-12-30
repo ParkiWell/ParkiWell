@@ -73,7 +73,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         : doseDays(
             schedule: singleton.schedule,
             scheduleIds: singleton.scheduleIDs,
-            medicationEvents: singleton.medicationEvents,
+            doses: singleton.doses,
             scheduleId: widget.scheduleId,
             first: DateTime(today.year, today.month, today.day - 6),
             count: 7,

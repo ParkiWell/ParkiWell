@@ -195,7 +195,7 @@ void main() {
       final plan = TodayPlan.build(
         schedule: const [],
         scheduleIds: const [],
-        medicationEvents: const [],
+        doses: DoseLog.empty,
         log: log,
         recoverySessions: const [],
         movementGoal: 0,

@@ -8,7 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../Recovery/recovery_data.dart'
     show HistoryEntry, PracticeKind, RecoverySnapshot;
 import '../services/symptom_trend.dart';
-import '../services/today_plan.dart' show DoseRecord, readDoseRecords;
+import '../services/today_plan.dart' show DoseRecord;
 import '../settings/settings_widgets.dart' show SwitchRow;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
@@ -249,7 +249,7 @@ class RecordSummary {
 /// left out, because they can differ from those of an earlier dose.
 List<MedicationRecords> readMedicationRecords(Singleton singleton) {
   final byName = <String, List<DoseRecord>>{};
-  for (final item in readDoseRecords(singleton.medicationEvents)) {
+  for (final item in singleton.doses.all) {
     byName.putIfAbsent(item.name, () => []).add(item.record);
   }
   return [

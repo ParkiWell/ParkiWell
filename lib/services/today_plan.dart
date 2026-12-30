@@ -9,39 +9,13 @@ library;
 import 'dart:math' as math;
 
 import 'care_focus.dart';
-import 'dose_changes.dart';
+import 'dose_changes.dart' show readMoment;
+import 'dose_log.dart';
 import 'medication_reminder_service.dart';
 import 'record_rows.dart';
 import '../utils/log_timestamp.dart';
 
-/// The recorded outcome of one dose.
-class DoseRecord {
-  /// The id of the stored event. Null only for a record that is not saved.
-  final String? id;
-  final bool taken;
-
-  /// The scheduled time of the dose, or the moment of the record for a dose
-  /// outside the schedule.
-  final DateTime scheduledAt;
-
-  /// Null for a skipped dose.
-  final DateTime? takenAt;
-
-  /// The name of the medication when the dose was recorded.
-  final String? name;
-
-  const DoseRecord({
-    required this.taken,
-    required this.scheduledAt,
-    this.id,
-    this.name,
-    this.takenAt,
-  });
-
-  /// The time the dose was scheduled for when it was recorded. Null for a dose
-  /// outside the schedule.
-  DateTime? get slot => isScheduledTime(scheduledAt) ? scheduledAt : null;
-}
+export 'dose_log.dart';
 
 /// Where a dose stands at a given minute.
 enum DosePhase { taken, skipped, overdue, due, later, anytime }
@@ -184,7 +158,7 @@ class DoseDay {
 List<DoseDay> doseDays({
   required List<List<String>> schedule,
   required List<String> scheduleIds,
-  required List<Map<String, dynamic>> medicationEvents,
+  required DoseLog doses,
   required DateTime first,
   required int count,
   required DateTime now,
@@ -192,7 +166,7 @@ List<DoseDay> doseDays({
 }) => _DoseBook(
   schedule: schedule,
   scheduleIds: scheduleIds,
-  events: medicationEvents,
+  log: doses,
   from: first,
   to: _addDays(first, count),
   only: scheduleId,
@@ -322,7 +296,7 @@ class TodayPlan {
   factory TodayPlan.build({
     required List<List<String>> schedule,
     required List<String> scheduleIds,
-    required List<Map<String, dynamic>> medicationEvents,
+    required DoseLog doses,
     required List<List<String>> log,
     required List<Map<String, dynamic>> recoverySessions,
     required int movementGoal,
@@ -335,7 +309,7 @@ class TodayPlan {
     final book = _DoseBook(
       schedule: schedule,
       scheduleIds: scheduleIds,
-      events: medicationEvents,
+      log: doses,
       from: _addDays(monday, -1),
       to: _addDays(monday, 8),
     );
@@ -353,9 +327,7 @@ class TodayPlan {
     final movementDone = <DateTime>[];
     final speechDone = <DateTime>[];
     for (final session in recoverySessions) {
-      final at = DateTime.tryParse(
-        session['completed_at']?.toString() ?? '',
-      )?.toLocal();
+      final at = readMoment(session['completed_at'])?.toLocal();
       if (at == null || at.isBefore(monday)) continue;
       final isSpeech = session['type'] == 'speech';
       (isSpeech ? speechDone : movementDone).add(at);
@@ -394,9 +366,7 @@ class TodayPlan {
       firstTomorrow: tomorrowTimes.isEmpty ? null : tomorrowTimes.first,
       hasMedications: schedule.any((entry) => entry.isNotEmpty),
       hasHistory:
-          log.isNotEmpty ||
-          recoverySessions.isNotEmpty ||
-          medicationEvents.isNotEmpty,
+          log.isNotEmpty || recoverySessions.isNotEmpty || doses.all.isNotEmpty,
       focus: focus,
     );
   }
@@ -527,57 +497,17 @@ class TodayPlan {
   }
 }
 
-/// The recorded doses in [events] as pairs of a medication id and a record.
-///
-/// Two events can exist for one dose, for example after a change on two
-/// devices. The newest one is the answer, and any status other than taken or
-/// skipped means that the answer was cleared.
-List<({String scheduleId, String name, DoseRecord record})> readDoseRecords(
-  Iterable<Map<String, dynamic>> events, {
-  String? scheduleId,
-}) {
-  final newest =
-      <(String, DateTime), ({DateTime? taken, Map<String, dynamic> event})>{};
-  for (final event in events) {
-    final id = event['schedule_id']?.toString();
-    if (id == null || (scheduleId != null && id != scheduleId)) continue;
-    final times = readDoseTimes(event);
-    if (times == null) continue;
-    final key = (id, times.scheduled);
-    final known = newest[key]?.event['client_updated_at'];
-    if (isNewerVersion(known, event['client_updated_at'])) continue;
-    newest[key] = (taken: times.taken, event: event);
-  }
-  return [
-    for (final MapEntry(key: (id, at), value: (:taken, :event))
-        in newest.entries)
-      if (DoseMark.of(event['status']) case final mark
-          when mark != DoseMark.open)
-        (
-          scheduleId: id,
-          name: event['medication_name']?.toString() ?? 'Medication',
-          record: DoseRecord(
-            id: event['id']?.toString(),
-            name: event['medication_name']?.toString(),
-            taken: mark == DoseMark.taken,
-            scheduledAt: at,
-            takenAt: mark == DoseMark.taken ? taken : null,
-          ),
-        ),
-  ];
-}
-
 /// The doses of one medication on [day], recorded or not.
 List<PlannedDose> dosesOfMedication({
   required List<List<String>> schedule,
   required List<String> scheduleIds,
-  required List<Map<String, dynamic>> medicationEvents,
+  required DoseLog doses,
   required String scheduleId,
   required DateTime day,
 }) => _DoseBook(
   schedule: schedule,
   scheduleIds: scheduleIds,
-  events: medicationEvents,
+  log: doses,
   from: day,
   to: _addDays(day, 1),
   only: scheduleId,
@@ -602,7 +532,7 @@ class _DoseBook {
   _DoseBook({
     required List<List<String>> schedule,
     required List<String> scheduleIds,
-    required List<Map<String, dynamic>> events,
+    required DoseLog log,
     required DateTime from,
     required DateTime to,
     String? only,
@@ -627,7 +557,8 @@ class _DoseBook {
       );
     }
 
-    for (final item in readDoseRecords(events, scheduleId: only)) {
+    for (final item in log.all) {
+      if (only != null && item.scheduleId != only) continue;
       final at = item.record.scheduledAt;
       _noteSchedule(item.scheduleId, item.record);
       if (at.isBefore(from) || !at.isBefore(to)) continue;

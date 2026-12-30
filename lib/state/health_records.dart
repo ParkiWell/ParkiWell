@@ -1,4 +1,5 @@
 import 'package:parkiwell/services/app_logger.dart';
+import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/record_rows.dart';
@@ -32,6 +33,33 @@ class HealthRecords {
   List<List<String>> schedule = [];
   List<String> scheduleIDs = [];
   final List<Map<String, dynamic>> medicationEvents = [];
+
+  /// The recorded doses out of [medicationEvents]. All screens share one
+  /// reading of them, and only a changed event is read again.
+  DoseLog get doses => _doses.isFrom(medicationEvents)
+      ? _doses
+      : _doses = DoseLog.read(medicationEvents, earlier: _doses);
+  DoseLog _doses = DoseLog.empty;
+
+  String _zone = _zoneNow();
+
+  static String _zoneNow() {
+    final now = DateTime.now();
+    return '${now.timeZoneName} ${now.timeZoneOffset}';
+  }
+
+  /// Drops the dose times that were read, because they are times on the clock
+  /// of this device, and it can be in another time zone after a pause. Returns
+  /// true when it is, and the screens then have to show other times.
+  bool followTimeZone() {
+    _doses = DoseLog.empty;
+    final zone = _zoneNow();
+    if (zone == _zone) return false;
+    _zone = zone;
+    invalidateAnalytics();
+    return true;
+  }
+
   LongitudinalAnalyticsResult? _analyticsCache;
   int _healthDataVersion = 0;
 

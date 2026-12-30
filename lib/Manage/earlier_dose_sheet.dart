@@ -39,7 +39,7 @@ List<PlannedDose> openDosesAround(
       for (final dose in dosesOfMedication(
         schedule: singleton.schedule,
         scheduleIds: singleton.scheduleIDs,
-        medicationEvents: singleton.medicationEvents,
+        doses: singleton.doses,
         scheduleId: scheduleId,
         day: DateTime(day.year, day.month, day.day + offset),
       ))

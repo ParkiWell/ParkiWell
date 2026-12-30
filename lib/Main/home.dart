@@ -75,7 +75,7 @@ class _HomeData {
       TodayPlan.build(
         schedule: store.schedule,
         scheduleIds: store.scheduleIDs,
-        medicationEvents: store.medicationEvents,
+        doses: store.doses,
         log: store.log,
         recoverySessions: store.recoverySessions,
         movementGoal: store.weeklyPhysicalExerciseGoal,

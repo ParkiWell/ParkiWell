@@ -64,7 +64,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
 
   @override
   void readRecords() {
-    final records = readDoseRecords(singleton.medicationEvents);
+    final records = singleton.doses.all;
     _names = {
       for (final item in records) item.scheduleId: item.name,
       for (final entry in MedicationEntry.readAll(singleton))
@@ -87,7 +87,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     final days = doseDays(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      medicationEvents: singleton.medicationEvents,
+      doses: singleton.doses,
       scheduleId: _medication,
       first: _startAt(now),
       count: _dayCount,

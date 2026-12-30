@@ -42,7 +42,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   @override
   void readRecords() {
     readDoses();
-    _hasRecords = readDoseRecords(singleton.medicationEvents).isNotEmpty;
+    _hasRecords = singleton.doses.all.isNotEmpty;
     final now = DateTime.now();
     final all = [
       for (final entry in MedicationEntry.readAll(singleton))
