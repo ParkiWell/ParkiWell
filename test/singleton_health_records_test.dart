@@ -114,6 +114,23 @@ void main() {
     );
   });
 
+  testWidgets('sorting the entries draws no screen', (tester) async {
+    singleton.log.addAll([
+      ['08:00, 1 July 2026', 'Tremor', 'Mild'],
+      ['09:30, 3 July 2026', 'Stiffness', 'Mild'],
+    ]);
+    singleton.logIDs.addAll(['a', 'b']);
+    var told = 0;
+    void count() => told += 1;
+    singleton.addListener(count);
+    addTearDown(() => singleton.removeListener(count));
+
+    singleton.sortTime();
+    await tester.pump();
+    expect(singleton.logIDs, ['b', 'a']);
+    expect(told, 0, reason: 'The save tells the screens after it is stored.');
+  });
+
   group('two changes at the same time', () {
     setUp(() {
       for (final (index, name) in ['A', 'B', 'C'].indexed) {

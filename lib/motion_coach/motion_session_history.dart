@@ -552,7 +552,7 @@ class MotionSessionRecord {
   factory MotionSessionRecord.fromJson(Map<String, Object?> json) =>
       MotionSessionRecord(
         id: json['id'] as String? ?? const Uuid().v4(),
-        completedAt: DateTime.parse(json['completed_at']! as String),
+        completedAt: DateTime.parse(json['completed_at']! as String).toLocal(),
         routineId: json['routine_id']! as String,
         routineName: json['routine_name']! as String,
         engineVersion: json['engine_version']! as String,
@@ -620,7 +620,7 @@ class MotionSessionRecord {
   /// because the backup disclosure covers only scores and repetition data.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
-    'completed_at': completedAt.toIso8601String(),
+    'completed_at': completedAt.toUtc().toIso8601String(),
     'routine_id': routineId,
     'routine_name': routineName,
     'engine_version': engineVersion,

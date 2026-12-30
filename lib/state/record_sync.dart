@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -13,6 +14,7 @@ import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/health_sync_coordinator.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
@@ -27,6 +29,15 @@ import 'health_records.dart';
 import 'motion_backup.dart';
 import 'practice_log.dart';
 import 'sync_status.dart';
+
+/// What stayed on an earlier phone when the person moved to this one.
+enum LeftBehind {
+  /// Every record of a guest.
+  records,
+
+  /// The changes of a member that were not in the account yet.
+  changes,
+}
 
 /// Keeps the four copies of the health records in step: the lists in memory,
 /// the encrypted cache, the queue of changes, and the account.
@@ -67,7 +78,11 @@ class RecordSync {
        _motion = motion,
        _community = community,
        _settleAccountDeletion = settleAccountDeletion,
-       _notify = notify;
+       _notify = notify {
+    _work.addListener(() {
+      if (_refreshIsDue && !_work.isOpen) unawaited(refreshIfStale());
+    });
+  }
 
   static const String localCacheKey = 'parkiwell_local_cache_v1';
 
@@ -83,6 +98,8 @@ class RecordSync {
   final MotionBackup _motion;
   final CommunityStore _community;
 
+  final OpenWork _work = OpenWork.shared;
+
   /// Finds out how an unanswered deletion of the account ended. It comes first,
   /// because nothing may go to an account that is being deleted.
   final Future<void> Function() _settleAccountDeletion;
@@ -97,10 +114,20 @@ class RecordSync {
 
   // Cache on this device.
 
-  /// Reads the cache of this device into memory.
+  /// Reads the caches of this device into memory.
   Future<void> hydrate() async {
+    await _hydrateRecords();
+    await _community.hydrateCache();
+  }
+
+  Future<void> _hydrateRecords() async {
     try {
       final prefs = await _prefs;
+      if (prefs.getStringList(loadedKey) case [final uid, final at]) {
+        final time = DateTime.tryParse(at);
+        if (time != null) _loaded = (uid: uid, at: time);
+      }
+      await _noteLeftBehind(prefs);
       final raw = prefs.getString(localCacheKey);
       if (raw == null || raw.isEmpty) return;
       _unreadCache = raw;
@@ -120,13 +147,20 @@ class RecordSync {
       final decoded = jsonDecode(opened);
       if (decoded is! Map<String, dynamic>) return;
       _records.applySnapshot(decoded);
+      if (decoded['versions'] case final Map<String, dynamic> versions) {
+        for (final MapEntry(:key, :value) in versions.entries) {
+          final at = DateTime.tryParse('$value');
+          if (at == null) continue;
+          _queue.versions[key] = at;
+          _queue.observeTimestamp(at);
+        }
+      }
       // Snapshots of earlier versions carried community content inline. It has
       // a key of its own now.
       if (decoded.containsKey('community_posts')) {
         _community.applySnapshot(decoded);
       }
       _unreadCache = null;
-      await _community.hydrateCache();
       hasHydratedLocalCache = true;
       _logger.info('Local cache hydrated');
       if (wasPlaintext && !_cacheStore.keystoreUnavailable) {
@@ -137,6 +171,68 @@ class RecordSync {
     } catch (e, stackTrace) {
       _logger.warning('Unable to hydrate local cache', e, stackTrace);
     }
+  }
+
+  /// The records in memory in the form of the cache, with the time of the last
+  /// change of each. Earlier versions of the app ignore the times.
+  Map<String, dynamic> _snapshot() {
+    final snapshot = _records.toSnapshot();
+    return <String, dynamic>{
+      ...snapshot,
+      'versions': <String, String>{
+        for (final (type, ids) in [
+          (SyncEntityType.log, _records.logIDs),
+          (SyncEntityType.schedule, _records.scheduleIDs),
+          (
+            SyncEntityType.recoverySession,
+            _practice.recoverySessions.map((session) => session['id']),
+          ),
+        ])
+          for (final id in ids)
+            if (_queue.versions['${type.name}:$id'] case final at?)
+              '${type.name}:$id': at.toIso8601String(),
+      },
+    };
+  }
+
+  /// Puts the waiting changes of the queue into the lists. They are newer than
+  /// the cache.
+  void applyQueue() {
+    final pending = _queue.engine.pendingMutations;
+    _records.applyChanges(pending: pending);
+    _queue.noteVersions(pending);
+  }
+
+  static const String leftBehindKey = 'parkiwell_left_behind_v1';
+
+  /// What the person should be told about their earlier phone, or null. It is
+  /// stored, because the first new record replaces the text it is known from.
+  final ValueNotifier<LeftBehind?> leftBehind = ValueNotifier(null);
+
+  /// Finds sealed texts without their key, which is what a move to a new phone
+  /// leaves. An empty app would otherwise explain nothing.
+  Future<void> _noteLeftBehind(SharedPreferences prefs) async {
+    leftBehind.value = LeftBehind.values
+        .asNameMap()[prefs.getString(leftBehindKey)];
+    if (leftBehind.value != null || !_account.hasProfile) return;
+    // The records of a member are in the account, except what still waits.
+    final (key, found) = _account.isMember
+        ? (
+            SharedPreferencesMutationJournalStore.defaultStorageKey,
+            LeftBehind.changes,
+          )
+        : (localCacheKey, LeftBehind.records);
+    final isSealed =
+        prefs.getString(key)?.startsWith(EncryptedCacheStore.payloadPrefix) ??
+        false;
+    if (!isSealed || !await _cacheStore.isKeyMissing()) return;
+    leftBehind.value = found;
+    await prefs.setString(leftBehindKey, found.name);
+  }
+
+  Future<void> dismissLeftBehind() async {
+    leftBehind.value = null;
+    await (await _prefs).remove(leftBehindKey);
   }
 
   /// The stored cache while its records are neither in memory nor set aside.
@@ -164,6 +260,7 @@ class RecordSync {
   Future<void> _recoverSetAside() async {
     final removals = _account.removals;
     bool isCurrent() => removals == _account.removals;
+    await _community.readUnopened();
     await _setAside.load();
     if (!_setAside.hasAny) return;
     // The deletions are forgotten with the last text.
@@ -180,7 +277,7 @@ class RecordSync {
         deleted.add(mutation.entityKey);
       }
     }
-    _records.applyChanges(pending: _queue.engine.pendingMutations);
+    applyQueue();
     await _setAside.open(
       SetAside.cachesKey,
       (text) async => isCurrent() && await _addEarlierCache(text, deleted),
@@ -225,7 +322,8 @@ class RecordSync {
       return true;
     }
     final preview = RestorePreview(
-      plan: planRestore(file, deviceRecords()),
+      // Nobody sees this plan, so it must not leave anything out.
+      plan: planRestore(file, deviceRecords(), leftOut: const {}),
       isComparedWithAccount: _account.isGuest,
     );
     return await restoreBackup(preview) != null;
@@ -253,8 +351,16 @@ class RecordSync {
         });
     _queuedPersist = next;
     _persistTail = next;
+    _persists += 1;
+    unawaited(next.whenComplete(() => _persists -= 1));
     return next;
   }
+
+  int _persists = 0;
+
+  /// True while a change of the person is on its way to the storage of this
+  /// device.
+  bool get _isSaving => _persists > 0 || _queue.engine.isWriting;
 
   Future<void>? _queuedPersist;
 
@@ -281,8 +387,7 @@ class RecordSync {
       await RestoreGuard.finishRollBack();
       await _secureCache();
       final prefs = await _prefs;
-      final snapshot = _records.toSnapshot();
-      final sealed = await _cacheStore.seal(jsonEncode(snapshot));
+      final sealed = await _cacheStore.seal(jsonEncode(_snapshot()));
       if (generation != _persistGeneration) return;
       if (!await prefs.setString(localCacheKey, sealed)) {
         throw StateError('The local cache was not stored');
@@ -405,8 +510,10 @@ class RecordSync {
       return false;
     }
 
+    final mayAsk = _account.backupOwner != null || _account.deletion != null;
     await replayPendingMutations();
-    _notify();
+    // Without an account that may be asked, nothing has changed.
+    if (mayAsk) _notify();
     return _queue.engine.pendingCount == 0 &&
         !_motion.hasSweepPending(await _prefs);
   }
@@ -416,29 +523,114 @@ class RecordSync {
   /// false so boot logic never discards a stored user ID on a flaky call.
   bool profileConfirmedAbsent = false;
 
-  Future<bool> loadUser() async {
+  /// Age at which the app reads the account again by itself.
+  static const Duration staleAfter = Duration(minutes: 5);
+
+  /// Replaced in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// The account whose rows were stored on this device last, and when. A new
+  /// start of the app reads it, because opening the app twice in a few minutes
+  /// must not download every record twice.
+  static const String loadedKey = 'parkiwell_account_loaded_v1';
+  ({String uid, DateTime at})? _loaded;
+
+  Future<void> _noteLoaded(String uid) async {
+    final loaded = _loaded = (uid: uid, at: clock());
+    final prefs = await _prefs;
+    // The person can have signed out meanwhile.
+    if (!identical(loaded, _loaded)) return;
+    await prefs.setStringList(loadedKey, <String>[
+      loaded.uid,
+      loaded.at.toIso8601String(),
+    ]);
+  }
+
+  Future<void> _forgetLoaded() async {
+    _loaded = null;
+    await (await _prefs).remove(loadedKey);
+  }
+
+  /// True when the records here came from the account in use less than
+  /// [staleAfter] ago.
+  bool get isAccountFresh {
+    final loaded = _loaded;
+    return loaded != null &&
+        loaded.uid == _account.loadOwner &&
+        !_account.isAccountGone &&
+        hasHydratedLocalCache &&
+        // The clock can have been set back, so the distance counts.
+        clock().difference(loaded.at).abs() < staleAfter;
+  }
+
+  /// True when the account should be read once the person has finished what
+  /// they are doing.
+  bool _refreshIsDue = false;
+
+  /// Brings in what another device recorded, for the return to the app and for
+  /// a new connection.
+  ///
+  /// It never changes the lists under an open form, sheet, or camera session,
+  /// or while the person touches the screen or saves something.
+  Future<void> refreshIfStale() async {
+    _refreshIsDue = false;
+    if (_account.loadOwner == null ||
+        !_status.isOnline ||
+        isAccountFresh ||
+        _accountLoad != null) {
+      return;
+    }
+    if (_work.isOpen) {
+      _refreshIsDue = true;
+      return;
+    }
+    await _load(isInBackground: true);
+  }
+
+  /// Waits until the rows can replace the lists without moving a page under a
+  /// finger. Returns false when the person has begun something meanwhile. The
+  /// account is then read again after that.
+  Future<bool> _mayReplaceLists(_AccountLoad load) async {
+    while (load.isInBackground) {
+      if (_work.isOpen) {
+        _refreshIsDue = true;
+        return false;
+      }
+      if (!_work.isTouched && !_isSaving) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return true;
+  }
+
+  Future<bool> loadUser() => _load(isInBackground: false);
+
+  Future<bool> _load({required bool isInBackground}) async {
     final key = '${_account.epoch}:${_account.backupOwner}';
     while (true) {
       final running = _accountLoad;
       if (running == null) break;
-      if (running.key == key) return running.result;
+      if (running.key == key) {
+        if (!isInBackground) running.isInBackground = false;
+        return running.result;
+      }
       // It belongs to an account that is not in use anymore.
       await running.result;
-      if (identical(_accountLoad?.result, running.result)) _accountLoad = null;
+      if (identical(_accountLoad, running)) _accountLoad = null;
     }
-    final result = _loadUser();
-    final load = _accountLoad = (key: key, result: result);
+    final load = _accountLoad = _AccountLoad(key, isInBackground);
+    load.result = _loadUser(load);
     try {
-      return await result;
+      return await load.result;
     } finally {
-      if (identical(_accountLoad?.result, load.result)) _accountLoad = null;
+      if (identical(_accountLoad, load)) _accountLoad = null;
     }
   }
 
   /// The load in progress. A second call for the same account shares it.
-  ({String key, Future<bool> result})? _accountLoad;
+  _AccountLoad? _accountLoad;
 
-  Future<bool> _loadUser() async {
+  Future<bool> _loadUser(_AccountLoad load) async {
     profileConfirmedAbsent = false;
     accountCopyIsComplete = false;
     // A record can be saved and sent while the rows arrive, and is then
@@ -525,12 +717,14 @@ class RecordSync {
       _account.name = userName.isEmpty ? '[Name]' : userName;
       _account.email = userEmail.isEmpty ? '[Email]' : userEmail;
       _account.age = (userData['age'] as num?)?.toInt() ?? 0;
-      final cloudImage = userImage.isEmpty ? 'images/711128.png' : userImage;
+      final cloudImage = userImage.isEmpty
+          ? AccountState.defaultImage
+          : userImage;
       // The cloud row never stores device file paths, so a locally picked
       // photo must survive sync instead of being reset to the default.
       final localIsDevicePhoto =
           _account.image.isNotEmpty && !_account.image.startsWith('images/');
-      if (!(cloudImage == 'images/711128.png' && localIsDevicePhoto)) {
+      if (!(cloudImage == AccountState.defaultImage && localIsDevicePhoto)) {
         _account.image = cloudImage;
       }
 
@@ -562,6 +756,7 @@ class RecordSync {
       // The other lists are complete, because the backend service throws when
       // it cannot read every row.
       historyMayBeTruncated = !motionComplete;
+      if (!await _mayReplaceLists(load) || !isCurrent()) return false;
 
       final versions = <String, DateTime?>{
         for (final (type, rows) in [
@@ -618,19 +813,9 @@ class RecordSync {
       _records.schedule.clear();
       _records.scheduleIDs.clear();
       for (final scheduleEntry in snapshot.schedules) {
-        final parsedData = _decodeDataField(scheduleEntry['data']);
-        _records.schedule.add(
-          MedicationRow.of(
-            name: (parsedData['name'] ?? scheduleEntry['title'] ?? '')
-                .toString(),
-            details: (scheduleEntry['details'] ?? parsedData['details'] ?? '')
-                .toString(),
-            days: (scheduleEntry['days'] ?? parsedData['days'] ?? '')
-                .toString(),
-            times: (parsedData['times'] ?? '').toString(),
-          ),
-        );
-        _records.scheduleIDs.add((scheduleEntry['id'] ?? '').toString());
+        final record = _medicationOf(scheduleEntry);
+        _records.schedule.add(MedicationRow.fromRecord(record));
+        _records.scheduleIDs.add(record['id'] as String);
       }
 
       _practice.recoverySessions
@@ -656,8 +841,20 @@ class RecordSync {
         changes: changes.values,
         versions: versions,
       );
+      _queue.versions
+        ..clear()
+        ..addAll({
+          for (final MapEntry(:key, :value) in versions.entries) key: ?value,
+        });
+      _queue.noteVersions([
+        ...changes.values,
+        ..._queue.engine.pendingMutations,
+      ]);
       _records.invalidateAnalytics();
       await persist();
+      if (!isCurrent()) return false;
+      hasHydratedLocalCache = true;
+      if (!localPersistenceFailed) await _noteLoaded(uid);
       if (!isCurrent()) return false;
       await _addSymptomNames(customSymptoms);
       if (!isCurrent()) return false;
@@ -681,7 +878,7 @@ class RecordSync {
     }
   }
 
-  Map<String, dynamic> _decodeDataField(dynamic value) {
+  static Map<String, dynamic> _decodeDataField(dynamic value) {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) return Map<String, dynamic>.from(value);
     if (value is String && value.isNotEmpty) {
@@ -744,7 +941,8 @@ class RecordSync {
         await _community.loadCommunityPosts(limit: 100);
       }
 
-      await persist();
+      // The load has stored the records, unless the device refused them.
+      if (localPersistenceFailed) await persist();
       // Records that cannot be opened yet may hold changes that no backup has.
       if (_setAside.hasAny) return false;
       // loadUser may have left mutations queued (for example a replay batch
@@ -769,9 +967,10 @@ class RecordSync {
   }
 
   /// Queues each record of this device that has no change in the queue yet, so
-  /// that an account receives it. An account that already has a version of the
-  /// record keeps its own, because these have the oldest time. A record whose
-  /// last change was refused is newer than that, and replaces the refused one.
+  /// that an account receives it. Each one has the time of its last change, so
+  /// an account that already has the record keeps the newer version. Without a
+  /// known time the version in the account wins. A record whose last change was
+  /// refused is newer than that, and replaces the refused one.
   Future<void> queueUnqueuedRecords() async {
     void fillIds(List<String> ids, int length) {
       while (ids.length < length) {
@@ -796,13 +995,7 @@ class RecordSync {
       (SyncEntityType.log, snapshot['logs']),
       (SyncEntityType.schedule, snapshot['schedules']),
       (SyncEntityType.recoverySession, _practice.recoverySessions),
-      (
-        SyncEntityType.medicationEvent,
-        [
-          for (final event in _records.medicationEvents)
-            storedDoseFields(event),
-        ],
-      ),
+      (SyncEntityType.medicationEvent, _records.medicationEvents),
     ];
     await _queue.engine.enqueueAll(<SyncMutation>[
       for (final (type, records) in all)
@@ -812,10 +1005,14 @@ class RecordSync {
             _queue.upsert(
               type,
               id,
-              Map<String, dynamic>.from(record),
+              type == SyncEntityType.medicationEvent
+                  ? storedDoseFields(record)
+                  : Map<String, dynamic>.from(record),
               at: refused.contains('${type.name}:$id')
                   ? null
-                  : DateTime.utc(2000),
+                  : _queue.versions['${type.name}:$id'] ??
+                        doseTime(record, 'client_updated_at') ??
+                        DateTime.utc(2000),
             ),
     ]);
   }
@@ -882,6 +1079,9 @@ class RecordSync {
       return null;
     }
     if (plan.changesAnything) {
+      if (leftBehind.value != null && plan.addedRecords > 0) {
+        await dismissLeftBehind();
+      }
       if (plan.added[RecordKind.medications]!.isNotEmpty) {
         unawaited(syncMedicationReminders());
       }
@@ -963,93 +1163,178 @@ class RecordSync {
   }
 
   /// Gives the records new ids when they go to the account [uid] and another
-  /// one may have theirs. All stores change together.
+  /// one may have theirs.
   ///
   /// A record that comes back to the account that gave its id has that id
   /// again: see [idInAccount]. It is then one record there, and not two.
   Future<void> renewIdsFor(String uid) async {
     if (!_account.needsNewIds) return;
     await recoverSetAside();
-    await _changeStores((_, check) async {
+    await _renameIds(() {
       final from = _account.leftAccount;
-      String newId(String id) =>
-          id.trim().isEmpty ? id : idInAccount(id, from: from, to: uid);
-      Map<String, dynamic> renewed(Map<String, dynamic> record) => {
-        ...record,
-        for (final field in const ['id', 'schedule_id'])
-          if (record[field] case final String id) field: newId(id),
-        // A Motion Coach result in the queue has the whole record.
-        if (record['record'] case final Map<String, dynamic> result)
-          'record': renewed(result),
-      };
-
-      final history = MotionSessionHistory.shared;
-      if (!history.isLoaded) await history.load();
-      check();
-      final snapshot = _records.toSnapshot();
-      final progress = snapshot['recovery_progress'] as Map<String, dynamic>;
-      for (final (lists, key) in [
-        (snapshot, 'logs'),
-        (snapshot, 'schedules'),
-        (snapshot, 'medication_events'),
-        (progress, 'sessions'),
-      ]) {
-        lists[key] = [
-          for (final record in lists[key] as List<Map<String, dynamic>>)
-            renewed(record),
-        ];
-      }
-      final prefs = await _prefs;
-      await _allOrNothing(
-        const <String>[
-          localCacheKey,
-          SharedPreferencesMutationJournalStore.defaultStorageKey,
-          MotionSessionHistory.storageKey,
-          AccountState.leftAccountKey,
-        ],
-        check: check,
-        write: (commit) async {
-          await history.renewIds(newId);
-          check();
-          await _secureCache();
-          final sealed = await _cacheStore.seal(jsonEncode(snapshot));
-          check();
-          if (!await prefs.setString(localCacheKey, sealed)) {
-            throw StateError('The records with new ids were not stored');
-          }
-          check();
-          await _account.noteLeftAccount(uid);
-          check();
-          await _queue.engine.replaceAll(
-            (mutation) => SyncMutation(
-              // The server remembers the ids of changes too.
-              mutationId: _uuid.v4(),
-              entityType: mutation.entityType,
-              entityId: newId(mutation.entityId),
-              operation: mutation.operation,
-              payload: renewed(mutation.payload),
-              clientUpdatedAt: mutation.clientUpdatedAt,
-              sequence: mutation.sequence,
-            ),
-            commit: commit,
-          );
-        },
-        undo: () async {
-          _account.leftAccount = from;
-          await history.load();
-        },
+      return (
+        newId: (id) =>
+            id.trim().isEmpty ? id : idInAccount(id, from: from, to: uid),
+        joined: const {},
       );
-      void renewList(List<String> ids) =>
-          ids.setAll(0, ids.map(newId).toList());
-      void renewRecords(List<Map<String, dynamic>> records) =>
-          records.setAll(0, records.map(renewed).toList());
-      renewList(_records.logIDs);
-      renewList(_records.scheduleIDs);
-      renewRecords(_records.medicationEvents);
-      renewRecords(_practice.recoverySessions);
-      _records.invalidateAnalytics();
+    }, movesTo: uid);
+  }
+
+  /// Makes each medication here one with the same medication of the account
+  /// [uid], so that a guest who signs in does not have it twice. Its dose
+  /// records then belong to the medication of the account.
+  ///
+  /// Only the same content counts, and each medication of the account is used
+  /// once. Two medications with one name can be two forms of a drug.
+  Future<void> joinMedications(String uid) async {
+    await recoverSetAside();
+    if (_records.schedule.isEmpty) return;
+    final rows = await _account.whileCurrent(_cloud.getSchedules(uid));
+    await _renameIds(() {
+      final here =
+          _records.toSnapshot()['schedules'] as List<Map<String, dynamic>>;
+      final idsHere = {for (final record in here) record['id']};
+      final known = {for (final row in rows) row['id']};
+      final free = [
+        for (final row in rows)
+          if (!idsHere.contains(row['id'])) _medicationOf(row),
+      ];
+      final joined = <String, String>{};
+      for (final record in here) {
+        if (known.contains(record['id'])) continue;
+        final index = free.indexWhere(
+          (other) => medicationContent(other) == medicationContent(record),
+        );
+        if (index < 0) continue;
+        joined[record['id'] as String] = free.removeAt(index)['id'] as String;
+      }
+      return joined.isEmpty
+          ? null
+          : (newId: (id) => joined[id] ?? id, joined: joined.keys.toSet());
     });
   }
+
+  /// The content of a medication from its [row] in the account. Fields that
+  /// this version does not read are included.
+  static Map<String, dynamic> _medicationOf(Map<String, dynamic> row) {
+    final data = _decodeDataField(row['data']);
+    return {
+      ...data,
+      'id': row['id']?.toString() ?? '',
+      'name': data['name'] ?? row['title'],
+      'details': row['details'] ?? data['details'],
+      'days': row['days'] ?? data['days'],
+    };
+  }
+
+  /// Gives the records other ids. All stores change together or none does.
+  ///
+  /// [plan] runs once nothing else can change the records. It returns the new
+  /// id for each id, or null to change nothing. The records in `joined` get the
+  /// id of one that the account has already, with everything that belongs to it,
+  /// so what waits for them is dropped and the account keeps its version.
+  /// [movesTo] is the account that the ids are for when every record gets a new
+  /// one.
+  Future<void> _renameIds(
+    ({String Function(String id) newId, Set<String> joined})? Function() plan, {
+    String? movesTo,
+  }) => _changeStores((_, check) async {
+    final names = plan();
+    if (names == null) return;
+    final (:newId, :joined) = names;
+    final from = _account.leftAccount;
+    Map<String, dynamic> renewed(Map<String, dynamic> record) => {
+      ...record,
+      for (final field in const ['id', 'schedule_id'])
+        if (record[field] case final String id) field: newId(id),
+      // A Motion Coach result in the queue has the whole record.
+      if (record['record'] case final Map<String, dynamic> result)
+        'record': renewed(result),
+    };
+
+    final history = MotionSessionHistory.shared;
+    if (!history.isLoaded) await history.load();
+    check();
+    Map<String, V> renewedKeys<V>(Map<String, V> versions) => {
+      for (final MapEntry(:key, :value) in versions.entries)
+        if (key.split(':') case [
+          final type,
+          ...final rest,
+        ] when !joined.contains(rest.join(':')))
+          '$type:${newId(rest.join(':'))}': value,
+    };
+
+    final snapshot = _snapshot();
+    snapshot['versions'] = renewedKeys(
+      snapshot['versions'] as Map<String, String>,
+    );
+    final progress = snapshot['recovery_progress'] as Map<String, dynamic>;
+    for (final (lists, key) in [
+      (snapshot, 'logs'),
+      (snapshot, 'schedules'),
+      (snapshot, 'medication_events'),
+      (progress, 'sessions'),
+    ]) {
+      lists[key] = [
+        for (final record in lists[key] as List<Map<String, dynamic>>)
+          renewed(record),
+      ];
+    }
+    final prefs = await _prefs;
+    await _allOrNothing(
+      const <String>[
+        localCacheKey,
+        SharedPreferencesMutationJournalStore.defaultStorageKey,
+        MotionSessionHistory.storageKey,
+        AccountState.leftAccountKey,
+      ],
+      check: check,
+      write: (commit) async {
+        if (movesTo != null) await history.renewIds(newId);
+        check();
+        await _secureCache();
+        final sealed = await _cacheStore.seal(jsonEncode(snapshot));
+        check();
+        if (!await prefs.setString(localCacheKey, sealed)) {
+          throw StateError('The records with new ids were not stored');
+        }
+        check();
+        if (movesTo != null) await _account.noteLeftAccount(movesTo);
+        check();
+        await _queue.engine.replaceAll(
+          (mutation) => joined.contains(mutation.entityId)
+              ? null
+              : SyncMutation(
+                  // The server remembers the ids of changes too.
+                  mutationId: _uuid.v4(),
+                  entityType: mutation.entityType,
+                  entityId: newId(mutation.entityId),
+                  operation: mutation.operation,
+                  payload: renewed(mutation.payload),
+                  clientUpdatedAt: mutation.clientUpdatedAt,
+                  sequence: mutation.sequence,
+                ),
+          commit: commit,
+        );
+      },
+      undo: () async {
+        _account.leftAccount = from;
+        await history.load();
+      },
+    );
+    void renewList(List<String> ids) => ids.setAll(0, ids.map(newId).toList());
+    void renewRecords(List<Map<String, dynamic>> records) =>
+        records.setAll(0, records.map(renewed).toList());
+    renewList(_records.logIDs);
+    renewList(_records.scheduleIDs);
+    renewRecords(_records.medicationEvents);
+    renewRecords(_practice.recoverySessions);
+    final versions = renewedKeys(_queue.versions);
+    _queue.versions
+      ..clear()
+      ..addAll(versions);
+    _records.invalidateAnalytics();
+  });
 
   Future<RestorePlan> _storeRestore(
     RestorePreview preview,
@@ -1070,6 +1355,7 @@ class RecordSync {
         accountId: preview.accountId,
         isMotionDeleted: preview.isMotionDeleted,
       ),
+      leftOut: preview.plan.leftOut,
     );
     if (!plan.changesAnything) return plan;
     if (preview.accountId case final id? when _account.isGuest) {
@@ -1121,10 +1407,11 @@ class RecordSync {
             field: record[field],
         }),
       for (final record in records[RecordKind.medications]!)
-        upsert(SyncEntityType.schedule, record['id'], <String, dynamic>{
-          for (final field in const ['name', 'details', 'days', 'times'])
-            field: record[field],
-        }),
+        upsert(
+          SyncEntityType.schedule,
+          record['id'],
+          <String, dynamic>{...record}..remove('id'),
+        ),
       for (final session in sessions)
         upsert(SyncEntityType.recoverySession, session['id'], session),
     ];
@@ -1147,7 +1434,13 @@ class RecordSync {
     }
     check();
 
-    final snapshot = _records.toSnapshot();
+    final snapshot = _snapshot();
+    (snapshot['versions'] as Map<String, String>).addAll({
+      for (final mutation in mutations)
+        if (mutation.entityType != SyncEntityType.medicationEvent &&
+            mutation.entityType != SyncEntityType.motionSession)
+          mutation.entityKey: mutation.clientUpdatedAt.toIso8601String(),
+    });
     (snapshot['logs'] as List).addAll(records[RecordKind.symptoms]!);
     (snapshot['schedules'] as List).addAll(records[RecordKind.medications]!);
     (snapshot['medication_events'] as List).addAll(doses);
@@ -1219,7 +1512,7 @@ class RecordSync {
     hasHydratedLocalCache = true;
     // A result that is back must not be removed as deleted later.
     _motion.deletedLocally.removeAll(motion.map((record) => record.id));
-    _records.applyChanges(pending: _queue.engine.pendingMutations);
+    applyQueue();
     return plan;
   }
 
@@ -1234,12 +1527,25 @@ class RecordSync {
     _account.epoch += 1;
     _persistGeneration += 1;
     historyMayBeTruncated = false;
+    unawaited(_forgetLoaded());
+    _refreshIsDue = false;
   }
 
   /// Forgets what is known about the stored records, when they are removed.
   void forgetStored() {
     hasHydratedLocalCache = false;
     _unreadCache = null;
+    leftBehind.value = null;
     _setAside.hasAny = false;
   }
+}
+
+class _AccountLoad {
+  _AccountLoad(this.key, this.isInBackground);
+
+  final String key;
+
+  /// True while nobody waits for the result.
+  bool isInBackground;
+  late final Future<bool> result;
 }

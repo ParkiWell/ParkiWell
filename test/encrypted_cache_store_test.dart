@@ -58,6 +58,23 @@ void main() {
     expect(await EncryptedCacheStore().open(replacement), 'next account');
   });
 
+  test('a key that this app removed does not count as missing', () async {
+    final store = EncryptedCacheStore();
+    expect(await store.isKeyMissing(), isTrue);
+
+    await store.seal('previous account');
+    expect(await store.isKeyMissing(), isFalse);
+    await store.destroyKey();
+    expect(await store.isKeyMissing(), isFalse);
+
+    // A new key counts again, for a later move to another phone.
+    await store.seal('next account');
+    await const FlutterSecureStorage().delete(
+      key: 'parkiwell_cache_data_key_v1',
+    );
+    expect(await store.isKeyMissing(), isTrue);
+  });
+
   test('legacy plaintext payloads pass through for migration', () async {
     final store = EncryptedCacheStore();
     const legacy = '{"name":"Alex"}';

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/custom_symptoms.dart';
+import '../services/open_work.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -37,7 +38,7 @@ class EditLogScreen extends StatefulWidget {
   State<EditLogScreen> createState() => _EditLogScreenState();
 }
 
-class _EditLogScreenState extends State<EditLogScreen> {
+class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
   final _singleton = Singleton();
   final _note = TextEditingController();
   final _noteFocus = FocusNode();
@@ -48,6 +49,9 @@ class _EditLogScreenState extends State<EditLogScreen> {
   /// not change is saved back exactly as it was stored.
   SavedSymptom? _original;
   String? _symptom;
+
+  /// What saving would have stored right after the form opened.
+  late final List<String> _savedFields;
 
   /// Null until the person selects a level, so no rating is saved that nobody
   /// chose.
@@ -95,6 +99,11 @@ class _EditLogScreenState extends State<EditLogScreen> {
       _note.text = parts.note;
       _severity = original.severity;
     }
+    _savedFields = [
+      original?.storedTime ?? '',
+      composeSymptom(_symptom, _note.text),
+      original?.storedSeverity ?? '',
+    ];
     // An imported note can be longer, and it must stay editable.
     _noteLimit = math.max(260, _note.text.length);
     _openedSymptom = _symptom;
@@ -228,15 +237,28 @@ class _EditLogScreenState extends State<EditLogScreen> {
         ? original.storedTime
         : formatLogTimestamp(_chosenTime ?? DateTime.now());
     final entryId = widget.entryId;
-    final known = {..._singleton.logIDs};
-    final saved = entryId == null
+    final newId = entryId == null
         ? await _singleton.saveLog(time, text, severity)
-        : await _singleton.updateLogEntryById(entryId, time, text, severity);
+        : null;
+    final saved = entryId == null
+        ? newId != null
+        : await _singleton.updateLogEntryById(
+            entryId,
+            time,
+            text,
+            severity,
+            opened: _savedFields,
+          );
     if (!mounted) return;
     setState(() => _isSaving = false);
     if (!saved) {
       HapticUtils.error();
-      showAppMessage(context, "Couldn't save the symptom. Try again.");
+      showAppMessage(
+        context,
+        entryId == null || _singleton.logIDs.contains(entryId)
+            ? "Couldn't save the symptom. Try again."
+            : 'This entry was deleted on another device.',
+      );
       return;
     }
 
@@ -245,14 +267,10 @@ class _EditLogScreenState extends State<EditLogScreen> {
     if (_isEditing) {
       showAppMessageOn(messenger, 'Changes saved');
     } else {
-      // The store does not return the id of the new entry. Undo is offered
-      // only when a single new entry can be told apart.
-      final added = _singleton.logIDs.where((id) => !known.contains(id));
-      final id = added.length == 1 ? added.single : null;
       showAppMessageOn(
         messenger,
         '${_symptom ?? 'Symptom'} logged',
-        onUndo: id == null ? null : () => _undo(messenger, id),
+        onUndo: () => _undo(messenger, newId!),
       );
     }
     final navigator = Navigator.of(context);

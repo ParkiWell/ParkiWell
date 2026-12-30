@@ -3,22 +3,27 @@ import 'package:flutter/material.dart';
 import '../legal/legal_acceptance.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../motion_coach/motion_session_history.dart';
+import '../services/medication_reminder_service.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import 'account_snapshot.dart';
+import 'backup_file.dart';
 import 'friendly_dates.dart';
 
-enum _SignOutChoice { backUp, signOut }
+enum _SignOutChoice { backUp, leaveAccount, export, stay, signOut }
 
 /// Confirms and signs a member out.
 ///
-/// Signing out clears the records on this device, along with every change
-/// that is not in the account yet, so those changes are named first.
+/// Signing out clears the records on this device, along with everything that is
+/// not in the account. The dialog names what would be lost. When that includes
+/// the only copy of a record, the first answer is the way to keep it, and the
+/// answer that signs out says what it deletes.
 Future<void> confirmSignOut(
   BuildContext context,
   AccountSnapshot account,
 ) async {
+  final singleton = Singleton();
   final unsaved = account.waiting + account.refused;
   final one = unsaved == 1;
   // Exercise results exist only on this device while their backup is off.
@@ -26,17 +31,21 @@ Future<void> confirmSignOut(
   if (!coaching.isLoaded) await coaching.load();
   final history = MotionSessionHistory.shared;
   if (!history.isLoaded) await history.load();
+  final hasReminders = await MedicationReminderService().remindersEnabled();
+  final hasUnsentBlocks = await singleton.hasUnsentBlocks();
   if (!context.mounted) return;
   final losesResults =
-      !coaching.syncResultsEnabled && history.entries.isNotEmpty;
+      (!coaching.syncResultsEnabled && history.entries.isNotEmpty) ||
+      account.resultsKeptHere > 0;
+  final isGone = account.deletion == DeletionState.gone;
+  final mayBeDeleted = account.deletion == DeletionState.unconfirmed;
   // Nothing is uploaded for someone who has not agreed to new documents.
   final canBackUp =
       unsaved > 0 &&
       LegalAcceptance.shared.allowsAccountStorage &&
-      account.deletion != DeletionState.unconfirmed &&
-      account.deletion != DeletionState.gone;
-  final isGone = account.deletion == DeletionState.gone;
-  final mayBeDeleted = account.deletion == DeletionState.unconfirmed;
+      !mayBeDeleted &&
+      !isGone;
+
   final message = [
     if (account.unopened)
       'Some earlier records or changes on this device cannot be opened right '
@@ -44,64 +53,96 @@ Future<void> confirmSignOut(
           'deletes them. To keep them, restart your device and open ParkiWell '
           'again before you sign out.',
     if (isGone)
-      'Your account no longer exists. Signing out permanently deletes your '
-          'records. To keep them, continue without an account in Backup and '
-          'data.'
+      'Your account no longer exists, so this device has the only copy of your '
+          'records. Signing out permanently deletes them. To keep them, '
+          'continue without an account.'
     else if (mayBeDeleted)
-      'Your account may already be deleted. If it is, all records on this '
-          'device will be permanently lost. To keep them, export a backup file '
-          'first.',
-    if (unsaved > 0)
+      'Your account may already be deleted. If it is, signing out permanently '
+          'deletes the only copy of your records. To keep them, export a '
+          'backup file first.'
+    else if (unsaved > 0)
       'Signing out removes all records from this device. '
           '${one ? 'This change is' : 'These changes are'} not in your account '
           'and will be permanently lost.'
           '${canBackUp ? '' : ' To keep '
                     '${one ? 'it' : 'them'}, export a backup file first.'}'
-    else if (mayBeDeleted || isGone)
-      'Signing out removes all records from this device.'
     else
       'Signing out removes all records from this device. Records in your '
           'account will be available when you sign in again.',
-    'Your weekly goals, health priorities, added symptom names, and photo are '
-        'stored only on this device. If you sign in again, you will need to '
-        'set them up again.',
-    if (losesResults)
+    if (hasReminders)
+      'Medication reminders will be turned off. Turn them on again after you '
+          'sign in.',
+    if (!coaching.syncResultsEnabled && history.entries.isNotEmpty)
       'Backup of Motion Coach results is off. Results that are not in your '
-          'account will also be permanently lost.'
+          'account will be permanently lost. To keep them, export a backup '
+          'file first.'
     else if (account.resultsKeptHere > 0)
       '${counted(account.resultsKeptHere, 'Motion Coach result')} from before '
           'you signed in ${account.resultsKeptHere == 1 ? 'is' : 'are'} only '
-          'on this device and will also be permanently lost.',
+          'on this device and will be permanently lost. To keep '
+          '${account.resultsKeptHere == 1 ? 'it' : 'them'}, export a backup '
+          'file first.',
+    if (singleton.hasCommunityDrafts)
+      'Your unfinished community posts and comments will be deleted.',
+    if (hasUnsentBlocks)
+      'Some members you blocked or unblocked are not updated in your account '
+          'yet. If you sign out while offline, those changes will be lost.',
+    'Your weekly goals, health priorities, custom symptoms, and photo are '
+        'stored only on this device, so you will need to set them up again.',
   ].join('\n\n');
 
+  const export = DialogChoice('Export a backup file', _SignOutChoice.export);
+  final keep = isGone
+      ? const DialogChoice(
+          'Continue without an account',
+          _SignOutChoice.leaveAccount,
+        )
+      : account.unopened
+      ? const DialogChoice('Stay signed in', _SignOutChoice.stay)
+      : mayBeDeleted
+      ? export
+      : canBackUp
+      ? const DialogChoice('Back up first', _SignOutChoice.backUp)
+      : unsaved > 0 || losesResults
+      ? export
+      : null;
   final choice = await showChoiceDialog<_SignOutChoice>(
     context,
-    title: unsaved > 0
+    title: unsaved > 0 && !isGone
         ? '${counted(unsaved, 'change')} ${one ? 'has' : 'have'} not been '
               'backed up'
         : 'Sign out?',
     message: message,
-    primary: canBackUp
-        ? const DialogChoice('Back up first', _SignOutChoice.backUp)
-        : const DialogChoice('Sign out', _SignOutChoice.signOut),
+    primary: keep ?? const DialogChoice('Sign out', _SignOutChoice.signOut),
     others: [
-      if (canBackUp)
-        const DialogChoice(
-          'Sign out without backing up',
+      if (keep != null)
+        DialogChoice(
+          isGone || mayBeDeleted || account.unopened
+              ? 'Sign out and delete records'
+              : unsaved > 0
+              ? 'Sign out without backing up'
+              : 'Sign out and delete results',
           _SignOutChoice.signOut,
           isDestructive: true,
         ),
     ],
+    cancelLabel: keep?.value == _SignOutChoice.stay ? null : 'Cancel',
   );
   if (choice == null || !context.mounted) return;
   HapticUtils.lightImpact();
 
   switch (choice) {
+    case _SignOutChoice.stay:
+      break;
+    case _SignOutChoice.export:
+      await saveBackupFile(context);
+    case _SignOutChoice.leaveAccount:
+      await leaveAccount(ScaffoldMessenger.of(context));
     case _SignOutChoice.backUp:
       final messenger = ScaffoldMessenger.of(context);
       // Refused changes go back in the queue, or the backup skips them.
-      await Singleton().retryDeadLetteredMutations();
-      final done = await Singleton().syncNow();
+      await singleton.retryDeadLetteredMutations();
+      final done = await singleton.syncNow();
       done ? HapticUtils.success() : HapticUtils.error();
       showAppMessageOn(
         messenger,
@@ -112,9 +153,23 @@ Future<void> confirmSignOut(
       );
     case _SignOutChoice.signOut:
       final navigator = Navigator.of(context);
-      await Singleton().signOut();
+      await singleton.signOut();
       // MyApp reacts to the cleared session and swaps the shell for setup,
       // so only the routes above the root need to go.
       navigator.popUntil((route) => route.isFirst);
   }
+}
+
+/// Goes on without the account and keeps the records here, and says how that
+/// ended.
+Future<void> leaveAccount(ScaffoldMessengerState messenger) async {
+  final done = await Singleton().continueWithoutAccount();
+  done ? HapticUtils.success() : HapticUtils.error();
+  showAppMessageOn(
+    messenger,
+    done
+        ? 'You are using ParkiWell without an account. Your records are stored '
+              'on this device.'
+        : "Couldn't save your choice. Your records are unchanged. Try again.",
+  );
 }

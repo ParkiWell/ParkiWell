@@ -13,17 +13,12 @@ import 'practice_log.dart';
 /// Nothing here writes to the device. [RecordSync] keeps these lists in step
 /// with the cache, the queue of changes, and the account.
 class HealthRecords {
-  HealthRecords({
-    required AccountState account,
-    required PracticeLog practice,
-    required void Function() notify,
-  }) : _account = account,
-       _practice = practice,
-       _notify = notify;
+  HealthRecords({required AccountState account, required PracticeLog practice})
+    : _account = account,
+      _practice = practice;
 
   final AccountState _account;
   final PracticeLog _practice;
-  final void Function() _notify;
   final AppLogger _logger = AppLogger();
   final LongitudinalAnalytics _longitudinalAnalytics =
       const LongitudinalAnalytics();
@@ -112,6 +107,8 @@ class HealthRecords {
     }
   }
 
+  /// Puts the symptom entries in order. The caller tells the screens once the
+  /// change is stored, so that no screen is drawn in the middle of a save.
   void sortTime({bool descending = true}) {
     if (log.length <= 1) return;
 
@@ -139,8 +136,6 @@ class HealthRecords {
     } catch (e) {
       _logger.error('Error sorting time', e);
     }
-
-    _notify();
   }
 
   void sortLog(List<int> order) {

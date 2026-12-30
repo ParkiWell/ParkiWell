@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/profile.dart';
@@ -29,7 +31,7 @@ void main() {
     clearRecords();
     singleton.name = 'Janet Rivera';
     singleton.page = 4;
-    singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
+    unawaited(singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4));
     await CareFocusStore.shared.clear();
   });
 

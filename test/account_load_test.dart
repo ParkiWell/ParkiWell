@@ -202,11 +202,11 @@ void main() {
           expect(dose.result, DoseResult.saved);
           expect(
             await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild'),
-            isTrue,
+            isNotNull,
           );
           expect(
             await singleton.saveSchedule('Amantadine', '', 'Everyday'),
-            isTrue,
+            isNotNull,
           );
           await singleton.recordPhysicalExerciseSession('AZV3_NfcpVs');
         }),
@@ -562,7 +562,7 @@ void main() {
     server.release();
     expect(await load, isTrue);
     slow.open.complete();
-    expect(await changes, everyElement(isTrue));
+    expect(await changes, everyElement(anyOf(isTrue, isA<String>())));
 
     const expected = ['B2', 'C', 'D'];
     expect([for (final row in singleton.log) row[1]]..sort(), expected);

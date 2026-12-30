@@ -194,9 +194,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _saveAnswers() async {
-    _singleton.setTherapyGoals(
-      weeklySpeech: _speechGoal,
-      weeklyPhysical: _movementGoal,
+    unawaited(
+      _singleton.setTherapyGoals(
+        weeklySpeech: _speechGoal,
+        weeklyPhysical: _movementGoal,
+      ),
     );
     await CareFocusStore.shared.save(_focus);
   }
@@ -243,7 +245,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (mounted) _goTo(SetupStage.ready);
     } else {
       // Weekly goals are not in the account, and nobody has chosen any here.
-      _singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0);
+      unawaited(_singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0));
       await _finish(showTour: false);
     }
   }

@@ -90,14 +90,21 @@ class SyncMutation {
     }
 
     final rawPayload = json['payload'];
+    final payload = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : <String, dynamic>{};
+    if (entityType == SyncEntityType.recoverySession) {
+      // Earlier versions queued the local time without a zone, and the server
+      // reads such a time as UTC.
+      final at = DateTime.tryParse(payload['completed_at']?.toString() ?? '');
+      if (at != null) payload['completed_at'] = at.toUtc().toIso8601String();
+    }
     return SyncMutation(
       mutationId: mutationId,
       entityType: entityType,
       entityId: entityId,
       operation: operation,
-      payload: rawPayload is Map
-          ? Map<String, dynamic>.from(rawPayload)
-          : <String, dynamic>{},
+      payload: payload,
       clientUpdatedAt: clientUpdatedAt.toUtc(),
       sequence: (json['sequence'] as num?)?.toInt() ?? 0,
     );
@@ -519,13 +526,13 @@ class OfflineSyncEngine {
   }
 
   /// Replaces each waiting and each refused change with what [change] returns
-  /// for it. It must run inside [exclusively], like [_changeAll].
+  /// for it, and drops it for null. It must run inside [exclusively], like [_changeAll].
   Future<void> replaceAll(
-    SyncMutation Function(SyncMutation mutation) change, {
+    SyncMutation? Function(SyncMutation mutation) change, {
     Future<void> Function()? commit,
   }) => _changeAll(() {
-    final waiting = pendingMutations.map(change).toList();
-    final refused = deadLetteredMutations.map(change).toList();
+    final waiting = pendingMutations.map(change).nonNulls.toList();
+    final refused = deadLetteredMutations.map(change).nonNulls.toList();
     _pendingByEntity.clear();
     deadLetteredMutations
       ..clear()
@@ -659,18 +666,28 @@ class OfflineSyncEngine {
     await _schedulePersist(encoded);
   }
 
+  int _writes = 0;
+
+  /// True while a change is being stored on this device.
+  bool get isWriting => _writes > 0;
+
   Future<void> _schedulePersist(String? encodedJournal) {
     final previous = _persistTail;
+    _writes += 1;
     final completion = () async {
       try {
-        await previous;
-      } catch (_) {
-        // A later snapshot must still be allowed to repair a failed write.
-      }
-      if (encodedJournal == null) {
-        await _store.clear();
-      } else {
-        await _store.write(encodedJournal);
+        try {
+          await previous;
+        } catch (_) {
+          // A later snapshot must still be allowed to repair a failed write.
+        }
+        if (encodedJournal == null) {
+          await _store.clear();
+        } else {
+          await _store.write(encodedJournal);
+        }
+      } finally {
+        _writes -= 1;
       }
     }();
     _persistTail = completion;

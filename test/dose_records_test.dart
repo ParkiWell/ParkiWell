@@ -224,7 +224,7 @@ void main() {
         ),
         isFalse,
       );
-      expect(await store.saveSchedule('Another', '', 'Everyday'), isFalse);
+      expect(await store.saveSchedule('Another', '', 'Everyday'), isNull);
       expect(
         [for (final row in store.schedule) row.first],
         ['Levodopa', 'Rasagiline'],
