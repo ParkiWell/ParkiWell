@@ -11,6 +11,8 @@ import 'package:parkiwell/Recovery/recovery_plan_view.dart';
 import 'package:parkiwell/Recovery/session_player.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/community/community_widgets.dart' show ChoicePill;
+import 'package:parkiwell/profile/profile_facts.dart';
+import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/date_words.dart';
@@ -151,7 +153,7 @@ void main() {
       ]);
     });
 
-    test('week counts match the shared totals', () {
+    test('Practice, Home, and Profile count the same week', () {
       final now = DateTime.now();
       for (var i = 0; i < 12; i++) {
         addSession(
@@ -163,8 +165,22 @@ void main() {
         );
       }
       final week = RecoverySnapshot.read(singleton).week;
-      expect(week.movementDone, singleton.weeklyPhysicalExerciseSessions);
-      expect(week.speechDone, singleton.weeklySpeechExerciseSessions);
+      final home = TodayPlan.build(
+        schedule: const [],
+        scheduleIds: const [],
+        doses: DoseLog.empty,
+        log: const [],
+        recoverySessions: singleton.recoverySessions,
+        movementGoal: 4,
+        speechGoal: 4,
+        now: now,
+      ).week;
+      final profile = ProfileFacts.of(singleton).week;
+      for (final other in [home, profile]) {
+        expect(week.movement, other.movement);
+        expect(week.speech, other.speech);
+      }
+      expect(week.done, greaterThan(0));
     });
   });
 

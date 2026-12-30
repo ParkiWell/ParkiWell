@@ -224,6 +224,52 @@ void main() {
       expect((later.nextStepAt(at(9)) as TakeDoseStep).slot, isNull);
     });
 
+    test('doses without a time are asked about one at a time', () {
+      final today = plan(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+          ['Magnesium', '', 'Everyday'],
+        ],
+      );
+      expect(
+        today.doseMomentAt(at(9))!.doses.map((dose) => dose.name),
+        ['Vitamin D'],
+        reason: 'Nothing says that they are taken together.',
+      );
+    });
+
+    test('the next dose can be several days away', () {
+      final today = plan(
+        schedule: [
+          ['Vitamin B12', '', 'Every Friday', '08:00'],
+        ],
+      );
+      // December 23 is a Wednesday.
+      final step = today.nextStepAt(at(9)) as AllDoneStep;
+      expect(step.next!.at, at(8, 0, 25));
+    });
+
+    test('a day with set times names the first of them', () {
+      final later = plan(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+          levodopa,
+        ],
+      ).nextLaterDose!;
+      expect((later.at, later.hasTime), (at(8, 0, 24), true));
+
+      final untimed = laterDose(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+          levodopa,
+        ],
+        scheduleIds: ['m0', 'm1'],
+        scheduleId: 'm0',
+        now: at(9),
+      )!;
+      expect((untimed.at, untimed.hasTime), (at(0, 0, 24), false));
+    });
+
     test('a new person is asked for a first medication', () {
       final today = plan(schedule: const [], focus: const {});
       expect(today.nextStepAt(at(9)), isA<AddMedicationStep>());
@@ -267,7 +313,8 @@ void main() {
       final step = today.nextStepAt(at(20)) as AllDoneStep;
       expect(step.dosesTaken, 1);
       expect(step.dosesSkipped, 1);
-      expect(step.firstTomorrow, at(8, 0, 24));
+      expect(step.next!.at, at(8, 0, 24));
+      expect(step.next!.hasTime, isTrue);
     });
   });
 
@@ -306,7 +353,7 @@ void main() {
         session(at(10, 0, 21), 'physical'),
       ],
     );
-    expect(today.movement.done, 1);
+    expect(today.week.movementDone, 1);
     expect(today.doseWeek, hasLength(7));
     expect(today.doseWeek.first.statesAt(at(9)), [
       DoseState.taken,

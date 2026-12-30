@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/services/dose_changes.dart';
-import 'package:parkiwell/services/dose_log.dart';
+import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,5 +79,74 @@ void main() {
 
     await store.undoDose(saved.change!);
     expect(store.doses.all, isEmpty);
+  });
+
+  test('a cleared dose does not reach the comparison on Home', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = Singleton();
+    store.log.clear();
+    store.logIDs.clear();
+    store.recoverySessions.clear();
+    store.medicationEvents.clear();
+    for (var day = 20; day < 24; day++) {
+      await store.saveLog('08:00, $day December 2026', 'Tremor', 'Mild');
+    }
+    final taken = {...event(8), 'client_updated_at': '2026-12-23T08:01:00Z'};
+    store.medicationEvents.add(taken);
+    store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    expect(store.longitudinalInsights.summary, isNotNull);
+
+    // Another device cleared the same dose later.
+    store.medicationEvents.add({
+      ...event(8, status: 'scheduled'),
+      'id': 'other',
+      'client_updated_at': '2026-12-23T09:00:00Z',
+    });
+    store.setTherapyGoals(weeklySpeech: 4, weeklyPhysical: 4);
+    expect(store.doses.all, isEmpty);
+    expect(
+      store.longitudinalInsights.summary,
+      isNull,
+      reason: 'Without a recorded dose there is nothing to compare.',
+    );
+  });
+
+  test('Home and Health ask about the same dose', () {
+    final store = Singleton();
+    store.log.clear();
+    store.medicationEvents.clear();
+    store.schedule
+      ..clear()
+      ..addAll([
+        ['Vitamin D', '', 'Everyday'],
+        ['Magnesium', '', 'Everyday'],
+        ['Levodopa', '', 'Everyday', '08:00,13:00'],
+        ['Rasagiline', '', 'Everyday', '13:00'],
+      ]);
+    store.scheduleIDs
+      ..clear()
+      ..addAll(['a', 'b', 'c', 'd']);
+    List<String> keys(DoseMoment? moment) => [
+      moment?.phase.name ?? 'none',
+      for (final dose in moment?.doses ?? const <PlannedDose>[]) dose.key,
+    ];
+    for (var minute = 0; minute < 24 * 60; minute += 15) {
+      final now = DateTime(2026, 12, 23, 0, minute);
+      final home = TodayPlan.build(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        log: const [],
+        recoverySessions: const [],
+        movementGoal: 0,
+        speechGoal: 0,
+        now: now,
+      );
+      expect(
+        keys(doseMomentOf(MedicationDay.of(store, now).doses, now)),
+        keys(home.doseMomentAt(now)),
+        reason: '$now',
+      );
+    }
   });
 }

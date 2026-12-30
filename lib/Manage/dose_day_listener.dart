@@ -55,7 +55,7 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
 
     final shown = moment;
     if (shown == null || !recorder.isSettling) {
-      moment = day.nextMoment(now);
+      moment = doseMomentOf(day.doses, now);
       settled = null;
       return;
     }

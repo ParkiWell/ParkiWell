@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-import '../Recovery/recovery_data.dart' show WeekProgress;
+import '../Recovery/recovery_data.dart' show practiceWeekOf;
 import '../services/dose_changes.dart' show readMoment;
+import '../services/practice_week.dart';
 import '../services/record_rows.dart';
 import '../singleton.dart';
 import '../utils/log_timestamp.dart';
@@ -11,7 +12,7 @@ import '../utils/date_words.dart';
 /// for each change to them.
 @immutable
 class ProfileFacts {
-  final WeekProgress week;
+  final PracticeWeek week;
   final int symptoms;
   final DateTime? lastSymptom;
   final List<String> medications;
@@ -59,12 +60,7 @@ class ProfileFacts {
     ]);
 
     return ProfileFacts(
-      week: WeekProgress(
-        movementDone: singleton.weeklyPhysicalExerciseSessions,
-        movementGoal: singleton.weeklyPhysicalExerciseGoal,
-        speechDone: singleton.weeklySpeechExerciseSessions,
-        speechGoal: singleton.weeklySpeechExerciseGoal,
-      ),
+      week: practiceWeekOf(singleton, DateTime.now()),
       symptoms: singleton.log.length,
       lastSymptom: lastSymptom,
       medications: [

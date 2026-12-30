@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/recovery.dart';
+import 'package:parkiwell/Recovery/recovery_data.dart' show practiceWeekOf;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
         );
       }
       expect(singleton.recoverySessions.single['id'], id);
-      expect(singleton.weeklyPhysicalExerciseSessions, 1);
+      expect(practiceWeekOf(singleton, DateTime.now()).movementDone, 1);
     });
 
     test('a completed session counts as a physical recovery session', () async {
@@ -49,7 +50,7 @@ void main() {
         '${Singleton.motionSessionIdPrefix}seated_foundation',
       );
       expect(session['title'], 'Motion coach: Seated foundation');
-      expect(singleton.weeklyPhysicalExerciseSessions, 1);
+      expect(practiceWeekOf(singleton, DateTime.now()).movementDone, 1);
     });
 
     test(

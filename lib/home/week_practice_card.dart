@@ -1,22 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../services/today_plan.dart';
+import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart' show GlassSurface;
 import '../widgets/weekly_goal.dart';
 
 /// Practice this week against the weekly goals. The card opens Practice.
 class WeekPracticeCard extends StatelessWidget {
-  final WeekPractice movement;
-  final WeekPractice speech;
+  final PracticeWeek week;
   final VoidCallback onOpen;
 
-  const WeekPracticeCard({
-    super.key,
-    required this.movement,
-    required this.speech,
-    required this.onOpen,
-  });
+  const WeekPracticeCard({super.key, required this.week, required this.onOpen});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -29,15 +23,15 @@ class WeekPracticeCard extends StatelessWidget {
         children: [
           WeeklyGoalProgress(
             label: 'Movement',
-            done: movement.done,
-            goal: movement.goal,
+            done: week.movementDone,
+            goal: week.movementGoal,
             color: context.colors.movement,
           ),
           const SizedBox(height: AppSpace.card),
           WeeklyGoalProgress(
             label: 'Speech',
-            done: speech.done,
-            goal: speech.goal,
+            done: week.speechDone,
+            goal: week.speechGoal,
             color: context.colors.speech,
           ),
         ],

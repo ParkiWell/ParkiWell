@@ -28,6 +28,19 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
       : '$time on ${shortDate(at, now)}';
 }
 
+/// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
+String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
+  final when = switch (daysFrom(now, dose.at)) {
+    1 => 'tomorrow',
+    // A week ahead, the name of the day alone could also mean today.
+    7 => 'on ${dayLabel(dose.at, now)}',
+    _ => 'on ${weekdayNames[dose.at.weekday - 1]}',
+  };
+  return dose.hasTime
+      ? 'Next dose $when at ${clockTime(context, dose.at)}'
+      : 'Next dose $when';
+}
+
 /// What the app knows about a dose. An open dose is "Not recorded", because
 /// the app cannot tell whether it was taken.
 String doseStatus(BuildContext context, PlannedDose dose, DateTime now) {

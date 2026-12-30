@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:parkiwell/services/app_logger.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/practice_week.dart' show motionVideoId;
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:uuid/uuid.dart';
 
@@ -574,18 +573,6 @@ class RecordChanges {
       return;
     }
 
-    // schema.sql caps recovery_sessions.video_id at 32 chars. Routine ids
-    // that fit stay readable; longer ones (every single-exercise routine)
-    // become a stable digest so the id remains unique and deterministic
-    // instead of being truncated into colliding prefixes.
-    String videoId = '${PracticeLog.motionSessionIdPrefix}$trimmedRoutineId';
-    if (videoId.length > 32) {
-      final String digest = sha256
-          .convert(utf8.encode(trimmedRoutineId))
-          .toString();
-      videoId =
-          '${PracticeLog.motionSessionIdPrefix}h:${digest.substring(0, 22)}';
-    }
     final String sessionId =
         recordId != null && Uuid.isValidUUID(fromString: recordId)
         ? recordId
@@ -596,7 +583,7 @@ class RecordChanges {
     final session = <String, dynamic>{
       'id': sessionId,
       'type': PracticeLog.recoveryTypePhysical,
-      'video_id': videoId,
+      'video_id': motionVideoId(trimmedRoutineId),
       'title': trimmedTitle,
       'completed_at': completionTime.toIso8601String(),
     };

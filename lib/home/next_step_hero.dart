@@ -216,7 +216,7 @@ class _NextStepHeroState extends State<NextStepHero> {
         );
       },
     ),
-    AllDoneStep(:final dosesTaken, :final dosesSkipped, :final firstTomorrow) =>
+    AllDoneStep(:final dosesTaken, :final dosesSkipped, :final next) =>
       StatusCard(
         title: dosesTaken + dosesSkipped == 0
             ? 'Nothing else scheduled for today'
@@ -224,8 +224,7 @@ class _NextStepHeroState extends State<NextStepHero> {
         lines: [
           if (dosesTaken + dosesSkipped > 0)
             doseCounts(taken: dosesTaken, skipped: dosesSkipped),
-          if (firstTomorrow != null)
-            'Next dose tomorrow at ${clockTime(context, firstTomorrow)}',
+          if (next != null) laterDoseLabel(context, next, widget.clock.now()),
         ],
         tone: StatusTone.done,
       ),

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../Recovery/recovery_data.dart' show WeekProgress;
+import '../Recovery/recovery_data.dart' show PracticeWeekKinds;
 import '../services/care_focus.dart';
+import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
@@ -83,7 +84,7 @@ class ProfileHeader extends StatelessWidget {
 
 /// What Home shows first and the weekly goals, each with its current value.
 class PrioritiesSection extends StatelessWidget {
-  final WeekProgress week;
+  final PracticeWeek week;
   final VoidCallback onEditGoals;
 
   const PrioritiesSection({

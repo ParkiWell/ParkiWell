@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show Color, DateUtils, IconData;
 
 import '../motion_coach/motion_exercise_catalog.dart' show motionSessionTitle;
 import '../services/care_focus.dart';
+import '../services/practice_week.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -128,34 +129,23 @@ int timesRecordedOn(Singleton singleton, String videoId, DateTime day) =>
       return session['video_id'] == videoId && DateUtils.isSameDay(at, day);
     }).length;
 
-/// Sessions done this week beside the goal for each kind.
-class WeekProgress {
-  final int movementDone;
-  final int movementGoal;
-  final int speechDone;
-  final int speechGoal;
-
-  const WeekProgress({
-    required this.movementDone,
-    required this.movementGoal,
-    required this.speechDone,
-    required this.speechGoal,
-  });
-
+extension PracticeWeekKinds on PracticeWeek {
   /// Movement and speech in the order shown, with the sessions done and the
   /// goal of each.
   List<(PracticeKind, int, int)> get byKind => [
     (PracticeKind.movement, movementDone, movementGoal),
     (PracticeKind.speech, speechDone, speechGoal),
   ];
-
-  int get done => movementDone + speechDone;
-  int get goal => movementGoal + speechGoal;
-  int get movementLeft => _left(movementDone, movementGoal);
-  int get speechLeft => _left(speechDone, speechGoal);
-
-  static int _left(int done, int goal) => done >= goal ? 0 : goal - done;
 }
+
+/// The practice of the week of [now], for every screen that shows it.
+PracticeWeek practiceWeekOf(Singleton singleton, DateTime now) =>
+    PracticeWeek.of(
+      singleton.recoverySessions,
+      movementGoal: singleton.weeklyPhysicalExerciseGoal,
+      speechGoal: singleton.weeklySpeechExerciseGoal,
+      now: now,
+    );
 
 /// One completed session, ready to show.
 class HistoryEntry {
@@ -208,7 +198,7 @@ class RecoverySnapshot {
   static const int planLength = 4;
 
   final RecoveryVersion version;
-  final WeekProgress week;
+  final PracticeWeek week;
 
   /// The next session first. Empty only without a catalog.
   final List<GuidedSession> plan;
@@ -249,15 +239,8 @@ class RecoverySnapshot {
       for (final session in singleton.recoverySessions) _entryOf(session),
     ]..sort(_newestFirst);
 
-    final monday = DateTime(
-      today.year,
-      today.month,
-      today.day - (today.weekday - DateTime.monday),
-    );
     final sessionsByDay = <DateTime, int>{};
     final months = <HistoryMonth>[];
-    var movementDone = 0;
-    var speechDone = 0;
     for (final entry in entries) {
       final date = entry.completedAt;
       final month = date == null ? null : DateTime(date.year, date.month);
@@ -271,20 +254,9 @@ class RecoverySnapshot {
         (count) => count + 1,
         ifAbsent: () => 1,
       );
-      if (date.isBefore(monday)) continue;
-      if (entry.kind == PracticeKind.speech) {
-        speechDone += 1;
-      } else {
-        movementDone += 1;
-      }
     }
 
-    final week = WeekProgress(
-      movementDone: movementDone,
-      movementGoal: singleton.weeklyPhysicalExerciseGoal,
-      speechDone: speechDone,
-      speechGoal: singleton.weeklySpeechExerciseGoal,
-    );
+    final week = practiceWeekOf(singleton, today);
     final plan = _planFor(singleton, week, version.$6);
     return RecoverySnapshot._(
       version: version,
@@ -311,7 +283,7 @@ class RecoverySnapshot {
 
   static List<GuidedSession> _planFor(
     Singleton singleton,
-    WeekProgress week,
+    PracticeWeek week,
     Set<CareFocus> focus,
   ) {
     final kinds = planKinds(

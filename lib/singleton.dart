@@ -19,6 +19,7 @@ import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/practice_week.dart' as practice;
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/services/set_aside.dart';
@@ -580,7 +581,7 @@ class Singleton extends ChangeNotifier {
 
   static const String recoveryTypePhysical = PracticeLog.recoveryTypePhysical;
   static const String recoveryTypeSpeech = PracticeLog.recoveryTypeSpeech;
-  static const String motionSessionIdPrefix = PracticeLog.motionSessionIdPrefix;
+  static const String motionSessionIdPrefix = practice.motionSessionIdPrefix;
 
   Map<String, List<String>> get speeches => _practice.speeches;
   Map<String, List<String>> get exercises => _practice.exercises;
@@ -592,10 +593,6 @@ class Singleton extends ChangeNotifier {
   set weeklyPhysicalExerciseGoal(int value) =>
       _practice.weeklyPhysicalExerciseGoal = value;
   int get totalRecoverySessions => _practice.totalRecoverySessions;
-  int get weeklyPhysicalExerciseSessions =>
-      _practice.weeklyPhysicalExerciseSessions;
-  int get weeklySpeechExerciseSessions =>
-      _practice.weeklySpeechExerciseSessions;
   int exerciseSessionCountForVideo(String videoId) =>
       _practice.exerciseSessionCountForVideo(videoId);
   int speechSessionCountForVideo(String videoId) =>

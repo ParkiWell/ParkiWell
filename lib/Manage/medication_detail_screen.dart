@@ -40,6 +40,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   /// Null after the medication was deleted, here or on another device.
   MedicationEntry? _entry;
   List<DoseDay> _week = const [];
+  LaterDose? _upNext;
 
   /// The recorded doses before today, which has its own section.
   List<PlannedDose> _earlier = const [];
@@ -54,6 +55,12 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     final entry = _entry = MedicationEntry.find(singleton, widget.scheduleId);
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
+    _upNext = laterDose(
+      schedule: singleton.schedule,
+      scheduleIds: singleton.scheduleIDs,
+      scheduleId: widget.scheduleId,
+      now: now,
+    );
     final history = doseHistory(singleton, widget.scheduleId);
     _earlier = [
       if (entry != null)
@@ -202,7 +209,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             moment: moment,
             settled: settled,
             day: day,
-            upNext: NextDose.after([entry], DateTime.now()),
+            upNext: _upNext,
             showName: false,
             onTaken: _markTaken,
             onMore: _askAbout,

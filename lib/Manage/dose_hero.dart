@@ -21,7 +21,7 @@ class DoseHero extends StatelessWidget {
   final MedicationDay day;
 
   /// The next planned dose on a later day.
-  final NextDose? upNext;
+  final LaterDose? upNext;
 
   /// Set for a short time after the doses in [moment] were recorded. The
   /// card confirms this answer before it moves on.
@@ -111,8 +111,11 @@ class DoseHero extends StatelessWidget {
   }
 
   Widget _buildResting(BuildContext context, DoseMoment? later) {
+    final following = upNext;
     final next = later == null
-        ? upNext?.describe(context)
+        ? following == null
+              ? null
+              : laterDoseLabel(context, following, DateTime.now())
         : 'Next dose today at ${clockTime(context, later.slot!)}';
     final isComplete = later == null && day.isComplete;
     return StatusCard(

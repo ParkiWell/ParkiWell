@@ -46,7 +46,17 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     final now = DateTime.now();
     final all = [
       for (final entry in MedicationEntry.readAll(singleton))
-        _Medication(entry, MedicationDay(day.forSchedule(entry.id)), now),
+        _Medication(
+          entry,
+          MedicationDay(day.forSchedule(entry.id)),
+          now,
+          later: laterDose(
+            schedule: singleton.schedule,
+            scheduleIds: singleton.scheduleIDs,
+            scheduleId: entry.id,
+            now: now,
+          ),
+        ),
     ];
     // A medication that was just marked keeps its place until the check has
     // drawn, so no other button moves under the finger.
@@ -197,8 +207,11 @@ class _Medication {
   final MedicationDay today;
   final DoseMoment? next;
 
-  _Medication(this.entry, this.today, DateTime now)
-    : next = today.nextMoment(now);
+  /// The first dose after today.
+  final LaterDose? later;
+
+  _Medication(this.entry, this.today, DateTime now, {required this.later})
+    : next = doseMomentOf(today.doses, now);
 
   /// Whether today is complete and its last dose was taken.
   bool get endedTaken =>
@@ -225,10 +238,12 @@ class _Medication {
         _ => [scheduledLabel(context, slot, now), 'Not recorded'],
       };
     }
-    final following = NextDose.after([entry], now)?.describe(context);
+    final following = later;
     return [
       if (today.isComplete) doseStatus(context, today.doses.last, now),
-      following ?? 'No upcoming doses',
+      following == null
+          ? 'No upcoming doses'
+          : laterDoseLabel(context, following, now),
     ];
   }
 }

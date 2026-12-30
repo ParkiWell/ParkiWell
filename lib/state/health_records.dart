@@ -92,20 +92,15 @@ class HealthRecords {
     }
   }
 
-  Iterable<MedicationAdherenceEvent> _medicationAdherenceEvents() sync* {
-    for (final event in medicationEvents) {
-      final scheduledAt = DateTime.tryParse(
-        event['scheduled_at']?.toString() ?? '',
-      );
-      if (scheduledAt == null) continue;
-      final takenAt = DateTime.tryParse(event['taken_at']?.toString() ?? '');
-      yield MedicationAdherenceEvent(
-        medicationName: event['medication_name']?.toString() ?? 'Medication',
-        scheduledAt: scheduledAt,
-        takenAt: event['status'] == 'taken' ? takenAt : null,
-      );
-    }
-  }
+  /// The doses as every screen shows them, so a cleared one does not count.
+  Iterable<MedicationAdherenceEvent> _medicationAdherenceEvents() => [
+    for (final (scheduleId: _, :name, :record) in doses.all)
+      MedicationAdherenceEvent(
+        medicationName: name,
+        scheduledAt: record.scheduledAt,
+        takenAt: record.takenAt,
+      ),
+  ];
 
   Iterable<TherapyObservation> _therapyObservations() sync* {
     for (final session in _practice.recoverySessions) {

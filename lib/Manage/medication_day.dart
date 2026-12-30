@@ -7,18 +7,6 @@ import '../singleton.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart';
 
-/// The doses to act on or to expect next. They share one planned time, or
-/// it is a single group without a set time.
-@immutable
-class DoseMoment {
-  final DosePhase phase;
-  final List<PlannedDose> doses;
-
-  const DoseMoment(this.phase, this.doses);
-
-  DateTime? get slot => doses.first.slot;
-}
-
 /// Every dose of one day, in time order.
 class MedicationDay {
   final List<PlannedDose> doses;
@@ -48,26 +36,6 @@ class MedicationDay {
 
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();
-
-  /// Null when nothing is left. The dose that Home leads with comes first,
-  /// then doses with no set time, then the next planned one.
-  DoseMoment? nextMoment(DateTime now) {
-    final open = doses.where((dose) => dose.isOpen).toList();
-    final timed = open.where((dose) => dose.slot != null).toList()
-      ..sort((a, b) => a.slot!.compareTo(b.slot!));
-    final anyTime = open.where((dose) => dose.slot == null).toList();
-
-    final first = timed.isEmpty ? null : TodayPlan.leadingDose(timed, now);
-    final phase = first?.phaseAt(now);
-    if (anyTime.isNotEmpty && (phase == null || phase == DosePhase.later)) {
-      return DoseMoment(DosePhase.anytime, anyTime);
-    }
-    if (first == null || phase == null) return null;
-    return DoseMoment(phase, [
-      for (final dose in timed)
-        if (dose.slot == first.slot) dose,
-    ]);
-  }
 
   /// When the phase of a dose or the day itself next changes without a new
   /// record.
@@ -133,57 +101,6 @@ class MedicationEntry {
     )
       MedicationEntry(singleton.scheduleIDs[i], singleton.schedule[i]),
   ];
-
-  bool isDueOn(DateTime day) => weekdays.contains(day.weekday);
-
-  /// The first planned dose after [from] on a later day. The time of day is
-  /// midnight when the medication has no dose times.
-  DateTime? _nextDayWithDose(DateTime from) {
-    for (var offset = 1; offset <= 7; offset++) {
-      final day = DateTime(from.year, from.month, from.day + offset);
-      if (!isDueOn(day)) continue;
-      return times.isEmpty ? day : _at(day, times.first);
-    }
-    return null;
-  }
-
-  static DateTime _at(DateTime day, TimeOfDay time) =>
-      DateTime(day.year, day.month, day.day, time.hour, time.minute);
-}
-
-/// The first planned dose on a later day.
-@immutable
-class NextDose {
-  final DateTime at;
-
-  /// False when the medication has days but no dose times.
-  final bool hasTime;
-
-  const NextDose(this.at, {required this.hasTime});
-
-  static NextDose? after(Iterable<MedicationEntry> entries, DateTime now) {
-    NextDose? first;
-    for (final entry in entries) {
-      final at = entry._nextDayWithDose(now);
-      if (at == null || (first != null && !at.isBefore(first.at))) continue;
-      first = NextDose(at, hasTime: entry.times.isNotEmpty);
-    }
-    return first;
-  }
-
-  /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
-  String describe(BuildContext context) {
-    final now = DateTime.now();
-    final when = switch (daysFrom(now, at)) {
-      1 => 'tomorrow',
-      // A week ahead, the name of the day alone could also mean today.
-      7 => 'on ${dayLabel(at, now)}',
-      _ => 'on ${weekdayNames[at.weekday - 1]}',
-    };
-    return hasTime
-        ? 'Next dose $when at ${clockTime(context, at)}'
-        : 'Next dose $when';
-  }
 }
 
 int compareTimes(TimeOfDay a, TimeOfDay b) =>

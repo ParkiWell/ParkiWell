@@ -288,11 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: AppSpace.section),
                 const SectionHeading(title: "This week's practice"),
                 const SizedBox(height: AppSpace.heading),
-                WeekPracticeCard(
-                  movement: plan.movement,
-                  speech: plan.speech,
-                  onOpen: _openPractice,
-                ),
+                WeekPracticeCard(week: plan.week, onOpen: _openPractice),
               ],
             ),
           ),

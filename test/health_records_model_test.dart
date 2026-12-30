@@ -152,26 +152,29 @@ void main() {
         dose('c', 13),
         dose('d', 20),
       ]);
-      final due = day.nextMoment(DateTime(2026, 3, 9, 13))!;
+      final due = doseMomentOf(day.doses, DateTime(2026, 3, 9, 13))!;
       expect(due.phase, DosePhase.due);
       expect([for (final item in due.doses) item.scheduleId], ['b', 'c']);
-      expect(day.nextMoment(DateTime(2026, 3, 9, 9))!.phase, DosePhase.later);
+      expect(
+        doseMomentOf(day.doses, DateTime(2026, 3, 9, 9))!.phase,
+        DosePhase.later,
+      );
     });
 
     test('the dose due now leads, and an earlier open one follows', () {
       final day = dayOf([dose('a', 8), dose('b', 13)]);
       final now = DateTime(2026, 3, 9, 13);
-      expect(day.nextMoment(now)!.doses.single.scheduleId, 'b');
+      expect(doseMomentOf(day.doses, now)!.doses.single.scheduleId, 'b');
 
       final after = dayOf([dose('a', 8), dose('b', 13, taken: true)]);
-      final next = after.nextMoment(now)!;
+      final next = doseMomentOf(after.doses, now)!;
       expect(next.doses.single.scheduleId, 'a');
       expect(next.phase, DosePhase.overdue);
     });
 
     test('a dose without a set time comes before a wait', () {
       final day = dayOf([dose('a', 20), dose('b', null)]);
-      final next = day.nextMoment(DateTime(2026, 3, 9, 9))!;
+      final next = doseMomentOf(day.doses, DateTime(2026, 3, 9, 9))!;
       expect(next.phase, DosePhase.anytime);
       expect(next.doses.single.scheduleId, 'b');
     });
@@ -181,7 +184,7 @@ void main() {
         dose('a', 8, taken: true),
         dose('b', 9, taken: false),
       ]);
-      expect(day.nextMoment(DateTime(2026, 3, 9, 13)), isNull);
+      expect(doseMomentOf(day.doses, DateTime(2026, 3, 9, 13)), isNull);
       expect(day.isComplete, isTrue);
       expect(day.takenCount, 1);
     });

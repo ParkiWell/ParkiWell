@@ -1,3 +1,5 @@
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 import 'package:uuid/uuid.dart';
 
 /// The practice videos, the finished sessions, and the weekly goals, with
@@ -169,20 +171,6 @@ class PracticeLog {
 
   int get totalRecoverySessions => recoverySessions.length;
 
-  int get weeklyPhysicalExerciseSessions => recoverySessionsForType(
-    recoveryTypePhysical,
-    from: _startOfWeek(DateTime.now()),
-  );
-  int get weeklySpeechExerciseSessions => recoverySessionsForType(
-    recoveryTypeSpeech,
-    from: _startOfWeek(DateTime.now()),
-  );
-
-  DateTime _startOfWeek(DateTime date) {
-    final local = DateTime(date.year, date.month, date.day);
-    return local.subtract(Duration(days: local.weekday - DateTime.monday));
-  }
-
   DateTime? parseSessionDate(dynamic value) {
     if (value == null) return null;
     return DateTime.tryParse(value.toString())?.toLocal();
@@ -246,25 +234,6 @@ class PracticeLog {
       'title': title,
       'completed_at': DateTime.now().toIso8601String(),
     });
-  }
-
-  /// Identifier prefix for camera-coached motion sessions stored in the
-  /// shared recovery log. They are not YouTube videos, so their ids live in
-  /// a distinct namespace while still counting as physical sessions for the
-  /// weekly plan, history, and cloud sync (the backend accepts any text id).
-  static const String motionSessionIdPrefix = 'motion:';
-
-  int recoverySessionsForType(String type, {DateTime? from, DateTime? to}) {
-    final normalizedType = _normalizeRecoveryType(type);
-    if (normalizedType == null) return 0;
-    return recoverySessions.where((session) {
-      if (session['type'] != normalizedType) return false;
-      final completedAt = parseSessionDate(session['completed_at']);
-      if (completedAt == null) return false;
-      if (from != null && completedAt.isBefore(from)) return false;
-      if (to != null && !completedAt.isBefore(to)) return false;
-      return true;
-    }).length;
   }
 
   int recoverySessionCountForVideo(String type, String videoId) {

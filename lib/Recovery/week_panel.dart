@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/practice_week.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
@@ -10,7 +11,7 @@ import 'recovery_data.dart';
 /// This week's sessions against the weekly goals, with the way to change the
 /// goals.
 class WeekPanel extends StatelessWidget {
-  final WeekProgress week;
+  final PracticeWeek week;
   final VoidCallback onEditGoal;
 
   /// Records a session done away from the app.

@@ -12,10 +12,12 @@ import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
 import 'medication_reminder_service.dart';
+import 'practice_week.dart';
 import 'record_rows.dart';
 import '../utils/log_timestamp.dart';
 
 export 'dose_log.dart';
+export 'practice_week.dart' show PracticeWeek;
 
 /// Where a dose stands at a given minute.
 enum DosePhase { taken, skipped, overdue, due, later, anytime }
@@ -112,18 +114,79 @@ class TimelineItem {
       symptom = null;
 }
 
-/// Finished sessions of one kind this week, against the weekly goal.
-class WeekPractice {
-  final int goal;
+/// The doses to act on now, or to expect next. They share one scheduled time,
+/// or it is a single dose without a set time.
+class DoseMoment {
+  final DosePhase phase;
+  final List<PlannedDose> doses;
 
-  /// When each session of this week finished, oldest first.
-  final List<DateTime> finished;
+  const DoseMoment(this.phase, this.doses);
 
-  const WeekPractice({required this.goal, this.finished = const []});
+  DateTime? get slot => doses.first.slot;
 
-  int get done => finished.length;
-  bool get reached => goal > 0 && done >= goal;
+  /// Whether the app asks for a record now.
+  bool get isWaiting => phase != DosePhase.later;
 }
+
+/// The one answer to which of [doses] comes first at [now], or null when all of
+/// them have a record.
+///
+/// The order is: scheduled doses that are due or overdue, a dose without a set
+/// time, then the next scheduled one. Among the scheduled doses, the one whose
+/// time passed last comes first, because a dose that is due now must not wait
+/// behind one from this morning. The earlier dose stays open and comes next.
+///
+/// Doses without a set time are asked about one at a time. Nothing says that
+/// they are taken together.
+DoseMoment? doseMomentOf(Iterable<PlannedDose> doses, DateTime now) {
+  final open = doses.where((dose) => dose.isOpen);
+  final timed = open.where((dose) => dose.slot != null).toList()
+    ..sort((a, b) => a.slot!.compareTo(b.slot!));
+  final anytime = open.where((dose) => dose.slot == null).firstOrNull;
+
+  final first = timed.isEmpty
+      ? null
+      : timed.lastWhere(
+          (dose) => !dose.slot!.isAfter(now),
+          orElse: () => timed.first,
+        );
+  final phase = first?.phaseAt(now);
+  if (anytime != null && (phase == null || phase == DosePhase.later)) {
+    return DoseMoment(DosePhase.anytime, [anytime]);
+  }
+  if (first == null || phase == null) return null;
+  return DoseMoment(phase, [
+    for (final dose in timed)
+      if (dose.slot == first.slot) dose,
+  ]);
+}
+
+/// The first dose on a day after today.
+class LaterDose {
+  /// Midnight of the day when [hasTime] is false.
+  final DateTime at;
+
+  /// False when none of the doses of that day has a set time.
+  final bool hasTime;
+
+  const LaterDose(this.at, {required this.hasTime});
+}
+
+/// The first dose that is planned for a day after [now], or null when the next
+/// week has none. With [scheduleId], only that medication counts.
+LaterDose? laterDose({
+  required List<List<String>> schedule,
+  required List<String> scheduleIds,
+  required DateTime now,
+  String? scheduleId,
+}) => _DoseBook(
+  schedule: schedule,
+  scheduleIds: scheduleIds,
+  log: DoseLog.empty,
+  from: now,
+  to: now,
+  only: scheduleId,
+).firstAfter(now);
 
 /// What the charts tell apart, in the order in which they stack it.
 enum DoseState { taken, skipped, notRecorded, scheduled }
@@ -209,13 +272,14 @@ class LogSymptomStep extends NextStep {
 
 class PracticeStep extends NextStep {
   final bool isSpeech;
-  final WeekPractice week;
+  final PracticeWeek week;
 
   const PracticeStep({required this.isSpeech, required this.week});
 
   @override
-  String get key =>
-      'practice:${isSpeech ? 'speech' : 'movement'}:${week.done}/${week.goal}';
+  String get key => isSpeech
+      ? 'practice:speech:${week.speechDone}/${week.speechGoal}'
+      : 'practice:movement:${week.movementDone}/${week.movementGoal}';
 }
 
 /// Nothing is due now, and [next] comes later today.
@@ -233,17 +297,13 @@ class AllDoneStep extends NextStep {
   final int dosesTaken;
   final int dosesSkipped;
 
-  /// The first dose of tomorrow, when there is one with a set time.
-  final DateTime? firstTomorrow;
+  /// The first dose of the days after today.
+  final LaterDose? next;
 
-  const AllDoneStep({
-    this.dosesTaken = 0,
-    this.dosesSkipped = 0,
-    this.firstTomorrow,
-  });
+  const AllDoneStep({this.dosesTaken = 0, this.dosesSkipped = 0, this.next});
 
   @override
-  String get key => 'done:$dosesTaken:$dosesSkipped:$firstTomorrow';
+  String get key => 'done:$dosesTaken:$dosesSkipped:${next?.at}';
 }
 
 /// The records of one day, joined with the medication schedule.
@@ -259,12 +319,13 @@ class TodayPlan {
   final List<PlannedDose> lateYesterday;
   final List<SymptomMoment> symptoms;
   final List<PracticeMoment> practice;
-  final WeekPractice movement;
-  final WeekPractice speech;
+  final PracticeWeek week;
 
   /// Monday to Sunday of the current week.
   final List<DoseDay> doseWeek;
-  final DateTime? firstTomorrow;
+
+  /// The first dose of the days after [day].
+  final LaterDose? nextLaterDose;
   final bool hasMedications;
 
   /// False for a person who has recorded nothing so far.
@@ -277,10 +338,9 @@ class TodayPlan {
     required this.lateYesterday,
     required this.symptoms,
     required this.practice,
-    required this.movement,
-    required this.speech,
+    required this.week,
     required this.doseWeek,
-    required this.firstTomorrow,
+    required this.nextLaterDose,
     required this.hasMedications,
     required this.hasHistory,
     required this.focus,
@@ -305,7 +365,7 @@ class TodayPlan {
     Set<CareFocus> focus = const {},
   }) {
     final today = DateTime(now.year, now.month, now.day);
-    final monday = _addDays(today, DateTime.monday - today.weekday);
+    final monday = PracticeWeek.startOf(today);
     final book = _DoseBook(
       schedule: schedule,
       scheduleIds: scheduleIds,
@@ -324,32 +384,19 @@ class TodayPlan {
     }
 
     final practice = <PracticeMoment>[];
-    final movementDone = <DateTime>[];
-    final speechDone = <DateTime>[];
     for (final session in recoverySessions) {
       final at = readMoment(session['completed_at'])?.toLocal();
-      if (at == null || at.isBefore(monday)) continue;
-      final isSpeech = session['type'] == 'speech';
-      (isSpeech ? speechDone : movementDone).add(at);
-      if (_sameDay(at, today)) {
-        practice.add(
-          PracticeMoment(
-            at,
-            session['title']?.toString() ?? '',
-            isSpeech: isSpeech,
-          ),
-        );
-      }
+      if (at == null || !_sameDay(at, today)) continue;
+      practice.add(
+        PracticeMoment(
+          at,
+          session['title']?.toString() ?? '',
+          isSpeech: session['type'] == 'speech',
+        ),
+      );
     }
-    movementDone.sort();
-    speechDone.sort();
 
     final yesterday = _addDays(today, -1);
-    final tomorrowTimes = book
-        .dosesOn(_addDays(today, 1), includeUnplanned: false)
-        .map((dose) => dose.slot)
-        .nonNulls;
-
     return TodayPlan(
       day: today,
       doses: book.dosesOn(today),
@@ -360,10 +407,14 @@ class TodayPlan {
       ],
       symptoms: symptoms,
       practice: practice,
-      movement: WeekPractice(goal: movementGoal, finished: movementDone),
-      speech: WeekPractice(goal: speechGoal, finished: speechDone),
+      week: PracticeWeek.of(
+        recoverySessions,
+        movementGoal: movementGoal,
+        speechGoal: speechGoal,
+        now: now,
+      ),
       doseWeek: book.chart(monday, 7, now),
-      firstTomorrow: tomorrowTimes.isEmpty ? null : tomorrowTimes.first,
+      nextLaterDose: book.firstAfter(today),
       hasMedications: schedule.any((entry) => entry.isNotEmpty),
       hasHistory:
           log.isNotEmpty || recoverySessions.isNotEmpty || doses.all.isNotEmpty,
@@ -412,55 +463,27 @@ class TodayPlan {
     for (final dose in dosesAt(now)) dose.phaseAt(now).index,
   ].join(',');
 
-  /// Picks what Home leads with.
-  ///
-  /// The order is: an open dose that is due or overdue, a dose without a set
-  /// time, the person's focus, then a wait for the next dose. Among open
-  /// doses the one whose time passed last comes first, because a dose that is
-  /// due now must not wait behind one from this morning. The earlier dose
-  /// stays open in the timeline and comes next.
-  NextStep nextStepAt(DateTime now) {
-    final open = [
-      for (final dose in dosesAt(now))
-        if (dose.isOpen) dose,
-    ];
-    final timed = open.where((dose) => dose.slot != null).toList()
-      ..sort((a, b) => a.slot!.compareTo(b.slot!));
+  /// The dose to ask about at [now], or the next one of today. Home and Health
+  /// both show this answer.
+  DoseMoment? doseMomentAt(DateTime now) => doseMomentOf(dosesAt(now), now);
 
-    if (timed.isNotEmpty) {
-      final first = leadingDose(timed, now);
-      if (first.phaseAt(now) != DosePhase.later) {
-        return TakeDoseStep(_atSameTime(timed, first));
-      }
-    }
-    for (final dose in open) {
-      if (dose.slot == null) return TakeDoseStep([dose]);
-    }
+  /// Picks what Home leads with: doses that need a record, the person's focus,
+  /// then a wait for the next dose.
+  NextStep nextStepAt(DateTime now) {
+    final moment = doseMomentAt(now);
+    if (moment != null && moment.isWaiting) return TakeDoseStep(moment.doses);
 
     final step = _focusStep();
     if (step != null) return step;
-    if (timed.isNotEmpty) return WaitStep(_atSameTime(timed, timed.first));
+    if (moment != null) return WaitStep(moment.doses);
 
     final recorded = doses.map((dose) => dose.record).nonNulls;
     return AllDoneStep(
       dosesTaken: recorded.where((record) => record.taken).length,
       dosesSkipped: recorded.where((record) => !record.taken).length,
-      firstTomorrow: firstTomorrow,
+      next: nextLaterDose,
     );
   }
-
-  /// The dose to ask about first out of [timed], which are open doses in
-  /// time order: the last one whose time has passed, or else the next one.
-  static PlannedDose leadingDose(List<PlannedDose> timed, DateTime now) => timed
-      .lastWhere((dose) => !dose.slot!.isAfter(now), orElse: () => timed.first);
-
-  static List<PlannedDose> _atSameTime(
-    List<PlannedDose> doses,
-    PlannedDose first,
-  ) => [
-    for (final dose in doses)
-      if (dose.slot == first.slot) dose,
-  ];
 
   /// The first focus that still has something to do today, or null.
   NextStep? _focusStep() {
@@ -480,8 +503,8 @@ class TodayPlan {
         CareFocus.medications =>
           hasMedications ? null : const AddMedicationStep(),
         CareFocus.symptoms => symptoms.isEmpty ? const LogSymptomStep() : null,
-        CareFocus.movement => _practiceStep(movement, isSpeech: false),
-        CareFocus.speech => _practiceStep(speech, isSpeech: true),
+        CareFocus.movement => _practiceStep(isSpeech: false),
+        CareFocus.speech => _practiceStep(isSpeech: true),
       };
       if (step != null) return step;
     }
@@ -490,9 +513,11 @@ class TodayPlan {
 
   /// One session a day is enough, and a reached weekly goal asks for no
   /// more.
-  PracticeStep? _practiceStep(WeekPractice week, {required bool isSpeech}) {
+  PracticeStep? _practiceStep({required bool isSpeech}) {
     final doneToday = practice.any((session) => session.isSpeech == isSpeech);
-    if (doneToday || week.goal == 0 || week.reached) return null;
+    final goal = isSpeech ? week.speechGoal : week.movementGoal;
+    final reached = isSpeech ? week.reachedSpeech : week.reachedMovement;
+    if (doneToday || goal == 0 || reached) return null;
     return PracticeStep(isSpeech: isSpeech, week: week);
   }
 }
@@ -649,6 +674,19 @@ class _DoseBook {
     }
     timed.sort((a, b) => a.slot!.compareTo(b.slot!));
     return [...timed, ...untimed];
+  }
+
+  /// The first planned dose on one of the seven days after [now].
+  LaterDose? firstAfter(DateTime now) {
+    for (var offset = 1; offset <= 7; offset++) {
+      final day = _addDays(now, offset);
+      final doses = dosesOn(day, includeUnplanned: false);
+      if (doses.isEmpty) continue;
+      // Doses with a time come first.
+      final slot = doses.first.slot;
+      return LaterDose(slot ?? day, hasTime: slot != null);
+    }
+    return null;
   }
 
   /// The days of a chart.

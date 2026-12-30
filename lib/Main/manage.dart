@@ -8,7 +8,6 @@ import '../Manage/dose_hero.dart';
 import '../Manage/dose_thread.dart';
 import '../Manage/editLog.dart';
 import '../Manage/health_records.dart';
-import '../Manage/medication_day.dart';
 import '../Manage/saved_symptom.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/symptom_row.dart';
@@ -52,7 +51,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   int _medicationCount = 0;
   List<SavedSymptom> _recent = const [];
-  NextDose? _upNext;
+  LaterDose? _upNext;
 
   /// The first dose in view. It is set when the plan of the day changes and
   /// not when a dose is recorded, so no row moves under a finger.
@@ -67,7 +66,11 @@ class _ManageScreenState extends State<ManageScreen>
     _recent = SavedSymptom.readAll(singleton, limit: _recentShown);
 
     final now = DateTime.now();
-    _upNext = NextDose.after(MedicationEntry.readAll(singleton), now);
+    _upNext = laterDose(
+      schedule: singleton.schedule,
+      scheduleIds: singleton.scheduleIDs,
+      now: now,
+    );
 
     final plan = '${DateUtils.dateOnly(now)} ${day.doses.length}';
     if (plan == _plan) return;

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/profile.dart';
-import 'package:parkiwell/Recovery/recovery_data.dart' show WeekProgress;
 import 'package:parkiwell/profile/profile_facts.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/practice_week.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/edit_profile_sheet.dart';
@@ -108,12 +108,7 @@ void main() {
     final now = DateTime(2026, 12, 28, 12);
     ProfileFacts facts(List<String> medications, DateTime? last) =>
         ProfileFacts(
-          week: const WeekProgress(
-            movementDone: 0,
-            movementGoal: 0,
-            speechDone: 0,
-            speechGoal: 0,
-          ),
+          week: const PracticeWeek(),
           symptoms: 0,
           lastSymptom: last,
           medications: medications,
