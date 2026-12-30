@@ -6,8 +6,9 @@ import 'motion_session_cue.dart';
 
 /// What to do next so that the coach can see enough, one step at a time.
 ///
-/// The sentence is spoken as well, unless it has no recording. [isAway] says
-/// that the session has paused because nobody was in view.
+/// The sentence is spoken as well. [isAway] says that the session has paused
+/// because nobody was in view. No sentence asks for a step backward, which makes
+/// a fall more likely.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
@@ -20,8 +21,8 @@ MotionMessage framingMessage(
       tone: MotionMessageTone.lost,
       icon: AppIcons.pause,
       words: 'Paused',
-      text: 'Step back into view to continue.',
-      spoken: 'Paused. Step back into view to continue.',
+      text: 'Come back into view to continue.',
+      spoken: 'Paused. Come back into view to continue.',
     );
   }
   final bool seated = exercise.posture == MotionExercisePosture.seated;
@@ -37,7 +38,7 @@ MotionMessage framingMessage(
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       controller.isHiddenPartUnclear
           ? "The camera can't see your ${_name(hidden)} clearly"
-          : 'Move back to show your ${_name(hidden)}',
+          : 'Move farther from the phone to show your ${_name(hidden)}',
     MotionFramingStatus.moveCloser => 'Come a little closer',
     MotionFramingStatus.ready => "You're in view.",
   };
@@ -50,7 +51,7 @@ MotionMessage framingMessage(
           : 'Stand here',
     MotionFramingStatus.multiplePeople => 'Stay in the middle',
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
-      controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Move back',
+      controller.isHiddenPartUnclear ? 'Show ${_name(hidden)}' : 'Farther away',
     MotionFramingStatus.moveCloser => 'Closer',
     MotionFramingStatus.ready => 'In view',
   };
@@ -60,7 +61,6 @@ MotionMessage framingMessage(
     text: text,
     words: words,
     detail: midMovement ? 'Counting is paused.' : null,
-    isSilent: controller.framingStatus == MotionFramingStatus.multiplePeople,
   );
 }
 

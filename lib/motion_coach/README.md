@@ -118,8 +118,7 @@ The coach speaks with recordings in `assets/motion/voice`, so it sounds the
 same on every phone and needs no network. `scripts/build-coach-voice.py` makes
 them with the Kokoro-82M voice (Apache 2.0). After you add or reword a
 sentence, update `motion_voice_lines.dart` and run the script.
-`test/motion_voice_test.dart` fails while a sentence has no recording. A
-`MotionMessage` with `isSilent` is shown without being said.
+`test/motion_voice_test.dart` fails while a sentence has no recording.
 
 `MotionSessionVoice.sayNext` waits for the sentence in progress, and it drops
 advice that waited too long. Use `say` only for a line that must replace the

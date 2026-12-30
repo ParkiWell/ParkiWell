@@ -466,7 +466,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     );
   }
 
-  String? _readGuidance() => mounted ? _guidance?.voiced : null;
+  String? _readGuidance() => mounted ? _guidance?.sentence : null;
 
   // Opening, pausing, and problems.
 

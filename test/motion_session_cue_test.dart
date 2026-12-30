@@ -191,6 +191,27 @@ void main() {
     expect(long.spoken, 'Keep your arms a little straighter, if comfortable.');
   });
 
+  test('reads whole sentences, and the comfort condition once', () {
+    expect(
+      MotionMessage.fromCue(
+        LiveExerciseCue(
+          kind: ExerciseCueKind.amplitude,
+          text: seatedArmRaiseExercise.engineSpec.cues.amplitude,
+          isCorrective: true,
+        ),
+      ).label,
+      'Raise your arms a little higher, if comfortable.',
+    );
+    expect(
+      const MotionMessage(
+        tone: MotionMessageTone.adjust,
+        text: 'Raise your arms a little higher',
+        detail: onlyIfComfortable,
+      ).label,
+      'Raise your arms a little higher. Only if comfortable.',
+    );
+  });
+
   test('says that a different movement was not counted', () {
     final MotionMessage message = MotionMessage.fromCue(
       const LiveExerciseCue(

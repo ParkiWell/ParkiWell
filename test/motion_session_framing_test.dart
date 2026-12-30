@@ -80,7 +80,7 @@ void main() {
     expect(covered.$2, contains('light'));
     // Just below the picture, within the tolerance of the framing check.
     final (String text, String? help) = wordsFor(1.03);
-    expect(text, 'Move back to show your hands');
+    expect(text, 'Move farther from the phone to show your hands');
     expect(help, 'You can also move the phone farther away.');
   });
 
