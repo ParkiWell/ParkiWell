@@ -442,6 +442,8 @@ class OfflineSyncEngine {
     await exclusively((_) => _changeAll(deadLetteredMutations.clear));
   }
 
+  /// Sends the queue, with the changes that are made in the meantime. Returns
+  /// how many the server accepted. A call during a pass returns 0 at once.
   Future<int> replay(
     MutationBatchExecutor executor, {
     int batchSize = 500,
@@ -455,11 +457,18 @@ class OfflineSyncEngine {
     final done = Completer<void>();
     _replay = done.future;
     var acknowledgedCount = 0;
+    final removals = _removals;
+    final sent = <String>{};
     try {
-      final snapshot = pendingMutations;
-      for (var offset = 0; offset < snapshot.length; offset += batchSize) {
-        final end = (offset + batchSize).clamp(0, snapshot.length);
-        final batch = snapshot.sublist(offset, end);
+      // Nothing else sends a change that is made during the pass, so the pass
+      // goes on until each change had its turn.
+      while (removals == _removals) {
+        final batch = [
+          for (final mutation in pendingMutations)
+            if (!sent.contains(mutation.mutationId)) mutation,
+        ].take(batchSize).toList();
+        if (batch.isEmpty) break;
+        sent.addAll([for (final mutation in batch) mutation.mutationId]);
         Set<String> acknowledged;
         try {
           acknowledged = await executor(batch);
