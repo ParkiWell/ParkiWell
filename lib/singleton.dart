@@ -799,6 +799,9 @@ class Singleton extends ChangeNotifier {
   Future<bool> syncPendingMutations() => _sync.syncPendingMutations();
   Future<bool> loadUser() => _sync.loadUser();
 
+  /// See [RecordSync.accountCheckedAt].
+  DateTime? get accountCheckedAt => _sync.accountCheckedAt;
+
   /// See [RecordSync.isAccountFresh].
   bool get isAccountFresh => _sync.isAccountFresh;
   Future<bool> syncNow({bool includeCommunity = true}) =>
