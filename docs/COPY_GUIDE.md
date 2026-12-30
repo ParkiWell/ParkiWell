@@ -155,7 +155,9 @@ Use one word for one thing, and repeat it.
 | Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | health priorities | What Home shows first | what matters to you |
-| More sessions to explore | Further sessions without a personal reason | More suggestions |
+| movement video, speech video | A guided video of the two libraries | class, lesson |
+| Suggested videos | One video of each kind on Practice, without a personal reason | More sessions to explore |
+| Other movement | A walk, a class, or another movement that the person names | activity |
 | You're in view | The camera can see enough | Good. Stay right there |
 | back up (verb), backup (noun) | Copy to the account | sync, upload |
 | restore | Bring records back from a backup file | import |

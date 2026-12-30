@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../Recovery/goal_editor_sheet.dart';
+import '../Recovery/open_guided_session.dart';
+import '../Recovery/other_movement_sheet.dart';
 import '../Recovery/recovery_data.dart';
 import '../Recovery/recovery_history_view.dart';
 import '../Recovery/recovery_plan_view.dart';
@@ -10,6 +12,7 @@ import '../Recovery/session_picker_sheet.dart';
 import '../motion_coach/motion_session_history.dart';
 import '../services/app_logger.dart';
 import '../services/care_focus.dart';
+import '../services/feature_flags.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
@@ -51,6 +54,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     singleton.addListener(_showWantedView);
     singleton.addListener(_refresh);
     CareFocusStore.shared.addListener(_refresh);
+    FeatureFlags.shared.addListener(_refresh);
     _motionHistory.addListener(_showResults);
     WidgetsBinding.instance.addObserver(this);
   }
@@ -60,6 +64,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     WidgetsBinding.instance.removeObserver(this);
     _motionHistory.removeListener(_showResults);
     CareFocusStore.shared.removeListener(_refresh);
+    FeatureFlags.shared.removeListener(_refresh);
     singleton.removeListener(_refresh);
     singleton.removeListener(_showWantedView);
     super.dispose();
@@ -112,11 +117,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
   Future<void> _loadMotionHistory() async {
     if (_motionHistory.isLoaded ||
         _loadingMotionHistory ||
-        !_data.months.any(
-          (month) => month.entries.any(
-            (entry) => entry.kind == PracticeKind.motionCoach,
-          ),
-        )) {
+        !_data.entries.any((entry) => entry.kind.isMeasured)) {
       return;
     }
     _loadingMotionHistory = true;
@@ -129,16 +130,21 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     }
   }
 
-  void _startSession(GuidedSession session) {
-    singleton.setCurrentUrl(session.videoId);
-    Navigator.pushNamed(context, session.playerRoute);
-  }
+  void _openSession(GuidedSession session) =>
+      unawaited(openGuidedSession(context, session));
 
   Future<void> _logSession() async {
+    final kind = await showLogKindSheet(context);
+    if (kind == null || !mounted) return;
+    if (kind == LogKind.otherMovement) {
+      final added = await showOtherMovementSheet(context, singleton);
+      if (added != null && mounted) _confirmAdded(added.name, added.id);
+      return;
+    }
     final session = await showSessionPickerSheet(
       context,
       singleton: singleton,
-      plan: _data.plan,
+      kind: kind,
     );
     if (session == null || !mounted) return;
     String? savedId;
@@ -147,22 +153,22 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       title: session.title,
       timesRecorded: (day) => timesRecordedOn(singleton, session.videoId, day),
       onSave: (completedAt) async {
-        final saved = await recordGuidedSession(
-          singleton,
-          session,
-          completedAt,
-        );
-        savedId = saved?.id;
-        return saved?.count ?? 0;
+        savedId = await session.save(completedAt);
+        return savedId == null ? 0 : 1;
       },
     );
-    if (!mounted || count == null) return;
-    HapticUtils.success();
     final id = savedId;
+    if (mounted && count != null && id != null) {
+      _confirmAdded(session.title, id);
+    }
+  }
+
+  void _confirmAdded(String title, String id) {
+    HapticUtils.success();
     showAppMessage(
       context,
-      '${session.title} added to your history',
-      onUndo: id == null ? null : () => unawaited(_removeSession(id)),
+      '$title added to your history',
+      onUndo: () => unawaited(_removeSession(id)),
     );
   }
 
@@ -215,7 +221,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
                 key: const ValueKey('recovery-plan'),
                 data: _data,
                 animateIn: _playEntrance,
-                onStart: _startSession,
+                onOpen: _openSession,
                 onEditGoal: _editGoal,
                 onLog: _logSession,
                 editGoalKey: widget.planCardKey,
