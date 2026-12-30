@@ -126,13 +126,6 @@ class ChangeQueue {
     sequence: 0,
   );
 
-  bool isDeletionQueued(SyncEntityType type, Object? id) =>
-      engine.pendingMutations.any(
-        (mutation) =>
-            mutation.operation == SyncMutationOperation.delete &&
-            mutation.entityKey == '${type.name}:$id',
-      );
-
   /// The field of a symptom entry that holds the name of a custom symptom.
   static const String symptomNameField = 'custom_symptom';
 
