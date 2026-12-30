@@ -133,6 +133,11 @@ DateTime? readMoment(Object? value) {
   return (scheduled: local, taken: taken?.add(shift));
 }
 
+/// Whether two names mean one medication. The same medication has another id
+/// after it was deleted and added again, or restored beside itself.
+bool isSameMedicationName(String a, String b) =>
+    a.trim().toLowerCase() == b.trim().toLowerCase();
+
 /// The moment in [field] of the stored [event], or null when it cannot be read.
 DateTime? doseTime(Map<String, dynamic> event, String field) =>
     readMoment(event[field]);

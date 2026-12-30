@@ -203,6 +203,50 @@ class DoseRecorder extends ChangeNotifier {
     isConfirmed: true,
   );
 
+  /// Notes that the doses of [question] are the ones that are already recorded,
+  /// so that the app does not ask for them again. See `keepOneDose` of the store.
+  ///
+  /// The receipt takes the notes back. It is null when none was needed. The
+  /// second list has the doses that still have no record, because the recorded
+  /// one belongs to another dose.
+  Future<(DoseReceipt?, List<PlannedDose>)> keepOne(
+    DoseQuestion question,
+  ) async {
+    final answer = question.answer;
+    final kept = <PlannedDose>[];
+    final changes = <DoseChange>[];
+    final open = <PlannedDose>[];
+    // The page moves on to the next dose, as after an answer.
+    _settle();
+    for (final dose in question.takenNearby.keys) {
+      if (!dose.isOpen) continue;
+      final outcome = await _store.keepOneDose(
+        dose.scheduleId,
+        slot: dose.slot,
+        time: answer.takenAt ?? answer.at,
+        savedTogether: {for (final change in answer.changes) change.eventId},
+      );
+      if (outcome?.change case final change?) {
+        kept.add(dose);
+        changes.add(change);
+      } else {
+        open.add(dose);
+      }
+    }
+    if (kept.isEmpty) _endSettling();
+    return (
+      kept.isEmpty
+          ? null
+          : DoseReceipt(
+              doses: kept,
+              mark: DoseMark.open,
+              at: answer.at,
+              changes: changes,
+            ),
+      open,
+    );
+  }
+
   /// Saves the mark of [answer] for [doses] and adds them to it.
   Future<DoseReport> _saveAll(
     List<PlannedDose> doses,

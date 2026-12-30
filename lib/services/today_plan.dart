@@ -636,6 +636,7 @@ class _DoseBook {
   /// does not have. The schedule is newer than that day.
   final Map<String, int> _lastOnOldSchedule = {};
   final Map<String, _Medication> _medications = {};
+  final DoseLog _log;
 
   /// Keeps the records between [from] and [to], and with [only] those of one
   /// medication.
@@ -646,7 +647,7 @@ class _DoseBook {
     required DateTime from,
     required DateTime to,
     String? only,
-  }) {
+  }) : _log = log {
     for (var i = 0; i < math.min(schedule.length, scheduleIds.length); i++) {
       final entry = schedule[i];
       if (entry.isEmpty || (only != null && scheduleIds[i] != only)) continue;
@@ -709,11 +710,20 @@ class _DoseBook {
         for (final candidate in records) {
           if (candidate.scheduledAt.isAtSameMomentAs(slot)) record = candidate;
         }
-        if (record != null) matched.add(record);
+        if (record != null) {
+          matched.add(record);
+        } else if (_log.isRecordedElsewhere(
+          medication.id,
+          slot: slot,
+          day: day,
+        )) {
+          continue;
+        }
         timed.add(medication.dose(slot: slot, record: record));
       }
       if (medication.schedule.hasAnytimeOn(day) &&
-          !records.any((record) => _sameDay(record.scheduledAt, day))) {
+          !records.any((record) => _sameDay(record.scheduledAt, day)) &&
+          !_log.isRecordedElsewhere(medication.id, day: day)) {
         untimed.add(medication.dose());
       }
     }

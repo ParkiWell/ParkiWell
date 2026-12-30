@@ -209,9 +209,15 @@ void main() {
       await tapLive(tester, find.text('Keep one record'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Record another dose?'), findsNothing);
-      expect(find.text('No other dose was recorded.'), findsOneWidget);
-      expect(singleton.medicationEvents, hasLength(1));
+      expect(find.textContaining('Kept one record.'), findsOneWidget);
+      expect(
+        singleton.medicationEvents.where((item) => item['status'] == 'taken'),
+        hasLength(1),
+      );
+      await settle(tester);
+      expect(take, findsNothing);
 
+      await tapLive(tester, find.text('Undo'));
       await tapLive(tester, take);
       await read();
       await tapLive(tester, find.text('Record another dose'));
