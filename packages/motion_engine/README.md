@@ -53,10 +53,10 @@ model. Repetitions that were planned and not done do not lower it.
 
 Side differences and a fading range are reported only at high confidence, from
 at least four repetitions, and for a clear difference. A range is called
-consistent only when the smallest repetition reached 80% of the largest, and a
-report says that nobody leaned only when no repetition shows it. Pass `usualRomDeg` to
-`buildSessionReport` to stop it from asking for more range when the session
-reached 90% of what is usual for the person.
+consistent only when the smallest repetition reached 80% of the largest. The
+report says that the upper body did not lean only when no repetition shows a
+lean. Pass `usualRomDeg` to `buildSessionReport` to stop it from asking for more
+range when the session reached 90% of what is usual for the person.
 
 ## Tracking rules
 
