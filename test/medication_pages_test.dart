@@ -76,25 +76,9 @@ void main() {
         'status': taken ? 'taken' : 'skipped',
       });
 
-  Future<void> tapLive(WidgetTester tester, Finder finder) async {
-    await tester.runAsync(() async {
-      await tester.tap(finder);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-    });
-    await tester.pumpAndSettle();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pumpAndSettle();
-  }
-
   /// Waits until the recorder accepts the next dose.
   Future<void> settle(WidgetTester tester) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(
-        DoseRecorder.defaultSettle + const Duration(milliseconds: 50),
-      ),
-    );
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pumpAndSettle();
   }
 
@@ -124,14 +108,14 @@ void main() {
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       expect(find.text('Mark as taken'), findsOneWidget);
 
-      await tapLive(tester, find.text('Stop this medication'));
+      await tapAndSettle(tester, find.text('Stop this medication'));
       expect(find.text('Stop Levodopa?'), findsOneWidget);
       expect(find.textContaining('Your dose history stays'), findsOneWidget);
-      await tapLive(tester, find.text('Cancel'));
+      await tapAndSettle(tester, find.text('Cancel'));
       expect(isStopped('a'), isFalse);
 
-      await tapLive(tester, find.text('Stop this medication'));
-      await tapLive(tester, find.text('Stop medication'));
+      await tapAndSettle(tester, find.text('Stop this medication'));
+      await tapAndSettle(tester, find.text('Stop medication'));
       expect(isStopped('a'), isTrue);
       expect(find.text('Levodopa stopped'), findsOneWidget);
       expect(find.text('Stopped today'), findsOneWidget);
@@ -139,7 +123,7 @@ void main() {
       expect(find.text('Stop this medication'), findsNothing);
       expect(store.medicationEvents, hasLength(1));
 
-      await tapLive(tester, find.text('Undo'));
+      await tapAndSettle(tester, find.text('Undo'));
       expect(isStopped('a'), isFalse);
       expect(find.text('Mark as taken'), findsOneWidget);
     });
@@ -162,7 +146,7 @@ void main() {
       );
       expect(find.text('Stopped yesterday'), findsOneWidget);
 
-      await tapLive(tester, find.text('Start again').last);
+      await tapAndSettle(tester, find.text('Start again').last);
       expect(isStopped('b'), isFalse);
       expect(isStopped('c'), isTrue);
       expect(find.text('Rasagiline started again'), findsOneWidget);
@@ -178,14 +162,14 @@ void main() {
         tester.getTopLeft(find.text('Stop this medication')).dy,
         lessThan(tester.getTopLeft(find.text('Delete medication')).dy),
       );
-      await tapLive(tester, find.text('Delete medication'));
+      await tapAndSettle(tester, find.text('Delete medication'));
       expect(find.textContaining('for good'), findsOneWidget);
       expect(find.textContaining('stop the medication instead'), findsOne);
       expect(
         tester.getTopLeft(find.text('Keep medication')).dy,
         lessThan(tester.getTopLeft(find.text('Delete')).dy),
       );
-      await tapLive(tester, find.text('Keep medication'));
+      await tapAndSettle(tester, find.text('Keep medication'));
       expect(store.schedule, hasLength(1));
     });
 
@@ -193,8 +177,8 @@ void main() {
       addMedication('a', 'Levodopa', endsAt: ago(1));
       addDose('a', 'Levodopa', ago(2));
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      await tapLive(tester, find.text('Taken at 12:00 AM'));
-      await tapLive(tester, find.text('Change to skipped'));
+      await tapAndSettle(tester, find.text('Taken at 12:00 AM'));
+      await tapAndSettle(tester, find.text('Change to skipped'));
       expect(store.medicationEvents.single['status'], 'skipped');
       await settle(tester);
 
@@ -436,6 +420,40 @@ void main() {
         await tester.tap(find.text('Go'));
         await tester.pumpAndSettle();
         expect(splitWords(tester), isEmpty, reason: '$name at $scale');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('the sheet of an earlier dose names its day at any text size', (
+    tester,
+  ) async {
+    for (final (slot, day) in [
+      (DateTime(2026, 12, 22, 8), 'on Tue, Dec 22'),
+      (DateTime(2026, 12, 29, 8), 'yesterday'),
+    ]) {
+      for (final scale in [1.0, 2.0]) {
+        await pump(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDoseSheet(context, [
+                  PlannedDose(scheduleId: 'a', name: 'Levodopa', slot: slot),
+                ], now: DateTime(2026, 12, 30, 9)),
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+          textScale: scale,
+        );
+        await tester.tap(find.text('Go'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('8:00 AM $day'),
+          findsOneWidget,
+          reason: '$scale',
+        );
         await tester.pumpWidget(const SizedBox());
       }
     }

@@ -8,24 +8,26 @@ import 'dose_recorder.dart';
 
 /// When a dose is planned: "Scheduled for 8:00 AM". A null [slot] belongs to
 /// a medication without set times.
-String scheduledLabel(BuildContext context, DateTime? slot, DateTime now) {
-  if (slot == null) return 'Any time today';
-  final time = 'Scheduled for ${clockTime(context, slot)}';
-  if (DateUtils.isSameDay(slot, now)) return time;
-  final yesterday = DateTime(now.year, now.month, now.day - 1);
-  return DateUtils.isSameDay(slot, yesterday)
-      ? '$time yesterday'
-      : '$time on ${shortDayLabel(slot, now)}';
-}
+String scheduledLabel(BuildContext context, DateTime? slot, DateTime now) =>
+    slot == null
+    ? 'Any time today'
+    : 'Scheduled for ${_slotTime(context, slot, now)}';
 
-/// [scheduledLabel] for the card that asks about a dose. With large text it is
-/// the time alone, so that the button below it stays in view.
-String doseTiming(BuildContext context, DateTime? slot, DateTime now) {
-  if (slot == null || !usesLargeText(context)) {
-    return scheduledLabel(context, slot, now);
-  }
+/// [scheduledLabel] for the card and the sheet that ask about a dose. With large
+/// text it is the time alone, so that the button below it stays in view.
+String doseTiming(BuildContext context, DateTime? slot, DateTime now) =>
+    slot != null && usesLargeText(context)
+    ? _slotTime(context, slot, now)
+    : scheduledLabel(context, slot, now);
+
+/// "8:00 AM", with the day when it is not today.
+String _slotTime(BuildContext context, DateTime slot, DateTime now) {
   final time = clockTime(context, slot);
-  return DateUtils.isSameDay(slot, now) ? time : '$time yesterday';
+  return switch (daysFrom(now, slot)) {
+    0 => time,
+    -1 => '$time yesterday',
+    _ => '$time on ${shortDayLabel(slot, now)}',
+  };
 }
 
 /// What a record says: "Taken at 9:15 AM" or "Skipped". The date is added when
