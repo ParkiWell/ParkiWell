@@ -1,8 +1,12 @@
 import 'dart:convert';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/choice_tile.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
@@ -129,6 +133,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the check of a large tile stays clear of its words', (
+    tester,
+  ) async {
+    for (final scale in [1.4, 2.0, 3.12]) {
+      for (final word in ['Tremor', 'Stiffness', 'Tiredness', 'Dizziness']) {
+        await pumpOnPhone(
+          tester,
+          Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: ChoiceGrid(
+                columns: 3,
+                minCellWidth: 100,
+                children: [
+                  ChoiceTile(label: word, selected: true, onTap: () {}),
+                ],
+              ),
+            ),
+          ),
+          size: smallPhone,
+          textScale: scale,
+        );
+        final label = tester.renderObject<RenderParagraph>(find.text(word));
+        final words = label
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: word.length),
+            )
+            .map((box) => box.right)
+            .reduce(math.max);
+        expect(
+          label.localToGlobal(Offset(words, 0)).dx,
+          lessThanOrEqualTo(tester.getRect(find.byType(Icon)).left),
+          reason: '$word at $scale',
+        );
+      }
+    }
+  });
 
   testWidgets('every level has the same size, a role, and a state', (
     tester,
