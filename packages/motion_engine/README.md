@@ -41,7 +41,20 @@ final SessionReport report = buildSessionReport(comparison);
 ```
 
 A session that cannot be measured has `isMeasurable == false`. Its report
-states the reason and contains no score.
+states the reason and contains no score. One accepted repetition is enough for a
+result. Low coverage or few repetitions lower its confidence to `partial`.
+
+## Match score
+
+`movementMatchScore` is the only formula for the score of a session, a routine
+exercise, and a routine. It is the mean of the repetition scores. It returns null
+for fewer than three repetitions and for a reference that comes from a movement
+model. Repetitions that were planned and not done do not lower it.
+
+Side differences and a fading range are reported only at high confidence, from
+at least four repetitions, and for a clear difference. Pass `usualRomDeg` to
+`buildSessionReport` to stop it from asking for more range when the session
+reached 90% of what is usual for the person.
 
 ## Tracking rules
 
@@ -52,6 +65,8 @@ states the reason and contains no score.
 - A return counts as visible once 70% of the movement has been undone.
 - A pose that moves faster than a person can move is excluded together with a
   short margin around it.
+- Coverage is measured between the first and the last stable view, so walking to
+  and from the chair does not lower it.
 
 ## Reference data
 
@@ -73,7 +88,10 @@ The package began as a port of the Python reference engine in
 `motion-coach-cv` at commit `0a12dc8`. The `pose-stream.v1`,
 `exercise-template.v1`, and `session-evaluation.v1` contracts are still shared.
 Segmentation, smoothness, and scoring differ from the Python version, so its
-cross-language parity fixtures do not apply to this copy.
+cross-language parity fixtures do not apply to this copy. In
+`session-evaluation.v1` this copy adds a `status` to each step: `completed`,
+`ended_early`, `time_limit`, `skipped`, or `not_started`. It lists every planned
+step, and `total_steps` counts them all.
 
 ## Limitations
 
