@@ -121,13 +121,10 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     context,
     speechGoal: _singleton.weeklySpeechExerciseGoal,
     movementGoal: _singleton.weeklyPhysicalExerciseGoal,
-    onSave: (speech, movement) {
-      HapticUtils.success();
-      _singleton.setTherapyGoals(
-        weeklySpeech: speech,
-        weeklyPhysical: movement,
-      );
-    },
+    onSave: (speech, movement) => _singleton.setTherapyGoals(
+      weeklySpeech: speech,
+      weeklyPhysical: movement,
+    ),
   );
 
   void _open(String route) => Navigator.pushNamed(context, route);

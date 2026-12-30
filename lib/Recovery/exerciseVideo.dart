@@ -242,10 +242,11 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   Future<int> _recordSession(DateTime completedAt) async {
     final videoId = _videoId;
     if (videoId == null) throw StateError('Invalid exercise link');
-    return singleton.recordPhysicalExerciseSession(
+    final saved = await singleton.recordPhysicalExerciseSession(
       videoId,
       completedAt: completedAt,
     );
+    return saved?.count ?? 0;
   }
 
   void _toggleRecording() {

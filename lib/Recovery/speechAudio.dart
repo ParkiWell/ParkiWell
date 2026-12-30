@@ -70,12 +70,13 @@ class _SpeechAudioState extends State<SpeechAudio> {
       youtubeUrl: videoId == null
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
-      onLog: (completedAt) {
+      onLog: (completedAt) async {
         if (videoId == null) throw StateError('Invalid speech session link');
-        return singleton.recordSpeechExerciseSession(
+        final saved = await singleton.recordSpeechExerciseSession(
           videoId,
           completedAt: completedAt,
         );
+        return saved?.count ?? 0;
       },
     );
   }

@@ -424,7 +424,12 @@ class _BackupReader {
     if (name == null || details is! String || days is! String) return null;
     if (details.length > _maximumTextLength || days.length > 200) return null;
     if (!_areClockTimes(times)) return null;
+    if (jsonEncode(value).length > _maximumMedicationLength) return null;
     return {
+      // Fields of a later version stay.
+      for (final MapEntry(key: field, value: content) in value.entries)
+        if (!const {'id', 'starts_at', 'earlier', 'ends_at'}.contains(field))
+          field: content,
       'name': name,
       'details': details,
       'days': days,
@@ -432,6 +437,9 @@ class _BackupReader {
       ..._scheduleDates(value),
     };
   }
+
+  /// The most text that one medication may have. The account refuses more.
+  static const int _maximumMedicationLength = 9000;
 
   /// Since when the schedule applies, what it replaced, and when it ended. The
   /// medication is still usable without them, so damaged ones are left out.

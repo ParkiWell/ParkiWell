@@ -218,7 +218,8 @@ class PracticeLog {
               ? speeches[videoId]?.first
               : exercises[videoId]?.first) ??
           '',
-      'completed_at': completedAt.toIso8601String(),
+      // The account reads a time without a zone as UTC.
+      'completed_at': completedAt.toUtc().toIso8601String(),
     };
   }
 
@@ -226,14 +227,14 @@ class PracticeLog {
     final normalized = normalizeYouTubeVideoId(videoId);
     if (normalized == null) return;
     final title = type == recoveryTypeSpeech
-        ? speeches[normalized]?.first ?? 'Speech exercise'
-        : exercises[normalized]?.first ?? 'Physical exercise';
+        ? speeches[normalized]?.first ?? 'Speech session'
+        : exercises[normalized]?.first ?? 'Movement session';
     recoverySessions.add(<String, dynamic>{
       'id': _uuid.v4(),
       'type': type,
       'video_id': normalized,
       'title': title,
-      'completed_at': DateTime.now().toIso8601String(),
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
 
