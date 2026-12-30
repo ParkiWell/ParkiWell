@@ -8,13 +8,13 @@ void main() {
   ) async {
     final calls = <Duration>[];
     final ticker = SlowTicker(calls.add);
-    addTearDown(ticker.dispose);
     await tester.pumpWidget(const SizedBox());
 
     ticker.run(true);
     await tester.pump(const Duration(seconds: 1));
     expect(calls.length, inInclusiveRange(29, 31));
     expect(tester.binding.hasScheduledFrame, isFalse);
+    ticker.dispose();
   });
 
   testWidgets('keeps its time while stopped, and starts again at zero', (
@@ -22,7 +22,6 @@ void main() {
   ) async {
     final calls = <Duration>[];
     final ticker = SlowTicker(calls.add);
-    addTearDown(ticker.dispose);
 
     ticker.run(true);
     await tester.pump(const Duration(milliseconds: 330));
@@ -43,5 +42,6 @@ void main() {
     expect(ticker.isRunning, isTrue);
     await tester.pump(SlowTicker.interval);
     expect(calls.last, SlowTicker.interval);
+    ticker.dispose();
   });
 }
