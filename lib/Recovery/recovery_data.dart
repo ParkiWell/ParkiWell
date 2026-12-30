@@ -248,6 +248,24 @@ class HistoryEntry {
     required this.title,
     required this.completedAt,
   });
+
+  /// Reads a stored practice record.
+  factory HistoryEntry.of(Map<String, dynamic> session) {
+    final kind = HistoryKind.of(session);
+    final title = session['title']?.toString().trim() ?? '';
+    return HistoryEntry(
+      id: session['id']?.toString() ?? '',
+      kind: kind,
+      title: title.isEmpty
+          ? kind.label
+          : kind.isMeasured || kind == HistoryKind.manualExercise
+          ? motionSessionTitle(title)
+          : title,
+      completedAt: DateTime.tryParse(
+        session['completed_at']?.toString() ?? '',
+      )?.toLocal(),
+    );
+  }
 }
 
 /// The completed sessions of one day, newest first.
@@ -329,7 +347,7 @@ class RecoverySnapshot {
     final version = versionOf(singleton);
     final today = version.$5;
     final sessions = singleton.recoverySessions;
-    final entries = [for (final session in sessions) _entryOf(session)]
+    final entries = [for (final session in sessions) HistoryEntry.of(session)]
       ..sort(_newestFirst);
 
     final weeks = [
@@ -394,23 +412,6 @@ class RecoverySnapshot {
     return week.movementLeft > 0 && !countedToday
         ? 'Counts toward your weekly movement goal.'
         : null;
-  }
-
-  static HistoryEntry _entryOf(Map<String, dynamic> session) {
-    final kind = HistoryKind.of(session);
-    final title = session['title']?.toString().trim() ?? '';
-    return HistoryEntry(
-      id: session['id']?.toString() ?? '',
-      kind: kind,
-      title: title.isEmpty
-          ? kind.label
-          : kind.isMeasured || kind == HistoryKind.manualExercise
-          ? motionSessionTitle(title)
-          : title,
-      completedAt: DateTime.tryParse(
-        session['completed_at']?.toString() ?? '',
-      )?.toLocal(),
-    );
   }
 
   /// Sessions with no date go last.

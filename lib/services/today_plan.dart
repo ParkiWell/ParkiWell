@@ -87,20 +87,14 @@ class SymptomMoment {
 
 /// A practice session finished today.
 class PracticeMoment {
-  /// The id of its record. A Motion Coach result has the same one.
-  final String id;
   final DateTime at;
-  final String title;
-  final bool isSpeech;
-  final bool isMotionCoach;
 
-  const PracticeMoment(
-    this.at,
-    this.title, {
-    this.id = '',
-    required this.isSpeech,
-    this.isMotionCoach = false,
-  });
+  /// As it is stored. The practice history has the words for it.
+  final Map<String, dynamic> record;
+
+  const PracticeMoment(this.at, this.record);
+
+  bool get isSpeech => record['type'] == 'speech';
 }
 
 /// One line of the day: a dose, a symptom, or a practice session.
@@ -391,15 +385,7 @@ class TodayPlan {
     for (final session in recoverySessions) {
       final at = readMoment(session['completed_at'])?.toLocal();
       if (at == null || !_sameDay(at, today)) continue;
-      practice.add(
-        PracticeMoment(
-          at,
-          session['title']?.toString() ?? '',
-          id: session['id']?.toString() ?? '',
-          isSpeech: session['type'] == 'speech',
-          isMotionCoach: isMotionCoachSession(session),
-        ),
-      );
+      practice.add(PracticeMoment(at, session));
     }
 
     final stopped = {

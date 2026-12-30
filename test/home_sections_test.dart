@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
+import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/medication_rows.dart';
 import 'package:parkiwell/home/motion_coach_card.dart';
@@ -18,6 +19,8 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionVideoId, otherMovementId;
 import 'package:parkiwell/utils/app_tab.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
@@ -581,6 +584,37 @@ void main() {
   });
 
   group('the way on', () {
+    testWidgets('a session has the words of the practice history', (
+      tester,
+    ) async {
+      home.addVideo(at(8, 5), isSpeech: false);
+      home.addVideo(at(8, 6), isSpeech: true);
+      home.addCoachSession(at(8, 7));
+      home.store.recoverySessions.add({
+        'id': 'walk',
+        'type': 'physical',
+        'video_id': motionVideoId(otherMovementId('Walk')),
+        'title': 'Walk',
+        'completed_at': at(8, 8).toUtc().toIso8601String(),
+      });
+      await home.pump(tester);
+      final entries = RecoverySnapshot.read(home.store).entries;
+      expect(
+        [for (final entry in entries) entry.kind.label],
+        [
+          'Other movement',
+          'Motion Coach exercise',
+          'Speech video',
+          'Movement video',
+        ],
+      );
+      for (final entry in entries) {
+        expect(home.inDay(find.text(entry.title)), findsOneWidget);
+        expect(home.inDay(find.text(entry.kind.label)), findsOneWidget);
+        expect(home.inDay(find.byIcon(entry.kind.icon)), findsOneWidget);
+      }
+    });
+
     testWidgets('a session of the day opens the practice history', (
       tester,
     ) async {

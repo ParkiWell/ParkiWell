@@ -216,7 +216,7 @@ void main() {
     home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 7));
     await home.pump(tester);
     await home.tapAndSave(tester, take());
-    await home.waitFor(tester, () => home.shows('Record another dose?'));
+    await waitUntil(tester, () => home.shows('Record another dose?'));
     expect(
       find.text('Levodopa (100 mg) is already recorded as taken at 7:00 AM.'),
       findsOneWidget,

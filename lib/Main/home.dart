@@ -19,7 +19,6 @@ import '../home/today_timeline.dart';
 import '../home/video_card.dart';
 import '../home/week_rows.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_report_launcher.dart' show openStoredSession;
 import '../motion_coach/motion_session_history.dart';
 import '../profile/care_focus_view.dart';
@@ -111,8 +110,7 @@ class _HomeData {
     final done =
         plan.practice.where((session) => session.isSpeech == isSpeech).toList()
           ..sort((a, b) => a.at.compareTo(b.at));
-    final title = motionSessionTitle(done.lastOrNull?.title ?? '');
-    return title.isEmpty ? null : title;
+    return done.isEmpty ? null : HistoryEntry.of(done.last.record).title;
   }
 
   SymptomMoment? get latestSymptom => plan.symptoms.isEmpty
@@ -277,7 +275,8 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
   Future<void> _openSession(PracticeMoment session) async {
     if (_isOpeningResult) return;
     HapticUtils.selectionClick();
-    if (session.isMotionCoach) {
+    final entry = HistoryEntry.of(session.record);
+    if (entry.kind.isMeasured) {
       final history = MotionSessionHistory.shared;
       _isOpeningResult = true;
       try {
@@ -288,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         _isOpeningResult = false;
       }
       if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
-      if (history.byId(session.id) case final result?) {
+      if (history.byId(entry.id) case final result?) {
         await openStoredSession(context, result);
         return;
       }
