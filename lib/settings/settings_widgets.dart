@@ -21,18 +21,13 @@ class SettingsScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The Builder is below AppPage, where the MediaQuery padding includes
-    // the floating top bar.
-    return Builder(
-      builder: (context) => SingleChildScrollView(
-        padding: pagePadding(context),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
+    return PageScroll(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
           ),
         ),
       ),

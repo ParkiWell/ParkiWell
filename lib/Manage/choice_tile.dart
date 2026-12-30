@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
-import '../widgets/liquid_glass.dart';
 
 /// A large choice that fills with blue when selected.
 class ChoiceTile extends StatelessWidget {
@@ -73,15 +72,15 @@ class ChoiceTile extends StatelessWidget {
       onTap: onTap,
       child: ExcludeSemantics(
         child: AnimatedContainer(
-          duration: still ? Duration.zero : const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
+          duration: still ? Duration.zero : AppMotion.quick,
+          curve: AppMotion.curve,
           decoration: BoxDecoration(
             color: selected ? colors.primary : colors.surface,
             borderRadius: radius,
             border: Border.all(
-              color: selected ? colors.primary : colors.hairline,
+              color: selected ? colors.primary : colors.border,
+              width: AppEdge.control,
             ),
-            boxShadow: surfaceShadow(context),
           ),
           child: Material(
             color: Colors.transparent,
@@ -89,7 +88,9 @@ class ChoiceTile extends StatelessWidget {
               borderRadius: radius,
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: centered ? 56 : 72),
+                constraints: BoxConstraints(
+                  minHeight: centered ? AppSpace.control : 72,
+                ),
                 child: _Checked(
                   isShown: centered && selected,
                   color: foreground,

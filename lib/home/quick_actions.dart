@@ -8,6 +8,8 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/liquid_glass.dart' show raisedDecoration;
+import '../widgets/motion_coach_entry.dart';
 import 'motion_coach_card.dart';
 
 /// What Home can open.
@@ -124,7 +126,11 @@ class QuickActions extends StatelessWidget {
           );
     if (!motionCoachAvailable) return tiles;
 
-    final coach = MotionCoachCard(key: motionCoachKey);
+    final coach = MotionCoachCard(
+      key: motionCoachKey,
+      isFilled: suggestsMovement,
+      onOpenAll: () => openMotionCoach(context),
+    );
     return Column(
       children: [
         suggestsMovement ? coach : tiles,
@@ -188,59 +194,60 @@ class _ActionTileState extends State<_ActionTile> {
     );
 
     return AnimatedScale(
-      scale: _pressed && !still ? 0.97 : 1,
-      duration: const Duration(milliseconds: 140),
-      curve: Curves.easeOut,
+      scale: _pressed && !still ? AppMotion.pressScale : 1,
+      duration: AppMotion.press,
+      curve: AppMotion.curve,
       child: Semantics(
         button: true,
         hint: widget.hint,
-        child: Material(
-          color: suggested ? context.filledButtonColor : colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            side: suggested
-                ? BorderSide.none
-                : BorderSide(color: colors.hairline),
+        child: DecoratedBox(
+          decoration: raisedDecoration(
+            context,
+            color: suggested ? context.filledButtonColor : null,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onHighlightChanged: (value) => setState(() => _pressed = value),
-            onTap: widget.onPressed,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: 64,
-                minWidth: double.infinity,
-              ),
-              child: upright
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.s2,
-                        vertical: AppSpace.s4,
-                      ),
-                      child: Column(
-                        children: [
-                          icon,
-                          const SizedBox(height: AppSpace.s2),
-                          label,
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.card,
-                        vertical: AppSpace.s4,
-                      ),
-                      child: Row(
-                        children: [
-                          // Large text needs the width of the icon.
-                          if (!usesLargeText(context)) ...[
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onHighlightChanged: (value) => setState(() => _pressed = value),
+              onTap: widget.onPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: 64,
+                  minWidth: double.infinity,
+                ),
+                child: upright
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.s2,
+                          vertical: AppSpace.s4,
+                        ),
+                        child: Column(
+                          children: [
                             icon,
-                            const SizedBox(width: AppSpace.s4),
+                            const SizedBox(height: AppSpace.s2),
+                            label,
                           ],
-                          Expanded(child: label),
-                        ],
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.card,
+                          vertical: AppSpace.s4,
+                        ),
+                        child: Row(
+                          children: [
+                            // Large text needs the width of the icon.
+                            if (!usesLargeText(context)) ...[
+                              icon,
+                              const SizedBox(width: AppSpace.s4),
+                            ],
+                            Expanded(child: label),
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),

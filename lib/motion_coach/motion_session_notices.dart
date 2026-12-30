@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import 'motion_coach_layout.dart';
 import 'motion_session_panel.dart';
@@ -33,12 +34,9 @@ Future<T?> showMotionChoice<T>(
   required String title,
   required String body,
   required List<MotionChoice<T>> choices,
-}) => showModalBottomSheet<T>(
+}) => showAppSheet<T>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   backgroundColor: motionSheet,
-  constraints: const BoxConstraints(maxWidth: motionContentMaxWidth),
   builder: (BuildContext context) => SafeArea(
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 30, 24, 16),

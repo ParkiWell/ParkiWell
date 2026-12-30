@@ -93,6 +93,7 @@ void main() {
     await openExport();
     expect(notice, findsOneWidget);
     await tester.ensureVisible(find.text('Export a backup file first'));
+    await tester.pump();
     await tester.tap(find.text('Export a backup file first'));
     await tester.pumpAndSettle();
     expect(find.textContaining('are not in the file'), findsOneWidget);

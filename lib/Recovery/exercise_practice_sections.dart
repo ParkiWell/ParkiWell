@@ -5,6 +5,7 @@ import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 
@@ -202,7 +203,7 @@ class PracticeRecordingSection extends StatelessWidget {
 }
 
 /// Lists questions for a self-check of the recording.
-Future<void> showRecordingReview(BuildContext context) => showDialog<void>(
+Future<void> showRecordingReview(BuildContext context) => showAppDialog<void>(
   context: context,
   builder: (dialogContext) {
     final textTheme = Theme.of(dialogContext).textTheme;

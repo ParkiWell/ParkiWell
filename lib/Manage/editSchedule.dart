@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../services/tutorial_targets.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -11,6 +10,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
 import 'choice_tile.dart';
 import 'day_words.dart';
@@ -41,6 +41,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
   final _name = TextEditingController();
   final _details = TextEditingController();
   final _nameFocus = FocusNode();
+  final _nameKey = GlobalKey();
   final _daysKey = GlobalKey();
 
   Set<int> _days = {..._everyDay};
@@ -54,11 +55,30 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
   String? _nameError;
   String? _daysError;
 
+  /// What the form showed when it opened or was cleared for the next medication,
+  /// to tell whether something changed.
+  late (String, String, Set<int>, Set<TimeOfDay>) _opened;
+
   bool get _isEditing => widget.scheduleId != null;
+  bool get _isChanged {
+    final (name, details, days, times) = _opened;
+    return _name.text != name ||
+        _details.text != details ||
+        !setEquals(_days, days) ||
+        !setEquals(_times, times);
+  }
+
+  void _rememberOpened() =>
+      _opened = (_name.text, _details.text, {..._days}, {..._times});
 
   @override
   void initState() {
     super.initState();
+    _load();
+    _rememberOpened();
+  }
+
+  void _load() {
     final id = widget.scheduleId;
     final entry = id == null ? null : MedicationEntry.find(_singleton, id);
     if (entry == null) return;
@@ -116,8 +136,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
       _times = {};
       _nameError = null;
       _daysError = null;
+      _rememberOpened();
     });
-    _reveal(TutorialTargets.medicationNameInputKey);
+    _reveal(_nameKey);
   }
 
   /// Scrolls [key] to the upper third of the page, clear of the top bar.
@@ -148,7 +169,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
       });
       if (nameMissing) {
         _nameFocus.requestFocus();
-        _reveal(TutorialTargets.medicationNameInputKey);
+        _reveal(_nameKey);
       } else {
         _reveal(_daysKey);
       }
@@ -225,36 +246,44 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AppPage(
-      title: _isEditing ? 'Edit medication' : 'Add a medication',
-      dock: KeyedSubtree(
-        key: TutorialTargets.saveMedicationButtonKey,
-        child: ModernButton(
+    return LeaveGuard(
+      changes: Listenable.merge([_name, _details]),
+      isChanged: () => _isChanged && !_isSaving,
+      title: _isEditing ? 'Save your changes?' : 'Save this medication?',
+      message: _isEditing
+          ? "Your changes to this medication haven't been saved."
+          : "This medication hasn't been saved.",
+      saveLabel: _isEditing ? 'Save changes' : 'Save medication',
+      canSave: () =>
+          _name.text.trim().isNotEmpty &&
+          (_days.isNotEmpty || _unreadDays != null),
+      onSave: _save,
+      discardLabel: _isEditing ? 'Discard changes' : 'Discard medication',
+      child: AppPage(
+        title: _isEditing ? 'Edit medication' : 'Add a medication',
+        dock: ModernButton(
           text: _isEditing ? 'Save changes' : 'Save medication',
           icon: AppIcons.check,
           isLoading: _isSaving,
           onPressed: _save,
         ),
+        body: _buildForm(context),
       ),
-      // AppPage reports the extent of its bars through MediaQuery, so the
-      // padding needs a context below the page.
-      body: Builder(builder: _buildForm),
     );
   }
 
   Widget _buildForm(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return SingleChildScrollView(
+    return PageScroll(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LabeledField(
             label: 'Medication name',
             child: TextField(
-              key: TutorialTargets.medicationNameInputKey,
+              key: _nameKey,
               controller: _name,
               focusNode: _nameFocus,
               minLines: 1,
@@ -298,6 +327,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           const SizedBox(height: AppSpace.s6),
           LabeledField(
             label: 'Dose times',
+            isGroup: true,
             help:
                 'Select the times in your treatment plan. The times below are '
                 'only shortcuts.',
@@ -307,12 +337,16 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
           LabeledField(
             key: _daysKey,
             label: 'Repeat on',
+            isGroup: true,
             child: _buildDays(context),
           ),
           const SizedBox(height: AppSpace.s6),
           _buildReview(context),
           const SizedBox(height: AppSpace.s6),
-          Text('Reminders', style: textTheme.titleSmall),
+          Semantics(
+            header: true,
+            child: Text('Reminders', style: textTheme.titleSmall),
+          ),
           const SizedBox(height: AppSpace.s1),
           Text(
             _times.isEmpty
@@ -341,7 +375,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Review', style: textTheme.titleSmall),
+        Semantics(
+          header: true,
+          child: Text('Review', style: textTheme.titleSmall),
+        ),
         const SizedBox(height: AppSpace.s1),
         // The name and details follow the keyboard, so only the schedule is
         // announced as it changes.

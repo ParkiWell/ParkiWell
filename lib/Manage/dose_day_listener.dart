@@ -41,9 +41,7 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
     super.dispose();
   }
 
-  void _refresh() {
-    if (mounted) setState(readRecords);
-  }
+  void _refresh() => updateWhenShown();
 
   /// Reads the day. A screen calls this from [readRecords].
   void readDoses() {

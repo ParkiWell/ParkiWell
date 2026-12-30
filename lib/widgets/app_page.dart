@@ -7,6 +7,10 @@ import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
 import 'canvas_rows.dart' show rowsShowChevron;
 import 'liquid_glass.dart';
+import 'page_scroll.dart';
+import 'settle_touches.dart';
+
+export 'page_scroll.dart' show PageScroll;
 
 /// Scales an icon size with the text size, as SF Symbols do with Dynamic
 /// Type, up to 1.6 times [size], so an icon stays in proportion to its
@@ -95,7 +99,8 @@ class BelowTopBar extends StatelessWidget {
 ///
 /// Both hosts report the space under their floating bars through
 /// [MediaQuery] padding. A scroll view that adds this padding lets its
-/// content pass under the glass and still come to rest clear of it.
+/// content pass under the glass and still come to rest clear of it. [PageScroll]
+/// adds it by itself.
 EdgeInsets pagePadding(
   BuildContext context, {
   double top = 12,
@@ -160,16 +165,18 @@ class AppTopBar extends StatelessWidget {
   }
 
   Widget _title(TextStyle? style, TextScaler scaler, {TextAlign? align}) =>
-      Semantics(
-        header: true,
-        child: Text(
-          title,
-          key: titleKey,
-          textAlign: align,
-          textScaler: scaler,
-          style: style,
-        ),
-      );
+      title.isEmpty
+      ? const SizedBox.shrink()
+      : Semantics(
+          header: true,
+          child: Text(
+            title,
+            key: titleKey,
+            textAlign: align,
+            textScaler: scaler,
+            style: style,
+          ),
+        );
 
   Widget _tabBar(BuildContext context, BoxConstraints box) {
     final style = Theme.of(context).textTheme.headlineLarge;
@@ -290,19 +297,24 @@ Size topBarLimit(BuildContext context) =>
     Size.fromHeight(MediaQuery.sizeOf(context).height / 2);
 
 /// The frame of a pushed screen: the page canvas, a floating top bar
-/// with a glass back button, and an optional glass dock for the primary
-/// action.
+/// with a glass back button, and an optional dock for the primary action.
 ///
-/// [body] receives the bar and dock extents as [MediaQuery] padding. Use
-/// [pagePadding] on its scroll view. A [ListView] with no explicit padding
-/// applies the same insets by itself.
+/// Use a [PageScroll] as [body], or inside it. The page reports the extents of
+/// its bars as [MediaQuery] padding, which [PageScroll] and [pagePadding] read.
 class AppPage extends StatefulWidget {
   final String title;
   final Widget body;
   final List<Widget> actions;
 
-  /// The primary action, pinned above the home indicator in a glass dock.
-  /// The dock moves up with the keyboard.
+  /// The primary action, pinned above the home indicator on a solid ground.
+  ///
+  /// It moves up with the keyboard. With large text and the keyboard, the pinned
+  /// parts would leave no room for the field. The button then moves to the end of
+  /// the [PageScroll] in [body], and the title makes way until the keyboard
+  /// closes.
+  ///
+  /// It ignores touches while a page above is leaving and shortly after, because
+  /// both pages can have a button in this place (see [SettleTouches]).
   final Widget? dock;
 
   /// Replaces the default pop. Null pops the current route.
@@ -329,6 +341,13 @@ class AppPage extends StatefulWidget {
 }
 
 class _AppPageState extends State<AppPage> {
+  /// Height above the keyboard below which large text leaves too little room. The
+  /// status bar, the round buttons, the title, and the dock take about 300 of it.
+  static const double _roomForPinnedParts = 520;
+
+  /// Keeps the state of the docked button while it changes its place.
+  final GlobalKey _dockKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -338,7 +357,13 @@ class _AppPageState extends State<AppPage> {
         ? media.viewInsets.bottom
         : 0.0;
     final keyboardOpen = keyboard > 0;
-    final dockGap = keyboardOpen ? 0.0 : media.viewPadding.bottom;
+    final cramped =
+        keyboardOpen &&
+        usesLargeText(context) &&
+        media.size.height - keyboard < _roomForPinnedParts;
+    final dock = widget.dock == null
+        ? null
+        : SettleTouches.afterReturn(key: _dockKey, child: widget.dock!);
 
     // The canvas sits behind the whole Scaffold, so its glow runs under
     // the title with no seam.
@@ -352,7 +377,7 @@ class _AppPageState extends State<AppPage> {
         appBar: PreferredSize(
           preferredSize: topBarLimit(context),
           child: AppTopBar(
-            title: widget.title,
+            title: cramped ? '' : widget.title,
             leading: widget.showBack
                 ? GlassIconButton(
                     icon: AppIcons.back,
@@ -361,22 +386,47 @@ class _AppPageState extends State<AppPage> {
                         widget.onBack ?? () => Navigator.of(context).maybePop(),
                   )
                 : null,
-            actions: widget.actions,
+            actions: [
+              ...widget.actions,
+              // The return key of a field with several lines starts a new line,
+              // so the keyboard needs another way to close.
+              if (media.viewInsets.bottom > 0)
+                GlassIconButton(
+                  icon: AppIcons.hideKeyboard,
+                  tooltip: 'Close keyboard',
+                  onPressed: () =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
+                ),
+            ],
           ),
         ),
-        bottomNavigationBar: widget.dock == null
+        bottomNavigationBar: dock == null || cramped
             ? null
             : Padding(
-                padding: EdgeInsets.only(bottom: keyboard),
+                padding: EdgeInsets.only(
+                  // The fade counts as part of the dock, so revealed content
+                  // rests above it.
+                  top: DockGround.fadeExtent,
+                  bottom: keyboard,
+                ),
                 child: MediaQuery(
                   // Above the keyboard there is no home indicator to clear.
-                  data: media.copyWith(
-                    viewPadding: media.viewPadding.copyWith(bottom: dockGap),
-                  ),
-                  child: GlassDock(child: widget.dock!),
+                  data: keyboardOpen
+                      ? media.copyWith(
+                          viewPadding: media.viewPadding.copyWith(bottom: 0),
+                        )
+                      : media,
+                  child: FocusTraversalGroup(child: ActionDock(child: dock)),
                 ),
               ),
-        body: BelowTopBar(child: widget.body),
+        // The dock lies beside the last rows on screen. Each part is a group, so
+        // the Tab key goes through the whole page before it reaches the dock.
+        body: FocusTraversalGroup(
+          child: DockAtEnd(
+            dock: cramped ? dock : null,
+            child: BelowTopBar(child: widget.body),
+          ),
+        ),
       ),
     );
   }
@@ -405,14 +455,10 @@ class GroupedSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (header != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, AppSpace.heading),
-            child: Semantics(
-              header: true,
-              child: WholeWordText(header!, style: textTheme.titleLarge),
-            ),
-          ),
+        if (header != null) ...[
+          SectionHeading(title: header!),
+          const SizedBox(height: AppSpace.heading),
+        ],
         DecoratedBox(
           decoration: surfaceDecoration(context),
           child: ClipRRect(
@@ -439,7 +485,7 @@ class GroupedSection extends StatelessWidget {
         ),
         if (footer != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            padding: const EdgeInsets.only(top: AppSpace.s2),
             child: Text(
               footer!,
               style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
@@ -520,7 +566,7 @@ class GroupedRow extends StatelessWidget {
       ],
     );
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
+      constraints: const BoxConstraints(minHeight: AppSpace.row),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.card,
@@ -583,8 +629,11 @@ class GroupedRow extends StatelessWidget {
 /// [SegmentedTabs.heightOf].
 const double kSegmentedTabsHeight = 52;
 
-/// A sliding two-to-four option control in a glass capsule, in place of
-/// underlined tabs.
+/// A sliding two-to-four option control in a capsule, in place of underlined
+/// tabs.
+///
+/// Inside a page or a card it is a flat track. With [floating] true it is glass
+/// with a shadow, for a control that content scrolls under.
 ///
 /// Its labels wrap and the control grows with the text size. When a word no
 /// longer fits its share of the width, the options stack.
@@ -592,12 +641,14 @@ class SegmentedTabs extends StatelessWidget {
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
+  final bool floating;
 
   const SegmentedTabs({
     super.key,
     required this.labels,
     required this.index,
     required this.onChanged,
+    this.floating = false,
   });
 
   static const double _inset = 4;
@@ -624,29 +675,29 @@ class SegmentedTabs extends StatelessWidget {
     final radius = math.min(layout.height / 2, 30.0);
     final segment = (width - _inset * 2) / labels.length;
 
-    return Glass(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(
-        height: layout.height,
-        child: Stack(
-          children: [
-            AnimatedPositioned(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              left: _inset + (layout.stacked ? 0 : segment * index),
-              top: _inset + (layout.stacked ? layout.rowHeight * index : 0),
-              height: layout.rowHeight,
-              width: layout.stacked ? width - _inset * 2 : segment,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(radius - _inset),
-                  // The edge marks the choice. White on glass alone is too
-                  // faint to see.
-                  border: Border.all(color: colors.primary, width: 1.5),
-                  boxShadow: [
+    final control = SizedBox(
+      height: layout.height,
+      child: Stack(
+        children: [
+          AnimatedPositioned(
+            duration: reduceMotion ? Duration.zero : AppMotion.standard,
+            curve: AppMotion.curve,
+            left: _inset + (layout.stacked ? 0 : segment * index),
+            top: _inset + (layout.stacked ? layout.rowHeight * index : 0),
+            height: layout.rowHeight,
+            width: layout.stacked ? width - _inset * 2 : segment,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(radius - _inset),
+                // The edge marks the choice. White on a pale track alone is
+                // too faint to see.
+                border: Border.all(
+                  color: colors.primary,
+                  width: AppEdge.strong,
+                ),
+                boxShadow: [
+                  if (floating)
                     BoxShadow(
                       color: colors.shadow.withValues(
                         alpha: context.isDarkMode ? 0.3 : 0.1,
@@ -654,27 +705,37 @@ class SegmentedTabs extends StatelessWidget {
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: _inset,
-                vertical: layout.stacked ? _inset : 0,
-              ),
-              child: Flex(
-                direction: layout.stacked ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < labels.length; i++)
-                    Expanded(child: _segment(context, i, layout.scaler)),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: _inset,
+              vertical: layout.stacked ? _inset : 0,
+            ),
+            child: Flex(
+              direction: layout.stacked ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(child: _segment(context, i, layout.scaler)),
+              ],
+            ),
+          ),
+        ],
       ),
+    );
+    final shape = BorderRadius.circular(radius);
+    if (floating) return Glass(borderRadius: shape, child: control);
+    final strong = MediaQuery.highContrastOf(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: strong ? colors.surface : colors.surfaceVariant,
+        borderRadius: shape,
+        border: strong ? Border.all(color: colors.border) : null,
+      ),
+      child: control,
     );
   }
 
