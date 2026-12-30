@@ -38,15 +38,27 @@ Future<bool> notificationsAllowed() async {
   return true;
 }
 
-/// The state of the reminders in one word, for the settings list.
-String describeReminders({required bool enabled, required bool allowed}) =>
-    !enabled
-    ? 'Off'
-    : !allowed
-    ? 'Blocked'
-    : MedicationReminderService().status.value?.isComplete ?? true
-    ? 'On'
-    : 'Incomplete';
+/// Says that the settings of the device hold the reminders back, and leads
+/// there.
+class BlockedRemindersNotice extends StatelessWidget {
+  const BlockedRemindersNotice({super.key});
+
+  static const String title = 'Notifications are turned off';
+  static const String text =
+      'To receive medication reminders, allow notifications for ParkiWell in '
+      'your device settings.';
+
+  static void openDeviceSettings() =>
+      AppSettings.openAppSettings(type: AppSettingsType.notification);
+
+  @override
+  Widget build(BuildContext context) => const SettingsNotice(
+    title: title,
+    body: text,
+    actionLabel: 'Open device settings',
+    onAction: openDeviceSettings,
+  );
+}
 
 /// Turns medication reminders on and sets the time for medications that
 /// have none of their own.
@@ -171,9 +183,6 @@ class _RemindersPageState extends State<RemindersPage> {
     await _reminders.syncFromSchedule(_singleton.schedule);
   }
 
-  void _openNotificationSettings() =>
-      AppSettings.openAppSettings(type: AppSettingsType.notification);
-
   void _openAlarmSettings() =>
       AppSettings.openAppSettings(type: AppSettingsType.alarm);
 
@@ -258,16 +267,9 @@ class _RemindersPageState extends State<RemindersPage> {
           ? const SizedBox.expand()
           : SettingsScroll(
               children: [
-                if (blocked) ...[
-                  SettingsNotice(
-                    title: 'Notifications are turned off',
-                    body:
-                        'To receive reminders, allow notifications for '
-                        'ParkiWell in your device settings.',
-                    actionLabel: 'Open device settings',
-                    onAction: _openNotificationSettings,
-                  ),
-                  const SizedBox(height: AppSpace.tight),
+                if (blocked) ...const [
+                  BlockedRemindersNotice(),
+                  SizedBox(height: AppSpace.tight),
                 ],
                 GroupedSection(
                   children: [

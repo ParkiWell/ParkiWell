@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/settings/reminder_state.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -382,6 +383,11 @@ void main() {
       await settle(tester);
     }
 
+    ReminderState state() => ReminderState.of(
+      enabled: true,
+      status: MedicationReminderService().status.value,
+    );
+
     testWidgets('names the next one when every reminder is set', (
       tester,
     ) async {
@@ -389,7 +395,7 @@ void main() {
       await pump(tester);
       expect(find.text('Next reminder'), findsOneWidget);
       expect(find.textContaining("couldn't be set"), findsNothing);
-      expect(describeReminders(enabled: true, allowed: true), 'On');
+      expect(state(), ReminderState.on);
     });
 
     testWidgets('names a missing reminder and tries again', (tester) async {
@@ -401,7 +407,7 @@ void main() {
         find.textContaining('Levodopa, every day at 8:00 PM'),
         findsOneWidget,
       );
-      expect(describeReminders(enabled: true, allowed: true), 'Incomplete');
+      expect(state(), ReminderState.incomplete);
 
       device.refused = {};
       await tester.ensureVisible(find.text('Try again'));
@@ -409,7 +415,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await settle(tester);
       expect(find.textContaining("couldn't be set"), findsNothing);
-      expect(describeReminders(enabled: true, allowed: true), 'On');
+      expect(state(), ReminderState.on);
     });
 
     testWidgets('hides the names in the reminders', (tester) async {

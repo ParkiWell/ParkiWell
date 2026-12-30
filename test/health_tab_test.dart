@@ -378,11 +378,11 @@ void main() {
     await tester.runAsync(() => reminders.setRemindersEnabled(true));
     reminders.status.value = const ReminderStatus(planned: 3);
     await waitUntil(tester, () => find.text('On').evaluate().isNotEmpty);
-    expect(find.text('Reminders are blocked'), findsNothing);
+    expect(find.text('Notifications are turned off'), findsNothing);
 
     reminders.status.value = const ReminderStatus(planned: 3, isBlocked: true);
     await waitUntil(tester, () => find.text('Blocked').evaluate().isNotEmpty);
-    expect(find.text('Reminders are blocked'), findsOneWidget);
+    expect(find.text('Notifications are turned off'), findsOneWidget);
     expect(find.text('Open device settings'), findsOneWidget);
   });
 

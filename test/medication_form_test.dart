@@ -252,7 +252,24 @@ void main() {
       service.status.value = const ReminderStatus(planned: 1, isBlocked: true);
       await tester.pumpAndSettle();
       expect(find.text('Blocked'), findsOneWidget);
-      expect(find.textContaining("you won't receive"), findsOneWidget);
+      expect(
+        find.textContaining('allow notifications for ParkiWell'),
+        findsOneWidget,
+      );
+
+      service.status.value = const ReminderStatus(
+        planned: 1,
+        notSet: [
+          (
+            names: ['Levodopa'],
+            weekday: null,
+            time: TimeOfDay(hour: 8, minute: 0),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Incomplete'), findsOneWidget);
+      expect(find.textContaining("couldn't be set"), findsOneWidget);
     });
 
     testWidgets('open their page, and the form stays', (tester) async {

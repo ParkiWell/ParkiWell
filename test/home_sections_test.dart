@@ -511,7 +511,7 @@ void main() {
         isBlocked: true,
       );
       await tester.pump();
-      final notice = find.text("Medication reminders can't arrive");
+      final notice = find.text('Notifications are turned off');
       expect(notice, findsOneWidget);
       expect(
         tester.getTopLeft(notice).dy,

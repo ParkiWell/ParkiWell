@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../Manage/dose_day_listener.dart';
@@ -12,7 +11,6 @@ import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/record_summary.dart';
-import '../Manage/reminder_state.dart';
 import '../Manage/saved_symptom.dart';
 import '../Manage/symptom_row.dart';
 import '../Manage/symptom_shortcuts.dart';
@@ -23,6 +21,8 @@ import '../services/care_focus.dart';
 import '../services/home_layout.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart';
+import '../settings/reminders_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_tab.dart';
@@ -213,7 +213,7 @@ class _ManageScreenState extends State<ManageScreen>
               reminders?.state == ReminderState.blocked
               ? const Padding(
                   padding: EdgeInsets.only(top: AppSpace.s4),
-                  child: _BlockedReminders(),
+                  child: BlockedRemindersNotice(),
                 )
               : const SizedBox.shrink(),
         ),
@@ -430,28 +430,4 @@ class _ManageScreenState extends State<ManageScreen>
       if (slot != null) clockTime(context, slot),
     ].join(', ');
   }
-}
-
-/// Says that the device holds the reminders back, and leads to the setting.
-class _BlockedReminders extends StatelessWidget {
-  const _BlockedReminders();
-
-  @override
-  Widget build(BuildContext context) => StatusCard(
-    title: 'Reminders are blocked',
-    lines: const [
-      "Notifications are turned off for ParkiWell, so you won't receive "
-          'reminders.',
-    ],
-    tone: StatusTone.attention,
-    leadsWithActions: true,
-    actions: [
-      ModernButton(
-        text: 'Open device settings',
-        isOutlined: true,
-        onPressed: () =>
-            AppSettings.openAppSettings(type: AppSettingsType.notification),
-      ),
-    ],
-  );
 }

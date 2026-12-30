@@ -2,20 +2,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/medication_reminder_service.dart';
-import '../settings/reminders_page.dart';
-import '../settings/settings_widgets.dart' show openSettingsPage;
-import '../utils/haptic_utils.dart';
-import '../widgets/app_page.dart';
+import 'reminders_page.dart';
+import 'settings_widgets.dart';
 
 /// Whether medication reminders arrive.
 enum ReminderState {
   off('Off'),
   on('On'),
 
+  /// They are on, and the device does not have all of them.
+  incomplete('Incomplete'),
+
   /// They are on, and the settings of the device do not let them through.
   blocked('Blocked');
 
   const ReminderState(this.label);
+
+  /// [status] is null until the reminders were first set.
+  factory ReminderState.of({required bool enabled, ReminderStatus? status}) {
+    if (!enabled) return off;
+    if (status == null) return on;
+    if (status.isBlocked) return blocked;
+    return status.isComplete ? on : incomplete;
+  }
 
   final String label;
 }
@@ -79,11 +88,7 @@ class _RemindersBuilderState extends State<RemindersBuilder> {
     final time = await _service.reminderTime();
     if (!mounted) return;
     final next = (
-      state: !enabled
-          ? ReminderState.off
-          : _service.status.value?.isBlocked ?? false
-          ? ReminderState.blocked
-          : ReminderState.on,
+      state: ReminderState.of(enabled: enabled, status: _service.status.value),
       defaultTime: time,
     );
     if (next != _reminders) setState(() => _reminders = next);
@@ -102,16 +107,11 @@ class RemindersRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RemindersBuilder(
-    builder: (context, reminders) => GroupedRow(
+    builder: (context, reminders) => ValueRow(
       title: 'Medication reminders',
       value: reminders?.state.label,
       subtitle: reminders == null ? null : describe?.call(reminders),
-      onTap: () => openReminders(context),
+      onTap: () => openSettingsPage<void>(context, const RemindersPage()),
     ),
   );
-}
-
-Future<void> openReminders(BuildContext context) {
-  HapticUtils.lightImpact();
-  return openSettingsPage<void>(context, const RemindersPage());
 }

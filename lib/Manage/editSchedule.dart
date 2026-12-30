@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import '../services/dose_changes.dart' show isSameMedicationName;
 import '../services/medication_schedule.dart' show NewTimesStart;
 import '../services/open_work.dart';
+import '../settings/reminder_state.dart';
+import '../settings/reminders_page.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -24,7 +26,6 @@ import 'choice_tile.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
 import 'medication_name.dart';
-import 'reminder_state.dart';
 import '../widgets/smooth_size.dart';
 
 const Set<int> _everyDay = {1, 2, 3, 4, 5, 6, 7};
@@ -561,9 +562,11 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
                         '${reminders.defaultTime.format(context)}, the default '
                         'reminder time.',
                   ReminderState.on => "You'll get one at each dose time.",
+                  ReminderState.incomplete =>
+                    "Some of your reminders couldn't be set.",
                   ReminderState.blocked =>
-                    'Notifications are turned off for ParkiWell in your device '
-                        "settings, so you won't receive reminders.",
+                    '${BlockedRemindersNotice.title}. '
+                        '${BlockedRemindersNotice.text}',
                 },
               ),
             ],
