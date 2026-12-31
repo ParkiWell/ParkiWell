@@ -67,7 +67,13 @@ void main() {
   test('can be changed and deleted one by one', () async {
     await singleton.saveLogs(three);
     expect(
-      await singleton.updateLogEntryById('a', time, 'Tremor: walk', 'Severe'),
+      await singleton.saveLogs({
+        'a': SymptomRow.of(
+          time: time,
+          symptom: 'Tremor: walk',
+          severity: 'Severe',
+        ),
+      }),
       isTrue,
     );
     expect(await singleton.deleteLogById('b'), isTrue);

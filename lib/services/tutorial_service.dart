@@ -12,7 +12,6 @@ class TutorialStep {
 
   /// Replaces "Next" on the primary button.
   final String? actionLabel;
-  final EdgeInsets spotlightPadding;
   final TutorialTooltipPosition tooltipPosition;
 
   /// Runs when the step becomes current, before its target is located.
@@ -28,7 +27,6 @@ class TutorialStep {
     required this.description,
     this.targetKey,
     this.actionLabel,
-    this.spotlightPadding = const EdgeInsets.all(8),
     this.tooltipPosition = TutorialTooltipPosition.below,
     this.onStepStarted,
     this.optional = false,

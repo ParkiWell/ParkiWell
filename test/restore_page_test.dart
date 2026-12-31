@@ -12,7 +12,10 @@ import 'package:parkiwell/settings/restore_page.dart';
 import 'package:parkiwell/settings/settings_widgets.dart' show SwitchRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/utils/date_words.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'phone.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +97,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Restores the chosen file. Its writes run in real time.
+  Future<void> restore(WidgetTester tester) async {
+    await tester.runAsync(() => tester.tap(find.text('Restore records')));
+    await waitUntil(
+      tester,
+      () => find.text('Records restored').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a file is previewed, restored, and reported', (tester) async {
     await pump(
       tester,
@@ -107,8 +120,11 @@ void main() {
     await choose(tester);
     expect(find.text('Symptom entries'), findsOneWidget);
     expect(find.text('2 new'), findsOneWidget);
+    // The year is part of a date only when it is another one.
+    String february(int day) =>
+        calendarDay(DateTime(2026, 2, day), DateTime.now());
     expect(
-      find.text('February 1 to February 3\n1 already on this device'),
+      find.text('${february(1)} to ${february(3)}\n1 already on this device'),
       findsOneWidget,
     );
     expect(find.text('Medications'), findsOneWidget);
@@ -119,12 +135,7 @@ void main() {
     expect(find.textContaining('one at a time'), findsOneWidget);
     expect(singleton.log, hasLength(1), reason: 'Nothing is restored yet.');
 
-    // The stores were created outside the fake clock of the test.
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Restore records'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
+    await restore(tester);
     expect(singleton.log, hasLength(3));
     expect(singleton.log.map((entry) => entry[1]), contains('Tremor'));
     expect(find.text('Records restored'), findsOneWidget);
@@ -181,11 +192,7 @@ void main() {
     }
     expect(isOn('Levodopa'), isTrue);
     expect(isOn('Amantadine'), isFalse);
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Restore records'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
+    await restore(tester);
     expect(singleton.scheduleIDs, contains('old'));
     expect(singleton.scheduleIDs, isNot(contains('unwanted')));
     expect(find.text('1 medication was left out.'), findsOneWidget);

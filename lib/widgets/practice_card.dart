@@ -20,7 +20,7 @@ class PracticeAction {
 }
 
 /// The frame of a card that offers practice: a picture, what comes next, and one
-/// or two buttons. `MotionCoachCard` and `VideoCard` fill it.
+/// or two buttons. Home and Practice fill it.
 ///
 /// The picture and the text open the same place as the main button, so a finger
 /// that misses the button by a little still gets there.
@@ -35,7 +35,6 @@ class PracticeCard extends StatefulWidget {
     this.next,
     this.facts = const [],
     this.doneToday,
-    this.reason,
     this.progress,
     this.isFilled = false,
   });
@@ -55,9 +54,6 @@ class PracticeCard extends StatefulWidget {
 
   /// Name of what was practiced today. It takes the place of [facts].
   final String? doneToday;
-
-  /// Why [next] is worth doing now, as one short sentence.
-  final String? reason;
 
   /// The state of the weekly goal.
   final Widget? progress;
@@ -143,8 +139,6 @@ class _PracticeCardState extends State<PracticeCard> {
                         if (doneToday == null && widget.facts.isNotEmpty)
                           MetadataLine(widget.facts),
                       ],
-                      if (widget.reason case final reason?)
-                        Text(reason, style: textTheme.bodyMedium),
                     ],
                   ),
                 ),
@@ -192,8 +186,6 @@ class _PracticeCardState extends State<PracticeCard> {
                 'Completed today: $done',
                 style: textTheme.bodyMedium,
               ),
-            if (widget.reason case final reason?)
-              WholeWordText(reason, style: textTheme.bodyMedium),
           ],
         ),
       ),

@@ -7,6 +7,8 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final store = CustomSymptomStore.shared;
@@ -115,10 +117,7 @@ void main() {
     await tester.pump(kTouchSettle);
     await tester.tap(find.text('Mild'));
     await tester.pump();
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Save symptom'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
+    await tapLive(tester, find.text('Save symptom'));
     await tester.pump();
     expect(singleton.log.single[1], 'Hand cramps');
     await tester.pumpWidget(const SizedBox());
@@ -147,10 +146,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Tremor, severe'), findsOneWidget);
     expect(find.text('after lunch'), findsOneWidget);
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Save 2 symptoms'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
+    await tapLive(tester, find.text('Save 2 symptoms'));
     await tester.pump();
     expect(
       {for (final row in singleton.log) row[1]: row[2]},

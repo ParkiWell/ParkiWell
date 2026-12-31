@@ -48,8 +48,10 @@ void main() {
 
   final now = DateTime.now();
 
-  /// Midnight of a day that many days ago.
-  DateTime ago(int days) => DateTime(now.year, now.month, now.day - days);
+  /// A time of the day that many days ago, midnight by default. Hours added to
+  /// midnight would give another time on a day when the clocks change.
+  DateTime ago(int days, [int hour = 0, int millisecond = 0]) =>
+      DateTime(now.year, now.month, now.day - days, hour, 0, 0, millisecond);
 
   void addMedication(
     String id,
@@ -483,7 +485,7 @@ void main() {
       tester,
     ) async {
       addMedication('a', 'Levodopa', times: '12:00');
-      final noon = ago(1).add(const Duration(hours: 12));
+      final noon = ago(1, 12);
       addDose('a', 'Levodopa', noon);
       addDose('a', 'Levodopa', noon.subtract(const Duration(hours: 17)));
       store.medicationEvents.last['scheduled_local'] = localDoseTime(noon);
@@ -601,16 +603,8 @@ void main() {
   ) async {
     addMedication('r', 'Rescue', days: MedicationRow.asNeeded, times: '');
     addMedication('n', 'Never', days: MedicationRow.asNeeded, times: '');
-    addDose(
-      'r',
-      'Rescue',
-      ago(1).add(const Duration(hours: 21, milliseconds: 1)),
-    );
-    addDose(
-      'r',
-      'Rescue',
-      ago(1).add(const Duration(hours: 9, milliseconds: 1)),
-    );
+    addDose('r', 'Rescue', ago(1, 21, 1));
+    addDose('r', 'Rescue', ago(1, 9, 1));
     await pump(tester, const ScheduleScreen());
     expect(find.text('As needed'), findsNWidgets(2));
     expect(find.text('Last taken yesterday at 9:00\u00A0PM'), findsOneWidget);
@@ -635,7 +629,7 @@ void main() {
       bool taken = true,
     }) async {
       addMedication('v', 'Vitamin D', times: '', startsAt: ago(3));
-      final nine = ago(3).add(const Duration(hours: 9, milliseconds: 1));
+      final nine = ago(3, 9, 1);
       addDose('v', 'Vitamin D', nine, taken: taken);
       await pump(tester, const DoseHistoryScreen(scheduleId: 'v'));
       if (ago(back).month != now.month) {

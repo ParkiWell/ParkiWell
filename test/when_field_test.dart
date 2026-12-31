@@ -2,13 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
-import 'package:parkiwell/widgets/date_time_controls.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:parkiwell/widgets/when_field.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
+import 'whole_words.dart';
 
 void main() {
   setUpAll(loadAppFont);
@@ -23,7 +23,6 @@ void main() {
     WidgetTester tester, {
     required DateTime startAt,
     String suggestion = 'Now',
-    DateTime? first,
     Size size = usualPhone,
     double textScale = 1,
   }) async {
@@ -38,7 +37,6 @@ void main() {
               suggestion: suggestion,
               value: chosen,
               startAt: () => startAt,
-              first: first,
               onChanged: (time) => setState(() => chosen = time),
             ),
           ),
@@ -200,15 +198,20 @@ void main() {
   });
 
   testWidgets('a few possible days have a choice each', (tester) async {
-    final chosen = await pumpField(
+    DateTime? chosen;
+    await pumpOnPhone(
       tester,
-      startAt: day(1, 23, 30),
-      first: day(1, 0, 0),
+      Scaffold(
+        body: MomentPicker(
+          value: day(1, 23, 30),
+          first: day(1, 0, 0),
+          onChanged: (time) => chosen = time,
+        ),
+      ),
     );
-    await openWheel(tester);
     expect(find.text('Another day'), findsNothing);
     await tap(tester, 'Today');
-    expect(chosen(), day(0, 23, 30));
+    expect(chosen, day(0, 23, 30));
   });
 
   for (final (size, scale) in [
@@ -226,6 +229,7 @@ void main() {
       );
       await openWheel(tester);
       expect(tester.takeException(), isNull);
+      expect(splitWords(tester), isEmpty);
       for (final label in ['−5 min', '5 minutes earlier']) {
         for (final element in find.text(label).evaluate()) {
           expect(element.size!.height, greaterThan(0));

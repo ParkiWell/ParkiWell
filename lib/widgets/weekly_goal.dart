@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
-String sessionCount(int count) => count == 1 ? '1 session' : '$count sessions';
+String sessionCount(int count) => counted(count, 'session');
 
 /// Whether [done] sessions reach a [goal]. No goal is never reached.
 bool isGoalReached(int done, int goal) => goal > 0 && done >= goal;

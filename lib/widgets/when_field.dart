@@ -5,12 +5,15 @@ import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart' show SaveErrorLine;
 import 'choice_tile.dart';
-import 'date_time_controls.dart' show futureTimeError;
 import 'day_chooser.dart';
 import 'liquid_glass.dart' show surfaceDecoration;
 import 'page_scroll.dart' show bringIntoView;
 import 'settle_touches.dart';
 import 'time_wheel.dart';
+
+/// Said wherever a record cannot have a time that is still to come.
+const String futureTimeError =
+    'This time is in the future. Choose an earlier time.';
 
 /// When something happened: the likely time with one tap, or another one.
 ///
@@ -25,8 +28,6 @@ class WhenField extends StatefulWidget {
     required this.startAt,
     required this.onChanged,
     this.showsDay = true,
-    this.first,
-    this.last,
     this.readClock = DateTime.now,
   });
 
@@ -45,9 +46,6 @@ class WhenField extends StatefulWidget {
   /// False on a form that asks for the day itself.
   final bool showsDay;
 
-  /// See [DayField].
-  final DateTime? first;
-  final DateTime? last;
   final DateTime Function() readClock;
 
   @override
@@ -97,8 +95,6 @@ class _WhenFieldState extends State<WhenField> {
                 key: _picker,
                 value: value,
                 showsDay: widget.showsDay,
-                first: widget.first,
-                last: widget.last,
                 readClock: widget.readClock,
                 onChanged: widget.onChanged,
               ),

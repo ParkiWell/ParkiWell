@@ -498,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
       };
 
   Widget _motionCoach({required bool isFilled, bool showsGoal = false}) =>
-      MotionCoachEntry(
+      MotionCoachCard(
         practice: _data.coach,
         progress: showsGoal ? _progress(isSpeech: false) : null,
         isFilled: isFilled,

@@ -576,39 +576,6 @@ class Singleton extends ChangeNotifier {
   /// See [RecordChanges.deleteLogs].
   Future<bool> deleteLogs(Set<String> ids) => _changes.deleteLogs(ids);
 
-  /// [opened] has the same fields as the form began with. The ones that did not
-  /// change then keep what another device wrote: see [keepOtherChanges].
-  Future<bool> updateLogEntryById(
-    String logId,
-    String time,
-    String symptom,
-    String severity, {
-    List<String>? opened,
-  }) {
-    final [newTime, newSymptom, newSeverity] = _merged(
-      [time, symptom, severity],
-      opened,
-      _rowOf(logId, logIDs, log),
-    );
-    return _changes.updateLogEntryById(logId, newTime, newSymptom, newSeverity);
-  }
-
-  static List<String>? _rowOf(
-    String id,
-    List<String> ids,
-    List<List<String>> rows,
-  ) {
-    final index = ids.indexOf(id);
-    return index < 0 || index >= rows.length ? null : rows[index];
-  }
-
-  static List<String> _merged(
-    List<String> edited,
-    List<String>? opened,
-    List<String>? current,
-  ) => opened == null || current == null
-      ? edited
-      : keepOtherChanges(edited, opened: opened, current: current);
   Future<bool> deleteLogById(String logId) => _changes.deleteLogById(logId);
 
   Future<String?> saveSchedule(
@@ -684,22 +651,24 @@ class Singleton extends ChangeNotifier {
   Future<bool> restartMedication(String scheduleId, {DateTime? now}) =>
       _changes.restartMedication(scheduleId, now: now);
 
+  /// [opened] has the same fields as the form began with. The ones that did not
+  /// change then keep what another device wrote: see [keepOtherChanges].
   List<String> _mergedSchedule(
     String scheduleId,
     List<String> edited,
     List<String>? opened,
   ) {
-    final row = _rowOf(scheduleId, scheduleIDs, schedule);
-    return _merged(
+    final index = scheduleIDs.indexOf(scheduleId);
+    if (opened == null || index < 0 || index >= schedule.length) return edited;
+    final row = schedule[index];
+    return keepOtherChanges(
       edited,
-      opened,
+      opened: opened,
       // A medication without set times has a shorter row.
-      row == null
-          ? null
-          : [
-              for (var i = 0; i < 4; i += 1)
-                if (i < row.length) row[i] else '',
-            ],
+      current: [
+        for (var i = 0; i < 4; i += 1)
+          if (i < row.length) row[i] else '',
+      ],
     );
   }
 

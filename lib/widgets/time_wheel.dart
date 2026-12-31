@@ -107,10 +107,11 @@ class _TimeWheelState extends State<TimeWheel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (usesLargeText(context)) ...[
-          Text(
-            time,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.displaySmall,
+          Center(
+            child: WholeWordText(
+              time,
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
           ),
           const SizedBox(height: AppSpace.s3),
           if (hasHalves) ...[

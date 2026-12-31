@@ -11,11 +11,13 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
-import '../widgets/dose_time_fields.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/page_scroll.dart' show bringIntoView;
 import '../widgets/sheet_frame.dart';
+import '../widgets/time_wheel.dart' show roundedTime;
+import '../widgets/when_field.dart';
 import 'recovery_data.dart' show completionAt;
 
 /// Asks for a movement that is neither an exercise nor a video of the app, such
@@ -88,7 +90,10 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
     widget.singleton.recoverySessions,
   );
   int? _minutes;
-  DateTime _time = DateTime.now();
+
+  /// The day and time that the person set. Null stands for now.
+  DateTime? _time;
+  final GlobalKey _whenKey = GlobalKey();
   bool _isSaving = false;
   String? _error;
 
@@ -127,6 +132,13 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
     if (typed.isEmpty) {
       return _fail('Enter a name for the activity, such as Walk.');
     }
+    final time = _time ?? DateTime.now();
+    if (!MomentPicker.isValid(time)) {
+      // The line above the wheel says why.
+      HapticUtils.error();
+      bringIntoView(() => _whenKey.currentContext);
+      return;
+    }
     setState(() {
       _isSaving = true;
       _error = null;
@@ -144,7 +156,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
         recordId: id,
         routineId: otherMovementId(activity),
         title: name,
-        completedAt: completionAt(_time),
+        completedAt: completionAt(time),
       );
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Movement could not be saved', error, stackTrace);
@@ -226,12 +238,16 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
               ),
             ),
             const SizedBox(height: AppSpace.s6),
-            DoseTimeFields(
-              dateLabel: 'Date',
-              timeLabel: 'Time',
-              value: _time,
-              first: DateTime(2000),
-              onChanged: (time) => setState(() => _time = time),
+            LabeledField(
+              key: _whenKey,
+              label: 'When',
+              isGroup: true,
+              child: WhenField(
+                suggestion: 'Now',
+                value: _time,
+                startAt: () => roundedTime(DateTime.now()),
+                onChanged: (time) => setState(() => _time = time),
+              ),
             ),
           ],
         ),

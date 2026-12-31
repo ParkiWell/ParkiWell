@@ -54,18 +54,19 @@ void main() {
       expect(singleton.log[0][1], 'Tremor');
     });
 
-    test('updateLogEntryById preserves the entry id and re-sorts', () async {
+    test('saveLogs keeps the id of a changed entry and re-sorts', () async {
       await singleton.saveLog('08:00, 1 July 2026', 'Tremor', '3');
       await singleton.saveLog('09:30, 3 July 2026', 'Stiffness', '2');
       final tremorIndex = singleton.log.indexWhere((e) => e[1] == 'Tremor');
       final tremorId = singleton.logIDs[tremorIndex];
 
-      final updated = await singleton.updateLogEntryById(
-        tremorId,
-        '10:00, 4 July 2026',
-        'Tremor',
-        '5',
-      );
+      final updated = await singleton.saveLogs({
+        tremorId: SymptomRow.of(
+          time: '10:00, 4 July 2026',
+          symptom: 'Tremor',
+          severity: '5',
+        ),
+      });
 
       expect(updated, isTrue);
       final newIndex = singleton.log.indexWhere((e) => e[1] == 'Tremor');
@@ -169,7 +170,13 @@ void main() {
     test('an edit reaches its entry while another is deleted', () async {
       await Future.wait([
         singleton.deleteLogById('a'),
-        singleton.updateLogEntryById('b', '09:00, 2 July 2026', 'B2', '5'),
+        singleton.saveLogs({
+          'b': SymptomRow.of(
+            time: '09:00, 2 July 2026',
+            symptom: 'B2',
+            severity: '5',
+          ),
+        }),
       ]);
       expect(singleton.logIDs, ['b', 'c']);
       expect([for (final row in singleton.log) row[1]], ['B2', 'C']);

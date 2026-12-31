@@ -17,7 +17,7 @@ import 'package:parkiwell/services/symptom_draft.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
-import 'package:parkiwell/widgets/date_time_controls.dart';
+import 'package:parkiwell/widgets/when_field.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';

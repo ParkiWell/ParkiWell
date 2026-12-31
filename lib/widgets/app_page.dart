@@ -428,7 +428,6 @@ class AppPage extends StatefulWidget {
 
   /// Replaces the default pop. Null pops the current route.
   final VoidCallback? onBack;
-  final bool showBack;
 
   /// False keeps the keyboard from resizing the body. The default lets
   /// focused fields stay visible.
@@ -442,7 +441,6 @@ class AppPage extends StatefulWidget {
     this.actions = const [],
     this.dock,
     this.onBack,
-    this.showBack = true,
     this.resizeToAvoidBottomInset = true,
   });
 
@@ -497,14 +495,12 @@ class _AppPageState extends State<AppPage> {
           child: AppTopBar(
             title: cramped ? '' : widget.title,
             showsTitle: widget.hasPageTitle ? _pageTitleIsAway : null,
-            leading: widget.showBack
-                ? GlassIconButton(
-                    icon: AppIcons.back,
-                    tooltip: 'Back',
-                    onPressed:
-                        widget.onBack ?? () => Navigator.of(context).maybePop(),
-                  )
-                : null,
+            leading: GlassIconButton(
+              icon: AppIcons.back,
+              tooltip: 'Back',
+              onPressed:
+                  widget.onBack ?? () => Navigator.of(context).maybePop(),
+            ),
             actions: [
               ...widget.actions,
               // The return key of a field with several lines starts a new line,

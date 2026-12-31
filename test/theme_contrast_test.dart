@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
-import 'package:parkiwell/widgets/motion_coach_card.dart';
+import 'package:parkiwell/widgets/motion_coach_entry.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/liquid_glass.dart';
@@ -127,7 +127,9 @@ void main() {
       ),
       for (final tone in StatusTone.values)
         'status card, ${tone.name}': StatusCard(title: 'Text', tone: tone),
-      'Motion Coach': MotionCoachCard(onOpenAll: () {}),
+      'Motion Coach': const MotionCoachCard(
+        practice: (next: null, doneToday: null),
+      ),
       'choice': ChoiceTile(label: 'One', selected: false, onTap: () {}),
     };
     for (final dark in [false, true]) {

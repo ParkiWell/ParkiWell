@@ -128,9 +128,8 @@ String doseStatus(BuildContext context, PlannedDose dose, DateTime now) {
 
 /// The recorded outcomes of a day: "4 doses taken, 1 skipped".
 String doseCounts({required int taken, required int skipped}) {
-  String doses(int count) => count == 1 ? '1 dose' : '$count doses';
-  if (taken == 0) return '${doses(skipped)} skipped';
-  final text = '${doses(taken)} taken';
+  if (taken == 0) return '${counted(skipped, 'dose')} skipped';
+  final text = '${counted(taken, 'dose')} taken';
   return skipped == 0 ? text : '$text, $skipped skipped';
 }
 
