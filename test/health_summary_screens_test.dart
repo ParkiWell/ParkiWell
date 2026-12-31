@@ -465,6 +465,33 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 13));
     });
 
+    testWidgets('the csv file says what it leaves out', (tester) async {
+      await open(tester);
+      await choose(tester, 'Medication schedules');
+      await choose(tester, 'Your name');
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(
+        find.text(
+          'The same records for a spreadsheet, without your name and '
+          'medication schedules.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('schedules alone have no csv file', (tester) async {
+      await open(tester);
+      await choose(tester, 'Medication schedules');
+      for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
+        await choose(tester, part);
+      }
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Save PDF'), findsOneWidget);
+      expect(find.text('Export CSV'), findsNothing);
+    });
+
     testWidgets('totals have no csv file', (tester) async {
       await open(tester);
       await choose(tester, 'Date and time of each record');
