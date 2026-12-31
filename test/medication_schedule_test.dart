@@ -282,6 +282,7 @@ void main() {
           laterDose(
             schedule: schedule,
             scheduleIds: const ['stopped', 'other'],
+            doses: DoseLog.empty,
             now: now,
             scheduleId: 'stopped',
           ),

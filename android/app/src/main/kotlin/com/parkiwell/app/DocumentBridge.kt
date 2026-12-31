@@ -17,6 +17,7 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -109,9 +110,8 @@ internal class DocumentBridge(
             finishSave { it.success(false) }
             return true
         }
-        // The system has already created an empty document at [target]. The file is
-        // opened before anything else runs, because a new start of the app removes
-        // old exports.
+        // The file is opened before anything else runs, because a new start of the
+        // app removes old exports.
         val source = try {
             pendingPath?.let { FileInputStream(it) }
         } catch (_: IOException) {
@@ -119,8 +119,9 @@ internal class DocumentBridge(
         }
         val resolver = activity.applicationContext.contentResolver
         thread(name = "save-document") {
+            val isNew = isEmpty(target)
             val error = copy(source, target)
-            if (error != null) {
+            if (error != null && isNew) {
                 // An empty document with this name would look like a saved one.
                 runCatching { DocumentsContract.deleteDocument(resolver, target) }
             }
@@ -132,6 +133,17 @@ internal class DocumentBridge(
         }
         return true
     }
+
+    /**
+     * Whether [target] is known to be empty, as a document is that the dialog has
+     * just created. The person can also choose one that exists, and it stays theirs
+     * when the save fails.
+     */
+    private fun isEmpty(target: Uri): Boolean = runCatching {
+        activity.applicationContext.contentResolver
+            .query(target, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L }
+    }.getOrNull() ?: false
 
     /** Copies [source] to [target] and closes both. Returns what went wrong, or null. */
     private fun copy(source: InputStream?, target: Uri): String? {

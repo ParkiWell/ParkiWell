@@ -8,6 +8,7 @@ import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/read_summary.dart';
+import 'package:parkiwell/summary/summary_document.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -196,13 +197,24 @@ void main() {
       addDose('m0', 'Levodopa', DateTime(2026, 12, 29, 9, 0, 0, 1));
     }
 
+    bool isSaid() => describeSummary(read()).any(
+      (block) =>
+          block is SummaryText &&
+          block.text.contains(
+            'Days before ParkiWell had the schedule of a medication are not '
+            'counted.',
+          ),
+    );
     add(DateTime(2026, 12, 20));
-    expect(read().hasLateSchedule, isTrue);
+    expect(isSaid(), isTrue);
+    // The records can have another name.
+    singleton.schedule.single[0] = 'Levodopa XR';
+    expect(isSaid(), isTrue);
     add(DateTime(2026, 11, 20));
-    expect(read().hasLateSchedule, isFalse);
+    expect(isSaid(), isFalse);
     // It has no days that could be counted.
     add(DateTime(2026, 12, 20), days: MedicationRow.asNeeded);
-    expect(read().hasLateSchedule, isFalse);
+    expect(isSaid(), isFalse);
   });
 
   test('results have a line for each exercise that was done', () {

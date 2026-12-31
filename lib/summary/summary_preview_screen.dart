@@ -274,12 +274,11 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
                 GroupedRow(title: 'Print', onTap: () => _print(row)),
           ),
       ],
-      // The file has a date in each line, which totals leave out.
-      if (widget.summary.listsEntries)
+      if (hasCsvRecords(widget.summary))
         Builder(
           builder: (row) => GroupedRow(
             title: 'Export CSV',
-            subtitle: 'The same records for a spreadsheet.',
+            subtitle: _describeCsv(),
             onTap: () => _exportCsv(row),
           ),
         ),
@@ -344,6 +343,15 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
         ),
       ],
     );
+  }
+
+  String _describeCsv() {
+    final missing = joinWords([
+      if (widget.summary.name != null) 'your name',
+      if (widget.summary.schedules != null) 'medication schedules',
+    ]);
+    return 'The same records for a spreadsheet'
+        '${missing.isEmpty ? '' : ', without $missing'}.';
   }
 
   String? _describePages() {

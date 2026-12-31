@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/dose_changes.dart' show keepsItsDay;
 import '../services/medication_schedule.dart' show MedicationSchedule;
 import '../services/record_rows.dart' show MedicationRow;
 import '../services/today_plan.dart';
@@ -257,10 +258,21 @@ class _DoseSheetState extends State<_DoseSheet> {
   List<Widget> _timeForm(BuildContext context, DateTime time) {
     final slot = _addsAnother ? null : _dose.slot;
     final record = _addsAnother ? null : _dose.record;
-    // An open dose of an earlier day without a set time belongs to that day.
-    final only = !_addsAnother && _dose.isOpen && slot == null && !_isRecent
+    final taken = record?.takenAt;
+    // Without a set time, an open dose of an earlier day and a skipped one belong
+    // to their day.
+    final only =
+        !_addsAnother &&
+            slot == null &&
+            (_dose.isOpen ? !_isRecent : taken == null)
         ? _dose.day
         : null;
+    // One that was taken after its day, such as shortly after midnight, stays
+    // between the two.
+    final isAfterItsDay =
+        slot == null &&
+        taken != null &&
+        keepsItsDay(scheduled: record!.scheduledAt, taken: taken);
     return [
       if (_addsAnother) ...[
         Text(addsSeparateRecord, style: Theme.of(context).textTheme.bodyMedium),
@@ -271,10 +283,10 @@ class _DoseSheetState extends State<_DoseSheet> {
         showsDay: only == null,
         // A scheduled dose belongs to its own day or the one beside it.
         first: slot == null
-            ? only ?? DateTime(2000)
+            ? only ?? (isAfterItsDay ? _dose.day! : DateTime(2000))
             : DateTime(slot.year, slot.month, slot.day - 1),
         last: slot == null
-            ? only
+            ? only ?? (isAfterItsDay ? taken : null)
             : DateTime(slot.year, slot.month, slot.day + 1),
         onChanged: (value) => setState(() => _time = value),
       ),

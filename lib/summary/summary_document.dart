@@ -4,11 +4,12 @@
 /// what the file says.
 library;
 
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import '../services/severity.dart' show NotRated;
 import '../services/today_plan.dart' show DoseState;
 import '../utils/date_words.dart';
+import 'foreign_text.dart' show isForeign, mostPictureLetters;
 import 'health_summary.dart';
 
 sealed class SummaryBlock {
@@ -190,10 +191,13 @@ class _Words {
             'mean that the dose was missed.',
         if (items.any((item) => item.isAsNeeded))
           '"As needed" means that the medication has no scheduled doses.',
-        if (items.any((item) => item.isDeleted))
-          '"Unknown" means that ParkiWell no longer has the schedule of the '
-              'medication.',
-        if (summary.hasLateSchedule)
+        if (items.any((item) => item.isScheduleUnknown))
+          '"Unknown" means that ParkiWell does not know the schedule of the '
+              'medication for every day of this period.',
+        if (items.any(
+          (item) =>
+              item.isAddedLate && !item.isScheduleUnknown && !item.isAsNeeded,
+        ))
           'Days before ParkiWell had the schedule of a medication are not '
               'counted.',
       ].join(' '),
@@ -214,7 +218,7 @@ class _Words {
             cell(item.count(DoseState.taken)),
             cell(item.count(DoseState.skipped)),
             // A zero would say that every scheduled dose has a record.
-            if (item.isDeleted)
+            if (item.isScheduleUnknown)
               const SummaryCell('Unknown', isSoft: true)
             else if (item.isAsNeeded)
               const SummaryCell('As needed', isSoft: true)
@@ -278,6 +282,10 @@ class _Words {
       'The movement match score, from 0 to 100, describes how closely a '
       'movement matched a reference movement. It is not a measure of health.',
     );
+    if (!summary.listsEntries) {
+      yield* _resultTotals(items);
+      return;
+    }
     // This table has no heading for each month, so a longer period needs the
     // year in the row.
     String moment(DateTime at) => summary.period.isOneYear
@@ -303,6 +311,57 @@ class _Words {
                 : SummaryCell('${item.score}'),
           ]),
       ],
+    );
+  }
+
+  Iterable<SummaryBlock> _resultTotals(List<SummaryResult> items) sync* {
+    if (items.any((item) => !item.isDateKnown)) {
+      yield const SummaryText(
+        'A result from a video in the library counts on the day when the video '
+        'was added.',
+      );
+    }
+    final byTitle = <String, List<SummaryResult>>{};
+    for (final item in items) {
+      (byTitle[item.title] ??= []).add(item);
+    }
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Exercise', share: 1.4),
+        SummaryColumn.fixed('Results', 58, isNumber: true),
+        SummaryColumn.fixed('Repetitions', 80, isNumber: true),
+        SummaryColumn('Match scores'),
+      ],
+      rows: [
+        for (final MapEntry(key: title, value: own)
+            in byTitle.entries.toList()..sort((a, b) {
+              final byCount = b.value.length.compareTo(a.value.length);
+              return byCount != 0 ? byCount : a.key.compareTo(b.key);
+            }))
+          ..._rows([
+            SummaryCell(title),
+            SummaryCell(_number(own.length)),
+            SummaryCell(
+              _number(own.fold(0, (sum, item) => sum + item.repetitions)),
+            ),
+            _scores([for (final item in own) ?item.score], of: own.length),
+          ]),
+      ],
+    );
+  }
+
+  /// The lowest and the highest of [scores], and how many [of] the results have
+  /// none.
+  SummaryCell _scores(List<int> scores, {required int of}) {
+    if (scores.isEmpty) return const SummaryCell('No score', isSoft: true);
+    final lowest = scores.reduce(min);
+    final highest = scores.reduce(max);
+    final without = of - scores.length;
+    return SummaryCell(
+      [
+        lowest == highest ? '$lowest' : '$lowest to $highest',
+        if (without > 0) '$without without a score',
+      ].join(', '),
     );
   }
 
@@ -340,9 +399,29 @@ class _Words {
     );
   }
 
+  /// The entries whose note does not fit in the file. The latest notes have the
+  /// first right to a place, because an appointment is mostly about them.
+  Set<SummarySymptom> _withoutRoom(List<SummarySymptom> entries) {
+    var letters = 0;
+    return {
+      for (final entry in entries.reversed)
+        if (entry.note case final note? when isForeign(note))
+          if ((letters += note.length) > mostPictureLetters) entry,
+    };
+  }
+
   Iterable<SummaryBlock> _symptomEntries(List<SummarySymptom> entries) sync* {
     final hasNotes = entries.any((entry) => entry.note != null);
+    final leftOut = _withoutRoom(entries);
     yield const SummaryHeading('Symptom entries');
+    if (leftOut.isNotEmpty) {
+      yield SummaryText(
+        '${_number(leftOut.length)} older '
+        '${leftOut.length == 1 ? 'note' : 'notes'} with emoji or in another '
+        'script ${leftOut.length == 1 ? 'is' : 'are'} left out, because the '
+        'file would be too large.',
+      );
+    }
     for (final (month, items) in _byMonth(entries, (entry) => entry.at)) {
       if (!summary.period.isOneMonth) {
         yield SummaryHeading(_monthName(month), level: 3);
@@ -367,7 +446,10 @@ class _Words {
                   entry.severity.label,
                   isSoft: entry.severity is NotRated,
                 ),
-                if (hasNotes) SummaryCell(entry.note ?? ''),
+                if (hasNotes)
+                  leftOut.contains(entry)
+                      ? const SummaryCell('Note left out', isSoft: true)
+                      : SummaryCell(entry.note ?? ''),
               ],
               isJoined:
                   index + 1 < items.length &&
@@ -386,7 +468,7 @@ class _Words {
         for (final dose in doses) {
           final title = _columnTitle(dose);
           (columns[title] ??= _DoseColumn(
-            _shortened(item.label),
+            _shortened(item.shortLabel),
             title,
             // Doses without a set time come last.
             order: dose.minute ?? 24 * 60 + dose.plan.index,
@@ -400,8 +482,8 @@ class _Words {
     yield const SummaryHeading('Dose records');
     yield const SummaryText(
       'Each time shows when a dose was taken, as recorded in ParkiWell. An '
-      'empty cell means that ParkiWell has no scheduled or recorded dose for '
-      'that time.',
+      'empty cell means that ParkiWell has no record for that time and does not '
+      'know of a scheduled dose.',
     );
     for (final month in months.keys.toList()..sort()) {
       if (!summary.period.isOneMonth) {

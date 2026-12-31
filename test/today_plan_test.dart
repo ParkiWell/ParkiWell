@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/dose_changes.dart' show readMoment;
+import 'package:parkiwell/services/medication_schedule.dart'
+    show restartedMedication;
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
-
 import 'package:parkiwell/services/today_plan.dart';
 
 import 'symptoms.dart';
@@ -302,6 +303,41 @@ void main() {
       expect(evening.nextLaterDose!.isFirst, isFalse);
     });
 
+    test('a medication that was used before has no first dose', () {
+      final now = at(15);
+      LaterDose next(MedicationRow row, [List<Map<String, dynamic>>? events]) =>
+          laterDose(
+            schedule: [row],
+            scheduleIds: const ['m0'],
+            doses: DoseLog.read(events ?? const []),
+            now: now,
+          )!;
+      final added = MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '08:00',
+        startsAt: at(14),
+      );
+      expect(next(added).isFirst, isTrue);
+      // It was deleted and added again, so the record has another id.
+      expect(next(added, [event('old', at(8, 0, 20))]).isFirst, isFalse);
+
+      final resumed = restartedMedication(
+        MedicationRow.of(
+          name: 'Levodopa',
+          details: '',
+          days: 'Everyday',
+          times: '08:00',
+          startsAt: DateTime(2025, 12),
+          endsAt: at(9, 0, 20),
+        ),
+        now,
+      );
+      expect(next(resumed).at, at(8, 0, 24));
+      expect(next(resumed).isFirst, isFalse);
+    });
+
     test('a day whose only dose is a record of yesterday is complete', () {
       final taken = at(23, 50, 22);
       final today = plan(
@@ -336,6 +372,7 @@ void main() {
           levodopa,
         ],
         scheduleIds: ['m0', 'm1'],
+        doses: DoseLog.empty,
         scheduleId: 'm0',
         now: at(9),
       )!;
@@ -575,13 +612,14 @@ void main() {
       expect(statesOn(23, const []), hasLength(2));
     });
 
-    test('a medication without times is open today and scheduled later', () {
+    test('a medication without times is open until its day ends', () {
       final week = plan(
         schedule: [
           ['Vitamin D', '', 'Everyday'],
         ],
       ).doseWeek;
-      expect(week[2].statesAt(at(9)), [DoseState.notRecorded]);
+      expect(week[2].statesAt(at(23, 59)), [DoseState.scheduled]);
+      expect(week[2].statesAt(at(0, 0, 24)), [DoseState.notRecorded]);
       expect(week[3].statesAt(at(9)), [DoseState.scheduled]);
     });
   });
@@ -699,18 +737,14 @@ void main() {
       final slots = [for (final dose in open) dose.slot!];
       expect(slots.toSet(), hasLength(slots.length), reason: '$date');
       expect(slots.every((slot) => slot.day == date.day), isTrue);
-      // The hour that does not exist joins the next one. Where the clocks move
-      // by half an hour, all four times exist.
-      final length = DateTime(
-        date.year,
-        date.month,
-        date.day + 1,
-      ).difference(date);
-      expect(
-        slots,
-        hasLength(length == const Duration(hours: 23) ? 3 : 4),
-        reason: '$date',
-      );
+      // An hour that the clocks skip joins the next one, so two times can be one
+      // moment. Which hour that is depends on the place. In Cairo and Santiago
+      // it is the one after midnight, and all four times exist on every day.
+      final moments = {
+        for (final (hour, minute) in const [(1, 30), (2, 30), (3, 30), (23, 0)])
+          DateTime(date.year, date.month, date.day, hour, minute),
+      };
+      expect(slots, moments.toList(), reason: '$date');
 
       events.add(event('m0', slots.last));
       expect(doses().where((dose) => !dose.isOpen).single.slot, slots.last);

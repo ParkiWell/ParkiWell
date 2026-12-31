@@ -322,11 +322,9 @@ void main() {
 
     test('a file without times has no time and no date of a record', () async {
       final reader = await draw(
-        all.only(
-          {...SummaryPart.values}
-            ..removeAll([SummaryPart.entries, SummaryPart.results]),
-        ),
+        all.only({...SummaryPart.values}..remove(SummaryPart.entries)),
       );
+      expect(reader.text, contains('Match scores'));
       expect(reader.text, isNot(contains('9:17')));
       expect(reader.text, isNot(contains('Dec 20')));
     });
@@ -340,6 +338,56 @@ void main() {
         contains('Health summary, December 1 to December 30, 2026'),
       );
     });
+  });
+
+  test('totals count the results of each exercise', () {
+    SummaryResult result(
+      String title,
+      int repetitions,
+      int? score, {
+      bool isDateKnown = true,
+    }) => (
+      at: DateTime(2026, 12, 20, 9, 17),
+      isDateKnown: isDateKnown,
+      title: title,
+      repetitions: repetitions,
+      score: score,
+    );
+    List<SummaryBlock> totals(List<SummaryResult> results) => describeSummary(
+      HealthSummary(
+        period: december,
+        createdAt: now,
+        is24Hour: false,
+        results: results,
+        listsEntries: false,
+      ),
+    );
+    final blocks = totals([
+      result('Heel raises', 8, null),
+      result('Arm raises', 5, 94),
+      result('Arm raises', 7, 60),
+      result('Arm raises', 6, null, isDateKnown: false),
+      result('Finger taps', 10, 71),
+    ]);
+    expect(
+      [
+        for (final row in (blocks.last as SummaryTable).rows)
+          [for (final cell in row.cells) cell.text],
+      ],
+      [
+        ['Arm raises', '3', '18', '60 to 94, 1 without a score'],
+        ['Finger taps', '1', '10', '71'],
+        ['Heel raises', '1', '8', 'No score'],
+      ],
+    );
+    const added = 'counts on the day when the video was added.';
+    expect(wordsOf(blocks).where((text) => text.endsWith(added)), hasLength(1));
+    expect(
+      wordsOf(
+        totals([result('Arm raises', 5, 94)]),
+      ).where((text) => text.endsWith(added)),
+      isEmpty,
+    );
   });
 
   test('a restored record of any length fits the pages', () async {
@@ -429,7 +477,7 @@ void main() {
       expect(text, contains('11:15 PM'));
       expect(text, contains('Not recorded'));
       expect(text, contains('Amantadine 0 1 Unknown'));
-      expect(text, contains('"Unknown" means that ParkiWell no longer has'));
+      expect(text, contains('"Unknown" means that ParkiWell does not know'));
       expect(
         describeSummary(
           HealthSummary(
@@ -486,6 +534,104 @@ void main() {
         regular.difference(TtfParser(other).charToGlyphIndexMap.keys.toSet()),
         isEmpty,
       );
+    }
+  });
+
+  /// One symptom with a note for each of [notes], an hour apart.
+  HealthSummary noted(List<String> notes) => HealthSummary(
+    period: december,
+    createdAt: now,
+    is24Hour: false,
+    includesNotes: true,
+    symptoms: [
+      for (final (index, note) in notes.indexed)
+        SummarySymptom(
+          at: DateTime(2026, 12, 1, index),
+          name: 'Tremor',
+          severity: const StandardSeverity(SeverityLevel.mild),
+          note: note,
+        ),
+    ],
+  );
+
+  testWidgets('a document can end in letters that its font lacks', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final note in ['左手在发抖', 'Better \u2764\uFE0F']) {
+        final summary = noted([note]);
+        final pdf = await createSummaryPdf(
+          summary,
+          blocks: describeSummary(summary),
+          paper: paperOf('US'),
+          fonts: fonts,
+        );
+        expect(PdfReader(pdf.bytes).text, contains(note));
+      }
+    });
+  });
+
+  testWidgets('a picture of letters has one color and is compressed', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      const key = (
+        text: '左手在发抖',
+        width: 150.0,
+        size: 10.0,
+        isStrong: false,
+        color: 0xFF0F172A,
+      );
+      final picture = (await drawForeignTexts([key]))[key]!;
+      expect(picture.colors, isNull);
+      final shape = picture.shape.materialize().asUint8List();
+      final opened = zlib.decode(shape);
+      // Two pixels stand in one byte, and a row starts with a new one.
+      expect(
+        opened,
+        hasLength((picture.pixelWidth + 1) ~/ 2 * picture.pixelHeight),
+      );
+      expect(opened.any((byte) => byte != 0), isTrue);
+      expect(shape.length, lessThan(opened.length ~/ 4));
+    });
+  });
+
+  test('a report says how many notes had no room', () {
+    final long = '手' * (mostPictureLetters ~/ 3);
+    Iterable<String> textsOf(HealthSummary summary) =>
+        wordsOf(describeSummary(summary));
+
+    final all = textsOf(noted(['A', long, long, 'Б', 'C']));
+    expect(all.where((text) => text.contains('left out')), isEmpty);
+
+    // The latest three have a place, and so has each note in Latin letters.
+    final some = textsOf(
+      noted(['A plain one', long, 'Дрожь', long, long, long]),
+    );
+    expect(
+      some,
+      contains(
+        '2 older notes with emoji or in another script are left out, because '
+        'the file would be too large.',
+      ),
+    );
+    expect(some.where((text) => text == 'Note left out'), hasLength(2));
+    expect(some, contains('A plain one'));
+    expect(some, isNot(contains('Дрожь')));
+    expect(
+      textsOf(noted([long, long, long, long])),
+      contains(
+        '1 older note with emoji or in another script is left out, because the '
+        'file would be too large.',
+      ),
+    );
+  });
+
+  test('the letters of the font need no picture', () {
+    final letters = TtfParser(fonts.regular).charToGlyphIndexMap.keys;
+    expect(letters.map(String.fromCharCode).where(isForeign), isEmpty);
+    for (final text in ['手', 'Дрожь', 'رعشة', 'Good \u{1F642}', '\u2764']) {
+      expect(isForeign(text), isTrue, reason: text);
     }
   });
 
