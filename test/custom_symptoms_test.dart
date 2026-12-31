@@ -55,6 +55,20 @@ void main() {
       expect(store.known, ['Hand cramps'], reason: 'no name is kept twice');
     });
 
+    test('another spelling of a name is the same symptom', () async {
+      await store.add('Hand cramps');
+      await store.remove('Hand cramps');
+      await store.add('Hand Cramps');
+      expect(store.known, ['Hand Cramps']);
+      expect(splitSymptom('Hand cramps: left: hand'), (
+        symptom: 'Hand Cramps',
+        note: 'left: hand',
+      ));
+      expect(splitSymptom('HAND CRAMPS').symptom, 'Hand Cramps');
+      expect(splitSymptom('tremor').symptom, 'Tremor');
+      expect(splitSymptom('Hand cramps at night').symptom, isNull);
+    });
+
     test('a backup carries them to another phone', () async {
       await store.add('Hand cramps');
       final backup = await singleton.exportBackupJson();

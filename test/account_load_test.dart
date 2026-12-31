@@ -334,6 +334,9 @@ void main() {
     BackupContents file({
       String? accountId,
       String exportedAt = '2026-12-01',
+      String symptom = 'Sleep',
+      List<String> customSymptoms = const [],
+      List<String> removedCustomSymptoms = const [],
     }) => BackupContents(
       version: 2,
       exportedAt: DateTime.parse(exportedAt),
@@ -351,7 +354,7 @@ void main() {
           {
             'id': 'log-a',
             'time': '09:00, 1 July 2026',
-            'symptom': 'Sleep',
+            'symptom': symptom,
             'severity': 'Mild',
           },
         ],
@@ -376,9 +379,37 @@ void main() {
         ],
       },
       unreadable: {for (final kind in RecordKind.values) kind: 0},
-      customSymptoms: const [],
-      removedCustomSymptoms: const [],
+      customSymptoms: customSymptoms,
+      removedCustomSymptoms: removedCustomSymptoms,
     );
+
+    for (final isRemoved in [false, true]) {
+      test('keeps the name of a custom symptom in the account, removed: '
+          '$isRemoved', () async {
+        await signIn();
+        const names = ['Dizziness', 'Dizzi'];
+        await singleton.restoreBackup(
+          await singleton.previewRestore(
+            file(
+              symptom: 'dizziness: on the stairs',
+              customSymptoms: isRemoved ? const [] : names,
+              removedCustomSymptoms: isRemoved ? names : const [],
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await singleton.syncPendingMutations();
+        await singleton.signOut();
+        expect(CustomSymptomStore.shared.known, isEmpty);
+
+        await signIn();
+        expect(CustomSymptomStore.shared.known, ['Dizziness']);
+        expect(splitSymptom(singleton.log.single[1]), (
+          symptom: 'Dizziness',
+          note: 'on the stairs',
+        ));
+      });
+    }
 
     test('from another account is accepted by the server', () async {
       await signIn();
