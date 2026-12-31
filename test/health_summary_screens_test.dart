@@ -1,0 +1,622 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/record_filter.dart';
+import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/summary/health_summary.dart';
+import 'package:parkiwell/summary/health_summary_screen.dart';
+import 'package:parkiwell/summary/summary_pdf.dart';
+import 'package:parkiwell/summary/summary_preview_screen.dart';
+import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'export_channels.dart';
+import 'pdf_reader.dart';
+import 'phone.dart';
+import 'real_font.dart';
+import 'summary_samples.dart';
+import 'whole_words.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  final singleton = Singleton();
+  final today = dayOf(DateTime.now());
+  DateTime daysAgo(int days, [int hour = 9]) =>
+      DateTime(today.year, today.month, today.day - days, hour, 5);
+  late ExportChannels channels;
+
+  void addSymptom(DateTime at, String text, String severity) {
+    singleton.log.add([formatLogTimestamp(at), text, severity]);
+    singleton.logIDs.add('$at $text');
+  }
+
+  void addDose(DateTime slot, {String status = 'taken'}) =>
+      singleton.medicationEvents.add({
+        'id': '$slot',
+        'schedule_id': 'a',
+        'medication_name': 'Levodopa',
+        'scheduled_at': slot.toUtc().toIso8601String(),
+        'taken_at': slot.toUtc().toIso8601String(),
+        'status': status,
+      });
+
+  void clear() {
+    singleton.log.clear();
+    singleton.logIDs.clear();
+    singleton.schedule.clear();
+    singleton.scheduleIDs.clear();
+    singleton.medicationEvents.clear();
+    singleton.recoverySessions.clear();
+    singleton.name = 'Janet Rivera';
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    clear();
+    addTearDown(clear);
+    channels = ExportChannels.install();
+    singleton.schedule.add(['Levodopa', '100 mg', 'Everyday', '08:00']);
+    singleton.scheduleIDs.add('a');
+    for (final days in [2, 3, 50]) {
+      addDose(DateTime(today.year, today.month, today.day - days, 8));
+    }
+    addSymptom(daysAgo(1), 'Tremor: left hand', 'Mild');
+    addSymptom(daysAgo(20), 'Stiffness', 'Severe');
+    addSymptom(daysAgo(70), 'Tremor', 'Moderate');
+    singleton.recoverySessions.add({
+      'id': 's',
+      'video_id': 'x',
+      'title': 'Seated stretches',
+      'type': Singleton.recoveryTypePhysical,
+      'completed_at': daysAgo(4).toUtc().toIso8601String(),
+    });
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(402, 3000),
+    double textScale = 1,
+    bool dark = false,
+  }) => pumpOnPhone(
+    tester,
+    const HealthSummaryScreen(),
+    size: size,
+    textScale: textScale,
+    dark: dark,
+  );
+
+  Future<void> choose(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens the preview. Its button turns until the file is made, so the page
+  /// does not settle before that.
+  Future<void> openPreview(WidgetTester tester) async {
+    await tester.tap(find.text('Preview summary'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Future<void> waitForPdf(WidgetTester tester) async {
+    await waitUntil(
+      tester,
+      () => tester
+          .widgetList<ModernButton>(find.byType(ModernButton))
+          .any((button) => button.text == 'Share PDF' && !button.isLoading),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// The line under the title of a choice.
+  String detailOf(WidgetTester tester, String title) {
+    final row = find.ancestor(
+      of: find.text(title),
+      matching: find.byType(MergeSemantics),
+    );
+    return tester
+        .widgetList<Text>(
+          find.descendant(of: row.first, matching: find.byType(Text)),
+        )
+        .last
+        .data!;
+  }
+
+  bool isOn(WidgetTester tester, String title) => tester
+      .widget<Switch>(
+        find.descendant(
+          of: find
+              .ancestor(
+                of: find.text(title),
+                matching: find.byType(MergeSemantics),
+              )
+              .first,
+          matching: find.byType(Switch),
+        ),
+      )
+      .value;
+
+  group('the choices', () {
+    testWidgets('start with the usual parts and count the records', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text('Last 30 days'), findsOneWidget);
+      expect(
+        find.text(SummaryPeriod.lastDays(30, DateTime.now()).label),
+        findsOneWidget,
+      );
+      expect(
+        {
+          for (final part in SummaryPart.values)
+            if (find.text(part.label).evaluate().isNotEmpty)
+              part: (isOn(tester, part.label), detailOf(tester, part.label)),
+        },
+        {
+          SummaryPart.symptoms: (true, '2 entries'),
+          SummaryPart.notes: (
+            false,
+            '1 note. Notes can contain personal details.',
+          ),
+          SummaryPart.doses: (true, '2 recorded doses'),
+          SummaryPart.schedules: (false, '1 medication'),
+          SummaryPart.practice: (true, '1 session'),
+          SummaryPart.results: (false, 'None in this period'),
+          SummaryPart.name: (false, 'Janet Rivera'),
+          SummaryPart.entries: (true, 'Turn this off for totals only.'),
+        },
+      );
+    });
+
+    for (final textScale in [1.0, 2.0, largestText]) {
+      testWidgets('no switch moves another one, with text x$textScale', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          size: Size(402, 3000 * textScale),
+          textScale: textScale,
+        );
+        Map<SummaryPart, Rect> places() => {
+          for (final part in SummaryPart.values)
+            part: tester.getRect(find.text(part.label)),
+        };
+        final before = places();
+        // One after another, so that also the last kind of record goes off.
+        for (final part in [...SummaryPart.values, ...SummaryPart.values]) {
+          await tester.tap(find.text(part.label));
+          await tester.pumpAndSettle();
+          expect(places(), before, reason: part.label);
+        }
+      });
+    }
+
+    testWidgets('notes need symptoms, and a screen reader says so', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      Matcher row(String detail, {required bool isEnabled, String hint = ''}) =>
+          isSemantics(
+            label: 'Symptom notes\n$detail',
+            hint: hint,
+            hasToggledState: true,
+            isToggled: false,
+            hasEnabledState: true,
+            isEnabled: isEnabled,
+          );
+      const detail = '1 note. Notes can contain personal details.';
+      SemanticsNode notes() => tester.getSemantics(find.text('Symptom notes'));
+      expect(notes(), row(detail, isEnabled: true));
+
+      await choose(tester, 'Symptoms');
+      expect(
+        notes(),
+        row(
+          detail,
+          isEnabled: false,
+          hint: 'Turn on Symptoms to include the notes.',
+        ),
+      );
+      await choose(tester, 'Symptom notes');
+      await choose(tester, 'Symptoms');
+      expect(isOn(tester, 'Symptom notes'), isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('a part without records stays in its place and is off', (
+      tester,
+    ) async {
+      singleton.name = '[Name]';
+      singleton.recoverySessions.clear();
+      await open(tester);
+      for (final (part, detail) in [
+        ('Practice', 'None in this period'),
+        ('Motion Coach results', 'None in this period'),
+        ('Your name', 'No name saved'),
+      ]) {
+        expect(detailOf(tester, part), detail);
+        await choose(tester, part);
+        expect(isOn(tester, part), isFalse, reason: part);
+      }
+      // The report does not mention it either.
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Medication doses'), findsOneWidget);
+      expect(find.text('Practice'), findsNothing);
+    });
+
+    testWidgets('another period has its own dates and counts', (tester) async {
+      await open(tester);
+      await choose(tester, 'Last 30 days');
+      final now = DateTime.now();
+      for (final period in [
+        SummaryPeriod.lastDays(14, now),
+        SummaryPeriod.lastMonths(3, now),
+        SummaryPeriod.lastMonths(12, now),
+      ]) {
+        expect(find.text(period.label), findsOneWidget);
+      }
+      await choose(tester, 'Last 14 days');
+      expect(detailOf(tester, 'Symptoms'), '1 entry');
+      await choose(tester, 'Last 14 days');
+      await choose(tester, 'Last 3 months');
+      expect(detailOf(tester, 'Symptoms'), '3 entries');
+      expect(detailOf(tester, 'Medication doses'), '3 recorded doses');
+    });
+
+    testWidgets('custom dates cannot be in the wrong order', (tester) async {
+      await open(tester);
+      await choose(tester, 'Last 30 days');
+      await choose(tester, 'Custom dates');
+      FilterField field(String label) => tester
+          .widgetList<FilterField>(find.byType(FilterField))
+          .firstWhere((field) => field.label == label);
+      // They start with the days of the choice before.
+      expect(field('First day').value, shortDateWithYear(daysAgo(29)));
+      expect(field('Last day').value, shortDateWithYear(today));
+      expect(detailOf(tester, 'Symptoms'), '2 entries');
+
+      await choose(tester, 'Last day');
+      // The first day is the limit, and "yesterday" one of the recent ones.
+      await choose(tester, 'Yesterday');
+      expect(field('Last day').value, shortDateWithYear(daysAgo(1)));
+
+      await choose(tester, 'First day');
+      expect(find.text('Today'), findsNothing);
+      await choose(tester, 'Yesterday');
+      expect(field('First day').value, shortDateWithYear(daysAgo(1)));
+      expect(field('Last day').value, shortDateWithYear(daysAgo(1)));
+      expect(detailOf(tester, 'Symptoms'), '1 entry');
+
+      // An earlier day is offered as far as the records go.
+      await choose(tester, 'First day');
+      await choose(tester, 'Choose another date');
+      final calendar = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(calendar.firstDate, dayOf(daysAgo(70)));
+      expect(calendar.lastDate, dayOf(daysAgo(1)));
+    });
+
+    testWidgets('without records there is nothing to preview', (tester) async {
+      clear();
+      await open(tester);
+      expect(find.text('Preview summary'), findsNothing);
+      expect(
+        find.textContaining('There are no records in this period.'),
+        findsOneWidget,
+      );
+      addSymptom(DateTime.now(), 'Tremor', 'Mild');
+      await open(tester, size: const Size(402, 2999));
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expect(find.text('Preview summary'), findsOneWidget);
+      // The same without a chosen part.
+      for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
+        await choose(tester, part);
+      }
+      expect(find.text('Preview summary'), findsNothing);
+      expect(find.text('Turn on at least one kind of record.'), findsOneWidget);
+    });
+  });
+
+  group('the preview', () {
+    Future<void> tapAndWait(WidgetTester tester, String text) async {
+      final before = channels.calls.length;
+      await tester.runAsync(() => tester.tap(find.text(text)));
+      await waitUntil(
+        tester,
+        () =>
+            channels.calls.length > before && !tester.binding.hasScheduledFrame,
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('shares the document that it shows', (tester) async {
+      await open(tester);
+      await openPreview(tester);
+      expect(channels.calls, isEmpty);
+      expect(find.text('Tremor'), findsWidgets);
+      expect(find.text('left hand'), findsNothing);
+      expect(find.textContaining("isn't encrypted"), findsOneWidget);
+      await waitForPdf(tester);
+
+      await tapAndWait(tester, 'Share PDF');
+      final (:method, :content, :arguments) = channels.calls.single;
+      expect(method, 'share');
+      final period = SummaryPeriod.lastDays(30, DateTime.now());
+      expect(
+        ((arguments['paths']! as List).single as String).split('/').last,
+        'ParkiWell health summary '
+        '${period.from.toIso8601String().substring(0, 10)} to '
+        '${period.to.toIso8601String().substring(0, 10)}.pdf',
+      );
+      final document = PdfReader(content);
+      expect(document.text, contains('Tremor'));
+      expect(document.text, isNot(contains('left hand')));
+      expect(document.text, isNot(contains('Janet')));
+      // The sheet was closed, which is no error and no success.
+      expect(find.byType(SnackBar), findsNothing);
+      expect(channels.filesLeft, isEmpty);
+    });
+
+    for (final (action, answer, message) in <(String, Object?, String?)>[
+      ('Save PDF', true, 'Summary saved.'),
+      ('Save PDF', false, null),
+      (
+        'Save PDF',
+        null,
+        "Couldn't save the summary. Choose another location and try again.",
+      ),
+      (
+        'Print',
+        null,
+        "Couldn't print the summary. Save it as a PDF, or try again.",
+      ),
+      ('Print', false, null),
+      ('Share PDF', null, "Couldn't open the sharing options. Try again."),
+    ]) {
+      testWidgets('$action answers $answer', (tester) async {
+        // Null stands for a failure of the system.
+        channels.answer = () =>
+            answer ?? (throw PlatformException(code: 'document_failed'));
+        await open(tester);
+        await openPreview(tester);
+        await waitForPdf(tester);
+        await tapAndWait(tester, action);
+        if (message == null) {
+          expect(find.byType(SnackBar), findsNothing);
+        } else {
+          expect(find.text(message), findsOneWidget);
+        }
+        expect(channels.filesLeft, isEmpty);
+        await tester.pumpAndSettle(const Duration(seconds: 13));
+      });
+    }
+
+    testWidgets('every way out is in the first view', (tester) async {
+      await loadAppFont();
+      await open(tester, size: const Size(402, 874));
+      await openPreview(tester);
+      await waitForPdf(tester);
+      for (final action in ['Save PDF', 'Print', 'Export CSV', 'Share PDF']) {
+        expect(find.text(action).hitTestable(), findsOneWidget, reason: action);
+      }
+    });
+
+    testWidgets('printing is hidden where it is not available', (tester) async {
+      channels.canPrint = false;
+      await open(tester);
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Save PDF'), findsOneWidget);
+      expect(find.text('Print'), findsNothing);
+    });
+
+    testWidgets('a csv file is saved after a question', (tester) async {
+      channels.answer = () => true;
+      await open(tester);
+      await openPreview(tester);
+      await waitForPdf(tester);
+      await choose(tester, 'Export CSV');
+      expect(find.text('Export a CSV file?'), findsOneWidget);
+      // The page behind the question says it once.
+      expect(find.textContaining('encrypted'), findsOneWidget);
+      await choose(tester, 'Cancel');
+      expect(channels.calls, isEmpty);
+
+      await choose(tester, 'Export CSV');
+      await tapAndWait(tester, 'Save CSV');
+      await tester.pumpAndSettle();
+      final (:method, :content, :arguments) = channels.calls.single;
+      expect(method, 'save');
+      expect(arguments['name'], endsWith('.csv'));
+      expect(arguments['mimeType'], 'text/csv');
+      expect(utf8.decode(content), contains('Tremor,Mild,2'));
+      expect(utf8.decode(content), isNot(contains('left hand')));
+      expect(find.text('CSV file saved.'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('totals have no csv file', (tester) async {
+      await open(tester);
+      await choose(tester, 'Date and time of each record');
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Save PDF'), findsOneWidget);
+      expect(find.text('Export CSV'), findsNothing);
+      expect(find.text('Symptom entries'), findsNothing);
+    });
+
+    HealthSummary sample() {
+      final now = DateTime(2026, 12, 30, 14, 40);
+      return Samples(
+        now,
+        days: 60,
+      ).summary(SummaryPeriod.lastDays(30, now)).only(usualParts);
+    }
+
+    testWidgets('a failure keeps the words and offers another try', (
+      tester,
+    ) async {
+      final makers = [
+        () async => throw TimeoutException('slow'),
+        () async => (bytes: Uint8List(0), pages: 1),
+      ];
+      await pumpOnPhone(
+        tester,
+        SummaryPreviewScreen(
+          summary: sample(),
+          create:
+              (summary, {required blocks, required paper, required fonts}) =>
+                  makers.removeAt(0)(),
+        ),
+        size: const Size(402, 2000),
+      );
+      await waitUntil(
+        tester,
+        () => find.text("Couldn't create the PDF").evaluate().isNotEmpty,
+      );
+      expect(find.text('Share PDF'), findsNothing);
+      expect(find.text('Save PDF'), findsNothing);
+      expect(find.text('Export CSV'), findsOneWidget);
+      expect(find.text('ParkiWell health summary'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.text('Try again')));
+      await waitForPdf(tester);
+      expect(find.text('The PDF has 1 page.'), findsOneWidget);
+      expect(find.text('Share PDF'), findsOneWidget);
+    });
+
+    testWidgets('while the file is made, the words are there', (tester) async {
+      final made = Completer<SummaryPdf>();
+      await pumpOnPhone(
+        tester,
+        SummaryPreviewScreen(
+          summary: sample(),
+          create:
+              (summary, {required blocks, required paper, required fonts}) =>
+                  made.future,
+        ),
+        size: const Size(402, 2000),
+      );
+      await tester.pump();
+      expect(find.text('Freezing'), findsOneWidget);
+      expect(
+        tester.widget<ModernButton>(find.byType(ModernButton)).isLoading,
+        isTrue,
+      );
+      expect(find.textContaining('The PDF has'), findsNothing);
+      // A row waits for the file and then goes on.
+      channels.answer = () => true;
+      await tester.tap(find.text('Save PDF'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(channels.calls, isEmpty);
+      await tester.runAsync(() async {
+        made.complete((bytes: Uint8List.fromList([1]), pages: 79));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await waitUntil(tester, () => channels.calls.length == 1);
+      expect(
+        find.text(
+          'The PDF has 79 pages. Turn off the date and time of each record '
+          'for a shorter report.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('it closes when the records of the person are gone', (
+      tester,
+    ) async {
+      await open(tester);
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.byType(SummaryPreviewScreen), findsOneWidget);
+      singleton.name = '[Name]';
+      // Any change of the store tells the pages.
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      singleton.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(SummaryPreviewScreen), findsNothing);
+    });
+
+    testWidgets('a screen reader hears each row as one', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(
+        find.semantics.byLabel(
+          RegExp(
+            r'^Stiffness\nEntries\n1\nDays recorded\n1\nSeverity\n1.severe$',
+          ),
+        ),
+        findsOne,
+      );
+      handle.dispose();
+    });
+  });
+
+  group('fits every phone', () {
+    setUpAll(loadAppFont);
+    for (final (name, size, scale, dark) in [
+      ('the smallest phone', smallPhone, 1.0, false),
+      ('the smallest phone with double size', smallPhone, 2.0, true),
+      ('the largest text', usualPhone, largestText, false),
+      (
+        'the largest text on the smallest phone',
+        smallPhone,
+        largestText,
+        false,
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        await open(tester, size: size, textScale: scale, dark: dark);
+        expect(tester.takeException(), isNull);
+        expect(splitWords(tester), isEmpty);
+        // The period and the main button are in the first view.
+        expect(find.text('Time period').hitTestable(), findsOneWidget);
+        // The titles of short and long rows begin at one line.
+        expect({
+          for (final part in SummaryPart.values)
+            tester.getTopLeft(find.text(part.label, skipOffstage: false)).dx,
+        }, hasLength(1));
+        await choose(tester, 'Last 30 days');
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.text('Custom dates'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(find.text('Custom dates'));
+        await tester.pumpAndSettle();
+        await choose(tester, 'Custom dates');
+        expect(find.text('First day'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(splitWords(tester), isEmpty);
+        await openPreview(tester);
+        await waitForPdf(tester);
+        expect(tester.takeException(), isNull);
+        expect(splitWords(tester), isEmpty);
+        final list = find.byType(Scrollable).last;
+        for (var i = 0; i < 12; i++) {
+          await tester.drag(list, const Offset(0, -400));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(splitWords(tester), isEmpty);
+        }
+      });
+    }
+  });
+}

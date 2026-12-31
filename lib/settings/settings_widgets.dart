@@ -133,6 +133,7 @@ class SwitchRow extends StatelessWidget {
             horizontal: AppSpace.card,
             vertical: AppSpace.s3,
           ),
+          // The section centers a row that is not as wide as itself.
           child: SizedBox(
             width: double.infinity,
             child: Column(

@@ -141,7 +141,7 @@ You do not need an account to make a request, and we will not treat you differen
 
 We use encryption when data is sent and when it is stored, access rules in the database that limit health records to the account that owns them, and limited administrative access. ParkiWell's operator can access the database to maintain it, answer requests, and review reports. No system is completely secure.
 
-A backup file that you export is not encrypted, and neither is a health summary that you share. Anyone who has the file can read it.
+A backup file that you export is not encrypted, and neither is a health summary or a CSV file that you save, share, or print. Anyone who has the file or the paper can read it.
 
 If a breach affects your unsecured personal or health information, we will notify you without unreasonable delay and no later than 30 days after we discover it, unless the law allows or requires a delay. We will also notify regulators and others when the law requires it.
 

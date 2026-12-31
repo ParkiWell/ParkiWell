@@ -10,7 +10,6 @@ import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_doses.dart';
-import '../Manage/record_summary.dart';
 import '../Manage/symptom_row.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Manage/symptom_trend_card.dart';
@@ -19,10 +18,10 @@ import '../home/dose_words.dart';
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
 import '../services/saved_symptom.dart';
-import '../services/symptom_trend.dart' show TrendRange;
 import '../services/today_plan.dart';
 import '../settings/reminder_state.dart';
 import '../settings/reminders_page.dart';
+import '../summary/health_summary_screen.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_tab.dart';
@@ -241,6 +240,7 @@ class _ManageScreenState extends State<ManageScreen>
               title: 'Dose history',
               onTap: () => _openPage(const DoseHistoryScreen()),
             ),
+            _summaryRow(),
             const RemindersRow(),
           ],
         ),
@@ -377,6 +377,19 @@ class _ManageScreenState extends State<ManageScreen>
         const SizedBox(height: AppSpace.s1),
         for (final entry in _recent)
           SymptomRow(key: ValueKey(entry.id), entry: entry, showDay: true),
+      ],
+      const SizedBox(height: AppSpace.s4),
+      GroupedSection(
+        children: [
+          if (_recent.isNotEmpty)
+            GroupedRow(
+              title: 'Symptom history',
+              onTap: () => _open('/logScreen'),
+            ),
+          _summaryRow(),
+        ],
+      ),
+      if (_recent.isNotEmpty) ...[
         const SizedBox(height: AppSpace.section),
         const SectionHeading(title: 'Symptom trends'),
         const SizedBox(height: AppSpace.heading),
@@ -386,25 +399,14 @@ class _ManageScreenState extends State<ManageScreen>
           comparison: insights.hasMeaningfulData ? insights.summary : null,
         ),
       ],
-      const SizedBox(height: AppSpace.section),
-      GroupedSection(
-        children: [
-          if (_recent.isNotEmpty)
-            GroupedRow(
-              title: 'Symptom history',
-              onTap: () => _open('/logScreen'),
-            ),
-          GroupedRow(
-            title: 'Share a summary',
-            subtitle: 'Symptoms, doses, and practice in one text',
-            onTap: () => _openPage(
-              const RecordSummaryScreen(range: TrendRange.threeMonths),
-            ),
-          ),
-        ],
-      ),
     ];
   }
+
+  Widget _summaryRow() => GroupedRow(
+    title: 'Health summary',
+    subtitle: 'A report for you or your doctor',
+    onTap: () => _openPage(const HealthSummaryScreen()),
+  );
 
   /// Limits how far the text above the first symptom grows, so that the symptom
   /// stays in the first view of a small phone.

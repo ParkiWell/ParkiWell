@@ -23,6 +23,11 @@ import UserNotifications
       MotionPoseBridge.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "DocumentBridge"
+    ) {
+      DocumentBridge.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "AccessibilityBridge"
     ) {
       accessibilityBridge = AccessibilityBridge(messenger: registrar.messenger())
