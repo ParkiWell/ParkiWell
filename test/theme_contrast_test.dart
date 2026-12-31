@@ -128,11 +128,6 @@ void main() {
       for (final tone in StatusTone.values)
         'status card, ${tone.name}': StatusCard(title: 'Text', tone: tone),
       'Motion Coach': MotionCoachCard(onOpenAll: () {}),
-      'segmented control': SegmentedTabs(
-        labels: const ['One', 'Two'],
-        index: 0,
-        onChanged: (_) {},
-      ),
       'choice': ChoiceTile(label: 'One', selected: false, onTap: () {}),
     };
     for (final dark in [false, true]) {

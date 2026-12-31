@@ -97,22 +97,32 @@ class EdgeFade extends StatelessWidget {
           right: 0,
           top: 0,
           height: top,
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _CanvasCoverPainter(
-                topLength: topLength,
-                colorAt: (y) => canvasColorAt(
-                  context,
-                  y,
-                  MediaQuery.sizeOf(context).height,
-                ),
-                top: context.colors.canvasTop,
-                bottom: context.colors.background,
-              ),
-            ),
-          ),
+          child: IgnorePointer(child: CanvasCover(fade: topLength)),
         ),
       ],
+    );
+  }
+}
+
+/// The canvas painted again behind [child], over the content that scrolls under
+/// it. The last [fade] pixels blend into that content.
+class CanvasCover extends StatelessWidget {
+  final double fade;
+  final Widget? child;
+
+  const CanvasCover({super.key, this.fade = 0, this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    return CustomPaint(
+      painter: _CanvasCoverPainter(
+        topLength: fade,
+        colorAt: (y) => canvasColorAt(context, y, height),
+        top: context.colors.canvasTop,
+        bottom: context.colors.background,
+      ),
+      child: child,
     );
   }
 }

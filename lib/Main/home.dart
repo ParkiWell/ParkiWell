@@ -304,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     listenable: HomeNotice.changes,
     builder: (context, _) => LayoutBuilder(
       builder: (context, box) => PageScroll(
-        padding: pagePadding(context),
+        padding: pagePadding(context, top: 0),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -314,7 +314,9 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
             context,
             cardLimit:
                 box.maxHeight -
-                pagePadding(context, bottom: 0).vertical -
+                pagePadding(context, top: 0, bottom: 0).vertical -
+                TabTitle.heightOf(context) -
+                AppSpace.s2 -
                 _nextSectionStart,
           ),
         ),
@@ -349,6 +351,8 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     const section = SizedBox(height: AppSpace.section);
 
     return [
+      const TabTitle('Today'),
+      const SizedBox(height: AppSpace.s2),
       Reveal(child: _medications(plan, slot, now, cardLimit)),
       if (layout.lead == HomeLead.medications && plan.hasMedications) ...[
         gap,

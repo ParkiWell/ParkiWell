@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'adaptive_layout.dart';
-import 'app_page.dart' show kTopFadeExtent;
 
 /// Hands a [PageTitle] the place where it tells the bar that it is out of view.
 class PageTitleScope extends InheritedWidget {
@@ -69,8 +68,7 @@ class _PageTitleState extends State<PageTitle> {
       box,
     )?.getOffsetToReveal(box, 0);
     if (start == null) return;
-    final end = start.offset + box.size.height - kTopFadeExtent;
-    _isAway?.value = position.pixels >= end;
+    _isAway?.value = position.pixels >= start.offset + box.size.height;
   }
 
   @override

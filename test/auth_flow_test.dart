@@ -12,6 +12,7 @@ import 'package:parkiwell/services/auth_message.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -57,7 +58,7 @@ void main() {
     'a person can switch between creating and signing in',
     (tester) async {
       await pumpAccount(tester, signIn: true);
-      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
 
       await tester.tap(find.text('Create an account instead'));
       await tester.pump();
@@ -65,7 +66,7 @@ void main() {
 
       await tester.tap(find.text('I already have an account'));
       await tester.pump();
-      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
     },
     skip: BackendConfig.isCloudBackendEnabled,
   );

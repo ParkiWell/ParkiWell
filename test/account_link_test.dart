@@ -17,6 +17,7 @@ import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -248,7 +249,7 @@ void main() {
     await settle(tester);
 
     await tap(tester, 'Sign in');
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
     expect(find.text('ada@example.com'), findsOneWidget);
   });
 
@@ -314,7 +315,7 @@ void main() {
     await openVerifiedLink(tester);
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('One more step'), findsOneWidget);
-    await tester.tap(find.byTooltip('Go back').last);
+    await tester.tap(find.byTooltip('Back').last);
     await settle(tester);
     expect(find.byType(AccountScreen), findsNothing);
     expectGuest();

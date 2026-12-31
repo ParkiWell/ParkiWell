@@ -22,9 +22,12 @@ class CommunityGuestView extends StatelessWidget {
     return PageScroll(
       key: const PageStorageKey('community-guest-scroll'),
       physics: const BouncingScrollPhysics(),
+      padding: pagePadding(context, top: 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const TabTitle('Community'),
+          const SizedBox(height: AppSpace.s2),
           if (singleton.isCloudConfigured)
             _Invitation(isGuest: singleton.isGuest)
           else

@@ -14,6 +14,7 @@ import 'settle_touches.dart';
 
 export 'page_scroll.dart' show PageScroll;
 export 'page_title.dart' show PageTitle;
+export 'segmented_tabs.dart' show SegmentedTabs, kSegmentedTabsHeight;
 
 /// Scales an icon size with the text size, as SF Symbols do with Dynamic
 /// Type, up to 1.6 times [size], so an icon stays in proportion to its
@@ -23,7 +24,7 @@ double scaledIconSize(BuildContext context, double size) =>
 
 /// Height of the floating top bar below the status bar. Large text or a long
 /// title makes the bar of a page taller.
-const double kAppTopBarHeight = 64;
+const double kAppTopBarHeight = 52;
 
 /// Widest the content column of a page grows. On an iPad the column, its
 /// title, and its dock are centred at this width instead of stretching.
@@ -66,33 +67,81 @@ class ContentColumn extends StatelessWidget {
   }
 }
 
-/// Height of the band under the top bar where scrolling content fades
-/// out. Pages report it to their body as the top [MediaQuery] padding, so
-/// [pagePadding] starts content below it.
-const double kTopFadeExtent = 12;
+/// Space between the top bar and the page. Pages report it to their body as the
+/// top [MediaQuery] padding, and [pagePadding] adds it.
+const double kTopBarGap = 12;
 
-/// Places [child] below a floating top bar with a soft fade at its top
-/// edge, and reports [kTopFadeExtent] as its top padding.
+/// Places [child] below a floating top bar, and reports [kTopBarGap] as its top
+/// padding.
 ///
-/// The body sits below the bar, not behind it. A focused field or a
-/// revealed row therefore comes to rest clear of the title, and content
-/// still dissolves before it reaches the bar.
-class BelowTopBar extends StatelessWidget {
+/// The body sits below the bar, not behind it, so a focused field or a revealed
+/// row comes to rest clear of the title. While the page is scrolled, a line marks
+/// where it goes under the bar. Without it, a row that is cut there looks broken.
+class BelowTopBar extends StatefulWidget {
   final Widget child;
 
   const BelowTopBar({super.key, required this.child});
 
   @override
+  State<BelowTopBar> createState() => _BelowTopBarState();
+}
+
+class _BelowTopBarState extends State<BelowTopBar> {
+  final ValueNotifier<bool> _isUnderBar = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _isUnderBar.dispose();
+    super.dispose();
+  }
+
+  bool _follow(ScrollMetrics metrics, int depth) {
+    if (depth == 0 && metrics.axis == Axis.vertical) {
+      _isUnderBar.value = metrics.pixels > kTopBarGap;
+    }
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    return MediaQuery(
-      data: media.copyWith(
-        padding: media.padding.copyWith(top: kTopFadeExtent),
-      ),
-      child: EdgeFade(
-        top: kTopFadeExtent,
-        topLength: kTopFadeExtent,
-        child: ContentColumn(child: child),
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (moved) => _follow(moved.metrics, moved.depth),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (moved) => _follow(moved.metrics, moved.depth),
+        child: ContentColumn(
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              MediaQuery(
+                data: media.copyWith(
+                  padding: media.padding.copyWith(top: kTopBarGap),
+                ),
+                child: widget.child,
+              ),
+              Positioned(
+                top: 0,
+                left: AppSpace.gutter,
+                right: AppSpace.gutter,
+                child: ValueListenableBuilder(
+                  valueListenable: _isUnderBar,
+                  child: Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: context.colors.divider,
+                  ),
+                  builder: (context, isUnderBar, line) => AnimatedOpacity(
+                    opacity: isUnderBar ? 1 : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppMotion.quick,
+                    child: line,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -106,7 +155,7 @@ class BelowTopBar extends StatelessWidget {
 /// adds it by itself.
 EdgeInsets pagePadding(
   BuildContext context, {
-  double top = 12,
+  double top = AppSpace.s1,
   double bottom = 40,
   double horizontal = AppSpace.gutter,
 }) {
@@ -119,19 +168,15 @@ EdgeInsets pagePadding(
   );
 }
 
-/// The bar that floats over the top of a page: a title and round glass
-/// buttons, with no background of its own.
+/// The bar that floats over the top of a pushed page: a centered title and round
+/// glass buttons, with no background of its own.
 ///
-/// The host fades scrolling content out under the bar with [EdgeFade], so
-/// the title never collides with content and no line crosses the screen.
+/// The page starts below the bar (see [BelowTopBar]), so the title never collides
+/// with content.
 class AppTopBar extends StatelessWidget {
   final Widget? leading;
   final String title;
   final List<Widget> actions;
-
-  /// A large left-aligned title for a top-level tab. Pushed screens use
-  /// the smaller centered title.
-  final bool large;
 
   /// Shows the title of a page only while this is true. The title then never
   /// takes a line of its own, so the bar keeps its height. Null shows it always.
@@ -142,13 +187,11 @@ class AppTopBar extends StatelessWidget {
     required this.title,
     this.leading,
     this.actions = const [],
-    this.large = false,
     this.showsTitle,
   });
 
   /// The bar stays on screen while the page scrolls, so its title grows less
-  /// than the text of the page. A tab title starts larger and stops sooner.
-  static const double _maxLargeGrowth = 1.5;
+  /// than the text of the page.
   static const double _maxGrowth = 2;
 
   /// Width that one round button takes, with its gap.
@@ -162,10 +205,7 @@ class AppTopBar extends StatelessWidget {
       padding: EdgeInsets.only(top: topInset),
       child: ContentColumn(
         fillHeight: false,
-        child: LayoutBuilder(
-          builder: (context, box) =>
-              large ? _tabBar(context) : _pageBar(context, box),
-        ),
+        child: LayoutBuilder(builder: _bar),
       ),
     );
   }
@@ -199,33 +239,7 @@ class AppTopBar extends StatelessWidget {
     );
   }
 
-  Widget _tabBar(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: kAppTopBarHeight),
-    child: Padding(
-      padding: const EdgeInsets.only(left: AppSpace.gutter, right: _edge),
-      child: Row(
-        children: [
-          Expanded(
-            // The title of a tab is short and stays on one line. The page below
-            // needs the height more.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: _title(
-                Theme.of(context).textTheme.headlineLarge,
-                MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: _maxLargeGrowth),
-              ),
-            ),
-          ),
-          for (final action in actions) ...[const SizedBox(width: 10), action],
-        ],
-      ),
-    ),
-  );
-
-  Widget _pageBar(BuildContext context, BoxConstraints box) {
+  Widget _bar(BuildContext context, BoxConstraints box) {
     final style = Theme.of(context).textTheme.titleMedium;
     final scaler = MediaQuery.textScalerOf(
       context,
@@ -300,6 +314,80 @@ class AppTopBar extends StatelessWidget {
               scaler: scaler,
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The title of a tab, as the first line of its page. It scrolls away with the
+/// page, so no bar takes height from what follows.
+///
+/// A tab without section tabs starts its [PageScroll] with this title and
+/// `pagePadding(context, top: 0)`. [FloatingTabsView] shows it by itself.
+class TabTitle extends StatelessWidget {
+  const TabTitle(this.text, {super.key});
+
+  final String text;
+
+  /// Height of the row at ordinary text sizes.
+  static const double _minHeight = 48;
+
+  static TextScaler _scaler(BuildContext context) =>
+      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+
+  static double heightOf(BuildContext context) {
+    final style = Theme.of(context).textTheme.headlineMedium!;
+    final line = _scaler(context).scale(style.fontSize!) * style.height!;
+    return math.max(_minHeight, line + AppSpace.s3);
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: heightOf(context),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          softWrap: false,
+          textScaler: _scaler(context),
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The frame of a tab: the content column, and the canvas over the status bar, so
+/// the clock stays readable while the page scrolls under it.
+class TabFrame extends StatelessWidget {
+  const TabFrame({super.key, required this.child});
+
+  final Widget child;
+
+  static const double _fade = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        EdgeFade(
+          top: inset + _fade,
+          topLength: _fade,
+          child: ContentColumn(child: child),
+        ),
+        // A button that has scrolled under the clock cannot be seen, so it takes
+        // no tap there.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: inset,
+          child: const AbsorbPointer(),
         ),
       ],
     );
@@ -655,246 +743,6 @@ class GroupedRow extends StatelessWidget {
       container: true,
       button: chevron == false ? null : true,
       child: row,
-    );
-  }
-}
-
-/// Height of [SegmentedTabs] at ordinary text sizes. See
-/// [SegmentedTabs.heightOf].
-const double kSegmentedTabsHeight = 52;
-
-/// A sliding two-to-four option control in a capsule, in place of underlined
-/// tabs.
-///
-/// Inside a page or a card it is a flat track. With [floating] true it is glass
-/// with a shadow, for a control that content scrolls under.
-///
-/// Its labels wrap and the control grows with the text size. When a word no
-/// longer fits its share of the width, the options stack.
-class SegmentedTabs extends StatelessWidget {
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-  final bool floating;
-
-  const SegmentedTabs({
-    super.key,
-    required this.labels,
-    required this.index,
-    required this.onChanged,
-    this.floating = false,
-  });
-
-  static const double _inset = 4;
-
-  /// Height of the control for [labels] at [width].
-  static double heightOf(
-    BuildContext context, {
-    required List<String> labels,
-    required double width,
-    bool floating = false,
-  }) => _SegmentLayout.of(context, labels, width, floating: floating).height;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => _control(
-      context,
-      _SegmentLayout.of(context, labels, box.maxWidth, floating: floating),
-      box.maxWidth,
-    ),
-  );
-
-  Widget _control(BuildContext context, _SegmentLayout layout, double width) {
-    final colors = context.colors;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final radius = math.min(layout.height / 2, 30.0);
-    final segment = (width - _inset * 2) / labels.length;
-
-    final control = SizedBox(
-      height: layout.height,
-      child: Stack(
-        children: [
-          AnimatedPositioned(
-            duration: reduceMotion ? Duration.zero : AppMotion.standard,
-            curve: AppMotion.curve,
-            left: _inset + (layout.stacked ? 0 : segment * index),
-            top: _inset + (layout.stacked ? layout.rowHeight * index : 0),
-            height: layout.rowHeight,
-            width: layout.stacked ? width - _inset * 2 : segment,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(radius - _inset),
-                // The edge marks the choice. White on a pale track alone is
-                // too faint to see.
-                border: Border.all(
-                  color: colors.primary,
-                  width: AppEdge.strong,
-                ),
-                boxShadow: [
-                  if (floating)
-                    BoxShadow(
-                      color: colors.shadow.withValues(
-                        alpha: context.isDarkMode ? 0.3 : 0.1,
-                      ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: _inset,
-              vertical: layout.stacked ? _inset : 0,
-            ),
-            child: Flex(
-              direction: layout.stacked ? Axis.vertical : Axis.horizontal,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < labels.length; i++)
-                  Expanded(child: _segment(context, i, layout.scaler)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    final shape = BorderRadius.circular(radius);
-    if (floating) return Glass(borderRadius: shape, child: control);
-    final strong = MediaQuery.highContrastOf(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: strong ? colors.surface : colors.surfaceVariant,
-        borderRadius: shape,
-        border: Border.all(color: surfaceEdge(context)),
-      ),
-      child: control,
-    );
-  }
-
-  Widget _segment(BuildContext context, int i, TextScaler scaler) {
-    final colors = context.colors;
-    final selected = i == index;
-    return Semantics(
-      container: true,
-      button: true,
-      selected: selected,
-      label: labels[i],
-      onTap: () => onChanged(i),
-      child: ExcludeSemantics(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(kSegmentedTabsHeight / 2),
-            onTap: () => onChanged(i),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _SegmentLayout.labelPadding,
-              ),
-              child: Center(
-                child: Text(
-                  labels[i],
-                  textAlign: TextAlign.center,
-                  textScaler: scaler,
-                  style: _SegmentLayout.labelStyle(context)?.copyWith(
-                    color: selected ? colors.textPrimary : colors.textSecondary,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// How [SegmentedTabs] arranges its labels at one width and text size.
-class _SegmentLayout {
-  final TextScaler scaler;
-  final bool stacked;
-  final double rowHeight;
-  final double height;
-
-  const _SegmentLayout({
-    required this.scaler,
-    required this.stacked,
-    required this.rowHeight,
-    required this.height,
-  });
-
-  static const double labelPadding = 8;
-
-  /// Growth that the labels keep when they shrink a little to stay side by
-  /// side. A word that would need less than this stacks the options.
-  static const double _smallestGrowth = 1.6;
-
-  /// The same for a control that floats above a tab. Two rows of options would
-  /// push the main action of the tab out of the first view of a small phone.
-  static const double _smallestFloatingGrowth = 1.2;
-
-  static TextStyle? labelStyle(BuildContext context) =>
-      Theme.of(context).textTheme.labelLarge;
-
-  factory _SegmentLayout.of(
-    BuildContext context,
-    List<String> labels,
-    double width, {
-    required bool floating,
-  }) {
-    const inset = SegmentedTabs._inset;
-    final style = DefaultTextStyle.of(context).style.merge(labelStyle(context));
-    // The control stays on screen above a scrolling tab, so its labels stop at
-    // twice their size, as the label of a button does.
-    final wanted = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2);
-    TextScaler fit(double room) => wholeWordScaler(
-      context,
-      texts: labels,
-      style: style,
-      width: room - labelPadding * 2,
-      scaler: wanted,
-    );
-
-    final inner = width - inset * 2;
-    var room = inner / labels.length;
-    var scaler = fit(room);
-    final size = style.fontSize ?? 17;
-    final stacked =
-        scaler.scale(size) <
-        math.min(
-              wanted.scale(size),
-              size * (floating ? _smallestFloatingGrowth : _smallestGrowth),
-            ) -
-            0.01;
-    if (stacked) {
-      room = inner;
-      scaler = fit(room);
-    }
-
-    double tallest = 0;
-    for (final label in labels) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textAlign: TextAlign.center,
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-      )..layout(maxWidth: math.max(0, room - labelPadding * 2));
-      tallest = math.max(tallest, painter.height);
-      painter.dispose();
-    }
-    // Stacked options are 48 pixels high or more, so each is a full target.
-    final rowHeight = math.max(
-      stacked ? 48.0 : kSegmentedTabsHeight - inset * 2,
-      tallest + AppSpace.s3,
-    );
-    return _SegmentLayout(
-      scaler: scaler,
-      stacked: stacked,
-      rowHeight: rowHeight,
-      height: rowHeight * (stacked ? labels.length : 1) + inset * 2,
     );
   }
 }

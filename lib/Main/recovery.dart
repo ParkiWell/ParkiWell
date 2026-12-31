@@ -209,6 +209,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
     return Material(
       type: MaterialType.transparency,
       child: FloatingTabsView(
+        title: 'Practice',
         labels: const ['Plan', 'History'],
         semanticLabel: 'Practice view',
         index: _views.indexOf(_view),

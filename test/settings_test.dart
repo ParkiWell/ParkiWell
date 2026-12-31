@@ -545,7 +545,7 @@ void main() {
       expect(find.text('Signed out'), findsOneWidget);
       await tester.tap(find.text('Sign in again'));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
     });
 
     testWidgets('offers no second deletion of an account that is gone', (
