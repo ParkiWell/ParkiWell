@@ -818,6 +818,8 @@ class AccountLifecycle {
           MotionBackup.legacyBulkDeletePendingKey,
           MotionCoachPreferences.syncResultsKey,
           MotionCoachPreferences.aiSummaryKey,
+          MotionCoachPreferences.autoStartKey,
+          MotionCoachPreferences.autoStartOfferedKey,
         ])
           () => prefs.remove(key),
         _community.forgetIdentity,

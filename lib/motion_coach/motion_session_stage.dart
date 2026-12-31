@@ -6,25 +6,26 @@ import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
 import 'motion_routine_controller.dart';
-import 'motion_session_cue.dart' show MotionSpokenAloud;
 import 'motion_session_gauge.dart';
-import 'motion_session_panel.dart' show MotionPictureControls;
+import 'motion_session_message.dart' show MotionSpokenAloud;
 import 'motion_skeleton_overlay.dart';
 
-/// The live camera with the tracked joints over it.
+/// The live camera. The tracked joints are over it while someone gets into
+/// position, and not during an exercise, where they would hide the person.
 class MotionCameraView extends StatelessWidget {
   const MotionCameraView({
     super.key,
     required this.driver,
     required this.controller,
     required this.exercise,
+    required this.showsJoints,
   });
 
   final MotionCaptureDriver driver;
   final MotionRoutineController controller;
   final MotionExerciseDefinition exercise;
+  final bool showsJoints;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -40,194 +41,18 @@ class MotionCameraView extends StatelessWidget {
           RepaintBoundary(
             child: ExcludeSemantics(child: driver.buildPreview()),
           ),
-          RepaintBoundary(
-            child: MotionSkeletonOverlay(
-              frame: controller.skeleton,
-              mirrored: true,
-              emphasized: exercise.activeLandmarks,
+          if (showsJoints)
+            RepaintBoundary(
+              child: MotionSkeletonOverlay(
+                frame: controller.skeleton,
+                mirrored: true,
+                emphasized: exercise.activeLandmarks,
+              ),
             ),
-          ),
         ],
       ),
     ),
   );
-}
-
-/// The guide in place of the camera: while it opens, and during a rest.
-class MotionGuideStage extends StatelessWidget {
-  const MotionGuideStage({
-    super.key,
-    required this.exercise,
-    required this.library,
-    required this.isNext,
-  });
-
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-
-  /// Introduces the exercise as the next one.
-  final bool isNext;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      36,
-      MotionGaugeRing.topInset(context) + (isNext ? 92 : 26),
-      36,
-      // The controls of a rest are at the bottom.
-      isNext
-          ? MotionPictureControls.inset + MotionPictureControls.height + 6
-          : MotionGaugeRing.inset + 22,
-    ),
-    child: LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints box) {
-        // A short, wide window has room for the name alone.
-        if (isNext && box.maxHeight <= 180) return _name(context);
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Expanded(
-              child: ExcludeSemantics(
-                child: MotionReferenceView(
-                  key: ValueKey<String>(exercise.exerciseId),
-                  exercise: exercise,
-                  library: library,
-                ),
-              ),
-            ),
-            if (isNext) ...<Widget>[
-              const SizedBox(height: 10),
-              SizedBox(height: 56, child: _name(context)),
-            ],
-          ],
-        );
-      },
-    ),
-  );
-
-  Widget _name(BuildContext context) => Semantics(
-    header: true,
-    child: Center(
-      child: MotionFittedText(
-        'Next: ${exercise.shortTitle}',
-        maximumSize: 48,
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.headlineLarge!.copyWith(color: Colors.white),
-      ),
-    ),
-  );
-}
-
-/// The guide as a moving picture beside the count. A tap shows or hides the
-/// instructions over the camera.
-class MotionGuideTile extends StatelessWidget {
-  const MotionGuideTile({
-    super.key,
-    required this.exercise,
-    required this.library,
-    required this.isOpen,
-    required this.onTap,
-  });
-
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-
-  /// Whether the instructions are over the camera now.
-  final bool isOpen;
-  final VoidCallback onTap;
-
-  /// How much of the row under the picture it takes, in percent.
-  static const int share = 56;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.expand(
-    child: Semantics(
-      container: true,
-      button: true,
-      label: isOpen ? 'Guide, hide instructions' : 'Guide, show instructions',
-      child: Material(
-        color: motionRaised,
-        borderRadius: BorderRadius.circular(26),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ExcludeSemantics(
-            child: MotionReferenceView(
-              key: ValueKey<String>(exercise.exerciseId),
-              exercise: exercise,
-              library: library,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// The instructions over the camera picture, for someone near the phone. The
-/// guide goes on moving under it.
-class MotionInstructions extends StatelessWidget {
-  const MotionInstructions({
-    super.key,
-    required this.exercise,
-    required this.library,
-  });
-
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        MotionGaugeRing.inset + 14,
-        MotionGaugeRing.topInset(context) + 22,
-        MotionGaugeRing.inset + 14,
-        MotionGaugeRing.inset + 14,
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: motionNight.withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(32),
-        ),
-        child: Padding(
-          // Below the close button and above the controls.
-          padding: const EdgeInsets.fromLTRB(
-            18,
-            70,
-            18,
-            MotionPictureControls.height + 24,
-          ),
-          child: MediaQuery.withClampedTextScaling(
-            // Larger letters would leave one word on a line of this picture.
-            maxScaleFactor: 1.6,
-            child: SingleChildScrollView(
-              child: Column(
-                children: <Widget>[
-                  Text(
-                    exercise.instructions,
-                    textAlign: TextAlign.center,
-                    style: theme.titleLarge!.copyWith(color: Colors.white),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    guideSource(library, exercise),
-                    textAlign: TextAlign.center,
-                    style: theme.bodyMedium!.copyWith(
-                      color: Colors.white.withValues(alpha: 0.86),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Where the range and pace of the guide come from.
@@ -273,6 +98,9 @@ class MotionRecordingNote extends StatelessWidget {
 }
 
 /// Turns the coach's voice on or off without leaving the session.
+///
+/// The switch shows the present state. A word such as "Off" on a button could
+/// be the state or what a tap does.
 class MotionVoiceButton extends StatelessWidget {
   const MotionVoiceButton({
     super.key,
@@ -288,23 +116,74 @@ class MotionVoiceButton extends StatelessWidget {
     maxScaleFactor: 1.4,
     child: Semantics(
       container: true,
-      button: true,
       toggled: isOn,
-      label: 'Spoken feedback',
+      label: 'Voice',
       excludeSemantics: true,
       onTap: onPressed,
-      child: FilledButton.icon(
+      child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: motionRaised,
           foregroundColor: Colors.white,
-          minimumSize: const Size(0, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          minimumSize: const Size(0, 60),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: const StadiumBorder(),
-          textStyle: Theme.of(context).textTheme.titleSmall,
+          textStyle: Theme.of(context).textTheme.titleMedium,
         ),
-        icon: Icon(isOn ? AppIcons.sound : AppIcons.soundOff, size: 22),
-        label: Text(isOn ? 'Voice on' : 'Voice off'),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(isOn ? AppIcons.sound : AppIcons.soundOff, size: 24),
+            const SizedBox(width: 8),
+            // Beside another button on a small phone, the picture of the speaker
+            // has to be enough.
+            if (MediaQuery.sizeOf(context).width >= 360) ...<Widget>[
+              const Text('Voice'),
+              const SizedBox(width: 10),
+            ],
+            _SwitchPicture(isOn: isOn),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A switch that belongs to the button around it. The knob is on the right with
+/// a check mark when it is on, so the state does not depend on the color.
+class _SwitchPicture extends StatelessWidget {
+  const _SwitchPicture({required this.isOn});
+
+  final bool isOn;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 48,
+    height: 28,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(
+        color: isOn ? motionFollow : motionNight,
+        shape: StadiumBorder(
+          side: BorderSide(color: isOn ? motionFollow : Colors.white, width: 2),
+        ),
+      ),
+      child: Align(
+        alignment: isOn ? Alignment.centerRight : Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isOn ? motionNight : Colors.white,
+            ),
+            child: SizedBox.square(
+              dimension: 20,
+              child: isOn
+                  ? const Icon(AppIcons.check, size: 14, color: motionFollow)
+                  : null,
+            ),
+          ),
+        ),
       ),
     ),
   );
@@ -386,7 +265,7 @@ class _TopNote extends StatelessWidget {
   );
 }
 
-/// The end of a session: everything counted, inside a closed ring.
+/// The end of a session: everything counted.
 class MotionTotal extends StatelessWidget {
   const MotionTotal({super.key, required this.count});
 
@@ -427,7 +306,7 @@ class MotionTotal extends StatelessWidget {
   }
 }
 
-/// The seconds before a session starts by itself, over the picture.
+/// The last seconds before an exercise starts, over the picture.
 class MotionCountdownNumber extends StatelessWidget {
   const MotionCountdownNumber({super.key, required this.value});
 
@@ -496,9 +375,9 @@ class MotionSessionTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(
-      MotionGaugeRing.inset + 14,
-      MotionGaugeRing.topInset(context) + 24,
-      MotionGaugeRing.inset + 14,
+      MotionRing.inset + 14,
+      MotionRing.topInset(context) + 24,
+      MotionRing.inset + 14,
       0,
     ),
     child: Row(

@@ -5,20 +5,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
-import 'package:parkiwell/motion_coach/motion_session_cue.dart';
-import 'package:parkiwell/motion_coach/motion_session_gauge.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/motion_coach/motion_session_message.dart';
+import 'package:parkiwell/motion_coach/motion_session_outline.dart';
 import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_stage.dart';
 import 'package:parkiwell/motion_coach/motion_session_view.dart';
+import 'package:parkiwell/motion_coach/motion_session_words.dart';
+import 'package:parkiwell/motion_coach/motion_skeleton_overlay.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,11 +37,7 @@ void main() {
     library = MotionReferenceLibrary();
     await library.templateFor(seatedArmRaiseExercise.exerciseId);
   });
-  setUp(
-    () => SharedPreferences.setMockInitialValues(<String, Object>{
-      motionTipsGivenKey: true,
-    }),
-  );
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   late FakeCaptureDriver driver;
   late FakeCueSpeaker speaker;
@@ -49,9 +45,11 @@ void main() {
   late ArmRaises body;
   late MotionSessionHistory history;
   late List<MotionSessionRecord> logged;
+  late List<MotionExerciseDefinition> helped;
   setUp(() {
     history = MotionSessionHistory();
     logged = <MotionSessionRecord>[];
+    helped = <MotionExerciseDefinition>[];
   });
   Widget session({
     FakeCaptureDriver? camera,
@@ -70,8 +68,18 @@ void main() {
       preferences: preferences,
       onSessionLogged: (MotionSessionRecord record) async => logged.add(record),
       openReport: reports.open,
+      openHelp: (_, MotionExerciseDefinition exercise) async =>
+          helped.add(exercise),
     );
   }
+
+  /// A person who goes on with a raised hand, after a pause for example.
+  Future<void> goOn(WidgetTester tester) => startByHand(tester, body);
+
+  Finder headline(String text) => find.descendant(
+    of: find.byType(MotionHeadline),
+    matching: find.text(text),
+  );
 
   Future<void> open(
     WidgetTester tester, {
@@ -99,96 +107,293 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(state);
 
   group('getting in place', () {
-    testWidgets('counts down and starts without a touch', (tester) async {
+    testWidgets('waits in position until someone raises one hand', (
+      tester,
+    ) async {
       await open(tester);
-      body.wait(30);
+      expect(speaker.spoken, <String>[seatedArmRaiseExercise.setupHint]);
+      body.settle();
       await tester.pump();
-      expect(find.text('3'), findsOneWidget);
-      expect(speaker.spoken, contains('Three. Two. One.'));
-      expect(driver.startCalls, 0);
+      expect(headline('Raise one hand to start'), findsOneWidget);
+      expect(find.text("You're in position"), findsOneWidget);
+      expect(speaker.spoken.last, SessionLines.readyForHand);
 
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('2'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('1'), findsOneWidget);
+      // Standing still in view starts nothing, however long it lasts.
+      for (int second = 0; second < 60; second += 1) {
+        body.wait(17);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(driver.startCalls, 0);
+      expect(headline('Raise one hand to start'), findsOneWidget);
+      expect(
+        speaker.spoken.where((line) => line == SessionLines.readyForHand),
+        hasLength(2),
+        reason: 'asked once, and once more after 20 seconds',
+      );
+
+      body.raiseHand();
+      await tester.pump();
+      expect(find.text('5'), findsOneWidget);
+      expect(speaker.spoken.last, 'Starting in five.');
+      for (final String left in <String>['4', '3', '2', '1']) {
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(left), findsOneWidget);
+      }
+      expect(driver.startCalls, 0);
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
 
       expect(driver.startCalls, 1);
-      expect(find.text('Follow the guide'), findsOneWidget);
+      expect(headline('Raise your arms'), findsOneWidget);
       expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
       expect(find.bySemanticsLabel('Recording on this device'), findsOneWidget);
     });
 
-    testWidgets('finishes a sentence before it counts', (tester) async {
+    testWidgets('a hand on the way into position is no sign', (tester) async {
       await open(tester);
-      speaker.length = const Duration(milliseconds: 2500);
-      body.wait(4, wellFramed: false);
-      await tester.pump(const Duration(milliseconds: 800));
-      expect(speaker.spoken, hasLength(1));
-      body.wait(30);
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('3'), findsNothing);
-      expect(speaker.spoken, hasLength(1));
-
-      // The person holds still, so only the end of the sentence starts it.
-      await tester.pump(const Duration(milliseconds: 1600));
+      body.raiseHand();
       await tester.pump();
-      expect(find.text('3'), findsOneWidget);
-      expect(speaker.spoken.last, 'Three. Two. One.');
-      await tester.pump(const Duration(seconds: 3));
+      body.settle();
       await tester.pump();
-      expect(speaker.spoken.last, seatedArmRaiseExercise.instructions);
-      await tester.pump(const Duration(seconds: 3));
+      expect(headline('Raise one hand to start'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(driver.startCalls, 0);
     });
 
     testWidgets('drops the countdown when the person leaves the picture', (
       tester,
     ) async {
       await open(tester);
-      body.wait(30);
+      body.settle();
+      await tester.pump();
+      body.raiseHand();
       await tester.pump(const Duration(seconds: 1));
-      body.wait(4, wellFramed: false);
+      expect(find.byType(MotionCountdownNumber), findsOneWidget);
+      body.wait(25, wellFramed: false);
       await tester.pump();
       expect(
-        find.text('Move farther from the phone to show your face'),
+        headline('Move farther from the phone to show your hips'),
         findsOneWidget,
       );
-      expect(find.text('2'), findsNothing);
-
-      await tester.pump(const Duration(seconds: 5));
+      expect(find.byType(MotionCountdownNumber), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
       expect(driver.startCalls, 0);
-      expect(
-        speaker.spoken,
-        contains('Move farther from the phone to show your face'),
-      );
 
-      // The countdown begins again from three once the person is back.
-      body.wait(30);
+      // Back in position, the sign has to be given again.
+      body.settle();
       await tester.pump();
-      expect(find.text('3'), findsOneWidget);
+      expect(headline('Raise one hand to start'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(driver.startCalls, 0);
     });
 
     testWidgets('waits for someone who is still walking', (tester) async {
       await open(tester);
-      for (int index = 0; index < 40; index += 1) {
+      for (int index = 0; index < 80; index += 1) {
         driver.emit(_shifted(index * 60, index.isEven ? 0 : 0.12));
       }
       await tester.pump();
-      expect(find.text('3'), findsNothing);
-      expect(find.text("You're in view"), findsOneWidget);
+      expect(headline('Raise one hand to start'), findsNothing);
+      expect(headline('Stay where you are'), findsOneWidget);
     });
 
-    testWidgets('keeps a start button for people who prefer it', (
+    testWidgets('a tap on Start counts for the way back to the chair', (
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('Start now'));
+      await tester.tap(find.text('Start'));
       await tester.pump();
+      expect(find.text(SessionLines.startsWhenPlaced), findsOneWidget);
+      expect(find.text('Wait'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
       expect(driver.startCalls, 0, reason: 'nobody is in view yet');
-      await startByHand(tester, body);
+
+      body.settle();
+      await tester.pump();
+      expect(find.byType(MotionCountdownNumber), findsOneWidget);
+      // Someone who tapped from the phone walks through the picture.
+      body.wait(25, wellFramed: false);
+      await tester.pump();
+      expect(find.byType(MotionCountdownNumber), findsNothing);
+      body.settle();
+      await tester.pump();
+      await countDown(tester);
       expect(driver.startCalls, 1);
       expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
+    });
+
+    testWidgets('Wait takes back a start', (tester) async {
+      await open(tester);
+      body.settle();
+      await tester.pump();
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text('Wait'));
+      await tester.pump();
+      expect(headline('Raise one hand to start'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      expect(driver.startCalls, 0);
+    });
+
+    testWidgets('offers once to start by itself after 40 seconds', (
+      tester,
+    ) async {
+      final MotionCoachPreferences preferences = MotionCoachPreferences();
+      await open(tester, preferences: preferences);
+      body.settle();
+      await tester.pump();
+      for (int second = 0; second < 39; second += 1) {
+        body.wait(17);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('Start automatically'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Start automatically'), findsOneWidget);
+      await tester.tap(find.text('Start automatically'));
+      await tester.pump();
+      expect(preferences.startsAutomatically, isTrue);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(headline('Starting in 10 seconds'), findsOneWidget);
+      expect(speaker.spoken.last, SessionLines.startsByItself);
+      await tester.pump(const Duration(seconds: 1));
+      expect(headline('Starting in 9 seconds'), findsOneWidget);
+      for (int second = 0; second < 4; second += 1) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('5'), findsOneWidget);
+      await countDown(tester);
+      expect(driver.startCalls, 1);
+
+      // The next session has the setting and does not offer it.
+      await tester.pumpWidget(const SizedBox());
+      await preferences.setStartsAutomatically(false);
+      await open(tester, preferences: preferences);
+      body.settle();
+      await tester.pump();
+      for (int second = 0; second < 45; second += 1) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('Start automatically'), findsNothing);
+    });
+
+    testWidgets('an automatic start can wait, and starts after a sign', (
+      tester,
+    ) async {
+      final MotionCoachPreferences preferences = MotionCoachPreferences();
+      await preferences.setStartsAutomatically(true);
+      await open(tester, preferences: preferences);
+      body.settle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text('Wait'));
+      await tester.pump();
+      for (int second = 0; second < 15; second += 1) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(driver.startCalls, 0);
+      body.raiseHand();
+      await tester.pump();
+      await countDown(tester);
+      expect(driver.startCalls, 1);
+    });
+
+    testWidgets('offers help after 30 seconds of trouble', (tester) async {
+      await open(tester);
+      body.wait(480, wellFramed: false);
+      await tester.pump();
+      expect(find.text('Positioning help'), findsNothing);
+      body.wait(40, wellFramed: false);
+      await tester.pump();
+      final FakeCaptureDriver first = driver;
+      driver = FakeCaptureDriver();
+      await tester.tap(find.text('Positioning help'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(helped, <MotionExerciseDefinition>[seatedArmRaiseExercise]);
+      expect(first.disposeCalls, 1, reason: 'the help needs the camera');
+      expect(driver.isInitialized, isTrue);
+    });
+
+    testWidgets('someone who cannot get fully into view can start anyway', (
+      tester,
+    ) async {
+      MotionCapsuleButton button(String label) =>
+          tester.widget(find.widgetWithText(MotionCapsuleButton, label));
+      await open(tester);
+      body.wait(20, wellFramed: false);
+      await tester.pump();
+      expect(button('Start').isPrimary, isFalse, reason: 'it has to wait');
+      body.settle();
+      await tester.pump();
+      expect(button('Start').isPrimary, isTrue);
+
+      body.wait(540, wellFramed: false);
+      await tester.pump();
+      expect(button('Start anyway').isPrimary, isFalse);
+      await tester.tap(find.text('Start anyway'));
+      await tester.pump();
+      expect(headline('Get ready'), findsOneWidget);
+      expect(
+        find.text('Motion Coach counts only what the camera can see.'),
+        findsOneWidget,
+      );
+      body.wait(10, wellFramed: false);
+      await countDown(tester);
+      expect(driver.startCalls, 1);
+
+      // The exercise goes on, and the coach does not repeat what it misses.
+      final int said = speaker.spoken.length;
+      body.wait(300, wellFramed: false);
+      await tester.pump(const Duration(seconds: 5));
+      expect(headline('Raise your arms'), findsOneWidget);
+      expect(find.text('Counting is paused.'), findsOneWidget);
+      expect(speaker.spoken.skip(said), isNot(contains(startsWith('Move'))));
+      expect(find.byType(MotionBodyOutline), findsNothing);
+      body.raise();
+      await tester.pump();
+      expect(find.bySemanticsLabel('1 of 5 repetitions'), findsOneWidget);
+
+      // It still waits for someone who has left.
+      for (int index = 0; index < 100; index += 1) {
+        driver.emit(emptySample(body.timestampMs));
+        body.timestampMs += 100;
+      }
+      await tester.pump();
+      expect(headline('Come back into view'), findsOneWidget);
+      body.wait(60, wellFramed: false);
+      await tester.pump();
+      expect(find.text('Continue anyway'), findsNothing);
+    });
+
+    testWidgets('explains a camera that takes long to start', (tester) async {
+      await open(
+        tester,
+        camera: FakeCaptureDriver()..initializeGate = Completer<void>(),
+      );
+      expect(headline('Starting the camera'), findsOneWidget);
+      expect(find.textContaining('This can take'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        find.text(
+          "This can take a few seconds. Nothing starts until you're ready.",
+        ),
+        findsOneWidget,
+      );
+      driver.initializeGate!.complete();
+      await tester.pump();
+    });
+
+    testWidgets('shows the joints only while the person gets in position', (
+      tester,
+    ) async {
+      await open(tester);
+      body.wait(4);
+      await tester.pump();
+      expect(find.byType(MotionSkeletonOverlay), findsOneWidget);
+      await startByHand(tester, body);
+      expect(find.byType(MotionSkeletonOverlay), findsNothing);
     });
 
     testWidgets('explains how to recover from denied camera access', (
@@ -274,23 +479,29 @@ void main() {
   testWidgets('two people in view see and hear where to stand', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await open(tester);
-    body.wait(6, people: 2);
+    body.wait(60, people: 2);
     await tester.pump();
+    // A problem that lasts is worth a sentence, and one on the way is not.
+    await tester.pump(const Duration(seconds: 3));
+    expect(speaker.spoken, <String>[seatedArmRaiseExercise.setupHint]);
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Stay in the middle'), findsOneWidget);
-    expect(find.text('A helper can stand at your side.'), findsOneWidget);
-    expect(speaker.spoken, <String>['Stay in the middle']);
+    expect(
+      find.text('If someone is helping you, they can stand beside you.'),
+      findsOneWidget,
+    );
+    expect(speaker.spoken.last, 'Stay in the middle');
 
     await startByHand(tester, body);
     final int said = speaker.spoken.length;
-    body.wait(6, people: 2);
+    body.wait(60, people: 2);
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Stay in the middle'), findsOneWidget);
     expect(find.text('Counting is paused.'), findsOneWidget);
     expect(speaker.spoken.skip(said), <String>['Stay in the middle']);
     expect(
-      find.bySemanticsLabel('Stay in the middle. Counting is paused.'),
+      find.bySemanticsLabel('0 of 5 repetitions. Counting is paused.'),
       findsOneWidget,
     );
     handle.dispose();
@@ -306,7 +517,8 @@ void main() {
         body.raise();
       }
       await tester.pump();
-      expect(find.text('Done'), findsOneWidget);
+      expect(headline('Exercise completed'), findsOneWidget);
+      expect(speaker.spoken.last, "That's five repetitions.");
       // The recording holds the end of the last movement.
       expect(driver.stopCalls, 0);
       body.wait(5);
@@ -373,12 +585,14 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Session paused'), findsOneWidget);
+      expect(find.text('Saved on this device.'), findsOneWidget);
+      expect(find.text('Recording is paused.'), findsOneWidget);
+      // What stays comes before what goes.
       expect(
-        find.textContaining('Your repetition is kept while the app stays open'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('The camera stays on, and nothing is recorded'),
+        find.text(
+          'Your repetition is kept. After 2 minutes, the camera turns off and '
+          'this video is deleted.',
+        ),
         findsOneWidget,
       );
       expect(driver.holdCalls, 1);
@@ -388,11 +602,10 @@ void main() {
       body.raise();
       await tester.tap(find.text('Resume session'));
       await tester.pump();
-      body.wait(8);
+      body.settle();
       await tester.pump();
-      await tester.tap(find.text('Resume now'));
-      await tester.pump();
-      await tester.pump();
+      expect(headline('Raise one hand to continue'), findsOneWidget);
+      await goOn(tester);
       expect(driver.resumeCalls, 1);
       expect(driver.startCalls, 1);
       expect(find.text('1'), findsOneWidget);
@@ -427,7 +640,7 @@ void main() {
       expect(driver.cancelCalls, 1);
       expect(driver.disposeCalls, 1);
       expect(
-        find.textContaining('There is no video of this session'),
+        find.textContaining("There's no video of this session"),
         findsOneWidget,
       );
 
@@ -464,11 +677,7 @@ void main() {
       await tester.pump();
       body.driver = driver;
       body.timestampMs = 0;
-      body.wait(8);
-      await tester.pump();
-      await tester.tap(find.text('Resume now'));
-      await tester.pump();
-      await tester.pump();
+      await goOn(tester);
       // A second file would hold only part of the session.
       expect(driver.startCalls, 0);
       expect(find.text('1'), findsOneWidget);
@@ -574,7 +783,10 @@ void main() {
       expect(find.text('Movement tracking stopped'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(find.text('End session and view results'), findsOneWidget);
-      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
+      expect(
+        find.textContaining('Your 1 repetition is saved on this device.'),
+        findsOneWidget,
+      );
       expect(driver.disposeCalls, 1);
     });
 
@@ -600,47 +812,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('End and view results'));
       await tester.pumpAndSettle();
-      expect(find.text('Ended'), findsOneWidget);
+      expect(headline('Session ended'), findsOneWidget);
 
       driver.initializeGate!.complete();
       await tester.pump();
       await tester.pump();
-      expect(find.text('Ended'), findsOneWidget);
+      expect(headline('Session ended'), findsOneWidget);
       driver.disposeGate!.complete();
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
     });
-  });
-
-  group('resuming', () {
-    for (final bool byHand in <bool>[true, false]) {
-      testWidgets('leaves no countdown over the person, without speech, '
-          '${byHand ? 'after a tap' : 'by itself'}', (tester) async {
-        final MotionCoachPreferences silent = MotionCoachPreferences();
-        await silent.setSpeechEnabled(false);
-        await open(tester, preferences: silent);
-        await startByHand(tester, body);
-        body.raise();
-        await tester.pump();
-        await tester.tap(find.byTooltip('Pause session'));
-        await tester.pump();
-        await tester.pump();
-        await tester.tap(find.text('Resume session'));
-        await tester.pump();
-        body.wait(30);
-        await tester.pump();
-        if (byHand) await tester.tap(find.text('Resume now'));
-        for (int second = 0; second < 4; second += 1) {
-          await tester.pump(const Duration(seconds: 1));
-        }
-        for (int second = 0; second < 6; second += 1) {
-          body.wait(8);
-          await tester.pump(const Duration(seconds: 1));
-          expect(find.byType(MotionCountdownNumber), findsNothing);
-        }
-        expect(driver.resumeCalls, 1);
-      });
-    }
   });
 
   group('pausing', () {
@@ -652,7 +833,7 @@ void main() {
       }
     }
 
-    testWidgets('waits by itself for someone who left, and goes on', (
+    testWidgets('waits for someone who left until they give a sign', (
       tester,
     ) async {
       await open(tester);
@@ -664,16 +845,18 @@ void main() {
       await leave(tester, 3);
       expect(driver.holdCalls, 1);
       expect(driver.isMeasuring, isTrue, reason: 'someone has to be noticed');
-      expect(find.text('Resume now'), findsOneWidget);
+      expect(find.text('Paused'), findsOneWidget);
 
-      // Coming back is enough. The countdown goes first.
-      for (int second = 0; second < 6; second += 1) {
+      // Coming back alone starts nothing.
+      for (int second = 0; second < 12; second += 1) {
         body.wait(17);
         await tester.pump(const Duration(seconds: 1));
       }
+      expect(driver.resumeCalls, 0);
+      expect(headline('Raise one hand to continue'), findsOneWidget);
+      await goOn(tester);
       expect(driver.resumeCalls, 1);
       expect(find.bySemanticsLabel('1 of 5 repetitions'), findsOneWidget);
-      expect(speaker.spoken, contains('Three. Two. One.'));
       expect(speaker.spoken.last, "Continue when you're ready.");
     });
 
@@ -701,13 +884,13 @@ void main() {
       final controller = tester
           .widget<MotionSessionView>(find.byType(MotionSessionView))
           .controller;
-      // 148 of the 180 seconds, then a few more out of view.
-      body.wait(148000 ~/ 60);
+      // 158 of the 180 seconds, then a few more out of view.
+      body.wait(158000 ~/ 60);
       await tester.pump();
       expect(controller.isNearTimeLimit, isFalse);
       await leave(tester, 6);
       expect(controller.isNearTimeLimit, isFalse);
-      body.wait(60);
+      body.wait(80);
       expect(controller.isNearTimeLimit, isTrue);
     });
 
@@ -725,11 +908,12 @@ void main() {
       await tester.pump(const Duration(seconds: 21));
       await tester.pump();
       expect(driver.disposeCalls, 1);
+      expect(find.text('The camera turned off.'), findsOneWidget);
       expect(
-        find.textContaining('The camera turned off after 2 minutes.'),
+        find.textContaining('Your video was deleted. Your repetition is kept.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
+      expect(find.text('Saved on this device.'), findsOneWidget);
       expect(find.text('Resume session'), findsOneWidget);
     });
 
@@ -751,7 +935,7 @@ void main() {
       await tester.pump();
       expect(driver.isMeasuring, isTrue);
       expect(controller.isFramingReady, isFalse);
-      body.wait(8);
+      body.wait(15);
       expect(controller.isFramingReady, isTrue);
     });
 
@@ -768,11 +952,7 @@ void main() {
       await tester.tap(find.text('Continue exercise'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 800));
-      body.wait(8);
-      await tester.pump();
-      await tester.tap(find.text('Resume now'));
-      await tester.pump();
-      await tester.pump();
+      await goOn(tester);
       expect(find.text('Finish'), findsOneWidget);
       expect(reports.all, isEmpty);
     });
@@ -833,80 +1013,61 @@ void main() {
   });
 
   group('the voice', () {
-    testWidgets('says each number, or a correction in its place', (
-      tester,
-    ) async {
+    testWidgets(
+      'says the first movement, then the number before a suggestion',
+      (tester) async {
+        await open(tester);
+        await startByHand(tester, body);
+        speaker.spoken.clear();
+        for (int index = 0; index < 5; index += 1) {
+          body.raise(size: 85, stepMs: 340);
+          await tester.pump();
+        }
+        expect(speaker.spoken, <String>[
+          'Lower your arms',
+          'One.',
+          // The arms of the test body are bent.
+          'Keep your arms a little straighter, if comfortable.',
+          'Two.',
+          'Three.',
+          'Four.',
+          "That's five repetitions.",
+        ]);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('begins the exercise with the first movement', (tester) async {
       await open(tester);
       await startByHand(tester, body);
-      for (int index = 0; index < 5; index += 1) {
-        body.raise(size: 85, stepMs: 340);
-        await tester.pump();
-      }
-      expect(speaker.spoken, <String>[
-        seatedArmRaiseExercise.instructions,
-        // The arms of the test body are bent.
-        'Keep your arms a little straighter, if comfortable.',
-        'Two.',
-        // Three repetitions are enough for a report.
-        'You can stop here, or continue.',
-        'Four.',
-        'Keep going at your own pace.',
-        'Five.',
-        'Your session has ended.',
-      ]);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
+      expect(speaker.spoken.last, 'Raise your arms');
     });
 
-    testWidgets('the first session explains the ring and its marker once', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      Future<void> raise() async {
-        body.raise(size: 85, stepMs: 340);
-        await tester.pump();
-      }
-
+    testWidgets('speaks one sentence after the other', (tester) async {
       await open(tester);
       await startByHand(tester, body);
-      await raise();
-      // The first movement earned a correction, which comes before any tip.
-      expect(find.text('The ring shows how far you move'), findsNothing);
-      await raise();
-      expect(find.text('The ring shows how far you move'), findsOneWidget);
-      await raise();
-      expect(find.text('Stop here, or continue'), findsOneWidget);
-      await raise();
-      expect(
-        find.text("The white marker shows the guide's pace"),
-        findsOneWidget,
-      );
-      expect(
-        speaker.spoken,
-        containsAllInOrder(<String>[
-          motionPictureTips.first.sentence,
-          motionMayStop.sentence,
-          motionPictureTips.last.sentence,
-        ]),
-      );
-
-      await tester.pumpWidget(const SizedBox());
-      await open(tester);
-      await startByHand(tester, body);
-      await raise();
-      await raise();
-      expect(find.text('The ring shows how far you move'), findsNothing);
-      expect(speaker.spoken.last, 'Two.');
+      speaker
+        ..spoken.clear()
+        ..length = const Duration(milliseconds: 900);
+      body.raise(size: 85, stepMs: 340);
+      await tester.pump();
+      expect(speaker.spoken, <String>['Lower your arms']);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(speaker.spoken, <String>['Lower your arms', 'One.']);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(speaker.spoken.last, startsWith('Keep your arms'));
+      await tester.pump(const Duration(seconds: 2));
     });
 
-    testWidgets('does not say a number over the instructions', (tester) async {
+    testWidgets('leaves out a number that would come late', (tester) async {
       await open(tester);
-      speaker.length = const Duration(seconds: 6);
       await startByHand(tester, body);
+      speaker
+        ..spoken.clear()
+        ..length = const Duration(seconds: 6);
       body.raise();
-      await tester.pump(const Duration(seconds: 3));
-      expect(speaker.spoken.last, seatedArmRaiseExercise.instructions);
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 7));
       expect(speaker.spoken, isNot(contains('One.')));
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 7));
@@ -915,10 +1076,10 @@ void main() {
     testWidgets('can be turned off and on from the session', (tester) async {
       final MotionCoachPreferences preferences = MotionCoachPreferences();
       await open(tester, preferences: preferences);
-      await tester.tap(find.text('Voice on'));
+      speaker.spoken.clear();
+      await tester.tap(find.byType(MotionVoiceButton));
       await tester.pump();
       expect(preferences.speechEnabled, isFalse);
-      expect(find.text('Voice off'), findsOneWidget);
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -927,7 +1088,7 @@ void main() {
       await tester.tap(find.byTooltip('Pause session'));
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.text('Voice off'));
+      await tester.tap(find.byType(MotionVoiceButton));
       await tester.pump();
       expect(preferences.speechEnabled, isTrue);
     });
@@ -949,7 +1110,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await open(tester, preferences: preferences);
         await startByHand(tester, body);
-        body.raise(size: 34, stepMs: 500);
+        body.raise(size: 85, stepMs: 340);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 800));
         expect(
@@ -957,7 +1118,7 @@ void main() {
           speaks
               ? isEmpty
               : containsAll(<Matcher>[
-                  startsWith('Raise your arms a little higher'),
+                  startsWith('Keep your arms a little straighter'),
                   equals('1 of 5 repetitions'),
                 ]),
         );
@@ -971,27 +1132,40 @@ void main() {
       final SemanticsHandle handle = tester.ensureSemantics();
       await open(tester);
       await startByHand(tester, body);
-      for (final String name in <String>[
-        'Pause session',
-        'Close session',
-        'Guide, show instructions',
-      ]) {
+      for (final String name in <String>['Pause session', 'Close session']) {
         expect(
           tester.getSemantics(find.bySemanticsLabel(name)),
           matchesSemantics(
             label: name,
             isButton: true,
-            hasEnabledState: name != 'Guide, show instructions',
-            isEnabled: name != 'Guide, show instructions',
+            hasEnabledState: true,
+            isEnabled: true,
             hasTapAction: true,
             hasFocusAction: true,
             isFocusable: true,
           ),
         );
       }
-      await tester.tap(find.bySemanticsLabel('Guide, show instructions'));
-      await tester.pump();
-      expect(find.text(seatedArmRaiseExercise.instructions), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a screen reader comes to the words before the controls', (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await open(tester);
+      await startByHand(tester, body);
+      expect(
+        tester.semantics.simulatedAccessibilityTraversal().map(
+          (SemanticsNode node) => node.label,
+        ),
+        containsAllInOrder(<String>[
+          'Raise your arms',
+          '0 of 5 repetitions',
+          'Pause session',
+          'Finish',
+        ]),
+      );
       handle.dispose();
     });
 
@@ -1002,7 +1176,6 @@ void main() {
         ..physicalSize = const Size(402, 874)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.runAsync(library.loadGuidePoses);
       await open(tester);
       await startByHand(tester, body);
       body.wait(20);
@@ -1019,34 +1192,32 @@ void main() {
       }
       debugOnRebuildDirtyWidget = null;
       debugOnProfilePaint = null;
-      expect(rebuilt, isEmpty);
-      // The joints, the ring, and the guide figure, with their boundaries.
+      // The words change once, when the arms are at the top.
+      expect(rebuilt.where((String name) => name == 'MotionHeadline'), isEmpty);
+      // The ring and the figure, with their boundaries.
       expect(painted / frames, lessThan(8));
     });
 
-    testWidgets('moves the gauge without rebuilding the screen', (
-      tester,
-    ) async {
+    testWidgets('fills the ring without rebuilding the screen', (tester) async {
       await open(tester);
       await startByHand(tester, body);
       body
         ..wait(6)
-        ..lift(30);
+        ..lift(20);
       await tester.pump();
 
       final MotionSessionView view = tester.widget(
         find.byType(MotionSessionView),
       );
-      final ValueNotifier<MotionGauge> gauge = view.controller.gauge;
-      final List<double> progress = <double>[];
-      gauge.addListener(() => progress.add(gauge.value.progress));
-      final double before = gauge.value.progress;
-      body.lift(60);
+      final ValueNotifier<double> fill = view.controller.fill;
+      final List<double> seen = <double>[];
+      fill.addListener(() => seen.add(fill.value));
+      final double before = fill.value;
+      body.lift(36);
       await tester.pump();
 
-      expect(progress, hasLength(6));
-      expect(progress.last, greaterThan(before + 0.3));
-      expect(gauge.value.guide, greaterThan(0));
+      expect(seen, isNotEmpty);
+      expect(seen.last, greaterThan(before));
       expect(
         tester.widget(find.byType(MotionSessionView)),
         same(view),
@@ -1054,51 +1225,54 @@ void main() {
       );
     });
 
-    testWidgets('lights the mark at the full range until the return', (
-      tester,
-    ) async {
+    testWidgets('the instruction follows the movement', (tester) async {
       await open(tester);
       await startByHand(tester, body);
-      body.wait(6);
-      final gauge = tester
-          .widget<MotionSessionView>(find.byType(MotionSessionView))
-          .controller
-          .gauge;
+      body.wait(10);
+      await tester.pump();
+      expect(headline('Raise your arms'), findsOneWidget);
       body.lift(60);
-      expect(gauge.value.reached, isFalse);
-      body.lift(115);
-      expect(gauge.value.reached, isTrue);
-      body.lift(40);
-      expect(gauge.value.progress, lessThan(1));
-      expect(gauge.value.reached, isTrue);
+      await tester.pump();
+      expect(headline('Raise your arms'), findsOneWidget);
+      for (int frame = 0; frame < 20; frame += 1) {
+        body.hold(85, 60);
+      }
+      await tester.pump();
+      expect(headline('Lower your arms'), findsOneWidget);
       body.lift(10);
-      body.wait(12);
-      expect(gauge.value.reached, isFalse);
+      body.wait(20);
+      await tester.pump();
+      expect(find.text('1'), findsOneWidget);
     });
 
-    testWidgets('shows a short correction and says the whole sentence', (
+    testWidgets('a suggestion is one sentence while the person rests', (
       tester,
     ) async {
       await open(tester);
       await startByHand(tester, body);
-      body.raise(size: 34, stepMs: 500);
+      body.raise(size: 85, stepMs: 500);
       await tester.pump();
       const String sentence =
-          'Raise your arms a little higher, if comfortable.';
-      expect(find.text('Higher'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^$sentence')), findsOneWidget);
-      // The correction takes the place of the number.
-      expect(speaker.spoken.last, sentence);
-      expect(speaker.spoken, isNot(contains('One.')));
+          'Keep your arms a little straighter, if comfortable';
+      expect(headline(sentence), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
-      // Nothing covers the person while they move.
-      expect(find.byType(MotionPoseCompare), findsNothing);
+      // It gives way when the next movement begins.
+      body.wait(15);
+      body.lift(28);
+      await tester.pump();
+      expect(headline(sentence), findsNothing);
+      expect(headline('Raise your arms'), findsOneWidget);
+    });
 
-      // The whole sentence and the picture wait for a pause at the phone.
+    testWidgets('a pause shows no suggestion', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise(size: 85, stepMs: 340);
+      await tester.pump();
       await tester.tap(find.byTooltip('Pause session'));
       await tester.pump();
       await tester.pump();
-      expect(find.textContaining(sentence), findsOneWidget);
+      expect(find.textContaining('if comfortable'), findsNothing);
     });
 
     testWidgets('says that tracking was lost and what to do', (tester) async {
@@ -1106,26 +1280,17 @@ void main() {
       await startByHand(tester, body);
       body
         ..raise()
-        ..wait(6, wellFramed: false);
+        ..wait(60, wellFramed: false);
       await tester.pump();
-      expect(find.text('Farther away'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel(
-          'Move farther from the phone to show your face. '
-          'Counting is paused.',
-        ),
-        findsOneWidget,
-      );
+      const String help = 'Move farther from the phone to show your hips';
+      expect(headline(help), findsOneWidget);
       expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(
-        speaker.spoken.last,
-        'Move farther from the phone to show your face',
-      );
+      expect(speaker.spoken.last, help);
 
-      body.wait(8);
+      body.wait(50);
       await tester.pump();
-      expect(find.text('Farther away'), findsNothing);
+      expect(headline(help), findsNothing);
       expect(find.text('Counting is paused.'), findsNothing);
       expect(find.text('1'), findsOneWidget);
     });
@@ -1135,16 +1300,12 @@ void main() {
       await silent.setSpeechEnabled(false);
       await open(tester, preferences: silent);
       await startByHand(tester, body);
-      body.wait(2400);
+      body.wait(2600);
       await tester.pump();
-      expect(find.text('Ending'), findsNothing);
-      body.wait(120);
+      expect(headline('This exercise will end soon'), findsNothing);
+      body.wait(200);
       await tester.pump();
-      expect(find.text('Ending'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('This exercise will end soon'),
-        findsOneWidget,
-      );
+      expect(headline('This exercise will end soon'), findsOneWidget);
       expect(speaker.spoken, isEmpty);
     });
 
@@ -1154,13 +1315,13 @@ void main() {
       await open(tester);
       await startByHand(tester, body);
       // The clock runs on frames, and a gap between them stops it.
-      body.wait(2520);
+      body.wait(2800);
       await tester.pump();
       expect(
-        speaker.spoken.where((String line) => line.startsWith('Thirty')),
+        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
         hasLength(1),
       );
-      body.wait(520);
+      body.wait(300);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
@@ -1295,20 +1456,6 @@ void main() {
       expect(await resumed, isTrue);
       expect(drivers.single.resumeCalls, 1);
     });
-  });
-
-  test('the engine tells the gauge where the guide would be', () {
-    const LiveMotionState moving = LiveMotionState(
-      phase: LiveExercisePhase.goingOut,
-      fill: 0.9,
-      progress: 1.3,
-      referencePhase: 0.25,
-      referenceProgress: 0.6,
-    );
-    final MotionGauge gauge = MotionGauge.fromMotion(moving, MotionGauge.idle);
-    expect(gauge.progress, 1);
-    expect(gauge.guide, 0.6);
-    expect(gauge.reached, isTrue);
   });
 }
 

@@ -259,7 +259,7 @@ void writeRoutine(String id, String name, List<String> exercises) {
       for (int index = 0; index < exercises.length; index++)
         {
           'exercise_id': exercises[index],
-          'maximum_duration_s': 60,
+          'maximum_duration_s': 180,
           'rest_duration_s': index == exercises.length - 1 ? 0 : 6,
           'target_repetitions':
               exerciseSpecById(exercises[index]).laterality ==

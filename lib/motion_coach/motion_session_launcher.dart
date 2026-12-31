@@ -11,6 +11,7 @@ import 'motion_routine_catalog.dart';
 import 'motion_session_history.dart';
 import 'motion_session_intro_sheet.dart';
 import 'motion_session_screen.dart';
+import 'motion_tutorial_launcher.dart';
 
 /// Coach one exercise with the camera while recording it, then show the
 /// report. Returns when the person is back.
@@ -21,7 +22,8 @@ Future<void> startMotionExercise(
   MotionSessionHistory? history,
 }) => _guard(context, exercise.exerciseId, () async {
   final source = library ?? MotionReferenceLibrary.shared;
-  if (!await ensureMotionCoachConsent(context)) return;
+  if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
+  if (!await offerMotionTutorial(context, library: source)) return;
   await source.templateFor(exercise.exerciseId);
   if (!context.mounted) return;
   await _present(
@@ -53,6 +55,10 @@ Future<void> startMotionRoutine(
   );
   if (!begin || !context.mounted) return;
   if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
+  if (!await offerMotionTutorial(context, library: source) ||
+      !context.mounted) {
+    return;
+  }
   await _present(
     context,
     (onHandOff) => MotionSessionScreen.routine(

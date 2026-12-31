@@ -39,8 +39,8 @@ class MotionProblem {
     if (error is! CameraException) {
       return const MotionProblem(
         "Couldn't start movement tracking",
-        "The software that estimates your body position didn't load. Try "
-            'again. If the problem continues, close and reopen ParkiWell.',
+        "Motion Coach couldn't get ready to follow your movements. Try again. "
+            "If that doesn't help, close and reopen ParkiWell.",
       );
     }
     return switch (error.code) {
@@ -50,8 +50,8 @@ class MotionProblem {
         const MotionProblem(
           'Camera access is needed',
           'Motion Coach uses the camera to count repetitions. Try again and '
-              'allow access. If no request appears, allow camera access for '
-              'ParkiWell in your device settings.',
+              "allow access. If you don't see a request, allow camera access "
+              'for ParkiWell in your device settings.',
           remedy: MotionRemedy.tryAgainOrSettings,
         ),
       'CameraAccessDenied' ||
@@ -77,8 +77,8 @@ class MotionProblem {
       ),
       _ => const MotionProblem(
         "Couldn't start the camera",
-        "The camera didn't respond. Try again. If the problem continues, "
-            'close and reopen ParkiWell.',
+        "The camera didn't respond. Try again. If that doesn't help, close "
+            'and reopen ParkiWell.',
       ),
     };
   }
@@ -87,8 +87,8 @@ class MotionProblem {
   /// the camera was running.
   static const MotionProblem trackingStopped = MotionProblem(
     'Movement tracking stopped',
-    "Motion Coach can't estimate your body position right now. Try again to "
-        'restart the camera.',
+    "Motion Coach can't follow your movements right now. Try again to restart "
+        'the camera.',
   );
 
   static const MotionProblem turnedOff = MotionProblem(

@@ -1,36 +1,99 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 
+import '../theme/app_icons.dart';
+import '../widgets/adaptive_layout.dart';
 import 'motion_coach_layout.dart';
-import 'motion_session_cue.dart' show MotionSpokenAloud;
+import 'motion_session_message.dart';
+import 'motion_session_words.dart';
 
-/// The panel under the picture. It keeps one height and one arrangement in
-/// every part of a session: a message, then a large number or a name with the
-/// guide beside it. Each thing is therefore always in the same place.
-class MotionSessionPanel extends StatelessWidget {
-  const MotionSessionPanel({
+/// The picture of a session and the words that belong to it.
+///
+/// An upright window has the picture above the words, and a wide one has it
+/// beside them, so the person stays large in both. Everything keeps its place
+/// from the first moment of an exercise to the last.
+class MotionLiveLayout extends StatelessWidget {
+  const MotionLiveLayout({
     super.key,
+    required this.picture,
     required this.headline,
     required this.status,
-    this.side,
-    this.sideShare,
+    this.figure,
   });
 
+  final Widget picture;
+
+  /// The one sentence to act on.
   final Widget headline;
+
+  /// The count, or what to know before there is one.
   final Widget status;
 
-  /// Stands at the end of the row, beside [status].
-  final Widget? side;
+  /// The drawn person beside [status]. Large text takes its place, because the
+  /// words and the count must not shrink for a picture.
+  final Widget? figure;
 
-  /// How much of the row [side] takes, in percent. Null leaves it at its own
-  /// width.
-  final int? sideShare;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (BuildContext context, BoxConstraints box) {
+      final bool isWide = box.maxWidth > box.maxHeight;
+      // A screen reader reads the instruction and the count before the controls
+      // that lie over the picture.
+      final Widget panel = Semantics(
+        sortKey: const OrdinalSortKey(0),
+        explicitChildNodes: true,
+        child: _Panel(
+          sizes: MotionLiveSizes.of(box.biggest),
+          headline: headline,
+          status: status,
+          figure: usesLargeText(context) ? null : figure,
+        ),
+      );
+      final Widget picture = Semantics(
+        sortKey: const OrdinalSortKey(1),
+        explicitChildNodes: true,
+        child: this.picture,
+      );
+      if (!isWide) {
+        return Column(
+          children: <Widget>[
+            Expanded(child: picture),
+            panel,
+          ],
+        );
+      }
+      return Row(
+        children: <Widget>[
+          SizedBox(
+            width: math.min(box.maxWidth * 0.5, box.maxHeight * 0.84),
+            child: picture,
+          ),
+          Expanded(child: Center(child: panel)),
+        ],
+      );
+    },
+  );
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.sizes,
+    required this.headline,
+    required this.status,
+    required this.figure,
+  });
+
+  final MotionLiveSizes sizes;
+  final Widget headline;
+  final Widget status;
+  final Widget? figure;
 
   @override
   Widget build(BuildContext context) {
     final MediaQueryData media = MediaQuery.of(context);
-    final MotionLiveSizes sizes = MotionLiveSizes.of(context);
+    final Widget? figure = this.figure;
     return MediaQuery(
       // The panel has a fixed height, so that everything stays in one place.
       data: media.copyWith(
@@ -44,7 +107,7 @@ class MotionSessionPanel extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(
               12,
               8,
-              12,
+              12 + media.viewPadding.right,
               math.max(media.viewPadding.bottom, 10),
             ),
             child: Column(
@@ -55,38 +118,35 @@ class MotionSessionPanel extends StatelessWidget {
                 const SizedBox(height: 8),
                 SizedBox(
                   height: sizes.row,
-                  child: LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints box) => Row(
-                      children: <Widget>[
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: status,
-                          ),
+                  child: Row(
+                    children: <Widget>[
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 4,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: status,
                         ),
-                        if (side case final Widget side) ...<Widget>[
-                          const SizedBox(width: 12),
-                          if (sideShare case final int share)
-                            SizedBox(
-                              width: (box.maxWidth - 18) * share / 100,
-                              child: side,
-                            )
-                          else
-                            // A long label shrinks before it pushes the number
-                            // out of a narrow phone.
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: box.maxWidth * 0.55,
+                      ),
+                      if (figure != null) ...<Widget>[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 3,
+                          child: ExcludeSemantics(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: motionRaised,
+                                borderRadius: BorderRadius.circular(26),
                               ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: side,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(26),
+                                child: SizedBox.expand(child: figure),
                               ),
                             ),
-                        ],
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ],
@@ -114,6 +174,9 @@ class MotionPictureControls extends StatelessWidget {
 
   static const double _gap = 24;
 
+  /// Room that [end] gets at least.
+  static const double _end = 84;
+
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.bottomCenter,
@@ -123,19 +186,25 @@ class MotionPictureControls extends StatelessWidget {
         padding: const EdgeInsets.all(inset),
         child: SizedBox(
           height: height,
-          child: Row(
-            children: <Widget>[
-              ?start,
-              const SizedBox(width: _gap),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  // A long label shrinks before it comes near the other
-                  // control.
-                  child: FittedBox(fit: BoxFit.scaleDown, child: end),
+          child: LayoutBuilder(
+            // A long label shrinks before it comes near the other control.
+            builder: (BuildContext context, BoxConstraints box) => Row(
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(height, box.maxWidth - _gap - _end),
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: start),
                 ),
-              ),
-            ],
+                const SizedBox(width: _gap),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: end),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -143,152 +212,193 @@ class MotionPictureControls extends StatelessWidget {
   );
 }
 
-/// A headline with no band, for the quiet moments between messages.
-class MotionPlainHeadline extends StatelessWidget {
-  const MotionPlainHeadline({
-    super.key,
-    required this.text,
-    this.maximumSize = MotionLiveSizes.words,
-    this.isSpoken = false,
-  });
-
-  final String text;
-  final double maximumSize;
-
-  /// Whether the coach says something with the same meaning.
-  final bool isSpoken;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: !(isSpoken && MotionSpokenAloud.of(context)),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: MotionFittedText(
-          text,
-          maximumSize: maximumSize,
-          lineHeight: maximumSize > 50 ? 0.96 : 1.12,
-          style: Theme.of(context).textTheme.headlineMedium!.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// A number that is readable from across the room, over its target as dots or
-/// over its unit.
+/// The count, readable from across the room: "2 of 5" as large as the space
+/// allows, and what it counts below.
 class MotionBigNumber extends StatelessWidget {
   const MotionBigNumber({
     super.key,
     required this.value,
-    required this.label,
-    this.target,
-    this.unit,
-  }) : assert(target != null || unit != null);
+    required this.target,
+    this.note,
+  });
 
   final int value;
+  final int target;
 
-  /// How many there are to do, as one dot each.
-  final int? target;
-  final String? unit;
-
-  /// What a screen reader says for the number and what is under it.
-  final String label;
+  /// One more line for someone near the phone.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme theme = Theme.of(context).textTheme;
     final bool still = MediaQuery.disableAnimationsOf(context);
-    final double size = MotionLiveSizes.of(context).count;
+    final TextStyle digits = theme.displayLarge!.copyWith(
+      color: Colors.white,
+      fontSize: 200,
+      // Digits fill about seven tenths of their line.
+      height: 0.76,
+      leadingDistribution: TextLeadingDistribution.even,
+      letterSpacing: -4,
+      fontWeight: FontWeight.w900,
+    );
     return Semantics(
       liveRegion: !MotionSpokenAloud.of(context),
       container: true,
-      label: label,
+      label: <String>[countOf(value, target), ?note].join('. '),
       excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            AnimatedSwitcher(
-              duration: Duration(milliseconds: still ? 0 : 260),
-              switchInCurve: Curves.easeOutBack,
-              transitionBuilder: (Widget child, Animation<double> animation) =>
-                  ScaleTransition(
-                    scale: Tween<double>(begin: 0.6, end: 1).animate(animation),
-                    child: FadeTransition(opacity: animation, child: child),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Flexible(
+            child: FittedBox(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  AnimatedSwitcher(
+                    duration: Duration(milliseconds: still ? 0 : 260),
+                    switchInCurve: Curves.easeOutBack,
+                    transitionBuilder:
+                        (Widget child, Animation<double> animation) =>
+                            ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.6,
+                                end: 1,
+                              ).animate(animation),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            ),
+                    child: Text(
+                      '$value',
+                      key: ValueKey<int>(value),
+                      textScaler: TextScaler.noScaling,
+                      style: digits,
+                    ),
                   ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'of $target',
+                    textScaler: TextScaler.noScaling,
+                    style: digits.copyWith(
+                      fontSize: 70,
+                      letterSpacing: -1,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // One line each, so that the number keeps its size.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              repetitionCount(target).substring('$target '.length),
+              style: theme.headlineLarge!.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
+          ),
+          if (note case final String note)
+            FittedBox(
+              fit: BoxFit.scaleDown,
               child: Text(
-                '$value',
-                key: ValueKey<int>(value),
-                textScaler: TextScaler.noScaling,
-                style: theme.displayLarge!.copyWith(
-                  color: Colors.white,
-                  fontSize: size,
-                  // Digits fill about seven tenths of their line.
-                  height: 0.8,
-                  leadingDistribution: TextLeadingDistribution.even,
-                  letterSpacing: -4,
-                  fontWeight: FontWeight.w900,
+                note,
+                style: theme.titleSmall!.copyWith(
+                  color: Colors.white.withValues(alpha: 0.9),
                 ),
               ),
             ),
-            SizedBox(height: size * 0.05),
-            if (target case final int target)
-              _TargetDots(done: value, target: target)
-            else
-              Text(
-                unit!,
-                textScaler: TextScaler.noScaling,
-                style: theme.headlineSmall!.copyWith(
-                  color: Colors.white.withValues(alpha: 0.86),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
 }
 
-/// One dot for each repetition to do, filled for each one done.
-class _TargetDots extends StatelessWidget {
-  const _TargetDots({required this.done, required this.target});
+/// Something to know near the phone: a short title, a sentence, and up to two
+/// buttons.
+class MotionStatus extends StatelessWidget {
+  const MotionStatus({
+    super.key,
+    required this.title,
+    this.body,
+    this.isDone = false,
+    this.actions = const <Widget>[],
+  });
 
-  final int done;
-  final int target;
+  final String title;
+  final String? body;
 
-  static const double _dot = 22;
-  static const double _gap = 9;
+  /// Puts a check mark before [title].
+  final bool isDone;
+  final List<Widget> actions;
+
+  /// Below this height, the sentence needs the room of the title.
+  static const double _low = 150;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    // More than five dots take a second line, so they stay large.
-    width: (_dot + _gap) * (target > 5 ? (target + 1) ~/ 2 : target),
-    child: Wrap(
-      spacing: _gap,
-      runSpacing: _gap - 3,
-      children: <Widget>[
-        for (int index = 0; index < target; index += 1)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: index < done ? motionFollow : null,
-              border: Border.all(
-                color: index < done ? motionFollow : Colors.white,
-                width: 3,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (BuildContext context, BoxConstraints box) {
+      final TextTheme theme = Theme.of(context).textTheme;
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (isDone || body == null || box.maxHeight >= _low)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (isDone) ...<Widget>[
+                  const Icon(
+                    AppIcons.checkCircle,
+                    size: 28,
+                    color: motionFollow,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.titleLarge!.copyWith(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          if (body case final String body) ...<Widget>[
+            const SizedBox(height: 6),
+            Flexible(
+              flex: 2,
+              child: MotionFittedText(
+                body,
+                maximumSize: MediaQuery.textScalerOf(context).scale(19),
+                style: theme.titleMedium!.copyWith(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            child: const SizedBox.square(dimension: _dot),
-          ),
-      ],
-    ),
+          ],
+          for (final Widget action in actions) ...<Widget>[
+            const SizedBox(height: 10),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: action,
+              ),
+            ),
+          ],
+        ],
+      );
+    },
   );
 }
 
@@ -323,5 +433,22 @@ class MotionCapsuleButton extends StatelessWidget {
       textStyle: Theme.of(context).textTheme.titleLarge,
     ),
     child: Text(label, textAlign: TextAlign.center),
+  );
+}
+
+/// The largest control during a session, because it is the one a person may
+/// need at once.
+class MotionPauseButton extends StatelessWidget {
+  const MotionPauseButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => MotionRoundButton(
+    icon: AppIcons.pause,
+    label: 'Pause session',
+    color: motionAction,
+    dimension: MotionPictureControls.height,
+    onPressed: onPressed,
   );
 }
