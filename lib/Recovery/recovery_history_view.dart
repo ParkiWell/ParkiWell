@@ -10,6 +10,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/edge_text_button.dart';
@@ -117,7 +118,7 @@ class _RecoveryHistoryViewState extends State<RecoveryHistoryView> {
   /// The number of rows. A session of the weekly goal can stand for several
   /// exercises, so the rows have a word of their own.
   static String _activityCount(int count) =>
-      count == 1 ? '1 activity' : '$count activities';
+      counted(count, 'activity', 'activities');
 
   void _openResults() {
     HapticUtils.lightImpact();

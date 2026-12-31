@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/choice_row.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
@@ -32,7 +33,7 @@ enum SessionLength {
 }
 
 /// "1 video" or "13 videos".
-String videoCount(int count) => count == 1 ? '1 video' : '$count videos';
+String videoCount(int count) => counted(count, 'video');
 
 /// What a person looks for in a library. Every part narrows the list.
 class LibraryFilter {

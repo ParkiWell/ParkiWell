@@ -20,6 +20,7 @@ import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/services/set_aside.dart';
+import 'package:parkiwell/utils/words.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -485,8 +486,7 @@ class RecordSync {
       // Quarantined after repeated server rejections: unblocks the rest
       // of the journal, but the loss must never be silent.
       await _status.markFailure(
-        '$deadLettered ${deadLettered == 1 ? 'change' : 'changes'} could '
-        'not be synced',
+        '${counted(deadLettered, 'change')} could not be synced',
       );
     } else if (_queue.engine.pendingCount == 0) {
       await _status.markSuccess('All changes synced');

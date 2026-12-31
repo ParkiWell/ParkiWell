@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart' show TextActionButton;
@@ -100,7 +101,7 @@ class CommunityPostTile extends StatelessWidget {
                   },
                   semanticLabel:
                       '${post.isLiked ? 'Unlike' : 'Like'}, '
-                      '${post.likes} ${post.likes == 1 ? 'like' : 'likes'}',
+                      '${counted(post.likes, 'like')}',
                   color: post.isLiked ? colors.primary : colors.textSecondary,
                   bounce: post.isLiked,
                   isQuiet: true,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show GroupedRow;
 import '../widgets/liquid_glass.dart';
@@ -53,7 +54,7 @@ class PracticeCalendar extends StatelessWidget {
     final count = practiced.length;
     final headline = count == 0
         ? 'No practice days'
-        : '$count practice ${count == 1 ? 'day' : 'days'}';
+        : counted(count, 'practice day');
     final sessions = weeks.fold(0, (sum, week) => sum + week.done);
     final period = count == 0
         ? 'No sessions in the last ${weeks.length} weeks'

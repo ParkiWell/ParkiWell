@@ -100,17 +100,13 @@ class _RemindersBuilderState extends State<RemindersBuilder> {
 
 /// The way to the reminders, with their state.
 class RemindersRow extends StatelessWidget {
-  const RemindersRow({super.key, this.describe});
-
-  /// Says what the state means for the thing on this page.
-  final String Function(Reminders reminders)? describe;
+  const RemindersRow({super.key});
 
   @override
   Widget build(BuildContext context) => RemindersBuilder(
     builder: (context, reminders) => ValueRow(
       title: 'Medication reminders',
       value: reminders?.state.label,
-      subtitle: reminders == null ? null : describe?.call(reminders),
       onTap: () => openSettingsPage<void>(context, const RemindersPage()),
     ),
   );

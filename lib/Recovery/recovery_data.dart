@@ -11,6 +11,7 @@ import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
+import '../utils/words.dart';
 
 export '../services/practice_suggestion.dart' show sessionMinutes;
 
@@ -109,8 +110,7 @@ String sessionThumbnailUrl(String videoId) =>
     'https://img.youtube.com/vi/$videoId/hqdefault.jpg';
 
 /// "1 minute" or "35 minutes".
-String minutesLabel(int minutes) =>
-    '$minutes ${minutes == 1 ? 'minute' : 'minutes'}';
+String minutesLabel(int minutes) => counted(minutes, 'minute');
 
 /// "Completed once", "Completed twice", or "Completed 5 times".
 String completionLabel(int count) => switch (count) {

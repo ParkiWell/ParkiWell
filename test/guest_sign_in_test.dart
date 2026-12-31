@@ -6,6 +6,7 @@ import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -306,12 +307,13 @@ void main() {
 
     server.rows.clear();
     expect(await signIn('ben'), isTrue);
-    await singleton.updateLogEntryById(
-      singleton.logIDs.single,
-      '09:00, 1 July 2026',
-      'Tremor',
-      'Severe',
-    );
+    await singleton.saveLogs({
+      singleton.logIDs.single: SymptomRow.of(
+        time: '09:00, 1 July 2026',
+        symptom: 'Tremor',
+        severity: 'Severe',
+      ),
+    });
     await singleton.updateScheduleEntryById(
       singleton.scheduleIDs.single,
       'Levodopa',

@@ -16,7 +16,6 @@ class EmptyState extends StatelessWidget {
     required this.body,
     this.actionLabel,
     this.onAction,
-    this.icon,
     this.isPrimary = true,
   });
 
@@ -24,7 +23,6 @@ class EmptyState extends StatelessWidget {
   final String body;
   final String? actionLabel;
   final VoidCallback? onAction;
-  final IconData? icon;
 
   /// False when the screen has another main action.
   final bool isPrimary;
@@ -46,7 +44,6 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: AppSpace.s4),
           ModernButton(
             text: actionLabel!,
-            icon: icon,
             isOutlined: !isPrimary,
             onPressed: onAction ?? () {},
           ),
