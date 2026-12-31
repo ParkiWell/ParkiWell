@@ -29,9 +29,6 @@ class WeekRows extends StatelessWidget {
   final DateTime now;
   final ValueChanged<TabView> onOpen;
 
-  static String _practice(int done, int goal) =>
-      done == 0 && goal == 0 ? 'No sessions yet' : goalStatus(done, goal);
-
   (String title, String facts, TabView view)? _wordsOf(CareFocus area) =>
       switch (area) {
         CareFocus.medications =>
@@ -55,12 +52,12 @@ class WeekRows extends StatelessWidget {
         ),
         CareFocus.movement => (
           'Movement practice',
-          _practice(plan.week.movementDone, plan.week.movementGoal),
+          goalStatus(plan.week.movementDone, plan.week.movementGoal),
           TabView.practicePlan,
         ),
         CareFocus.speech => (
           'Speech practice',
-          _practice(plan.week.speechDone, plan.week.speechGoal),
+          goalStatus(plan.week.speechDone, plan.week.speechGoal),
           TabView.practicePlan,
         ),
       };

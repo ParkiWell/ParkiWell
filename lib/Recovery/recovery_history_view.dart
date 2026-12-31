@@ -188,7 +188,7 @@ class _RecoveryHistoryViewState extends State<RecoveryHistoryView> {
         onAction: widget.onShowPlan,
       ),
       const SizedBox(height: AppSpace.s2),
-      TextActionButton(text: 'Log a session', onPressed: widget.onLog),
+      TextActionButton(text: logActivityLabel, onPressed: widget.onLog),
     ],
   );
 

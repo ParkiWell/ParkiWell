@@ -21,16 +21,12 @@ class SessionCompletionBar extends StatefulWidget {
   /// A button for what to do next, shown with the confirmation.
   final Widget? next;
 
-  /// False while the page has a more important action.
-  final bool isMain;
-
   const SessionCompletionBar({
     super.key,
     required this.title,
     required this.onLog,
     this.timesRecorded,
     this.next,
-    this.isMain = true,
   });
 
   @override
@@ -74,7 +70,8 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
               text: 'Mark as complete',
               icon: AppIcons.check,
               width: double.infinity,
-              isOutlined: !widget.isMain,
+              // The video itself is the main thing on its page.
+              isOutlined: true,
               onPressed: _handleLog,
             )
           : StatusCard(

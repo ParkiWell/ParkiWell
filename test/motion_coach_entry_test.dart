@@ -104,7 +104,7 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      for (final text in ['Motion Coach', 'Log a session']) {
+      for (final text in ['Motion Coach', 'Log an activity']) {
         await tester.scrollUntilVisible(
           find.text(text),
           160,

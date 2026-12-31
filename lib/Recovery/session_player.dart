@@ -170,8 +170,6 @@ class SessionPlayerPage extends StatelessWidget {
                   timesRecorded: (day) =>
                       timesRecordedOn(Singleton(), session.videoId, day),
                   next: next,
-                  // A video that did not load offers "Try again" first.
-                  isMain: controller != null || kIsWeb,
                 ),
               ...extras,
             ],

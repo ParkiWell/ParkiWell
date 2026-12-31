@@ -93,10 +93,13 @@ enum HistoryKind {
   bool get isMeasured => group == HistoryGroup.motionCoach;
 }
 
+/// Leads to the form for something that was done away from the app.
+const String logActivityLabel = 'Log an activity';
+
 /// Says why several exercises raise a count by one.
 const String exerciseCountRule =
-    'Motion Coach exercises you complete on the same day count as one movement '
-    'session.';
+    'Motion Coach exercises you do on the same day count as one session. Each '
+    'video or activity you log, such as a walk, counts as its own session.';
 
 /// Says what YouTube receives, in the words of the Privacy Policy. A list loads
 /// pictures from YouTube, and a session page loads its player.

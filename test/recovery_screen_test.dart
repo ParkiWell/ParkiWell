@@ -362,7 +362,7 @@ void main() {
     singleton.notifyListenersSafe();
     await tester.pumpAndSettle();
     expect(find.text('1 session'), findsOneWidget);
-    expect(find.text('No goal'), findsOneWidget);
+    expect(find.text('No sessions yet'), findsOneWidget);
   });
 
   testWidgets('extra movement leaves the speech goal open', (tester) async {

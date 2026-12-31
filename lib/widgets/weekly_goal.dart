@@ -13,13 +13,13 @@ String sessionCount(int count) => counted(count, 'session');
 bool isGoalReached(int done, int goal) => goal > 0 && done >= goal;
 
 /// Sessions done against a goal: "2 of 4 sessions", "6 sessions. Goal reached.",
-/// or "No goal".
+/// or "No sessions yet".
 String goalStatus(int done, int goal) => isGoalReached(done, goal)
     ? '${sessionCount(done)}. Goal reached.'
     : _goalCount(done, goal);
 
 String _goalCount(int done, int goal) {
-  if (goal == 0 && done == 0) return 'No goal';
+  if (goal == 0 && done == 0) return 'No sessions yet';
   return goal == 0 || isGoalReached(done, goal)
       ? sessionCount(done)
       : '$done of ${sessionCount(goal)}';
