@@ -21,10 +21,8 @@ final class ReferenceMotion {
     required this.exerciseId,
     required this.displayName,
     required this.provenance,
-    required this.sourceTitle,
     required this.romDeg,
     required this.tempoS,
-    required this.timing,
     required this.primarySignal,
     required this.samplingHz,
     required this.series,
@@ -54,10 +52,6 @@ final class ReferenceMotion {
         ? ReferenceProvenance.measuredFootage
         : ReferenceProvenance.draftModel;
     final List<double> primarySeries = series[primary]!;
-    final List<double> timestampsMs = <double>[
-      for (int index = 0; index < primarySeries.length; index += 1)
-        1000 * index / samplingHz,
-    ];
     // The reference is timed like a person's repetition, between the crossings
     // of the same share of its own range.
     final double low = primarySeries.reduce(math.min);
@@ -71,11 +65,8 @@ final class ReferenceMotion {
       exerciseId: template['exercise_id'] as String? ?? '',
       displayName: template['display_name'] as String? ?? '',
       provenance: provenance,
-      sourceTitle:
-          (review?['source'] as Map<String, Object?>?)?['title'] as String?,
       romDeg: romDeg,
       tempoS: tempoS,
-      timing: measurePhases(primarySeries, timestampsMs),
       primarySignal: primary,
       samplingHz: samplingHz,
       series: series,
@@ -85,14 +76,10 @@ final class ReferenceMotion {
   final String exerciseId;
   final String displayName;
   final ReferenceProvenance provenance;
-
-  /// Title of the source video, when the reference was measured.
-  final String? sourceTitle;
   final double romDeg;
 
   /// Seconds between leaving rest and being back.
   final double tempoS;
-  final PhaseTiming? timing;
   final String primarySignal;
   final double samplingHz;
 
@@ -112,9 +99,6 @@ final class ReferenceMotion {
   /// resting foot depends on the shoe and says nothing about how far it moved.
   bool isReachedBy(double angle) =>
       specFor(this).comparesTop && angle >= topDeg - 0.1 * romDeg;
-
-  /// Seconds of one repetition.
-  double get durationS => series[primarySignal]!.length / samplingHz;
 }
 
 /// Registered specification behind a reference.

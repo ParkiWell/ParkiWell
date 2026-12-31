@@ -70,7 +70,8 @@ void main() {
         '${(clock.elapsedMilliseconds / 1000 / seconds).toStringAsFixed(2)} '
         's per video second, '
         'problem ${video.framingProblemFor(spec)?.name}, '
-        'engine ${result.repCount} reps ${result.sessionConfidence} '
+        'engine ${result.comparison.countedRepetitions} reps '
+        '${result.comparison.confidence.name} '
         '${result.reasonCodes}',
       );
 

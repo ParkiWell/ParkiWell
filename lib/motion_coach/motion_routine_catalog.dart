@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import 'motion_routine_controller.dart' show withFullRests;
@@ -12,7 +11,6 @@ class MotionRoutineDescription {
     required this.routineAssetId,
     required this.title,
     required this.approximateMinutes,
-    required this.icon,
     required this.requiresStanding,
   });
 
@@ -22,7 +20,6 @@ class MotionRoutineDescription {
 
   /// The result of [estimatedRoutineMinutes], which a test compares with it.
   final int approximateMinutes;
-  final IconData icon;
 
   /// Surfaced up front because a standing step needs a stable chair, more
   /// space, and a phone placed further back.
@@ -42,7 +39,6 @@ const MotionRoutineDescription seatedFoundationRoutine =
       routineAssetId: 'seated_foundation_v1',
       title: 'Seated basics',
       approximateMinutes: 5,
-      icon: Icons.event_seat_rounded,
       requiresStanding: false,
     );
 
@@ -50,7 +46,6 @@ const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   routineAssetId: 'full_body_v1',
   title: 'Full body',
   approximateMinutes: 3,
-  icon: Icons.accessibility_new_rounded,
   requiresStanding: true,
 );
 
@@ -58,7 +53,6 @@ const MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
   routineAssetId: 'seated_mobility_v1',
   title: 'Seated mobility',
   approximateMinutes: 5,
-  icon: Icons.chair_alt_rounded,
   requiresStanding: false,
 );
 
@@ -67,7 +61,6 @@ const MotionRoutineDescription supportedMovementRoutine =
       routineAssetId: 'supported_movement_v1',
       title: 'Supported standing',
       approximateMinutes: 3,
-      icon: Icons.accessibility_rounded,
       requiresStanding: true,
     );
 

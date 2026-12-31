@@ -54,24 +54,15 @@ enum MotionExerciseClinicalStatus { development, clinicianApproved }
 /// figure shows every exercise, so none of them depends on a video.
 class MotionExerciseVideoSegment {
   const MotionExerciseVideoSegment({
-    required this.segmentId,
     required this.videoId,
-    required this.sourceTitle,
-    required this.sourceAttribution,
-    required this.sourceReviewDate,
     required this.startSeconds,
     required this.endSeconds,
     required this.demonstrationRepetitions,
   }) : assert(startSeconds >= 0),
        assert(endSeconds > startSeconds),
-       assert(demonstrationRepetitions > 0),
-       assert(sourceReviewDate.length == 10);
+       assert(demonstrationRepetitions > 0);
 
-  final String segmentId;
   final String videoId;
-  final String sourceTitle;
-  final String sourceAttribution;
-  final String sourceReviewDate;
   final int startSeconds;
   final int endSeconds;
   final int demonstrationRepetitions;
@@ -306,13 +297,11 @@ final Map<String, MotionExerciseDefinition> _manualExercises =
         'motion:${manualExerciseId(exercise)}': exercise,
     };
 
+/// From "Parkinson's Disease Exercises: Sit 'n' Fit" of the Parkinson's
+/// Foundation on YouTube, reviewed on July 19, 2026.
 const MotionExerciseVideoSegment sitNFitArmRaiseSegment =
     MotionExerciseVideoSegment(
-      segmentId: 'sit_n_fit_seated_arm_raise_32_55',
       videoId: 'AZV3_NfcpVs',
-      sourceTitle: "Parkinson's Disease Exercises: Sit 'n' Fit",
-      sourceAttribution: "Parkinson's Foundation (YouTube)",
-      sourceReviewDate: '2026-07-19',
       startSeconds: 32,
       endSeconds: 55,
       demonstrationRepetitions: 3,

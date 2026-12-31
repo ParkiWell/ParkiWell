@@ -183,12 +183,10 @@ final class RoutineStepStarted extends RoutineSessionEvent {
   const RoutineStepStarted({
     required this.stepIndex,
     required this.exerciseId,
-    required this.instruction,
   });
 
   final int stepIndex;
   final String exerciseId;
-  final String instruction;
 }
 
 final class RoutineRepetitionScored extends RoutineSessionEvent {
@@ -286,7 +284,6 @@ final class RoutineSession {
 
   RoutineSessionPhase get phase => _phase;
   int get currentStepIndex => _stepIndex;
-  ExerciseSpec get currentSpec => _specs[_stepIndex];
   LiveExerciseCoach get currentCoach => _coaches[_stepIndex];
   RoutineStepDefinition get currentStep => routine.steps[_stepIndex];
   Map<String, Object?>? get evaluation => _evaluation;
@@ -477,11 +474,9 @@ final class RoutineSession {
   }
 
   RoutineStepStarted _stepStartedEvent() {
-    final ExerciseSpec spec = _specs[_stepIndex];
     return RoutineStepStarted(
       stepIndex: _stepIndex,
-      exerciseId: spec.exerciseId,
-      instruction: spec.instruction,
+      exerciseId: _specs[_stepIndex].exerciseId,
     );
   }
 
