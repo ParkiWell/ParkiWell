@@ -72,10 +72,10 @@ tutorial in four short steps explains how it works. You can also do every
 exercise without the camera. Motion Coach is not a medical assessment.
 
 <p align="center">
-  <img src="marketing/readme/tutorial.jpg" alt="Motion Coach tutorial" width="19%">
-  <img src="marketing/readme/instructor.jpg" alt="The instructor shows a movement" width="19%">
+  <img src="marketing/readme/exercise.jpg" alt="An exercise with its demonstration" width="19%">
+  <img src="marketing/readme/session.jpg" alt="Counting repetitions during an exercise" width="19%">
+  <img src="marketing/readme/report.jpg" alt="Exercise report" width="19%">
   <img src="marketing/readme/suggestion.jpg" alt="A suggestion with a picture" width="19%">
-  <img src="marketing/readme/report.jpg" alt="Session report" width="19%">
   <img src="marketing/readme/comparison.jpg" alt="Video comparison in the report" width="19%">
 </p>
 
