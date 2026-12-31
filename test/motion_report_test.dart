@@ -49,11 +49,12 @@ List<MotionPoseSample> _smallArmRaises() => replaySamples(
   scale: (int ms) => 0.6 * shrinkBetween(11000, 18200, 0.62)(ms),
 );
 
-/// The instructor's arm raises with [landmarks] that the model is unsure of
-/// while [during] holds.
+/// The instructor's arm raises, or [samples], with [landmarks] that the model
+/// is unsure of while [during] holds.
 List<MotionPoseSample> _hiding(
   Set<int> landmarks, {
   bool Function(int ms)? during,
+  List<MotionPoseSample>? samples,
 }) {
   List<MotionPoseLandmark> hide(List<MotionPoseLandmark> points) =>
       <MotionPoseLandmark>[
@@ -69,10 +70,8 @@ List<MotionPoseSample> _hiding(
               : point,
       ];
   return <MotionPoseSample>[
-    for (final MotionPoseSample sample in replaySamples(
-      _armRaise,
-      clearView: true,
-    ))
+    for (final MotionPoseSample sample
+        in samples ?? replaySamples(_armRaise, clearView: true))
       if (during?.call(sample.detection.timestampMs) ?? true)
         MotionPoseSample(
           detection: MotionPoseDetection(
@@ -1111,6 +1110,42 @@ void main() {
       final MotionSessionStep step = history.entries.single.steps.single;
       expect(step.completedRepetitions, all.length);
       expect(step.repetitions, hasLength(all.length - 1));
+    });
+
+    testWidgets('keeps the number of every other repetition', (tester) async {
+      final List<MotionPoseSample> small = _smallArmRaises();
+      final RepetitionComparison first = analyzeMotion(
+        frames: analysisOf(small).frames,
+        template: (await tester.runAsync(
+          () => library.templateFor(_armRaise),
+        ))!,
+      ).comparison.repetitions.first;
+      await openReport(tester, counted: 4);
+      platform.complete(
+        analysisOf(
+          _hiding(
+            <int>{15},
+            during: (int ms) => ms >= first.startMs && ms <= first.endMs,
+            samples: small,
+          ),
+        ),
+      );
+      await settle(tester);
+      final List<ReportRepetition> compared =
+          history.entries.single.report!.repetitions;
+      expect(compared.first.index, 2);
+      // The words under the picture and the button name the same repetition.
+      final Finder picture = find.textContaining('at the peak of the movement');
+      final int number = int.parse(
+        tester.widget<Text>(picture).data!.split(' ')[1],
+      );
+      await tester.tap(find.text('Watch repetition $number'));
+      await settle(tester);
+      expect(find.text('Repetition $number'), findsOneWidget);
+      expect(
+        platform.person.seeks.last.inMilliseconds,
+        compared.singleWhere((rep) => rep.index == number).startMs - 300,
+      );
     });
 
     testWidgets('leaves a report without a comparison', (tester) async {

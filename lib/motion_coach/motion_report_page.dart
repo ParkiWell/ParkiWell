@@ -169,6 +169,9 @@ class _MotionReportPageState extends State<MotionReportPage> {
     final ReportFocus? focus = _findings.focus;
     final List<MotionMeasure> noticed = _findings.noticed;
     final String? change = _change;
+    final int? shown = focus == null || playback == null || comparison == null
+        ? null
+        : repetitionShowing(focus, comparison);
     final String exerciseId = widget.record.steps.first.exerciseId;
     return AppPage(
       title: 'Exercise report',
@@ -230,11 +233,10 @@ class _MotionReportPageState extends State<MotionReportPage> {
                   _Suggestion(
                     advice: _advice,
                     picture: _pictureOf(focus),
-                    repetition:
-                        focus == null || playback == null || comparison == null
+                    number: shown == null
                         ? null
-                        : repetitionShowing(focus, comparison),
-                    onShow: _show,
+                        : report.repetitions[shown].index,
+                    onShow: () => _show(shown!),
                   ),
                 ],
               )
@@ -527,25 +529,26 @@ class _Suggestion extends StatelessWidget {
   const _Suggestion({
     required this.advice,
     required this.picture,
-    required this.repetition,
+    required this.number,
     required this.onShow,
   });
 
   final String advice;
   final Widget? picture;
 
-  /// Index of the repetition in the video that shows what the advice is about.
-  final int? repetition;
-  final ValueChanged<int> onShow;
+  /// The repetition in the video that shows what the advice is about, by its
+  /// place in the session. Null without a video.
+  final int? number;
+  final VoidCallback onShow;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final Widget words = Text(advice, style: text.bodyLarge);
-    if (picture == null && repetition == null) return words;
+    if (picture == null && number == null) return words;
     return DecoratedBox(
       // A card with a button stands off the page.
-      decoration: repetition == null
+      decoration: number == null
           ? surfaceDecoration(context)
           : raisedDecoration(context),
       child: Padding(
@@ -558,13 +561,13 @@ class _Suggestion extends StatelessWidget {
               const SizedBox(height: AppSpace.s4),
               picture,
             ],
-            if (repetition case final int index) ...<Widget>[
+            if (number case final int number) ...<Widget>[
               const SizedBox(height: AppSpace.s4),
               ModernButton(
-                text: 'Watch repetition ${index + 1}',
+                text: 'Watch repetition $number',
                 icon: AppIcons.play,
                 isOutlined: true,
-                onPressed: () => onShow(index),
+                onPressed: onShow,
               ),
             ],
           ],
