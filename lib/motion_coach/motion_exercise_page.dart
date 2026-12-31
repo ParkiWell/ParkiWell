@@ -7,6 +7,7 @@ import 'package:motion_engine/motion_engine.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show GroupedRow, GroupedSection;
 import '../widgets/liquid_glass.dart';
@@ -296,8 +297,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                 GroupedRow(
                   title: 'Last time',
                   subtitle: [
-                    '${last.repetitions} '
-                        '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
+                    '${counted(last.repetitions, 'repetition')}, '
                         '${sessionTimeLabel(context, last.completedAt)}',
                     ?suggestionOf(last.record),
                   ].join('\n'),

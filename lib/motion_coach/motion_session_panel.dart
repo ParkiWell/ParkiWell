@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 
 import '../theme/app_icons.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import 'motion_coach_layout.dart';
 import 'motion_session_message.dart';
@@ -270,7 +271,7 @@ class MotionBigNumber extends StatelessWidget {
             SizedBox(height: isLow ? 6 : 10),
             if (note == null || !isLow)
               line(
-                repetitionCount(target).substring('$target '.length),
+                counted(target, 'repetition').substring('$target '.length),
                 isLow ? 24 : 32,
               ),
             if (note != null) line(note, 20),

@@ -10,7 +10,9 @@ import '../settings/coaching_page.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart';
@@ -34,7 +36,6 @@ import 'motion_progress_screen.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_launcher.dart';
 import 'motion_routine_catalog.dart';
-import 'motion_score.dart' show sessionDayLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
@@ -523,8 +524,9 @@ class _ProgressLine extends StatelessWidget {
             if (count >= MotionSessionHistory.maximumEntries)
               'Last $count sessions'
             else
-              count == 1 ? '1 session' : '$count sessions',
-            if (last != null) 'Last session: ${sessionDayLabel(context, last)}',
+              counted(count, 'session'),
+            if (last != null)
+              'Last session: ${shortDayLabel(last.toLocal(), DateTime.now())}',
           ],
           onTap: onTap,
         ),

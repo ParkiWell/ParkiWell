@@ -7,6 +7,7 @@ library;
 
 import 'package:motion_engine/motion_engine.dart';
 
+import '../utils/words.dart';
 import 'motion_exercise_catalog.dart';
 
 /// The lines that belong to no exercise.
@@ -73,11 +74,7 @@ String restLine(MotionExerciseDefinition exercise) =>
 
 /// "2 of 5 repetitions"
 String countOf(int done, int target) =>
-    '$done of $target ${target == 1 ? 'repetition' : 'repetitions'}';
-
-/// "1 repetition", "4 repetitions"
-String repetitionCount(int count) =>
-    '$count ${count == 1 ? 'repetition' : 'repetitions'}';
+    '$done of ${counted(target, 'repetition')}';
 
 /// Both halves of a movement in one line, for someone who moves too fast to
 /// read the two halves in turn.

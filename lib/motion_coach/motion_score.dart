@@ -122,27 +122,7 @@ String sessionTimeLabel(
   DateTime completedAt, {
   DateTime? now,
 }) {
-  final String time = clockTime(context, completedAt.toLocal());
-  return '${sessionDayLabel(context, completedAt, now: now)}, $time';
-}
-
-/// The day of [sessionTimeLabel] alone.
-String sessionDayLabel(
-  BuildContext context,
-  DateTime completedAt, {
-  DateTime? now,
-}) {
-  final MaterialLocalizations words = MaterialLocalizations.of(context);
   final DateTime at = completedAt.toLocal();
-  final DateTime today = now ?? DateTime.now();
-  return DateUtils.isSameDay(at, today)
-      ? 'Today'
-      : DateUtils.isSameDay(
-          at,
-          DateTime(today.year, today.month, today.day - 1),
-        )
-      ? 'Yesterday'
-      : at.year == today.year
-      ? words.formatMediumDate(at)
-      : words.formatShortDate(at);
+  return '${shortDayLabel(at, now ?? DateTime.now())}, '
+      '${clockTime(context, at)}';
 }

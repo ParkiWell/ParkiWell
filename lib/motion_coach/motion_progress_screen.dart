@@ -383,7 +383,7 @@ class _SessionRow extends StatelessWidget {
     final int count = record.completedRepetitions;
     final String when = recordTimeLabel(context, record);
     final List<String> facts = <String>[
-      '$count ${count == 1 ? 'repetition' : 'repetitions'}',
+      counted(count, 'repetition'),
       if (record.endedEarly) 'Ended early',
       if (!record.isMeasured) 'Not measured',
     ];
