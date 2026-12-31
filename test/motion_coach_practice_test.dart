@@ -68,7 +68,7 @@ void main() {
   testWidgets('a finger completes the first two lessons', (tester) async {
     await open(tester);
     await practice(tester);
-    expect(find.text('Fit the instructor inside the outline'), findsOneWidget);
+    expect(find.text('Find the right distance'), findsOneWidget);
     expect(find.text('Next'), findsNothing);
 
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 330));
@@ -106,16 +106,16 @@ void main() {
     await tester.pump();
 
     await raiseAndLower();
-    expect(find.text("Your pace is close to the guide's"), findsOneWidget);
+    expect(find.text("You're moving at a similar pace"), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pump();
 
     await run(tester, 3400);
     await tester.tap(find.text('Raise arms'));
     await run(tester, 2700);
-    expect(find.text('Range of motion increased'), findsOneWidget);
+    expect(find.text('You moved a little farther'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
-    expect(find.textContaining('the pause button'), findsOneWidget);
+    expect(find.textContaining('you can pause at any time'), findsOneWidget);
   });
 
   testWidgets('each lesson can be watched, and a small movement is explained', (
@@ -137,7 +137,7 @@ void main() {
     await tester.tap(find.text('Show me'));
     await run(tester, 4500);
     expect(find.byType(MotionPoseCompare), findsNothing);
-    expect(find.text('Range of motion increased'), findsOneWidget);
+    expect(find.text('You moved a little farther'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);

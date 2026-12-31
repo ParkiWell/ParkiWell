@@ -18,6 +18,7 @@ import 'motion_cue_speaker.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_instructions.dart';
+import 'motion_feedback_copy.dart' show phonePlace, suggestionOf;
 import 'motion_instructor_clip.dart';
 import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
@@ -26,7 +27,7 @@ import 'motion_score.dart' show sessionTimeLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
-/// One exercise: how it looks, how to do it, how to set up, and how to start.
+/// One exercise: how it looks, how to do it, what it takes, and how to start.
 ///
 /// The camera is the main way, and the exercise can also be done without it.
 /// Nothing on this page starts or continues by itself except the figure. The
@@ -166,7 +167,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
             ),
             child: MotionFigurePlayer(
               exercise: _exercise,
-              height:
+              maxHeight:
                   (media.size.height * (usesLargeText(context) ? 0.24 : 0.28) -
                           belowButton / 2)
                       .clamp(150.0, 420.0),
@@ -230,9 +231,15 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           child: WholeWordText(_exercise.shortTitle, style: text.headlineLarge),
         ),
         const SizedBox(height: AppSpace.s1),
-        MetadataLine(_exercise.facts, style: text.bodyMedium),
+        // The list below names the chair.
+        MetadataLine([
+          _exercise.postureLabel,
+          _exercise.rowFacts.first,
+        ], style: text.bodyMedium),
         const SizedBox(height: AppSpace.s4),
         MotionExerciseText(exercise: _exercise),
+        const SizedBox(height: AppSpace.s2),
+        Text(motionStopAdvice, style: text.bodyLarge),
         const SizedBox(height: AppSpace.s1),
         MotionListenButton(
           exercise: _exercise,
@@ -245,12 +252,40 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           _withoutCamera(),
         ],
         gap,
-        const SectionHeading(title: 'Set up'),
+        const SectionHeading(title: "What you'll need"),
         const SizedBox(height: AppSpace.heading),
-        for (final (index, line) in _setup.indexed) ...[
-          if (index > 0) const SizedBox(height: AppSpace.s2),
-          Text(line, style: text.bodyLarge),
+        _BulletList([
+          '${_exercise.equipment.phrase[0].toUpperCase()}'
+              '${_exercise.equipment.phrase.substring(1)}',
+          if (_exercise.isMeasurable) 'A safe place to set up your phone',
+        ]),
+        if (_exercise.posture == MotionExercisePosture.standing) ...[
+          const SizedBox(height: AppSpace.s3),
+          Text(
+            'Keep a hand near something stable, and ask someone to stay close '
+            'if you feel unsteady.',
+            style: text.bodyLarge,
+          ),
         ],
+        gap,
+        SectionHeading(
+          title: _exercise.isMeasurable
+              ? 'With the camera'
+              : 'Without the camera',
+        ),
+        const SizedBox(height: AppSpace.heading),
+        if (_exercise.isMeasurable) ...[
+          Text(phonePlace(_exercise), style: text.bodyLarge),
+          const SizedBox(height: AppSpace.s2),
+          Text(_exercise.framing!, style: text.bodyLarge),
+          const SizedBox(height: AppSpace.s2),
+          Text(_exercise.setupHint, style: text.bodyLarge),
+        ] else
+          Text(
+            "Motion Coach can't follow this exercise with the camera, so it "
+            "won't count repetitions.",
+            style: text.bodyLarge,
+          ),
         gap,
         ListenableBuilder(
           listenable: _history,
@@ -260,10 +295,12 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                   case final last?)
                 GroupedRow(
                   title: 'Last time',
-                  subtitle:
-                      '${last.repetitions} '
-                      '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
-                      '${sessionTimeLabel(context, last.completedAt)}',
+                  subtitle: [
+                    '${last.repetitions} '
+                        '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
+                        '${sessionTimeLabel(context, last.completedAt)}',
+                    ?suggestionOf(last.record),
+                  ].join('\n'),
                 ),
               if (_exercise.isMeasurable) ...[
                 MotionDisclosure.titled(
@@ -272,7 +309,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                 ),
                 GroupedRow(
                   title: 'Analyze a video',
-                  subtitle: 'Use a video of yourself doing this exercise',
+                  subtitle: 'Choose a video of yourself doing this exercise',
                   onTap: motionCoachAvailable && !_busy ? _analyzeVideo : null,
                 ),
               ],
@@ -291,43 +328,30 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     );
   }
 
-  /// What the person needs, where to put the phone, and what it has to see.
-  List<String> get _setup => [
-    if (_exercise.isMeasurable) ...[
-      'You need ${_exercise.equipment.phrase} and a place where your phone can '
-          'stand safely.',
-      ?_exercise.framing,
-      _exercise.setupHint,
-    ] else
-      'You need ${_exercise.equipment.phrase}. The camera cannot measure this '
-          'exercise.',
-    if (_exercise.posture == MotionExercisePosture.standing)
-      'Keep a hand near something stable, and ask someone to stay close if you '
-          'feel unsteady.',
-  ];
-
   Widget _measured(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final reference = _reference;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final measure in _measures) _Measure(text: measure),
-        if (hasMeasuredReference(_exercise.exerciseId))
+        _BulletList(_measures),
+        if (hasMeasuredReference(_exercise.exerciseId)) ...[
+          const SizedBox(height: AppSpace.s3),
           Text(
-            'The movement match score shows how closely your movement matches '
-            'the reference movement, from 0 to 100. It is not a medical '
-            'assessment.',
+            'The match score shows how closely your movements matched the '
+            'guide, from 0 to 100. It is not a medical assessment.',
             style: text.bodyMedium,
           ),
+        ],
         if (reference != null) ...[
           const SizedBox(height: AppSpace.s2),
           Text(
             reference.isMeasured
-                ? 'The reference movement was measured from a video of an '
-                      'instructor.'
-                : 'The reference movement for this exercise is an estimate, '
-                      'so your results are approximate.',
+                ? 'Motion Coach compares your movements with a video '
+                      'demonstration of the exercise.'
+                : 'Motion Coach compares your movements with an estimated '
+                      'guide for this exercise, so your results are '
+                      'approximate.',
             style: text.bodyMedium,
           ),
         ],
@@ -337,15 +361,16 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
 
   /// What the engine measures in this exercise, in the order it matters.
   List<String> get _measures => [
-    'Range of motion compared with the reference movement',
+    'Range of motion compared with the guide',
     switch (_exercise.engineSpec.laterality) {
       ExerciseLaterality.bilateralSync =>
-        'Similarity between your left and right sides',
-      ExerciseLaterality.alternating => 'Switching sides with each repetition',
+        'How similar your left and right sides are',
+      ExerciseLaterality.alternating =>
+        'Whether you switch sides with each repetition',
       ExerciseLaterality.none =>
-        'Return to the starting position after each repetition',
+        'Whether you return to the starting position each time',
     },
-    'Movement pace and smoothness',
+    'Pace and smoothness',
   ];
 
   bool get _usesCamera => motionCoachAvailable && _exercise.isMeasurable;
@@ -377,7 +402,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         )
       else if (_exercise.isMeasurable)
         Text(
-          'Camera sessions are currently unavailable.',
+          "Camera sessions aren't available right now.",
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium,
         ),
@@ -410,32 +435,42 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   );
 }
 
-class _Measure extends StatelessWidget {
-  const _Measure({required this.text});
+class _BulletList extends StatelessWidget {
+  const _BulletList(this.items);
 
-  final String text;
+  final List<String> items;
+
+  static const double _dot = 9;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge!;
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 9),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.colors.movement,
-              shape: BoxShape.circle,
-            ),
-            child: const SizedBox.square(dimension: 9),
+        for (final (index, item) in items.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpace.s3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(top: (line - _dot) / 2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.colors.movement,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox.square(dimension: _dot),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Text(item, style: style)),
+            ],
           ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
-        ),
+        ],
       ],
-    ),
-  );
+    );
+  }
 }

@@ -59,7 +59,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Raise both arms to the side.',
     bothSidesCue: 'Raise both arms together.',
     largerTip:
-        'If comfortable, raise your arms slightly higher before lowering them.',
+        'If it feels comfortable, raise your arms a little higher before lowering them.',
     slowerTip: 'Try raising and lowering your arms at a slower, steadier pace.',
   ),
   'seated_bilateral_forward_reach': ExerciseWording(
@@ -69,7 +69,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Reach both arms forward.',
     bothSidesCue: 'Reach with both arms together.',
     largerTip:
-        'If comfortable, reach slightly farther forward and up before bringing your arms back.',
+        'If it feels comfortable, reach a little farther forward and up before bringing your arms back.',
     slowerTip: 'Try reaching forward and returning at a slower, steadier pace.',
   ),
   'seated_bilateral_elbow_flexion': ExerciseWording(
@@ -79,7 +79,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Bend both elbows.',
     bothSidesCue: 'Bend both elbows together.',
     largerTip:
-        'If comfortable, bring your hands slightly closer to your shoulders, then straighten your arms fully.',
+        'If it feels comfortable, bring your hands a little closer to your shoulders, then straighten your arms fully.',
     slowerTip:
         'Try bending and straightening your elbows at a slower, steadier pace.',
   ),
@@ -90,7 +90,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'March, one knee at a time.',
     bothSidesCue: 'March with both legs in turn.',
     largerTip:
-        'If comfortable, lift each knee slightly higher while sitting tall.',
+        'If it feels comfortable, lift each knee a little higher while sitting tall.',
     slowerTip:
         'Try placing each foot on the floor before lifting the other knee.',
     limbs: 'legs',
@@ -103,7 +103,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Straighten one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
-        'If comfortable, straighten each knee slightly more before lowering your foot.',
+        'If it feels comfortable, straighten each knee a little more before lowering your foot.',
     slowerTip: 'Try lowering each foot more slowly.',
     limbs: 'legs',
     limb: 'leg',
@@ -115,7 +115,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lift both heels.',
     bothSidesCue: 'Lift both heels together.',
     largerTip:
-        'If comfortable, press through the balls of your feet and lift your heels slightly higher.',
+        'If it feels comfortable, press through the balls of your feet and lift your heels a little higher.',
     slowerTip: 'Try lowering your heels slowly until they rest on the floor.',
     limbs: 'feet',
     limb: 'foot',
@@ -127,7 +127,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lift the toes of both feet.',
     bothSidesCue: 'Lift the toes of both feet together.',
     largerTip:
-        'If comfortable, bring your toes slightly closer to your shins while keeping your heels down.',
+        'If it feels comfortable, bring your toes a little closer to your shins while keeping your heels down.',
     slowerTip: 'Try lowering your toes slowly until they rest on the floor.',
     limbs: 'feet',
     limb: 'foot',
@@ -139,7 +139,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lean gently to each side.',
     bothSidesCue: 'Lean to one side, then the other.',
     largerTip:
-        'If comfortable, lean slightly farther to each side while keeping both hips on the chair.',
+        'If it feels comfortable, lean a little farther to each side while keeping both hips on the chair.',
     slowerTip: 'Try pausing upright for one breath between sides.',
     limbs: 'sides',
     limb: 'side',
@@ -151,7 +151,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Turn gently to each side.',
     bothSidesCue: 'Turn to one side, then the other.',
     largerTip:
-        'If comfortable, turn your chest slightly farther while keeping your hips facing forward.',
+        'If it feels comfortable, turn your chest a little farther while keeping your hips facing forward.',
     slowerTip: 'Try pausing at the center for one breath between turns.',
     limbs: 'sides',
     limb: 'side',
@@ -163,7 +163,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Press both hands forward.',
     bothSidesCue: 'Press with both hands together.',
     largerTip:
-        'If comfortable, straighten your elbows slightly more at the end of each press.',
+        'If it feels comfortable, straighten your elbows a little more at the end of each press.',
     slowerTip: 'Try pressing forward and returning at a slower, steadier pace.',
   ),
   'sit_to_stand': ExerciseWording(
@@ -173,7 +173,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Stand up, then sit down.',
     bothSidesCue: 'Use both legs together.',
     largerTip:
-        'If comfortable, straighten your knees fully at the top before sitting back down.',
+        'If it feels comfortable, straighten your knees fully at the top before sitting back down.',
     slowerTip:
         'Rest your hands on the chair if you need to, and lower yourself slowly.',
     limbs: 'legs',
@@ -187,7 +187,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lift one knee at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
-        'Hold your support. If comfortable, lift each knee slightly higher.',
+        'Hold your support. If it feels comfortable, lift each knee a little higher.',
     slowerTip:
         'Hold your support, and place each foot on the floor before lifting the other knee.',
     limbs: 'legs',
@@ -201,7 +201,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Curl one leg at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
-        'Hold your support. If comfortable, bring each heel slightly closer to your seat.',
+        'Hold your support. If it feels comfortable, bring each heel up a little higher behind you.',
     slowerTip: 'Hold your support, and lower each foot slowly to the floor.',
     limbs: 'legs',
     limb: 'leg',
@@ -214,7 +214,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lift one leg to the side.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
-        'Hold your support. If comfortable, lift each leg slightly farther out to the side.',
+        'Hold your support. If it feels comfortable, lift each leg a little farther out to the side.',
     slowerTip:
         'Hold your support, and lower each leg slowly beside the other one.',
     limbs: 'legs',
@@ -228,7 +228,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Lift both heels.',
     bothSidesCue: 'Lift both heels together.',
     largerTip:
-        'Hold your support. If comfortable, lift your heels slightly higher.',
+        'Hold your support. If it feels comfortable, lift your heels a little higher.',
     slowerTip: 'Hold your support, and lower your heels slowly to the floor.',
     limbs: 'feet',
     limb: 'foot',
@@ -241,7 +241,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Reach one leg behind you.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
-        'Hold your support and stay upright. If comfortable, reach each foot slightly farther back.',
+        'Hold your support and stay upright. If it feels comfortable, reach each foot a little farther back.',
     slowerTip: 'Hold your support, and bring each foot back in slowly.',
     limbs: 'legs',
     limb: 'leg',
@@ -254,7 +254,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     expectedCue: 'Bend both knees a little.',
     bothSidesCue: 'Bend both knees together.',
     largerTip:
-        'Hold your support. If comfortable, bend your knees slightly more.',
+        'Hold your support. If it feels comfortable, bend your knees a little more.',
     slowerTip: 'Hold your support, and take one slow breath for each bend.',
     limbs: 'legs',
     limb: 'leg',

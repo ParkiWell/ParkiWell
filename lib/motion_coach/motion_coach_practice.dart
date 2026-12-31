@@ -23,10 +23,10 @@ import 'motion_tutorial_instructor.dart';
 /// What the tutorial teaches, in the order in which a session shows the same
 /// things. It can start at any of them, with or without the camera.
 const List<String> motionTutorialTopics = <String>[
-  'Get into view',
+  'Find the right distance',
   'Follow the ring',
-  'Keep pace with the guide',
-  'Use a suggestion',
+  "Follow the guide's pace",
+  'Try a suggestion',
 ];
 
 /// The lessons, one for each of [motionTutorialTopics].
@@ -207,7 +207,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       _reached = true;
       HapticUtils.mediumImpact();
       if (_lesson == _Lesson.correction && !_demonstrating) {
-        _complete('Range of motion increased');
+        _complete('You moved a little farther');
       }
     }
     if (lift <= 0.12 && _reached) {
@@ -231,7 +231,7 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
       _followed += passed;
     }
     if (_followed >= _togetherSeconds) {
-      _complete("Your pace is close to the guide's");
+      _complete("You're moving at a similar pace");
     }
   }
 
@@ -357,32 +357,28 @@ class _MotionCoachPracticeState extends State<MotionCoachPractice>
   // ----------------------------------------------------------------- layout
 
   String get _headline => switch (_lesson) {
-    _Lesson.place => 'Fit the instructor inside the outline',
+    _Lesson.place => 'Find the right distance',
     _Lesson.ring => "Raise and lower the instructor's arms",
-    _Lesson.pace => 'Move in time with the guide',
+    _Lesson.pace => "Follow the guide's pace",
     _Lesson.correction => 'See how a suggestion works',
   };
 
   /// What to look for in the picture, and what it means in a session.
   String get _explanation => switch (_lesson) {
-    _Lesson.place when _done =>
-      'In a session, stay at this distance while you exercise, so the camera '
-          'can see the areas it measures.',
+    _Lesson.place when _done => 'Stay in view as you exercise.',
     _Lesson.place =>
-      'Tap "Move farther away" or drag the picture down. In a session, move '
-          'farther from the phone until your body fits the outline, so the '
-          'camera can see the areas it measures.',
+      'Tap "Move farther away" or drag the picture down until the instructor '
+          "fits inside the outline. This is how you'll find the right distance "
+          'from your phone.',
     _Lesson.ring =>
-      'The ring shows how far the arms have moved. The check mark at the top '
-          "is the guide's full range. A repetition counts when the arms come "
-          'back down.',
+      'The ring fills as the arms go up. The check mark shows how far the '
+          'guide moves. A repetition counts once the arms are back down.',
     _Lesson.pace =>
-      "The white marker on the ring shows the guide's pace. Raise and lower "
-          'the arms to stay close to it.',
+      "The marker shows the guide's pace. Try to stay close to it, but move at "
+          'a pace that feels comfortable.',
     _Lesson.correction when _done =>
-      'Every suggestion is optional, so stay within a comfortable range. '
-          'During a session, the pause button lets you take a break or end '
-          'early.',
+      'Suggestions are optional. Only go as far as feels comfortable. During '
+          'a session, you can pause at any time to take a break or end early.',
     _Lesson.correction =>
       _smallPose == null
           ? 'After a repetition, Motion Coach may show a suggestion.'

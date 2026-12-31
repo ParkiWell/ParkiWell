@@ -19,9 +19,9 @@ enum MotionBodyArea {
 
 /// How much the camera can say about an exercise.
 enum MotionCameraFeedback {
-  compares('Counts and compares'),
-  approximate('Counts, approximate feedback'),
-  none('Without the camera');
+  compares('Counts reps and gives feedback'),
+  approximate('Counts reps, with limited feedback'),
+  none('Practice without the camera');
 
   const MotionCameraFeedback(this.label);
 
@@ -34,15 +34,15 @@ enum MotionEquipment {
   chair('Chair', 'a stable chair'),
 
   /// The person stands and holds it.
-  chairToHold('Chair to hold', 'a stable chair'),
-  support('Support to hold', 'a stable support');
+  chairToHold('Chair for support', 'a stable chair'),
+  support('Stable support', 'a stable support');
 
   const MotionEquipment(this.label, this.phrase);
 
   /// A short fact.
   final String label;
 
-  /// The words after "You need".
+  /// What it is, inside a sentence.
   final String phrase;
 }
 
@@ -145,7 +145,7 @@ class MotionExerciseDefinition {
   /// turns away from the phone to copy it.
   final String? viewNote;
 
-  /// What the camera has to see. Null without camera feedback.
+  /// What the camera has to see. Null when the camera never sees the exercise.
   final String? framing;
 
   /// How to place the phone and body so the exercise is measurable at all.
@@ -164,13 +164,9 @@ class MotionExerciseDefinition {
 
   /// Whether the camera can measure this exercise well enough to coach it.
   ///
-  /// The pose model finds no repetitions in the reference video of the heel
-  /// raise and reads the side leg raise at less than half its size. The coach
-  /// would then ask people on one leg to lift higher than they should. Both
-  /// stay in the catalog, so earlier results keep their names.
-  bool get isMeasurable =>
-      exerciseId != 'standing_heel_raise' &&
-      exerciseId != 'standing_side_leg_raise';
+  /// The others are offered without the camera and are left out of routines.
+  /// They stay in the catalog, so earlier results keep their names.
+  bool get isMeasurable => !_withoutCamera.contains(exerciseId);
 
   /// A public-domain clip of an instructor, or null when there is none.
   String? get demoVideoAsset => _instructorClips.containsKey(exerciseId)
@@ -259,6 +255,21 @@ const Map<String, String> _shortTitles = <String, String>{
   'standing_side_leg_raise': 'Side leg raises',
 };
 
+/// The exercises that the camera does not coach.
+const Set<String> _withoutCamera = <String>{
+  // The pose model finds no repetitions in the reference video.
+  'standing_heel_raise',
+  // The pose model reads the raise at less than half its size. The coach would
+  // ask people on one leg to lift higher than they should.
+  'standing_side_leg_raise',
+  // From the front a lifted thigh points at the camera, so the camera cannot
+  // tell a march from someone who sits still.
+  'seated_alternating_march',
+  // The engine measures the foot against the floor and not against its resting
+  // angle, so it counts only a very large lift.
+  'seated_toe_lift',
+};
+
 /// Whether the reference movement of an exercise was measured from a person.
 /// The other references come from a movement model, so a comparison with them
 /// is approximate and gets no match score.
@@ -321,7 +332,7 @@ const MotionExerciseDefinition seatedArmRaiseExercise =
       equipment: MotionEquipment.chair,
       goingOut: 'Raise your arms',
       comingBack: 'Lower your arms',
-      framing: 'Keep your head, hips, and both hands in view.',
+      framing: 'Keep your head, upper body, and both hands in view.',
       setupHint:
           'Sit far enough from the phone that both hands stay in view when '
           'your arms are raised.',
@@ -344,7 +355,7 @@ const MotionExerciseDefinition seatedForwardReachExercise =
       goingOut: 'Reach forward',
       comingBack: 'Lower your arms',
       viewNote: 'Shown from the side. Face your phone.',
-      framing: 'Keep your head, hips, and both hands in view.',
+      framing: 'Keep your head, upper body, and both hands in view.',
       setupHint:
           'Leave enough space in front of you to keep both hands in view as '
           'you reach.',
@@ -361,13 +372,13 @@ seatedElbowFlexionExercise = MotionExerciseDefinition(
   start: 'Sit with your arms straight down by your sides.',
   movement:
       'Keep your upper arms still and bend both elbows to bring your hands up.',
-  finish: 'Slowly lower your hands again.',
+  finish: 'Slowly lower your hands.',
   counts: 'One repetition is up and back down.',
   equipment: MotionEquipment.chair,
   goingOut: 'Bend your elbows',
   comingBack: 'Lower your hands',
   viewNote: 'Shown from the side. Face your phone.',
-  framing: 'Keep your head, hips, elbows, and hands in view.',
+  framing: 'Keep your head, upper body, and both hands in view.',
   setupHint:
       'Keep your upper arms close to your body so the camera can see '
       'both elbows.',
@@ -406,7 +417,7 @@ const MotionExerciseDefinition sitToStandExercise = MotionExerciseDefinition(
   movement:
       'Lean forward slightly and stand up. Push off with your hands if you need to.',
   finish: 'Slowly sit back down.',
-  counts: 'Standing up and sitting down is one repetition.',
+  counts: 'Standing up and sitting back down counts as one repetition.',
   equipment: MotionEquipment.chair,
   goingOut: 'Stand up',
   comingBack: 'Sit down slowly',
@@ -474,7 +485,7 @@ const MotionExerciseDefinition standingKneeFlexionExercise =
       start: 'Stand beside a stable chair and hold its back.',
       movement: 'Bend one knee, bringing your heel back and up.',
       finish: 'Lower your foot to the floor, then switch legs.',
-      counts: 'Each leg is one repetition.',
+      counts: 'Each leg counts as one repetition.',
       equipment: MotionEquipment.chairToHold,
       goingOut: 'Bring one heel back',
       goingOutOther: 'Bring the other heel back',
@@ -497,7 +508,7 @@ const MotionExerciseDefinition standingSideLegRaiseExercise =
       start: 'Stand behind a stable chair and hold its back.',
       movement: 'Lift one leg out to the side, keeping the knee straight.',
       finish: 'Lower it beside the other leg, then switch legs.',
-      counts: 'Each leg is one repetition.',
+      counts: 'Each leg counts as one repetition.',
       equipment: MotionEquipment.chairToHold,
       goingOut: 'Lift one leg to the side',
       goingOutOther: 'Lift the other leg to the side',
@@ -525,8 +536,8 @@ const MotionExerciseDefinition standingHeelRaiseExercise =
       comingBack: 'Lower your heels',
       viewNote: 'Shown from the side.',
       setupHint:
-          'Stand facing the phone and make sure your feet are clearly '
-          'visible in the frame.',
+          'Stand facing the phone, and make sure the camera can see your '
+          'feet.',
       minimumRecordingRepetitions: 3,
       maximumRecordingRepetitions: 8,
       posture: MotionExercisePosture.standing,
@@ -539,7 +550,7 @@ const seatedKneeExtensionExercise = MotionExerciseDefinition(
   start: 'Sit with both feet flat on the floor.',
   movement: 'Slowly straighten one knee, lifting your foot in front of you.',
   finish: 'Lower your foot to the floor, then switch legs.',
-  counts: 'Each time you straighten a knee is one repetition.',
+  counts: 'Straightening one knee counts as one repetition.',
   equipment: MotionEquipment.chair,
   goingOut: 'Straighten one knee',
   goingOutOther: 'Straighten the other knee',
@@ -626,10 +637,10 @@ const seatedChestPressExercise = MotionExerciseDefinition(
   finish: 'Bend your elbows to bring your hands back to your chest.',
   counts: 'One repetition is forward and back.',
   equipment: MotionEquipment.chair,
-  goingOut: 'Push forward',
+  goingOut: 'Push your hands forward',
   comingBack: 'Bring your hands back',
   viewNote: 'Shown from the side.',
-  framing: 'Keep your head, hips, elbows, and hands in view.',
+  framing: 'Keep your head, upper body, and both hands in view.',
   setupHint:
       "Angle the phone slightly so both elbows and hands stay in view as you reach.",
   minimumRecordingRepetitions: 3,
@@ -644,7 +655,7 @@ const standingBackLegReachExercise = MotionExerciseDefinition(
   start: 'Stand tall and hold a stable support.',
   movement: 'Reach one leg a little way behind you.',
   finish: 'Bring it back beside the other leg, then switch legs.',
-  counts: 'Each leg is one repetition.',
+  counts: 'Each leg counts as one repetition.',
   equipment: MotionEquipment.support,
   goingOut: 'Reach one leg back',
   goingOutOther: 'Reach the other leg back',
@@ -672,7 +683,7 @@ const supportedShallowKneeBendExercise = MotionExerciseDefinition(
   viewNote: 'Shown from the side. Face your phone.',
   framing: 'Keep your head, knees, and both feet in view.',
   setupHint:
-      "Keep both legs and feet in view. Place support where it will not block the camera.",
+      "Keep both legs and feet in view. Position your support so it doesn't block the camera's view.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.standing,

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 
-import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
@@ -10,10 +9,9 @@ import 'motion_coach_layout.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
-import 'motion_reference_library.dart';
+import 'motion_report_measures.dart';
 import 'motion_score.dart';
 import 'motion_session_history.dart';
-import 'motion_session_stage.dart' show guideSource;
 
 /// How often Motion Coach gave each kind of guidance, most frequent first.
 /// Praise and the invitation to start are not guidance.
@@ -45,12 +43,10 @@ class MotionRoutineExerciseResult extends StatelessWidget {
     super.key,
     required this.step,
     required this.status,
-    this.library,
   });
 
   final MotionSessionStep step;
   final MotionStepStatus? status;
-  final MotionReferenceLibrary? library;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +98,7 @@ class MotionRoutineExerciseResult extends StatelessWidget {
     return step.assessed
         ? MotionDisclosure(
             header: header,
-            child: _Measurements(step: step, library: library),
+            child: _Measurements(step: step),
           )
         : Padding(
             padding: const EdgeInsets.all(AppSpace.card),
@@ -111,12 +107,42 @@ class MotionRoutineExerciseResult extends StatelessWidget {
   }
 }
 
-/// The measurements behind one score, and each repetition.
+/// What was measured in one exercise, each repetition, and the parts of the
+/// score.
 class _Measurements extends StatelessWidget {
-  const _Measurements({required this.step, required this.library});
+  const _Measurements({required this.step});
 
   final MotionSessionStep step;
-  final MotionReferenceLibrary? library;
+
+  /// Named as in the report on one exercise.
+  List<MotionMeasure> get _measures => <MotionMeasure>[
+    if (step.medianRomPctOfReference case final double percent)
+      MotionMeasure(
+        'Range of motion',
+        values: <MeasuredValue>[
+          (label: null, value: "${percent.round()}% of the guide's"),
+        ],
+      ),
+    if (step.medianTempoSeconds case final double seconds)
+      MotionMeasure(
+        step.repetitions.length == 1 ? 'Repetition' : 'Typical repetition',
+        values: <MeasuredValue>[
+          (label: null, value: '${seconds.toStringAsFixed(1)} seconds'),
+        ],
+      ),
+    if (step.coverage case final double share)
+      MotionMeasure(
+        'In clear view',
+        values: <MeasuredValue>[
+          (
+            label: null,
+            value: share >= 0.98
+                ? 'Throughout'
+                : '${(100 * share).round()}% of the time',
+          ),
+        ],
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -124,22 +150,17 @@ class _Measurements extends StatelessWidget {
     // The parts explain the score, so they need one.
     final double? score = step.overallScore;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (score != null) ...<Widget>[
-          _ComponentBar(label: 'Movement match score', value: score),
-          _ComponentBar(label: 'Range of motion', value: step.rangeScore),
-          _ComponentBar(label: 'Pace', value: step.tempoScore),
-          _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),
-          _ComponentBar(
-            label: 'Left and right symmetry',
-            value: step.symmetryScore,
-          ),
-        ],
         if (step.repetitions.isNotEmpty) ...<Widget>[
+          for (final MotionMeasure measure in _measures)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s2),
+              child: MotionMeasureView(measure),
+            ),
+          const SizedBox(height: AppSpace.s2),
           Text(
-            'Range of motion in each repetition, as a percentage of the '
-            'reference range',
+            'Your range of motion in each repetition, compared with the guide',
             style: text.bodyMedium,
           ),
           const SizedBox(height: AppSpace.s2),
@@ -151,13 +172,35 @@ class _Measurements extends StatelessWidget {
                 MotionEvidenceChip(label: _repetition(rep)),
             ],
           ),
-          for (final String statement in step.evidenceStatements)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(statement, style: text.bodyMedium),
-            ),
         ],
-        _GuideSource(exerciseId: step.exerciseId, library: library),
+        if (score != null) ...<Widget>[
+          const SizedBox(height: AppSpace.s6),
+          MotionMeasureView(
+            MotionMeasure(
+              'Match score',
+              values: <MeasuredValue>[
+                (label: null, value: '${score.round()}/100'),
+              ],
+              text: 'It combines these parts, each scored out of 100.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.s3),
+          _ComponentBar(label: 'Range of motion', value: step.rangeScore),
+          _ComponentBar(label: 'Pace', value: step.tempoScore),
+          _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),
+          _ComponentBar(
+            label: 'Left and right sides',
+            value: step.symmetryScore,
+          ),
+        ],
+        if (!hasMeasuredReference(step.exerciseId))
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s3),
+            child: Text(
+              'The guide for this exercise is an estimate.',
+              style: text.bodyMedium,
+            ),
+          ),
       ],
     );
   }
@@ -170,53 +213,6 @@ class _Measurements extends StatelessWidget {
     };
     return 'Rep ${rep.index}$side: ${rep.romPctOfReference.round()}%';
   }
-}
-
-/// Says whether the reference was measured from a person or modeled.
-class _GuideSource extends StatefulWidget {
-  const _GuideSource({required this.exerciseId, required this.library});
-
-  final String exerciseId;
-  final MotionReferenceLibrary? library;
-
-  @override
-  State<_GuideSource> createState() => _GuideSourceState();
-}
-
-class _GuideSourceState extends State<_GuideSource> {
-  late final Future<String?> _source = _read();
-
-  Future<String?> _read() async {
-    final MotionReferenceLibrary library =
-        widget.library ?? MotionReferenceLibrary.shared;
-    try {
-      final MotionExerciseDefinition exercise = motionExerciseById(
-        widget.exerciseId,
-      );
-      await library.templateFor(exercise.exerciseId);
-      return guideSource(library, exercise);
-    } on Object catch (error, stackTrace) {
-      AppLogger().warning(
-        'Guide source for ${widget.exerciseId} is unknown',
-        error,
-        stackTrace,
-      );
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: _source,
-    builder: (BuildContext context, AsyncSnapshot<String?> source) =>
-        switch (source.data) {
-          null => const SizedBox.shrink(),
-          final String text => Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-          ),
-        },
-  );
 }
 
 class _ComponentBar extends StatelessWidget {

@@ -25,20 +25,57 @@ const String reasonDifferentMovement = 'different_movement';
 /// The complete allowlist of summary sentences. The evaluation never
 /// contains user-visible text from any other source.
 const Map<String, String> strengthTexts = <String, String>{
-  'range': 'Your range of motion was close to the reference movement.',
-  'tempo': 'Your pace was close to the reference movement.',
+  'range': "Your range of motion was similar to the guide's.",
+  'tempo': "Your pace was similar to the guide's.",
   'smoothness': 'Your repetitions were generally smooth.',
-  'symmetry': 'Your movement was similar on both sides.',
+  'symmetry': 'Your left and right sides moved about the same amount.',
 };
 const Map<String, String> focusTexts = <String, String>{
-  'range': 'If comfortable, try a slightly larger range of motion.',
+  'range': 'If it feels comfortable, try moving a little farther.',
   'tempo': 'Try to keep a steady, comfortable pace.',
   'smoothness': 'Try to make each repetition one continuous movement.',
-  'symmetry': 'If comfortable, try to move both sides through a similar range.',
+  'symmetry':
+      'If it feels comfortable, try moving both sides about the same amount.',
 };
 const String focusVisibility =
-    'You were out of view for part of the session. Keep your whole body in '
-    'view of the camera.';
+    'You were out of view for part of the session. Next time, keep your whole '
+    'body where the camera can see it.';
+
+/// A stored summary sentence as this version writes it, because results of
+/// earlier versions still hold their own. Any other sentence stays as it is.
+String presentSummaryText(String stored) => switch (stored) {
+      'Movement size stayed close to the guide.' ||
+      'Movement size stayed close to the reference.' ||
+      'Your range of motion was close to the reference movement.' =>
+        strengthTexts['range']!,
+      'Pacing stayed close to the guide.' ||
+      'Pacing stayed close to the reference tempo.' ||
+      'Your pace was close to the reference movement.' =>
+        strengthTexts['tempo']!,
+      'Movements were smooth and controlled.' => strengthTexts['smoothness']!,
+      'Both sides moved evenly.' ||
+      'Your movement was similar on both sides.' =>
+        strengthTexts['symmetry']!,
+      'Focus on making each movement a little larger, within comfort.' ||
+      'If comfortable, try a slightly larger range of motion.' =>
+        focusTexts['range']!,
+      'Focus on keeping a steady, comfortable pace.' => focusTexts['tempo']!,
+      'Focus on keeping each movement smooth and continuous.' =>
+        focusTexts['smoothness']!,
+      'Focus on moving both sides evenly.' ||
+      'If comfortable, try to move both sides through a similar range.' =>
+        focusTexts['symmetry']!,
+      'Some steps could not be assessed; keep your whole body visible to the '
+          'camera.' ||
+      'Some steps could not be assessed. Keep your whole body visible to the '
+          'camera.' ||
+      'Some exercises could not be measured. Keep your whole body in view of the '
+          'camera.' ||
+      'You were out of view for part of the session. Keep your whole body in view '
+            'of the camera.' =>
+        focusVisibility,
+      _ => stored,
+    };
 
 /// How a planned exercise ended. Whether it was measured is separate.
 const String stepCompleted = 'completed';
