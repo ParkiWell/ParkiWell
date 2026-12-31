@@ -197,7 +197,10 @@ void main() {
       find.text('3\u00A0to\u00A05\u00A0repetitions · Chair'),
       findsNWidgets(3),
     );
-    expect(find.text('Counts reps and gives feedback'), findsNWidgets(3));
+    expect(
+      find.text('Counts repetitions and gives feedback'),
+      findsNWidgets(3),
+    );
     expect(find.text('Practice without the camera'), findsOneWidget);
 
     // A list ignores touches for a moment after it appears.
@@ -242,7 +245,7 @@ void main() {
         'With the camera',
         'Place your phone about 8 feet (2.5 meters) away.',
         'Keep your head, hips, and both knees in view.',
-        'What Motion Coach measures',
+        'What Motion Coach measures and keeps',
         'Start with the camera',
         'Practice without the camera',
       ];
@@ -337,7 +340,7 @@ void main() {
     );
     expect(find.text('Start with the camera'), findsNothing);
     expect(find.text('Analyze a video'), findsNothing);
-    expect(find.text('What Motion Coach measures'), findsNothing);
+    expect(find.text('What Motion Coach measures and keeps'), findsNothing);
     expect(
       find.textContaining("so it won't count repetitions"),
       findsOneWidget,

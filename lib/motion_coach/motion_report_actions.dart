@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../Manage/confirm_delete.dart';
@@ -8,6 +10,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_exercise_page.dart';
 import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_controller.dart';
@@ -122,6 +125,20 @@ void practiceAgain(
     history: history,
   );
 }
+
+/// Open the page of an exercise from an earlier result. The camera starts only
+/// from there, because the person has not just been in front of it.
+void openExercise(
+  BuildContext context,
+  MotionExerciseDefinition exercise, {
+  required MotionSessionHistory history,
+}) => unawaited(
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MotionExercisePage(exercise: exercise, history: history),
+    ),
+  ),
+);
 
 /// Close the report, then open the exercise with the figure and the voice.
 void practiceWithoutCamera(

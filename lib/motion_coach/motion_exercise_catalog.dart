@@ -19,8 +19,8 @@ enum MotionBodyArea {
 
 /// How much the camera can say about an exercise.
 enum MotionCameraFeedback {
-  compares('Counts reps and gives feedback'),
-  approximate('Counts reps, with limited feedback'),
+  compares('Counts repetitions and gives feedback'),
+  approximate('Counts repetitions, with limited feedback'),
   none('Practice without the camera');
 
   const MotionCameraFeedback(this.label);

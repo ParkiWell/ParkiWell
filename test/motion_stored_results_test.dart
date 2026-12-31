@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart' show UncomparedRepetition;
 import 'package:parkiwell/motion_coach/motion_disclosure.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_compare.dart';
@@ -154,6 +155,22 @@ void main() {
     expect(find.textContaining('Your typical range of motion'), findsNothing);
     expect(find.textContaining('slightly higher'), findsNothing);
     expect(find.text('For next time'), findsNothing);
+  });
+
+  testWidgets('an earlier result leads to the exercise and not to the camera', (
+    tester,
+  ) async {
+    await show(tester, 'arm-raises');
+    await tester.ensureVisible(find.text('Practice again'));
+    await tester.tap(find.text('Practice again'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MotionExercisePage), findsOneWidget);
+    expect(find.text('Start with the camera'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('4 repetitions completed'), findsOneWidget);
   });
 
   testWidgets('one repetition is described as one', (tester) async {
