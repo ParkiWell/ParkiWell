@@ -50,6 +50,7 @@ import 'package:parkiwell/motion_coach/motion_session_intro_sheet.dart';
 import 'package:parkiwell/motion_coach/motion_session_notices.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_tutorial_instructor.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_launcher.dart';
 import 'package:parkiwell/motion_coach/motion_tutorial_screen.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:parkiwell/navbar.dart';
@@ -376,6 +377,19 @@ void main() {
       isRecorded: true,
       wasPaused: false,
     ),
+    'leaving out an exercise': (context) => askToSkip(
+      context,
+      exercise: exercise,
+      next: motionExerciseById('seated_bilateral_elbow_flexion'),
+      repetitions: 2,
+    ),
+    'the offer to see how it works': (context) async {
+      await offerMotionTutorial(
+        context,
+        library: library,
+        preferences: MotionCoachPreferences(),
+      );
+    },
   };
 
   for (final MapEntry(key: name, value: open) in {
