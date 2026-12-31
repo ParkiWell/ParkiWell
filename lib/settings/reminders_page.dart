@@ -283,7 +283,8 @@ class _RemindersPageState extends State<RemindersPage> {
                 GroupedSection(
                   footer:
                       "Reminders arrive at each scheduled time, even if you've "
-                      'already recorded the dose.',
+                      "already recorded the dose. If you're not sure whether "
+                      'you took a dose, check ParkiWell first.',
                   children: [
                     SwitchRow(
                       title: 'Remind me about my medications',

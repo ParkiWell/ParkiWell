@@ -40,8 +40,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   late final String _openedEmail = _email.text;
 
   /// A guest has no use for an email address here: it would look like a
-  /// login and do nothing.
-  late final bool _showEmail = !_singleton.isGuest;
+  /// login and do nothing. One who already has an address can remove it.
+  late final bool _showEmail = !_singleton.isGuest || _openedEmail.isNotEmpty;
 
   bool _saving = false;
   bool _changingPhoto = false;
@@ -115,8 +115,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     });
     final saved = await _singleton.updateUser(
       userName: name,
-      // An empty field keeps the address already on file.
-      userEmail: _showEmail && email.isNotEmpty ? email : null,
+      // An empty text removes the address.
+      userEmail: _showEmail ? email : null,
     );
     if (!mounted) return;
     if (saved) {
@@ -226,8 +226,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 const SizedBox(height: AppSpace.tight),
                 LabeledField(
                   label: 'Contact email',
-                  help:
-                      "This doesn't change the email address you sign in with.",
+                  help: _singleton.isGuest
+                      ? null
+                      : "This doesn't change the email address you sign in "
+                            'with.',
                   child: TextField(
                     controller: _email,
                     enabled: !_saving,

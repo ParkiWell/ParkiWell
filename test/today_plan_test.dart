@@ -277,7 +277,7 @@ void main() {
       expect(slot.next!.at, at(8, 0, 25));
     });
 
-    test('a schedule that began after its time names its first dose', () {
+    test('a schedule that began after its time names the next dose', () {
       TodayPlan added(String days, String times) => plan(
         schedule: [
           MedicationRow.of(
@@ -290,39 +290,19 @@ void main() {
         ],
         now: at(17),
       );
-      LaterDose next(TodayPlan plan) =>
-          (plan.medicationSlotAt(at(17)) as NoDosesToday).next!;
+      NoDosesToday slot(TodayPlan plan) =>
+          plan.medicationSlotAt(at(17)) as NoDosesToday;
 
-      final first = next(added('Every Monday, Wednesday, Friday', '08:00'));
-      expect((first.at, first.isFirst), (at(8, 0, 25), true));
+      // The time of today was over, so nothing may deny a dose of today.
+      final today = slot(added('Every Monday, Wednesday, Friday', '08:00'));
+      expect((today.next!.at, today.isPartial), (at(8, 0, 25), true));
       // Wednesday is no day of this one, so today has no dose.
-      expect(next(added('Every Friday', '08:00')).isFirst, isFalse);
-      // The evening dose is the first one.
-      final evening = added('Everyday', '08:00,20:00');
-      expect(evening.doses.single.slot, at(20));
-      expect(evening.nextLaterDose!.isFirst, isFalse);
+      final friday = slot(added('Every Friday', '08:00'));
+      expect((friday.next!.at, friday.isPartial), (at(8, 0, 25), false));
     });
 
-    test('a medication that was used before has no first dose', () {
+    test('a medication that is in use again names the next dose', () {
       final now = at(15);
-      LaterDose next(MedicationRow row, [List<Map<String, dynamic>>? events]) =>
-          laterDose(
-            schedule: [row],
-            scheduleIds: const ['m0'],
-            doses: DoseLog.read(events ?? const []),
-            now: now,
-          )!;
-      final added = MedicationRow.of(
-        name: 'Levodopa',
-        details: '',
-        days: 'Everyday',
-        times: '08:00',
-        startsAt: at(14),
-      );
-      expect(next(added).isFirst, isTrue);
-      // It was deleted and added again, so the record has another id.
-      expect(next(added, [event('old', at(8, 0, 20))]).isFirst, isFalse);
-
       final resumed = restartedMedication(
         MedicationRow.of(
           name: 'Levodopa',
@@ -334,8 +314,12 @@ void main() {
         ),
         now,
       );
-      expect(next(resumed).at, at(8, 0, 24));
-      expect(next(resumed).isFirst, isFalse);
+      final next = laterDose(
+        schedule: [resumed],
+        scheduleIds: const ['m0'],
+        now: now,
+      );
+      expect(next!.at, at(8, 0, 24));
     });
 
     test('a day whose only dose is a record of yesterday is complete', () {
@@ -372,7 +356,6 @@ void main() {
           levodopa,
         ],
         scheduleIds: ['m0', 'm1'],
-        doses: DoseLog.empty,
         scheduleId: 'm0',
         now: at(9),
       )!;
@@ -412,6 +395,63 @@ void main() {
         isFalse,
       );
       expect(plan(now: at(21)).unlisted, isEmpty);
+    });
+
+    test('a day without a scheduled dose is never called complete', () {
+      final asNeeded = ['Rescue', '', MedicationRow.asNeeded];
+      final friday = ['Vitamin D', '', 'Every Friday', '08:00'];
+      final extra = at(8, 10).add(const Duration(milliseconds: 1));
+      for (final (schedule, next) in [
+        ([asNeeded], null),
+        ([friday], at(8, 0, 25)),
+        ([asNeeded, friday], at(8, 0, 25)),
+      ]) {
+        final today = plan(
+          schedule: schedule,
+          events: [event('m0', extra, takenAt: extra)],
+        );
+        expect(today.doses, hasLength(1));
+        final slot = today.medicationSlotAt(at(9)) as NoDosesToday;
+        expect(slot.isPartial, isFalse);
+        expect(slot.next?.at, next);
+      }
+
+      // The one scheduled dose of the day decides, beside another one.
+      final whole = plan(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+          asNeeded,
+        ],
+        events: [
+          event('m0', extra, takenAt: extra),
+          event('m1', extra, takenAt: extra),
+        ],
+      ).medicationSlotAt(at(9));
+      expect((whole as DosesComplete).taken, 2);
+    });
+
+    test('an open dose of a medication that was stopped keeps the day '
+        'open', () {
+      List<String> stopped(DateTime endsAt) => MedicationRow.of(
+        name: 'Amantadine',
+        details: '',
+        days: 'Everyday',
+        times: '08:00',
+        endsAt: endsAt,
+      );
+      final events = [event('m0', at(8)), event('m0', at(13, 30))];
+      final late = plan(schedule: [levodopa, stopped(at(9))], events: events);
+      expect(late.unlisted, {'m1'});
+      expect(
+        (late.medicationSlotAt(at(14)) as DosesComplete).isPartial,
+        isTrue,
+      );
+      // It was stopped before the dose of today.
+      final early = plan(schedule: [levodopa, stopped(at(7))], events: events);
+      expect(
+        (early.medicationSlotAt(at(14)) as DosesComplete).isPartial,
+        isFalse,
+      );
     });
 
     test('a session today asks for no other one of its kind', () {

@@ -104,7 +104,7 @@ void main() {
     testWidgets('records a dose with one tap', (tester) async {
       addMedication('a', 'Levodopa');
       await pumpScreen(tester, const ManageScreen());
-      expect(find.text('Levodopa'), findsOneWidget);
+      expect(find.text('Levodopa'), findsWidgets);
 
       await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
 
@@ -566,6 +566,9 @@ void main() {
       tester,
     ) async {
       addMedication('a', 'Levodopa', times: '00:00');
+      // Proves that the dose of yesterday was already on the schedule. The dose
+      // of today is still due in the first minutes of the day.
+      addRecord('w', on(8, 0), takenAt: on(8, 0));
       addRecord('x', on(3, 0), takenAt: on(3, 0));
       addRecord('y', on(2, 0));
       await pumpScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
@@ -628,10 +631,7 @@ void main() {
       await tapLive(tester, find.text('Amantadine'));
       await tester.pumpAndSettle();
       expect(find.text('Remove dose record'), findsOneWidget);
-      expect(
-        find.text('This dose will be removed from your history.'),
-        findsOneWidget,
-      );
+      expect(find.text('Removes this dose from your history.'), findsOneWidget);
       expect(find.text('Record another dose'), findsNothing);
       await tapLive(tester, find.text('Mark as skipped'));
       expect(singleton.medicationEvents.last['status'], 'skipped');

@@ -372,6 +372,21 @@ void main() {
       expect(singleton.recoverySessions, isEmpty);
     });
 
+    testWidgets('a session that is gone offers no undo', (tester) async {
+      await openLog(tester);
+      await tapText(tester, 'Exercise without the camera');
+      await tapText(tester, 'Arm raises');
+      await tapAndSave(tester, 'Add to history');
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.runAsync(
+        () => singleton.deleteRecoverySessionById(
+          '${singleton.recoverySessions.single['id']}',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+    });
+
     testWidgets('a named movement needs a name and is saved with its time, '
         'with Undo', (tester) async {
       await openLog(tester);

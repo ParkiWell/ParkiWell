@@ -15,6 +15,7 @@ Future<bool> recordDoses(
   List<PlannedDose> doses,
   DoseMark mark, {
   DateTime? takenAt,
+  DateTime Function() readClock = DateTime.now,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final report = await saveDoses(
@@ -22,7 +23,7 @@ Future<bool> recordDoses(
     recorder,
     doses,
     mark,
-    now: DateTime.now(),
+    now: readClock(),
     takenAt: takenAt,
   );
   if (report == null || !messenger.mounted) return false;
@@ -38,12 +39,11 @@ Future<bool> recordDoses(
 }
 
 void _show(ScaffoldMessengerState messenger, DoseReport report) {
+  final message = report.message(messenger.context);
   final receipt = report.receipt;
-  showAppMessageOn(
-    messenger,
-    report.message(messenger.context),
-    onUndo: receipt == null ? null : () => undoFromMessage(messenger, receipt),
-  );
+  receipt == null
+      ? showAppMessageOn(messenger, message)
+      : showUndoMessage(messenger, message, receipt);
 }
 
 /// Asks what happened with [doses], which share one time, and records the

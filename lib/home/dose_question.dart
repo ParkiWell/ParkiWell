@@ -30,10 +30,7 @@ Future<DoseReport?> saveDoses(
     final rest = await recorder.confirm(question);
     return DoseReport(
       receipt: rest.receipt,
-      refused: {
-        for (final reason in {...report.refused.keys, ...rest.refused.keys})
-          reason: [...?report.refused[reason], ...?rest.refused[reason]],
-      },
+      refused: joinRefused(report.refused, rest.refused),
     );
   }
   // A question that was closed without an answer changes nothing.
@@ -41,15 +38,17 @@ Future<DoseReport?> saveDoses(
       ? (null, const <PlannedDose>[])
       : await recorder.keepOne(question);
   if (report.receipt != null || report.refused.isNotEmpty) {
-    return DoseReport(receipt: report.receipt, refused: report.refused);
+    return DoseReport(
+      receipt: report.receipt?.withKept(kept),
+      refused: report.refused,
+    );
   }
   if (context.mounted) {
     final messenger = ScaffoldMessenger.of(context);
-    showAppMessageOn(
-      messenger,
-      _keptMessage(context, question, kept, open, now),
-      onUndo: kept == null ? null : () => undoFromMessage(messenger, kept),
-    );
+    final message = _keptMessage(context, question, kept, open, now);
+    kept == null
+        ? showAppMessageOn(messenger, message)
+        : showUndoMessage(messenger, message, kept);
   }
   return null;
 }

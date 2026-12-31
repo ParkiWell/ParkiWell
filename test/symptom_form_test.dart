@@ -11,6 +11,7 @@ import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
+import 'package:parkiwell/services/record_rows.dart' show SymptomRow;
 import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/services/symptom_draft.dart';
 import 'package:parkiwell/singleton.dart';
@@ -436,6 +437,22 @@ void main() {
       store.log[store.logIDs.indexOf('t')] = [time, 'Tremor', 'Severe'];
       await tapLive(tester, find.text('Undo'));
       expect(rows()['t'], [time, 'Tremor', 'Severe']);
+    });
+
+    testWidgets('a later change ends the offer to undo', (tester) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.enterText(find.byType(TextField), 'After dinner');
+      await tester.pump();
+      await tapAndSettle(tester, find.text('Save changes'));
+      await tapAndSettle(tester, find.text('Only Tremor'));
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.runAsync(
+        () => store.saveLogs({
+          't': SymptomRow.of(time: time, symptom: 'Tremor', severity: 'Severe'),
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
     });
 
     testWidgets('one of them can be deleted', (tester) async {

@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/dose_days_chart.dart';
 import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
+import 'package:parkiwell/Manage/record_dose_sheet.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
+import 'package:parkiwell/services/today_plan.dart' show DoseDay;
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart' show AppSpace;
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -145,6 +150,213 @@ void main() {
     },
   );
 
+  group('at 10 AM on a Wednesday', () {
+    late DateTime clock;
+
+    DateTime at(int day, int hour, [int minute = 0]) =>
+        DateTime(2026, 12, day, hour, minute);
+
+    setUp(() => clock = at(23, 10));
+
+    /// Opens the sheet at [clock] and marks the dose as [mark].
+    Future<void> openAt(
+      WidgetTester tester, {
+      DateTime? day,
+      String mark = 'Taken',
+    }) async {
+      final recorder = DoseRecorder(settle: Duration.zero);
+      addTearDown(recorder.dispose);
+      await pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => recordAnyDose(
+                context,
+                recorder,
+                day: day,
+                readClock: () => clock,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tapAndSettle(tester, find.text('Open'));
+      await tester.tap(choice(mark));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> setTime(WidgetTester tester, TimeOfDay time) async {
+      await tester.tap(choice('Another time'));
+      await tester.pumpAndSettle();
+      tester.widget<TimeWheel>(find.byType(TimeWheel)).onChanged(time);
+      await tester.pumpAndSettle();
+    }
+
+    const noneNow = "There's no dose to mark as skipped right now.";
+
+    for (final (name, earlier) in [
+      ('nothing is recorded', false),
+      ('an earlier one is recorded', true),
+    ]) {
+      testWidgets('a dose of the evening is named when $name', (tester) async {
+        addMedication(
+          'a',
+          'Levodopa',
+          times: earlier ? '08:00,20:00' : '20:00',
+        );
+        if (earlier) addRecord('a', 'Levodopa', at(23, 8));
+        await openAt(tester, mark: 'Skipped');
+        expect(
+          find.text('$noneNow The next one is scheduled for 8:00\u00A0PM.'),
+          findsOneWidget,
+        );
+        await save(tester, 'Mark as skipped');
+        expect(store.medicationEvents, hasLength(earlier ? 1 : 0));
+      });
+    }
+
+    for (final (times, next) in [
+      ('08:00', 'on Friday at 8:00\u00A0AM'),
+      ('', 'on Friday'),
+    ]) {
+      testWidgets('a dose of another day is named, times "$times"', (
+        tester,
+      ) async {
+        addMedication('a', 'Vitamin D', days: 'Every Friday', times: times);
+        await openAt(tester, mark: 'Skipped');
+        expect(
+          find.text('No dose is scheduled today. The next one is $next.'),
+          findsOneWidget,
+        );
+        await tester.tap(choice('Yesterday'));
+        await tester.pumpAndSettle();
+        expect(find.text('No dose was scheduled on this day.'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a dose at any time today can be skipped once', (tester) async {
+      addMedication('a', 'Vitamin D', times: '');
+      await openAt(tester, mark: 'Skipped');
+      expect(isChosen(tester, 'Any time today'), isTrue);
+      await save(tester, 'Mark as skipped');
+      expect(store.medicationEvents.single['status'], 'skipped');
+
+      await openAt(tester, mark: 'Skipped');
+      expect(
+        find.text('Every dose scheduled for this day is already recorded.'),
+        findsOneWidget,
+      );
+    });
+
+    for (final (times, day, dose) in [
+      ('08:00', 23, 'today at 8:00\u00A0AM'),
+      ('17:00', 22, 'yesterday at 5:00\u00A0PM'),
+      ('17:00', 20, 'Sunday, December 20 at 5:00\u00A0PM'),
+      ('', 22, 'yesterday'),
+    ]) {
+      testWidgets('the message names the skipped dose for $dose', (
+        tester,
+      ) async {
+        addMedication('a', 'Levodopa', times: times);
+        await openAt(tester, day: at(day, 0), mark: 'Skipped');
+        await save(tester, 'Mark as skipped');
+        expect(
+          find.text('Levodopa marked as skipped for $dose'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('a record as needed is no scheduled dose', (tester) async {
+      addMedication('a', 'Rescue', days: MedicationRow.asNeeded, times: '');
+      addRecord('a', 'Rescue', at(23, 9).add(const Duration(milliseconds: 1)));
+      await openAt(tester, mark: 'Skipped');
+      expect(find.text('No dose is scheduled today.'), findsOneWidget);
+    });
+
+    testWidgets('a time after midnight is on the day after the dose', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa', times: '20:00');
+      await openAt(tester, day: at(20, 0));
+      await setTime(tester, const TimeOfDay(hour: 0, minute: 30));
+      expect(find.text('Monday, December 21 at 12:30\u00A0AM'), findsOneWidget);
+      await save(tester, 'Mark as taken');
+      final event = store.medicationEvents.single;
+      expect(moment(event, 'scheduled_at'), at(20, 20));
+      expect(moment(event, 'taken_at'), at(21, 0, 30));
+    });
+
+    testWidgets('a time that is still to come names its day', (tester) async {
+      clock = at(23, 21);
+      addMedication('a', 'Levodopa', times: '20:00');
+      await openAt(tester);
+      await setTime(tester, const TimeOfDay(hour: 0, minute: 30));
+      expect(
+        find.text(
+          'Thursday, December 24 at 12:30\u00A0AM is in the future. Choose an '
+          'earlier time.',
+        ),
+        findsOneWidget,
+      );
+      await save(tester, 'Mark as taken');
+      expect(store.medicationEvents, isEmpty);
+    });
+
+    for (final (size, scale) in [
+      (usualPhone, 1.0),
+      (smallPhone, 1.0),
+      (smallPhone, largestText),
+    ]) {
+      testWidgets('no choice moves the ones above it, $size at $scale', (
+        tester,
+      ) async {
+        addMedication('a', 'Levodopa', times: '02:00,05:00,08:00');
+        addRecord('a', 'Levodopa', at(23, 8));
+        final recorder = DoseRecorder(settle: Duration.zero);
+        addTearDown(recorder.dispose);
+        await pumpOnPhone(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    recordAnyDose(context, recorder, readClock: () => clock),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          size: size,
+          textScale: scale,
+        );
+        await tapAndSettle(tester, find.text('Open'));
+        await tester.ensureVisible(choice('Yesterday'));
+        await tester.pumpAndSettle();
+        const above = ['Taken', 'Skipped', 'Today', 'Yesterday'];
+        List<double> places() => [
+          for (final label in above) tester.getTopLeft(choice(label)).dy,
+        ];
+        final before = places();
+        for (final label in ['Skipped', 'Yesterday', 'Today', 'Taken']) {
+          tester.widget<ChoiceTile>(choice(label)).onTap();
+          await tester.pumpAndSettle();
+          expect(places(), before, reason: 'after "$label"');
+        }
+      });
+    }
+
+    testWidgets('"Now" is the time of saving', (tester) async {
+      addMedication('a', 'Vitamin D', times: '');
+      await openAt(tester);
+      expect(isChosen(tester, 'Now'), isTrue);
+      clock = at(23, 10, 25);
+      await save(tester, 'Mark as taken');
+      expect(moment(store.medicationEvents.single, 'taken_at'), at(23, 10, 25));
+    });
+  });
+
   testWidgets('one more dose near a recorded one is asked about', (
     tester,
   ) async {
@@ -184,7 +396,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(choice('Skipped'));
     await tester.pumpAndSettle();
-    expect(find.text('No dose was scheduled on this day.'), findsOneWidget);
+    expect(find.text('No dose is scheduled today.'), findsOneWidget);
   });
 
   testWidgets('a medication as needed is recorded in one tap', (tester) async {
@@ -232,11 +444,60 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byTooltip('Earlier month'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Your dose records begin on'),
-      400,
-    );
+    expect(find.textContaining('Your dose records begin on'), findsOneWidget);
   });
+
+  for (final (width, opensDay) in [
+    (320.0, false),
+    (360.0, false),
+    (402.0, true),
+  ]) {
+    testWidgets('the week chart fits a finger at $width', (tester) async {
+      final handle = tester.ensureSemantics();
+      final opened = <DateTime?>[];
+      final monday = DateTime(2026, 12, 21);
+      final days = [
+        for (var i = 0; i < 7; i++)
+          DateTime(monday.year, monday.month, monday.day + i),
+      ];
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
+            child: DoseDaysChart(
+              days: [
+                for (final day in days) DoseDay(day: day, doses: const []),
+              ],
+              now: DateTime(2026, 12, 23, 10),
+              onOpenDay: opened.add,
+              onOpenDays: () => opened.add(null),
+            ),
+          ),
+        ),
+        size: Size(width, 800),
+      );
+      final targets = find.byWidgetPredicate(
+        (widget) => widget is InkWell && widget.onTap != null,
+      );
+      expect(targets, findsNWidgets(opensDay ? 3 : 1));
+      for (final target in targets.evaluate()) {
+        expect(target.size!.width, greaterThanOrEqualTo(48));
+        expect(target.size!.height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(find.text('Tue'));
+      expect(opened, [opensDay ? days[1] : null]);
+
+      // A screen reader finds each day and opens the ones that have begun.
+      opened.clear();
+      for (final label in ['Monday', 'Tuesday', 'Today']) {
+        tester.semantics.tap(find.semantics.byLabel('$label: no doses.'));
+      }
+      expect(opened, days.take(3));
+      expect(find.semantics.byLabel('Sunday: no doses.'), findsOne);
+      handle.dispose();
+    });
+  }
 
   testWidgets('a screen reader hears the strength right after the name', (
     tester,
