@@ -115,9 +115,13 @@ Future<void> _health() async {
   await _see(find.text('Recent symptoms'));
   // Higher than usual, so the bar at the bottom covers no part of the chart.
   await _bring(find.text('Symptom trends'), at: 0.06);
+  // A longer period has fewer lines above the chart, so the card shows all of it.
+  await _tap(find.text('90 days'));
   await _shot('symptom-trend');
 
   _onShell((context) => openSymptomForm(context, 'Tremor'));
+  await _tap(find.text('Mild'));
+  // The levels fold after a choice, and the title of the symptom opens them.
   await _tap(find.text('Mild'));
   await _shot('symptom-form');
 }
@@ -188,6 +192,8 @@ Future<void> _report() async {
     ),
   );
   await _see(find.text('Range of motion'), seconds: 60);
+  // The two videos side by side say more in a small panel than the numbers.
+  await _bring(find.text('For next time'), at: 0);
   await _shot('motion-report');
 }
 
@@ -203,6 +209,7 @@ Future<void> _profile() async {
   await _shot('summary');
   await _tap(find.text('Preview summary'));
   await _see(find.text('Save PDF'));
+  await _bring(find.text('Your summary'), at: 0);
   await _shot('summary-text');
   _close();
 
