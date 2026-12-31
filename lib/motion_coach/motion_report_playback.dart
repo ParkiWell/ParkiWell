@@ -6,9 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
-import 'motion_clip_track.dart';
+import 'figure/figure_timing.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
 import 'motion_report_player.dart';
 import 'motion_report_track.dart';
 
@@ -16,8 +15,17 @@ import 'motion_report_track.dart';
 /// position is seen first.
 const int _leadInMs = 300;
 
-/// When the first repetition starts in each demonstration clip, read from
-/// the clip's joint track. A new clip needs a new entry.
+/// The part of each demonstration clip that the instructor fills, from 0 to 1.
+/// Any other clip is shown whole.
+const Map<String, Rect> _clipInstructor = <String, Rect>{
+  'seated_bilateral_elbow_flexion': Rect.fromLTRB(0.33, 0.18, 0.68, 1),
+  'seated_bilateral_forward_reach': Rect.fromLTRB(0.33, 0.21, 0.61, 0.97),
+  'seated_bilateral_lateral_arm_raise': Rect.fromLTRB(0.15, 0.22, 0.87, 1),
+  'sit_to_stand': Rect.fromLTRB(0.34, 0.15, 0.66, 0.94),
+};
+
+/// When the first repetition starts in each demonstration clip. A new clip
+/// needs a new entry.
 const Map<String, int> _clipFirstRepetitionMs = <String, int>{
   'seated_bilateral_elbow_flexion': 1870,
   'seated_bilateral_forward_reach': 1200,
@@ -31,8 +39,8 @@ const Map<String, int> _clipFirstRepetitionMs = <String, int>{
 
 /// Plays the person's video and the guide together.
 ///
-/// Positions are separate listenables, so a moving picture repaints only its
-/// joints and the playhead. Nothing here rebuilds a widget at frame rate.
+/// Positions are separate listenables, so a moving picture repaints only the
+/// joints of the person and the playhead. Nothing here rebuilds a widget at frame rate.
 class MotionReportPlayback {
   MotionReportPlayback({
     required TickerProvider vsync,
@@ -40,6 +48,7 @@ class MotionReportPlayback {
     required MotionReportPlayer player,
     required this.track,
     required this.repetitions,
+    required this.guideRepetition,
   }) : _person = _Clock(player) {
     _ticker = vsync.createTicker((_) => _tick());
     player.addListener(_onPerson);
@@ -49,14 +58,17 @@ class MotionReportPlayback {
   final MotionReportTrack track;
   final List<ReportRepetition> repetitions;
 
+  /// How long the guide takes for one repetition.
+  final Duration guideRepetition;
+
   /// Position in the person's video.
   final ValueNotifier<Duration> position = ValueNotifier<Duration>(
     Duration.zero,
   );
 
-  /// Position in the guide clip, or in the guide figure's loop.
-  final ValueNotifier<Duration> guidePosition = ValueNotifier<Duration>(
-    Duration.zero,
+  /// Where the figure is, when the guide is not a clip.
+  final ValueNotifier<FigureMoment> figure = ValueNotifier<FigureMoment>(
+    FigureMoment.start,
   );
 
   /// Index in [repetitions] of the one on screen, or null between them.
@@ -72,8 +84,10 @@ class MotionReportPlayback {
   _Clock? _guideClock;
   late final Ticker _ticker;
 
-  /// Position in the person's video at which the guide figure started over.
+  /// Position in the person's video at which the figure started over, and
+  /// whether it began with the left side.
   Duration _figureStart = Duration.zero;
+  bool _figureStartsLeft = false;
   int _generation = 0;
   bool _disposed = false;
 
@@ -89,14 +103,12 @@ class MotionReportPlayback {
   /// Load the demonstration clip, or the figure when there is no clip or it
   /// cannot be played.
   Future<void> loadGuide(
-    MotionReferenceLibrary library,
     MotionReportPlayer Function(String path, {required bool isAsset}) open,
   ) async {
     if (exercise.demoVideoAsset case final String asset) {
       final MotionReportPlayer clip = open(asset, isAsset: true);
       try {
         await clip.open();
-        final MotionClipTrack? joints = await library.loadClipTrack(exercise);
         final Duration start = _guideStart;
         await clip.seek(start);
         if (_disposed) {
@@ -104,8 +116,11 @@ class MotionReportPlayback {
           return;
         }
         _guideClock = _Clock(clip);
-        guidePosition.value = start;
-        guide.value = MotionReportGuide.clip(clip, joints);
+        guide.value = MotionReportGuide.clip(
+          clip,
+          _clipInstructor[exercise.exerciseId] ??
+              const Rect.fromLTRB(0, 0, 1, 1),
+        );
         if (playing.value) unawaited(clip.play());
         return;
       } on Object catch (error, stackTrace) {
@@ -113,14 +128,7 @@ class MotionReportPlayback {
         AppLogger().warning('Guide clip failed to load', error, stackTrace);
       }
     }
-    try {
-      final MotionDemonstrationLoop loop = await library.loadDemonstration(
-        exercise.exerciseId,
-      );
-      if (!_disposed) guide.value = MotionReportGuide.figure(loop);
-    } on Object catch (error, stackTrace) {
-      AppLogger().warning('Guide figure failed to load', error, stackTrace);
-    }
+    if (!_disposed) guide.value = const MotionReportGuide.figure();
   }
 
   /// Hold the picture at the first repetition, ready to play.
@@ -131,6 +139,7 @@ class MotionReportPlayback {
     );
     _person.jump(start);
     _figureStart = start;
+    _figureStartsLeft = repetitions.firstOrNull?.side == 'left';
     _show(start);
     try {
       await player.seek(start);
@@ -172,7 +181,10 @@ class MotionReportPlayback {
     final int start =
         track.start.inMilliseconds + repetitions[index].startMs - _leadInMs;
     current.value = index;
-    return _playFrom(Duration(milliseconds: math.max(0, start)));
+    return _playFrom(
+      Duration(milliseconds: math.max(0, start)),
+      startsLeft: repetitions[index].side == 'left',
+    );
   }
 
   /// Step to the repetition before or after the one on screen.
@@ -203,18 +215,15 @@ class MotionReportPlayback {
     ]);
   }
 
-  Future<void> _playFrom(Duration start) async {
+  Future<void> _playFrom(Duration start, {bool startsLeft = false}) async {
     final int generation = ++_generation;
     _person.jump(start);
     _figureStart = start;
+    _figureStartsLeft = startsLeft;
     position.value = start;
     final _Clock? guideClock = _guideClock;
-    if (guideClock != null) {
-      guideClock.jump(_guideStart);
-      guidePosition.value = _guideStart;
-    } else {
-      guidePosition.value = Duration.zero;
-    }
+    guideClock?.jump(_guideStart);
+    if (guideClock == null) _moveFigure();
     try {
       await Future.wait(<Future<void>>[
         player.seek(start),
@@ -251,14 +260,23 @@ class MotionReportPlayback {
   void _tick() {
     if (_disposed) return;
     _show(_person.now);
-    final _Clock? guideClock = _guideClock;
-    if (guideClock != null) {
-      guideClock.sync();
-      guidePosition.value = guideClock.now;
-    } else {
-      final Duration since = position.value - _figureStart;
-      guidePosition.value = since.isNegative ? Duration.zero : since;
-    }
+    if (_guideClock == null) _moveFigure();
+  }
+
+  /// Moves the figure at the pace of the guide, so that it leaves the resting
+  /// position together with the person.
+  void _moveFigure() {
+    final double pace =
+        FigureMoment.repetition.inMicroseconds / guideRepetition.inMicroseconds;
+    final Duration since =
+        position.value - _figureStart - const Duration(milliseconds: _leadInMs);
+    // The figure rests for its first second.
+    final Duration at = const Duration(seconds: 1) + since * pace;
+    figure.value = FigureMoment.at(
+      (at.isNegative ? Duration.zero : at) +
+          (_figureStartsLeft ? FigureMoment.repetition : Duration.zero),
+      alternates: exercise.goingOutOther != exercise.goingOut,
+    );
   }
 
   int get _recordingMs => (position.value - track.start).inMilliseconds;
@@ -280,7 +298,7 @@ class MotionReportPlayback {
     player.removeListener(_onPerson);
     _guideClock?.player.dispose();
     position.dispose();
-    guidePosition.dispose();
+    figure.dispose();
     current.dispose();
     playing.dispose();
     halfSpeed.dispose();
@@ -288,17 +306,16 @@ class MotionReportPlayback {
   }
 }
 
-/// What the guide panel shows: a clip with its joints, or the figure.
+/// What the guide panel shows: a clip of an instructor, or the figure.
 class MotionReportGuide {
-  const MotionReportGuide.clip(MotionReportPlayer this.clip, this.joints)
-    : figure = null;
-  const MotionReportGuide.figure(MotionDemonstrationLoop this.figure)
-    : clip = null,
-      joints = null;
+  const MotionReportGuide.clip(MotionReportPlayer this.clip, this.instructor);
+  const MotionReportGuide.figure() : clip = null, instructor = Rect.zero;
 
+  /// Null for the figure.
   final MotionReportPlayer? clip;
-  final MotionClipTrack? joints;
-  final MotionDemonstrationLoop? figure;
+
+  /// The part of [clip] to show large, from 0 to 1.
+  final Rect instructor;
 }
 
 /// A smooth position for a player that reports a few times a second.

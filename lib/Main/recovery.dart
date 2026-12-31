@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../Recovery/goal_editor_sheet.dart';
 import '../Recovery/open_guided_session.dart';
 import '../Recovery/other_movement_sheet.dart';
@@ -176,7 +177,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
 
   Future<void> _deleteEntry(HistoryEntry entry) async {
     final hasResult = _motionHistory.byId(entry.id) != null;
-    final confirmed = await showChoiceDialog<bool>(
+    final confirmed = await confirmDelete(
       context,
       title: 'Remove this session?',
       message: [
@@ -184,9 +185,10 @@ class _RecoveryScreenState extends State<RecoveryScreen>
             'count toward your weekly goals.',
         if (hasResult) 'Its Motion Coach results will be kept.',
       ].join(' '),
-      primary: const DialogChoice('Remove session', true, isDestructive: true),
+      keepLabel: 'Keep session',
+      deleteLabel: 'Remove session',
     );
-    if (confirmed == true) await _removeSession(entry.id);
+    if (confirmed) await _removeSession(entry.id);
   }
 
   Future<void> _removeSession(String id) async {

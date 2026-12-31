@@ -65,10 +65,7 @@ void main() {
 
   testWidgets('invites a new person to choose an exercise', (tester) async {
     await pumpCard(tester, card(isReturning: false));
-    expect(
-      find.text('Exercise with feedback from your camera.'),
-      findsOneWidget,
-    );
+    expect(find.text('Guided exercises with camera feedback.'), findsOneWidget);
     expect(find.textContaining('Next:'), findsNothing);
     expect(find.text('All exercises'), findsNothing);
 

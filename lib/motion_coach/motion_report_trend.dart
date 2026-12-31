@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:motion_engine/motion_engine.dart' show minimumScoredRepetitions;
 
 import '../theme/app_theme.dart';
+import 'motion_report_measures.dart' show MeasuredValue, MeasuredValueRow;
 import 'motion_score.dart';
 
 /// One scored session of an exercise.
@@ -32,8 +32,7 @@ class MotionReportTrend extends StatelessWidget {
   /// Null when it has all of them.
   final int? scoredCount;
 
-  /// False when the reference comes from a movement model, which gets no
-  /// score.
+  /// False when the guide is an estimate, which gets no score.
   final bool hasMeasuredReference;
 
   /// Why earlier scores are missing, or null when none are.
@@ -41,36 +40,43 @@ class MotionReportTrend extends StatelessWidget {
     final int count = (scoredCount ?? sessions.length) - sessions.length;
     if (count <= 0) return null;
     return count == 1
-        ? 'One earlier score came from a different version of Motion Coach, so '
-              "it isn't compared here."
-        : '$count earlier scores came from a different version of Motion '
-              "Coach, so they aren't compared here.";
+        ? "One earlier score isn't shown because it came from a different "
+              'version of Motion Coach.'
+        : "$count earlier scores aren't shown because they came from a "
+              'different version of Motion Coach.';
   }
 
-  /// How the latest score compares with those before it. Scores vary by a few
-  /// points between equally good sessions, so a small difference has no
+  /// The latest score, the ones before it, and the difference. Scores vary by a
+  /// few points between equally good sessions, so a small difference has no
   /// direction.
-  String get _change {
+  (List<MeasuredValue> scores, String? change) get _summary {
     final int latest = sessions.last.score.round();
-    final String now = 'The latest score was $latest/100';
-    if (sessions.length == 1) return '$now.';
-    if (sessions.length == 2) {
-      return '$now, and the one before it was '
-          '${sessions.first.score.round()}/100.';
-    }
     final List<ScoredSession> earlier = sessions.sublist(
       math.max(0, sessions.length - 6),
       sessions.length - 1,
     );
-    final int average = _average(earlier);
-    final int change = latest - average;
-    final String before =
-        'the average of the ${earlier.length} sessions before it '
-        '($average/100)';
-    return change.abs() < 5
-        ? '$now, similar to $before.'
-        : '$now, ${change.abs()} points ${change > 0 ? 'higher' : 'lower'} '
-              'than $before.';
+    if (earlier.isEmpty) {
+      return (
+        <MeasuredValue>[(label: 'Latest score', value: '$latest/100')],
+        null,
+      );
+    }
+    final int before = _average(earlier);
+    final int points = (latest - before).abs();
+    return (
+      <MeasuredValue>[
+        (label: 'Latest score', value: '$latest/100'),
+        (
+          label: earlier.length == 1
+              ? 'Previous score'
+              : 'Previous ${earlier.length}-session average',
+          value: '$before/100',
+        ),
+      ],
+      points < 5
+          ? 'About the same'
+          : '$points points ${latest > before ? 'higher' : 'lower'}',
+    );
   }
 
   @override
@@ -84,21 +90,29 @@ class MotionReportTrend extends StatelessWidget {
       children: <Widget>[
         Text('Match score over time', style: text.titleSmall),
         const SizedBox(height: AppSpace.s1),
-        ScoreText(
-          !hasMeasuredReference
-              ? 'The reference movement for this exercise is an estimate, so '
-                    'there is no score.'
-              : sessions.isEmpty
-              ? 'A score needs a session with at least '
-                    '$minimumScoredRepetitions measured repetitions.'
-              : <String>[
-                  _change,
-                  ?_leftOut,
-                  if (shown.length < 3)
-                    'A chart appears after 3 scored sessions.',
-                ].join(' '),
-          style: text.bodyMedium,
-        ),
+        if (!hasMeasuredReference || sessions.isEmpty)
+          Text(
+            hasMeasuredReference ? noScoreYet : noScoreForEstimate,
+            style: text.bodyMedium,
+          )
+        else ...<Widget>[
+          for (final MeasuredValue score in _summary.$1)
+            MeasuredValueRow(
+              label: Text(score.label!, style: text.bodyLarge),
+              value: score.value,
+            ),
+          if (_summary.$2 case final String change)
+            Text(change, style: text.bodyLarge),
+          if (<String>[
+                ?_leftOut,
+                if (shown.length < 3)
+                  'A chart will appear here after 3 sessions with a score.',
+              ]
+              case final List<String> notes when notes.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(notes.join(' '), style: text.bodyMedium),
+          ],
+        ],
         if (hasMeasuredReference && shown.length >= 3) ...<Widget>[
           const SizedBox(height: AppSpace.s4),
           _Chart(shown: shown, isPartial: shown.length < sessions.length),
@@ -139,8 +153,8 @@ class _Chart extends StatelessWidget {
     final AppColors colors = context.colors;
     String day(ScoredSession session) => _day(context, session);
     final String title = isPartial
-        ? 'Last ${shown.length} scored sessions'
-        : '${shown.length} scored sessions';
+        ? 'Last ${shown.length} sessions with a score'
+        : '${shown.length} sessions with a score';
     return Semantics(
       container: true,
       image: true,

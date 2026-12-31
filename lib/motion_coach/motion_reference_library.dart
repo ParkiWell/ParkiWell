@@ -16,9 +16,9 @@ import 'motion_exercise_catalog.dart';
 /// the vendored assets once, caches them, and then hands the engine a purely
 /// synchronous lookup, which is what [RoutineSession] requires.
 ///
-/// Templates and routines are generated artifacts of the motion-coach-cv
-/// engine repo; regenerate them with `scripts/sync-motion-assets.py` rather
-/// than editing the JSON by hand.
+/// Templates are generated artifacts of the motion-coach-cv engine repo;
+/// regenerate them with `scripts/sync-motion-assets.py` rather than editing the
+/// JSON by hand.
 class MotionReferenceLibrary {
   MotionReferenceLibrary({AssetBundle? bundle}) : _bundle = bundle;
 
@@ -143,7 +143,8 @@ class MotionReferenceLibrary {
     return document;
   }
 
-  /// Load a routine and every template its steps reference.
+  /// Load a routine with the steps that the camera can coach, and every template
+  /// they reference.
   Future<RoutineDefinition> loadRoutine(String routineId) async {
     final RoutineDefinition? cached = _routines[routineId];
     if (cached != null) return cached;
@@ -152,7 +153,17 @@ class MotionReferenceLibrary {
     );
     // Parsing validates the schema and that every exercise is registered in
     // the engine, so an unknown step fails here rather than mid-session.
-    final RoutineDefinition routine = RoutineDefinition.fromJson(document);
+    final RoutineDefinition stored = RoutineDefinition.fromJson(document);
+    final RoutineDefinition routine = RoutineDefinition(
+      routineId: stored.routineId,
+      routineVersion: stored.routineVersion,
+      displayName: stored.displayName,
+      // A session cannot count an exercise that the camera does not coach.
+      steps: <RoutineStepDefinition>[
+        for (final RoutineStepDefinition step in stored.steps)
+          if (motionExerciseById(step.exerciseId).isMeasurable) step,
+      ],
+    );
     for (final RoutineStepDefinition step in routine.steps) {
       await templateFor(step.exerciseId);
     }

@@ -37,7 +37,7 @@ class SymptomSection extends StatelessWidget {
       const SectionHeading(title: 'Log a symptom'),
       const SizedBox(height: AppSpace.heading),
       const SymptomShortcuts(),
-      const SizedBox(height: AppSpace.s1),
+      const SizedBox(height: AppSpace.s2),
       CanvasRow(
         title: 'Symptom history',
         subtitle: _latest(context),

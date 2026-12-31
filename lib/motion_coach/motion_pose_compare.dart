@@ -24,16 +24,12 @@ class MotionPoseCompare extends StatelessWidget {
     required this.you,
     required this.guide,
     required this.exercise,
-    this.guideLabel = 'Guide',
   });
 
   /// 33 landmarks in picture units that are equal in both directions.
   final List<Offset> you;
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
-
-  /// The live session calls it the guide, and a report the reference.
-  final String guideLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +60,7 @@ class MotionPoseCompare extends StatelessWidget {
           children: <Widget>[
             const _Key(label: 'You', color: motionAttention),
             const SizedBox(width: 28),
-            _Key(label: guideLabel, color: tones.highlight),
+            _Key(label: 'Guide', color: tones.highlight),
           ],
         ),
       ],
@@ -72,8 +68,9 @@ class MotionPoseCompare extends StatelessWidget {
   }
 }
 
-/// A gap shorter than this share of the torso needs no arrow.
-const double _smallGap = 0.22;
+/// A gap shorter than this share of the torso needs no arrow. The repetitions of
+/// one instructor, seen from different places, are up to 0.24 apart.
+const double _smallGap = 0.25;
 
 /// The hands and feet that lead the exercise.
 const List<int> _arrowJoints = <int>[15, 16, 27, 28];

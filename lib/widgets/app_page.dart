@@ -12,7 +12,7 @@ import 'page_scroll.dart';
 import 'page_title.dart';
 import 'settle_touches.dart';
 
-export 'page_scroll.dart' show PageScroll;
+export 'page_scroll.dart' show PageScroll, WholePageSliver;
 export 'page_title.dart' show PageTitle;
 export 'segmented_tabs.dart' show SegmentedTabs, kSegmentedTabsHeight;
 

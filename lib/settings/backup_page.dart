@@ -2,6 +2,7 @@ import 'dart:convert' show LineSplitter;
 
 import 'package:flutter/material.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../legal/legal_consent.dart' show AccountConsentForm;
 import '../legal/legal_document.dart'
     show legalContactEmail, withdrawHealthConsentLabel;
@@ -108,7 +109,7 @@ class _BackupPageState extends State<BackupPage> {
   /// Ends the consent to store health data in an account.
   Future<void> _stopOnlineStorage() async {
     final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showChoiceDialog<bool>(
+    final confirmed = await confirmDelete(
       context,
       title: 'Delete your account and keep your records?',
       message: 'This withdraws your consent to storing health data online.',
@@ -127,13 +128,10 @@ class _BackupPageState extends State<BackupPage> {
           'to this device. If that step fails, nothing is deleted.',
         ),
       ],
-      primary: const DialogChoice(
-        withdrawHealthConsentLabel,
-        true,
-        isDestructive: true,
-      ),
+      keepLabel: 'Keep account',
+      deleteLabel: withdrawHealthConsentLabel,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _stopping = true);
     final done = await _singleton.stopOnlineStorage();
     if (!mounted) return;

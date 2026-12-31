@@ -51,7 +51,7 @@ RoutineDefinition withFullRests(RoutineDefinition routine) => RoutineDefinition(
         maximumDurationS: step.maximumDurationS,
         // The last exercise has no rest after it.
         restDurationS: index + 1 == routine.steps.length
-            ? step.restDurationS
+            ? 0
             : math.max(
                 step.restDurationS,
                 motionExerciseById(

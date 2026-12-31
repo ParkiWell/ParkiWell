@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_icons.dart';
@@ -9,6 +11,7 @@ import '../../widgets/modern_button.dart' show buttonTextScaler;
 import '../../widgets/on_screen.dart';
 import '../motion_coach_layout.dart';
 import '../motion_exercise_catalog.dart';
+import 'figure_painter.dart';
 import 'figure_specs.dart';
 import 'figure_timing.dart';
 import 'motion_figure.dart';
@@ -26,15 +29,16 @@ class MotionFigurePlayer extends StatefulWidget {
   const MotionFigurePlayer({
     super.key,
     required this.exercise,
-    required this.height,
+    required this.maxHeight,
     this.playing = true,
     this.coveredCorner = 0,
   });
 
   final MotionExerciseDefinition exercise;
 
-  /// Height of the figure. The words and the buttons are below it.
-  final double height;
+  /// The figure is as tall as it needs to be for the width, up to this height.
+  /// The words and the buttons are below it.
+  final double maxHeight;
   final bool playing;
 
   /// Width at the upper left that a button covers. A figure with a circle beside
@@ -120,58 +124,70 @@ class _MotionFigurePlayerState extends State<MotionFigurePlayer>
     // The still pictures give way to the movement once it was started.
     final bool isStill = _isReduced! && !_isPlaying;
     final String back = exercise.comingBack;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Semantics(
-          image: true,
-          label:
-              'Demonstration of ${exercise.shortTitle}. ${exercise.goingOut}, '
-              'then ${back[0].toLowerCase()}${back.substring(1)}.',
-          child: _isReduced!
-              ? Stack(
-                  children: <Widget>[
-                    // The pictures keep their room while the figure moves, so
-                    // the button stays under the finger.
-                    Visibility.maintain(
-                      visible: isStill,
-                      child: _StillPictures(
-                        exercise: exercise,
-                        height: widget.height,
-                      ),
-                    ),
-                    if (!isStill) Positioned.fill(child: _movingFigure()),
-                  ],
-                )
-              : SizedBox(height: widget.height, child: _movingFigure()),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.s4,
-            AppSpace.s2,
-            AppSpace.s4,
-            AppSpace.s4,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final double height = math.min(
+          widget.maxHeight,
+          _scene.heightFor(
+            _isReduced! ? box.maxWidth / 2 : box.maxWidth - _leftOfFigure,
           ),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              // On a tablet the buttons stay close to the words.
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: _controls(context, isStill: isStill),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Semantics(
+              image: true,
+              label:
+                  'Demonstration of ${exercise.shortTitle}. ${exercise.goingOut}, '
+                  'then ${back[0].toLowerCase()}${back.substring(1)}.',
+              child: _isReduced!
+                  ? Stack(
+                      children: <Widget>[
+                        // The pictures keep their room while the figure moves, so
+                        // the button stays under the finger.
+                        Visibility.maintain(
+                          visible: isStill,
+                          child: _StillPictures(
+                            exercise: exercise,
+                            height: height,
+                          ),
+                        ),
+                        if (!isStill) Positioned.fill(child: _movingFigure()),
+                      ],
+                    )
+                  : SizedBox(height: height, child: _movingFigure()),
             ),
-          ),
-        ),
-      ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s4,
+                AppSpace.s2,
+                AppSpace.s4,
+                AppSpace.s4,
+              ),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  // On a tablet the buttons stay close to the words.
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: _controls(context, isStill: isStill),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
+  FigureScene get _scene =>
+      FigureScene.of(figureSpecs[widget.exercise.exerciseId]!);
+
+  double get _leftOfFigure =>
+      _scene.spec.inset == FigureInset.none ? 0 : widget.coveredCorner;
+
   Widget _movingFigure() => Padding(
-    padding: EdgeInsets.only(
-      left: figureSpecs[widget.exercise.exerciseId]!.inset == FigureInset.none
-          ? 0
-          : widget.coveredCorner,
-    ),
+    padding: EdgeInsets.only(left: _leftOfFigure),
     child: MotionFigure(exercise: widget.exercise, moment: _clock.moment),
   );
 
@@ -179,7 +195,6 @@ class _MotionFigurePlayerState extends State<MotionFigurePlayer>
     final Widget play = MotionRoundButton(
       icon: _isPlaying ? AppIcons.pause : AppIcons.play,
       label: _isPlaying ? 'Pause' : 'Play',
-      color: motionAction,
       dimension: AppSpace.control,
       onPressed: _toggle,
     );

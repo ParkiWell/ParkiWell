@@ -1,0 +1,420 @@
+/// The content of a health summary: counts and records of one period.
+///
+/// It is plain data, so it can go to another isolate, and the PDF, the preview,
+/// and the CSV file all read the same values.
+library;
+
+import '../services/dose_changes.dart' show isSameMedicationName;
+import '../services/medication_schedule.dart' show MedicationSchedule;
+import '../services/record_rows.dart' show MedicationRow;
+import '../services/saved_symptom.dart' show otherNotes;
+import '../services/severity.dart';
+import '../services/today_plan.dart';
+import '../utils/date_words.dart';
+
+/// What a person can include. The parts that are off at first hold personal
+/// details or belong to fewer appointments.
+enum SummaryPart {
+  symptoms('Symptoms', isOnAtFirst: true),
+  notes('Symptom notes'),
+  doses('Medication doses', isOnAtFirst: true),
+  schedules('Medication schedules'),
+  practice('Practice', isOnAtFirst: true),
+  results('Motion Coach results'),
+  name('Your name'),
+  entries('Date and time of each record', isOnAtFirst: true);
+
+  const SummaryPart(this.label, {this.isOnAtFirst = false});
+  final String label;
+  final bool isOnAtFirst;
+}
+
+/// The first and the last day of a summary, each at midnight.
+class SummaryPeriod {
+  const SummaryPeriod(this.from, this.to);
+
+  /// [days] days that end with the day of [now].
+  factory SummaryPeriod.lastDays(int days, DateTime now) => SummaryPeriod(
+    DateTime(now.year, now.month, now.day - days + 1),
+    DateTime(now.year, now.month, now.day),
+  );
+
+  /// The day after the same date [months] months ago, up to the day of [now].
+  factory SummaryPeriod.lastMonths(int months, DateTime now) {
+    final month = DateTime(now.year, now.month - months);
+    final lastDay = DateTime(month.year, month.month + 1, 0).day;
+    final day = now.day < lastDay ? now.day : lastDay;
+    return SummaryPeriod(
+      DateTime(month.year, month.month, day + 1),
+      DateTime(now.year, now.month, now.day),
+    );
+  }
+
+  final DateTime from;
+  final DateTime to;
+
+  DateTime get end => DateTime(to.year, to.month, to.day + 1);
+  int get days => daysFrom(from, to) + 1;
+  bool get isOneMonth => isOneYear && from.month == to.month;
+  bool get isOneYear => from.year == to.year;
+  bool contains(DateTime at) => !at.isBefore(from) && at.isBefore(end);
+
+  /// "December 1 to December 30, 2026".
+  String get label {
+    if (from == to) return longDate(to);
+    return isOneYear
+        ? '${monthAndDay(from)} to ${longDate(to)}'
+        : '${longDate(from)} to ${longDate(to)}';
+  }
+}
+
+/// "December 30".
+String monthAndDay(DateTime day) =>
+    '${logMonthNames[day.month - 1]} ${day.day}';
+
+/// "December 30, 2026".
+String longDate(DateTime day) => '${monthAndDay(day)}, ${day.year}';
+
+/// "Dec 30, 2026".
+String shortDateWithYear(DateTime day) =>
+    '${logMonthNames[day.month - 1].substring(0, 3)} ${day.day}, ${day.year}';
+
+class SummarySymptom {
+  const SummarySymptom({
+    required this.at,
+    required this.name,
+    required this.severity,
+    this.note,
+  });
+
+  final DateTime at;
+
+  /// Null for an entry of an earlier version that is only a note.
+  final String? name;
+  final Severity severity;
+  final String? note;
+
+  String get label => name ?? otherNotes;
+
+  /// Symptoms with the same time were recorded together.
+  bool isTogetherWith(SummarySymptom other) => at == other.at;
+
+  SummarySymptom get withoutNote => note == null
+      ? this
+      : SummarySymptom(at: at, name: name, severity: severity);
+}
+
+class SymptomCount {
+  SymptomCount(this.name, {required this.isSymptom});
+  final String name;
+
+  /// False for the entries that are only a note.
+  final bool isSymptom;
+  int entries = 0;
+  final Set<DateTime> _days = {};
+  int get days => _days.length;
+
+  final Map<SeverityLevel, int> _levels = {};
+  int _inOwnWords = 0;
+  int _unrated = 0;
+
+  /// "2 mild, 3 moderate, 1 in own words, 1 not rated", the mildest first.
+  String get severities => [
+    for (final level in SeverityLevel.values)
+      if (_levels[level] case final count?) '$count ${level.phrase}',
+    if (_inOwnWords > 0) '$_inOwnWords in own words',
+    if (_unrated > 0) '$_unrated not rated',
+    // A count and its words stay on one line.
+  ].map((part) => part.replaceAll(' ', '\u00A0')).join(', ');
+
+  void add(SummarySymptom entry) {
+    entries += 1;
+    _days.add(dayOf(entry.at));
+    switch (entry.severity) {
+      case StandardSeverity(:final level):
+        _levels[level] = (_levels[level] ?? 0) + 1;
+      case OwnWords():
+        _inOwnWords += 1;
+      case NotRated():
+        _unrated += 1;
+    }
+  }
+}
+
+DateTime dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
+
+/// How a dose relates to the schedule of its day.
+enum DosePlan {
+  /// It has a set time, or it is for any time of the day.
+  scheduled,
+
+  /// It was taken beside the scheduled ones.
+  unscheduled,
+
+  /// The medication is taken when it is needed.
+  asNeeded,
+
+  /// ParkiWell had no schedule for the day.
+  unknown,
+}
+
+/// One dose that is recorded, or that was scheduled and has no record.
+class SummaryDose {
+  const SummaryDose(
+    this.day,
+    this.minute,
+    this.state,
+    this.takenAt, {
+    this.plan = DosePlan.scheduled,
+  });
+
+  final DateTime day;
+
+  /// The scheduled time in minutes after midnight. Null for a dose without one.
+  final int? minute;
+  final DoseState state;
+  final DateTime? takenAt;
+  final DosePlan plan;
+}
+
+class MedicationDoses {
+  MedicationDoses(this.name, {this.details = ''});
+
+  final String name;
+
+  /// The strength and instructions as they are now, or null for a medication
+  /// that was deleted. They can have changed since a dose was recorded, so they
+  /// appear only to tell two medications with one name apart.
+  final String? details;
+  bool isRepeated = false;
+
+  String get label => !isRepeated || details == ''
+      ? name
+      : '$name (${details ?? 'deleted from ParkiWell'})';
+
+  /// In the order of the days.
+  final List<SummaryDose> doses = [];
+
+  int count(DoseState state) =>
+      doses.where((dose) => dose.state == state).length;
+
+  int get recordedCount => count(DoseState.taken) + count(DoseState.skipped);
+
+  /// The schedule of a deleted medication is gone, so nobody can say how many of
+  /// its doses have no record.
+  bool get isDeleted => details == null;
+
+  /// Without a scheduled dose in the period, there is none that could be without
+  /// a record.
+  bool get hasScheduledDoses =>
+      doses.any((dose) => dose.plan == DosePlan.scheduled);
+
+  bool get isAsNeeded => doses.every((dose) => dose.plan == DosePlan.asNeeded);
+}
+
+typedef ScheduleLine = ({String name, String details, List<String> schedules});
+typedef SummarySession = ({DateTime at, String title, String kind});
+
+/// One exercise of a Motion Coach session. [isDateKnown] is false for a video
+/// from the library, whose [at] is the time when it was added.
+typedef SummaryResult = ({
+  DateTime at,
+  bool isDateKnown,
+  String title,
+  int repetitions,
+  int? score,
+});
+
+class HealthSummary {
+  const HealthSummary({
+    required this.period,
+    required this.createdAt,
+    required this.is24Hour,
+    this.name,
+    this.symptoms,
+    this.undatedSymptoms = 0,
+    this.includesNotes = false,
+    this.medications,
+    this.hasLateSchedule = false,
+    this.schedules,
+    this.sessions,
+    this.results,
+    this.listsEntries = true,
+    this.mayBeIncomplete = false,
+  });
+
+  final SummaryPeriod period;
+  final DateTime createdAt;
+  final bool is24Hour;
+  final String? name;
+
+  /// Oldest first. Null without any, and when the person left the section out.
+  /// The other lists are the same.
+  final List<SummarySymptom>? symptoms;
+
+  /// Symptom entries whose time cannot be read, so nobody knows whether they
+  /// belong to the period.
+  final int undatedSymptoms;
+  final bool includesNotes;
+  final List<MedicationDoses>? medications;
+
+  /// Whether ParkiWell got the schedule of one of the [medications] only after
+  /// the period began.
+  final bool hasLateSchedule;
+  final List<ScheduleLine>? schedules;
+  final List<SummarySession>? sessions;
+  final List<SummaryResult>? results;
+  final bool listsEntries;
+
+  /// Whether the app knows of records that it could not read.
+  final bool mayBeIncomplete;
+
+  bool get isEmpty => [
+    symptoms,
+    medications,
+    schedules,
+    sessions,
+    results,
+  ].every((items) => items?.isEmpty ?? true);
+
+  String clock(DateTime time) => clockText(time, is24Hour: is24Hour);
+
+  /// The same summary with only the [parts] that the person chose. What they
+  /// left out is not in it, so no file that is made from it can hold it.
+  HealthSummary only(Set<SummaryPart> parts) {
+    List<T>? when<T>(SummaryPart part, List<T>? items) =>
+        parts.contains(part) && (items?.isNotEmpty ?? false) ? items : null;
+    final hasNotes = parts.contains(SummaryPart.notes);
+    return HealthSummary(
+      period: period,
+      createdAt: createdAt,
+      is24Hour: is24Hour,
+      name: parts.contains(SummaryPart.name) ? name : null,
+      symptoms: when(
+        SummaryPart.symptoms,
+        hasNotes
+            ? symptoms
+            : symptoms?.map((entry) => entry.withoutNote).toList(),
+      ),
+      undatedSymptoms: parts.contains(SummaryPart.symptoms)
+          ? undatedSymptoms
+          : 0,
+      includesNotes: hasNotes && parts.contains(SummaryPart.symptoms),
+      medications: when(SummaryPart.doses, medications),
+      hasLateSchedule: parts.contains(SummaryPart.doses) && hasLateSchedule,
+      schedules: when(SummaryPart.schedules, schedules),
+      sessions: when(SummaryPart.practice, sessions),
+      results: when(SummaryPart.results, results),
+      listsEntries: parts.contains(SummaryPart.entries),
+      mayBeIncomplete: mayBeIncomplete,
+    );
+  }
+}
+
+/// Counts each symptom, the most frequent one first. The entries that are only
+/// a note come last.
+List<SymptomCount> countSymptoms(Iterable<SummarySymptom> entries) {
+  final counts = <String?, SymptomCount>{};
+  for (final entry in entries) {
+    (counts[entry.name] ??= SymptomCount(
+      entry.label,
+      isSymptom: entry.name != null,
+    )).add(entry);
+  }
+  return counts.values.toList()..sort((a, b) {
+    if (a.isSymptom != b.isSymptom) return a.isSymptom ? -1 : 1;
+    final byCount = b.entries.compareTo(a.entries);
+    return byCount != 0 ? byCount : a.name.compareTo(b.name);
+  });
+}
+
+/// Reads the doses of [period] with the schedule that applied on each day.
+///
+/// A dose keeps the name that it was recorded with. Two medications can share a
+/// name, such as two strengths of one drug, and their details then tell them
+/// apart.
+///
+/// A medication without a recorded dose in the period is left out. A person can
+/// enter one for its reminders alone, and a row of doses without a record would
+/// then read as if none had been taken.
+List<MedicationDoses> readDoses({
+  required List<List<String>> schedule,
+  required List<String> scheduleIds,
+  required DoseLog log,
+  required SummaryPeriod period,
+  required DateTime now,
+}) {
+  final rows = {
+    for (final (index, id) in scheduleIds.indexed)
+      if (index < schedule.length) id: MedicationRow(schedule[index]),
+  };
+  final schedules = {
+    for (final MapEntry(:key, :value) in rows.entries)
+      key: MedicationSchedule.read(value),
+  };
+  DosePlan planOf(PlannedDose dose, DateTime day) {
+    if (dose.slot != null) return DosePlan.scheduled;
+    if (dose.isUnscheduled) return DosePlan.unscheduled;
+    if (schedules[dose.scheduleId]?.hasAnytimeOn(day) ?? false) {
+      return DosePlan.scheduled;
+    }
+    return rows[dose.scheduleId]?.isAsNeeded ?? false
+        ? DosePlan.asNeeded
+        : DosePlan.unknown;
+  }
+
+  final days = doseDays(
+    schedule: schedule,
+    scheduleIds: scheduleIds,
+    doses: log,
+    first: period.from,
+    count: period.days,
+    now: now,
+  );
+
+  // The first recorded name of each medication names the doses before it.
+  final names = <String, String>{};
+  for (final day in days) {
+    for (final dose in day.doses) {
+      if (dose.record?.name case final name?) {
+        names.putIfAbsent(dose.scheduleId, () => name);
+      }
+    }
+  }
+
+  final found = <(String, String?), MedicationDoses>{};
+  for (final day in days) {
+    for (final dose in day.doses) {
+      final id = dose.scheduleId;
+      final name = dose.record?.name ?? names[id] ?? dose.name;
+      names[id] = name;
+      final slot = dose.slot;
+      final details = rows[id]?.details.trim();
+      (found[(name.trim().toLowerCase(), details)] ??= MedicationDoses(
+        name.trim(),
+        details: details,
+      )).doses.add(
+        SummaryDose(
+          day.day,
+          slot == null ? null : slot.hour * 60 + slot.minute,
+          day.stateOf(dose, now),
+          dose.record?.takenAt,
+          plan: planOf(dose, day.day),
+        ),
+      );
+    }
+  }
+  final used = [
+    for (final item in found.values)
+      if (item.recordedCount > 0) item,
+  ];
+  for (final item in used) {
+    item.isRepeated =
+        used
+            .where((other) => isSameMedicationName(other.name, item.name))
+            .length >
+        1;
+  }
+  return used
+    ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+}

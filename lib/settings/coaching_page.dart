@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
-import '../motion_coach/motion_tutorial_launcher.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -122,11 +121,6 @@ class _CoachingPageState extends State<CoachingPage> {
                         'tap Start.',
                     value: p.startsAutomatically,
                     onChanged: loaded ? p.setStartsAutomatically : null,
-                  ),
-                  ValueRow(
-                    title: 'Learn how it works',
-                    subtitle: 'Four short steps, with or without the camera.',
-                    onTap: () => unawaited(openMotionTutorial(context)),
                   ),
                 ],
               ),

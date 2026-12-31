@@ -58,7 +58,7 @@ class MotionCoachCard extends StatelessWidget {
         onStage: false,
       ),
       title: 'Motion Coach',
-      intro: next == null ? 'Exercise with feedback from your camera.' : null,
+      intro: next == null ? 'Guided exercises with camera feedback.' : null,
       next: next?.shortTitle,
       facts: next?.facts ?? const [],
       doneToday: doneToday,

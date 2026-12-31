@@ -12,6 +12,9 @@ front-view 2D demonstration loop: the app only ever draws a stick figure, so
 depth, visibility, and every second frame are dropped and coordinates are
 quantised to 1 mm. Nothing about the analysis path reads these loops.
 
+The routines in `assets/motion/routines/` belong to this repository, because
+they hold only exercises that the app can count.
+
 Usage:
     python3 scripts/sync-motion-assets.py [path-to-motion-coach-cv] [--check]
 
@@ -52,18 +55,6 @@ def sync_templates(engine_repo: str) -> None:
             json.load(open(path, encoding="utf-8")),
         )
         print(f"template  {os.path.basename(path):<52} {size:>7} B")
-
-
-def sync_routines(engine_repo: str) -> None:
-    source = os.path.join(engine_repo, "specs", "routines")
-    for path in sorted(glob.glob(f"{source}/*.json")):
-        size = _write(
-            os.path.join(
-                APP_ROOT, "assets", "motion", "routines", os.path.basename(path)
-            ),
-            json.load(open(path, encoding="utf-8")),
-        )
-        print(f"routine   {os.path.basename(path):<52} {size:>7} B")
 
 
 def sync_demonstrations(engine_repo: str) -> None:
@@ -126,7 +117,6 @@ def main() -> int:
         print(f"engine repo not found: {engine_repo}", file=sys.stderr)
         return 1
     sync_templates(engine_repo)
-    sync_routines(engine_repo)
     sync_demonstrations(engine_repo)
 
     if check:

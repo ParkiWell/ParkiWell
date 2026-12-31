@@ -758,7 +758,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Routine results'), findsOneWidget);
       expect(
-        find.textContaining('no repetitions were counted'),
+        find.textContaining("didn't count any repetitions"),
         findsOneWidget,
       );
       expect(history.entries, isEmpty);
@@ -1143,13 +1143,13 @@ void main() {
       expect(preferences.hapticsEnabled, isTrue);
       expect(preferences.startsAutomatically, isFalse);
       expect(preferences.wasAutoStartOffered, isFalse);
-      expect(preferences.knowsSessions, isFalse);
+      expect(preferences.isIntroduced, isFalse);
 
       await preferences.setSpeechEnabled(false);
       await preferences.setHapticsEnabled(false);
       await preferences.setStartsAutomatically(true);
       await preferences.setAutoStartOffered();
-      await preferences.setKnowsSessions();
+      await preferences.setIntroduced();
 
       final MotionCoachPreferences reloaded = MotionCoachPreferences();
       await reloaded.load();
@@ -1157,7 +1157,7 @@ void main() {
       expect(reloaded.hapticsEnabled, isFalse);
       expect(reloaded.startsAutomatically, isTrue);
       expect(reloaded.wasAutoStartOffered, isTrue);
-      expect(reloaded.knowsSessions, isTrue);
+      expect(reloaded.isIntroduced, isTrue);
     });
   });
 

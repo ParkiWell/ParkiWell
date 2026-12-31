@@ -396,7 +396,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     _stop();
     _voice.say(TutorialLines.done);
     setState(() => _page = _Page.finished);
-    unawaited(_preferences.setKnowsSessions());
   }
 
   Future<void> _close({bool isFinished = false}) async {

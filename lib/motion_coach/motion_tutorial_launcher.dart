@@ -36,13 +36,13 @@ Future<bool> offerMotionTutorial(
   final MotionCoachPreferences stored =
       preferences ?? MotionCoachPreferences.shared;
   if (!stored.isLoaded) await stored.load();
-  if (stored.knowsSessions || !context.mounted) return true;
+  if (stored.isIntroduced || !context.mounted) return true;
   final bool? wantsToSee = await showMotionChoice<bool>(
     context,
     title: 'Would you like to see how it works first?',
     body:
-        'It takes four short steps. You can also find it later under "Learn how '
-        'it works".',
+        'It takes four short steps. The question mark on the Motion Coach page '
+        'opens it again later.',
     choices: const <MotionChoice<bool>>[
       MotionChoice<bool>('Show me', true, isPrimary: true),
       MotionChoice<bool>('Start the exercise', false),
@@ -50,7 +50,7 @@ Future<bool> offerMotionTutorial(
   );
   // Closing the question decides nothing, so it can come again.
   if (wantsToSee == null) return false;
-  await stored.setKnowsSessions();
+  await stored.setIntroduced();
   if (!wantsToSee) return true;
   return context.mounted &&
       await openMotionTutorial(
