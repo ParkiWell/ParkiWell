@@ -46,14 +46,8 @@ void main() {
 
     await see(find.text('Get started'), seconds: 20);
     await tap('Get started');
-    await see(find.text('Meet Motion Coach'));
-    await tap('Continue');
-    await tester.enterText(await see(find.byType(TextField)), 'Janet');
-    await tap('Continue');
-    await see(find.text('What should Home show first?'));
+    await see(find.text('What would you like to focus on?'));
     await tap('Movement');
-    await tap('Continue');
-    await see(find.text('Would you like a weekly goal?'));
     await tap('Continue');
     // A build with an account service offers both ways to finish.
     await see(find.byType(TermsAgreement));
@@ -65,7 +59,7 @@ void main() {
     );
     await tap('Take a quick tour');
 
-    await see(find.textContaining('Your next dose and your activities'));
+    await see(find.textContaining("See what's planned for today"));
     while (find.text('Done').hitTestable().evaluate().isEmpty) {
       await tap('Next');
       await tester.pump(const Duration(seconds: 1));
@@ -97,7 +91,10 @@ void main() {
     await back();
 
     await tap('Profile');
-    await see(find.textContaining('Janet'));
+    await tap('Add your name');
+    await tester.enterText(await see(find.byType(TextField)), 'Janet');
+    await tap('Save changes');
+    await see(find.text('Janet'));
     expect(tester.takeException(), isNull);
   });
 }

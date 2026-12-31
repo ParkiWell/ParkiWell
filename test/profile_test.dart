@@ -12,6 +12,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/edit_profile_sheet.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_snapshot_fixture.dart';
@@ -89,8 +90,7 @@ void main() {
     await pump(tester, profile());
 
     expect(find.text('Janet Rivera'), findsOneWidget);
-    expect(find.text('Using ParkiWell without an account'), findsOneWidget);
-    expect(find.text('Speech first, then medications'), findsOneWidget);
+    expect(find.text('Mainly speech, also medications'), findsOneWidget);
     expect(find.text('Movement: 4 per week\nSpeech: 3 per week'), findsOne);
     expect(valueOf(tester, 'Medication reminders'), 'Off');
     expect(valueOf(tester, 'Appearance'), 'System');
@@ -108,16 +108,58 @@ void main() {
     );
   });
 
-  testWidgets('a guest sees what an account does, and nothing about one', (
+  testWidgets('a guest reads who has the records and can keep a copy', (
+    tester,
+  ) async {
+    singleton.schedule.add(['Levodopa', '', 'Everyday', '08:00']);
+    addTearDown(singleton.schedule.clear);
+    await pump(tester, profile(account(isGuest: true, signedIn: false)));
+    expect(find.text('Stored only on this device'), findsOneWidget);
+    expect(
+      find.text("ParkiWell doesn't receive your health records."),
+      findsOneWidget,
+    );
+    // Profile has no main task, so neither button is filled.
+    final buttons = tester
+        .widgetList<ModernButton>(find.byType(ModernButton))
+        .toList();
+    expect(
+      [for (final button in buttons) button.text],
+      ['Export a backup file', 'Create an account'],
+    );
+    expect(buttons.every((button) => button.isOutlined), isTrue);
+    expect(find.text('Sign in'), findsOneWidget);
+    for (final row in ['Account', 'Community privacy', 'Sign out']) {
+      expect(find.text(row), findsNothing);
+    }
+
+    await tester.tap(find.text('Export a backup file'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export a backup file?'), findsOneWidget);
+  });
+
+  testWidgets('a guest without records is offered no empty file', (
     tester,
   ) async {
     await pump(tester, profile(account(isGuest: true, signedIn: false)));
-    expect(find.text('Stored only on this device'), findsOneWidget);
+    expect(find.text('Export a backup file'), findsNothing);
     expect(find.text('Create an account'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Erase all data'), findsOneWidget);
-    for (final row in ['Account', 'Community privacy', 'Sign out']) {
-      expect(find.text(row), findsNothing);
+  });
+
+  testWidgets('erasing everything is the last thing, in a group of its own', (
+    tester,
+  ) async {
+    await pump(tester, profile(account(isGuest: true, signedIn: false)));
+    final erase = find.widgetWithText(GroupedSection, 'Erase all data');
+    expect(
+      find.descendant(of: erase, matching: find.byType(GroupedRow)),
+      findsOneWidget,
+    );
+    for (final row in find.byType(GroupedRow).evaluate()) {
+      expect(
+        (row.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+        lessThanOrEqualTo(tester.getTopLeft(erase).dy),
+      );
     }
   });
 
@@ -128,6 +170,7 @@ void main() {
         account(isGuest: true, signedIn: false, accountsAvailable: false),
       ),
     );
+    expect(find.text('Stored only on this device'), findsOneWidget);
     expect(find.text('Create an account'), findsNothing);
     expect(find.text('Sign in'), findsNothing);
     expect(find.text('Erase all data'), findsOneWidget);
@@ -168,7 +211,7 @@ void main() {
       await pump(tester, profile(snapshot));
       expect(
         tester.getTopLeft(find.text(title)).dy,
-        lessThan(tester.getTopLeft(find.text('Home and goals')).dy),
+        lessThan(tester.getTopLeft(find.text('Focus and goals')).dy),
       );
       expect(valueOf(tester, 'Backup and data'), value);
       await tester.tap(find.text('View options'));
@@ -183,7 +226,7 @@ void main() {
       (
         account(),
         [
-          'Health priorities',
+          'Your focus',
           'Medication reminders',
           'Appearance',
           'Motion Coach',
@@ -211,15 +254,22 @@ void main() {
   testWidgets('a new person is asked for their name', (tester) async {
     singleton.name = 'ParkiWell Member';
     await pump(tester, profile());
-    expect(find.text('Set up your profile'), findsOneWidget);
-    expect(find.text('Add name and photo'), findsOneWidget);
     expect(find.text('ParkiWell Member'), findsNothing);
+    await tester.tap(find.text('Add your name'));
+    await tester.pumpAndSettle();
+    // The keyboard is open for the name at once.
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
   });
 
-  testWidgets('a changed priority shows at once', (tester) async {
+  testWidgets('a changed focus shows at once, with every tab it changed', (
+    tester,
+  ) async {
     await pump(tester, profile());
-    expect(find.text('No preference'), findsOneWidget);
-    await tester.tap(find.text('Health priorities'));
+    expect(find.text('Not chosen yet'), findsOneWidget);
+    await tester.tap(find.text('Your focus'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Speech'));
     await tester.pumpAndSettle();
@@ -227,7 +277,13 @@ void main() {
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Speech first'), findsOneWidget);
+    expect(find.text('Speech'), findsOneWidget);
+    expect(
+      find.text(
+        'Your focus is now speech. Home and Practice have changed to match.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('goals change from the profile', (tester) async {

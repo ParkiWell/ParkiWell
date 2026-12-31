@@ -8,11 +8,13 @@ import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
-import 'package:parkiwell/home/medication_card.dart';
+import 'package:parkiwell/home/first_steps.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+import 'real_font.dart';
 import 'semantics_roles.dart';
 
 void main() {
@@ -99,7 +101,7 @@ void main() {
   ) async {
     await pumpShell(tester, size: const Size(1032, 1376));
 
-    final hero = tester.getRect(find.byType(MedicationCard));
+    final hero = tester.getRect(find.byType(FirstSteps));
     final title = tester.getRect(
       find.descendant(of: find.byType(TabTitle), matching: find.byType(Text)),
     );
@@ -107,8 +109,32 @@ void main() {
     expect(hero.center.dx, closeTo(516, 1));
     expect(title.left, closeTo(156 + 20, 1));
     expect(hero.top, lessThan(900));
-    expect(find.text('Log symptoms').hitTestable(), findsOneWidget);
+    expect(find.text('Log a symptom').hitTestable(), findsOneWidget);
   });
+
+  for (final (size, top, bottom) in const [
+    (Size(402, 874), 62.0, 34.0),
+    (Size(375, 667), 20.0, 0.0),
+  ]) {
+    testWidgets('a guest sees both numbers to call at once, '
+        '${size.width.round()} points wide', (tester) async {
+      await loadAppFont();
+      singleton.page = AppTab.community;
+      await pumpOnPhone(tester, const Navbar(), size: size);
+      tester.view
+        ..padding = FakeViewPadding(top: top, bottom: bottom)
+        ..viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final bar = tester.getRect(find.byType(LiquidTabBar));
+      final call = tester.getRect(find.text('Call 988'));
+      final helpline = find.textContaining('1-800-473-4636');
+      expect(call.bottom, lessThan(bar.top));
+      // The number is the first line under the name of the helpline.
+      final line = tester.renderObject<RenderBox>(helpline).size.height / 4;
+      expect(tester.getTopLeft(helpline).dy + line, lessThan(bar.top));
+    });
+  }
 
   testWidgets('the dock spans the content column on a phone and an iPad', (
     tester,
@@ -201,7 +227,7 @@ void main() {
           (
             'Practice',
             ['Plan', 'History'],
-            ['Ways to practice', 'No completed sessions yet'],
+            ['This week', 'No completed sessions yet'],
           ),
         ]) {
           singleton.setPage(tab == 'Health' ? AppTab.health : AppTab.practice);
@@ -361,7 +387,7 @@ void main() {
     final warning = tester.getRect(
       find
           .ancestor(
-            of: find.textContaining("can't save data"),
+            of: find.textContaining("can't save anything"),
             matching: find.byType(SingleChildScrollView),
           )
           .first,

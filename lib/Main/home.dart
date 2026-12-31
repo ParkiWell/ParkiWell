@@ -9,6 +9,7 @@ import '../Recovery/recovery_data.dart';
 import '../home/dose_question.dart';
 import '../home/dose_recorder.dart';
 import '../home/dose_sheet.dart';
+import '../home/first_steps.dart';
 import '../home/home_clock.dart';
 import '../home/home_notice.dart';
 import '../home/keeps_height.dart';
@@ -336,6 +337,14 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     final notice = HomeNotice.current(
       hasRecords: plan.hasHistory || plan.hasMedications,
     );
+    // A medication that is not tracked anymore is a record too.
+    if (notice == null && _store.schedule.isEmpty && !plan.hasHistory) {
+      return [
+        const TabTitle('Today'),
+        const SizedBox(height: AppSpace.s2),
+        FirstSteps(focus: plan.priorities.first),
+      ];
+    }
     final slot = switch (plan.medicationSlotAt(now)) {
       // The card for a new person would compete with the notice.
       NoMedications() when notice != null => const NoMedications(isCard: false),

@@ -240,7 +240,11 @@ void main() {
       final store = await SlowStore.install();
       await tester.runAsync(() => tester.tap(find.text('Add to history')));
       await tester.pump();
-      await goBackAndFinish(tester, store, find.text('Other movement'));
+      await goBackAndFinish(
+        tester,
+        store,
+        find.text('Other physical activity'),
+      );
       expect(added, isNotNull);
       expect(singleton.recoverySessions, hasLength(1));
     });

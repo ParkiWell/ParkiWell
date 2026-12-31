@@ -168,7 +168,7 @@ void main() {
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Ways to practice'), findsOneWidget);
-    expect(find.text('0 of 4 sessions completed'), findsNWidgets(2));
+    expect(find.text('0 of 4 sessions'), findsNWidgets(2));
   });
 
   testWidgets('Recovery logging confirms a date and History reflects saves', (
@@ -177,9 +177,9 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
 
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Log a completed session'));
+    await tester.ensureVisible(find.text('Log a session'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Log a completed session'));
+    await tester.tap(find.text('Log a session'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Movement video'));
@@ -193,11 +193,11 @@ void main() {
     await tester.tap(video);
     await tester.pumpAndSettle();
 
-    expect(find.text('When did you complete it?'), findsOneWidget);
+    expect(find.text('When did you do it?'), findsOneWidget);
     expect(find.text('Add to history'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
 
-    Navigator.of(tester.element(find.text('When did you complete it?'))).pop();
+    Navigator.of(tester.element(find.text('When did you do it?'))).pop();
     await tester.pump(const Duration(milliseconds: 240));
 
     final exerciseId = singleton.exercises.keys.first;

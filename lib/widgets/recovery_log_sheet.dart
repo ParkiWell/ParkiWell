@@ -80,7 +80,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
     if (_isSaving) return;
     final picked = await showDayChooser(
       context: context,
-      title: 'Completion date',
+      title: 'When did you do it?',
       selected: _date,
       first: DateTime(2000),
       last: _today,
@@ -117,7 +117,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
     // While it saves, the history already has the new session.
     final earlier = _isSaving ? 0 : widget.timesRecorded?.call(_date) ?? 0;
     final sheet = SheetFrame(
-      title: 'When did you complete it?',
+      title: 'When did you do it?',
       description: widget.title,
       action: ModernButton(
         text: earlier == 0 ? 'Add to history' : 'Add another session',
@@ -153,8 +153,8 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'This session is already in your history for this day. Add '
-                  'it again only if you completed it more than once.',
+                  "You've already logged this session for that day. Add it "
+                  'again only if you did it more than once.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),

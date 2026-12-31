@@ -230,7 +230,7 @@ void main() {
         ),
         (
           const Navbar(),
-          ['Log symptoms', 'Speech videos'],
+          ['Log a symptom', 'Take a quick tour'],
           find.byType(LiquidTabBar),
         ),
       ]) {

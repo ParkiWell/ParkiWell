@@ -7,13 +7,14 @@ import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/suggested_video_card.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/practice_week.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
-import 'package:parkiwell/widgets/motion_coach_entry.dart';
+import 'package:parkiwell/widgets/practice_card.dart';
 import 'package:parkiwell/widgets/weekly_goal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -85,36 +86,55 @@ void main() {
   double top(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text)).dy;
 
-  bool isFilled(WidgetTester tester, Finder button) {
-    final shown = tester.widget<ModernButton>(button);
-    return !shown.isOutlined;
-  }
-
-  Finder coachButton() => find
-      .descendant(
-        of: find.byType(MotionCoachEntry),
-        matching: find.byType(ModernButton),
-      )
-      .first;
+  Finder coachButton() => find.widgetWithText(ModernButton, 'View exercise');
 
   const ways = [
+    'Movement videos',
     'Motion Coach exercises',
     'Motion Coach routines',
-    'Movement videos',
     'Speech videos',
   ];
 
-  testWidgets('Motion Coach leads the page with the one filled button', (
+  /// The filled buttons of the page.
+  Iterable<String> filled(WidgetTester tester) => [
+    for (final button in tester.widgetList<ModernButton>(
+      find.byType(ModernButton),
+    ))
+      if (!button.isOutlined) button.text,
+  ];
+
+  testWidgets('a new person starts with a named exercise', (tester) async {
+    await pumpPlan(tester);
+    expect(find.byType(SuggestedVideoCard), findsNothing);
+    expect(find.text('Start with: Arm raises'), findsOneWidget);
+    expect(
+      find.text('Guided exercises, with or without the camera.'),
+      findsOneWidget,
+    );
+    expect(filled(tester), ['View exercise']);
+
+    await tester.tap(coachButton());
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MotionExercisePage>(find.byType(MotionExercisePage))
+          .exercise,
+      seatedArmRaiseExercise,
+    );
+  });
+
+  testWidgets('a returning person gets the next exercise and one button', (
     tester,
   ) async {
+    addExercise(seatedArmRaiseExercise, noon);
+    final next = RecoverySnapshot.read(singleton).leadExercise!;
+    expect(next, isNot(seatedArmRaiseExercise));
     await pumpPlan(tester);
-    expect(find.text('Choose an exercise'), findsOneWidget);
-    expect(find.byType(SuggestedVideoCard), findsNothing);
-    expect(isFilled(tester, coachButton()), isTrue);
-    expect(
-      tester.getTopLeft(find.byType(MotionCoachEntry)).dy,
-      lessThan(top(tester, 'Ways to practice')),
-    );
+    expect(find.text('Suggested next: ${next.shortTitle}'), findsOneWidget);
+    expect(find.text('Completed today: Arm raises'), findsOneWidget);
+    expect(filled(tester), ['View exercise']);
+    // The rows below the card open all exercises.
+    expect(find.text('All exercises'), findsNothing);
   });
 
   testWidgets('a speech session leads for someone who put speech first', (
@@ -125,13 +145,8 @@ void main() {
     }, first: CareFocus.speech);
     await pumpPlan(tester);
 
-    final view = find.widgetWithText(ModernButton, 'View video');
-    expect(isFilled(tester, view), isTrue);
-    expect(isFilled(tester, coachButton()), isFalse);
-    expect(
-      tester.getTopLeft(view).dy,
-      lessThan(tester.getTopLeft(find.byType(MotionCoachEntry)).dy),
-    );
+    expect(filled(tester), ['View video']);
+    expect(find.byType(PracticeCard), findsNothing);
     // Speech is first in the list and in the goals as well.
     expect(
       top(tester, 'Speech videos'),
@@ -142,7 +157,7 @@ void main() {
     );
     expect(goals.map((goal) => goal.label), ['Speech', 'Movement']);
 
-    await tester.tap(view);
+    await tester.tap(find.text('View video'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(videos.loaded.single.pathSegments.last, isIn(singleton.speeches));
@@ -152,7 +167,7 @@ void main() {
     'a video leads where the device has no Motion Coach',
     (tester) async {
       await pumpPlan(tester);
-      expect(find.byType(MotionCoachEntry), findsNothing);
+      expect(find.byType(PracticeCard), findsNothing);
       expect(find.textContaining('Motion Coach'), findsNothing);
       final card = tester.widget<SuggestedVideoCard>(
         find.byType(SuggestedVideoCard),
@@ -169,21 +184,18 @@ void main() {
     }
     final tops = [for (final way in ways) top(tester, way)];
     expect(tops, [...tops]..sort());
-    // The week and one more video of each kind come after them.
-    expect(tops.last, lessThan(top(tester, "This week's practice")));
-    expect(
-      top(tester, "This week's practice"),
-      lessThan(top(tester, 'Suggested videos')),
-    );
+    // The suggestion and the week come before them, and nothing repeats them.
+    expect(top(tester, 'This week'), lessThan(tops.first));
+    expect(find.text('Suggested videos'), findsNothing);
   });
 
   for (final (way, isOpen) in [
-    (ways[0], (Widget page) => page is MotionCoachHomeScreen),
+    (ways[0], (Widget page) => page is ExerciseScreen),
+    (ways[1], (Widget page) => page is MotionCoachHomeScreen),
     (
-      ways[1],
+      ways[2],
       (Widget page) => page is MotionCoachHomeScreen && page.showsRoutines,
     ),
-    (ways[2], (Widget page) => page is ExerciseScreen),
     (ways[3], (Widget page) => page is SpeechScreen),
   ]) {
     testWidgets('"$way" opens its own page', (tester) async {
@@ -197,47 +209,35 @@ void main() {
     });
   }
 
-  group('the reason for the suggested exercise', () {
-    const reason = 'Counts toward your weekly movement goal.';
-
-    Future<bool> isShown(WidgetTester tester) async {
-      await pumpPlan(tester);
-      return find.text(reason).evaluate().isNotEmpty;
+  testWidgets('the rows say what an exercise, a routine, and a video need', (
+    tester,
+  ) async {
+    await pumpPlan(tester);
+    for (final need in [
+      'With or without camera feedback',
+      'Several exercises with the camera',
+      'Follow along without a camera',
+      'Voice and speech practice',
+    ]) {
+      expect(find.text(need), findsOneWidget);
     }
+  });
 
-    testWidgets('is the weekly goal while it is open', (tester) async {
-      addExercise(
-        seatedArmRaiseExercise,
-        noon.subtract(const Duration(days: 8)),
-      );
-      expect(await isShown(tester), isTrue);
-    });
+  testWidgets('the way that needs no camera shows without a scroll', (
+    tester,
+  ) async {
+    await pumpPlan(tester);
+    expect(find.text('Movement videos').hitTestable(), findsOneWidget);
+  });
 
-    testWidgets('is absent when another exercise would not count', (
-      tester,
-    ) async {
-      addExercise(seatedArmRaiseExercise, noon);
-      expect(await isShown(tester), isFalse);
-    });
-
-    testWidgets('is absent without a goal and after it is reached', (
-      tester,
-    ) async {
-      addExercise(
-        seatedArmRaiseExercise,
-        noon.subtract(const Duration(days: 8)),
-      );
-      singleton.weeklyPhysicalExerciseGoal = 0;
-      expect(await isShown(tester), isFalse);
-
-      singleton.weeklyPhysicalExerciseGoal = 1;
-      add('4wB43bbSdm8', noon);
-      expect(await isShown(tester), isFalse);
-    });
-
-    testWidgets('is absent for a person who has not started', (tester) async {
-      expect(await isShown(tester), isFalse);
-    });
+  testWidgets('only the title of the week is a heading', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPlan(tester);
+    expect(
+      tester.getSemantics(find.text('This week')),
+      isSemantics(label: 'This week', isHeader: true),
+    );
+    semantics.dispose();
   });
 
   test('a talk about speech is never suggested', () async {
@@ -247,12 +247,7 @@ void main() {
     // Every speech exercise was completed more often than any talk.
     for (var round = 0; round < 60; round++) {
       final data = RecoverySnapshot.read(singleton);
-      final offered = [data.leadVideo!, ...data.videos];
-      expect(offered.where((session) => session.isTalk), isEmpty);
-      expect(
-        offered.map((session) => session.videoId).toSet(),
-        hasLength(offered.length),
-      );
+      expect(data.leadVideo!.isTalk, isFalse);
       add(
         data.leadVideo!.videoId,
         noon.subtract(Duration(hours: 60 - round)),
@@ -271,7 +266,7 @@ void main() {
 
     addExercise(seatedHeelRaiseExercise, noon.add(const Duration(minutes: 3)));
     await pumpPlan(tester);
-    expect(find.text('1 of 2 sessions completed'), findsOneWidget);
+    expect(find.text('1 of 2 sessions'), findsOneWidget);
     expect(find.text(exerciseCountRule), findsOneWidget);
   });
 
@@ -286,13 +281,12 @@ void main() {
       expect(find.text(way), findsOneWidget);
     }
     expect(find.text('Set goals'), findsOneWidget);
-    expect(find.text('Suggested videos'), findsOneWidget);
 
     // One goal of zero is no goal, and the other one is unchanged.
     singleton.weeklySpeechExerciseGoal = 3;
     await pumpPlan(tester);
-    expect(find.text('No goal set'), findsOneWidget);
-    expect(find.text('0 of 3 sessions completed'), findsOneWidget);
+    expect(find.text('No goal'), findsOneWidget);
+    expect(find.text('0 of 3 sessions'), findsOneWidget);
   });
 
   group('at the largest text', () {

@@ -535,7 +535,7 @@ void main() {
               onTap: () {},
             ),
             GroupedRow(
-              title: 'Health priorities',
+              title: 'Your focus',
               trailing: TextButton(onPressed: () {}, child: const Text('Edit')),
             ),
           ],

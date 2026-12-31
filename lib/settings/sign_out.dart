@@ -98,7 +98,7 @@ Future<void> confirmSignOut(
     DialogList("You'll need to set up again:", [
       if (hasReminders) 'Medication reminders, which will be turned off',
       'Weekly goals',
-      'Health priorities',
+      'Focus areas',
       'Profile photo',
     ]),
     WholeWordText(
