@@ -380,9 +380,18 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
         const SizedBox(height: AppSpace.s3),
         FilterBar(first: medication, second: status, ratio: 1.5),
         const SizedBox(height: AppSpace.s2),
-        if (_items.isNotEmpty)
-          FilteredCount(_countText, onClear: _isFiltered ? _clearFilters : null)
-        else if (_hasScheduled && _status == null)
+        if (_items.isNotEmpty) ...[
+          FilteredCount(
+            _countText,
+            onClear: _isFiltered ? _clearFilters : null,
+          ),
+          // It explains a low count in the first month.
+          if (_firstDayShown case final first? when day == null && !_hasEarlier)
+            Text(
+              'Your dose records begin on ${calendarDay(first, now)}.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+        ] else if (_hasScheduled && _status == null)
           FilteredCount(
             'No doses recorded yet',
             onClear: _isFiltered ? _clearFilters : null,
@@ -402,30 +411,21 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     );
   }
 
-  /// The way on for someone who has read the list to its end, or where the
-  /// records begin.
+  /// The way on for someone who has read the list to its end.
   Widget _buildEnd() {
-    final first = _firstDayShown;
     final Widget? end = _day != null
         ? ModernButton(
             text: 'View all of ${logMonthNames[_month.month - 1]}',
             isOutlined: true,
             onPressed: () => _show(_month),
           )
-        : _items.isEmpty
-        ? null
-        : _hasEarlier
+        : _items.isNotEmpty && _hasEarlier
         ? ModernButton(
             text: 'Earlier month',
             isOutlined: true,
             onPressed: () => _step(-1),
           )
-        : first == null
-        ? null
-        : Text(
-            'Your dose records begin on ${calendarDay(first, widget.readClock())}.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          );
+        : null;
     return end == null
         ? const SizedBox.shrink()
         : Padding(

@@ -113,6 +113,15 @@ void main() {
       MedicationRow(store.schedule[store.scheduleIDs.indexOf(id)]).endsAt !=
       null;
 
+  testWidgets('a skipped dose in the list of medications has its day', (
+    tester,
+  ) async {
+    addMedication('a', 'Levodopa');
+    addDose('a', 'Levodopa', ago(0), taken: false);
+    await pump(tester, const ScheduleScreen());
+    expect(find.textContaining('Skipped today'), findsOneWidget);
+  });
+
   group('the medication pages lead to the reminders', () {
     final service = MedicationReminderService();
     tearDown(() => service.status.value = null);
@@ -351,6 +360,22 @@ void main() {
         await openDay(tester);
         expect(find.text('No doses on December 23'), findsOneWidget);
       });
+    });
+
+    testWidgets('says under the count where the records begin', (tester) async {
+      addMedication('a', 'Levodopa', times: '08:00');
+      for (final day in [20, 21]) {
+        addDose('a', 'Levodopa', DateTime(2026, 12, day, 8));
+      }
+      await pump(
+        tester,
+        DoseHistoryScreen(readClock: () => DateTime(2026, 12, 21, 10)),
+      );
+      final begin = tester.getRect(
+        find.text('Your dose records begin on December 20.'),
+      );
+      expect(tester.getRect(find.text('2 taken')).bottom, lessThan(begin.top));
+      expect(begin.bottom, lessThan(tester.getRect(find.text('Today')).top));
     });
 
     testWidgets('of a deleted medication offers no other one to record', (
