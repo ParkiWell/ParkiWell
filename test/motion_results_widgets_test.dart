@@ -89,6 +89,38 @@ void main() {
     );
   });
 
+  testWidgets('names the exercise that the person stopped in, and no earlier '
+      'one', (tester) async {
+    const String reach = 'seated_bilateral_forward_reach';
+    const String bend = 'seated_bilateral_elbow_flexion';
+    await show(
+      tester,
+      _record(
+        endedEarly: true,
+        others: <Map<String, Object?>>[
+          _emptyStep(reach, 'ended_early', repetitions: 1),
+          _emptyStep(bend, 'ended_early', repetitions: 2),
+        ],
+      ),
+    );
+    expect(
+      find.textContaining('You stopped during elbow bends.'),
+      findsOneWidget,
+    );
+
+    await show(
+      tester,
+      _record(
+        endedEarly: true,
+        others: <Map<String, Object?>>[
+          _emptyStep(reach, 'ended_early', repetitions: 1),
+          _emptyStep(bend, 'time_limit', repetitions: 2),
+        ],
+      ),
+    );
+    expect(find.textContaining('You stopped during'), findsNothing);
+  });
+
   testWidgets('tells planned exercises apart by how they ended', (
     tester,
   ) async {
@@ -98,12 +130,12 @@ void main() {
         endedEarly: true,
         others: <Map<String, Object?>>[
           _emptyStep('seated_bilateral_forward_reach', 'skipped'),
+          _emptyStep('seated_alternating_march', 'time_limit', repetitions: 2),
           _emptyStep(
             'seated_bilateral_elbow_flexion',
             'ended_early',
             repetitions: 1,
           ),
-          _emptyStep('seated_alternating_march', 'time_limit', repetitions: 2),
           _emptyStep('seated_lateral_trunk_lean', 'not_started'),
         ],
       ),

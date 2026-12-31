@@ -316,13 +316,15 @@ class _Done extends StatelessWidget {
           "wasn't saved.";
     }
     final int? planned = record.plannedSteps;
+    // An exercise that was skipped halfway also ended early, but the person went
+    // on after it.
     final MotionSessionStep? last = record.isSingleExercise
         ? null
         : record.steps
               .where(
-                (step) => record.statusOf(step) == MotionStepStatus.endedEarly,
+                (step) => record.statusOf(step) != MotionStepStatus.notStarted,
               )
-              .firstOrNull;
+              .lastOrNull;
     return <String>[
       if (_isComplete)
         '${counted(_completed, 'exercise')}, ${counted(_count, 'repetition')}.'
@@ -330,7 +332,7 @@ class _Done extends StatelessWidget {
         planned == null
             ? '${counted(_completed, 'exercise')} completed.'
             : '$_completed of ${counted(planned, 'exercise')} fully completed.',
-      if (last != null)
+      if (last != null && record.statusOf(last) == MotionStepStatus.endedEarly)
         'You stopped during ${exercisePlural(last.exerciseId)}.',
       if (isSaved) 'Your results are saved on this device.',
     ].join(' ');
