@@ -12,6 +12,8 @@ import 'package:parkiwell/motion_coach/motion_tutorial_screen.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
+
 const String question = 'Would you like to see how it works first?';
 
 /// Permission to use the camera comes before every session.
@@ -150,12 +152,11 @@ void main() {
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show me'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(seconds: 1)),
+    await waitUntil(
+      tester,
+      () => find.byType(MotionTutorialScreen).evaluate().isNotEmpty,
     );
-    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(MotionTutorialScreen), findsOneWidget);
     // Someone who leaves early gets no exercise that they did not ask for.
     await tester.tap(find.byType(MotionCloseButton));
     await tester.pump();
