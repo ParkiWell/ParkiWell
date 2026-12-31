@@ -193,6 +193,25 @@ List<String> repeatedNames(Iterable<MedicationEntry> entries) {
 int compareTimes(TimeOfDay a, TimeOfDay b) =>
     (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute);
 
+/// Where the control for one more time opens, so that few steps lead to the time
+/// that the person wants.
+///
+/// Most schedules start in the morning, and their doses are some hours apart. It
+/// is never one of the times in [chosen].
+TimeOfDay suggestedDoseTime(Set<TimeOfDay> chosen) {
+  const morning = TimeOfDay(hour: 7, minute: 0);
+  if (chosen.every((time) => time.hour >= 12)) return morning;
+  final last = chosen.reduce((a, b) => compareTimes(a, b) > 0 ? a : b);
+  const latest = TimeOfDay(hour: 22, minute: 0);
+  final later = TimeOfDay(hour: last.hour + 4, minute: last.minute);
+  final next = compareTimes(later, latest) > 0 ? latest : later;
+  return [
+    for (var hour = next.hour; hour >= 0; hour--) next.replacing(hour: hour),
+    for (var hour = next.hour + 1; hour < 24; hour++)
+      next.replacing(hour: hour),
+  ].firstWhere((time) => !chosen.contains(time), orElse: () => next);
+}
+
 /// The saved form of a set of ISO weekdays: "Everyday", or the names in
 /// week order. The reminder service and the charts read this text.
 String storedDays(Set<int> weekdays) {

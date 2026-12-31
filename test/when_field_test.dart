@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/widgets/date_time_controls.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
@@ -66,7 +67,7 @@ void main() {
     tester,
   ) async {
     final chosen = await pumpField(tester, startAt: day(1, 9, 30));
-    expect(find.byType(CupertinoDatePicker), findsNothing);
+    expect(find.byType(TimeWheel), findsNothing);
     await openWheel(tester);
     expect(chosen(), day(1, 9, 30));
     expect(find.text('Yesterday at 9:30\u00A0AM'), findsOneWidget);
@@ -78,17 +79,104 @@ void main() {
     // The suggestion is one tap away, and the wheel closes.
     await tap(tester, 'Now');
     expect(chosen(), isNull);
-    expect(find.byType(CupertinoDatePicker), findsNothing);
+    expect(find.byType(TimeWheel), findsNothing);
   });
 
+  /// Turns the hours or the minutes to the next row.
+  Future<void> turn(WidgetTester tester, {required bool hours}) async {
+    final wheel = find.byType(CupertinoPicker).at(hours ? 0 : 1);
+    await tester.ensureVisible(wheel);
+    await tester.pump();
+    await tester.drag(wheel, const Offset(0, -44), touchSlopY: 0);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('the wheel moves in steps of five minutes', (tester) async {
-    await pumpField(tester, startAt: day(1, 9, 30));
+    final chosen = await pumpField(tester, startAt: day(1, 9, 55));
     await openWheel(tester);
-    final wheel = tester.widget<CupertinoDatePicker>(
-      find.byType(CupertinoDatePicker),
-    );
-    expect(wheel.minuteInterval, 5);
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 10, 55));
+    // The minutes go on after the last ones, in the same hour.
+    await turn(tester, hours: false);
+    expect(chosen(), day(1, 10, 0));
     expect(roundedTime(DateTime(2026, 1, 1, 9, 34)).minute, 30);
+  });
+
+  ChoiceTile half(WidgetTester tester, String label) =>
+      tester.widget(find.widgetWithText(ChoiceTile, label));
+
+  testWidgets('AM and PM are one tap away, and the wheel keeps its hour', (
+    tester,
+  ) async {
+    final chosen = await pumpField(tester, startAt: day(1, 18, 30));
+    await openWheel(tester);
+    expect(half(tester, 'PM').selected, isTrue);
+    expect(half(tester, 'AM').selected, isFalse);
+    final wheel = tester.element(find.byType(CupertinoPicker).first);
+
+    await tap(tester, 'AM');
+    expect(chosen(), day(1, 6, 30));
+    expect(half(tester, 'AM').selected, isTrue);
+    expect(tester.element(find.byType(CupertinoPicker).first), same(wheel));
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 7, 30));
+
+    // Midnight and noon are the twelfth hour of their half.
+    for (var i = 0; i < 5; i++) {
+      await turn(tester, hours: true);
+    }
+    expect(chosen(), day(1, 0, 30));
+    await tap(tester, 'PM');
+    expect(chosen(), day(1, 12, 30));
+    // The buttons for a step go past the half.
+    await tap(tester, '1 hour earlier');
+    expect(chosen(), day(1, 11, 30));
+    expect(half(tester, 'AM').selected, isTrue);
+  });
+
+  testWidgets('a clock with 24 hours has no halves', (tester) async {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+    final chosen = await pumpField(tester, startAt: day(1, 11, 30));
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    await tester.pump();
+    await openWheel(tester);
+    expect(find.byType(ChoiceTile), findsNWidgets(5));
+    expect(find.text('AM'), findsNothing);
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 12, 30));
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 13, 30));
+    expect(find.text('Yesterday at 13:30'), findsOneWidget);
+  });
+
+  testWidgets('a screen reader can set each part of the time', (tester) async {
+    final handle = tester.ensureSemantics();
+    final chosen = await pumpField(tester, startAt: day(1, 9, 30));
+    await openWheel(tester);
+    final hours = find.semantics.byPredicate(
+      (node) => node.value == "9 o'clock",
+    );
+    expect(hours, findsOne);
+    tester.semantics.increase(hours);
+    await tester.pumpAndSettle();
+    expect(chosen(), day(1, 10, 30));
+    expect(
+      find.semantics.byPredicate((node) => node.value == '30 minutes'),
+      findsOne,
+    );
+    expect(
+      tester.getSemantics(find.widgetWithText(ChoiceTile, 'PM')),
+      isSemantics(
+        label: 'PM',
+        isButton: true,
+        hasCheckedState: true,
+        isChecked: false,
+        isInMutuallyExclusiveGroup: true,
+        hasTapAction: true,
+      ),
+    );
+    handle.dispose();
   });
 
   testWidgets('a saved minute between two steps stays as it is', (
@@ -142,6 +230,18 @@ void main() {
         for (final element in find.text(label).evaluate()) {
           expect(element.size!.height, greaterThan(0));
         }
+      }
+      final halves = [
+        for (final label in ['AM', 'PM'])
+          tester.getRect(find.widgetWithText(ChoiceTile, label)),
+      ];
+      for (final rect in halves) {
+        expect(rect.width, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThanOrEqualTo(48));
+      }
+      expect(halves.first.overlaps(halves.last), isFalse);
+      if (scale >= 1.4) {
+        expect(halves.first.top, halves.last.top, reason: 'side by side');
       }
     });
   }

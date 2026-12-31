@@ -205,18 +205,12 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     );
   }
 
-  /// The full hour after the last chosen time, or after now without one.
-  TimeOfDay get _nextTime {
-    final after = _times.isEmpty ? TimeOfDay.now() : _sortedTimes.last;
-    return TimeOfDay(hour: (after.hour + 1) % 24, minute: 0);
-  }
-
   /// Adds a time, or replaces [old] with another one.
   Future<void> _chooseTime([TimeOfDay? old]) async {
     HapticUtils.selectionClick();
     final picked = await showParkiWellTimePicker(
       context: context,
-      initialTime: old ?? _nextTime,
+      initialTime: old ?? suggestedDoseTime(_times),
       title: old == null ? 'Add a time' : 'Change the time',
       confirmLabel: old == null ? 'Add time' : 'Set time',
     );
