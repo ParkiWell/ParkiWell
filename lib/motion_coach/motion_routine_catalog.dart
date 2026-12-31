@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
-import 'motion_exercise_catalog.dart' show seatedToeLiftExercise;
 import 'motion_routine_controller.dart' show withFullRests;
 
 /// App-facing description of a committed `routine.v1` document.
