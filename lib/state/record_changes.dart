@@ -145,22 +145,6 @@ class RecordChanges {
     return await saveLogs({id: entry}) ? id : null;
   }
 
-  /// Update an existing log entry
-  /// ID-addressed so a background reload or re-sort between the moment the
-  /// UI captured the entry and the moment the user confirms can never edit
-  /// a different medical record.
-  Future<bool> updateLogEntryById(
-    String logId,
-    String time,
-    String symptom,
-    String severity,
-  ) async =>
-      _records.logIDs.contains(logId) &&
-      await saveLogs({
-        logId: SymptomRow.of(time: time, symptom: symptom, severity: severity),
-      });
-
-  /// Delete a log entry by its stable ID (see [updateLogEntryById]).
   Future<bool> deleteLogById(String logId) => deleteLogs({logId});
 
   /// Adds a medication. Returns its id, or null when it was not saved.
@@ -243,8 +227,7 @@ class RecordChanges {
         _lastRecorded(_records.doses.of(scheduleId), at) != null;
   }
 
-  /// Changes a medication. It is found by its stable ID, see
-  /// [updateLogEntryById].
+  /// Changes a medication.
   ///
   /// When a dose of today is recorded, [start] decides from when new days and
   /// times apply, and see [asksWhenTimesStart]. For the other case, see
@@ -331,7 +314,6 @@ class RecordChanges {
     }
   }
 
-  /// Delete a schedule entry by its stable ID (see [updateLogEntryById]).
   Future<bool> deleteScheduleEntryById(String scheduleId) async {
     try {
       if (!_records.scheduleIDs.contains(scheduleId)) return false;
