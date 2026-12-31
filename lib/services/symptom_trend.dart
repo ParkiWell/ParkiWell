@@ -38,10 +38,10 @@ enum TrendRange {
     return DateTime(start.year, start.month, start.day - days);
   }
 
-  /// The period before, as in "3 entries in the 30 days before".
+  /// The period before, as in "3 entries in the 30 days before that".
   String get before => switch (this) {
-    TrendRange.year => '12 months before',
-    _ => '$label before',
+    TrendRange.year => '12 months before that',
+    _ => '$label before that',
   };
 }
 
@@ -218,7 +218,7 @@ class SymptomTrend {
     ];
   }
 
-  /// "3 entries in the 30 days before", of one [symptom] or of all.
+  /// "3 entries in the 30 days before that", of one [symptom] or of all.
   static String? _describePrevious(
     List<SavedSymptom>? previous,
     TrendRange range, {

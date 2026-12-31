@@ -383,7 +383,7 @@ void main() {
         await tester.pumpAndSettle();
         final named = tester.getRect(
           find.text(
-            "This is your 2:00\u00A0PM dose. It's scheduled in about 6 hours.",
+            "This is your 2:00\u00A0PM dose. It's coming up in about 6 hours.",
           ),
         );
         final strength = find.text('25/100 mg, 1 tablet with food');

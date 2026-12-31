@@ -205,7 +205,7 @@ void main() {
       addDose('a', 'Levodopa', ago(2));
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       await tapAndSettle(tester, find.text('Taken at 12:00\u00A0AM'));
-      await tapAndSettle(tester, find.text('Change to skipped'));
+      await tapAndSettle(tester, find.text('Mark as skipped'));
       expect(store.medicationEvents.single['status'], 'skipped');
       await settle(tester);
 
@@ -615,7 +615,7 @@ void main() {
     ) async {
       await openHistory(tester, back: 3, taken: false);
       await tapAndSettle(tester, find.text('Skipped').last);
-      await tapAndSettle(tester, find.text('Change to taken'));
+      await tapAndSettle(tester, find.text('Mark as taken'));
       // The form asks for the time only.
       expect(find.byType(DayField), findsNothing);
       await tapAndSettle(tester, find.text('Mark as taken'));

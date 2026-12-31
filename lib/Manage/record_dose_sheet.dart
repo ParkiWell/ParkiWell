@@ -359,7 +359,7 @@ class _RecordDoseState extends State<_RecordDose> {
                 child: Text(
                   recorded.isEmpty
                       ? 'No dose was scheduled on this day.'
-                      : 'Every scheduled dose of this day has a record.',
+                      : 'Every dose scheduled for this day is already recorded.',
                   style: textTheme.bodyLarge,
                 ),
               ),

@@ -229,8 +229,9 @@ class LongitudinalAnalytics {
       ),
     };
     String score(SeverityGroup group) => group.average.toStringAsFixed(1);
-    return '$symptom averaged ${score(near)} out of 5 $first, and '
-        '${score(other)} $second.';
+    return '$symptom had an average severity of ${score(near)} $first and '
+        '${score(other)} $second. On this scale, 1 is very mild and 5 is very '
+        'severe.';
   }
 
   static String _sampleOf(SeverityComparison comparison) {

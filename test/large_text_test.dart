@@ -565,7 +565,7 @@ void main() {
             const GroupedRow(title: '3 doses', subtitle: 'This week'),
             const GroupedRow(title: '4 symptoms'),
             GroupedRow(
-              title: 'Default time',
+              title: 'Default reminder time',
               value: '8:00\u00A0AM',
               onTap: () {},
             ),
@@ -581,9 +581,9 @@ void main() {
     expect(find.semantics.byLabel('3 doses\nThis week'), findsOne);
     expect(find.semantics.byLabel('4 symptoms'), findsOne);
     expect(
-      tester.getSemantics(find.text('Default time')),
+      tester.getSemantics(find.text('Default reminder time')),
       matchesSemantics(
-        label: 'Default time\n8:00\u00A0AM',
+        label: 'Default reminder time\n8:00\u00A0AM',
         isButton: true,
         isFocusable: true,
         hasTapAction: true,

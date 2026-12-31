@@ -1076,7 +1076,7 @@ void main() {
       List<double> tops() => [
         for (final text in [
           'Remind me about my medications',
-          'Default time',
+          'Default reminder time',
           'Next reminder',
           'Hide medication names',
         ])
