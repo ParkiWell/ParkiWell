@@ -218,7 +218,16 @@ class DoseDay {
   final DateTime day;
   final List<PlannedDose> doses;
 
-  const DoseDay({required this.day, required this.doses});
+  /// The medications whose schedule of this day is not known. A dose that they
+  /// have without a record is not in [doses], because nobody can say whether it
+  /// was planned.
+  final Set<String> unknown;
+
+  const DoseDay({
+    required this.day,
+    required this.doses,
+    this.unknown = const {},
+  });
 
   /// The state of one of [doses] at [now]. The words agree with the lists of
   /// doses: a dose without a record is "Scheduled" until it is overdue. One
@@ -869,17 +878,20 @@ class _DoseBook {
       return since != null && number >= since && (old == null || number > old);
     }
 
-    return [
-      for (var i = 0; i < count; i++)
-        if (_addDays(first, i) case final day)
-          DoseDay(
-            day: day,
-            doses: [
-              for (final dose in dosesOn(day))
-                if (counts(dose, day)) dose,
-            ],
-          ),
-    ];
+    DoseDay dayOf(DateTime day) {
+      final doses = <PlannedDose>[];
+      final unknown = <String>{};
+      for (final dose in dosesOn(day)) {
+        if (counts(dose, day)) {
+          doses.add(dose);
+        } else {
+          unknown.add(dose.scheduleId);
+        }
+      }
+      return DoseDay(day: day, doses: doses, unknown: unknown);
+    }
+
+    return [for (var i = 0; i < count; i++) dayOf(_addDays(first, i))];
   }
 }
 

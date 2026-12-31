@@ -191,10 +191,13 @@ class _Words {
             'mean that the dose was missed.',
         if (items.any((item) => item.isAsNeeded))
           '"As needed" means that the medication has no scheduled doses.',
-        if (items.any((item) => item.isDeleted))
-          '"Unknown" means that ParkiWell no longer has the schedule of the '
-              'medication.',
-        if (summary.hasLateSchedule)
+        if (items.any((item) => item.isScheduleUnknown))
+          '"Unknown" means that ParkiWell does not know the schedule of the '
+              'medication for every day of this period.',
+        if (items.any(
+          (item) =>
+              item.isAddedLate && !item.isScheduleUnknown && !item.isAsNeeded,
+        ))
           'Days before ParkiWell had the schedule of a medication are not '
               'counted.',
       ].join(' '),
@@ -215,7 +218,7 @@ class _Words {
             cell(item.count(DoseState.taken)),
             cell(item.count(DoseState.skipped)),
             // A zero would say that every scheduled dose has a record.
-            if (item.isDeleted)
+            if (item.isScheduleUnknown)
               const SummaryCell('Unknown', isSoft: true)
             else if (item.isAsNeeded)
               const SummaryCell('As needed', isSoft: true)
@@ -410,7 +413,7 @@ class _Words {
         for (final dose in doses) {
           final title = _columnTitle(dose);
           (columns[title] ??= _DoseColumn(
-            _shortened(item.label),
+            _shortened(item.shortLabel),
             title,
             // Doses without a set time come last.
             order: dose.minute ?? 24 * 60 + dose.plan.index,
@@ -424,8 +427,8 @@ class _Words {
     yield const SummaryHeading('Dose records');
     yield const SummaryText(
       'Each time shows when a dose was taken, as recorded in ParkiWell. An '
-      'empty cell means that ParkiWell has no scheduled or recorded dose for '
-      'that time.',
+      'empty cell means that ParkiWell has no record for that time and does not '
+      'know of a scheduled dose.',
     );
     for (final month in months.keys.toList()..sort()) {
       if (!summary.period.isOneMonth) {

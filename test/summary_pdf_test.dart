@@ -429,7 +429,7 @@ void main() {
       expect(text, contains('11:15 PM'));
       expect(text, contains('Not recorded'));
       expect(text, contains('Amantadine 0 1 Unknown'));
-      expect(text, contains('"Unknown" means that ParkiWell no longer has'));
+      expect(text, contains('"Unknown" means that ParkiWell does not know'));
       expect(
         describeSummary(
           HealthSummary(
@@ -557,7 +557,9 @@ void main() {
     expect(all.where((text) => text.contains('left out')), isEmpty);
 
     // The latest three have a place, and so has each note in Latin letters.
-    final some = textsOf(noted(['A plain one', long, 'Дрожь', long, long, long]));
+    final some = textsOf(
+      noted(['A plain one', long, 'Дрожь', long, long, long]),
+    );
     expect(
       some,
       contains(

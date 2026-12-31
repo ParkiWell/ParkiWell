@@ -104,19 +104,120 @@ void main() {
     expect(item.count(DoseState.scheduled), 1);
   });
 
-  test('a renamed medication keeps the name of each record', () {
-    expect(
-      counts(
-        read(
-          [row('Levodopa XR', '', '07:00')],
-          [
-            event('m0', 'Levodopa', DateTime(2026, 12, 20, 7)),
-            event('m0', 'Levodopa XR', DateTime(2026, 12, 22, 7)),
-          ],
-        ),
-      ),
-      [('Levodopa', 1, 0, 1), ('Levodopa XR', 1, 0, 1)],
+  test('a renamed medication is one, with its earlier names', () {
+    final renamed = read(
+      [row('Levodopa XR', '50 mg', '07:00')],
+      [
+        event('m0', 'Levodopa', DateTime(2026, 12, 20, 7)),
+        event('m0', 'levodopa xr', DateTime(2026, 12, 22, 7)),
+      ],
     );
+    expect(counts(renamed), [
+      ('Levodopa XR (earlier name: Levodopa)', 2, 0, 2),
+    ]);
+    expect(renamed.single.shortLabel, 'Levodopa XR');
+
+    // The records are all that is left of a deleted one.
+    expect(
+      [
+        for (final item in read(
+          [row('Levodopa', '50 mg', '07:00')],
+          [
+            event('m0', 'Levodopa', DateTime(2026, 12, 22, 7)),
+            event('gone', 'Sinemet', DateTime(2026, 12, 18, 7)),
+            event('gone', 'Madopar', DateTime(2026, 12, 19, 7)),
+            event('gone', 'Levodopa', DateTime(2026, 12, 20, 7)),
+          ],
+        ))
+          item.label,
+      ],
+      [
+        'Levodopa (50 mg)',
+        'Levodopa (deleted from ParkiWell, earlier names: Sinemet, Madopar)',
+      ],
+    );
+  });
+
+  group('a medication of a version that stored no dates', () {
+    List<MedicationDoses> withoutDates(List<Map<String, dynamic>> events) =>
+        read([
+          MedicationRow.of(
+            name: 'Levodopa',
+            details: '',
+            days: 'Everyday',
+            times: '08:00,20:00',
+          ),
+        ], events);
+    HealthSummary summary(List<MedicationDoses> items) => HealthSummary(
+      period: period,
+      createdAt: now,
+      is24Hour: false,
+      medications: items,
+    );
+    String wordsOf(HealthSummary summary) => [
+      for (final block in describeSummary(summary))
+        if (block is SummaryText) block.text,
+    ].join('\n');
+    List<String> lastRow(HealthSummary summary) => [
+      for (final cell in describeSummary(
+        summary,
+      ).whereType<SummaryTable>().first.rows.single.cells)
+        cell.text,
+    ];
+
+    test('has no number for the doses that nobody knows of', () {
+      // The person records the morning dose and never the evening one.
+      final all = summary(
+        withoutDates([
+          for (var day = 1; day <= 23; day++)
+            event('m0', 'Levodopa', DateTime(2026, 12, day, 8)),
+        ]),
+      );
+      expect(lastRow(all), ['Levodopa', '7', '0', 'Unknown']);
+      expect(
+        wordsOf(all),
+        allOf(
+          contains(
+            '"Unknown" means that ParkiWell does not know the schedule of the '
+            'medication for every day of this period.',
+          ),
+          contains('has no record for that time and does not know of'),
+          isNot(contains('Days before ParkiWell had')),
+        ),
+      );
+      final csv = buildSummaryCsv(all).split('\r\n');
+      expect(
+        csv[1],
+        'Medication,,,Levodopa,,,Unknown,,,,,,ParkiWell does not know the '
+        'schedule of this medication for every day of the period. Doses '
+        'without a record can be missing.',
+      );
+      expect(csv.where((line) => line.startsWith('Dose,')), hasLength(7));
+    });
+
+    test('has one when its records prove the schedule', () {
+      final all = summary(
+        withoutDates([
+          for (var day = 1; day <= 15; day++)
+            for (final hour in [8, 20])
+              event('m0', 'Levodopa', DateTime(2026, 12, day, hour)),
+          event('m0', 'Levodopa', DateTime(2026, 12, 18, 8)),
+        ]),
+      );
+      // Two doses on each of six days and this morning, less the one recorded.
+      expect(lastRow(all), ['Levodopa', '1', '0', '12']);
+      expect(wordsOf(all), isNot(contains('Unknown')));
+      expect(buildSummaryCsv(all), isNot(contains('Unknown')));
+    });
+  });
+
+  test('a dose for any time of today is still to come', () {
+    final item = read(
+      [row('Levodopa', '', '')],
+      [event('m0', 'Levodopa', DateTime(2026, 12, 20, 8, 0, 1))],
+    ).single;
+    expect(item.count(DoseState.notRecorded), 2);
+    expect(item.count(DoseState.scheduled), 1);
   });
 
   group('without a scheduled dose', () {
