@@ -9,9 +9,41 @@ import 'app_modal.dart';
 import 'app_page.dart' show scaledIconSize;
 import 'modern_button.dart' show buttonTextScaler;
 
+/// The message of each messenger that only the person closes.
+final Expando<_LastingMessage> _lasting = Expando();
+
+class _LastingMessage {
+  _LastingMessage(this.showNext);
+
+  /// Shows the newest of the messages that came in the meantime.
+  VoidCallback? showNext;
+}
+
+/// Shows [content] until the person closes it, for words that must not be missed.
+/// Every other message waits until then.
+void showLastingMessageOn(ScaffoldMessengerState messenger, Widget content) {
+  final lasting = _LastingMessage(_lasting[messenger]?.showNext);
+  _lasting[messenger] = lasting;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: content, persist: true)).closed.then((_) {
+      // Another lasting message has taken its place.
+      if (_lasting[messenger] != lasting) return;
+      _lasting[messenger] = null;
+      if (messenger.mounted) lasting.showNext?.call();
+    });
+}
+
+/// Hides the message in view, unless only the person may close it.
+void hideAppMessage(ScaffoldMessengerState messenger) {
+  if (_lasting[messenger] == null) messenger.hideCurrentSnackBar();
+}
+
 /// Shows a short confirmation at the bottom of the screen, in place of any
 /// message still there. With [onUndo] it stays longer and offers to take the
 /// action back.
+///
+/// After a [showLastingMessageOn] it waits, and only the newest one follows.
 ///
 /// The records can change while the message is there. It then closes as soon as
 /// [records] report a change after which [canUndo] is false.
@@ -38,6 +70,19 @@ void showAppMessageOn(
   bool Function()? canUndo,
 }) {
   assert((records == null) == (canUndo == null), 'One needs the other.');
+  if (_lasting[messenger] case final lasting?) {
+    lasting.showNext = () {
+      if (!(canUndo?.call() ?? true)) return;
+      showAppMessageOn(
+        messenger,
+        message,
+        onUndo: onUndo,
+        records: records,
+        canUndo: canUndo,
+      );
+    };
+    return;
+  }
   // Slower reading and movement need more time, and so does a person who has
   // to find the button with a screen reader. A long message stays longer.
   final words = message.split(' ').length;
@@ -92,7 +137,7 @@ class _WhileUndoableState extends State<_WhileUndoable> {
   }
 
   void _check() {
-    if (!widget.canUndo()) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (!widget.canUndo()) hideAppMessage(ScaffoldMessenger.of(context));
   }
 
   @override

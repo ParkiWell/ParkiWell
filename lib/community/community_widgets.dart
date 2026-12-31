@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart' show showLastingMessageOn;
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/choice_pill.dart';
 import '../widgets/modern_button.dart' show buttonTextScaler;
@@ -22,10 +23,7 @@ void showCrisisSupportIfNeeded(
 ) {
   final support = singleton.consumeLastCommunitySupportMessage();
   if (support == null) return;
-  // A post that is sent again must not leave two of them to close.
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: _CrisisSupport(support), persist: true));
+  showLastingMessageOn(messenger, _CrisisSupport(support));
 }
 
 /// The words of [showCrisisSupportIfNeeded] with a button for the crisis line.
