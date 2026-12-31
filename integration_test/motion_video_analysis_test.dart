@@ -223,7 +223,7 @@ void main() {
           '${clock.elapsed.inSeconds} s',
         );
         expect(video.trimmed, isTrue);
-        expect(video.duration, MotionVideoAnalyzer.maximumDuration);
+        expect(video.duration, MotionVideoSource.other.longest);
         expect(video.sourceDuration.inSeconds, 217);
         expect(
           video.samples.last.detection.timestampMs,

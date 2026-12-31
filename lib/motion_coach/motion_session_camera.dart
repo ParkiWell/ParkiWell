@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:camera/camera.dart' show CameraException;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../services/app_logger.dart';
 import 'motion_capture_driver.dart';
@@ -316,5 +317,36 @@ class MotionAbsenceLimit {
       return;
     }
     _timer ??= Timer(motionCameraIdleLimit, onReached);
+  }
+}
+
+/// Tells a page with a camera when another page covers it.
+///
+/// A link from an email can open the account page at any moment. The camera
+/// must not film or count someone who cannot see the page that uses it.
+mixin CameraPage<T extends StatefulWidget> on State<T> {
+  bool _isCovered = false;
+
+  /// Whether this page is the one that the person sees.
+  bool get isInFront => ModalRoute.of(context)?.isCurrent ?? true;
+
+  /// Called after another page or a question has opened over this one, and
+  /// again after it has closed.
+  void onCoverChanged({required bool isCovered});
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ModalRoute<Object?>? route = ModalRoute.of(context);
+    // A page that is closing is not in front either, and it needs no answer.
+    final bool isCovered = route != null && route.isActive && !route.isCurrent;
+    if (isCovered == _isCovered) return;
+    _isCovered = isCovered;
+    // The answer changes what is on the screen, which a build does not allow.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && isCovered == _isCovered) {
+        onCoverChanged(isCovered: isCovered);
+      }
+    });
   }
 }

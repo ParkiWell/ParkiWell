@@ -209,10 +209,12 @@ class SyncMotionAnalyzer extends MotionCoachAnalyzer {
     required List<PoseFrame> frames,
     required Map<String, Object?> template,
     double? usualRomDeg,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
   }) async => analyzeMotion(
     frames: frames,
     template: template,
     usualRomDeg: usualRomDeg,
+    breaks: breaks,
   );
 }
 

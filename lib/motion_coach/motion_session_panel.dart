@@ -342,6 +342,7 @@ class MotionStatus extends StatelessWidget {
     required this.title,
     this.body,
     this.isDone = false,
+    this.needsBody = false,
     this.actions = const <Widget>[],
   });
 
@@ -350,6 +351,10 @@ class MotionStatus extends StatelessWidget {
 
   /// Puts a check mark before [title].
   final bool isDone;
+
+  /// Whether [body] matters more than a [title] with a check mark, where only
+  /// one of them fits.
+  final bool needsBody;
   final List<Widget> actions;
 
   /// Below this height, the sentence needs the room of the title.
@@ -363,7 +368,7 @@ class MotionStatus extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (isDone || body == null || box.maxHeight >= _low)
+          if (isDone && !needsBody || body == null || box.maxHeight >= _low)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

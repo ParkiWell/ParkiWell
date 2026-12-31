@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_instructions.dart'
+    show motionStopAdvice;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_message.dart';
 import 'package:parkiwell/motion_coach/motion_session_outline.dart';
@@ -355,6 +357,61 @@ void main() {
     await getInPosition(tester);
   });
 
+  testWidgets('a movement after a break counts for someone who stepped out', (
+    tester,
+  ) async {
+    await open(tester);
+    await press(tester, 'Try it with the camera');
+    await getInPosition(tester);
+    await raiseHand(tester);
+    await run(tester, 5000);
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.paused)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await run(tester, 100);
+    await press(tester, 'Open the camera');
+    await getInPosition(tester);
+    await raiseHand(tester);
+    // They leave the picture during the countdown and come back.
+    body.wait(60, wellFramed: false);
+    await run(tester, 5000);
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+    body.settle();
+    await run(tester, 200);
+    body.raise();
+    await run(tester, 200);
+    expect(headline("That's one repetition"), findsOneWidget);
+  });
+
+  testWidgets('another page over the tutorial turns the camera off', (
+    tester,
+  ) async {
+    await open(tester);
+    await press(tester, 'Try it with the camera');
+    await getInPosition(tester);
+    final NavigatorState navigator = tester.state<NavigatorState>(
+      find.byType(Navigator),
+    );
+    navigator
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Account')),
+          ),
+        )
+        .ignore();
+    await run(tester, 1000);
+    expect(driver.disposeCalls, 1);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.paused)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await run(tester, 100);
+    navigator.pop();
+    await run(tester, 1000);
+    expect(driver.isInitialized, isFalse);
+    expect(find.text('Open the camera'), findsOneWidget);
+  });
+
   testWidgets('the camera turns off when nobody comes into view', (
     tester,
   ) async {
@@ -401,6 +458,36 @@ void main() {
           if (step == 2) await run(tester, 5000);
         }
         expect(find.text('Done').hitTestable(), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await run(tester, 6000);
+      }
+    }
+  });
+
+  testWidgets('says when to stop before the arm raise', (tester) async {
+    for (final (double scale, Size size) in const <(double, Size)>[
+      (1, Size(320, 568)),
+      (3.1, Size(320, 568)),
+      (3.1, Size(402, 874)),
+      (1, Size(568, 320)),
+    ]) {
+      for (final String way in const <String>[
+        'Try it with the camera',
+        'Show me without the camera',
+      ]) {
+        driver = FakeCaptureDriver();
+        body = ArmRaises(driver);
+        await open(tester, textScale: scale, size: size, still: true);
+        // The first page can be longer than the screen.
+        expect(find.textContaining(motionStopAdvice), findsOneWidget);
+        await tester.ensureVisible(find.text(way));
+        await run(tester, 300);
+        await press(tester, way);
+        await press(tester, 'Continue');
+        await press(tester, 'Continue');
+        expect(headline('Get ready'), findsOneWidget);
+        expectWhole(tester, motionStopAdvice, reason: '$way at $size, $scale');
+        expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await run(tester, 6000);
       }

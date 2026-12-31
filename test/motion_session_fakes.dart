@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart' show RecordingBreak;
 import 'package:parkiwell/motion_coach/motion_capture_driver.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_cue_speaker.dart';
@@ -159,6 +160,7 @@ class ReportCalls {
       MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample> samples,
+      List<RecordingBreak> breaks,
       MotionSessionRecord? count,
     })
   >
@@ -171,6 +173,7 @@ class ReportCalls {
     required MotionVideoSource source,
     bool replaceRoute = false,
     List<MotionPoseSample>? liveSamples,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
     MotionSessionRecord? count,
     MotionReferenceLibrary? library,
     MotionSessionHistory? history,
@@ -180,6 +183,7 @@ class ReportCalls {
       source: source,
       replaceRoute: replaceRoute,
       samples: liveSamples!,
+      breaks: breaks,
       count: count,
     ));
     await Navigator.of(context).pushReplacement(

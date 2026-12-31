@@ -2,6 +2,8 @@
 /// from where it is seen.
 library;
 
+import 'dart:math' as math;
+
 import 'package:motion_engine/motion_engine.dart' show Vector3;
 
 import 'figure_body.dart';
@@ -87,6 +89,9 @@ class FigureSpec {
   /// Where the viewer stands: 0 is in front, -90 is at the person's right, and
   /// 180 is behind.
   final double yaw, pitch;
+
+  /// Whether the viewer sees the back, and with it the left side on the left.
+  bool get isSeenFromBehind => math.cos(yaw * math.pi / 180) < 0;
   final FigureProp prop;
   final FigureArrow arrow;
 

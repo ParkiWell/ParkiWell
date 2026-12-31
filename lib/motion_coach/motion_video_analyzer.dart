@@ -12,11 +12,20 @@ import 'motion_pose_bridge.dart';
 enum MotionVideoSource {
   /// Recorded by the motion coach with the front camera. The iOS camera
   /// plugin writes mirrored pixels to the file and Android does not.
-  inAppFrontCamera,
+  ///
+  /// The time limit of the exercise also limits the recording. A person who is
+  /// out of view stops that clock while the recording goes on, so the file can
+  /// be longer than the exercise.
+  inAppFrontCamera(longest: Duration(minutes: 10)),
 
   /// Any other video. Files carry no reliable sign of mirrored pixels, so
   /// these are read as unmirrored.
-  other,
+  other(longest: Duration(minutes: 3));
+
+  const MotionVideoSource({required this.longest});
+
+  /// How much of a video is analyzed.
+  final Duration longest;
 }
 
 enum MotionVideoFailure {
@@ -163,8 +172,6 @@ class MotionVideoAnalyzer {
   }) : _channel = channel,
        _modelPath = modelPath;
 
-  static const Duration maximumDuration = Duration(minutes: 3);
-
   /// Lowest analysed rate for sources that can supply it. The native side
   /// keeps every Nth source frame so that frame spacing stays even, which
   /// means a 30 fps video is analysed at 30 fps.
@@ -193,6 +200,7 @@ class MotionVideoAnalyzer {
       modelPath: _modelPath,
       path: path,
       id: 'video-${_nextId++}',
+      longest: source.longest,
       mirroredPixels:
           source == MotionVideoSource.inAppFrontCamera &&
           defaultTargetPlatform == TargetPlatform.iOS,
@@ -214,6 +222,7 @@ class _VideoRun {
     required this.modelPath,
     required this.path,
     required this.id,
+    required this.longest,
     required this.mirroredPixels,
   }) {
     _controller = StreamController<MotionVideoAnalysisEvent>(
@@ -226,6 +235,7 @@ class _VideoRun {
   final Future<String> Function() modelPath;
   final String path;
   final String id;
+  final Duration longest;
   final bool mirroredPixels;
   late final StreamController<MotionVideoAnalysisEvent> _controller;
   bool _started = false;
@@ -329,7 +339,7 @@ class _VideoRun {
         'path': path,
         'modelPath': model,
         'targetFps': MotionVideoAnalyzer.targetFps,
-        'maxDurationMs': MotionVideoAnalyzer.maximumDuration.inMilliseconds,
+        'maxDurationMs': longest.inMilliseconds,
         'people': people,
       }),
     );
