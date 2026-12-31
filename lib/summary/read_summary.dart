@@ -4,7 +4,6 @@ library;
 import '../Recovery/recovery_data.dart' show HistoryEntry, RecoverySnapshot;
 import '../motion_coach/motion_exercise_catalog.dart' show exerciseName;
 import '../motion_coach/motion_session_record.dart';
-import '../services/medication_schedule.dart';
 import '../services/record_rows.dart';
 import '../services/saved_symptom.dart';
 import '../singleton.dart';
@@ -47,13 +46,6 @@ class SummaryRecords {
     required bool is24Hour,
     required String Function(String days, String times) describe,
   }) {
-    final medications = readDoses(
-      schedule: _singleton.schedule,
-      scheduleIds: _singleton.scheduleIDs,
-      log: _singleton.doses,
-      period: period,
-      now: now,
-    );
     final rows = [
       for (final row in _singleton.schedule)
         if (row.isNotEmpty) MedicationRow(row),
@@ -70,23 +62,12 @@ class SummaryRecords {
       ], (entry) => entry.at),
       undatedSymptoms: _symptoms.where((entry) => entry.at == null).length,
       includesNotes: true,
-      medications: medications,
-      hasLateSchedule: rows.any(
-        (row) =>
-            medications.any(
-              (item) =>
-                  !item.isDeleted &&
-                  !item.isAsNeeded &&
-                  item.name == row.name.trim(),
-            ) &&
-            (MedicationSchedule.read(row).knownSince?.isAfter(
-                  DateTime(
-                    period.from.year,
-                    period.from.month,
-                    period.from.day + 1,
-                  ),
-                ) ??
-                true),
+      medications: readDoses(
+        schedule: _singleton.schedule,
+        scheduleIds: _singleton.scheduleIDs,
+        log: _singleton.doses,
+        period: period,
+        now: now,
       ),
       schedules: [
         for (final row in rows)

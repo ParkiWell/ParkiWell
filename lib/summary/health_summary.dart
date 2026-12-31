@@ -180,7 +180,12 @@ class SummaryDose {
 class MedicationDoses {
   MedicationDoses(this.name, {this.details = ''});
 
+  /// The newest name.
   final String name;
+
+  /// The other names with which doses of the period were recorded. A person can
+  /// also have used the entry for another medication before.
+  final Set<String> earlierNames = {};
 
   /// The strength and instructions as they are now, or null for a medication
   /// that was deleted. They can have changed since a dose was recorded, so they
@@ -188,9 +193,25 @@ class MedicationDoses {
   final String? details;
   bool isRepeated = false;
 
-  String get label => !isRepeated || details == ''
-      ? name
-      : '$name (${details ?? 'deleted from ParkiWell'})';
+  String get _ownDetails =>
+      isRepeated ? details ?? 'deleted from ParkiWell' : '';
+
+  /// The name, with what tells it from another one, such as "Levodopa (25-100
+  /// mg)".
+  String get shortLabel => _withNotes([_ownDetails]);
+
+  /// The [shortLabel] with the earlier names.
+  String get label => _withNotes([
+    _ownDetails,
+    if (earlierNames.isNotEmpty)
+      'earlier ${earlierNames.length == 1 ? 'name' : 'names'}: '
+          '${earlierNames.join(', ')}',
+  ]);
+
+  String _withNotes(List<String> notes) {
+    final said = notes.where((note) => note.isNotEmpty).join(', ');
+    return said.isEmpty ? name : '$name ($said)';
+  }
 
   /// In the order of the days.
   final List<SummaryDose> doses = [];
@@ -200,9 +221,18 @@ class MedicationDoses {
 
   int get recordedCount => count(DoseState.taken) + count(DoseState.skipped);
 
-  /// The schedule of a deleted medication is gone, so nobody can say how many of
-  /// its doses have no record.
   bool get isDeleted => details == null;
+
+  /// Whether a day of the period has a schedule that ParkiWell does not know. An
+  /// early version did not store since when a schedule applies.
+  bool hasUnknownDays = false;
+
+  /// Whether nobody can say how many doses have no record. The schedule of a
+  /// deleted medication is gone.
+  bool get isScheduleUnknown => isDeleted || hasUnknownDays;
+
+  /// Whether the medication was added after the first day of the period.
+  bool isAddedLate = false;
 
   /// Without a scheduled dose in the period, there is none that could be without
   /// a record.
@@ -235,7 +265,6 @@ class HealthSummary {
     this.undatedSymptoms = 0,
     this.includesNotes = false,
     this.medications,
-    this.hasLateSchedule = false,
     this.schedules,
     this.sessions,
     this.results,
@@ -258,9 +287,6 @@ class HealthSummary {
   final bool includesNotes;
   final List<MedicationDoses>? medications;
 
-  /// Whether ParkiWell got the schedule of one of the [medications] only after
-  /// the period began.
-  final bool hasLateSchedule;
   final List<ScheduleLine>? schedules;
   final List<SummarySession>? sessions;
   final List<SummaryResult>? results;
@@ -301,7 +327,6 @@ class HealthSummary {
           : 0,
       includesNotes: hasNotes && parts.contains(SummaryPart.symptoms),
       medications: when(SummaryPart.doses, medications),
-      hasLateSchedule: parts.contains(SummaryPart.doses) && hasLateSchedule,
       schedules: when(SummaryPart.schedules, schedules),
       sessions: when(SummaryPart.practice, sessions),
       results: when(SummaryPart.results, results),
@@ -330,9 +355,9 @@ List<SymptomCount> countSymptoms(Iterable<SummarySymptom> entries) {
 
 /// Reads the doses of [period] with the schedule that applied on each day.
 ///
-/// A dose keeps the name that it was recorded with. Two medications can share a
-/// name, such as two strengths of one drug, and their details then tell them
-/// apart.
+/// A medication that was renamed stays one, with its newest name. Two medications
+/// can share a name, such as two strengths of one drug, and their details then
+/// tell them apart.
 ///
 /// A medication without a recorded dose in the period is left out. A person can
 /// enter one for its reminders alone, and a row of doses without a record would
@@ -372,28 +397,46 @@ List<MedicationDoses> readDoses({
     now: now,
   );
 
-  // The first recorded name of each medication names the doses before it.
+  // The last record of a deleted medication has its newest name.
   final names = <String, String>{};
   for (final day in days) {
     for (final dose in day.doses) {
-      if (dose.record?.name case final name?) {
-        names.putIfAbsent(dose.scheduleId, () => name);
+      if (dose.record?.name?.trim() case final name? when name.isNotEmpty) {
+        names[dose.scheduleId] = name;
       }
     }
   }
+  for (final MapEntry(:key, :value) in rows.entries) {
+    if (value.name.trim() case final name when name.isNotEmpty) {
+      names[key] = name;
+    }
+  }
 
+  final secondDay = DateTime(
+    period.from.year,
+    period.from.month,
+    period.from.day + 1,
+  );
+  final unknown = {for (final day in days) ...day.unknown};
   final found = <(String, String?), MedicationDoses>{};
   for (final day in days) {
     for (final dose in day.doses) {
       final id = dose.scheduleId;
-      final name = dose.record?.name ?? names[id] ?? dose.name;
-      names[id] = name;
+      final name = names[id] ?? 'Medication';
       final slot = dose.slot;
-      final details = rows[id]?.details.trim();
-      (found[(name.trim().toLowerCase(), details)] ??= MedicationDoses(
-        name.trim(),
+      final row = rows[id];
+      final details = row?.details.trim();
+      final item = found[(name.toLowerCase(), details)] ??= MedicationDoses(
+        name,
         details: details,
-      )).doses.add(
+      );
+      if (unknown.contains(id)) item.hasUnknownDays = true;
+      if (row?.startsAt?.isAfter(secondDay) ?? false) item.isAddedLate = true;
+      if (dose.record?.name?.trim() case final recorded?
+          when recorded.isNotEmpty && !isSameMedicationName(recorded, name)) {
+        item.earlierNames.add(recorded);
+      }
+      item.doses.add(
         SummaryDose(
           day.day,
           slot == null ? null : slot.hour * 60 + slot.minute,

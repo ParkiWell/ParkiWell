@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/record_filter.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/health_summary_screen.dart';
@@ -252,6 +253,22 @@ void main() {
       expect(find.text('Practice'), findsNothing);
     });
 
+    testWidgets('results that cannot be loaded are not called absent', (
+      tester,
+    ) async {
+      await pumpOnPhone(
+        tester,
+        HealthSummaryScreen(history: _LockedHistory()),
+        size: const Size(402, 3000),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        detailOf(tester, 'Motion Coach results'),
+        "Couldn't load your results. Go back and try again.",
+      );
+      expect(detailOf(tester, 'Practice'), '1 session');
+    });
+
     testWidgets('another period has its own dates and counts', (tester) async {
       await open(tester);
       await choose(tester, 'Last 30 days');
@@ -448,6 +465,33 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 13));
     });
 
+    testWidgets('the csv file says what it leaves out', (tester) async {
+      await open(tester);
+      await choose(tester, 'Medication schedules');
+      await choose(tester, 'Your name');
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(
+        find.text(
+          'The same records for a spreadsheet, without your name and '
+          'medication schedules.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('schedules alone have no csv file', (tester) async {
+      await open(tester);
+      await choose(tester, 'Medication schedules');
+      for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
+        await choose(tester, part);
+      }
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Save PDF'), findsOneWidget);
+      expect(find.text('Export CSV'), findsNothing);
+    });
+
     testWidgets('totals have no csv file', (tester) async {
       await open(tester);
       await choose(tester, 'Date and time of each record');
@@ -619,4 +663,10 @@ void main() {
       });
     }
   });
+}
+
+/// Results whose key the device does not give out.
+class _LockedHistory extends MotionSessionHistory {
+  @override
+  Future<List<MotionSessionRecord>> load() async => throw StateError('locked');
 }

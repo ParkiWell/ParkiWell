@@ -17,6 +17,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart' show weekdayNames;
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/when_field.dart' show DayField;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -465,6 +466,35 @@ void main() {
       }
     });
 
+    testWidgets('and was used before has a next dose', (tester) async {
+      // It was stopped three days ago and resumed now.
+      store.schedule.add(
+        MedicationRow.of(
+          name: 'Vitamin D',
+          details: '',
+          days: 'Everyday',
+          times: '00:00',
+          startsAt: ago(30),
+          earlier: [
+            (until: ago(3), days: 'Everyday', times: '00:00'),
+            (until: now, days: '', times: ''),
+          ],
+        ),
+      );
+      store.scheduleIDs.add('v');
+      for (final page in [
+        const MedicationDetailScreen(scheduleId: 'v'),
+        const ManageScreen(),
+        const ScheduleScreen(),
+      ]) {
+        await pump(tester, page);
+        expect(find.textContaining('First dose'), findsNothing);
+        expect(find.textContaining('Next dose tomorrow'), findsOneWidget);
+        expect(find.textContaining('No doses scheduled'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('names the weekday of its first dose', (tester) async {
       final next = DateTime(now.year, now.month, now.day + 2);
       add(
@@ -586,9 +616,31 @@ void main() {
       await openHistory(tester, back: 3, taken: false);
       await tapAndSettle(tester, find.text('Skipped').last);
       await tapAndSettle(tester, find.text('Change to taken'));
+      // The form asks for the time only.
+      expect(find.byType(DayField), findsNothing);
       await tapAndSettle(tester, find.text('Mark as taken'));
       expect(store.medicationEvents.single['status'], 'taken');
       expect(recordedDay(), ago(3));
+    });
+
+    testWidgets('that was taken after midnight stays between the two days', (
+      tester,
+    ) async {
+      await openHistory(tester);
+      await tester.runAsync(
+        () => store.recordDose(
+          'v',
+          mark: DoseMark.taken,
+          now: now,
+          day: ago(2),
+          takenAt: ago(1).add(const Duration(minutes: 5)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, find.textContaining('12:05\u00A0AM').last);
+      await tapAndSettle(tester, find.text('Edit time taken'));
+      final days = tester.widget<DayField>(find.byType(DayField));
+      expect((days.first, days.last!.day), (ago(2), ago(1).day));
     });
   });
 

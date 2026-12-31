@@ -23,6 +23,17 @@ const List<String> csvColumns = [
   'Note',
 ];
 
+/// Whether the file of [summary] would have a record. It has a date in each line,
+/// which totals leave out, and schedules are no records.
+bool hasCsvRecords(HealthSummary summary) =>
+    summary.listsEntries &&
+    [
+      summary.symptoms,
+      summary.medications,
+      summary.sessions,
+      summary.results,
+    ].any((items) => items?.isNotEmpty ?? false);
+
 /// Dates are `2026-12-28` and times `09:15`, which every spreadsheet reads the
 /// same way in each language. The mark at the start tells Excel that the text
 /// is UTF-8, and the line ends follow RFC 4180.
@@ -109,6 +120,19 @@ String buildSummaryCsv(HealthSummary summary) {
   void line(Iterable<String> cells) =>
       file.write('${cells.map(_quoted).join(',')}\r\n');
   line(csvColumns);
+  // Otherwise the lines of such a medication would seem to be all of its doses.
+  for (final item in summary.medications ?? const <MedicationDoses>[]) {
+    if (!item.isScheduleUnknown) continue;
+    final row = {
+      'Type': 'Medication',
+      'Name': _text(item.label),
+      'Dose record': 'Unknown',
+      'Note':
+          'ParkiWell does not know the schedule of this medication for every '
+          'day of the period. Doses without a record can be missing.',
+    };
+    line([for (final column in csvColumns) row[column] ?? '']);
+  }
   for (final (_, row) in rows) {
     line([for (final column in csvColumns) row[column] ?? '']);
   }

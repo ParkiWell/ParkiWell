@@ -76,13 +76,13 @@ class MedicationSchedule {
     };
   }
 
-  /// Whether [day] is a day of the present schedule and has no dose, because its
+  /// Whether [day] is a day of the first schedule and has no dose, because its
   /// times had passed when the schedule began.
   bool beganAfterTimesOn(DateTime day) {
-    final present = _periods.lastOrNull;
-    final from = present?.from;
+    if (_periods.length != 1) return false;
+    final from = _periods.single.from;
     if (from == null) return false;
-    final times = present!.slotsOn(day);
+    final times = _periods.single.slotsOn(day);
     return times.isNotEmpty &&
         times.every(from.isAfter) &&
         slotsOn(day).isEmpty;
@@ -211,7 +211,7 @@ DateTime scheduleStart(
 /// recorded no dose on the day of [now].
 ///
 /// They apply to the whole day, so that a time that was moved leaves one open
-/// dose. A change that only adds doses to the day applies from an hour before
+/// dose. A change that gives the day more doses applies from an hour before
 /// [now], because nobody planned the earlier ones.
 DateTime unrecordedChangeStart(
   MedicationRow row,
@@ -221,14 +221,14 @@ DateTime unrecordedChangeStart(
 }) {
   final midnight = DateTime(now.year, now.month, now.day);
   final before = MedicationSchedule.read(row);
-  final planned = before.slotsOn(midnight);
-  final next = _Period(null, null, days, times).slotsOn(midnight).toSet();
-  final onlyAdds =
-      !before.hasAnytimeOn(midnight) &&
-      next.length > planned.length &&
-      next.containsAll(planned);
+  final after = MedicationSchedule._([_Period(null, null, days, times)], null);
+  int dosesOf(MedicationSchedule schedule) =>
+      schedule.slotsOn(midnight).length +
+      (schedule.hasAnytimeOn(midnight) ? 1 : 0);
   final hourAgo = now.subtract(scheduleLead);
-  return onlyAdds && hourAgo.isAfter(midnight) ? hourAgo : midnight;
+  return dosesOf(after) > dosesOf(before) && hourAgo.isAfter(midnight)
+      ? hourAgo
+      : midnight;
 }
 
 /// The account stores at most 10,000 characters for a medication and refuses a

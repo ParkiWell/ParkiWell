@@ -49,7 +49,8 @@ class StructNode {
   );
 }
 
-void _write(pw.Context context, String text) =>
+/// Adds [text], in the language of a PDF, to what the page draws.
+void writeToPage(pw.Context context, String text) =>
     (context.page.contents.last as PdfObjectStream).buf.putString(text);
 
 /// Everything that is drawn by [child] belongs to [node]. A header row that a
@@ -65,12 +66,12 @@ class Marked extends pw.SingleChildWidget {
     super.paint(context);
     if (node.marks.isEmpty) {
       final id = tags._mark(context.page, node);
-      _write(context, '/${node.type} <</MCID $id>> BDC\n');
+      writeToPage(context, '/${node.type} <</MCID $id>> BDC\n');
     } else {
-      _write(context, '/Artifact BMC\n');
+      writeToPage(context, '/Artifact BMC\n');
     }
     paintChild(context);
-    _write(context, 'EMC\n');
+    writeToPage(context, 'EMC\n');
   }
 }
 
@@ -81,9 +82,9 @@ class Artifact extends pw.SingleChildWidget {
   @override
   void paint(pw.Context context) {
     super.paint(context);
-    _write(context, '/Artifact BMC\n');
+    writeToPage(context, '/Artifact BMC\n');
     paintChild(context);
-    _write(context, 'EMC\n');
+    writeToPage(context, 'EMC\n');
   }
 }
 
@@ -110,7 +111,7 @@ class RowDecoration extends pw.BoxDecoration {
     pw.PaintPhase phase = pw.PaintPhase.all,
   ]) {
     if (phase == pw.PaintPhase.foreground) return;
-    _write(context, '/Artifact BMC\n');
+    writeToPage(context, '/Artifact BMC\n');
     super.paint(context, box, phase);
     if (hasRule || columnLines.isNotEmpty) {
       final canvas = context.canvas
@@ -124,7 +125,7 @@ class RowDecoration extends pw.BoxDecoration {
       }
       canvas.strokePath();
     }
-    _write(context, 'EMC\n');
+    writeToPage(context, 'EMC\n');
   }
 }
 

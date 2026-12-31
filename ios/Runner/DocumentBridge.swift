@@ -85,7 +85,8 @@ final class DocumentBridge: NSObject, FlutterPlugin {
     controller.printInfo = info
     controller.printingItem = data
 
-    let done: UIPrintInteractionController.CompletionHandler = { _, _, error in
+    let done: UIPrintInteractionController.CompletionHandler = { controller, _, error in
+      Self.clear(controller)
       result(error.map { Self.failure($0.localizedDescription) })
     }
     let isShown: Bool
@@ -101,7 +102,17 @@ final class DocumentBridge: NSObject, FlutterPlugin {
       isShown = controller.present(animated: true, completionHandler: done)
     }
     // The handler does not run for a dialog that never opened.
-    if !isShown { result(Self.failure("The print dialog cannot open")) }
+    if !isShown {
+      Self.clear(controller)
+      result(Self.failure("The print dialog cannot open"))
+    }
+  }
+
+  /// The controller is shared and would keep the health records in memory until
+  /// the next print.
+  private static func clear(_ controller: UIPrintInteractionController) {
+    controller.printingItem = nil
+    controller.printInfo = nil
   }
 }
 

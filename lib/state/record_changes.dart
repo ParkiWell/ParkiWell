@@ -665,8 +665,9 @@ class RecordChanges {
   /// Changes the record [eventId], or clears it with [DoseMark.open].
   ///
   /// The scheduled time and the name stay as they were recorded, also when the
-  /// medication has a different schedule by now or was deleted. A change to
-  /// taken needs [isConfirmed] as in [recordDose].
+  /// medication has a different schedule by now or was deleted. See [keepsItsDay]
+  /// for a record without a scheduled time. A change to taken needs
+  /// [isConfirmed] as in [recordDose].
   Future<DoseWrite> changeDose(
     String eventId, {
     required DoseMark mark,
@@ -704,7 +705,11 @@ class RecordChanges {
     var identity = times.scheduled;
     final isScheduled = isScheduledTime(identity);
     if (taken && (!isScheduled || (isAfar && isNow))) {
-      if (!isScheduled) identity = unscheduledDoseTime(time);
+      if (!isScheduled &&
+          (isSameDay(time, identity) ||
+              !keepsItsDay(scheduled: identity, taken: known))) {
+        identity = unscheduledDoseTime(time);
+      }
       // Two events at one moment count as one dose, so this record would hide
       // the other one.
       final others = _records.doses

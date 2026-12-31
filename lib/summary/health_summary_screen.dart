@@ -56,6 +56,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
   late SummaryRecords _records;
+  bool _hasFailed = false;
 
   /// When [_records] were read. The periods end on this day.
   late DateTime _now;
@@ -92,7 +93,8 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     try {
       await _history.load();
     } on Object {
-      // The page then shows no results, as before they were loaded.
+      // The device can refuse the key of the results.
+      _hasFailed = true;
     }
     updateWhenShown();
   }
@@ -199,7 +201,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
         SummaryPart.entries => true,
       };
 
-  static String _describe(SummaryPart part, HealthSummary all) {
+  String _describe(SummaryPart part, HealthSummary all) {
     String count(int value, String one, [String? many]) =>
         value == 0 ? 'None in this period' : counted(value, one, many);
     switch (part) {
@@ -220,7 +222,11 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
       case SummaryPart.practice:
         return count(all.sessions!.length, 'session');
       case SummaryPart.results:
-        return count(all.results!.length, 'result');
+        return _history.isLoaded
+            ? count(all.results!.length, 'result')
+            : _hasFailed
+            ? "Couldn't load your results. Go back and try again."
+            : 'Loading';
       case SummaryPart.name:
         return all.name ?? 'No name saved';
       case SummaryPart.entries:
