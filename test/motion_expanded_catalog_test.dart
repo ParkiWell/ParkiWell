@@ -171,7 +171,10 @@ void main() {
           ),
         );
       }
-      expect(seen, _exerciseIds.toSet());
+      expect(seen, <String>{
+        for (final String id in _exerciseIds)
+          if (motionExerciseById(id).isMeasurable) id,
+      });
     },
   );
 

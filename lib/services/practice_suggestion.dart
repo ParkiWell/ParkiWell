@@ -35,19 +35,21 @@ class VideoSuggestion extends PracticeSuggestion {
 
 /// Every seated exercise that Motion Coach can measure. Neighbors use different
 /// parts of the body, so one exercise after the other gives each part a rest.
-const List<MotionExerciseDefinition> suggestedExercises =
-    <MotionExerciseDefinition>[
-      seatedArmRaiseExercise,
-      seatedAlternatingMarchExercise,
-      seatedTrunkLeanExercise,
-      seatedElbowFlexionExercise,
-      seatedKneeExtensionExercise,
-      seatedUpperBodyTurnExercise,
-      seatedForwardReachExercise,
-      seatedHeelRaiseExercise,
-      seatedChestPressExercise,
-      seatedToeLiftExercise,
-    ];
+final List<MotionExerciseDefinition> suggestedExercises =
+    List<MotionExerciseDefinition>.unmodifiable(
+      const <MotionExerciseDefinition>[
+        seatedArmRaiseExercise,
+        seatedAlternatingMarchExercise,
+        seatedTrunkLeanExercise,
+        seatedElbowFlexionExercise,
+        seatedKneeExtensionExercise,
+        seatedUpperBodyTurnExercise,
+        seatedForwardReachExercise,
+        seatedHeelRaiseExercise,
+        seatedChestPressExercise,
+        seatedToeLiftExercise,
+      ].where((exercise) => exercise.isMeasurable),
+    );
 
 /// The exercise that is not in the practice records yet, or else the one done
 /// longest ago.

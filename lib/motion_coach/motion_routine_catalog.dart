@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import 'motion_exercise_catalog.dart' show seatedToeLiftExercise;
 import 'motion_routine_controller.dart' show withFullRests;
 
 /// App-facing description of a committed `routine.v1` document.
@@ -11,7 +12,6 @@ class MotionRoutineDescription {
   const MotionRoutineDescription({
     required this.routineAssetId,
     required this.title,
-    required this.summary,
     required this.approximateMinutes,
     required this.icon,
     required this.requiresStanding,
@@ -20,7 +20,6 @@ class MotionRoutineDescription {
   /// File name (without extension) under `assets/motion/routines/`.
   final String routineAssetId;
   final String title;
-  final String summary;
 
   /// The result of [estimatedRoutineMinutes], which a test compares with it.
   final int approximateMinutes;
@@ -39,34 +38,28 @@ class MotionRoutineDescription {
   String get durationLabel => 'About $approximateMinutes minutes';
 }
 
-const MotionRoutineDescription
-seatedFoundationRoutine = MotionRoutineDescription(
-  routineAssetId: 'seated_foundation_v1',
-  title: 'Seated foundation',
-  summary:
-      'Arm raises, forward reaches, elbow bends, a seated march, and a side lean.',
-  approximateMinutes: 5,
-  icon: Icons.event_seat_rounded,
-  requiresStanding: false,
-);
+const MotionRoutineDescription seatedFoundationRoutine =
+    MotionRoutineDescription(
+      routineAssetId: 'seated_foundation_v1',
+      title: 'Seated foundation',
+      approximateMinutes: 5,
+      icon: Icons.event_seat_rounded,
+      requiresStanding: false,
+    );
 
 const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   routineAssetId: 'full_body_v1',
   title: 'Full body',
-  summary:
-      'Arm raises, elbow bends, sit-to-stand, and a seated march. Includes '
-      'standing, so use a stable chair with space around it.',
-  approximateMinutes: 4,
+  approximateMinutes: 3,
   icon: Icons.accessibility_new_rounded,
   requiresStanding: true,
 );
 
-const MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
+final MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
   routineAssetId: 'seated_mobility_v1',
   title: 'Seated mobility',
-  summary:
-      'Chest presses, upper-body turns, knee extensions, heel raises, and toe lifts from a chair.',
-  approximateMinutes: 5,
+  // The routine is one exercise shorter while the camera cannot count toe lifts.
+  approximateMinutes: seatedToeLiftExercise.isMeasurable ? 5 : 4,
   icon: Icons.chair_alt_rounded,
   requiresStanding: false,
 );
@@ -75,20 +68,18 @@ const MotionRoutineDescription supportedMovementRoutine =
     MotionRoutineDescription(
       routineAssetId: 'supported_movement_v1',
       title: 'Supported standing',
-      summary:
-          'Backward leg reaches and shallow knee bends with a stable support.',
       approximateMinutes: 3,
       icon: Icons.accessibility_rounded,
       requiresStanding: true,
     );
 
-const List<MotionRoutineDescription> motionRoutineCatalog =
-    <MotionRoutineDescription>[
+final List<MotionRoutineDescription> motionRoutineCatalog =
+    List<MotionRoutineDescription>.unmodifiable(<MotionRoutineDescription>[
       seatedFoundationRoutine,
       fullBodyRoutine,
       seatedMobilityRoutine,
       supportedMovementRoutine,
-    ];
+    ]);
 
 /// How long [routine] takes at an unhurried pace, in whole minutes.
 ///
