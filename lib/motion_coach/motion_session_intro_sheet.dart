@@ -87,6 +87,11 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                     ]),
                     style: text.bodyLarge,
                   ),
+                  const SizedBox(height: AppSpace.s2),
+                  Text(
+                    'Move within a comfortable range. $motionStopAdvice',
+                    style: text.bodyLarge,
+                  ),
                   const SizedBox(height: AppSpace.section),
                   const SectionHeading(title: 'Exercises in this routine'),
                   const SizedBox(height: AppSpace.s1),
@@ -101,8 +106,6 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                     ),
                   const SizedBox(height: AppSpace.s6),
                   Text(
-                    'Move within a comfortable range, and stop if you feel '
-                    'pain, dizziness, or shortness of breath.\n\n'
                     'Motion Coach processes camera images on your device, then '
                     'discards them. No video is recorded during routines.',
                     style: text.bodyMedium,

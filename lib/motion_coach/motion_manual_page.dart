@@ -122,11 +122,9 @@ class _MotionManualPageState extends State<MotionManualPage> {
             Text(
               exercise.posture == MotionExercisePosture.standing
                   ? 'Keep a hand near something stable, and ask someone to '
-                        'stay close if you feel unsteady. Stop if you feel '
-                        'pain, dizziness, or shortness of breath.'
-                  : 'Stop if you feel pain, dizziness, or shortness of '
-                        'breath.',
-              style: text.bodyMedium,
+                        'stay close if you feel unsteady. $motionStopAdvice'
+                  : motionStopAdvice,
+              style: text.bodyLarge,
             ),
           ],
         ),

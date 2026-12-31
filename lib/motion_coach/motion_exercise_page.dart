@@ -18,6 +18,7 @@ import 'motion_cue_speaker.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_instructions.dart';
+import 'motion_feedback_copy.dart' show phonePlace;
 import 'motion_instructor_clip.dart';
 import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
@@ -237,6 +238,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         ], style: text.bodyMedium),
         const SizedBox(height: AppSpace.s4),
         MotionExerciseText(exercise: _exercise),
+        const SizedBox(height: AppSpace.s2),
+        Text(motionStopAdvice, style: text.bodyLarge),
         const SizedBox(height: AppSpace.s1),
         MotionListenButton(
           exercise: _exercise,
@@ -272,6 +275,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         ),
         const SizedBox(height: AppSpace.heading),
         if (_exercise.isMeasurable) ...[
+          Text(phonePlace(_exercise), style: text.bodyLarge),
+          const SizedBox(height: AppSpace.s2),
           Text(_exercise.framing!, style: text.bodyLarge),
           const SizedBox(height: AppSpace.s2),
           Text(_exercise.setupHint, style: text.bodyLarge),

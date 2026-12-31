@@ -8,6 +8,10 @@ import '../widgets/modern_button.dart';
 import 'motion_cue_speaker.dart';
 import 'motion_exercise_catalog.dart';
 
+/// Stands before every start of an exercise.
+const String motionStopAdvice =
+    'Stop if you feel pain, dizziness, or shortness of breath.';
+
 /// How to do [exercise], in short paragraphs: the starting position, the
 /// movement and the way back, and what counts.
 class MotionExerciseText extends StatelessWidget {
@@ -28,8 +32,7 @@ class MotionExerciseText extends StatelessWidget {
         Text(exercise.counts, style: style),
         const SizedBox(height: AppSpace.s2),
         Text(
-          "Move as far as feels comfortable. You don't need weights, and you "
-          'can stop at any time.',
+          "Move as far as feels comfortable. You don't need weights.",
           style: style,
         ),
       ],

@@ -202,6 +202,21 @@ Set<MotionBodyPart> _neededParts(MotionExerciseDefinition exercise) =>
         MotionBodyPart.ofLandmark(index),
     };
 
+/// Calculated for the front cameras of common phones: raised arms fit into the
+/// picture from about 2.1 meters, and beyond about 2.7 meters the coach asks to
+/// come closer.
+const String _phoneDistance = 'about 8 feet (2.5 meters) away';
+
+/// Where to put the phone for [exercise]. The parts that have to be in view
+/// follow in a sentence of their own.
+String phonePlace(MotionExerciseDefinition exercise) =>
+    switch (exercise.bodyArea) {
+      MotionBodyArea.arms || MotionBodyArea.upperBody =>
+        'Place your phone $_phoneDistance, at about chest height.',
+      MotionBodyArea.legs => 'Place your phone $_phoneDistance.',
+      MotionBodyArea.feet => 'Place your phone low, near the floor.',
+    };
+
 /// What to prepare for a routine of [exercises]: what it takes, and what the
 /// camera has to see in all of them.
 String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
@@ -232,11 +247,11 @@ String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
       : 'head and $lowest';
   return includesStanding
       ? 'This routine includes standing. Use $equipment with space around it, '
-            'and keep a hand near it when you stand. Place your phone far '
-            'enough away that the camera can see your $view.'
+            'and keep a hand near it when you stand. Place your phone '
+            '$_phoneDistance, where the camera can see your $view.'
       : "You'll stay seated for this routine. Use $equipment"
-            '${movesArms ? ' with room to move your arms' : ''}, and place '
-            'your phone where the camera can see your $view.';
+            '${movesArms ? ' with room to move your arms' : ''}. Place your '
+            'phone $_phoneDistance, where the camera can see your $view.';
 }
 
 /// How to fix the most common framing problem of a video, or null when the

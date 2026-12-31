@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure_player.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_instructions.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
@@ -48,7 +49,12 @@ void main() {
   testWidgets('shows every exercise, and plays the tapped one only', (
     tester,
   ) async {
+    // Tall enough for the whole list.
+    await tester.binding.setSurfaceSize(const Size(402, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await openIntro(tester);
+    // Nobody starts without having seen this advice.
+    expect(find.textContaining(motionStopAdvice).hitTestable(), findsOneWidget);
     // Each row has a still picture, a name, and the repetitions.
     expect(find.byType(MotionFigure), findsNWidgets(2));
     expect(find.text('3 repetitions'), findsNWidgets(2));
@@ -71,15 +77,15 @@ void main() {
         .widget<MotionFigurePlayer>(find.byType(MotionFigurePlayer))
         .exercise;
 
-    await tap(seatedAlternatingMarchExercise);
-    expect(played(), seatedAlternatingMarchExercise);
-    expect(find.text(seatedAlternatingMarchExercise.start), findsOneWidget);
-    expect(find.text(seatedAlternatingMarchExercise.counts), findsOneWidget);
+    await tap(seatedKneeExtensionExercise);
+    expect(played(), seatedKneeExtensionExercise);
+    expect(find.text(seatedKneeExtensionExercise.start), findsOneWidget);
+    expect(find.text(seatedKneeExtensionExercise.counts), findsOneWidget);
 
     await tap(seatedTrunkLeanExercise);
     expect(played(), seatedTrunkLeanExercise);
     expect(find.text(seatedTrunkLeanExercise.start), findsOneWidget);
-    expect(find.text(seatedAlternatingMarchExercise.start), findsNothing);
+    expect(find.text(seatedKneeExtensionExercise.start), findsNothing);
   });
 
   test('asks for what the exercises of the routine need', () async {
@@ -94,13 +100,8 @@ void main() {
     expect(
       await setup(seatedFoundationRoutine),
       "You'll stay seated for this routine. Use a stable chair with room to "
-      'move your arms, and place your phone where the camera can see your '
-      'head, both hands, and both knees.',
-    );
-    // Heel raises need the feet as well.
-    expect(
-      await setup(seatedMobilityRoutine),
-      endsWith('can see your head, both hands, and both feet.'),
+      'move your arms. Place your phone about 8 feet (2.5 meters) away, where '
+      'the camera can see your head, both hands, and both feet.',
     );
     expect(
       await setup(fullBodyRoutine),
@@ -109,8 +110,9 @@ void main() {
     expect(
       await setup(supportedMovementRoutine),
       'This routine includes standing. Use a stable support with space around '
-      'it, and keep a hand near it when you stand. Place your phone far enough '
-      'away that the camera can see your head and both feet.',
+      'it, and keep a hand near it when you stand. Place your phone about 8 '
+      'feet (2.5 meters) away, where the camera can see your head and both '
+      'feet.',
     );
   });
 
@@ -200,7 +202,7 @@ final RoutineDefinition _routine = RoutineDefinition(
   displayName: seatedFoundationRoutine.title,
   steps: [
     for (final exercise in [
-      seatedAlternatingMarchExercise,
+      seatedKneeExtensionExercise,
       seatedTrunkLeanExercise,
     ])
       RoutineStepDefinition(

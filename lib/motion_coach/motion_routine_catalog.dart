@@ -41,7 +41,7 @@ class MotionRoutineDescription {
 const MotionRoutineDescription seatedFoundationRoutine =
     MotionRoutineDescription(
       routineAssetId: 'seated_foundation_v1',
-      title: 'Seated foundation',
+      title: 'Seated basics',
       approximateMinutes: 5,
       icon: Icons.event_seat_rounded,
       requiresStanding: false,
