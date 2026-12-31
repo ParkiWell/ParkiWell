@@ -1,6 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset;
 
 import 'package:motion_engine/motion_engine.dart';
+
+import 'motion_exercise_catalog.dart';
+import 'motion_front_poses.dart';
+import 'motion_pose_compare.dart';
 
 /// Index of the repetition that shows [focus] most clearly, or null when no
 /// single repetition does.
@@ -71,3 +76,15 @@ bool poseShowsFocus(ReportFocus focus) => const <String>{
   'bent_elbow',
   'bent_knee',
 }.contains(focus.code);
+
+/// The guide to draw behind [you] at the peak of [exercise], or null when a
+/// picture from the front shows no difference between the two.
+List<Offset>? guideToShow(
+  MotionExerciseDefinition exercise,
+  List<Offset> you,
+) => switch (frontPoseOf(exercise.exerciseId)) {
+  final List<Offset> guide
+      when posesDiffer(you: you, guide: guide, exercise: exercise) =>
+    guide,
+  _ => null,
+};
