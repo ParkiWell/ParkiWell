@@ -195,7 +195,6 @@ class _MotionFigurePlayerState extends State<MotionFigurePlayer>
     final Widget play = MotionRoundButton(
       icon: _isPlaying ? AppIcons.pause : AppIcons.play,
       label: _isPlaying ? 'Pause' : 'Play',
-      color: motionAction,
       dimension: AppSpace.control,
       onPressed: _toggle,
     );

@@ -1,5 +1,10 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/motion_coach/figure/figure_painter.dart';
+import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
 import 'package:parkiwell/motion_coach/figure/figure_timing.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure_player.dart';
@@ -204,6 +209,45 @@ void main() {
     expect(moving, findsNWidgets(2));
     expect(find.byTooltip('Play'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('the height for a width leaves no empty ground', () async {
+    for (final MapEntry<String, FigureSpec> entry in figureSpecs.entries) {
+      for (final double width in const <double>[402, 201]) {
+        final FigureScene scene = FigureScene.of(entry.value);
+        final double height = scene.heightFor(width);
+        final ui.PictureRecorder recorder = ui.PictureRecorder();
+        final Canvas canvas = Canvas(recorder);
+        for (final bool otherSide in <bool>[false, entry.value.alternates]) {
+          for (final double amount in const <double>[0, 0.5, 1]) {
+            scene.paint(
+              canvas,
+              Size(width, height),
+              FigureTones.onStage,
+              amount: amount,
+              otherSide: otherSide,
+            );
+          }
+        }
+        final ui.Image image = await recorder.endRecording().toImage(
+          width.round(),
+          height.ceil(),
+        );
+        final ByteData pixels = (await image.toByteData())!;
+        final List<int> painted = <int>[
+          for (int row = 0; row < image.height; row += 1)
+            for (int column = 0; column < image.width; column += 1)
+              if (pixels.getUint8((row * image.width + column) * 4 + 3) > 0)
+                row,
+        ];
+        final String reason = '${entry.key} at $width by $height';
+        expect(painted.first, lessThan(height * 0.12), reason: reason);
+        expect(painted.last, greaterThan(height * 0.88), reason: reason);
+        // Nothing is cut off either.
+        expect(painted.first, greaterThan(0), reason: reason);
+        expect(painted.last, lessThan(image.height - 1), reason: reason);
+      }
+    }
   });
 
   group('the figure of a session', () {
