@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../singleton.dart';
+import '../utils/orphaned_recording_sweep.dart';
 import '../utils/session_wakelock.dart';
 import 'motion_pose_bridge.dart';
 import 'motion_analysis.dart';
@@ -117,9 +118,12 @@ class MotionReportController extends ChangeNotifier {
     this.onSessionLogged,
   }) : _tools = tools,
        library = library ?? MotionReferenceLibrary.shared,
-       history = history ?? MotionSessionHistory.shared;
+       history = history ?? MotionSessionHistory.shared {
+    if (_ownsVideo) holdRecording(request.videoPath);
+  }
 
   final MotionReportRequest request;
+  bool get _ownsVideo => request.deleteWhenDone && request.hasVideo;
   final MotionReportTools _tools;
   final MotionReferenceLibrary library;
   final MotionSessionHistory history;
@@ -502,7 +506,8 @@ class MotionReportController extends ChangeNotifier {
     _disposed = true;
     _setAwake(false);
     unawaited(_reading?.cancel());
-    if (request.deleteWhenDone && request.hasVideo) {
+    if (_ownsVideo) {
+      releaseRecording(request.videoPath);
       unawaited(deleteReportVideo(request.videoPath));
     }
     progress.dispose();

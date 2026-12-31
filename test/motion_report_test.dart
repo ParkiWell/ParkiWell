@@ -35,6 +35,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/read_summary.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/utils/temporary_folders.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_pose_fixtures.dart';
@@ -1487,6 +1488,16 @@ void main() {
       final String original = video('library.mov');
       expect(await tester.runAsync(() => isAppCopy(copy)), isTrue);
       expect(await tester.runAsync(() => isAppCopy(original)), isFalse);
+      // The picker of an iPhone copies into a folder of its own.
+      final Directory phone = Directory.systemTemp.createTempSync('phone');
+      addTearDown(() => phone.deleteSync(recursive: true));
+      final String picked = (File(
+        '${phone.path}/picked.mov',
+      )..writeAsBytesSync(<int>[1])).path;
+      expect(await tester.runAsync(() => isAppCopy(picked)), isFalse);
+      debugPhoneTemporaryFolder = phone;
+      addTearDown(() => debugPhoneTemporaryFolder = null);
+      expect(await tester.runAsync(() => isAppCopy(picked)), isTrue);
 
       platform.picks.addAll(<Object?>[copy, original]);
       final BuildContext context = await page(tester);

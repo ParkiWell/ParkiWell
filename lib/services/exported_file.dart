@@ -30,7 +30,7 @@ bool isExportedFile(String name) {
 
 /// How long a receiving app may read a file after it was shared. On Android the
 /// share sheet closes before that app has read it.
-const Duration _readingTime = Duration(minutes: 2);
+const Duration sharedFileReadingTime = Duration(minutes: 2);
 
 /// One file that leaves the app.
 class ExportedFile {
@@ -74,7 +74,7 @@ class ExportedFile {
       if (result.status == ShareResultStatus.dismissed) {
         await delete();
       } else {
-        Timer(_readingTime, delete);
+        Timer(sharedFileReadingTime, delete);
       }
     } catch (_) {
       await delete();
