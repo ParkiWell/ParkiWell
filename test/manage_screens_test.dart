@@ -6,13 +6,12 @@ import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
-import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/record_rows.dart';
-import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/summary/health_summary_screen.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
@@ -782,7 +781,7 @@ void main() {
       'Health': ManageScreen(),
       'the symptom form': EditLogScreen(),
       'the symptom history': LogScreen(),
-      'the record summary': RecordSummaryScreen(range: TrendRange.year),
+      'the health summary': HealthSummaryScreen(),
       'the medications list': ScheduleScreen(),
       'a medication': MedicationDetailScreen(scheduleId: 'a'),
       'the medication form': EditScheduleScreen(scheduleId: 'a'),

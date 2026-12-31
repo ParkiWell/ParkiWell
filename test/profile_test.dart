@@ -189,7 +189,7 @@ void main() {
           'Motion Coach',
           'Community privacy',
           'Backup and data',
-          'Share a summary',
+          'Health summary',
           'Help and about',
           'Account',
         ],

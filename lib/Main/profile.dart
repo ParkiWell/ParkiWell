@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../Manage/record_summary.dart';
 import '../Recovery/goal_editor_sheet.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_coach_preferences.dart';
@@ -21,6 +20,7 @@ import '../settings/reminder_state.dart';
 import '../settings/settings_widgets.dart';
 import '../settings/theme_preview.dart';
 import '../singleton.dart';
+import '../summary/health_summary_screen.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -300,9 +300,9 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                 onTap: _openBackup,
               ),
               ValueRow(
-                title: 'Share a summary',
-                subtitle: 'For you or your care team',
-                onTap: () => _open(const RecordSummaryScreen()),
+                title: 'Health summary',
+                subtitle: 'Review, save, or share your health records.',
+                onTap: () => _open(const HealthSummaryScreen()),
               ),
               if (guest)
                 ValueRow(
