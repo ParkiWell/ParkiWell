@@ -28,8 +28,9 @@ abstract final class SessionLines {
   static const String startGently = "Start gently when you're ready.";
 
   /// Said before the suggestion that follows a movement without a number.
-  static const String tooSmall = 'That was too small to count.';
-  static const String endsSoon = 'This exercise will end soon.';
+  static const String tooSmall = "That one wasn't counted.";
+  static const String endsSoon =
+      "This exercise will end soon. Move again if you'd like to continue.";
   static const String ended = 'Your session has ended.';
   static const String routineDone = 'That was the last exercise.';
 }
@@ -37,7 +38,7 @@ abstract final class SessionLines {
 /// The lines that only the tutorial says.
 abstract final class TutorialLines {
   static const String sign = 'Raise one hand to start.';
-  static const String signSeen = "That's the sign.";
+  static const String signSeen = "That's how you start.";
   static const String goOn = 'Raise one hand or tap Continue.';
   static const String pause = 'Tap Pause whenever you need a break.';
   static const String done = "You're ready to exercise.";
@@ -229,7 +230,7 @@ abstract final class FramingLines {
   static const String closer = 'Come a little closer';
 
   static String farther(String part) =>
-      'Move farther from the phone to show your $part';
+      'Move the phone farther away to show your $part';
 
   /// For an exercise of the feet, where more distance would make the feet too
   /// small to measure.

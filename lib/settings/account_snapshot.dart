@@ -171,7 +171,7 @@ BackupStatus describeBackup(
       "Changes can't be saved",
       "ParkiWell can't save your latest changes on this device right now. "
           'Export a backup file to keep them, and then restart the app. If '
-          "that doesn't help, contact support.",
+          "that doesn't help, contact us in Profile, under Help and about.",
     );
   }
   if (account.unopened) {

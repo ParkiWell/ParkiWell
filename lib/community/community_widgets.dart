@@ -10,19 +10,83 @@ import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/choice_pill.dart';
+import '../widgets/modern_button.dart' show buttonTextScaler;
+import 'community_resources.dart';
 
 /// Shows crisis support resources when the last community action contained
 /// crisis language. The content is never blocked for this reason. The
-/// message tells the author where to get help.
+/// message tells the author where to get help, and stays until they close it.
 void showCrisisSupportIfNeeded(
   ScaffoldMessengerState messenger,
   Singleton singleton,
 ) {
   final support = singleton.consumeLastCommunitySupportMessage();
   if (support == null) return;
-  messenger.showSnackBar(
-    SnackBar(content: Text(support), duration: const Duration(seconds: 10)),
-  );
+  // A post that is sent again must not leave two of them to close.
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: _CrisisSupport(support), persist: true));
+}
+
+/// The words of [showCrisisSupportIfNeeded] with a button for the crisis line.
+///
+/// Large text makes the words longer than a small phone. They scroll then, so
+/// the button stays in view.
+class _CrisisSupport extends StatefulWidget {
+  const _CrisisSupport(this.message);
+
+  final String message;
+
+  @override
+  State<_CrisisSupport> createState() => _CrisisSupportState();
+}
+
+class _CrisisSupportState extends State<_CrisisSupport> {
+  bool _hasNoPhone = false;
+
+  Future<void> _call() async {
+    HapticUtils.lightImpact();
+    final called = await callCrisisLine();
+    if (mounted) setState(() => _hasNoPhone = !called);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final room = media.size.height - media.viewInsets.bottom;
+    Widget button(String label, VoidCallback onPressed) => TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).snackBarTheme.actionTextColor,
+        minimumSize: const Size(48, 48),
+        padding: EdgeInsets.zero,
+      ),
+      onPressed: onPressed,
+      child: Text(label, textScaler: buttonTextScaler(context)),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: room * 0.4),
+          child: SingleChildScrollView(
+            child: Text(
+              _hasNoPhone
+                  ? '$noPhoneForCrisisLine\n\n${widget.message}'
+                  : widget.message,
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: AppSpace.s6,
+          children: [
+            button(callCrisisLineLabel, _call),
+            button('Close', ScaffoldMessenger.of(context).hideCurrentSnackBar),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// The mark of an author: a disc of two blended colors that stay the same

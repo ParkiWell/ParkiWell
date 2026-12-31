@@ -342,7 +342,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             child: const SingleChildScrollView(
               child: Text(
                 "ParkiWell can't save anything on this device right now. Try "
-                "restarting the app. If that doesn't help, contact support.",
+                "restarting the app. If that doesn't help, contact us in "
+                'Profile, under Help and about.',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 15,

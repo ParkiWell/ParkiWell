@@ -195,7 +195,7 @@ void main() {
                   for (final names in [
                     labels,
                     const ['Plan', 'History'],
-                    const ['Feed', 'Resources'],
+                    const ['Posts', 'Resources'],
                   ])
                     SegmentedTabs(
                       labels: names,

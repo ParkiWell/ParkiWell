@@ -56,7 +56,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'arm raises',
     outward: 'raising your arms',
     back: 'lowering them',
-    expectedCue: 'Raise both arms to the side.',
+    expectedCue: 'Raise both arms out to your sides.',
     bothSidesCue: 'Raise both arms together.',
     largerTip:
         'If it feels comfortable, raise your arms a little higher before lowering them.',
@@ -198,7 +198,7 @@ const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
     plural: 'leg curls',
     outward: 'bringing your heel up',
     back: 'lowering your foot',
-    expectedCue: 'Curl one leg at a time.',
+    expectedCue: 'Bring one heel back at a time.',
     bothSidesCue: 'Use both legs in turn.',
     largerTip:
         'Hold your support. If it feels comfortable, bring each heel up a little higher behind you.',

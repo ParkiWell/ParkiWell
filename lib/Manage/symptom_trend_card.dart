@@ -283,12 +283,14 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         children: [
           WholeWordText(comparison, style: textTheme.bodyLarge),
           const SizedBox(height: AppSpace.s1),
-          if (widget.sample case final sample?)
-            WholeWordText(sample, style: textTheme.bodySmall),
           WholeWordText(
             "This comparison doesn't show what causes a symptom.",
-            style: textTheme.bodySmall,
+            style: textTheme.bodyLarge,
           ),
+          if (widget.sample case final sample?) ...[
+            const SizedBox(height: AppSpace.s1),
+            WholeWordText(sample, style: textTheme.bodySmall),
+          ],
         ],
       ),
     ),

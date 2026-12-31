@@ -30,7 +30,7 @@ const Map<String, String> strengthTexts = <String, String>{
   'symmetry': 'Your left and right sides moved about the same amount.',
 };
 const Map<String, String> focusTexts = <String, String>{
-  'range': 'If it feels comfortable, try moving a little farther.',
+  'range': 'If it feels comfortable, try making each movement a little larger.',
   'tempo': 'Try to keep a steady, comfortable pace.',
   'smoothness': 'Try to make each repetition one continuous movement.',
   'symmetry':
@@ -56,7 +56,8 @@ String presentSummaryText(String stored) => switch (stored) {
       'Your movement was similar on both sides.' =>
         strengthTexts['symmetry']!,
       'Focus on making each movement a little larger, within comfort.' ||
-      'If comfortable, try a slightly larger range of motion.' =>
+      'If comfortable, try a slightly larger range of motion.' ||
+      'If it feels comfortable, try moving a little farther.' =>
         focusTexts['range']!,
       'Focus on keeping a steady, comfortable pace.' => focusTexts['tempo']!,
       'Focus on keeping each movement smooth and continuous.' =>

@@ -104,7 +104,7 @@ void main() {
       expect(result.facts, [
         '3 symptom entries',
         'Symptoms recorded on 2 days',
-        'No entries in the 14 days before',
+        'No entries in the 14 days before that',
         'Most recorded symptom: Tremor, 2 entries',
       ]);
       // The chart leaves out the very mild stiffness.
@@ -112,7 +112,7 @@ void main() {
       expect(result.symptomFacts, [
         '2 entries on 1 day',
         'Severity: Moderate to severe',
-        'No entries in the 14 days before',
+        'No entries in the 14 days before that',
       ]);
       expect(result.buckets.map((bucket) => bucket.count).toSet(), {0, 2});
     });
@@ -198,7 +198,7 @@ void main() {
       expect(result.isEmpty, isTrue);
       expect(result.facts, [
         'No symptom entries in this period',
-        'No entries in the 14 days before',
+        'No entries in the 14 days before that',
       ]);
     });
 
@@ -213,7 +213,7 @@ void main() {
           ['09:00, 25 October 2026', 'Tremor', 'Mild'],
           ['09:00, 24 October 2026', 'Tremor', 'Mild'],
         ]),
-        contains('2 entries in the 30 days before'),
+        contains('2 entries in the 30 days before that'),
       );
       // Someone who has just begun has no earlier period to compare with.
       expect(

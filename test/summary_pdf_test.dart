@@ -380,7 +380,7 @@ void main() {
         ['Heel raises', '1', '8', 'No score'],
       ],
     );
-    const added = 'counts on the day when the video was added.';
+    const added = 'on the day the video was added to ParkiWell.';
     expect(wordsOf(blocks).where((text) => text.endsWith(added)), hasLength(1));
     expect(
       wordsOf(
@@ -477,7 +477,7 @@ void main() {
       expect(text, contains('11:15 PM'));
       expect(text, contains('Not recorded'));
       expect(text, contains('Amantadine 0 1 Unknown'));
-      expect(text, contains('"Unknown" means that ParkiWell does not know'));
+      expect(text, contains('"Unknown" means that ParkiWell does not have'));
       expect(
         describeSummary(
           HealthSummary(

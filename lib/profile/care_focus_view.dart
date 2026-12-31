@@ -22,7 +22,7 @@ import '../widgets/settle_touches.dart';
 const String focusQuestion = 'What would you like to focus on?';
 
 /// What an answer to [focusQuestion] changes.
-const String focusEffect = "We'll put it near the top of Home.";
+const String focusEffect = "We'll put it near the top of the Home page.";
 
 /// The name of each area, what it offers, and its picture.
 ({String label, String contents, IconData icon}) careFocusWords(
@@ -35,7 +35,7 @@ const String focusEffect = "We'll put it near the top of Home.";
   ),
   CareFocus.symptoms => (
     label: 'Symptoms',
-    contents: "Symptom logging and today's latest entry",
+    contents: 'Symptom logging and history',
     icon: AppIcons.symptom,
   ),
   CareFocus.movement => (
@@ -86,7 +86,7 @@ String? focusChangeMessage(Priorities before, Priorities now) {
   final first = now.first;
   return [
     if (first == null)
-      'You no longer have a focus.'
+      'Your focus areas are cleared.'
     else if (first == before.first)
       'Your focus areas are saved.'
     else
@@ -199,7 +199,7 @@ class _FocusChoices extends StatelessWidget {
           const SizedBox(height: AppSpace.section),
           const SectionHeading(
             title: 'Other areas of interest (optional)',
-            description: "We'll keep these close to the top of Home, too.",
+            description: "We'll keep these near the top, too.",
           ),
           const SizedBox(height: AppSpace.heading),
           // A tile can go when it is turned off, and the next one takes its

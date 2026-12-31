@@ -81,7 +81,7 @@ void main() {
     );
     await visit();
     expect(find.text('Exercise with Motion Coach'), findsOneWidget);
-    expect(find.text('An exercise to begin with'), findsOneWidget);
+    expect(find.text('Suggested exercise'), findsOneWidget);
     expect(find.text('Arm raises').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Learn how it works'), findsOneWidget);
     expect(find.text('See how it works').hitTestable(), findsOneWidget);
@@ -230,7 +230,7 @@ void main() {
         'Shown from the side. Face your phone.',
         'Knee raises',
         'Standing · 4 to 8 repetitions',
-        'Stand beside a stable chair and hold its back.',
+        'Stand beside a stable chair and hold on to the back.',
         'Lift one knee toward hip height. Lower your foot to the floor, then '
             'lift the other knee.',
         'Each knee lift is one repetition.',
