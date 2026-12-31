@@ -278,6 +278,53 @@ void main() {
             .onPressed !=
         null;
 
+    group('of a day whose doses are still to come', () {
+      final today = DateTime(2026, 12, 23, 10);
+
+      Future<void> openDay(WidgetTester tester, {String? scheduleId}) => pump(
+        tester,
+        DoseHistoryScreen(
+          scheduleId: scheduleId,
+          day: today,
+          readClock: () => today,
+        ),
+      );
+
+      setUp(() => addDose('a', 'Levodopa', DateTime(2026, 12, 22, 20)));
+
+      for (final (name, times) in [('a set time', '20:00'), ('no time', '')]) {
+        for (final medication in [null, 'a']) {
+          testWidgets('denies no dose with $name, medication: $medication', (
+            tester,
+          ) async {
+            addMedication('a', 'Levodopa', times: times);
+            await openDay(tester, scheduleId: medication);
+            expect(find.text('No doses recorded yet'), findsOneWidget);
+            expect(find.textContaining('No doses on'), findsNothing);
+            expect(find.text('No matching doses'), findsNothing);
+          });
+        }
+      }
+
+      testWidgets('says so when there is none', (tester) async {
+        addMedication('a', 'Levodopa', times: '20:00', days: 'Every Tuesday');
+        await openDay(tester);
+        expect(find.text('No doses on December 23'), findsOneWidget);
+      });
+    });
+
+    testWidgets('of a deleted medication offers no other one to record', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa');
+      addDose('gone', 'Amantadine', ago(1));
+      await pump(tester, const DoseHistoryScreen(scheduleId: 'gone'));
+      expect(find.text('Record a dose'), findsNothing);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Record a dose'), findsOneWidget);
+    });
+
     testWidgets('goes back month by month to the first record', (tester) async {
       addMedication('a', 'Levodopa', times: '');
       addDose('a', 'Levodopa', inMonth(2, 5));

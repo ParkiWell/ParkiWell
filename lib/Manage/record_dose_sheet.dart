@@ -31,7 +31,7 @@ Future<bool> recordAnyDose(
   DoseRecorder recorder, {
   String? scheduleId,
   DateTime? day,
-  @visibleForTesting DateTime Function() readClock = DateTime.now,
+  DateTime Function() readClock = DateTime.now,
 }) async {
   if (recorder.isSettling) return false;
   final medications = MedicationEntry.readAll(Singleton());
