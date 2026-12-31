@@ -413,6 +413,11 @@ class _RowGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final large = usesLargeText(context);
+    // The columns of the doses are named after a medication and its time, which
+    // is longer than the answer beside it.
+    final labelShare = columns.skip(1).any((column) => column.label.length > 20)
+        ? 3
+        : 2;
     return MergeSemantics(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
@@ -437,7 +442,7 @@ class _RowGroup extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              flex: 2,
+                              flex: labelShare,
                               child: Text(
                                 columns[index].label,
                                 style: textTheme.bodyMedium?.copyWith(
@@ -447,7 +452,7 @@ class _RowGroup extends StatelessWidget {
                             ),
                             const SizedBox(width: AppSpace.s3),
                             Expanded(
-                              flex: 3,
+                              flex: 5 - labelShare,
                               child: Text(
                                 cell.text,
                                 style: textTheme.bodyMedium,
