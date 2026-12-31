@@ -9,8 +9,9 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
-import '../widgets/liquid_glass.dart';
+import '../widgets/liquid_glass.dart' show ActionDock;
 import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart' show SheetTitle;
 
 /// One-time consent for camera-based motion measurement.
 ///
@@ -88,23 +89,8 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: GlassIconButton(
-                        icon: AppIcons.close,
-                        tooltip: 'Not now',
-                        onPressed: () => Navigator.of(context).pop(false),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.s4),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Before using Motion Coach',
-                        style: text.headlineMedium,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.s2),
+                    const SheetTitle('Before using Motion Coach'),
+                    const SizedBox(height: AppSpace.s3),
                     Text(
                       'Motion Coach gives feedback on your exercises for '
                       'general wellness. It is not a medical assessment.',
@@ -114,28 +100,42 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                     const _Fact(
                       icon: AppIcons.camera,
                       title: 'Camera and recording',
-                      body:
-                          'Your device uses camera frames to follow your '
-                          'movement, and then discards them. A single exercise '
-                          'is also recorded for its report. The recording is '
-                          'deleted when you close the report. Routines are not '
-                          'recorded.',
+                      main:
+                          'Motion Coach processes camera images on your device '
+                          'to follow your movements, then discards them.',
+                      more:
+                          'When you do a single exercise, it also records a '
+                          'temporary video for your report and deletes the '
+                          'video when you close the report. No video is '
+                          'recorded during routines.',
                     ),
                     const _Fact(
                       icon: AppIcons.trend,
                       title: 'Motion Coach results',
-                      body:
+                      main:
                           'Scores, repetition counts, joint angles, timing, '
-                          'and written feedback are stored on your device. '
-                          "They are also backed up to your account if you're "
-                          'signed in and result backup is on.',
+                          'and written feedback are stored on your device.',
+                      more:
+                          "If you're signed in and result backup is on, "
+                          "they're also backed up to your account.",
                     ),
-                    // The agreement below is about this fact, so all of it
-                    // stays in view.
+                    const _Fact(
+                      icon: AppIcons.settings,
+                      title: 'Your choices',
+                      main:
+                          'AI-generated summaries are off by default. If you '
+                          "choose to turn them on, we'll ask for your "
+                          'permission separately.',
+                      more:
+                          'You can withdraw this consent and change result '
+                          'backup in Profile, under Motion Coach.',
+                    ),
+                    // The agreement is about this fact, so it follows directly
+                    // and all of the text has the same weight.
                     const _Fact(
                       icon: AppIcons.info,
                       title: 'Data sent to Google',
-                      body:
+                      main:
                           'Google MediaPipe estimates your body position on '
                           'your device. Google receives technical data: how '
                           "often and how fast it runs, the app's identifier, "
@@ -146,21 +146,6 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                           'and to detect misuse. Google does not receive '
                           'images, video, or body positions.',
                     ),
-                    Text(
-                      'AI session summaries are off by default and ask for '
-                      'your permission separately. You can withdraw this '
-                      'consent and change result backup in Profile, under '
-                      'Motion Coach.',
-                      style: text.bodyMedium,
-                    ),
-                    TextActionButton(
-                      text: 'Read the Privacy Policy',
-                      onPressed: () => openLegalDocument(
-                        context,
-                        LegalDocumentType.privacyPolicy,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.s4),
                     AgreementBox(
                       key: _boxKey,
                       text:
@@ -172,6 +157,14 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                       error: _showError && !_google
                           ? 'Check the box to continue.'
                           : null,
+                    ),
+                    const SizedBox(height: AppSpace.s2),
+                    TextActionButton(
+                      text: 'Read the Privacy Policy',
+                      onPressed: () => openLegalDocument(
+                        context,
+                        LegalDocumentType.privacyPolicy,
+                      ),
                     ),
                   ],
                 ),
@@ -192,11 +185,19 @@ class _ConsentSheetState extends State<_ConsentSheet> {
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.title, required this.body});
+  const _Fact({
+    required this.icon,
+    required this.title,
+    required this.main,
+    this.more,
+  });
 
   final IconData icon;
   final String title;
-  final String body;
+
+  /// What someone has to know. The rest of the fact is in [more].
+  final String main;
+  final String? more;
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +221,16 @@ class _Fact extends StatelessWidget {
                   child: Text(title, style: text.titleMedium),
                 ),
                 const SizedBox(height: AppSpace.s1),
-                Text(body, style: text.bodyMedium),
+                Text(
+                  main,
+                  style: text.bodyMedium?.copyWith(
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+                if (more case final String more) ...<Widget>[
+                  const SizedBox(height: AppSpace.s1),
+                  Text(more, style: text.bodyMedium),
+                ],
               ],
             ),
           ),

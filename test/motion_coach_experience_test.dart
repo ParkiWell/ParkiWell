@@ -93,13 +93,14 @@ void main() {
         ]);
     expect(
       await setup(seatedFoundationRoutine),
-      'You stay seated for this routine. Use a stable chair with room for your '
-      'arms. Keep your head, both hands, and both knees in view.',
+      "You'll stay seated for this routine. Use a stable chair with room to "
+      'move your arms, and place your phone where the camera can see your '
+      'head, both hands, and both knees.',
     );
-    // Heel raises and toe lifts need the feet as well.
+    // Heel raises need the feet as well.
     expect(
       await setup(seatedMobilityRoutine),
-      endsWith('Keep your head, both hands, and both feet in view.'),
+      endsWith('can see your head, both hands, and both feet.'),
     );
     expect(
       await setup(fullBodyRoutine),
@@ -108,8 +109,8 @@ void main() {
     expect(
       await setup(supportedMovementRoutine),
       'This routine includes standing. Use a stable support with space around '
-      'it, and keep a hand near it when you stand. Keep your head and both '
-      'feet in view.',
+      'it, and keep a hand near it when you stand. Place your phone far enough '
+      'away that the camera can see your head and both feet.',
     );
   });
 

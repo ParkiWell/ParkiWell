@@ -8,6 +8,7 @@ import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'figure/motion_figure.dart';
 import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
@@ -69,22 +70,7 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                   24,
                 ),
                 children: <Widget>[
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: GlassIconButton(
-                      icon: AppIcons.close,
-                      tooltip: 'Not now',
-                      onPressed: () => Navigator.of(context).pop(false),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.s4),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      widget.description.title,
-                      style: text.headlineLarge,
-                    ),
-                  ),
+                  SheetTitle(widget.description.title),
                   const SizedBox(height: AppSpace.s2),
                   MetadataLine(<String>[
                     widget.description.durationLabel,
@@ -116,9 +102,9 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                   const SizedBox(height: AppSpace.s6),
                   Text(
                     'Move within a comfortable range, and stop if you feel '
-                    'pain, dizziness, or shortness of breath. Camera frames '
-                    'are processed on your device and discarded. Routines are '
-                    'not recorded.',
+                    'pain, dizziness, or shortness of breath.\n\n'
+                    'Motion Coach processes camera images on your device, then '
+                    'discards them. No video is recorded during routines.',
                     style: text.bodyMedium,
                   ),
                 ],
@@ -238,7 +224,7 @@ class _ExerciseRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.card),
             child: ColoredBox(
               color: motionStageBlue,
-              child: MotionFigurePlayer(exercise: exercise, height: 210),
+              child: MotionFigurePlayer(exercise: exercise, maxHeight: 210),
             ),
           ),
           if (exercise.viewNote case final String note) ...<Widget>[

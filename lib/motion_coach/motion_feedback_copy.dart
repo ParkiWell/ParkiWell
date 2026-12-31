@@ -232,10 +232,11 @@ String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
       : 'head and $lowest';
   return includesStanding
       ? 'This routine includes standing. Use $equipment with space around it, '
-            'and keep a hand near it when you stand. Keep your $view in view.'
-      : 'You stay seated for this routine. Use $equipment'
-            '${movesArms ? ' with room for your arms' : ''}. Keep your $view '
-            'in view.';
+            'and keep a hand near it when you stand. Place your phone far '
+            'enough away that the camera can see your $view.'
+      : "You'll stay seated for this routine. Use $equipment"
+            '${movesArms ? ' with room to move your arms' : ''}, and place '
+            'your phone where the camera can see your $view.';
 }
 
 /// How to fix the most common framing problem of a video, or null when the
