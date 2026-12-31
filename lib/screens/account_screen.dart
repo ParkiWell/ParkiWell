@@ -29,9 +29,6 @@ import 'password_reset_sheet.dart';
 class AccountScreen extends StatefulWidget {
   final bool startInSignIn;
 
-  /// The name given during setup. Null uses the saved profile name.
-  final String? displayName;
-
   /// Runs after a successful sign-in or sign-up. Null pops the route with
   /// the result true.
   final VoidCallback? onComplete;
@@ -40,7 +37,6 @@ class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
     this.startInSignIn = false,
-    this.displayName,
     this.onComplete,
     this.onBack,
   });
@@ -169,11 +165,9 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  /// The name to store with a new account: the one given in setup, the
-  /// saved one, or the one the sign-in provider reports.
+  /// The name to store with a new account: the saved one, or the one the
+  /// sign-in provider reports.
   String _accountName(CloudAuthProfile profile) {
-    final given = widget.displayName?.trim() ?? '';
-    if (given.isNotEmpty) return given;
     if (singleton.hasPersonalName) return singleton.name;
     final provided = profile.fullName?.trim() ?? '';
     if (provided.isNotEmpty) return provided;

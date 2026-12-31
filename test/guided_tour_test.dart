@@ -15,9 +15,7 @@ import 'phone.dart';
 /// The tour over the real tabs, and the paths that texts name.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  SharedPreferences.setMockInitialValues({
-    'parkiwell_main_tutorial_completed_v1': true,
-  });
+  SharedPreferences.setMockInitialValues({});
   final singleton = Singleton();
   final tour = TutorialService();
   const tabs = ['Home', 'Health', 'Practice', 'Community', 'Profile'];
@@ -47,7 +45,7 @@ void main() {
     ('an ordinary phone', usualPhone, 1.0),
     ('the smallest phone at the largest text', smallPhone, largestText),
   ]) {
-    testWidgets('Help repeats the tour through every tab on $name', (
+    testWidgets('Help starts the tour through every tab on $name', (
       tester,
     ) async {
       await pumpOnPhone(tester, const Navbar(), size: size, textScale: scale);
@@ -60,7 +58,7 @@ void main() {
       }
 
       await open('Help and about');
-      await open('Replay the tour');
+      await open('Take a quick tour');
 
       final bar = tester.getRect(find.byType(LiquidTabBar));
       for (final (index, tab) in tabs.indexed) {
@@ -78,7 +76,6 @@ void main() {
       // The tour ends where the day starts, whichever tab came last.
       expect(singleton.page, AppTab.home);
       expect(tour.isActive, isFalse);
-      expect(await tour.shouldShowTutorial(), isFalse);
       expect(tester.takeException(), isNull);
     });
   }

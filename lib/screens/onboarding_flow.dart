@@ -5,41 +5,38 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
-import '../motion_coach/motion_coach_preview.dart';
-import '../Recovery/recovery_data.dart' show exerciseCountRule;
-import '../profile/care_focus_view.dart' show PriorityChoices, careFocusWords;
+import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
+import '../profile/care_focus_view.dart'
+    show careFocusWords, focusEffect, focusQuestion;
 import '../services/care_focus.dart';
 import '../services/cloud_backend_service.dart';
-import '../services/tutorial_service.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
-import '../widgets/app_page.dart' show GroupedSection, scaledIconSize;
-import '../widgets/labeled_field.dart';
+import '../widgets/app_page.dart' show kAppTopBarHeight, scaledIconSize;
+import '../widgets/choice_tile.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/logo_3d.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
-import '../widgets/weekly_goal.dart';
 import 'account_screen.dart';
 import 'setup_records_vault.dart';
 
 /// The stages of setup, in order. [account] is a side path from [welcome]
 /// and [records].
-enum SetupStage { welcome, coach, name, focus, goals, records, account, ready }
+enum SetupStage { welcome, focus, records, account }
 
-/// First launch: a welcome, an introduction to Motion Coach, two or three short
-/// questions, and a choice between an account and none. No question needs an
-/// answer.
+/// First launch: a welcome, one question that may stay unanswered, and a choice
+/// between an account and none. Everything else is asked where it is used.
 ///
 /// The opening is one sequence. The mark draws itself, the silk spreads out
 /// from it, and the words arrive. The same cloth and mark then stay on screen
 /// for the whole flow: each stage rearranges the cloth, and the mark spins
-/// when an answer changes.
+/// when the answer changes.
 class OnboardingFlowScreen extends StatefulWidget {
   final VoidCallback onComplete;
 
@@ -53,16 +50,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     with SingleTickerProviderStateMixin {
   static const double _maxWidth = 520;
   static const List<SetupStage> _steps = [
-    SetupStage.coach,
-    SetupStage.name,
+    SetupStage.welcome,
     SetupStage.focus,
-    SetupStage.goals,
     SetupStage.records,
   ];
 
   final _singleton = Singleton();
-  final _nameController = TextEditingController();
-  final _nameFocus = FocusNode();
 
   SetupStage _stage = SetupStage.welcome;
   SetupStage _accountReturn = SetupStage.welcome;
@@ -95,27 +88,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// True once the mark rises to its place and the words may arrive.
   bool _arrived = false;
 
+  static const double _headerMark = 64;
+
   /// True while the cloth covers the screen on the way to Home.
   bool _leaving = false;
 
-  Priorities _priorities = Priorities.none;
-  int _speechGoal = 0;
-  int _movementGoal = 0;
-
-  /// Weekly goals matter to a person who wants to practice.
-  bool get _asksGoals =>
-      _priorities.includes(CareFocus.movement) ||
-      _priorities.includes(CareFocus.speech);
+  /// The answer, which is saved only after the person agrees.
+  CareFocus? _focus;
 
   bool get _still => MediaQuery.disableAnimationsOf(context);
-
-  String get _name => _nameController.text.trim();
 
   @override
   void initState() {
     super.initState();
-    if (_singleton.hasPersonalName) _nameController.text = _singleton.name;
-    _nameController.addListener(() => setState(() {}));
     _singleton.accountLink.addListener(_onAccountLink);
     // A link can also start the app.
     WidgetsBinding.instance.addPostFrameCallback((_) => _onAccountLink());
@@ -156,8 +141,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   void dispose() {
     _singleton.accountLink.removeListener(_onAccountLink);
     _opening.dispose();
-    _nameController.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -172,15 +155,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   void _back() {
+    if (_saving || _leaving) return;
     switch (_stage) {
+      case SetupStage.welcome:
+        break;
+      case SetupStage.focus:
+        _goTo(SetupStage.welcome, forward: false);
+      case SetupStage.records:
+        _goTo(SetupStage.focus, forward: false);
       case SetupStage.account:
         _goTo(_accountReturn, forward: false);
-      case SetupStage.welcome || SetupStage.ready:
-        break;
-      case SetupStage.records when !_asksGoals:
-        _goTo(SetupStage.focus, forward: false);
-      default:
-        _goTo(SetupStage.values[_stage.index - 1], forward: false);
     }
   }
 
@@ -191,7 +175,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   /// Opens the account stage for a link from an email that arrives on another
-  /// stage. The answers given so far belong to the account.
+  /// stage. The answer given so far belongs to the account.
   void _onAccountLink() {
     final link = _singleton.accountLink.value;
     if (!mounted || link == null || _leaving || AccountScreen.isOpen) return;
@@ -202,20 +186,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _goTo(SetupStage.account);
   }
 
-  Future<void> _saveAnswers() async {
-    // An area that was chosen and then taken back leaves no goal behind.
-    int goal(CareFocus focus, int value) =>
-        _priorities.includes(focus) ? value : 0;
-    unawaited(
-      _singleton.setTherapyGoals(
-        weeklySpeech: goal(CareFocus.speech, _speechGoal),
-        weeklyPhysical: goal(CareFocus.movement, _movementGoal),
-      ),
-    );
-    await CareFocusStore.shared.save(
-      _priorities.chosen,
-      first: _priorities.first,
-    );
+  /// Starts this person without weekly goals, which Practice offers, and with
+  /// the [focus] that they chose.
+  Future<void> _saveAnswers(CareFocus? focus) async {
+    unawaited(_singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0));
+    await CareFocusStore.shared.save({?focus}, first: focus);
   }
 
   Future<void> _continueWithoutAccount() async {
@@ -239,42 +214,40 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     }
     setState(() => _saving = true);
     await LegalAcceptance.shared.acceptTerms();
-    final saved = await _singleton.createLocalOnlyUser(displayName: _name);
-    if (saved) await _saveAnswers();
+    final saved = await _singleton.createLocalOnlyUser(
+      displayName: _singleton.hasPersonalName ? _singleton.name : '',
+    );
+    if (saved) await _saveAnswers(_focus);
     if (!mounted) return;
-    setState(() => _saving = false);
     if (!saved) {
+      setState(() => _saving = false);
       HapticUtils.error();
       showAppMessage(context, "Couldn't save your setup. Try again.");
       return;
     }
-    _goTo(SetupStage.ready);
     HapticUtils.success();
+    await _finish();
   }
 
   Future<void> _onAccountReady() async {
-    // A returning person already has goals and a focus in mind, so only a
-    // new sign-up stores the answers from setup.
     if (_accountReturn == SetupStage.records) {
-      await _saveAnswers();
-      if (mounted) _goTo(SetupStage.ready);
+      await _saveAnswers(_focus);
     } else {
-      // Weekly goals are not in the account, and nobody has chosen any here.
+      // A returning person already had a focus and goals. Neither is in the
+      // account, so Home asks for them again.
       unawaited(_singleton.setTherapyGoals(weeklySpeech: 0, weeklyPhysical: 0));
       unawaited(CareFocusStore.shared.setAsksAgain(true));
-      await _finish(showTour: false);
     }
+    await _finish();
   }
 
-  Future<void> _finish({required bool showTour}) async {
+  /// Leaves for Home. The cloth covers the screen on the way.
+  Future<void> _finish() async {
     if (_leaving) return;
-    final tutorial = TutorialService();
-    await (showTour ? tutorial.resetTutorial() : tutorial.markCompleted());
     _singleton.setFirstTime(false);
     _singleton.setPage(AppTab.home);
     if (!mounted) return;
     if (!_still) {
-      HapticUtils.mediumImpact();
       setState(() => _leaving = true);
       await Future<void>.delayed(const Duration(milliseconds: 620));
     }
@@ -288,17 +261,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (_leaving || !_arrived) return 1.4;
     if (largeText || keyboardOpen) return 0.16;
     return switch (_stage) {
-      SetupStage.welcome || SetupStage.ready when _heroSize(media) == 0 => 0.16,
+      SetupStage.welcome when _heroSize(media) == 0 => 0.16,
       // A little past the mark, so the cloth ends above the words.
       SetupStage.welcome => _markRoom(media) / media.size.height + 0.17,
-      SetupStage.ready => _markRoom(media) / media.size.height + 0.11,
-      SetupStage.coach when _coachPicture > 0 => 0.66,
       SetupStage.records when _recordsPicture > 0 => 0.54,
-      SetupStage.coach ||
-      SetupStage.name ||
-      SetupStage.focus ||
-      SetupStage.goals ||
-      SetupStage.records => 0.18,
+      SetupStage.focus || SetupStage.records => 0.18,
       SetupStage.account => 0.10,
     };
   }
@@ -323,7 +290,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             SilkBackdrop(
               horizon: _horizon(media, largeText, keyboardOpen),
               phase: _stage.index * 0.85,
-              calm: _stage == SetupStage.ready ? 0.7 : 0.2,
+              calm: 0.2,
               duration: Duration(
                 milliseconds: _leaving
                     ? 640
@@ -358,37 +325,35 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// How much taller words are than at the ordinary text size.
   double get _growth => MediaQuery.textScalerOf(context).scale(16) / 16;
 
-  /// The height above the words of the first and the last stage. With the
-  /// buttons they need about 510 and 300 pixels at the ordinary text size.
+  /// The height above the words of the welcome. With the buttons they need about
+  /// [_welcomeWords] pixels at the ordinary text size.
   double _markRoom(MediaQueryData media) =>
-      media.size.height -
-      media.padding.top -
-      (_stage == SetupStage.ready ? 300 : 510) * _growth;
+      media.size.height - media.padding.top - _welcomeWords * _growth;
 
-  /// The size of the mark above the words of the first and the last stage. It is
-  /// 0 when the words need the room.
+  static const double _welcomeWords = 540;
+
+  /// The size of the mark above the words of the welcome. It is 0 when the words
+  /// need the room.
   double _heroSize(MediaQueryData media) {
     final size = _markRoom(media) * 0.80;
     if (usesLargeText(context) || size < 76) return 0;
-    return math.min(size, _stage == SetupStage.ready ? 270 : 250);
+    return math.min(size, 250);
   }
 
   Widget _buildMark(MediaQueryData media, bool largeText) {
     final height = media.size.height;
     final top = media.padding.top;
+    final bar = top + kAppTopBarHeight / 2;
     final room = _markRoom(media);
     final hero = _heroSize(media);
-    // The questions are the main thing on their stages, so the mark is small
-    // there and sits at the upper right, level with the back button.
+    // The question is the main thing on its stage, so the mark is small there and
+    // sits at the upper right, level with the back button.
     final (double size, double x, double y) = switch (_stage) {
       _ when !_arrived => (250, 0, height * 0.46),
       SetupStage.welcome when hero > 0 => (hero, 0, top + room * 0.52),
-      SetupStage.ready when hero > 0 => (hero, 0, top + room * 0.46),
-      // Without room above them, the words start at the top of these stages.
-      SetupStage.account ||
-      SetupStage.welcome ||
-      SetupStage.ready => (0, 1, top + 38),
-      _ => (76, 0.94, top + 38),
+      // Without room above them, the words start at the top of this stage.
+      SetupStage.account || SetupStage.welcome => (0, 1, bar),
+      _ => (_headerMark, 0.94, bar),
     };
     final shown = !_leaving && size > 0;
 
@@ -413,14 +378,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               child: Logo3D(
                 size: box.maxWidth,
                 grow: _markDraws,
-                pulse: (
-                  _stage,
-                  _name,
-                  _priorities.first,
-                  _priorities.chosen.length,
-                  _speechGoal,
-                  _movementGoal,
-                ),
+                pulse: (_stage, _focus),
               ),
             ),
           ),
@@ -457,18 +415,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         key: ValueKey<SetupStage>(_stage),
         child: switch (_stage) {
           SetupStage.welcome => _buildWelcome(),
-          SetupStage.coach => _buildCoach(),
-          SetupStage.name => _buildName(),
           SetupStage.focus => _buildFocus(),
-          SetupStage.goals => _buildGoals(),
           SetupStage.records => _buildRecords(),
           SetupStage.account => AccountScreen(
             startInSignIn: _accountSignIn,
-            displayName: _name,
             onBack: _back,
             onComplete: _onAccountReady,
           ),
-          SetupStage.ready => _buildReady(),
         },
       ),
     );
@@ -476,17 +429,23 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Widget _buildWelcome() {
     final colors = context.colors;
-    final features = [
-      (
-        AppIcons.medication,
-        colors.medication,
-        'Medication tracking and reminders',
+    final lines = [
+      if (motionCoachAvailable)
+        const _IconLine(
+          icon: AppIcons.motionCoach,
+          title: 'Exercise with Motion Coach',
+          detail:
+              'It counts repetitions and gives feedback through your camera.',
+        ),
+      _IconLine(
+        icon: AppIcons.medication,
+        color: colors.medication,
+        title: 'Track your medications and symptoms',
       ),
-      (AppIcons.symptom, colors.symptom, 'Symptom tracking and history'),
-      (
-        AppIcons.motionCoach,
-        colors.movement,
-        'Motion Coach, movement videos, and speech videos',
+      _IconLine(
+        icon: AppIcons.video,
+        color: colors.movement,
+        title: 'Follow movement and speech videos',
       ),
     ];
     return _StageFrame(
@@ -511,17 +470,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           Reveal(
             delay: const Duration(milliseconds: 420),
             child: WholeWordText(
-              "Support for everyday life with Parkinson's. You don't need an "
-              'account to use it.',
+              "A little more support for everyday life with Parkinson's. No "
+              'account required.',
               style: _descriptionStyle(),
             ),
           ),
           const SizedBox(height: AppSpace.s6),
-          for (final (index, (icon, color, text)) in features.indexed) ...[
+          for (final (index, line) in lines.indexed) ...[
             if (index > 0) const SizedBox(height: AppSpace.s4),
             Reveal(
               delay: Duration(milliseconds: 560 + index * 120),
-              child: _IconLine(icon: icon, color: color, text: text),
+              child: line,
             ),
           ],
         ],
@@ -531,7 +490,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           delay: const Duration(milliseconds: 960),
           child: ModernButton(
             text: 'Get started',
-            onPressed: () => _goTo(SetupStage.coach),
+            onPressed: () => _goTo(SetupStage.focus),
           ),
         ),
         Reveal(
@@ -560,53 +519,33 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return room < 130 ? 0 : math.min(room, 440);
   }
 
-  double get _coachPicture => _pictureHeight(reserved: 505);
   double get _recordsPicture =>
-      _pictureHeight(reserved: _singleton.isCloudConfigured ? 700 : 645);
-
-  Widget _buildCoach() {
-    final height = _coachPicture;
-    return _buildQuestion(
-      picture: height == 0 ? null : MotionCoachPreview(height: height),
-      title: 'Meet Motion Coach',
-      detail:
-          "Motion Coach uses your phone's camera to count repetitions and "
-          'give feedback as you exercise.',
-      child: _IconLine(
-        icon: AppIcons.lock,
-        color: context.colors.primary,
-        text: 'Video is processed on your device and is never uploaded.',
-        isQuiet: true,
-      ),
-      childGap: AppSpace.s4,
-      actions: [
-        ModernButton(text: 'Continue', onPressed: () => _goTo(SetupStage.name)),
-      ],
-    );
-  }
+      _pictureHeight(reserved: _singleton.isCloudConfigured ? 715 : 645);
 
   /// A stage with its place in the setup. With [leadsWithControl] large text
   /// puts [child] before [detail], which can fill the screen there.
   Widget _buildQuestion({
     required String title,
     required String detail,
-    Widget? picture,
-    Widget? child,
-    double childGap = AppSpace.s6,
-    bool leadsWithControl = false,
+    required Widget child,
     required List<Widget> actions,
+    Widget? picture,
+    bool leadsWithControl = false,
   }) {
-    final step = _steps.indexOf(_stage);
     final leads = leadsWithControl && usesLargeText(context);
     final explanation = Reveal(
       delay: const Duration(milliseconds: 140),
       child: WholeWordText(detail, style: _descriptionStyle()),
     );
+    final control = Reveal(
+      delay: const Duration(milliseconds: 200),
+      child: child,
+    );
     return _StageFrame(
       maxWidth: _maxWidth,
       restsOnActions: picture != null,
       header: _SetupHeader(
-        step: step,
+        step: _steps.indexOf(_stage),
         count: _steps.length,
         onBack: _back,
         still: _still,
@@ -629,111 +568,69 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
               ),
             ),
           ),
-          if (!leads) ...[const SizedBox(height: AppSpace.s2), explanation],
-          if (child != null) ...[
-            SizedBox(height: childGap),
-            Reveal(delay: const Duration(milliseconds: 200), child: child),
-          ],
-          if (leads) ...[const SizedBox(height: AppSpace.s4), explanation],
+          SizedBox(height: leads ? AppSpace.s4 : AppSpace.s2),
+          leads ? control : explanation,
+          SizedBox(height: leads ? AppSpace.s4 : AppSpace.s6),
+          leads ? explanation : control,
         ],
       ),
       actions: actions,
     );
   }
 
-  Widget _buildName() {
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return _buildQuestion(
-      title: 'What should we call you?',
-      detail: 'Your name appears in your profile.',
-      leadsWithControl: true,
-      child: LabeledField(
-        label: 'First name (optional)',
-        child: TextField(
-          controller: _nameController,
-          focusNode: _nameFocus,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.givenName],
-          onSubmitted: (_) => _goTo(SetupStage.focus),
-        ),
-      ),
-      actions: [
-        ModernButton(
-          text: 'Continue',
-          onPressed: () => _goTo(SetupStage.focus),
-        ),
-        // Someone who is typing has decided to give a name, and the field
-        // needs the room above the keyboard.
-        if (!keyboardOpen)
-          TextActionButton(
-            text: 'Skip for now',
-            onPressed: () {
-              _nameController.clear();
-              _goTo(SetupStage.focus);
-            },
-          ),
-      ],
-    );
-  }
-
   Widget _buildFocus() {
-    return _buildQuestion(
-      title: 'What should Home show first?',
-      detail: 'Doses you need to record always come first.',
-      child: PriorityChoices(
-        value: _priorities,
-        isTitled: false,
-        onChanged: (next) => setState(() => _priorities = next),
-      ),
-      actions: [
-        ModernButton(
-          text: 'Continue',
-          onPressed: () =>
-              _goTo(_asksGoals ? SetupStage.goals : SetupStage.records),
-        ),
-      ],
+    final hasChoice = _focus != null;
+    final large = usesLargeText(context);
+    final next = ModernButton(
+      text: 'Continue',
+      onPressed: () => _goTo(SetupStage.records),
     );
-  }
-
-  /// Asks only about the practice that the person chose. Both goals start at
-  /// none, so a tap on Continue accepts nothing that nobody chose.
-  Widget _buildGoals() {
-    Widget row(Widget child) =>
-        Padding(padding: const EdgeInsets.all(AppSpace.card), child: child);
-    final movement = _priorities.includes(CareFocus.movement);
+    final skip = TextActionButton(
+      text: 'Skip for now',
+      onPressed: () {
+        setState(() => _focus = null);
+        _goTo(SetupStage.records);
+      },
+    );
     return _buildQuestion(
-      title: 'Would you like a weekly goal?',
-      detail:
-          "Choose how many sessions you'd like to complete each week, or "
-          'continue without a goal.${movement ? ' $exerciseCountRule' : ''}',
+      title: focusQuestion,
+      detail: '$focusEffect You can change this later.',
       leadsWithControl: true,
-      child: GroupedSection(
+      child: ChoiceGrid(
+        columns: 2,
+        minCellWidth: 130,
         children: [
-          if (movement)
-            row(
-              WeeklyGoalStepper(
-                label: 'Movement sessions',
-                value: _movementGoal,
-                onChanged: (value) => setState(() => _movementGoal = value),
-              ),
-            ),
-          if (_priorities.includes(CareFocus.speech))
-            row(
-              WeeklyGoalStepper(
-                label: 'Speech sessions',
-                value: _speechGoal,
-                onChanged: (value) => setState(() => _speechGoal = value),
-              ),
+          for (final focus in CareFocus.values)
+            ChoiceTile(
+              label: careFocusWords(focus).label,
+              icon: careFocusWords(focus).icon,
+              selected: focus == _focus,
+              onTap: () {
+                HapticUtils.selectionClick();
+                setState(() => _focus = focus);
+              },
             ),
         ],
       ),
-      actions: [
-        ModernButton(
-          text: 'Continue',
-          onPressed: () => _goTo(SetupStage.records),
-        ),
-      ],
+      actions: large
+          // Large text has no room for an empty place.
+          ? [hasChoice ? next : skip]
+          : [
+              // The place of the button is there from the start, so nothing
+              // moves under the finger that chooses.
+              ExcludeFocus(
+                excluding: !hasChoice,
+                child: IgnorePointer(
+                  ignoring: !hasChoice,
+                  child: AnimatedOpacity(
+                    opacity: hasChoice ? 1 : 0,
+                    duration: _still ? Duration.zero : AppMotion.standard,
+                    child: next,
+                  ),
+                ),
+              ),
+              skip,
+            ],
     );
   }
 
@@ -743,13 +640,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return _buildQuestion(
       picture: height == 0 ? null : SetupRecordsVault(height: height),
       title: canCreateAccount
-          ? 'Use ParkiWell without an account'
+          ? 'Would you like an account?'
           : 'Your records stay on this device',
       detail: canCreateAccount
-          ? 'Your records are encrypted and stored on this device. You can '
-                'create an account now or later to back them up.'
-          : 'Your records are encrypted and stored only on this device. You '
-                'can export a backup file from Profile.',
+          ? 'You can use ParkiWell without one. Your records are encrypted and '
+                'stored on this device, and an account also backs them up '
+                'online. You can create one later.'
+          : 'Your records are encrypted and stored only on this device. To '
+                'keep a copy somewhere else, export a backup file from '
+                'Profile.',
       child: TermsAgreement(
         key: _agreementKey,
         isChecked: _agreed,
@@ -778,59 +677,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       ],
     );
   }
-
-  Widget _buildReady() {
-    return _StageFrame(
-      maxWidth: _maxWidth,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Reveal(
-            delay: const Duration(milliseconds: 260),
-            duration: const Duration(milliseconds: 800),
-            blur: 10,
-            child: Semantics(
-              header: true,
-              liveRegion: true,
-              child: WholeWordText(
-                _name.isEmpty ? "You're all set." : "You're all set, $_name.",
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          Reveal(
-            delay: const Duration(milliseconds: 420),
-            child: WholeWordText(switch (_priorities.first) {
-              null => 'Home shows your doses and activities for today.',
-              CareFocus.medications => 'Home starts with your medications.',
-              final first =>
-                'Home starts with '
-                    '${careFocusWords(first).label.toLowerCase()}, after any '
-                    'dose you need to record.',
-            }, style: _descriptionStyle()),
-          ),
-        ],
-      ),
-      actions: [
-        Reveal(
-          delay: const Duration(milliseconds: 560),
-          child: ModernButton(
-            text: 'Go to Home',
-            onPressed: () => unawaited(_finish(showTour: false)),
-          ),
-        ),
-        Reveal(
-          delay: const Duration(milliseconds: 660),
-          child: ModernButton(
-            text: 'Take a quick tour',
-            isOutlined: true,
-            onPressed: () => unawaited(_finish(showTour: true)),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// The layout of one stage: an optional header, a body that scrolls when it
@@ -842,7 +688,7 @@ class _StageFrame extends StatelessWidget {
   final List<Widget> actions;
 
   /// Places the body just above the actions, for a stage with a picture or
-  /// the mark in the space above. A question starts under the header.
+  /// the mark in the space above. Other stages start under the header.
   final bool restsOnActions;
 
   const _StageFrame({
@@ -867,8 +713,6 @@ class _StageFrame extends StatelessWidget {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) => _BottomFade(
-                    // A question can be longer than a small screen.
-                    enabled: largeText || !restsOnActions,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.gutter,
@@ -921,14 +765,12 @@ class _StageFrame extends StatelessWidget {
 /// Fades out the lower edge of [child], which shows that a page goes on under
 /// the buttons.
 class _BottomFade extends StatelessWidget {
-  final bool enabled;
   final Widget child;
 
-  const _BottomFade({required this.enabled, required this.child});
+  const _BottomFade({required this.child});
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => LinearGradient(
@@ -959,14 +801,14 @@ class _SetupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
-        height: 60,
+        height: kAppTopBarHeight,
         child: Row(
           children: [
             GlassIconButton(
               icon: AppIcons.back,
-              tooltip: 'Go back',
+              tooltip: 'Back',
               onPressed: onBack,
             ),
             const SizedBox(width: 18),
@@ -1000,7 +842,7 @@ class _SetupHeader extends StatelessWidget {
               ),
             ),
             // The mark rests here.
-            const SizedBox(width: 84),
+            const SizedBox(width: 72),
           ],
         ),
       ),
@@ -1008,36 +850,45 @@ class _SetupHeader extends StatelessWidget {
   }
 }
 
-/// A short line of text after an icon.
+/// One thing that the app offers.
 class _IconLine extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  /// True for supporting text.
-  final bool isQuiet;
-
   const _IconLine({
     required this.icon,
-    required this.color,
-    required this.text,
-    this.isQuiet = false,
+    required this.title,
+    this.detail,
+    this.color,
   });
+
+  final IconData icon;
+  final String title;
+  final String? detail;
+
+  /// Null for the color of the app itself.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final detail = this.detail;
     return Row(
-      crossAxisAlignment: usesLargeText(context)
+      crossAxisAlignment: detail != null || usesLargeText(context)
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: scaledIconSize(context, 24), color: color),
+        Icon(
+          icon,
+          size: scaledIconSize(context, 24),
+          color: color ?? context.colors.primary,
+        ),
         const SizedBox(width: AppSpace.s3),
         Expanded(
-          child: WholeWordText(
-            text,
-            style: isQuiet ? textTheme.bodyMedium : textTheme.titleSmall,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WholeWordText(title, style: textTheme.titleSmall),
+              if (detail != null)
+                WholeWordText(detail, style: textTheme.bodyMedium),
+            ],
           ),
         ),
       ],

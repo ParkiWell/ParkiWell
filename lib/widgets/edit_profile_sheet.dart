@@ -143,7 +143,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       isChanged: () => _name.text != _openedName || _email.text != _openedEmail,
       isSaving: _saving,
       title: 'Save your changes?',
-      message: "Your changes to your profile haven't been saved.",
+      message: 'If you leave now, your changes will be lost.',
       saveLabel: 'Save changes',
       onSave: _save,
       discardLabel: 'Discard changes',
@@ -202,6 +202,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 child: TextField(
                   controller: _name,
                   enabled: !_saving,
+                  // The sheet then opens for the name alone.
+                  autofocus: _openedName.isEmpty,
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.name],
                   textInputAction: _showEmail
@@ -225,7 +227,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 LabeledField(
                   label: 'Contact email',
                   help:
-                      "Changing it doesn't change the email you sign in with.",
+                      "This doesn't change the email address you sign in with.",
                   child: TextField(
                     controller: _email,
                     enabled: !_saving,

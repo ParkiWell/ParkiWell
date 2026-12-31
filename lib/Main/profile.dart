@@ -41,6 +41,7 @@ typedef _Shown = ({
   int movementGoal,
   int speechGoal,
   bool speaks,
+  bool hasRecords,
 });
 
 /// The person, their preferences, and their data. Each row shows its present
@@ -80,6 +81,11 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     movementGoal: _singleton.weeklyPhysicalExerciseGoal,
     speechGoal: _singleton.weeklySpeechExerciseGoal,
     speaks: _coaching.speechEnabled,
+    hasRecords:
+        _singleton.log.isNotEmpty ||
+        _singleton.schedule.isNotEmpty ||
+        _singleton.medicationEvents.isNotEmpty ||
+        _singleton.recoverySessions.isNotEmpty,
   );
 
   @override
@@ -188,8 +194,11 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
         ],
       );
     }
-    if (account.isGuest && account.accountsAvailable) {
-      return const AccountInvitation();
+    if (account.isGuest) {
+      return GuestRecordsCard(
+        hasRecords: _shown.hasRecords,
+        accountsAvailable: account.accountsAvailable,
+      );
     }
     final email = account.email;
     if (_emailConfirmed == false && !account.isGuest && email != null) {
@@ -236,21 +245,19 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
           ProfileHeader(
             image: _shown.image,
             name: account.name,
-            account: guest
-                ? 'Using ParkiWell without an account'
-                : account.email,
+            account: guest ? null : account.email,
             onEdit: () => showEditProfileSheet(context),
           ),
           if (_notice(backup) case final notice?) ...[
-            const SizedBox(height: AppSpace.s6),
+            const SizedBox(height: AppSpace.s4),
             notice,
           ],
           between,
           GroupedSection(
-            header: 'Home and goals',
+            header: 'Focus and goals',
             children: [
               ValueRow(
-                title: 'Health priorities',
+                title: 'Your focus',
                 subtitle: _shown.priorities,
                 onTap: () => openHealthPriorities(context, confirms: true),
               ),
@@ -280,6 +287,22 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                   value: 'Spoken feedback ${_shown.speaks ? 'on' : 'off'}',
                   onTap: () => _open(const CoachingPage()),
                 ),
+            ],
+          ),
+          between,
+          GroupedSection(
+            header: 'Data and privacy',
+            children: [
+              ValueRow(
+                title: 'Backup and data',
+                value: backup.short,
+                onTap: _openBackup,
+              ),
+              ValueRow(
+                title: 'Health summary',
+                subtitle: 'A report for you or your doctor',
+                onTap: () => _open(const HealthSummaryScreen()),
+              ),
               if (!guest)
                 ValueRow(
                   title: 'Community privacy',
@@ -293,28 +316,19 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                 ),
             ],
           ),
-          between,
-          GroupedSection(
-            header: 'Your data',
-            children: [
-              ValueRow(
-                title: 'Backup and data',
-                value: backup.short,
-                onTap: _openBackup,
-              ),
-              ValueRow(
-                title: 'Health summary',
-                subtitle: 'A report for you or your doctor',
-                onTap: () => _open(const HealthSummaryScreen()),
-              ),
-              if (guest)
+          if (!guest) ...[
+            between,
+            GroupedSection(
+              children: [
                 ValueRow(
-                  title: 'Erase all data',
-                  isDestructive: true,
-                  onTap: () => _open(const ErasePage(isGuest: true)),
+                  title: 'Account',
+                  value: describeSession(account),
+                  onTap: () =>
+                      _open(AccountPage(readAccount: widget.readAccount)),
                 ),
-            ],
-          ),
+              ],
+            ),
+          ],
           between,
           GroupedSection(
             children: [
@@ -322,15 +336,21 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                 title: 'Help and about',
                 onTap: () => _open(const HelpPage()),
               ),
-              if (!guest)
-                ValueRow(
-                  title: 'Account',
-                  value: describeSession(account),
-                  onTap: () =>
-                      _open(AccountPage(readAccount: widget.readAccount)),
-                ),
             ],
           ),
+          // Far from every other row, so no missed tap lands here.
+          if (guest) ...[
+            between,
+            GroupedSection(
+              children: [
+                ValueRow(
+                  title: 'Erase all data',
+                  isDestructive: true,
+                  onTap: () => _open(const ErasePage(isGuest: true)),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
