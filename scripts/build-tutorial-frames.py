@@ -8,8 +8,8 @@
 The tutorial moves the instructor by the height of the arms, not by time, so
 it needs pictures that a finger or the guide can step through in both
 directions. This takes one raise, from rest to the highest point, and picks
-frames that are evenly spaced by the height of the wrists. The pictures go into
-one sheet, and the joints of each picture come from the clip track.
+frames that are evenly spaced by the height of the wrists, which the clip track
+has. The pictures go into one sheet.
 
 Writes assets/motion/tutorial/arm_raise.webp and arm_raise.json.
 
@@ -96,19 +96,6 @@ def main() -> None:
                 (i % COLUMNS * CELL[0], i // COLUMNS * CELL[1]),
             )
 
-    # Joints as thousandths of one picture, so they need no knowledge of the
-    # crop.
-    def placed(seconds: float) -> list[int]:
-        pose = body(seconds)
-        return [
-            round(
-                (pose[i] / 10000 * track["width"] - LEFT) / WIDTH * 1000
-                if i % 2 == 0
-                else pose[i] / 10
-            )
-            for i in range(stride)
-        ]
-
     OUTPUT.mkdir(exist_ok=True)
     sheet.save(OUTPUT / "arm_raise.webp", quality=78, method=6)
     (OUTPUT / "arm_raise.json").write_text(
@@ -118,9 +105,7 @@ def main() -> None:
                 "columns": COLUMNS,
                 "cell_width": CELL[0],
                 "cell_height": CELL[1],
-                "joints": joints,
                 "heights": [round(height, 4) for _, height in chosen],
-                "points": [placed(seconds) for seconds, _ in chosen],
             },
             separators=(",", ":"),
         )
