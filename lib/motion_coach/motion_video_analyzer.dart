@@ -141,13 +141,9 @@ class MotionVideoAnalysis {
   /// The part of the body that [spec] needs and that was out of view or unclear
   /// most often, or null when none was.
   MotionBodyPart? hiddenPartFor(ExerciseSpec spec) {
-    final List<int> landmarks = framingLandmarksFor(spec);
     final Map<MotionBodyPart, int> counts = <MotionBodyPart, int>{};
     for (final MotionPoseSample sample in samples) {
-      final MotionBodyPart? hidden = hiddenBodyPart(
-        sample.detection,
-        additionalLandmarks: landmarks,
-      );
+      final MotionBodyPart? hidden = assessFraming(sample.detection, spec).part;
       if (hidden != null) {
         counts.update(hidden, (int count) => count + 1, ifAbsent: () => 1);
       }

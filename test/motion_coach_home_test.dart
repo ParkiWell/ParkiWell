@@ -317,13 +317,13 @@ void main() {
           (entry) =>
               MotionSessionRecord.fromJson(entry! as Map<String, Object?>),
         )
-        .firstWhere((record) => record.id == 'arm-raises');
+        .firstWhere((record) => record.id == 'one-reach');
     final MotionSessionHistory history = MotionSessionHistory();
     await history.add(last);
     await pump(
       tester,
       MotionExercisePage(
-        exercise: seatedArmRaiseExercise,
+        exercise: seatedForwardReachExercise,
         library: library,
         history: history,
       ),
@@ -331,7 +331,7 @@ void main() {
     );
     expect(find.text('Last time'), findsOneWidget);
     expect(
-      find.textContaining(RegExp('repetitions, .*\n.*${suggestionOf(last)!}')),
+      find.textContaining(RegExp('^1 repetition, .*\n${suggestionOf(last)!}')),
       findsOneWidget,
     );
   });
