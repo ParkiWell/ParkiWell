@@ -25,6 +25,11 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     singleton.recoverySessions.clear();
+    // Home has its cards once there is a record.
+    singleton.log.add(['08:10, 23 December 2026', 'Tremor', 'Mild']);
+    singleton.logIDs.add('l1');
+    addTearDown(singleton.log.clear);
+    addTearDown(singleton.logIDs.clear);
   });
 
   Future<void> showApp(
