@@ -248,8 +248,8 @@ class HealthSummary {
   final bool is24Hour;
   final String? name;
 
-  /// Oldest first. Null when the person left the section out, as for the other
-  /// lists.
+  /// Oldest first. Null without any, and when the person left the section out.
+  /// The other lists are the same.
   final List<SummarySymptom>? symptoms;
 
   /// Symptom entries whose time cannot be read, so nobody knows whether they
@@ -269,33 +269,36 @@ class HealthSummary {
   /// Whether the app knows of records that it could not read.
   final bool mayBeIncomplete;
 
-  bool get isEmpty =>
-      (symptoms?.isEmpty ?? true) &&
-      (medications?.isEmpty ?? true) &&
-      (schedules?.isEmpty ?? true) &&
-      (sessions?.isEmpty ?? true) &&
-      (results?.isEmpty ?? true);
+  bool get isEmpty => [
+    symptoms,
+    medications,
+    schedules,
+    sessions,
+    results,
+  ].every((items) => items?.isEmpty ?? true);
 
   String clock(DateTime time) => clockText(time, is24Hour: is24Hour);
 
   /// The same summary with only the [parts] that the person chose. What they
   /// left out is not in it, so no file that is made from it can hold it.
   HealthSummary only(Set<SummaryPart> parts) {
-    T? when<T>(SummaryPart part, T? value) =>
-        parts.contains(part) ? value : null;
+    List<T>? when<T>(SummaryPart part, List<T>? items) =>
+        parts.contains(part) && (items?.isNotEmpty ?? false) ? items : null;
     final hasNotes = parts.contains(SummaryPart.notes);
     return HealthSummary(
       period: period,
       createdAt: createdAt,
       is24Hour: is24Hour,
-      name: when(SummaryPart.name, name),
+      name: parts.contains(SummaryPart.name) ? name : null,
       symptoms: when(
         SummaryPart.symptoms,
         hasNotes
             ? symptoms
             : symptoms?.map((entry) => entry.withoutNote).toList(),
       ),
-      undatedSymptoms: when(SummaryPart.symptoms, undatedSymptoms) ?? 0,
+      undatedSymptoms: parts.contains(SummaryPart.symptoms)
+          ? undatedSymptoms
+          : 0,
       includesNotes: hasNotes && parts.contains(SummaryPart.symptoms),
       medications: when(SummaryPart.doses, medications),
       hasLateSchedule: parts.contains(SummaryPart.doses) && hasLateSchedule,

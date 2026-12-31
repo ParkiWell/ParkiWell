@@ -304,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
               ),
               ValueRow(
                 title: 'Health summary',
-                subtitle: 'Review, save, or share your health records',
+                subtitle: 'A report to keep or share with your doctor',
                 onTap: () => _open(const HealthSummaryScreen()),
               ),
               if (guest)

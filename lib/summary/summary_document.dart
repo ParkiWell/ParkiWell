@@ -110,16 +110,12 @@ class _Words {
     if (summary.sessions case final items?) yield* _practice(items);
     if (summary.results case final items?) yield* _results(items);
     if (!summary.listsEntries) return;
-    if (summary.symptoms case final entries? when entries.isNotEmpty) {
+    if (summary.symptoms case final entries?) {
       if (summary.period.days > 45) yield* _symptomMonths(entries);
       yield* _symptomEntries(entries);
     }
-    if (summary.medications case final items? when items.isNotEmpty) {
-      yield* _doseRecords(items);
-    }
-    if (summary.sessions case final items? when items.isNotEmpty) {
-      yield* _practiceSessions(items);
-    }
+    if (summary.medications case final items?) yield* _doseRecords(items);
+    if (summary.sessions case final items?) yield* _practiceSessions(items);
   }
 
   // Overview
@@ -148,29 +144,25 @@ class _Words {
 
   Iterable<SummaryBlock> _symptoms(List<SummarySymptom> entries) sync* {
     yield const SummaryHeading('Symptoms');
-    if (entries.isEmpty) {
-      yield const SummaryText('No symptoms were recorded in this period.');
-    } else {
-      yield SummaryText(
-        '${_number(entries.length)} '
-        '${entries.length == 1 ? 'entry' : 'entries'} on '
-        '${_dayCount(entries.map((entry) => entry.at))}. Symptom severity is '
-        'self-reported. Days without symptom entries do not necessarily '
-        'indicate symptom-free days.',
-      );
-      yield SummaryTable(
-        columns: const [
-          SummaryColumn('Symptom', share: 1.7),
-          SummaryColumn.fixed('Entries', 58, isNumber: true),
-          SummaryColumn.fixed('Days recorded', 88, isNumber: true),
-          SummaryColumn('Severity', share: 3),
-        ],
-        rows: [
-          for (final count in countSymptoms(entries))
-            ..._rows([SummaryCell(count.name), ..._counts(count)]),
-        ],
-      );
-    }
+    yield SummaryText(
+      '${_number(entries.length)} '
+      '${entries.length == 1 ? 'entry' : 'entries'} on '
+      '${_dayCount(entries.map((entry) => entry.at))}. Symptom severity is '
+      'self-reported. Days without symptom entries do not necessarily '
+      'indicate symptom-free days.',
+    );
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Symptom', share: 1.7),
+        SummaryColumn.fixed('Entries', 58, isNumber: true),
+        SummaryColumn.fixed('Days recorded', 88, isNumber: true),
+        SummaryColumn('Severity', share: 3),
+      ],
+      rows: [
+        for (final count in countSymptoms(entries))
+          ..._rows([SummaryCell(count.name), ..._counts(count)]),
+      ],
+    );
     final undated = summary.undatedSymptoms;
     if (undated > 0) {
       yield SummaryText(
@@ -190,10 +182,6 @@ class _Words {
 
   Iterable<SummaryBlock> _doses(List<MedicationDoses> items) sync* {
     yield const SummaryHeading('Medication doses');
-    if (items.isEmpty) {
-      yield const SummaryText('No doses were recorded in this period.');
-      return;
-    }
     yield SummaryText(
       [
         '"Not recorded" means that a scheduled dose has no record. It does not '
@@ -239,10 +227,6 @@ class _Words {
 
   Iterable<SummaryBlock> _schedules(List<ScheduleLine> lines) sync* {
     yield const SummaryHeading('Medication schedules');
-    if (lines.isEmpty) {
-      yield const SummaryText('No medications were in use in this period.');
-      return;
-    }
     yield const SummaryText('As entered in ParkiWell.');
     yield SummaryTable(
       columns: const [
@@ -263,12 +247,6 @@ class _Words {
 
   Iterable<SummaryBlock> _practice(List<SummarySession> items) sync* {
     yield const SummaryHeading('Practice');
-    if (items.isEmpty) {
-      yield const SummaryText(
-        'No practice sessions were recorded in this period.',
-      );
-      return;
-    }
     final byKind = <String, List<SummarySession>>{};
     for (final item in items) {
       (byKind[item.kind] ??= []).add(item);
@@ -294,10 +272,6 @@ class _Words {
 
   Iterable<SummaryBlock> _results(List<SummaryResult> items) sync* {
     yield const SummaryHeading('Motion Coach results');
-    if (items.isEmpty) {
-      yield const SummaryText('No results were recorded in this period.');
-      return;
-    }
     yield const SummaryText(
       'The movement match score, from 0 to 100, describes how closely a '
       'movement matched a reference movement. It is not a measure of health.',

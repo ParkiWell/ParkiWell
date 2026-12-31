@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_filter.dart';
-import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_session_history.dart';
 import '../services/record_rows.dart';
 import '../settings/settings_widgets.dart' show SwitchRow;
@@ -187,13 +186,18 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     );
   }
 
-  /// Whether the choice says anything to this person.
-  bool _isOffered(SummaryPart part, HealthSummary all) => switch (part) {
-    SummaryPart.notes => _parts.contains(SummaryPart.symptoms),
-    SummaryPart.name => all.name != null,
-    SummaryPart.results => motionCoachAvailable || _history.entries.isNotEmpty,
-    _ => true,
-  };
+  /// Whether there is anything to include for [part].
+  static bool _hasRecords(SummaryPart part, HealthSummary all) =>
+      switch (part) {
+        SummaryPart.symptoms => all.symptoms!.isNotEmpty,
+        SummaryPart.notes => all.symptoms!.any((entry) => entry.note != null),
+        SummaryPart.doses => all.medications!.isNotEmpty,
+        SummaryPart.schedules => all.schedules!.isNotEmpty,
+        SummaryPart.practice => all.sessions!.isNotEmpty,
+        SummaryPart.results => all.results!.isNotEmpty,
+        SummaryPart.name => all.name != null,
+        SummaryPart.entries => true,
+      };
 
   static String _describe(SummaryPart part, HealthSummary all) {
     String count(int value, String one, [String? many]) =>
@@ -218,29 +222,64 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
       case SummaryPart.results:
         return count(all.results!.length, 'result');
       case SummaryPart.name:
-        return all.name!;
+        return all.name ?? 'No name saved';
       case SummaryPart.entries:
         return 'Turn this off for totals only.';
     }
+  }
+
+  /// Every row keeps its place and its height. A row that came or went with a
+  /// switch would put another one under the finger.
+  Widget _partRow(SummaryPart part, HealthSummary all) {
+    final needsSymptoms =
+        part == SummaryPart.notes && !_parts.contains(SummaryPart.symptoms);
+    final hasRecords = _hasRecords(part, all);
+    final isAvailable = hasRecords && !needsSymptoms;
+    return MergeSemantics(
+      child: Semantics(
+        hint: hasRecords && needsSymptoms
+            ? 'Turn on Symptoms to include the notes.'
+            : null,
+        child: SwitchRow(
+          title: part.label,
+          subtitle: _describe(part, all),
+          value: isAvailable && _parts.contains(part),
+          onChanged: isAvailable
+              ? (value) => setState(
+                  () => value ? _parts.add(part) : _parts.remove(part),
+                )
+              : null,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final all = _summarize(context);
-    final isEmpty = all.only(_parts).isEmpty;
     final intro = Text(
-      'Prepare a summary of your health records to keep or share with your '
-      'care team.',
+      'Prepare a report of your health records to keep or to share with your '
+      'doctor or care team.',
       style: textTheme.bodyLarge,
     );
     // With large text the first control has to be in the first view.
     final introLast = usesLargeText(context);
     return AppPage(
       title: 'Health summary',
-      // The page says why there is nothing to preview.
-      dock: isEmpty
+      // Only another period changes the first case, and only a switch the second.
+      // The text of the second is here, so that no switch moves the others.
+      dock: all.isEmpty
           ? null
+          : all.only(_parts).isEmpty
+          ? Semantics(
+              liveRegion: true,
+              child: Text(
+                'Turn on at least one kind of record.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyLarge,
+              ),
+            )
           : ModernButton(text: 'Preview summary', onPressed: _preview),
       body: PageScroll(
         child: Column(
@@ -268,13 +307,13 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
               )
             else
               Text(_period.label, style: textTheme.bodyMedium),
-            if (isEmpty) ...[
+            if (all.isEmpty) ...[
               const SizedBox(height: AppSpace.s6),
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'There are no records to include. Choose another time period '
-                  'or turn on more records.',
+                  'There are no records in this period. Choose another time '
+                  'period.',
                   style: textTheme.bodyLarge,
                 ),
               ),
@@ -284,16 +323,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
             GroupedSection(
               header: 'Include',
               children: [
-                for (final part in SummaryPart.values)
-                  if (_isOffered(part, all))
-                    SwitchRow(
-                      title: part.label,
-                      subtitle: _describe(part, all),
-                      value: _parts.contains(part),
-                      onChanged: (value) => setState(
-                        () => value ? _parts.add(part) : _parts.remove(part),
-                      ),
-                    ),
+                for (final part in SummaryPart.values) _partRow(part, all),
               ],
             ),
           ],

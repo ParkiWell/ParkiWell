@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/record_filter.dart';
@@ -171,19 +172,84 @@ void main() {
           SummaryPart.entries: (true, 'Turn this off for totals only.'),
         },
       );
-
-      await choose(tester, 'Symptoms');
-      expect(find.text('Symptom notes'), findsNothing);
-      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a person without a name is not offered to include it', (
+    for (final textScale in [1.0, 2.0, largestText]) {
+      testWidgets('no switch moves another one, with text x$textScale', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          size: Size(402, 3000 * textScale),
+          textScale: textScale,
+        );
+        Map<SummaryPart, Rect> places() => {
+          for (final part in SummaryPart.values)
+            part: tester.getRect(find.text(part.label)),
+        };
+        final before = places();
+        // One after another, so that also the last kind of record goes off.
+        for (final part in [...SummaryPart.values, ...SummaryPart.values]) {
+          await tester.tap(find.text(part.label));
+          await tester.pumpAndSettle();
+          expect(places(), before, reason: part.label);
+        }
+      });
+    }
+
+    testWidgets('notes need symptoms, and a screen reader says so', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      Matcher row(String detail, {required bool isEnabled, String hint = ''}) =>
+          isSemantics(
+            label: 'Symptom notes\n$detail',
+            hint: hint,
+            hasToggledState: true,
+            isToggled: false,
+            hasEnabledState: true,
+            isEnabled: isEnabled,
+          );
+      const detail = '1 note. Notes can contain personal details.';
+      SemanticsNode notes() => tester.getSemantics(find.text('Symptom notes'));
+      expect(notes(), row(detail, isEnabled: true));
+
+      await choose(tester, 'Symptoms');
+      expect(
+        notes(),
+        row(
+          detail,
+          isEnabled: false,
+          hint: 'Turn on Symptoms to include the notes.',
+        ),
+      );
+      await choose(tester, 'Symptom notes');
+      await choose(tester, 'Symptoms');
+      expect(isOn(tester, 'Symptom notes'), isFalse);
+      handle.dispose();
+    });
+
+    testWidgets('a part without records stays in its place and is off', (
       tester,
     ) async {
       singleton.name = '[Name]';
+      singleton.recoverySessions.clear();
       await open(tester);
-      expect(find.text('Your name'), findsNothing);
-      expect(find.text('[Name]'), findsNothing);
+      for (final (part, detail) in [
+        ('Practice', 'None in this period'),
+        ('Motion Coach results', 'None in this period'),
+        ('Your name', 'No name saved'),
+      ]) {
+        expect(detailOf(tester, part), detail);
+        await choose(tester, part);
+        expect(isOn(tester, part), isFalse, reason: part);
+      }
+      // The report does not mention it either.
+      await openPreview(tester);
+      await waitForPdf(tester);
+      expect(find.text('Medication doses'), findsOneWidget);
+      expect(find.text('Practice'), findsNothing);
     });
 
     testWidgets('another period has its own dates and counts', (tester) async {
@@ -244,7 +310,7 @@ void main() {
       await open(tester);
       expect(find.text('Preview summary'), findsNothing);
       expect(
-        find.textContaining('There are no records to include.'),
+        find.textContaining('There are no records in this period.'),
         findsOneWidget,
       );
       addSymptom(DateTime.now(), 'Tremor', 'Mild');
@@ -257,6 +323,7 @@ void main() {
         await choose(tester, part);
       }
       expect(find.text('Preview summary'), findsNothing);
+      expect(find.text('Turn on at least one kind of record.'), findsOneWidget);
     });
   });
 
@@ -281,10 +348,7 @@ void main() {
       expect(channels.calls, isEmpty);
       expect(find.text('Tremor'), findsWidgets);
       expect(find.text('left hand'), findsNothing);
-      expect(
-        find.textContaining('Exported reports are not encrypted.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining("isn't encrypted"), findsOneWidget);
       await waitForPdf(tester);
 
       await tapAndWait(tester, 'Share PDF');
@@ -340,6 +404,16 @@ void main() {
       });
     }
 
+    testWidgets('every way out is in the first view', (tester) async {
+      await loadAppFont();
+      await open(tester, size: const Size(402, 874));
+      await openPreview(tester);
+      await waitForPdf(tester);
+      for (final action in ['Save PDF', 'Print', 'Export CSV', 'Share PDF']) {
+        expect(find.text(action).hitTestable(), findsOneWidget, reason: action);
+      }
+    });
+
     testWidgets('printing is hidden where it is not available', (tester) async {
       channels.canPrint = false;
       await open(tester);
@@ -356,6 +430,8 @@ void main() {
       await waitForPdf(tester);
       await choose(tester, 'Export CSV');
       expect(find.text('Export a CSV file?'), findsOneWidget);
+      // The page behind the question says it once.
+      expect(find.textContaining('encrypted'), findsOneWidget);
       await choose(tester, 'Cancel');
       expect(channels.calls, isEmpty);
 
@@ -511,6 +587,11 @@ void main() {
         expect(splitWords(tester), isEmpty);
         // The period and the main button are in the first view.
         expect(find.text('Time period').hitTestable(), findsOneWidget);
+        // The titles of short and long rows begin at one line.
+        expect({
+          for (final part in SummaryPart.values)
+            tester.getTopLeft(find.text(part.label, skipOffstage: false)).dx,
+        }, hasLength(1));
         await choose(tester, 'Last 30 days');
         expect(tester.takeException(), isNull);
         await tester.scrollUntilVisible(

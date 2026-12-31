@@ -177,21 +177,19 @@ void main() {
     }
   });
 
-  test('an empty period says so for each part', () async {
-    final reader = await draw(
-      Samples(now, days: 0).summary(SummaryPeriod.lastDays(14, now)).only({
-        ...usualParts,
-        SummaryPart.results,
-      }),
-    );
+  test('a part without records has no section', () async {
+    final all = Samples(now, days: 0).summary(SummaryPeriod.lastDays(14, now));
+    final reader = await draw(all.only(SummaryPart.values.toSet()));
     expect(reader.pages, 1);
-    for (final text in [
-      'No symptoms were recorded in this period.',
-      'No doses were recorded in this period.',
-      'No practice sessions were recorded in this period.',
-      'No results were recorded in this period.',
+    expect(reader.text, contains('Medication schedules'));
+    for (final title in [
+      'Symptoms',
+      'Medication doses',
+      'Practice',
+      'Motion Coach results',
+      'Dose records',
     ]) {
-      expect(reader.text, contains(text));
+      expect(reader.text, isNot(contains(title)));
     }
   });
 

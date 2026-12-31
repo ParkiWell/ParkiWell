@@ -215,8 +215,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       title: 'Export a CSV file?',
       message:
           'The file lists the records of this summary for a spreadsheet app. '
-          'It is not encrypted, and it is not a backup. ParkiWell cannot '
-          'restore your records from it.',
+          "It isn't a backup, so ParkiWell can't restore your records from it.",
       primary: const DialogChoice('Save CSV', true),
       others: const [DialogChoice('Share CSV', false)],
     );
@@ -309,8 +308,8 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
               ],
               if (rows.isNotEmpty) ...[
                 Text(
-                  'Exported reports are not encrypted. Only share them with '
-                  'people you trust.',
+                  "This file isn't encrypted. Anyone who has it can read it, "
+                  'so share it only with people you trust.',
                   style: textTheme.bodyLarge,
                 ),
                 const SizedBox(height: AppSpace.s4),
