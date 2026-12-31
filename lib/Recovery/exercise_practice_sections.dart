@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
@@ -99,7 +100,7 @@ class DemoNotice extends StatelessWidget {
           ),
           MetadataLine([
             segment.demoTimeRangeLabel,
-            repetitions == 1 ? '1 repetition' : '$repetitions repetitions',
+            counted(repetitions, 'repetition'),
           ]),
           const SizedBox(height: AppSpace.s3),
           ModernButton(

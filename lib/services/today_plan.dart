@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mergeSort;
 
+import '../utils/words.dart';
 import 'care_focus.dart';
 import 'dose_changes.dart' show isSameMedicationName, readMoment;
 import 'dose_log.dart';
@@ -941,9 +942,9 @@ DateTime _addDays(DateTime day, int count) =>
 String countdownText(DateTime due, DateTime now) {
   final minutes = (due.difference(now).inSeconds / 60).ceil();
   if (minutes <= 0) return 'now';
-  if (minutes < 60) return 'in $minutes ${minutes == 1 ? 'minute' : 'minutes'}';
+  if (minutes < 60) return 'in ${counted(minutes, 'minute')}';
   if (minutes >= 120) return 'in about ${(minutes / 60).round()} hours';
   final rest = minutes - 60;
   if (rest == 0) return 'in 1 hour';
-  return 'in 1 hour $rest ${rest == 1 ? 'minute' : 'minutes'}';
+  return 'in 1 hour ${counted(rest, 'minute')}';
 }
