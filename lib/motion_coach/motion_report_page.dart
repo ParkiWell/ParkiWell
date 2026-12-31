@@ -167,7 +167,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
     final MotionReportPlayback? playback = widget.playback;
     final MovementComparison? comparison = widget.comparison;
     final ReportFocus? focus = _findings.focus;
-    final MotionMeasure? noticed = _findings.noticed;
+    final List<MotionMeasure> noticed = _findings.noticed;
     final String? change = _change;
     final String exerciseId = widget.record.steps.first.exerciseId;
     return AppPage(
@@ -206,12 +206,16 @@ class _MotionReportPageState extends State<MotionReportPage> {
                     ),
                 ],
               ),
-            if (noticed != null)
+            if (noticed.isNotEmpty)
               _Block(
                 title: 'What Motion Coach noticed',
                 children: <Widget>[
-                  // A sentence names its subject. Values alone do not.
-                  MotionMeasureView(noticed, showTitle: noticed.text.isEmpty),
+                  for (final (int index, MotionMeasure measure)
+                      in noticed.indexed) ...<Widget>[
+                    if (index > 0) const SizedBox(height: AppSpace.s4),
+                    // A sentence names its subject. Values alone do not.
+                    MotionMeasureView(measure, showTitle: measure.text.isEmpty),
+                  ],
                 ],
               ),
             // Limited data cannot show that nothing needs to change, and the
@@ -221,7 +225,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
                 title: 'For next time',
                 children: <Widget>[
                   _Suggestion(
-                    focus: focus,
+                    advice: _advice,
                     picture: _pictureOf(focus),
                     repetition:
                         focus == null || playback == null || comparison == null
@@ -302,16 +306,32 @@ class _MotionReportPageState extends State<MotionReportPage> {
     );
   }
 
+  /// The one thing to try next. "A little higher" beside half of the guide's
+  /// range needs a word on why it asks for no more.
+  String get _advice => switch (_findings.focus) {
+    null =>
+      'No suggestions this time. Keep doing it the way you did today, as long '
+          'as it feels comfortable.',
+    ReportFocus(code: 'range', :final String tip) =>
+      "$tip A small increase is enough. You don't need to match the guide's "
+          'full range.',
+    ReportFocus(:final String tip) => tip,
+  };
+
   /// Why the results are limited, or null when they are not.
   String? _reliability(SessionReport report) {
     final int counted = widget.record.completedRepetitions;
+    if (report.uncompared.isNotEmpty) {
+      return uncomparedText(report.uncompared, counted: counted);
+    }
     final int measured = report.repetitions.length;
     if (measured < counted) {
       final Map<String, num> limits = <String, num>{
         for (final ReportSection section in report.sections)
           if (section.kind == ReportSectionKind.limits) ...section.evidence,
       };
-      return 'Motion Coach could measure $measured of $counted repetitions. '
+      return 'All $counted repetitions count. Motion Coach could compare '
+          '$measured of them with the guide. '
           '${leftOutReason(limits, count: counted - measured)}';
     }
     return report.confidence == ConfidenceLevel.high
@@ -485,29 +505,23 @@ class MotionReportNote extends StatelessWidget {
 /// The one optional thing to try next, with its picture.
 class _Suggestion extends StatelessWidget {
   const _Suggestion({
-    required this.focus,
+    required this.advice,
     required this.picture,
     required this.repetition,
     required this.onShow,
   });
 
-  /// Null when the measurements led to no suggestion.
-  final ReportFocus? focus;
+  final String advice;
   final Widget? picture;
 
-  /// Index of the repetition in the video that shows [focus].
+  /// Index of the repetition in the video that shows what the advice is about.
   final int? repetition;
   final ValueChanged<int> onShow;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final Widget words = Text(
-      focus?.tip ??
-          'No suggestions this time. Keep doing it the way you did today, as '
-              'long as it feels comfortable.',
-      style: text.bodyLarge,
-    );
+    final Widget words = Text(advice, style: text.bodyLarge);
     if (picture == null && repetition == null) return words;
     return DecoratedBox(
       // A card with a button stands off the page.

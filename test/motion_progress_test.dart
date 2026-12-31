@@ -230,14 +230,14 @@ void main() {
     final ReportFindings findings = ReportFindings(report);
     for (final MotionMeasure measure in <MotionMeasure>[
       ...findings.main,
-      ?findings.noticed,
+      ...findings.noticed,
       ...findings.others,
     ]) {
       if (measure.text.isNotEmpty) {
         expect(find.text(measure.text), findsOneWidget);
       }
     }
-    expect(find.textContaining("Recordings aren't kept"), findsOneWidget);
+    expect(find.textContaining("Videos aren't kept"), findsOneWidget);
 
     await tester.tap(find.text('Delete this result'));
     await tester.pumpAndSettle();

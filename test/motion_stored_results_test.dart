@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart' show UncomparedRepetition;
 import 'package:parkiwell/motion_coach/motion_disclosure.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
@@ -12,19 +14,48 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+List<Object?> _fixture() =>
+    jsonDecode(
+          File(
+            'test/fixtures/stored-motion-results.v1.json',
+          ).readAsStringSync(),
+        )
+        as List<Object?>;
+
 /// Results that engine version 0.5.0 stored, with the sentences of its time.
 final Map<String, MotionSessionRecord> _stored = <String, MotionSessionRecord>{
-  for (final Object? entry
-      in jsonDecode(
-            File(
-              'test/fixtures/stored-motion-results.v1.json',
-            ).readAsStringSync(),
-          )
-          as List<Object?>)
+  for (final Object? entry in _fixture())
     if (MotionSessionRecord.fromJson(entry! as Map<String, Object?>)
         case final MotionSessionRecord record)
       record.id: record,
 };
+
+/// The four stored arm raises, of which the camera saw those in [hidden] too
+/// badly for a comparison.
+MotionSessionRecord _partlySeen(Map<int, String?> hidden) {
+  final Map<String, Object?> json = _fixture().first! as Map<String, Object?>;
+  final Map<String, Object?> report = json['report']! as Map<String, Object?>;
+  (report['repetitions']! as List<Object?>).removeWhere(
+    (Object? rep) =>
+        hidden.containsKey((rep! as Map<String, Object?>)['index']),
+  );
+  report['uncompared'] = <Object?>[
+    for (final MapEntry<int, String?> rep in hidden.entries)
+      UncomparedRepetition(
+        index: rep.key,
+        side: 'both',
+        part: rep.value,
+      ).toJson(),
+  ];
+  if (hidden.length == 4) {
+    report
+      ..['sections'] = <Object?>[]
+      ..['focus_points'] = <Object?>[]
+      ..['confidence'] = 'partial'
+      ..['score'] = null;
+  }
+  return MotionSessionRecord.fromJson(json);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,12 +69,15 @@ void main() {
     }
   });
 
-  Future<void> show(WidgetTester tester, String id, {double scale = 1}) async {
+  Future<void> showRecord(
+    WidgetTester tester,
+    MotionSessionRecord record, {
+    double scale = 1,
+  }) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = Size(scale == 1 ? 402 : 320, 12000);
     addTearDown(tester.view.reset);
-    final MotionSessionRecord record = _stored[id]!;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme(),
@@ -77,6 +111,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> show(WidgetTester tester, String id, {double scale = 1}) =>
+      showRecord(tester, _stored[id]!, scale: scale);
+
   for (final String id in _stored.keys) {
     for (final double scale in const <double>[1, 2.4]) {
       testWidgets('$id opens in the words of this version at $scale', (
@@ -100,12 +137,13 @@ void main() {
       'In this session, your range of motion was smaller than in your last 2 '
           'sessions of arm raises.',
       "56% of the guide's",
-      "Your arm raises covered about half of the guide's range. You don't need "
-          "to match the guide's full range.",
+      "Your arm raises covered about half of the guide's range.",
       '4.9 seconds',
       '5.3 seconds',
       "Your pace was similar to the guide's.",
-      'If comfortable, raise your arms slightly higher before lowering them.',
+      'If comfortable, raise your arms slightly higher before lowering them. A '
+          "small increase is enough. You don't need to match the guide's full "
+          'range.',
       "4 repetitions · 86% of the guide's range",
       "Your elbow position was similar to the guide's, and your upper body did "
           'not lean noticeably to either side.',
@@ -175,5 +213,88 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('are saved on this device'), findsNothing);
+  });
+
+  group('a repetition that the camera saw too badly', () {
+    testWidgets('counts and has no comparison', (tester) async {
+      await showRecord(
+        tester,
+        _partlySeen(<int, String?>{3: 'your left hand'}),
+      );
+      expect(find.text('4 repetitions completed'), findsOneWidget);
+      expect(
+        find.text(
+          "All 4 repetitions count, but the camera couldn't see your left hand "
+          'well enough to compare 1 of them with the guide.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('could compare'), findsNothing);
+      final Finder remark = find.text(
+        "Counted. The camera couldn't see your left hand well enough to "
+        'compare this repetition.',
+      );
+      expect(remark, findsOneWidget);
+      // It stands at its place between the others.
+      final double top = tester.getTopLeft(remark).dy;
+      expect(top, greaterThan(tester.getTopLeft(find.text('65%')).dy));
+      expect(top, lessThan(tester.getTopLeft(find.text('67%')).dy));
+    });
+
+    testWidgets('leaves out every comparison when no other was seen', (
+      tester,
+    ) async {
+      await showRecord(
+        tester,
+        _partlySeen(<int, String?>{for (int i = 1; i <= 4; i += 1) i: null}),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('4 repetitions completed'), findsOneWidget);
+      expect(
+        find.text(
+          "All 4 repetitions count, but the camera couldn't see you well "
+          'enough to compare them with the guide.',
+        ),
+        findsOneWidget,
+      );
+      for (final String absent in const <String>[
+        'What Motion Coach noticed',
+        'For next time',
+        'More measurements',
+      ]) {
+        expect(find.text(absent), findsNothing);
+      }
+      expect(find.textContaining('Each bar'), findsNothing);
+    });
+
+    test('is explained for one repetition and for several', () {
+      const UncomparedRepetition feet = UncomparedRepetition(
+        index: 1,
+        side: 'both',
+        part: 'both feet',
+      );
+      expect(
+        uncomparedText(const <UncomparedRepetition>[feet], counted: 1),
+        "Your repetition counts, but the camera couldn't see both feet well "
+        'enough to compare it with the guide.',
+      );
+      expect(
+        uncomparedText(const <UncomparedRepetition>[
+          feet,
+          UncomparedRepetition(index: 2, side: 'both', part: 'your left hand'),
+        ], counted: 5),
+        "All 5 repetitions count, but the camera couldn't see you well enough "
+        'to compare 2 of them with the guide.',
+      );
+    });
+  });
+
+  test('the suggestion of a stored result can be shown elsewhere', () {
+    expect(
+      suggestionOf(_stored['arm-raises']!),
+      'If comfortable, raise your arms slightly higher before lowering them.',
+    );
+    expect(suggestionOf(_stored['arm-raises-full']!), isNull);
+    expect(suggestionOf(_stored['routine']!), isNull);
   });
 }

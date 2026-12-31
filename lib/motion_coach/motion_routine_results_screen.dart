@@ -264,7 +264,9 @@ class _MotionRoutineResultsScreenState
                 if (_saved)
                   "If you're signed in and result backup is on, your results "
                       'are also backed up to your account.',
-                'These results are not a diagnosis. $comfortSentence',
+                if (record.completedRepetitions > 0)
+                  'These results are not a diagnosis.',
+                comfortSentence,
               ].join(' '),
               style: text.bodySmall,
             ),

@@ -6,7 +6,8 @@
 /// so no free-form or generated text can ever appear in feedback.
 library;
 
-import 'package:motion_engine/motion_engine.dart' show wordingFor;
+import 'package:motion_engine/motion_engine.dart'
+    show UncomparedRepetition, wordingFor;
 
 import '../utils/words.dart';
 import 'motion_coach_session.dart';
@@ -112,7 +113,7 @@ String leftOutReason(Map<String, num> evidence, {required int count}) {
   return has('tracking_gap')
       ? 'Motion Coach lost track of you during $rest.'
       : has('recording_edge')
-      ? 'The recording started or stopped during $rest.'
+      ? 'The camera started or stopped during $rest.'
       : has('one_side_only')
       ? 'Most of the movement in $rest was on one side.'
       : has('too_quick')
@@ -122,8 +123,27 @@ String leftOutReason(Map<String, num> evidence, {required int count}) {
       : has('different_movement')
       ? '$first looked like a different movement.'
       : evidence.containsKey('coverage_percent')
-      ? 'You were out of view for part of the recording.'
-      : "The recording didn't show $rest clearly enough.";
+      ? 'You were out of view for part of the time.'
+      : "The camera couldn't see $rest clearly enough.";
+}
+
+/// Why [hidden] repetitions out of [counted] have no comparison. They count all
+/// the same.
+String uncomparedText(
+  List<UncomparedRepetition> hidden, {
+  required int counted,
+}) {
+  final Set<String?> parts = <String?>{
+    for (final UncomparedRepetition rep in hidden) rep.part,
+  };
+  final String view =
+      "but the camera couldn't see ${parts.singleOrNull ?? 'you'} well enough "
+      'to compare';
+  return counted == 1
+      ? 'Your repetition counts, $view it with the guide.'
+      : 'All $counted repetitions count, $view '
+            '${hidden.length == counted ? 'them' : '${hidden.length} of them'} '
+            'with the guide.';
 }
 
 /// How the range of motion compares with the person's own earlier sessions.
@@ -139,6 +159,12 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
       'In this session, your range of motion was smaller than in $earlier.',
   };
 }
+
+/// What the report of [record] suggested for the next time, such as "If it feels
+/// comfortable, raise your arms a little higher before lowering them." Null
+/// without a report or a suggestion.
+String? suggestionOf(MotionSessionRecord record) =>
+    record.report?.focusPoints.firstOrNull?.tip;
 
 /// Headline and next step when a video cannot be checked.
 ///

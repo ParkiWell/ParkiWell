@@ -6,8 +6,8 @@ import 'figure/figure_timing.dart';
 import 'figure/motion_figure.dart';
 import 'motion_exercise_catalog.dart';
 
-/// Shows what a usable video looks like: the whole person at the start of
-/// [exercise] inside a phone.
+/// Shows what a usable video looks like: the whole person inside a phone, at the
+/// farthest point of [exercise], which needs the most room.
 class MotionReportFraming extends StatelessWidget {
   const MotionReportFraming({
     super.key,
@@ -34,7 +34,7 @@ class MotionReportFraming extends StatelessWidget {
     final Widget phone = _Phone(
       child: MotionFigure.still(
         exercise: exercise,
-        at: const FigureMoment(0),
+        at: const FigureMoment(1),
         onStage: false,
       ),
     );

@@ -206,9 +206,11 @@ class MotionReportController extends ChangeNotifier {
     _emit(MotionReportFailed(failure));
   }
 
-  /// The body at [atMs] of the recording: 33 landmarks in pixels, or null
-  /// when nobody was found around that moment.
-  List<Offset>? poseAt(int atMs) {
+  /// The body [ms] after the first frame, which is how the engine counts time:
+  /// 33 landmarks in pixels, or null when nobody was found around that moment.
+  List<Offset>? poseAt(int ms) {
+    if (_samples.isEmpty) return null;
+    final int atMs = _samples.first.detection.timestampMs + ms;
     MotionPoseSample? nearest;
     int distance = 250;
     for (final MotionPoseSample sample in _samples) {

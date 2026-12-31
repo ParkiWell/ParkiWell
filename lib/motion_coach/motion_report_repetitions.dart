@@ -11,13 +11,13 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/smooth_size.dart';
+import 'motion_exercise_catalog.dart';
 
 /// The range of every repetition next to the guide's, one row each.
 ///
 /// All bars share one scale and one dashed line for the guide. A row shows its
-/// bar and its range, and a remark where the repetitions differ in it. The other
-/// numbers open with a tap, together with the way to the repetition in the
-/// video.
+/// bar and its range without a judgment. The other numbers open with a tap,
+/// together with the way to the repetition in the video.
 class MotionReportRepetitions extends StatelessWidget {
   const MotionReportRepetitions({
     super.key,
@@ -50,9 +50,31 @@ class MotionReportRepetitions extends StatelessWidget {
           1.1,
           (double most, ReportRepetition rep) => math.max(most, rep.rangeRatio),
         );
-    final Set<String> notes = <String>{
-      for (final ReportRepetition rep in report.repetitions) rep.note,
-    };
+    // In an exercise for both sides, one side is a remark and not the rule.
+    final bool usesBoth =
+        findMotionExercise(report.exerciseId)?.engineSpec.laterality ==
+        ExerciseLaterality.bilateralSync;
+    final List<(int, Widget)> rows = <(int, Widget)>[
+      for (final (int index, ReportRepetition rep)
+          in report.repetitions.indexed)
+        (
+          rep.index,
+          _RepetitionRow(
+            rep: rep,
+            sides: sides,
+            scale: scale,
+            index: index,
+            showsNote: usesBoth && rep.side != 'both',
+            current: current,
+            onShow: onShow == null ? null : () => onShow!(index),
+          ),
+        ),
+      for (final UncomparedRepetition rep in report.uncompared)
+        (rep.index, _UncomparedRow(rep)),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (report.repetitions.isEmpty) {
+      return Column(children: <Widget>[for (final row in rows) row.$2]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -76,30 +98,38 @@ class MotionReportRepetitions extends StatelessWidget {
             ),
           ],
         ),
-        if (notes.length == 1) ...<Widget>[
-          const SizedBox(height: AppSpace.s3),
-          Text(
-            report.repetitions.length == 1
-                ? notes.single
-                : 'Every repetition: '
-                      '${notes.single[0].toLowerCase()}'
-                      '${notes.single.substring(1)}',
-            style: text.bodyLarge,
-          ),
-        ],
         const SizedBox(height: AppSpace.s2),
-        for (final (int index, ReportRepetition rep)
-            in report.repetitions.indexed)
-          _RepetitionRow(
-            rep: rep,
-            sides: sides,
-            scale: scale,
-            index: index,
-            showsNote: notes.length > 1,
-            current: current,
-            onShow: onShow == null ? null : () => onShow!(index),
-          ),
+        for (final row in rows) row.$2,
       ],
+    );
+  }
+}
+
+/// A counted repetition without a bar, because the camera saw too little of it.
+class _UncomparedRow extends StatelessWidget {
+  const _UncomparedRow(this.rep);
+
+  final UncomparedRepetition rep;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+      child: Semantics(
+        label: 'Repetition ${rep.index}. ${rep.note}',
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(24),
+              child: Text('${rep.index}', style: text.titleMedium),
+            ),
+            Expanded(child: Text(rep.note, style: text.bodyMedium)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -122,7 +152,8 @@ class _RepetitionRow extends StatefulWidget {
   final double scale;
   final int index;
 
-  /// False when all repetitions have the same remark.
+  /// Whether to say why the repetition differs from the others. The values speak
+  /// for themselves, and a judgment under each of them discourages.
   final bool showsNote;
   final ValueListenable<int?>? current;
   final VoidCallback? onShow;
@@ -248,7 +279,11 @@ class _RepetitionRowState extends State<_RepetitionRow> {
         onTap: _toggle,
         borderRadius: BorderRadius.circular(AppRadius.chip),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+          padding: EdgeInsets.symmetric(
+            vertical: AppSpace.s2,
+            // Room inside the color of the repetition on screen.
+            horizontal: widget.current == null ? 0 : AppSpace.s2,
+          ),
           child: header,
         ),
       ),

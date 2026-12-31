@@ -3,7 +3,6 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/words.dart';
-import '../widgets/adaptive_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_score.dart' show ScoreText;
 
@@ -72,7 +71,9 @@ class ReportFindings {
               percent: percent.round(),
               repetitions: report.repetitions.length,
             ),
-          if (percent < 90) "You don't need to match the guide's full range.",
+          // A suggestion for more range says it itself.
+          if (percent < 90 && focus?.code != 'range')
+            "You don't need to match the guide's full range.",
         ].join(' '),
       ),
     if ((_all['repetition_s'], _all['reference_s']) case (
@@ -89,30 +90,54 @@ class ReportFindings {
       ),
   ];
 
-  /// What stood out besides range and pace, or null when nothing did.
-  late final MotionMeasure? noticed = () {
+  /// What stood out besides range and pace: a difference with a suggestion, how
+  /// the two sides compared, and otherwise what went well.
+  late final List<MotionMeasure> noticed = () {
     final ReportFocus? focus = this.focus;
-    if (focus != null &&
-        !_rangeCodes.contains(focus.code) &&
-        focus.code != 'pace') {
-      return focus.code == 'return_pace'
-          ? _phases
-          : _measure(focus.title, focus.observation, focus.evidence);
-    }
+    final List<MotionMeasure> found = <MotionMeasure>[
+      if (focus != null &&
+          !_rangeCodes.contains(focus.code) &&
+          focus.code != 'pace' &&
+          focus.code != 'sides')
+        focus.code == 'return_pace'
+            ? _phases
+            : _measure(focus.title, focus.observation, focus.evidence),
+      ?_sides,
+    ];
     for (final ReportSectionKind kind in const <ReportSectionKind>[
       ReportSectionKind.sequence,
       ReportSectionKind.steadiness,
-      ReportSectionKind.sides,
       ReportSectionKind.form,
     ]) {
       for (final ReportSection section in report.sections) {
-        if (section.kind == kind) {
-          return _measure(section.title, section.text, section.evidence);
+        if (section.kind == kind && found.length < 2) {
+          found.add(_measure(section.title, section.text, section.evidence));
         }
       }
     }
-    return null;
+    return found;
   }();
+
+  /// How the left side compared with the right one, or null when the report says
+  /// nothing about them.
+  MotionMeasure? get _sides {
+    const String title = 'Left and right sides';
+    if ((_all['left_deg'], _all['right_deg']) case (
+      final num left,
+      final num right,
+    ) when _wording != null) {
+      return MotionMeasure(
+        title,
+        text: sidesSentence(report.exerciseId, leftDeg: left, rightDeg: right),
+      );
+    }
+    for (final ReportSection section in report.sections) {
+      if (section.kind == ReportSectionKind.sides) {
+        return _measure(title, section.text, section.evidence);
+      }
+    }
+    return null;
+  }
 
   /// The time for each part of a repetition.
   MotionMeasure get _phases =>
@@ -121,21 +146,36 @@ class ReportFindings {
   /// Everything else that was measured.
   late final List<MotionMeasure> others = <MotionMeasure>[
     for (final ReportFocus focus in report.focusPoints.skip(1))
-      _measure(
-        focus.title,
-        // Range and pace are described above already.
-        _rangeCodes.contains(focus.code) || focus.code == 'pace'
-            ? focus.tip
-            : focus.suggestion,
-        focus.evidence,
+      if (focus.code != 'return_pace')
+        _measure(
+          focus.title,
+          // The page describes these above already.
+          _rangeCodes.contains(focus.code) ||
+                  focus.code == 'pace' ||
+                  focus.code == 'sides'
+              ? focus.tip
+              : focus.suggestion,
+          focus.evidence,
+        ),
+    if (focus?.code != 'return_pace') _phases,
+    if ((_all['left_deg'], _all['right_deg']) case (
+      final num left,
+      final num right,
+    ))
+      MotionMeasure(
+        'Angle of each side',
+        values: <MeasuredValue>[
+          (label: 'Left', value: '$left degrees'),
+          (label: 'Right', value: '$right degrees'),
+        ],
+        text: 'The angle that each side moved through.',
       ),
-    if (!report.focusPoints.any((focus) => focus.code == 'return_pace'))
-      _phases,
     for (final ReportSection section in report.sections)
       if (section.kind != ReportSectionKind.range &&
           section.kind != ReportSectionKind.timing &&
+          section.kind != ReportSectionKind.sides &&
           section.kind != ReportSectionKind.limits &&
-          section.title != noticed?.title)
+          !noticed.any((MotionMeasure m) => m.title == section.title))
         _measure(section.title, section.text, section.evidence),
   ].where((MotionMeasure measure) => !measure.isEmpty).toList();
 
@@ -168,13 +208,6 @@ class ReportFindings {
         ),
       if (hold != null) (label: 'Hold at the peak', value: _seconds(hold)),
       if (!onlyPhases) ...<MeasuredValue>[
-        if ((read('left_deg'), read('right_deg')) case (
-          final num left,
-          final num right,
-        )) ...<MeasuredValue>[
-          (label: 'Left', value: '$left degrees'),
-          (label: 'Right', value: '$right degrees'),
-        ],
         if ((read('first_percent'), read('last_percent'), read('group_size'))
             case (
               final num first,
@@ -286,16 +319,19 @@ class MeasuredValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: AdaptiveRow(
-      stackedGap: 0,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      trailing: ScoreText(
-        value,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    // The value goes below the label where both do not fit in one line.
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: AppSpace.s3,
+      children: <Widget>[
+        label,
+        ScoreText(
+          value,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          ),
         ),
-      ),
-      child: label,
+      ],
     ),
   );
 }

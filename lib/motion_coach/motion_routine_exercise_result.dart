@@ -132,13 +132,13 @@ class _Measurements extends StatelessWidget {
       ),
     if (step.coverage case final double share)
       MotionMeasure(
-        'Camera view',
+        'In clear view',
         values: <MeasuredValue>[
           (
             label: null,
             value: share >= 0.98
-                ? 'Clear throughout'
-                : 'Clear for ${(100 * share).round()}% of the exercise',
+                ? 'Throughout'
+                : '${(100 * share).round()}% of the time',
           ),
         ],
       ),
@@ -175,7 +175,16 @@ class _Measurements extends StatelessWidget {
         ],
         if (score != null) ...<Widget>[
           const SizedBox(height: AppSpace.s6),
-          _ComponentBar(label: 'Match score', value: score),
+          MotionMeasureView(
+            MotionMeasure(
+              'Match score',
+              values: <MeasuredValue>[
+                (label: null, value: '${score.round()}/100'),
+              ],
+              text: 'It combines these parts, each scored out of 100.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.s3),
           _ComponentBar(label: 'Range of motion', value: step.rangeScore),
           _ComponentBar(label: 'Pace', value: step.tempoScore),
           _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),

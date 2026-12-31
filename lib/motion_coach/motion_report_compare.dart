@@ -279,7 +279,11 @@ class _GuidePicture extends StatelessWidget {
       picture: clip.buildPicture(),
       joints: null,
     ),
-    null => MotionFigure(exercise: playback.exercise, moment: playback.figure),
+    // The name of the picture is below the feet.
+    null => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 40),
+      child: MotionFigure(exercise: playback.exercise, moment: playback.figure),
+    ),
   };
 }
 
@@ -322,7 +326,7 @@ class _JointsPainter extends CustomPainter {
       oldDelegate.moving != moving;
 }
 
-/// Names the repetition on screen and how it compared.
+/// Names the repetition on screen, with its range and its time.
 class _NowShowing extends StatelessWidget {
   const _NowShowing({required this.playback});
 
@@ -347,7 +351,10 @@ class _NowShowing extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              rep?.note ?? 'Select a repetition to watch it.',
+              rep == null
+                  ? 'Select a repetition to watch it.'
+                  : "${(100 * rep.rangeRatio).round()}% of the guide's range, "
+                        '${rep.durationS.toStringAsFixed(1)} seconds',
               style: text.bodyMedium?.copyWith(color: _quiet),
             ),
           ],
@@ -364,18 +371,21 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool hasOthers = playback.repetitions.length > 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            _RoundButton(
-              icon: AppIcons.back,
-              label: 'Previous repetition',
-              onPressed: () => unawaited(playback.step(-1)),
-            ),
-            const SizedBox(width: AppSpace.s6),
+            if (hasOthers) ...<Widget>[
+              _RoundButton(
+                icon: AppIcons.back,
+                label: 'Previous repetition',
+                onPressed: () => unawaited(playback.step(-1)),
+              ),
+              const SizedBox(width: AppSpace.s6),
+            ],
             ValueListenableBuilder<bool>(
               valueListenable: playback.playing,
               builder: (_, bool playing, _) => _RoundButton(
@@ -386,12 +396,14 @@ class _Controls extends StatelessWidget {
                 onPressed: () => unawaited(playback.toggle()),
               ),
             ),
-            const SizedBox(width: AppSpace.s6),
-            _RoundButton(
-              icon: AppIcons.forward,
-              label: 'Next repetition',
-              onPressed: () => unawaited(playback.step(1)),
-            ),
+            if (hasOthers) ...<Widget>[
+              const SizedBox(width: AppSpace.s6),
+              _RoundButton(
+                icon: AppIcons.forward,
+                label: 'Next repetition',
+                onPressed: () => unawaited(playback.step(1)),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: AppSpace.s4),

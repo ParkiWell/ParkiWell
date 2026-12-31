@@ -149,7 +149,7 @@ void main() {
 
   final RegExp number = RegExp(r'\d+(?:\.\d+)?');
   final RegExp numberWord = RegExp(
-    r'\b(two|three|four|five|six|seven|eight|nine|ten|half the|twice|double)\b',
+    r'\b(two(?! thirds)|three|four|five|six|seven|eight|nine|ten|half the|twice|double)\b',
     caseSensitive: false,
   );
   // Phrases that would diagnose, promise, or describe a symptom.
@@ -242,7 +242,7 @@ void main() {
     expect(session('slow camera').plainText,
         contains("couldn't process the video fast enough"));
     expect(session('one arm').plainText, contains('was on one side'));
-    expect(session('too quick').plainText, contains('too fast to measure'));
+    expect(session('too quick').plainText, contains('too fast to count'));
     final SessionReport wrong = session('elbow bends instead of raises');
     expect(wrong.match, ExerciseMatch.different);
     expect(wrong.likelyExerciseId, elbowBend);
@@ -458,8 +458,8 @@ void main() {
     );
     expect(
       none.overview.text,
-      "The camera could see you, but Motion Coach couldn't count any completed "
-      'arm raises. Some movements were too small for the camera to count.',
+      'The camera could see you, but the movements were too small to count '
+      'reliably.',
     );
   });
 
@@ -474,6 +474,75 @@ void main() {
       'Your range of motion got smaller toward the end. It went from an '
       "average of ${values['first_percent']}% of the guide's range in the "
       'first 2 repetitions to ${values['last_percent']}% in the last 2.',
+    );
+  });
+
+  test('the sides are compared with each other in words', () {
+    String of(num left, num right, [String id = armRaise]) =>
+        sidesSentence(id, leftDeg: left, rightDeg: right);
+    expect(
+      of(80, 80),
+      'Your left and right arms moved about the same amount.',
+    );
+    expect(
+      of(60, 78),
+      'Your left arm moved a little less than your right arm, but the '
+      'difference is too small to be certain.',
+    );
+    expect(
+      of(90, 60),
+      'In this session, your right arm moved about two thirds as far as your '
+      'left arm.',
+    );
+    expect(of(40, 80), contains('your left arm moved about half as far as'));
+    expect(of(20, 80), contains('moved less than half as far as your right'));
+
+    const String lean = 'seated_lateral_trunk_lean';
+    expect(
+      of(20, 20, lean),
+      'You moved about as far to the left as to the right.',
+    );
+    expect(
+      of(10, 20, lean),
+      'In this session, you moved about half as far to the left as to the '
+      'right.',
+    );
+    expect(
+      of(20, 16, lean),
+      'You moved a little less to the right than to the left, but the '
+      'difference is too small to be certain.',
+    );
+  });
+
+  test('a repetition with one side says which one stayed still', () {
+    expect(
+      oneSideNote('right', limb: 'arm'),
+      'Counted with your right arm. Your left arm stayed close to its starting '
+      'position.',
+    );
+  });
+
+  test('a repetition without a comparison is stored apart', () {
+    final SessionReport whole = _report(armRaises(_good), armRaise);
+    final Map<String, Object?> stored = whole.toJson();
+    expect(stored, isNot(contains('uncompared')));
+    final SessionReport report = SessionReport.fromJson(<String, Object?>{
+      ...stored,
+      'uncompared': <Object?>[
+        const UncomparedRepetition(
+          index: 6,
+          side: 'both',
+          part: 'both hands',
+        ).toJson(),
+      ],
+    });
+    // Earlier versions read these keys as before and ignore the new one.
+    expect(report.repetitions, hasLength(whole.repetitions.length));
+    expect(report.score, whole.score);
+    expect(
+      SessionReport.fromJson(report.toJson()).uncompared.single.note,
+      "Counted. The camera couldn't see both hands well enough to compare this "
+      'repetition.',
     );
   });
 

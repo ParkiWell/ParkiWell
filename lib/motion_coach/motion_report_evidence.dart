@@ -8,7 +8,8 @@ import 'motion_front_poses.dart';
 import 'motion_pose_compare.dart';
 
 /// Index of the repetition that shows [focus] most clearly, or null when no
-/// single repetition does.
+/// single repetition does. For the range it is the most typical one, because the
+/// report states the typical range.
 int? repetitionShowing(ReportFocus focus, MovementComparison comparison) {
   final List<RepetitionComparison> reps = comparison.repetitions;
   if (reps.isEmpty) return null;
@@ -37,8 +38,9 @@ int? repetitionShowing(ReportFocus focus, MovementComparison comparison) {
   }
 
   return switch (focus.code) {
-    'range' => most((rep) => -rep.rangeRatio),
-    'smaller' => most((rep) => rep.rangeRatio),
+    'range' || 'smaller' => most(
+      (rep) => -(rep.rangeRatio - comparison.rangeRatio!).abs(),
+    ),
     'pace' => most((rep) => -rep.tempoRatio),
     'sequence' => reps.length - 1,
     'sides' => _smallerSide(comparison, most),

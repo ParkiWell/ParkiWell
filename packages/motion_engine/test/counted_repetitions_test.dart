@@ -105,7 +105,8 @@ void main() {
     );
     expect(report.repetitions, hasLength(3));
     expect(report.confidence, ConfidenceLevel.partial);
-    expect(report.confidenceReason, contains("couldn't follow your movements"));
+    expect(report.confidenceReason,
+        contains("couldn't follow all of your movements"));
   });
 
   test('a camera that is too slow still gives no result', () {

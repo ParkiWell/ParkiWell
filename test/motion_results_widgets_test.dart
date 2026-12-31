@@ -66,7 +66,7 @@ void main() {
     expect(find.text('78/100'), findsOneWidget);
     expect(find.text("88% of the guide's"), findsOneWidget);
     expect(find.text('3.1 seconds'), findsOneWidget);
-    expect(find.text('Clear for 97% of the exercise'), findsOneWidget);
+    expect(find.text('97% of the time'), findsOneWidget);
     await openRow(tester, 'Arm raises');
 
     // The score is the mean of the repetitions, whatever the file says.

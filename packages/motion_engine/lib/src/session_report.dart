@@ -185,6 +185,43 @@ final class ReportRepetition {
       };
 }
 
+/// A repetition that counts, although the camera saw too little of it for a
+/// comparison with the guide. It has no part in any average or score.
+final class UncomparedRepetition {
+  const UncomparedRepetition({
+    required this.index,
+    required this.side,
+    this.part,
+  });
+
+  factory UncomparedRepetition.fromJson(Map<String, Object?> json) =>
+      UncomparedRepetition(
+        index: json['index']! as int,
+        side: json['side']! as String,
+        part: json['part'] as String?,
+      );
+
+  /// Its place among all counted repetitions, from 1.
+  final int index;
+  final String side;
+
+  /// What the camera missed, such as "your left hand", or null when that is
+  /// not known.
+  final String? part;
+
+  String get note => part == null
+      ? "Counted. The camera couldn't see this repetition well enough to "
+          'compare it.'
+      : "Counted. The camera couldn't see $part well enough to compare this "
+          'repetition.';
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'index': index,
+        'side': side,
+        if (part != null) 'part': part,
+      };
+}
+
 final class SessionReport {
   const SessionReport({
     required this.exerciseId,
@@ -200,6 +237,7 @@ final class SessionReport {
     required this.provenance,
     required this.provenanceLabel,
     required this.score,
+    this.uncompared = const <UncomparedRepetition>[],
   });
 
   factory SessionReport.fromJson(Map<String, Object?> json) {
@@ -215,7 +253,7 @@ final class SessionReport {
       focusPoints: list('focus_points').map(ReportFocus.fromJson).toList(),
       repetitions: list('repetitions').map(ReportRepetition.fromJson).toList(),
       confidence: ConfidenceLevel.values.byName(json['confidence']! as String),
-      confidenceReason: json['confidence_reason']! as String,
+      confidenceReason: _inPresentWords(json['confidence_reason']! as String),
       match: ExerciseMatch.values.byName(json['match']! as String),
       likelyExerciseId: json['likely_exercise_id'] as String?,
       provenance: ReferenceProvenance.values.byName(
@@ -226,6 +264,10 @@ final class SessionReport {
             json['provenance'] == ReferenceProvenance.measuredFootage.name,
       ),
       score: (json['score'] as num?)?.toDouble(),
+      uncompared: <UncomparedRepetition>[
+        if (json['uncompared'] != null)
+          ...list('uncompared').map(UncomparedRepetition.fromJson),
+      ],
     );
   }
 
@@ -243,6 +285,10 @@ final class SessionReport {
   /// At most two, or one when the evidence is only partial.
   final List<ReportFocus> focusPoints;
   final List<ReportRepetition> repetitions;
+
+  /// Counted repetitions that are not in [repetitions]. An earlier version of
+  /// the app ignores them and reads the rest of the report.
+  final List<UncomparedRepetition> uncompared;
   final ConfidenceLevel confidence;
   final String confidenceReason;
   final ExerciseMatch match;
@@ -257,8 +303,8 @@ final class SessionReport {
   /// The [movementMatchScore] of the repetitions.
   final double? score;
 
-  /// Whether the report describes measured repetitions.
-  bool get hasMeasurements => repetitions.isNotEmpty;
+  /// Whether any repetition was counted.
+  bool get hasMeasurements => repetitions.isNotEmpty || uncompared.isNotEmpty;
 
   /// The report as continuous text, for reading aloud or sharing. It ends with
   /// [comfortSentence], which a page shows below the report.
@@ -297,6 +343,10 @@ final class SessionReport {
         'provenance': provenance.name,
         'provenance_label': provenanceLabel,
         'score': score,
+        if (uncompared.isNotEmpty)
+          'uncompared': <Object?>[
+            for (final UncomparedRepetition rep in uncompared) rep.toJson(),
+          ],
       };
 }
 
@@ -326,6 +376,8 @@ const List<(String, String)> _earlierWords = <(String, String)>[
   ('bent than in the reference', "bent than the guide's"),
   ('range than the reference', 'range of motion than the guide'),
   ('pace similar to the reference', 'pace similar to the guide'),
+  ('the recording started or stopped', 'the camera started or stopped'),
+  ('of the recording.', 'of the time.'),
   ('the reference video', 'the guide'),
   ('the reference movement', 'the guide'),
   ('the reference', 'the guide'),
@@ -369,6 +421,48 @@ String paceSentence({required num seconds, required num guideSeconds}) {
       : tempo > 1.25
           ? "Your pace was slower than the guide's."
           : "Your pace was similar to the guide's.";
+}
+
+/// The remark on a repetition with only one side, in an exercise for both.
+/// [side] is left or right, and [limb] is arm or leg.
+String oneSideNote(String side, {required String limb}) =>
+    'Counted with your $side $limb. Your ${side == 'left' ? 'right' : 'left'} '
+    '$limb stayed close to its starting position.';
+
+/// How far the left side moved compared with the right one, such as "Your left
+/// and right arms moved about the same amount."
+String sidesSentence(
+  String exerciseId, {
+  required num leftDeg,
+  required num rightDeg,
+}) {
+  final ExerciseWording wording = wordingFor(exerciseId);
+  final double ratio =
+      math.min(leftDeg, rightDeg) / math.max(leftDeg, rightDeg);
+  final (String smaller, String larger) =
+      leftDeg < rightDeg ? ('left', 'right') : ('right', 'left');
+  // An exercise that goes to each side in turn has directions, not limbs.
+  final bool isDirection = wording.limb == 'side';
+  if (ratio >= _evenSides) {
+    return isDirection
+        ? 'You moved about as far to the left as to the right.'
+        : 'Your left and right ${wording.limbs} moved about the same amount.';
+  }
+  if (ratio >= _clearDifference) {
+    return '${isDirection ? 'You moved a little less to the $smaller than to '
+            'the $larger' : 'Your $smaller ${wording.limb} moved a little less '
+            'than your $larger ${wording.limb}'}, but the difference is too '
+        'small to be certain.';
+  }
+  final String share = ratio < 0.4
+      ? 'less than half as far'
+      : ratio < 0.6
+          ? 'about half as far'
+          : 'about two thirds as far';
+  return isDirection
+      ? 'In this session, you moved $share to the $smaller as to the $larger.'
+      : 'In this session, your $smaller ${wording.limb} moved $share as your '
+          '$larger ${wording.limb}.';
 }
 
 String _subject(String exerciseId, int repetitions) => repetitions == 1
@@ -460,11 +554,15 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
   final ExerciseWording wording = wordingFor(comparison.reference.exerciseId);
   final _Prose overview = _Prose();
   final _Prose limits = _Prose();
+  final String viewTip = 'Keep your '
+      '${wording.limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
+      'in view the whole time. It may help to move the phone farther '
+      'away, set it at about chest height, and have light in front of you.';
   final String headline;
   final String confidenceReason;
   if (comparison.confidence == ConfidenceLevel.insufficient) {
     headline = "Motion Coach couldn't measure this exercise";
-    confidenceReason = "The recording didn't show your movements clearly.";
+    confidenceReason = "The camera couldn't see your movements clearly.";
     overview.add("The camera couldn't see your ${wording.plural} clearly.");
     if (comparison.reasons.contains(ReasonCode.lowSamplingRate)) {
       limits.add(
@@ -474,13 +572,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     }
     if (comparison.reasons.contains(ReasonCode.noFrames) ||
         comparison.reasons.contains(ReasonCode.lowRequiredLandmarkCoverage)) {
-      limits.add(
-        'Keep your '
-        '${wording.limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
-        'in view for the whole recording. It may help to move the phone '
-        'farther away, set it at about chest height, and have light in front '
-        'of you.',
-      );
+      limits.add(viewTip);
     }
     if (comparison.reasons.contains(ReasonCode.poseDiscontinuity)) {
       limits.add(
@@ -492,9 +584,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     final String? likely = comparison.likelyExerciseId;
     headline = 'This looked like a different exercise';
     confidenceReason = "Your movements didn't look like ${wording.plural}.";
-    overview.add(
-      "The movements in this recording didn't look like ${wording.plural}.",
-    );
+    overview.add("These movements didn't look like ${wording.plural}.");
     if (likely != null) {
       overview.add('They looked more like ${wordingFor(likely).plural}.');
     }
@@ -510,22 +600,33 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     headline = "Motion Coach couldn't count any completed repetitions";
     confidenceReason = "The camera could see you, but Motion Coach couldn't "
         'identify a completed repetition.';
-    overview.add(
-      "The camera could see you, but Motion Coach couldn't count any "
-      'completed ${wording.plural}.',
-    );
     if (seen.contains(DiscardReason.oneSideOnly)) {
-      overview.add('Most of the movement was on one side.');
-      limits.add(
-        'This exercise uses both ${wording.limbs} together.',
+      overview.add(
+        'The camera could see you, but most of the movement was on one side.',
       );
+      limits.add('This exercise uses both ${wording.limbs} together.');
     } else if (seen.contains(DiscardReason.tooQuick)) {
-      overview.add('Some movements were too fast to measure.');
+      overview.add(
+        'The camera could see you, but the movements were too fast to count '
+        'reliably.',
+      );
       limits.add(wording.slowerTip);
     } else if (seen.contains(DiscardReason.tooSmall)) {
-      overview.add('Some movements were too small for the camera to count.');
+      overview.add(
+        'The camera could see you, but the movements were too small to count '
+        'reliably.',
+      );
       limits.add(wording.largerTip);
+    } else if (seen.contains(DiscardReason.trackingGap)) {
+      overview.add(
+        'The camera lost sight of you before the movement was finished.',
+      );
+      limits.add(viewTip);
     } else {
+      overview.add(
+        'The camera could see you, but none of the movements looked like a '
+        'complete repetition.',
+      );
       limits.add(
         'Follow the demonstration from the starting position to the end of '
         'the movement and back.',
@@ -827,7 +928,8 @@ final class _ReportBuilder {
     final _Prose prose = _Prose();
     if (_onlyOneDirection) {
       _describeOneDirection(prose);
-    } else if (sides != null && (_sidesDiffer || sideRatio! >= _evenSides)) {
+    } else if (sides != null &&
+        (_canCompareWithin || sideRatio! >= _evenSides)) {
       _describeSides(prose);
     } else {
       return null;
@@ -841,28 +943,20 @@ final class _ReportBuilder {
         'sides.',
       );
 
+  /// The degrees are only in the evidence, because a comparison of the sides
+  /// says more than two angles.
   void _describeSides(_Prose prose) {
     final (double left, double right) = sides!;
-    final String leftDeg = prose.number('left_deg', left);
-    final String rightDeg = prose.number('right_deg', right);
-    if (sideRatio! >= _evenSides) {
-      prose.add('Your range of motion was similar on both sides.');
-    } else {
-      final (String smaller, String larger) =
-          left < right ? ('left', 'right') : ('right', 'left');
-      prose.add(
-        // An exercise that goes to each side in turn has directions, not limbs.
-        wording.limb == 'side'
-            ? 'In this session, your range of motion was smaller to your '
-                '$smaller than to your $larger.'
-            : 'In this session, your $smaller ${wording.limb} moved less than '
-                'your $larger ${wording.limb}.',
+    prose
+      ..number('left_deg', left)
+      ..number('right_deg', right)
+      ..add(
+        sidesSentence(
+          comparison.reference.exerciseId,
+          leftDeg: left,
+          rightDeg: right,
+        ),
       );
-    }
-    prose.add(
-      'The left side moved about $leftDeg degrees, and the right side about '
-      '$rightDeg degrees.',
-    );
   }
 
   ReportSection? _sequence() {
@@ -1121,7 +1215,7 @@ final class _ReportBuilder {
     );
     left(
       DiscardReason.recordingEdge,
-      'the recording started or stopped partway through',
+      'the camera started or stopped partway through',
     );
     left(DiscardReason.oneSideOnly, 'most of the movement was on one side');
     left(
@@ -1143,7 +1237,7 @@ final class _ReportBuilder {
       prose.add(
         'The camera could see you clearly for '
         '${prose.percent('coverage_percent', comparison.coverage)} of the '
-        'recording.',
+        'time.',
       );
     }
     if (!comparison.sidesComparable &&
@@ -1182,8 +1276,7 @@ final class _ReportBuilder {
           'out.';
     }
     if (reasons.contains(ReasonCode.incompleteSessionTracking)) {
-      return "Motion Coach couldn't follow your movements in part of the "
-          'recording.';
+      return "Motion Coach couldn't follow all of your movements.";
     }
     if (reasons.contains(ReasonCode.singleRep) ||
         reasons.contains(ReasonCode.insufficientRepsForSequence)) {
@@ -1245,6 +1338,10 @@ final class _ReportBuilder {
 
   /// The most useful short remark about one repetition.
   String _note(RepetitionComparison rep) {
+    if (comparison.laterality == ExerciseLaterality.bilateralSync &&
+        rep.side != 'both') {
+      return oneSideNote(rep.side, limb: wording.limb);
+    }
     final Set<FormIssue> issues = <FormIssue>{
       for (final FormObservation observation in rep.form) observation.issue,
     };

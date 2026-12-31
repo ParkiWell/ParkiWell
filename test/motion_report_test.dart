@@ -193,14 +193,17 @@ void main() {
       expect(range, lessThan(90));
       expect(find.text("$range% of the guide's"), findsOneWidget);
       expect(
-        find.text(
-          '${rangeSentence(_armRaise, percent: range, repetitions: 4)} '
-          "You don't need to match the guide's full range.",
-        ),
+        find.text(rangeSentence(_armRaise, percent: range, repetitions: 4)),
         findsOneWidget,
       );
       // The one suggestion is also drawn next to the guide.
-      expect(find.text(report.focusPoints.first.tip), findsOneWidget);
+      expect(
+        find.text(
+          '${report.focusPoints.first.tip} A small increase is enough. You '
+          "don't need to match the guide's full range.",
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(MotionPoseCompare), findsOneWidget);
       expect(find.textContaining('not a diagnosis'), findsOneWidget);
       expect(
@@ -248,7 +251,7 @@ void main() {
       final ReportFindings findings = ReportFindings(report);
       for (final MotionMeasure measure in <MotionMeasure>[
         ...findings.main,
-        ?findings.noticed,
+        ...findings.noticed,
         ...findings.others,
       ]) {
         if (measure.text.isNotEmpty) {
@@ -356,12 +359,14 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('Watch repetition 3'));
+      await tester.tap(find.textContaining('Watch repetition 1'));
       await settle(tester);
-      expect(person.seeks.last, Duration(milliseconds: reps[2].startMs - 300));
+      expect(person.seeks.last, Duration(milliseconds: reps[0].startMs - 300));
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
-      expect(find.text('Repetition 3 of 4'), findsOneWidget);
+      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      // The values stand below it, without a judgment.
+      expect(find.textContaining("% of the guide's range, "), findsOneWidget);
 
       await tester.tap(find.text('Half speed'));
       await tester.pump();
@@ -375,9 +380,9 @@ void main() {
           matching: find.byType(GestureDetector),
         ),
       );
-      await tester.tapAt(line.centerLeft + const Offset(1, 0));
+      await tester.tapAt(line.centerRight - const Offset(1, 0));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      expect(find.text('Repetition 4 of 4'), findsOneWidget);
 
       // Reaching the end stops both, and the button offers to play again.
       person.finish();
@@ -391,7 +396,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('Watch repetition 3'));
+      await tester.tap(find.textContaining('Watch repetition 1'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -870,7 +875,8 @@ void main() {
       expect(find.text('7 repetitions completed'), findsOneWidget);
       expect(
         find.textContaining(
-          'Motion Coach could measure $measured of 7 repetitions.',
+          'All 7 repetitions count. Motion Coach could compare $measured of '
+          'them with the guide.',
         ),
         findsOneWidget,
       );
@@ -1165,10 +1171,48 @@ void main() {
       for (final RepetitionComparison rep in comparison.repetitions)
         rep.rangeRatio,
     ];
-    expect(sizes[shows('range')!], sizes.reduce((a, b) => a < b ? a : b));
-    expect(sizes[shows('smaller')!], sizes.reduce((a, b) => a > b ? a : b));
+    // The page states the typical range, so the picture shows it as well.
+    final double typical = comparison.rangeRatio!;
+    for (final String code in const <String>['range', 'smaller']) {
+      final double shown = (sizes[shows(code)!] - typical).abs();
+      expect(
+        sizes.every((double size) => (size - typical).abs() >= shown),
+        isTrue,
+      );
+    }
     expect(shows('sequence'), comparison.repetitions.length - 1);
     expect(shows('switch_sides'), isNull);
+  });
+
+  testWidgets('the picture shows the peak of a session on a running clock', (
+    tester,
+  ) async {
+    // The camera has run for a while before the first pose of a session.
+    const int late = 1700;
+    await openReport(
+      tester,
+      path: '',
+      live: <MotionPoseSample>[
+        for (final MotionPoseSample sample in _smallArmRaises())
+          MotionPoseSample(
+            detection: MotionPoseDetection(
+              timestampMs: sample.detection.timestampMs + late,
+              worldLandmarks: sample.detection.worldLandmarks,
+              normalizedLandmarks: sample.detection.normalizedLandmarks,
+              inferenceMs: 5,
+            ),
+            frameWidth: sample.frameWidth,
+            frameHeight: sample.frameHeight,
+          ),
+      ],
+    );
+    final List<Offset> you = tester
+        .widget<MotionPoseCompare>(find.byType(MotionPoseCompare))
+        .you;
+    double drop(List<Offset> pose) =>
+        (pose[15].dy - pose[11].dy) / (pose[23].dy - pose[11].dy);
+    // At the peak the hands are well above the hips. At rest they are not.
+    expect(drop(you), lessThan(0.7));
   });
 
   test('joints follow the video and hide where nobody was seen', () {

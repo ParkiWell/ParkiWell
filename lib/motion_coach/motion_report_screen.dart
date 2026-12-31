@@ -139,7 +139,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         state == _playbackFor ||
         player == null ||
         state.video == null ||
-        !state.report.hasMeasurements) {
+        state.report.repetitions.isEmpty) {
       return;
     }
     _playback?.dispose();
@@ -356,7 +356,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       explanation: switch (state.hiddenPart) {
         final MotionBodyPart part
             when report.confidence == ConfidenceLevel.insufficient =>
-          "Motion Coach couldn't see ${missedPart(part)} well enough to count.",
+          "The camera couldn't see ${missedPart(part)} well enough.",
         _ => report.overview.text,
       },
       advice: <String>[
@@ -422,7 +422,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           'Motion Coach analyzed only the first '
               '${MotionVideoAnalyzer.maximumDuration.inMinutes} minutes of the '
               'video.',
-        if (_countNote(state) case final String note) note,
         // Advice about the camera helps only when it saw too little.
         if (framing &&
             state.result.reasonCodes.contains(
@@ -430,16 +429,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
             ))
           ?framingAdvice(state.framingProblem, state.exercise),
       ];
-
-  /// Explains a count that is higher than the one the person saw while moving.
-  String? _countNote(MotionReportReady state) {
-    final int live = widget.request.countedRepetitions;
-    final int measured = state.report.repetitions.length;
-    return live == 0 || measured <= live
-        ? null
-        : 'Your recording shows $measured repetitions. The live count was '
-              '$live.';
-  }
 }
 
 /// An earlier report, opened from the history.
@@ -469,7 +458,7 @@ class StoredMotionReportScreen extends StatelessWidget {
         onPractice: exercise == null
             ? null
             : () => practiceAgain(context, exercise, history: history),
-        caption: "Recordings aren't kept, so this report has no video.",
+        caption: "Videos aren't kept, so this report has none.",
         onDelete: () async {
           final bool deleted = await confirmDeleteReport(
             context,

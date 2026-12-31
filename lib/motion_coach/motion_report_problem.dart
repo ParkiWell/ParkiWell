@@ -58,6 +58,7 @@ class MotionReportProblem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final String view = partsInView(exercise);
     return AppPage(
       title: exercise.shortTitle,
       body: MotionScreenScroll(
@@ -112,7 +113,11 @@ class MotionReportProblem extends StatelessWidget {
               MotionReportFraming(
                 exercise: exercise,
                 lines: <String>[
-                  'Keep ${partsInView(exercise)} in view.',
+                  if (!<String>[
+                    explanation,
+                    ...advice,
+                  ].any((String line) => line.contains(view)))
+                    'Keep $view in view.',
                   exercise.setupHint,
                   'Put the phone on a stable surface, with light in front of '
                       'you.',
