@@ -190,8 +190,8 @@ void main() {
       find.text('3\u00A0to\u00A05\u00A0repetitions · Chair'),
       findsNWidgets(3),
     );
-    expect(find.text('Counts and compares'), findsNWidgets(3));
-    expect(find.text('Without the camera'), findsNothing);
+    expect(find.text('Counts reps and gives feedback'), findsNWidgets(3));
+    expect(find.text('Practice without the camera'), findsNothing);
 
     // A list ignores touches for a moment after it appears.
     await tester.pump(const Duration(seconds: 1));
@@ -201,7 +201,7 @@ void main() {
     expect(find.text('Arms'), findsNothing);
     expect(find.text('Leg curls'), findsOneWidget);
     expect(find.text('Side leg raises'), findsOneWidget);
-    expect(find.text('Without the camera'), findsNWidgets(2));
+    expect(find.text('Practice without the camera'), findsNWidgets(2));
   });
 
   testWidgets(
@@ -222,7 +222,7 @@ void main() {
       final List<String> order = <String>[
         'Shown from the side. Face your phone.',
         'Knee raises',
-        'Standing · 4 to 8 repetitions · Chair to hold',
+        'Standing · 4 to 8 repetitions · Chair for support',
         'Stand beside a stable chair and hold its back.',
         'Lift one knee toward hip height. Lower your foot to the floor, then '
             'lift the other knee.',

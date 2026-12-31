@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preview.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
-import 'package:parkiwell/screens/setup_coach_preview.dart';
 import 'package:parkiwell/screens/setup_records_vault.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
@@ -410,7 +410,7 @@ void main() {
           await check(
             'Meet Motion Coach',
             'Motion Coach uses',
-            picture: SetupCoachPreview,
+            picture: MotionCoachPreview,
           );
           for (final action in ['Continue', 'Skip for now', 'Continue']) {
             await tapText(tester, action);

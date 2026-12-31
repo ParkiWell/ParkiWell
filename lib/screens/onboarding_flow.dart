@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
+import '../motion_coach/motion_coach_preview.dart';
 import '../Recovery/recovery_data.dart' show exerciseCountRule;
 import '../profile/care_focus_view.dart' show PriorityChoices, careFocusWords;
 import '../services/care_focus.dart';
@@ -25,7 +26,6 @@ import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
 import '../widgets/weekly_goal.dart';
 import 'account_screen.dart';
-import 'setup_coach_preview.dart';
 import 'setup_records_vault.dart';
 
 /// The stages of setup, in order. [account] is a side path from [welcome]
@@ -559,7 +559,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Widget _buildCoach() {
     final height = _coachPicture;
     return _buildQuestion(
-      picture: height == 0 ? null : SetupCoachPreview(height: height),
+      picture: height == 0 ? null : MotionCoachPreview(height: height),
       title: 'Meet Motion Coach',
       detail:
           "Motion Coach uses your phone's camera to count repetitions and "
