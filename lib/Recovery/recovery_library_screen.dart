@@ -234,8 +234,10 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     final shown = Semantics(
       container: true,
       liveRegion: true,
+      // The page itself says so below. A screen reader hears it right away.
+      label: count == 0 ? 'No matching videos' : null,
       child: MetadataLine([
-        videoCount(count),
+        if (count > 0) videoCount(count),
         // A line ends between two choices and not inside one.
         for (final choice in choices)
           large ? choice : choice.replaceAll(' ', '\u00A0'),
