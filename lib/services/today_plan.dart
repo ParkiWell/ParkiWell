@@ -221,7 +221,8 @@ class DoseDay {
   const DoseDay({required this.day, required this.doses});
 
   /// The state of one of [doses] at [now]. The words agree with the lists of
-  /// doses: a dose without a record is "Scheduled" until it is overdue.
+  /// doses: a dose without a record is "Scheduled" until it is overdue. One
+  /// without a set time can be taken until its day ends.
   DoseState stateOf(PlannedDose dose, DateTime now) =>
       switch (dose.phaseAt(now)) {
         DosePhase.taken => DoseState.taken,
@@ -229,7 +230,9 @@ class DoseDay {
         DosePhase.overdue => DoseState.notRecorded,
         DosePhase.due || DosePhase.later => DoseState.scheduled,
         DosePhase.anytime =>
-          day.isAfter(now) ? DoseState.scheduled : DoseState.notRecorded,
+          now.isBefore(_addDays(day, 1))
+              ? DoseState.scheduled
+              : DoseState.notRecorded,
       };
 
   /// The states of all [doses], in the order in which a chart stacks them.

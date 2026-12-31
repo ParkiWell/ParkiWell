@@ -613,13 +613,14 @@ void main() {
       expect(statesOn(23, const []), hasLength(2));
     });
 
-    test('a medication without times is open today and scheduled later', () {
+    test('a medication without times is open until its day ends', () {
       final week = plan(
         schedule: [
           ['Vitamin D', '', 'Everyday'],
         ],
       ).doseWeek;
-      expect(week[2].statesAt(at(9)), [DoseState.notRecorded]);
+      expect(week[2].statesAt(at(23, 59)), [DoseState.scheduled]);
+      expect(week[2].statesAt(at(0, 0, 24)), [DoseState.notRecorded]);
       expect(week[3].statesAt(at(9)), [DoseState.scheduled]);
     });
   });
