@@ -14,6 +14,7 @@ import 'services/tutorial_service.dart';
 import 'singleton.dart';
 import 'theme/app_icons.dart';
 import 'theme/app_theme.dart';
+import 'utils/haptic_utils.dart';
 import 'widgets/accessibility_scope.dart';
 import 'widgets/app_page.dart';
 import 'widgets/liquid_glass.dart';
@@ -79,6 +80,14 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   /// so its scroll position and loaded content survive a tab change.
   late final Set<AppTab> _openedTabs = {_current};
 
+  /// The scroll view that each tab shows.
+  final Map<AppTab, ScrollController> _scrolls = {
+    for (final tab in AppTab.values) tab: ScrollController(),
+  };
+
+  /// Runs for a moment after a tab has opened.
+  Timer? _justOpened;
+
   /// Health is large, and building it takes long enough to see, so it is
   /// built early while nothing moves. Practice and Community wait for a visit
   /// because they contact YouTube and the community server.
@@ -113,13 +122,35 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _earlyBuild?.cancel();
+    _justOpened?.cancel();
+    for (final scroll in _scrolls.values) {
+      scroll.dispose();
+    }
     _tabFade.dispose();
     singleton.removeListener(_onSingletonPageChange);
     super.dispose();
   }
 
-  void _onTabTapped(int index) =>
-      _select(AppTab.values[index], syncSingleton: true);
+  void _onTabTapped(int index) {
+    final tab = AppTab.values[index];
+    tab == _current ? _returnToTop() : _select(tab, syncSingleton: true);
+  }
+
+  /// Scrolls the shown tab back to its title. The second tap of a tremor also
+  /// lands on the tab that the first one opened, and must not lose its place.
+  void _returnToTop() {
+    if (_justOpened?.isActive ?? false) return;
+    final scroll = _scrolls[_current]!;
+    if (!scroll.hasClients) return;
+    HapticUtils.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      scroll.jumpTo(0);
+    } else {
+      unawaited(
+        scroll.animateTo(0, duration: AppMotion.slow, curve: AppMotion.curve),
+      );
+    }
+  }
 
   bool _lastSeenPersistenceFailed = false;
 
@@ -139,20 +170,11 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     }
   }
 
-  String _appBarTitle() {
-    return _current == AppTab.home ? _timeGreeting() : _tabs[_current]!.label;
-  }
-
-  /// The Home title. It holds no name, so it fits the bar at large text sizes.
-  String _timeGreeting() => switch (DateTime.now().hour) {
-    >= 5 && < 12 => 'Good morning',
-    >= 12 && < 17 => 'Good afternoon',
-    _ => 'Good evening',
-  };
-
   void _select(AppTab tab, {required bool syncSingleton}) {
     if (tab == _current) return;
 
+    _justOpened?.cancel();
+    _justOpened = Timer(kTouchSettle, () {});
     setState(() {
       _previous = _current;
       _tabTransitionMovesForward = tab.index > _current.index;
@@ -242,45 +264,49 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
       // The canvas sits behind the whole Scaffold, so its glow runs under
       // the title with no seam.
       child: AmbientCanvas(
-        child: Scaffold(
-          resizeToAvoidBottomInset: false,
-          backgroundColor: Colors.transparent,
-          // The body runs under both bars. Scaffold reports their extents to
-          // the tabs as MediaQuery padding.
-          extendBody: true,
-          appBar: PreferredSize(
-            preferredSize: topBarLimit(context),
-            child: _buildTopBar(),
-          ),
-          // Content dissolves under the title and runs behind the tab bar,
-          // where the glass refracts it.
-          body: FocusTraversalGroup(child: BelowTopBar(child: _buildBody())),
-          bottomNavigationBar: FocusTraversalGroup(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    for (final alpha in solid ? _solidScrim : _glassScrim)
-                      colors.background.withValues(alpha: alpha),
-                  ],
-                  stops: solid ? const [0, 0.36, 1] : const [0, 0.42, 0.86, 1],
+        // A tap on the status bar of an iPhone returns this scroll view to the
+        // top.
+        child: PrimaryScrollController(
+          controller: _scrolls[_current]!,
+          child: Scaffold(
+            resizeToAvoidBottomInset: false,
+            backgroundColor: Colors.transparent,
+            // The body runs behind the tab bar, where the glass refracts it.
+            // Scaffold reports the height of the bar to the tabs as MediaQuery
+            // padding.
+            extendBody: true,
+            body: FocusTraversalGroup(child: _buildBody()),
+            bottomNavigationBar: FocusTraversalGroup(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      for (final alpha in solid ? _solidScrim : _glassScrim)
+                        colors.background.withValues(alpha: alpha),
+                    ],
+                    stops: solid
+                        ? const [0, 0.36, 1]
+                        : const [0, 0.42, 0.86, 1],
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  14,
-                  12,
-                  _tabBarBottomGap(media),
-                ),
-                child: SettleTouches.afterReturn(
-                  child: LiquidTabBar(
-                    tabs: [for (final tab in AppTab.values) _tabs[tab]!],
-                    currentIndex: _current.index,
-                    onSelected: _onTabTapped,
-                    itemKeys: [for (final tab in AppTab.values) _tabKeys[tab]!],
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    14,
+                    12,
+                    _tabBarBottomGap(media),
+                  ),
+                  child: SettleTouches.afterReturn(
+                    child: LiquidTabBar(
+                      tabs: [for (final tab in AppTab.values) _tabs[tab]!],
+                      currentIndex: _current.index,
+                      onSelected: _onTabTapped,
+                      itemKeys: [
+                        for (final tab in AppTab.values) _tabKeys[tab]!,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -292,7 +318,7 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
   }
 
   Widget _buildBody() {
-    final tabs = _buildTabs();
+    final tabs = TabFrame(child: _buildTabs());
     if (!singleton.localPersistenceFailed) return tabs;
 
     final media = MediaQuery.of(context);
@@ -328,31 +354,13 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
           ),
         ),
         Expanded(
-          // The warning already clears the top bar.
+          // The warning already clears the status bar.
           child: MediaQuery(
             data: media.copyWith(padding: media.padding.copyWith(top: 0)),
             child: tabs,
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildTopBar() {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-
-    return AnimatedSwitcher(
-      duration: reduceMotion ? Duration.zero : AppMotion.standard,
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      // The outgoing title leaves at once so two titles never overlap.
-      layoutBuilder: (currentChild, _) =>
-          currentChild ?? const SizedBox.shrink(),
-      child: AppTopBar(
-        key: ValueKey<AppTab>(_current),
-        large: true,
-        title: _appBarTitle(),
-      ),
     );
   }
 
@@ -370,7 +378,10 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
               isCurrent: tab == _current,
               isLeaving: tab == _previous && tab != _current,
               movesForward: _tabTransitionMovesForward,
-              child: _tabWidgets[tab]!,
+              child: PrimaryScrollController(
+                controller: _scrolls[tab]!,
+                child: _tabWidgets[tab]!,
+              ),
             ),
       ],
     );

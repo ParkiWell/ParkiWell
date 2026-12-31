@@ -73,44 +73,76 @@ class RecordChanges {
     _notify();
   }
 
-  /// Saves a new symptom entry. Returns its id, or null when it was not saved.
-  Future<String?> saveLog(String time, String symptom, String severity) async {
+  /// Saves symptom entries that were logged together, under the ids that the
+  /// caller chose: all of them, or none when it returns false.
+  ///
+  /// An entry that exists is replaced, so a retry with the same ids adds nothing
+  /// twice. The id of a deleted entry cannot be used again, because the account
+  /// keeps it as deleted. Entries belong together when they have the same time:
+  /// see `groupByTime`.
+  Future<bool> saveLogs(Map<String, SymptomRow> entries) async {
     try {
-      final logId = _uuid.v4();
-      final payload = <String, dynamic>{
-        'time': time,
-        'symptom': symptom,
-        'severity': severity,
-      };
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.upsert,
-        payload: payload,
-      );
-
-      final entry = SymptomRow.of(
-        time: time,
-        symptom: symptom,
-        severity: severity,
-      );
-      // An account that was loaded while the queue was written has already
-      // added the entry from it.
-      final index = _records.logIDs.indexOf(logId);
-      if (index < 0) {
-        _records.log.add(entry);
-        _records.logIDs.add(logId);
-      } else {
-        _records.log[index] = entry;
+      await _queue.addAll([
+        for (final MapEntry(key: id, value: row) in entries.entries)
+          _queue.upsert(SyncEntityType.log, id, {
+            'time': row.time,
+            'symptom': row.symptom,
+            'severity': row.severity,
+          }),
+      ]);
+      for (final MapEntry(key: id, value: row) in entries.entries) {
+        // The list can change while the queue is written, and an account that
+        // was loaded meanwhile has already added a new entry from it.
+        final index = _records.logIDs.indexOf(id);
+        if (index < 0) {
+          _records.log.add(row);
+          _records.logIDs.add(id);
+        } else {
+          _records.log[index] = row;
+        }
       }
       _records.sortTime();
       await _stored();
-      return logId;
+      return true;
     } catch (e, stackTrace) {
-      _logger.error('Error saving log', e, stackTrace);
-      return null;
+      _logger.error('Error saving symptom entries', e, stackTrace);
+      return false;
     }
+  }
+
+  /// Deletes the entries with these [ids]: all that are still here, or none when
+  /// it returns false. It is also false when all of them are gone already.
+  Future<bool> deleteLogs(Set<String> ids) async {
+    try {
+      final here = ids.where(_records.logIDs.contains).toList();
+      if (here.isEmpty) return false;
+      await _queue.addAll([
+        for (final id in here) _queue.deletion(SyncEntityType.log, id),
+      ]);
+      for (final id in here) {
+        // The list can change while the queue is written.
+        final index = _records.logIDs.indexOf(id);
+        if (index < 0) continue;
+        _records.log.removeAt(index);
+        _records.logIDs.removeAt(index);
+      }
+      await _stored();
+      return true;
+    } catch (e, stackTrace) {
+      _logger.error('Error deleting symptom entries', e, stackTrace);
+      return false;
+    }
+  }
+
+  /// Saves a new symptom entry. Returns its id, or null when it was not saved.
+  Future<String?> saveLog(String time, String symptom, String severity) async {
+    final id = _uuid.v4();
+    final entry = SymptomRow.of(
+      time: time,
+      symptom: symptom,
+      severity: severity,
+    );
+    return await saveLogs({id: entry}) ? id : null;
   }
 
   /// Update an existing log entry
@@ -122,65 +154,14 @@ class RecordChanges {
     String time,
     String symptom,
     String severity,
-  ) async {
-    try {
-      if (!_records.logIDs.contains(logId)) return false;
-
-      final payload = <String, dynamic>{
-        'time': time,
-        'symptom': symptom,
-        'severity': severity,
-      };
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.upsert,
-        payload: payload,
-      );
-
-      // The list can change while the queue is written.
-      final index = _records.logIDs.indexOf(logId);
-      if (index >= 0) {
-        _records.log[index] = SymptomRow.of(
-          time: time,
-          symptom: symptom,
-          severity: severity,
-        );
-        _records.sortTime();
-      }
-      await _stored();
-      return true;
-    } catch (e, stackTrace) {
-      _logger.error('Error updating log', e, stackTrace);
-      return false;
-    }
-  }
+  ) async =>
+      _records.logIDs.contains(logId) &&
+      await saveLogs({
+        logId: SymptomRow.of(time: time, symptom: symptom, severity: severity),
+      });
 
   /// Delete a log entry by its stable ID (see [updateLogEntryById]).
-  Future<bool> deleteLogById(String logId) async {
-    try {
-      if (!_records.logIDs.contains(logId)) return false;
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.delete,
-      );
-
-      // The list can change while the queue is written.
-      final index = _records.logIDs.indexOf(logId);
-      if (index >= 0) {
-        _records.log.removeAt(index);
-        _records.logIDs.removeAt(index);
-      }
-      await _stored();
-      return true;
-    } catch (e, stackTrace) {
-      _logger.error('Error deleting log', e, stackTrace);
-      return false;
-    }
-  }
+  Future<bool> deleteLogById(String logId) => deleteLogs({logId});
 
   /// Adds a medication. Returns its id, or null when it was not saved.
   ///
@@ -263,8 +244,9 @@ class RecordChanges {
   /// Changes a medication. It is found by its stable ID, see
   /// [updateLogEntryById].
   ///
-  /// New days and times apply to the whole day when none of its doses is
-  /// recorded. Otherwise [start] decides, and see [asksWhenTimesStart].
+  /// When a dose of today is recorded, [start] decides from when new days and
+  /// times apply, and see [asksWhenTimesStart]. For the other case, see
+  /// [unrecordedChangeStart].
   Future<bool> updateScheduleEntryById(
     String scheduleId,
     String medName,
@@ -285,7 +267,7 @@ class RecordChanges {
         days: days,
         times: doseTimes,
         from: last == null
-            ? DateTime(at.year, at.month, at.day)
+            ? unrecordedChangeStart(row, at, days: days, times: doseTimes)
             : start == NewTimesStart.tomorrow
             ? DateTime(at.year, at.month, at.day + 1)
             : scheduleStart(at, times: doseTimes, lastRecorded: last),
@@ -505,13 +487,14 @@ class RecordChanges {
   }
 
   Duration _repeatWindow(String scheduleId, DateTime? slot) {
-    if (slot == null) {
-      return doseRepeatWindow - const Duration(microseconds: 1);
-    }
     final index = _records.scheduleIDs.indexOf(scheduleId);
-    return repeatWindowOf(
-      index < 0 ? '' : MedicationRow(_records.schedule[index]).times,
-    );
+    final times = index < 0
+        ? ''
+        : MedicationRow(_records.schedule[index]).times;
+    // Without set times, nothing says how far apart the doses are.
+    return slot == null && !hasSetTimes(times)
+        ? doseRepeatWindow - const Duration(microseconds: 1)
+        : repeatWindowOf(times);
   }
 
   /// Notes that the dose of [slot] is the one that is already recorded near it,
@@ -523,13 +506,14 @@ class RecordChanges {
   ///
   /// Returns null when the other record cannot be this dose: it belongs to
   /// another dose of the schedule, or this one is due long after it. The dose
-  /// then stays without a record. [now], [time], and [savedTogether] are the
-  /// ones that [recordDose] was asked with.
+  /// then stays without a record. [now], [time], [day], and [savedTogether] are
+  /// the ones that [recordDose] was asked with.
   Future<DoseWrite?> keepOneDose(
     String scheduleId, {
     required DateTime now,
     required DateTime time,
     DateTime? slot,
+    DateTime? day,
     Set<String> savedTogether = const {},
   }) async {
     final index = _records.scheduleIDs.indexOf(scheduleId);
@@ -564,7 +548,7 @@ class RecordChanges {
     );
     if (isUsed) return null;
 
-    final scheduledAt = slot ?? unscheduledDoseTime(time);
+    final scheduledAt = slot ?? unscheduledDoseTime(time, day: day);
     return _guardDose('$scheduleId@$slot', () {
       final cleared = _clearedEventAt(scheduleId, scheduledAt);
       return _writeDoseEvent({
@@ -616,10 +600,10 @@ class RecordChanges {
 
   /// Records a dose that has no record yet.
   ///
-  /// [slot] is its scheduled time. Without one, the dose is outside the
-  /// schedule and becomes a record of its own. [takenAt] is [now] unless the
-  /// person gave another time. An existing record is never changed: see
-  /// [changeDose].
+  /// [slot] is its scheduled time. Without one, the dose becomes a record of its
+  /// own, which belongs to [day]. Without a [day] either, it is one more dose and
+  /// belongs to the day it was taken on. [takenAt] is [now] unless the person
+  /// gave another time. An existing record is never changed: see [changeDose].
   ///
   /// A dose near one that is already recorded as taken needs [isConfirmed].
   /// [savedTogether] has the events of the same answer, which do not count as
@@ -629,6 +613,7 @@ class RecordChanges {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
+    DateTime? day,
     DateTime? takenAt,
     bool isConfirmed = false,
     Set<String> savedTogether = const {},
@@ -640,15 +625,15 @@ class RecordChanges {
       return _refused(DoseResult.futureTime);
     }
     final name = MedicationRow(_records.schedule[index]).name;
-    if (slot == null &&
-        mark == DoseMark.skipped &&
-        _isSkippedNear(scheduleId, time)) {
-      return _refused(DoseResult.recordedNearby);
-    }
-    final scheduledAt = slot ?? unscheduledDoseTime(time);
+    final scheduledAt = slot ?? unscheduledDoseTime(time, day: day);
     final records = _records.doses.of(scheduleId);
     if (recordOfSlot(scheduledAt, records, now: now) != null) {
       return _refused(DoseResult.alreadyRecorded);
+    }
+    if (slot == null &&
+        mark == DoseMark.skipped &&
+        _isSkippedNear(scheduleId, scheduledAt)) {
+      return _refused(DoseResult.recordedNearby);
     }
     final cleared = _clearedEventAt(scheduleId, scheduledAt);
     if (mark == DoseMark.taken && !isConfirmed) {

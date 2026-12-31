@@ -15,9 +15,8 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
-import '../widgets/app_page.dart' show kTopFadeExtent;
+import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'password_reset_sheet.dart';
@@ -38,16 +37,12 @@ class AccountScreen extends StatefulWidget {
   final VoidCallback? onComplete;
   final VoidCallback? onBack;
 
-  /// False when the host already paints a backdrop behind this screen.
-  final bool paintCanvas;
-
   const AccountScreen({
     super.key,
     this.startInSignIn = false,
     this.displayName,
     this.onComplete,
     this.onBack,
-    this.paintCanvas = true,
   });
 
   static int _openCount = 0;
@@ -425,58 +420,19 @@ class _AccountScreenState extends State<AccountScreen> {
           defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
-  Widget build(BuildContext context) {
-    final page = Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final side = math.max(
-              AppSpace.gutter,
-              (box.maxWidth - _maxWidth) / 2,
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The way back stays in view above a long form.
-                Padding(
-                  padding: EdgeInsets.fromLTRB(side, AppSpace.s2, side, 0),
-                  child: GlassIconButton(
-                    icon: AppIcons.back,
-                    tooltip: 'Go back',
-                    onPressed:
-                        widget.onBack ?? () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-                Expanded(
-                  child: EdgeFade(
-                    top: kTopFadeExtent,
-                    topLength: kTopFadeExtent,
-                    child: LayoutBuilder(
-                      builder: (context, view) => SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          side,
-                          AppSpace.s6,
-                          side,
-                          MediaQuery.paddingOf(context).bottom +
-                              AppSpace.section,
-                        ),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        child: _buildContent(context, view.maxHeight),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+  Widget build(BuildContext context) => AppPage(
+    title: _isSignUp ? 'Create an account' : 'Sign in',
+    onBack: widget.onBack,
+    body: ContentColumn(
+      maxWidth: _maxWidth + AppSpace.gutter * 2,
+      child: LayoutBuilder(
+        builder: (context, view) => PageScroll(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: _buildContent(context, view.maxHeight),
         ),
       ),
-    );
-    return widget.paintCanvas ? AmbientCanvas(child: page) : page;
-  }
+    ),
+  );
 
   Widget _buildContent(BuildContext context, double viewHeight) {
     final colors = context.colors;
@@ -486,21 +442,12 @@ class _AccountScreenState extends State<AccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            _isSignUp ? 'Create an account' : 'Welcome back',
-            style: textTheme.headlineLarge,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'Back up your health records and participate in the '
-                    'community. Any records already on this device will be '
-                    'transferred to your account.'
-              : 'Sign in to access your backed-up records. Any records already '
-                    'on this device will be added to your account.',
+              ? 'Back up your health records and join the community. Any '
+                    'records already on this device will be backed up too.'
+              : 'Sign in to see your backed-up records. Any records already on '
+                    'this device will be added to your account.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpace.s6),
@@ -515,9 +462,9 @@ class _AccountScreenState extends State<AccountScreen> {
             icon: AppIcons.cloudOff,
             title: "Accounts aren't available",
             lines: [
-              'This version of ParkiWell does not support accounts. You can '
-                  'use everything except online backup and community posts, '
-                  'and your records are stored on this device.',
+              "This version of ParkiWell doesn't support accounts. Your "
+                  'records are stored on this device, and you can use '
+                  'everything except online backup and community posts.',
             ],
           )
         else if (!_hasConsent) ...[
@@ -525,7 +472,9 @@ class _AccountScreenState extends State<AccountScreen> {
             const StatusCard(
               tone: StatusTone.done,
               title: 'One more step',
-              lines: ['Read this and agree to finish signing in.'],
+              lines: [
+                'Review the information below and agree to finish signing in.',
+              ],
               isLive: true,
             ),
             const SizedBox(height: AppSpace.s6),
@@ -793,7 +742,7 @@ class _AccountScreenState extends State<AccountScreen> {
           liveRegion: true,
           child: Text(
             _waitingForGoogle
-                ? 'Finish signing in with Google. You will return to ParkiWell '
+                ? "Finish signing in with Google. You'll come back to ParkiWell "
                       'automatically.'
                 : 'Signing in…',
             textAlign: TextAlign.center,

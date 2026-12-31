@@ -46,6 +46,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('open an earlier result'), findsOneWidget);
     expect(find.textContaining("Parkinson's disease"), findsOneWidget);
+    for (final item in [
+      'The scores of the session',
+      'The number of exercises and repetitions',
+      'Your previous score for the same routine',
+      'Your name, images, and video',
+    ]) {
+      expect(find.text(item), findsOneWidget);
+    }
     await tester.tap(find.text("Don't allow"));
     await tester.pumpAndSettle();
     expect(coaching.aiSummaryEnabled, isFalse);

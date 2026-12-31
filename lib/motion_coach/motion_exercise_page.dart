@@ -8,38 +8,45 @@ import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart'
-    show GroupedRow, GroupedSection, kAppTopBarHeight;
+import '../widgets/app_page.dart' show GroupedRow, GroupedSection;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
+import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart' show motionContentMaxWidth, motionStageBlue;
+import 'motion_cue_speaker.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_feedback_copy.dart';
+import 'motion_exercise_instructions.dart';
+import 'motion_instructor_clip.dart';
 import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
 import 'motion_report_launcher.dart';
 import 'motion_score.dart' show sessionTimeLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
 
-/// One exercise: what it is, how it looks, how to set up, and how to start.
+/// One exercise: how it looks, how to do it, how to set up, and how to start.
 ///
 /// The camera is the main way, and the exercise can also be done without it.
-/// The last session, what is measured, and the analysis of a video follow.
+/// Nothing on this page starts or continues by itself except the figure. The
+/// last session, what is measured, the analysis of a video, and the clip of an
+/// instructor follow.
 class MotionExercisePage extends StatefulWidget {
   const MotionExercisePage({
     super.key,
     required this.exercise,
     this.library,
     this.history,
+    this.speaker,
   });
 
   final MotionExerciseDefinition exercise;
   final MotionReferenceLibrary? library;
   final MotionSessionHistory? history;
+
+  /// Replaces the voice of the instructions in tests.
+  final MotionCueSpeaker? speaker;
 
   @override
   State<MotionExercisePage> createState() => _MotionExercisePageState();
@@ -50,6 +57,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       widget.library ?? MotionReferenceLibrary.shared;
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
+  final ScrollController _scroll = ScrollController();
   ReferenceMotion? _reference;
   bool _busy = false;
 
@@ -59,6 +67,12 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   void initState() {
     super.initState();
     unawaited(_loadReference());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _loadReference() async {
@@ -75,8 +89,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     }
   }
 
-  /// Runs [open] with the demonstration stopped, so no video decodes under
-  /// the camera or a picker.
+  /// Runs [open] with the figure, the voice, and the clip stopped, so nothing
+  /// moves, speaks, or decodes under the camera or a picker.
   Future<void> _leaveFor(Future<void> Function() open) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -88,91 +102,113 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final heroHeight =
-        (media.size.height * (usesLargeText(context) ? 0.24 : 0.28)).clamp(
-          180.0,
-          420.0,
-        );
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: context.colors.background,
-        body: Column(
-          children: [
-            Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  _hero(heroHeight, media.padding.top),
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: motionContentMaxWidth,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpace.gutter,
-                            AppSpace.s3,
-                            AppSpace.gutter,
-                            AppSpace.s6,
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: context.colors.background,
+      body: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                SingleChildScrollView(
+                  controller: _scroll,
+                  child: Column(
+                    children: [
+                      _stage(context),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: motionContentMaxWidth,
                           ),
-                          child: _details(context),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpace.gutter,
+                              AppSpace.s3,
+                              AppSpace.gutter,
+                              AppSpace.s6,
+                            ),
+                            child: _details(context),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                _bar(context),
+              ],
             ),
-            ActionDock(maxWidth: motionContentMaxWidth, child: _actions()),
-          ],
+          ),
+          ActionDock(maxWidth: motionContentMaxWidth, child: _actions()),
+        ],
+      ),
+    ),
+  );
+
+  static const BorderRadius _lowerCorners = BorderRadius.vertical(
+    bottom: Radius.circular(AppRadius.hero),
+  );
+
+  /// The demonstration, which begins under the clock and scrolls away.
+  Widget _stage(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // The two still pictures of Reduce Motion reach under the back button.
+    final belowButton = media.disableAnimations ? AppSpace.target : 0.0;
+    return ClipRRect(
+      borderRadius: _lowerCorners,
+      child: ColoredBox(
+        color: motionStageBlue,
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: media.padding.top + AppSpace.s2 + belowButton,
+            ),
+            child: MotionFigurePlayer(
+              exercise: _exercise,
+              height:
+                  (media.size.height * (usesLargeText(context) ? 0.24 : 0.28) -
+                          belowButton / 2)
+                      .clamp(150.0, 420.0),
+              playing: !_busy,
+              coveredCorner: AppSpace.target,
+            ),
+          ),
         ),
       ),
     );
   }
 
-  /// The picture, which scrolls down to a bar that keeps the way back in
-  /// reach and the text clear of the clock.
-  Widget _hero(double height, double topInset) => SliverAppBar(
-    pinned: true,
-    automaticallyImplyLeading: false,
-    expandedHeight: height - topInset,
-    toolbarHeight: kAppTopBarHeight,
-    backgroundColor: motionStageBlue,
-    surfaceTintColor: Colors.transparent,
-    scrolledUnderElevation: 0,
-    systemOverlayStyle: SystemUiOverlayStyle.light,
-    clipBehavior: Clip.antiAlias,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        bottom: Radius.circular(AppRadius.hero),
+  /// The way back, which stays in reach. Its ground has the color of the stage
+  /// and appears with the first scroll, so the clock never lies on text.
+  Widget _bar(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    top: 0,
+    child: ListenableBuilder(
+      listenable: _scroll,
+      builder: (context, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: _scroll.hasClients && _scroll.offset > 0
+              ? motionStageBlue
+              : null,
+          borderRadius: _lowerCorners,
+        ),
+        child: child,
       ),
-    ),
-    titleSpacing: AppSpace.s4,
-    title: Align(
-      alignment: Alignment.centerLeft,
-      child: GlassIconButton(
-        icon: AppIcons.back,
-        tooltip: 'Back',
-        onPressed: () => Navigator.of(context).maybePop(),
-      ),
-    ),
-    flexibleSpace: FlexibleSpaceBar(
-      background: Semantics(
-        image: true,
-        label: 'Demonstration of ${_exercise.shortTitle}',
-        child: Padding(
-          // A figure needs space around it. A clip fills the picture.
-          padding: _exercise.demoVideoAsset == null
-              ? EdgeInsets.only(top: topInset + 8, bottom: 8)
-              : EdgeInsets.zero,
-          child: MotionReferenceView(
-            exercise: _exercise,
-            library: _library,
-            playing: !_busy,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.s4,
+          MediaQuery.paddingOf(context).top + AppSpace.s2,
+          AppSpace.s4,
+          AppSpace.s2,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GlassIconButton(
+            icon: AppIcons.back,
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
         ),
       ),
@@ -185,17 +221,29 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_exercise.viewNote case final note?) ...[
+          Text(note, style: text.bodyMedium),
+          const SizedBox(height: AppSpace.s3),
+        ],
         Semantics(
           header: true,
           child: WholeWordText(_exercise.shortTitle, style: text.headlineLarge),
         ),
         const SizedBox(height: AppSpace.s1),
-        MetadataLine([
-          _exercise.postureLabel,
-          ..._exercise.rowFacts,
-        ], style: text.bodyLarge),
+        MetadataLine(_exercise.facts, style: text.bodyMedium),
         const SizedBox(height: AppSpace.s4),
-        Text(_exercise.instructions, style: text.bodyLarge),
+        MotionExerciseText(exercise: _exercise),
+        const SizedBox(height: AppSpace.s1),
+        MotionListenButton(
+          exercise: _exercise,
+          isEnabled: !_busy,
+          speaker: widget.speaker,
+        ),
+        // Two buttons of this size would cover half of a small screen.
+        if (!_docksBoth) ...[
+          const SizedBox(height: AppSpace.s2),
+          _withoutCamera(),
+        ],
         gap,
         const SectionHeading(title: 'Set up'),
         const SizedBox(height: AppSpace.heading),
@@ -230,8 +278,11 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               ],
               if (_exercise.demoVideoAsset != null)
                 MotionDisclosure.titled(
-                  'About the demonstration',
-                  child: const SourceCredit(motionClipSource),
+                  'Watch an instructor',
+                  child: MotionInstructorClip(
+                    exercise: _exercise,
+                    playing: !_busy,
+                  ),
                 ),
             ],
           ),
@@ -243,12 +294,12 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   /// What the person needs, where to put the phone, and what it has to see.
   List<String> get _setup => [
     if (_exercise.isMeasurable) ...[
-      'You need ${_exercise.equipment} and a place where your phone can stand '
-          'safely.',
+      'You need ${_exercise.equipment.phrase} and a place where your phone can '
+          'stand safely.',
+      ?_exercise.framing,
       _exercise.setupHint,
-      'Keep ${partsInView(_exercise)} in view.',
     ] else
-      'You need ${_exercise.equipment}. The camera cannot measure this '
+      'You need ${_exercise.equipment.phrase}. The camera cannot measure this '
           'exercise.',
     if (_exercise.posture == MotionExercisePosture.standing)
       'Keep a hand near something stable, and ask someone to stay close if you '
@@ -297,51 +348,51 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     'Movement pace and smoothness',
   ];
 
-  Widget _actions() {
-    final usesCamera = motionCoachAvailable && _exercise.isMeasurable;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (usesCamera)
-          ModernButton(
-            text: 'Start exercise',
-            onPressed: () => _leaveFor(
-              () => startMotionExercise(
-                context,
-                _exercise,
-                library: _library,
-                history: _history,
-              ),
+  bool get _usesCamera => motionCoachAvailable && _exercise.isMeasurable;
+
+  /// Whether both ways to start are at the bottom of the screen.
+  bool get _docksBoth => !_usesCamera || !usesLargeText(context);
+
+  Widget _withoutCamera() => ModernButton(
+    text: 'Practice without the camera',
+    isOutlined: _usesCamera,
+    onPressed: _openManual,
+  );
+
+  Widget _actions() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_usesCamera)
+        ModernButton(
+          text: 'Start with the camera',
+          onPressed: () => _leaveFor(
+            () => startMotionExercise(
+              context,
+              _exercise,
+              library: _library,
+              history: _history,
             ),
-          )
-        else if (_exercise.isMeasurable)
-          Text(
-            'Camera sessions are currently unavailable.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
           ),
-        const SizedBox(height: AppSpace.s1),
-        if (usesCamera)
-          TextActionButton(
-            text: 'Do it without the camera',
-            onPressed: _busy ? null : _openManual,
-          )
-        else
-          ModernButton(
-            text: 'Do it without the camera',
-            onPressed: _openManual,
-          ),
+        )
+      else if (_exercise.isMeasurable)
+        Text(
+          'Camera sessions are currently unavailable.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      if (_docksBoth) ...[
+        if (_exercise.isMeasurable) const SizedBox(height: AppSpace.s2),
+        _withoutCamera(),
       ],
-    );
-  }
+    ],
+  );
 
   void _openManual() => unawaited(
     _leaveFor(
       () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              MotionManualPage(exercise: _exercise, library: _library),
+          builder: (_) => MotionManualPage(exercise: _exercise),
         ),
       ),
     ),

@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
 import 'app_modal.dart';
-import 'choice_tile.dart';
+import 'choice_row.dart';
 import 'day_chooser.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
@@ -129,19 +129,19 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ChoiceTile(
+            ChoiceRow(
               label: 'Today',
               selected: _date == _today,
               onTap: () => _select(_today),
             ),
-            const SizedBox(height: AppSpace.s3),
-            ChoiceTile(
+            const SizedBox(height: AppSpace.s2),
+            ChoiceRow(
               label: 'Yesterday',
               selected: _date == _yesterday,
               onTap: () => _select(_yesterday),
             ),
-            const SizedBox(height: AppSpace.s3),
-            ChoiceTile(
+            const SizedBox(height: AppSpace.s2),
+            ChoiceRow(
               label: _isOtherDay
                   ? nearOrCalendarDay(_date, DateTime.now())
                   : 'Choose another date',

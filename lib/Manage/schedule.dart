@@ -70,6 +70,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
             scheduleId: entry.id,
             now: now,
           ),
+          lastTaken: entry.isAsNeeded ? lastTaken(singleton, entry.id) : null,
         ),
     ];
     // A medication that was just marked keeps its place until the check has
@@ -306,8 +307,16 @@ class _Medication {
   /// The first dose after today.
   final LaterDose? later;
 
-  _Medication(this.entry, this.today, DateTime now, {required this.later})
-    : next = doseMomentOf(today.doses, now);
+  /// Only for a medication that is taken as needed.
+  final DateTime? lastTaken;
+
+  _Medication(
+    this.entry,
+    this.today,
+    DateTime now, {
+    required this.later,
+    required this.lastTaken,
+  }) : next = doseMomentOf(today.doses, now);
 
   /// Whether today is complete and its last dose was taken.
   bool get endedTaken =>
@@ -327,11 +336,20 @@ class _Medication {
         _ => [doseTiming(context, slot, now), 'Not recorded'],
       };
     }
+    if (entry.isAsNeeded) {
+      final last = lastTaken;
+      return [
+        if (last != null)
+          'Last taken ${relativeDay(last, now)} at ${clockTime(context, last)}',
+      ];
+    }
     final following = later;
     return [
       if (today.isComplete) doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
+          : following.isFirst && !today.isComplete
+          ? firstDoseLabel(context, following, now)
           : laterDoseLabel(context, following, now),
     ];
   }

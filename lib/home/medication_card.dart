@@ -627,6 +627,9 @@ class _RestingWords {
             : doseCounts(taken: taken, skipped: skipped),
         isDone: true,
       ),
+      NoDosesToday(:final next?) when next.isFirst => _RestingWords(
+        firstDoseLabel(context, next, now),
+      ),
       NoDosesToday(:final next) => _RestingWords(
         'No doses scheduled today',
         line: later(next),

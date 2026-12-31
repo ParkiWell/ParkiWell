@@ -150,9 +150,12 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       player: player,
       track: MotionReportTrack(state.video!.samples),
       repetitions: state.report.repetitions,
+      guideRepetition: Duration(
+        milliseconds: (1000 * state.result.comparison.reference.tempoS).round(),
+      ),
     );
     unawaited(playback.prepare());
-    unawaited(playback.loadGuide(_controller.library, _tools.openPlayer));
+    unawaited(playback.loadGuide(_tools.openPlayer));
   }
 
   Future<void> _moveStill() async {
@@ -293,11 +296,8 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   MotionReportAction? get _withoutCamera => widget.request.fromCoach
       ? (
           label: 'Practice without the camera',
-          onPressed: () => practiceWithoutCamera(
-            context,
-            widget.request.exercise,
-            library: widget.library,
-          ),
+          onPressed: () =>
+              practiceWithoutCamera(context, widget.request.exercise),
         )
       : null;
 
@@ -327,7 +327,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     );
     return MotionReportProblem(
       exercise: widget.request.exercise,
-      library: widget.library,
       title: title,
       explanation: body,
       showFraming: failure == MotionVideoFailure.noPersonFound,
@@ -353,7 +352,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         : framingAdvice(state.framingProblem, state.exercise);
     return MotionReportProblem(
       exercise: state.exercise,
-      library: widget.library,
       title: report.headline,
       explanation: switch (state.hiddenPart) {
         final MotionBodyPart part

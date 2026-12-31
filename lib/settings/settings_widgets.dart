@@ -17,11 +17,15 @@ const double kSettingsMaxWidth = 640;
 class SettingsScroll extends StatelessWidget {
   final List<Widget> children;
 
-  const SettingsScroll({super.key, required this.children});
+  /// True for a tab, whose first child is a [TabTitle].
+  final bool isTab;
+
+  const SettingsScroll({super.key, required this.children, this.isTab = false});
 
   @override
   Widget build(BuildContext context) {
     return PageScroll(
+      padding: isTab ? pagePadding(context, top: 0) : null,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
@@ -192,10 +196,7 @@ class SettingsHeading extends StatelessWidget {
   const SettingsHeading(this.title, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: SectionHeading(title: title),
-  );
+  Widget build(BuildContext context) => SectionHeading(title: title);
 }
 
 /// An explanation set straight on the page, above the controls it is about.
@@ -205,14 +206,11 @@ class SettingsText extends StatelessWidget {
   const SettingsText(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
-    ),
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
   );
 }
 

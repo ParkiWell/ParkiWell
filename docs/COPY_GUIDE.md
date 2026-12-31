@@ -6,57 +6,131 @@ Read it before you add or change text.
 
 ## Voice
 
-Write for an adult who lives with Parkinson's and reads ordinary American
-English. The text is calm, direct, and specific. It is warm because it is
-considerate, not because it adds comfort or praise.
+ParkiWell sounds like a thoughtful person who knows the app well and respects
+your time. The reader is an adult who may be tired or in pain, and who has used
+many apps before this one. The text is calm, warm, and exact. It does not cheer,
+teach, or apologize.
 
-Clear does not mean as short or as simple as possible. A sentence that has been
-cut down until it sounds stiff is harder to read than a slightly longer one that
-sounds natural. Read each sentence aloud and ask whether a good product writer
-would choose it.
+### Before you write
 
-- Say what something is or does. Leave out slogans, metaphors, and praise that
-  carries no information.
-- Use normal sentence construction: contractions, a subordinate clause where the
-  ideas belong together, and words like "because", "so", and "until". A row of
-  very short sentences reads as if it was written for a child.
-- State a requirement directly instead of describing the mistake.
-- Use the usual name for a thing. "Severity" is clearer than "how strong", and
-  "Medication reminders" is clearer than "a nudge".
-- Describe the app's functions, not a character. Home does not "put things
-  first", and a recording does not "wait".
-- Use "your" where it helps. A page of "Your ..." headings sounds unnatural.
-- A welcome screen may be a little more expressive. Every other screen is
-  practical.
-- Do not replace good text for its own sake.
+Ask three questions. If a text has no answer to the first one, leave it out.
 
-| Instead of | Write | Why |
+1. What does the person want to know or do at this point?
+2. What changes for them after they read this?
+3. Which form is easiest to read: a label, a value, a list, or a sentence?
+
+### Write about the person
+
+Say what someone can do, what they did, or what will happen for them. The app is
+the subject only when it acts on its own.
+
+| Instead of | Write |
+|---|---|
+| Home starts with movement, after any dose you need to record. | (nothing) |
+| Your scheduled doses will appear here so you can record them. | Add your medications to start tracking your daily doses. |
+| This symptom entry hasn't been saved. | If you leave now, this entry will be lost. |
+| The routine goes on with the next exercise. | You'll move on to the next exercise. |
+
+### Explain only what changes a decision
+
+Do not describe how a page is ordered, how data is stored, or why a rule exists,
+unless the person needs it for the choice in front of them. Privacy, deletion,
+cost, and medication safety always count as needed.
+
+| Instead of | Write |
+|---|---|
+| Members can report and block each other, so each post needs an account. | An account is required to participate. |
+| Earlier days keep the schedule they had. | Doses you've already recorded stay the same. |
+
+### Say it the way people say it
+
+Read the sentence aloud. If you would not say it to someone at a table, write it
+again. Use contractions, everyday verbs, and one idea in each sentence. A short
+text that sounds cut off is worse than a slightly longer one.
+
+| Instead of | Write |
+|---|---|
+| Chair to hold | Chair for support |
+| A place where your phone can stand safely | A safe place to set up your phone |
+| Rate how much trouble you had with sleep. | How much trouble did you have with sleep? |
+| Try another word or fewer filters. | Try a different search or remove some filters. |
+
+"Cannot" stays in legal text, in consent, and on the pages that erase
+everything.
+
+### Say who did what
+
+Name Motion Coach, the camera, or your phone when something did not work. A
+person should never read that they failed.
+
+| Instead of | Write |
+|---|---|
+| No complete repetitions were found. | Motion Coach couldn't count any completed repetitions. |
+| Your repetitions were not clearly visible. | The camera couldn't see your repetitions clearly. |
+
+Write "we" only for the people of ParkiWell. Never use it for the camera or for a
+video, because nobody looks at them.
+
+### Give each element one job
+
+| Element | Job | Example |
 |---|---|---|
-| Email sent. Open the link in it to confirm your address. | Verification email sent. Open the link to confirm your email address. | "The link in it" is awkward |
-| This password has fewer than 8 characters. | Use at least 8 characters. | States the requirement |
-| Choose one or more areas to show first on Home. | Choose what you'd like to see first on Home. | The first reads like a manual |
-| 6 sessions, goal met | 6 sessions completed · Goal reached | Too compressed |
-| Set a weekly rhythm | Set your weekly goals | A metaphor for a plain function |
-| Length not listed | Duration unavailable | The usual term |
+| Page title | Names the place | Symptom history |
+| Section heading | Names what is below | Recent symptoms |
+| Row or option | What you get, in words people say | Past sessions and exercise reports |
+| Description | One thing that the title does not say | You'll get a notification at each scheduled time. |
+| Button | A verb and what it acts on | Stop tracking |
+| Status | The state in two to four words | Backup incomplete |
+| Question in a dialog | What you decide | Stop tracking Carbidopa-Levodopa? |
+| Text in a dialog | What happens, then what stays | ParkiWell will remove its upcoming doses and reminders. Your previous dose records will remain in your history. |
+| Error | What failed, whether anything is lost, what to do | Couldn't back up your records. They're still saved on this device. Try again in a few minutes. |
+| Live coaching | The next movement | Raise your arms |
 
-## Form
+When you finish a page, read it from top to bottom. If two elements say the same
+thing, remove one.
 
-| Kind of text | Form | Example |
-|---|---|---|
-| Page title | Noun phrase, sentence case | Symptom history |
-| Section heading | Names the content under it | Today's medications |
-| Button | Verb and object, says what happens | Mark as taken |
-| Status | States the fact, no period | Backup incomplete |
-| Description | Complete sentence with a period | Completed sessions will appear here. |
-| Error | What failed, then what to do | Couldn't load the video. Check your connection and try again. |
-| Live coaching | A few words, readable from 2 meters | Follow the guide |
+### Show data as data
+
+Two or more facts of the same kind are labels and values, not a sentence.
+
+| Instead of | Write |
+|---|---|
+| The latest score was 100/100, 27 points higher than the average of the 4 sessions before it (73/100). | Latest score: 100/100. Previous 4-session average: 73/100. 27 points higher. (three rows) |
+| Every day at 7:00 AM, 11:30 AM, and 2:05 PM | Days: Every day. Times: 7:00 AM, 11:30 AM, 2:05 PM. (two rows) |
+
+A sentence built from data is written out for zero, one, two, many, and unknown.
+With one or two repetitions, say how few there are.
+
+### Suggest, never order
+
+A suggestion about a movement says that it is optional in the same sentence and
+at the same size. On a page: "If it feels comfortable, raise your arms a little
+higher." While someone exercises: "Raise your arms a little higher, if
+comfortable."
+
+### What good text here looks like
+
+A whole page, from top to bottom:
+
+> **Medications**
+> No medications yet
+> Add your medications to start tracking your daily doses.
+> [Add a medication]
+
+> **Session paused**
+> You've completed 2 repetitions. Keep the app open so you don't lose them.
+> Recording is paused. After 2 minutes, the camera turns off and the video is
+> deleted.
+> [Resume session] [End session and view results]
+
+## Punctuation, numbers, and dates
 
 - Use sentence case. Motion Coach, ParkiWell, Parkinson's, Apple, Google, and
   official program titles keep their capitals.
 - Use numerals for counts, times, scores, and durations. Write a range as
   "3 to 5 repetitions".
-- Join short facts with a middle dot through `MetadataLine`:
-  "3 to 5 repetitions · Seated".
+- Join two plain facts with a middle dot through `MetadataLine`:
+  "Seated · 3 to 5 repetitions". Show more facts as labels and values.
 - Put a comma before "and" in a list of three or more.
 - Dates: "Today, 7:29 PM", "Yesterday, 11:30 AM", "Sat, Dec 26, 6:45 PM", and
   "Monday, December 28" as a heading. Add the year for another year.
@@ -75,14 +149,14 @@ privacy, consequences, and data.
 
 | Heading | Weak description | Useful description |
 |---|---|---|
-| Medication reminders | ParkiWell can remind you when it is time for your medication. | Get a notification at each scheduled dose time. |
+| Medication reminders | ParkiWell can remind you when it is time for your medication. | You'll get a notification at each scheduled time. |
 | Weekly goals | Set goals for your weekly practice. | Choose how many movement and speech sessions you'd like to complete each week. |
 
 ## Empty states
 
-Say what is missing, and offer one way to start: "No symptoms recorded yet",
-then "Log a symptom whenever you'd like to keep a record of how you're
-feeling." A cheerful headline is not needed.
+Say what is missing, and offer one way to start: "No medications yet", then
+"Add your medications to start tracking your daily doses." A cheerful headline
+is not needed.
 
 These situations differ, so give each its own words and action: nothing has been
 recorded, nothing matches the filter, records are loading, records could not be
@@ -96,12 +170,19 @@ An error message covers the parts that apply, in this order:
 2. Whether the person's information is safe.
 3. What they can do next.
 
-"149 changes are still saved on this device but haven't been backed up." is
+"149 changes haven't been backed up. They're still saved on this device." is
 better than "Backup needs attention". Name the actual cause, and use different
 words for different causes: camera access that is turned off is not a missing
 camera. Do not guess at a fix, such as "Close other apps", when the cause is
-unknown. When someone cancels an action,
-including a sign-in, do not show an error.
+unknown. When someone cancels an action, including a sign-in, do not show an
+error.
+
+## Questions about loss
+
+A question in a dialog names what is lost and what stays before it offers an
+answer. From three facts on, use a `DialogList` with a label, such as
+"Permanently deleted:" and "Kept on this device:". Put a warning that must not
+be missed in a `StatusCard` directly above the answers.
 
 ## Medications
 
@@ -112,7 +193,10 @@ they should take.
   record". Never write "Take".
 - "Scheduled for 8:00 AM" and "Recorded as taken at 9:15 AM" are different
   facts. Show both when they differ.
-- A past dose without a record is "Not recorded", never "Missed".
+- A dose of today without a record is "Not recorded yet", and an earlier one is
+  "Not recorded". Never write "Missed".
+- Write "Stop tracking" for a medication, never "Stop". The shorter form can be
+  read as advice about treatment.
 - "All doses recorded" includes skipped doses. "All doses taken" does not.
 - Never suggest taking an additional dose. Recording one that was already taken
   is described as that.
@@ -127,66 +211,60 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 
 ## Vocabulary
 
-Use one word for one thing, and repeat it.
-
 | Term | Meaning | Not |
 |---|---|---|
+| log (a symptom, a session) | What a person does to add something to a history | record, complete |
+| record (a dose), recorded dose | An answer about a dose: taken or skipped | log |
+| symptom entry | One symptom at one time | record, symptom record |
+| dose, scheduled dose, unscheduled dose | One occurrence of a medication | additional dose, extra dose |
+| Not recorded yet | A dose of today without an answer | |
+| Not recorded | A dose of an earlier day without an answer | Missed, not taken |
+| Stop tracking, Resume tracking | End and restart a schedule in the app | Stop, start again |
+| Inactive medications | Medications that are not tracked | Stopped medications |
+| Remove dose record | Take back an answer | Clear |
+| your focus, focus areas | The choice of setup and of the row in Profile | health priorities, first choice |
+| exercise | One guided movement | movement, activity |
+| repetition, "rep" in tight places | One full movement and back | count, movement |
+| routine | Several exercises with rests | plan |
+| session | One time that someone practiced | practice, one |
+| activity | Anything in the practice history | entry, movement |
+| Motion Coach | The camera feature, and the actor in every sentence about the camera | we, the app, the coach |
+| guide | The movement on screen, and what results are compared with | reference, reference movement, reference range, example |
+| instructor | Only the person in a filmed video | guide, for a drawing |
+| match score | How close a session was to the guide, 0 to 100 | movement match score, reference match score |
+| suggestion | An optional tip about a movement | correction, adjustment, focus |
+| exercise report | The result of one exercise | session results |
+| Motion Coach results | All reports and scores | |
+| recording | Camera footage only | a health record |
+| video | A file from the library, or a video session | |
+| health summary | The report for the person or the care team | summary, text, export |
+| backup, back up | Records in the account | sync, copy, transfer |
+| backup file | The file that can be restored | export |
+| Stored only on this device | Records without a backup | Saved only on this device |
+| educational video | A video without exercises | talk |
+| other physical activity | A walk or a class that someone adds | other movement |
+| works with Motion Coach | Label of a session | Motion Coach available, compatible |
 | Health, Practice | The second and third tab | Manage, Recovery |
-| Motion Coach | The camera feature | Motion coach, the coach, your coach |
-| exercise | One physical exercise | movement |
-| repetition, or rep in tight places | One execution of an exercise | movement, count |
-| session | One completed or guided practice activity | practice, one |
-| routine | Several exercises in sequence | longer routine, plan |
-| guide | The moving reference on screen during a session | example, teacher |
-| reference movement, reference video | What a report compares with | the size in the video |
-| range of motion | How far a movement goes | size, how big |
-| movement match score, "76/100" | How closely a movement matched the reference | movement score, mark, points out of |
-| Exercise report | The page about one exercise, with its recording | Session results |
-| Motion Coach results | The list of sessions with their scores and reports | Motion Coach history |
-| Spoken feedback | The setting for the coach's voice | Coach voice |
-| weekly goal | Sessions a person wants each week: "2 of 4 sessions completed", "6 sessions completed · Goal reached", "No goal set" | rhythm, pace, target |
-| medication, dose | The drug, and one scheduled occurrence | pill |
-| Scheduled for 8:00 AM | A dose with a time | Was due, Due |
-| Not recorded | No record for that dose | Missed, Not recorded yet |
-| Taken at 8:02 AM, Skipped | What the person recorded | Done |
-| Mark as taken | Records the dose now | Take, Taken (as a button) |
-| Taken earlier or skipped | Opens the other ways to record a dose | Other recording options |
-| Clear dose record | Removes the person's answer about a dose | Mark as not recorded |
-| Dose history | All recorded and unrecorded doses by day | Medication log |
-| Taken at another time, Edit time taken | Records or corrects the actual time | |
-| Record an earlier dose | Records a dose of another day or time | |
-| Record another dose | A separate record of a dose already taken | Take another |
-| Additional dose | A dose recorded beside the scheduled ones of its day | Extra dose |
-| Keep one record | Says that a dose is the one already recorded | Merge |
-| Stop this medication, Stopped, Start again | Ends a medication without deleting it, and brings it back | Archive, pause, discontinue |
-| Log a symptom, symptom entry | Record a symptom, and one record | 26 symptoms |
+| Mark as taken, Mark as skipped | Record a dose now | Take, Taken (as a button) |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
-| health priorities | What Home shows first, and which shortcuts and weekly rows come right after it | what matters to you |
-| movement video, speech video | A guided video of the two libraries | class, lesson |
-| Suggested videos | One video of each kind on Practice, without a personal reason | More sessions to explore |
-| Other movement | A walk, a class, or another movement that the person names | activity |
-| You're in view | The camera can see enough | Good. Stay right there |
-| back up (verb), backup (noun) | Copy to the account | sync, upload |
+| weekly goal | Sessions a person wants each week | rhythm, pace, target |
+| spoken feedback | The setting for the coach's voice | coach voice |
+| Delete account and keep records | Withdraws the consent to store health data online | Stop storing health data online |
 | restore | Bring records back from a backup file | import |
-| practice history | The list of completed sessions | your results |
-| System | The theme option that follows the device | Automatic |
-| backup file | A file exported by the person | your own copy |
 | create an account, sign in (verb), sign-in (noun) | | add an account, log in |
 | display name, alias | The name shown in Community | private name |
 | in view | Visible to the camera | in the picture |
-| Move farther from the phone, Come back into view | How to get into view, without a step backward | Move back, Step back |
 | device | Where data is stored | this phone |
-| phone | The object someone positions | |
+| phone | The object that someone positions | |
 
 ## What the app may claim
 
 The app knows what was recorded, and nothing more.
 
-- "Tremor was the most frequently recorded symptom", never "you had tremor most
-  often".
+- "Most recorded symptom: Tremor", never "you had tremor most often".
 - "Not recorded" does not mean that a dose was missed.
-- A higher movement match score is a closer match to the reference movement. It says
-  nothing about health, progress of the disease, or recovery.
+- A higher match score is a closer match to the guide. It says nothing about
+  health, progress of the disease, or recovery.
 - Suggestions stay optional: "If comfortable, ...". Do not suggest that everyone
   should move more or further.
 - Every exercise names the same reasons to stop: "pain, dizziness, or shortness
@@ -201,10 +279,10 @@ before you change a sentence that depends on them.
 | Topic | Fact |
 |---|---|
 | Without an account | Records are encrypted and stored on the device only. The app contacts the server for feature flags and loads YouTube preview pictures, without an account or records. |
-| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. Motion Coach and AI summaries each ask separately. Every consent can be withdrawn in Profile. The documents and the app name ParkiWell, not a person. |
-| With an account | Records are also stored in the account. Records made as a guest are transferred when someone creates an account. |
-| Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost. |
-| Backup file | The person can export one and restore from it, with or without an account. |
+| Consent | Setup asks for agreement to the Terms. An account also needs consent to store health data, before any sign-in button appears. Motion Coach and AI summaries each ask separately. Every consent can be withdrawn in Profile. Withdrawing the one for health data deletes the account with its records, posts, and comments, after the records were copied to the device. The documents and the app name ParkiWell, not a person. |
+| With an account | Records are also stored in the account. Records made as a guest are added to it, and they also stay on the device. |
+| Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost, and so are weekly goals, health priorities, the photo, community drafts, and custom symptoms that no entry uses. Reminders are turned off. |
+| Backup file | The person can export one and restore from it, with or without an account. It is not encrypted. It has no photo, health priorities, or app settings. |
 | Health summary | A text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
 | Reminders | Name a medication on the lock screen only if the person allows it. |
 | Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
@@ -225,25 +303,24 @@ Write whole sentences with values in them. Do not join fragments. Check each
 one with zero, one, two, many, a missing value, and a tie, and with a long
 medication or exercise name.
 
-- "1 repetition", "2 repetitions", "No doses recorded", "1 change has not been
+- "1 repetition", "2 repetitions", "No doses recorded", "1 change hasn't been
   backed up".
 - Say each fact once. A heading, its card, and the details under it must not
   repeat the same observation.
 - When there is not enough data, say so plainly.
 - On a small screen, a heading with two or three short facts is easier to read
-  than one dense sentence: "Last 14 days", then "10 symptom entries", "Recorded
-  on 10 days", and "Most frequently recorded: Tremor".
+  than one dense sentence: "Last 14 days", then "10 symptom entries", "Symptoms
+  recorded on 10 days", and "Most recorded symptom: Tremor".
 - Show how many entries a statement rests on. Do not combine the severity of
   different symptoms into one number.
 - A day without an entry is a day without data. It does not mean a day without
   symptoms.
 - Two things recorded on the same day are not cause and effect. Without enough
-  days to compare, write "There aren't enough
-  comparable records to show a meaningful pattern yet."
+  days to compare, write "There aren't enough entries yet to show a pattern."
 
 ## Spoken lines
 
-Live feedback names what changed ("Your range of motion increased."). When
+Live feedback names what changed ("You moved a little farther that time."). When
 nothing specific was measured, it states the fact ("Repetition counted.")
 instead of praising. The engine compares how far each side moves. It does not
 compare their timing, so no line says that both sides moved together. An

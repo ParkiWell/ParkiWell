@@ -108,19 +108,43 @@ class ChangeQueue {
     }
   }
 
+  /// Stores [changes] with one write: all of them, or none when it fails.
+  Future<void> addAll(List<SyncMutation> changes) async {
+    await engine.enqueueAll(changes);
+    noteVersions(changes);
+    for (final change in changes) {
+      if (change.operation == SyncMutationOperation.delete) {
+        await _setAside.noteDeletion(change.entityKey);
+      }
+    }
+  }
+
+  /// The removal of a record, for [addAll].
+  SyncMutation deletion(SyncEntityType type, String id) => SyncMutation(
+    mutationId: _uuid.v4(),
+    entityType: type,
+    entityId: id,
+    operation: SyncMutationOperation.delete,
+    payload: const {},
+    clientUpdatedAt: nextTimestamp(),
+    // The queue numbers it.
+    sequence: 0,
+  );
+
   /// An entry for [OfflineSyncEngine.enqueueAll]. [at] is its time when that is
-  /// not now.
+  /// not now, and [symptomNames] has custom symptoms that are not stored yet.
   SyncMutation upsert(
     SyncEntityType type,
     String id,
     Map<String, dynamic> payload, {
     DateTime? at,
+    Iterable<String> symptomNames = const [],
   }) => SyncMutation(
     mutationId: _uuid.v4(),
     entityType: type,
     entityId: id,
     operation: SyncMutationOperation.upsert,
-    payload: _queuePayload(type, payload),
+    payload: _queuePayload(type, payload, symptomNames),
     clientUpdatedAt: at ?? nextTimestamp(),
     // The queue numbers it.
     sequence: 0,
@@ -133,12 +157,13 @@ class ChangeQueue {
   /// entry as it is, so the name of a custom symptom travels with it.
   Map<String, dynamic> _queuePayload(
     SyncEntityType type,
-    Map<String, dynamic> payload,
-  ) {
+    Map<String, dynamic> payload, [
+    Iterable<String> symptomNames = const [],
+  ]) {
     if (type != SyncEntityType.log || payload['symptom'] is! String) {
       return payload;
     }
-    final name = splitSymptom(payload['symptom']).symptom;
+    final name = splitSymptom(payload['symptom'], also: symptomNames).symptom;
     return name == null || commonSymptoms.contains(name)
         ? payload
         : <String, dynamic>{...payload, symptomNameField: name};

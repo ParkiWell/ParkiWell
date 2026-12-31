@@ -39,10 +39,13 @@ class FullStore extends SharedPreferencesStorePlatform {
   /// Takes the place of the present preferences until the next
   /// `setMockInitialValues`.
   static void install({String refused = ''}) =>
-      SharedPreferencesStorePlatform.instance = FullStore(
-        SharedPreferencesStorePlatform.instance,
-        refused: refused,
-      );
+      current = FullStore(current, refused: refused);
+
+  /// The preferences in use, to go back to after [install].
+  static SharedPreferencesStorePlatform get current =>
+      SharedPreferencesStorePlatform.instance;
+  static set current(SharedPreferencesStorePlatform value) =>
+      SharedPreferencesStorePlatform.instance = value;
 
   final SharedPreferencesStorePlatform inner;
   final String refused;

@@ -15,43 +15,47 @@ import '../widgets/status_card.dart';
 
 class _Resource {
   final String title;
-  final String description;
+
+  /// What someone finds there. Null when the title already says it.
+  final String? description;
+  final String source;
   final String url;
 
-  const _Resource(this.title, this.description, this.url);
+  const _Resource(this.title, this.source, this.url, {this.description});
 }
 
 const String _helplineNumber = '1-800-473-4636';
 
 const _Resource _specialist = _Resource(
   'Find a specialist',
-  "Movement disorder specialists and care teams, from the Parkinson's "
-      'Foundation',
+  "Parkinson's Foundation",
   'https://www.parkinson.org/living-with-parkinsons/finding-care',
+  description: 'Movement disorder specialists and care teams',
 );
 
 const List<_Resource> _education = [
   _Resource(
     'Daily living guides',
-    "From the Parkinson's Foundation",
+    "Parkinson's Foundation",
     'https://www.parkinson.org/living-with-parkinsons',
   ),
   _Resource(
     'Exercise videos',
-    "From Power for Parkinson's",
+    "Power for Parkinson's",
     'https://www.powerforparkinsons.org/youtube',
   ),
   _Resource(
     "Parkinson's research",
-    "From the Parkinson's Foundation",
+    "Parkinson's Foundation",
     'https://www.parkinson.org/research',
   ),
 ];
 
 const _Resource _events = _Resource(
   'Events calendar',
-  "Webinars, support groups, and meetups, from the Parkinson's Foundation",
+  "Parkinson's Foundation",
   'https://www.parkinson.org/events',
+  description: 'Webinars, support groups, and meetups',
 );
 
 Future<void> _openLink(BuildContext context, String title, String url) async {
@@ -145,8 +149,8 @@ class CommunityResources extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.s4),
         Text(
-          'Phone numbers are for people in the United States. Links open '
-          'outside ParkiWell.',
+          'Phone numbers are for the United States. Links open outside '
+          'ParkiWell.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -183,9 +187,13 @@ class _LinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CanvasRow(
     title: resource.title,
-    subtitle: resource.description,
-    semanticLabel:
-        '${resource.title}. ${resource.description}. Opens outside ParkiWell',
+    subtitle: [?resource.description, resource.source].join('\n'),
+    semanticLabel: [
+      resource.title,
+      ?resource.description,
+      resource.source,
+      'Opens outside ParkiWell',
+    ].join('. '),
     trailing: const _RowMark(AppIcons.external),
     onTap: () => _openLink(context, resource.title, resource.url),
   );

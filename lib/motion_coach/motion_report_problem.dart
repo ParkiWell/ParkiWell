@@ -11,7 +11,6 @@ import '../widgets/status_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
-import 'motion_reference_library.dart';
 import 'motion_report_actions.dart';
 import 'motion_report_framing.dart';
 import 'motion_report_page.dart';
@@ -34,7 +33,6 @@ class MotionReportProblem extends StatelessWidget {
     this.secondary,
     this.onShare,
     this.showFraming = true,
-    this.library,
   });
 
   final MotionExerciseDefinition exercise;
@@ -56,7 +54,6 @@ class MotionReportProblem extends StatelessWidget {
 
   /// Whether the way the video was filmed can be the cause.
   final bool showFraming;
-  final MotionReferenceLibrary? library;
 
   @override
   Widget build(BuildContext context) {
@@ -114,11 +111,11 @@ class MotionReportProblem extends StatelessWidget {
               const SizedBox(height: AppSpace.heading),
               MotionReportFraming(
                 exercise: exercise,
-                library: library,
                 lines: <String>[
                   'Keep ${partsInView(exercise)} in view.',
-                  'Face the camera, with light in front of you.',
-                  'Place the phone on a stable surface.',
+                  exercise.setupHint,
+                  'Put the phone on a stable surface, with light in front of '
+                      'you.',
                 ],
               ),
             ],

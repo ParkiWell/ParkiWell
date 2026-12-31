@@ -193,15 +193,15 @@ const COUNTS = [
 const EXERCISES = ["session.measured_exercises", "session.total_exercises"];
 
 Deno.test("accepts each form that the instructions describe", () => {
-  accepts("Your movement match score was 80.", CURRENT);
-  accepts("Your movement match score for this session was 80.", CURRENT);
+  accepts("Your match score was 80.", CURRENT);
+  accepts("Your match score for this session was 80.", CURRENT);
   for (
     const link of [", which is higher than", ", which was higher than"].concat(
       ", higher than",
     )
   ) {
     accepts(
-      `Your movement match score was 80${link} your previous movement match ` +
+      `Your match score was 80${link} your previous match ` +
         "score of 76.",
       CURRENT,
       PREVIOUS,
@@ -221,7 +221,7 @@ Deno.test("accepts each form that the instructions describe", () => {
     "exercise_2.completed_repetitions",
   );
   accepts(
-    "In exercise 1, your movement match score was 80.",
+    "In exercise 1, your match score was 80.",
     "exercise_1.match_score",
   );
   accepts(
@@ -243,8 +243,8 @@ Deno.test("accepts a whole answer in those forms", () => {
   const claims = [
     claim("You completed 8 of 10 repetitions in exercise 1.", ...COUNTS),
     claim(
-      "Your movement match score was 80, which is higher than your previous " +
-        "movement match score of 76.",
+      "Your match score was 80, which is higher than your previous " +
+        "match score of 76.",
       CURRENT,
       PREVIOUS,
     ),
@@ -270,8 +270,8 @@ Deno.test("accepts only the true direction of a comparison", () => {
   ) {
     const found = buildMetrics(record, 80, previous);
     for (const said of ["higher than", "lower than", "the same as"]) {
-      const text = `Your movement match score was 80, which is ${said} your ` +
-        `previous movement match score of ${previous}.`;
+      const text = `Your match score was 80, which is ${said} your ` +
+        `previous match score of ${previous}.`;
       const numbers = [
         { metric_id: CURRENT, value: 80 },
         { metric_id: PREVIOUS, value: previous },
@@ -284,24 +284,24 @@ Deno.test("accepts only the true direction of a comparison", () => {
 Deno.test("rejects true words and numbers in a false sentence", () => {
   const both = [CURRENT, PREVIOUS];
   rejects(
-    "Your movement match score was 80, and your previous score is higher " +
+    "Your match score was 80, and your previous score is higher " +
       "than that at 76.",
     ...both,
   );
   rejects(
-    "Your movement match score was 80, but your previous score was higher " +
+    "Your match score was 80, but your previous score was higher " +
       "than this at 76.",
     ...both,
   );
   rejects(
-    "Your previous movement match score was 76, and your movement match " +
+    "Your previous match score was 76, and your match " +
       "score is lower than that at 80.",
     PREVIOUS,
     CURRENT,
   );
   rejects(
-    "Your previous movement match score was 76, and in this session your " +
-      "movement match score was lower than that at 80.",
+    "Your previous match score was 76, and in this session your " +
+      "match score was lower than that at 80.",
     PREVIOUS,
     CURRENT,
   );
@@ -325,7 +325,7 @@ Deno.test("rejects true words and numbers in a false sentence", () => {
   );
   rejects(
     "In your previous session, 2 of 3 exercises could be measured and your " +
-      "previous movement match score was 76.",
+      "previous match score was 76.",
     ...EXERCISES,
     PREVIOUS,
   );
@@ -367,12 +367,12 @@ Deno.test("rejects a correct number on another metric", () => {
     "You completed 80 repetitions in exercise 1.",
     "exercise_1.match_score",
   );
-  rejects("Your movement match score was 80 repetitions.", CURRENT);
-  rejects("Your movement match score was 80 in repetitions.", CURRENT);
+  rejects("Your match score was 80 repetitions.", CURRENT);
+  rejects("Your match score was 80 in repetitions.", CURRENT);
   rejects("Your pace score was 80.", CURRENT);
   rejects("In exercise 1, your pace was 84.", "exercise_1.range_score");
   rejects(
-    "Your movement match score was 8 in exercise 1.",
+    "Your match score was 8 in exercise 1.",
     "exercise_1.completed_repetitions",
   );
   rejects(
@@ -385,8 +385,8 @@ Deno.test("rejects a correct number on another metric", () => {
     "exercise_1.completed_repetitions",
   );
   rejects("3 exercises could be measured.", "session.total_exercises");
-  rejects("Your movement match score was 76.", PREVIOUS);
-  rejects("Your previous movement match score was 80.", CURRENT);
+  rejects("Your match score was 76.", PREVIOUS);
+  rejects("Your previous match score was 80.", CURRENT);
 });
 
 Deno.test("rejects a number from another exercise", () => {
@@ -397,7 +397,7 @@ Deno.test("rejects a number from another exercise", () => {
   );
   rejects("Your range of motion score was 84.", "exercise_1.range_score");
   rejects(
-    "In exercise 2, your movement match score was 80.",
+    "In exercise 2, your match score was 80.",
     CURRENT,
   );
   rejects(
@@ -408,21 +408,21 @@ Deno.test("rejects a number from another exercise", () => {
 });
 
 Deno.test("rejects numbers that are missing, extra, or changed", () => {
-  rejects("Your movement match score was 81.", CURRENT);
-  rejects("Your movement match score was 80.");
-  rejects("Your movement match score was 80.", "session.other_score");
-  rejects("Your movement match score was 80.", CURRENT, PREVIOUS);
+  rejects("Your match score was 81.", CURRENT);
+  rejects("Your match score was 80.");
+  rejects("Your match score was 80.", "session.other_score");
+  rejects("Your match score was 80.", CURRENT, PREVIOUS);
   rejects(
-    "Your movement match score was 80, higher than 76 by 4.",
+    "Your match score was 80, higher than 76 by 4.",
     CURRENT,
     PREVIOUS,
   );
-  rejects("Your movement match score was 80%.", CURRENT);
-  rejects("Your movement match score was 80.5.", CURRENT);
-  rejects("Your movement match score was -80.", CURRENT);
+  rejects("Your match score was 80%.", CURRENT);
+  rejects("Your match score was 80.5.", CURRENT);
+  rejects("Your match score was -80.", CURRENT);
   assert(
     !validateClaim({
-      text: "Your movement match score was 90.",
+      text: "Your match score was 90.",
       numbers: [{ metric_id: CURRENT, value: 90 }],
     }, metrics),
   );
@@ -430,30 +430,30 @@ Deno.test("rejects numbers that are missing, extra, or changed", () => {
 
 Deno.test("rejects numbers in words", () => {
   rejects("You completed eight repetitions in exercise 1.");
-  rejects("Your movement match score was eighty.", CURRENT);
+  rejects("Your match score was eighty.", CURRENT);
   rejects(
-    "You completed all exercises with a movement match score of 80.",
+    "You completed all exercises with a match score of 80.",
     CURRENT,
   );
-  rejects("Your movement match score was 80, twice the previous one.", CURRENT);
+  rejects("Your match score was 80, twice the previous one.", CURRENT);
   rejects("In the first exercise, your pace was 72.", "exercise_1.pace_score");
 });
 
 Deno.test("rejects a comparison that is false or has no measurement", () => {
   const both = [CURRENT, PREVIOUS];
   rejects(
-    "Your movement match score was 80, which is lower than your previous " +
-      "movement match score of 76.",
-    ...both,
-  );
-  rejects(
-    "Your movement match score was 80, the same as your previous movement " +
+    "Your match score was 80, which is lower than your previous " +
       "match score of 76.",
     ...both,
   );
-  rejects("Your movement match score of 80 is higher.", CURRENT);
   rejects(
-    "Your movement match score was 80, higher than your previous session.",
+    "Your match score was 80, the same as your previous " +
+      "match score of 76.",
+    ...both,
+  );
+  rejects("Your match score of 80 is higher.", CURRENT);
+  rejects(
+    "Your match score was 80, higher than your previous session.",
     CURRENT,
   );
   rejects(
@@ -462,15 +462,15 @@ Deno.test("rejects a comparison that is false or has no measurement", () => {
     "exercise_1.range_score",
     "exercise_1.pace_score",
   );
-  rejects("Your movement match score improved to 80.", CURRENT);
-  rejects("Your movement match score keeps rising and was 80.", CURRENT);
+  rejects("Your match score improved to 80.", CURRENT);
+  rejects("Your match score keeps rising and was 80.", CURRENT);
   // Without a previous session there is nothing to compare with.
   const first = buildMetrics(record, 80, undefined);
   assert(
     !validateClaim(
       claim(
-        "Your movement match score was 80, higher than your previous " +
-          "movement match score of 76.",
+        "Your match score was 80, higher than your previous " +
+          "match score of 76.",
         ...both,
       ),
       first,
@@ -499,22 +499,22 @@ Deno.test("rejects medical and treatment statements without a number", () => {
     rejects(text);
     // The same sentence with a true number attached.
     rejects(
-      text.replace(/\.$/, " and your movement match score was 80."),
+      text.replace(/\.$/, " and your match score was 80."),
       CURRENT,
     );
   }
 });
 
 Deno.test("rejects instructions and markup in the text", () => {
-  rejects("Your movement match score was 80. Rest today.", CURRENT);
-  rejects("Your movement match score was 80!", CURRENT);
-  rejects("**Your** movement match score was 80.", CURRENT);
-  rejects("Your movement match score was 80\nin this session.", CURRENT);
-  rejects("See www.example.com for a movement match score of 80.", CURRENT);
+  rejects("Your match score was 80. Rest today.", CURRENT);
+  rejects("Your match score was 80!", CURRENT);
+  rejects("**Your** match score was 80.", CURRENT);
+  rejects("Your match score was 80\nin this session.", CURRENT);
+  rejects("See www.example.com for a match score of 80.", CURRENT);
 });
 
 Deno.test("one unsupported claim rejects the whole summary", () => {
-  const good = claim("Your movement match score was 80.", CURRENT);
+  const good = claim("Your match score was 80.", CURRENT);
   assertEquals(summaryFromAnswer({ claims: [good] }, metrics), good.text);
   const bad = claim("Your tremor was mild.");
   assertEquals(summaryFromAnswer({ claims: [good, bad] }, metrics), null);
@@ -525,11 +525,11 @@ Deno.test("rejects an answer of another shape", () => {
   for (
     const answer of [
       null,
-      "Your movement match score was 80.",
+      "Your match score was 80.",
       {},
       { claims: [] },
-      { claims: ["Your movement match score was 80."] },
-      { claims: [{ text: "Your movement match score was 80." }] },
+      { claims: ["Your match score was 80."] },
+      { claims: [{ text: "Your match score was 80." }] },
       { claims: [{ text: "Hello.", numbers: [{ metric_id: CURRENT }] }] },
       { claims: [null] },
     ]

@@ -42,15 +42,23 @@ class _CoachingPageState extends State<CoachingPage> {
         context,
         title: 'Send results to Anthropic?',
         message:
-            'Anthropic is an AI company. It writes a short summary when you '
-            'finish a routine or open an earlier result.\n\n'
-            'For each summary, ParkiWell sends the scores, the number of '
-            'exercises and repetitions, your previous score for the same '
-            'routine, and the fact that ParkiWell is an app for people with '
-            "Parkinson's disease. Your name, images, and video are not "
-            'sent.\n\n'
+            'ParkiWell uses an AI service from a company called Anthropic to '
+            'write a short summary when you finish a routine or open an '
+            'earlier result.',
+        details: const [
+          DialogList('Sent for each summary:', [
+            'The scores of the session',
+            'The number of exercises and repetitions',
+            'Your previous score for the same routine',
+            "The fact that ParkiWell is an app for people with Parkinson's "
+                'disease',
+          ]),
+          DialogList('Not sent:', ['Your name, images, and video']),
+          Text(
             'AI can make mistakes, and the summary is not medical advice. You '
             'can turn this off here at any time.',
+          ),
+        ],
         primary: const DialogChoice('Allow', true),
         cancelLabel: "Don't allow",
       );
@@ -86,13 +94,12 @@ class _CoachingPageState extends State<CoachingPage> {
               GroupedSection(
                 header: 'Coaching and feedback',
                 footer:
-                    'Instructions and feedback always appear on screen as '
-                    'well.',
+                    "You'll always see instructions and feedback on screen, "
+                    'too.',
                 children: [
                   SwitchRow(
                     title: 'Spoken feedback',
-                    subtitle:
-                        'Read instructions and feedback aloud as you exercise.',
+                    subtitle: 'Hear instructions and feedback as you exercise.',
                     value: p.speechEnabled,
                     onChanged: loaded ? p.setSpeechEnabled : null,
                   ),
@@ -116,25 +123,21 @@ class _CoachingPageState extends State<CoachingPage> {
               ),
               const SizedBox(height: AppSpace.section),
               // Backup and the summary need an account, so a guest has
-              // nothing to decide here and reads only what happens to the
-              // camera data.
-              if (guest) ...[
-                const SettingsHeading('Camera and privacy'),
-                const SizedBox(height: AppSpace.heading),
-                const SettingsText(_cameraFacts),
-              ] else
+              // nothing to decide here.
+              if (!guest) ...[
                 GroupedSection(
-                  header: 'Results and privacy',
-                  footer: _cameraFacts,
+                  header: 'Results',
+                  footer:
+                      'The name and time of each exercise are backed up with '
+                      'your practice history either way. Turning off the backup '
+                      "of results doesn't delete results already in your "
+                      'account.',
                   children: [
                     SwitchRow(
                       title: 'Back up Motion Coach results',
                       subtitle:
-                          'Save scores, repetition counts, joint angles, '
-                          'timing, and feedback to your account. The name and '
-                          'time of each exercise are backed up with your '
-                          'practice history even when this is off. Turning it '
-                          "off doesn't delete results already in your account.",
+                          'Stores scores, repetition counts, joint angles, '
+                          'timing, and feedback in your account.',
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),
@@ -151,6 +154,11 @@ class _CoachingPageState extends State<CoachingPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpace.section),
+              ],
+              const SettingsHeading('Camera and privacy'),
+              const SizedBox(height: AppSpace.heading),
+              const SettingsText(_cameraFacts),
               if (LegalAcceptance.shared.has(LegalConsent.motionCoach)) ...[
                 const SizedBox(height: AppSpace.section),
                 GroupedSection(
@@ -159,8 +167,8 @@ class _CoachingPageState extends State<CoachingPage> {
                     ValueRow(
                       title: 'Withdraw Motion Coach consent',
                       subtitle:
-                          'Motion Coach stops using the camera until you '
-                          'agree again.',
+                          "Motion Coach won't use the camera until you agree "
+                          'again.',
                       onTap: _withdrawConsent,
                     ),
                   ],

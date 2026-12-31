@@ -196,8 +196,8 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
       return StatusCard(
         title: 'Confirm your email address',
         lines: [
-          'Open the link we sent to $email. You need to confirm your address '
-              'before you can post in the community.',
+          'Open the link we sent to $email to confirm your address. After '
+              'that, you can post in the community.',
         ],
         tone: StatusTone.attention,
         icon: AppIcons.mail,
@@ -229,7 +229,10 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     return Material(
       type: MaterialType.transparency,
       child: SettingsScroll(
+        isTab: true,
         children: [
+          const TabTitle('Profile'),
+          const SizedBox(height: AppSpace.s2),
           ProfileHeader(
             image: _shown.image,
             name: account.name,
@@ -300,8 +303,8 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                 onTap: _openBackup,
               ),
               ValueRow(
-                title: 'Share a summary',
-                subtitle: 'For you or your care team',
+                title: 'Health summary',
+                subtitle: 'Review, save, or share your health records',
                 onTap: () => _open(const RecordSummaryScreen()),
               ),
               if (guest)

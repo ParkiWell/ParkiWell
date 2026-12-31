@@ -125,13 +125,12 @@ void practiceAgain(
 /// Close the report, then open the exercise with the figure and the voice.
 void practiceWithoutCamera(
   BuildContext context,
-  MotionExerciseDefinition exercise, {
-  MotionReferenceLibrary? library,
-}) {
+  MotionExerciseDefinition exercise,
+) {
   final NavigatorState navigator = Navigator.of(context)..pop();
   navigator.push(
     MaterialPageRoute<void>(
-      builder: (_) => MotionManualPage(exercise: exercise, library: library),
+      builder: (_) => MotionManualPage(exercise: exercise),
     ),
   );
 }

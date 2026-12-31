@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/widgets/motion_coach_card.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 
@@ -38,7 +37,6 @@ void main() {
     bool boldText = false,
   }) async {
     await loadAppFont();
-    await tester.runAsync(MotionReferenceLibrary.shared.loadGuidePoses);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async {
@@ -167,16 +165,13 @@ void main() {
         isBeside,
         reason: '$size at $scale, bold $bold',
       );
-      expect(
-        view.height,
-        closeTo(all.height, 0.01),
-        reason: 'neither label wraps',
-      );
-      expect(
-        view.height,
-        lessThan(2 * 25 * scale.clamp(1, 2)),
-        reason: 'one line at $scale',
-      );
+      for (final label in [view, all]) {
+        expect(
+          label.height,
+          lessThan(2 * 25 * scale.clamp(1, 2)),
+          reason: 'one line at $scale',
+        );
+      }
     }
   });
 

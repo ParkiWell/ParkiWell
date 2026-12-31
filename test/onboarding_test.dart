@@ -10,6 +10,7 @@ import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/logo_3d.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/silk.dart';
@@ -291,9 +292,9 @@ void main() {
   testWidgets('an existing member can go straight to sign in', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'I already have an account');
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Go back'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 1500));
     expect(find.text('Get started'), findsOneWidget);

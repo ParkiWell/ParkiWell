@@ -67,11 +67,7 @@ Future<void> pickVideoForReport(
   MotionReportExit? exit = MotionReportExit.chooseAnother;
   while (exit == MotionReportExit.chooseAnother) {
     if (!context.mounted) return;
-    final ImageSource? from = await showVideoSourceSheet(
-      context,
-      exercise,
-      library: library,
-    );
+    final ImageSource? from = await showVideoSourceSheet(context, exercise);
     if (from == null || !context.mounted) return;
     final String? path;
     try {

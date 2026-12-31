@@ -79,11 +79,11 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
               children: [
                 GroupedSection(
                   footer:
-                      'This applies to new posts and comments. Earlier ones '
-                      'keep the name they were posted with.\n\n'
-                      "An alias doesn't make you anonymous. Your posts stay "
-                      'linked to your account, and the details you write can '
-                      'tell others who you are.',
+                      'This applies to new posts and comments. Existing ones '
+                      'will keep their original display name.\n\n'
+                      "Using an alias doesn't guarantee anonymity. Your posts "
+                      'remain linked to your account, and what you share may '
+                      'reveal your identity.',
                   children: [
                     SwitchRow(
                       title: 'Show my real name',
@@ -91,9 +91,11 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
                         false =>
                           'Other members see an alias instead of your name.',
                         true when _shownName != _singleton.name.trim() =>
-                          'Your profile has no name yet, so other members '
-                              'still see your alias.',
-                        true => 'Other members see the name in your profile.',
+                          "You haven't added a name to your profile yet, so "
+                              'other members still see your alias.',
+                        true =>
+                          'Your profile name is visible on your community '
+                              'posts and comments.',
                       },
                       value: realName,
                       onChanged: _change,
@@ -114,15 +116,20 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
                   const SettingsHeading('Blocked members'),
                   const SizedBox(height: AppSpace.heading),
                   if (blocked.isEmpty)
-                    Text(
-                      "You haven't blocked anyone. To block a member, open "
-                      'the menu of one of their posts or comments.',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                    const GroupedSection(
+                      children: [
+                        GroupedRow(
+                          title: 'No blocked members',
+                          subtitle:
+                              'To block someone, open the menu on one of their '
+                              'posts or comments.',
+                        ),
+                      ],
                     )
                   else
                     GroupedSection(
                       footer:
-                          "You don't see posts or comments from these members.",
+                          "You won't see posts or comments from these members.",
                       children: [
                         for (final MapEntry(key: id, value: name)
                             in blocked.entries)

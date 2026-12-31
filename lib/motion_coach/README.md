@@ -74,8 +74,11 @@ Two product modes, per the engine repo's design docs:
 | File | Role |
 | --- | --- |
 | `motion_reference_library.dart` | Loads template/routine/demonstration assets; the engine's IO adapter |
-| `motion_exercise_catalog.dart` | App-facing exercise copy, body areas, and what the camera can do for each exercise. Covers exactly the engine's registry |
+| `motion_exercise_catalog.dart` | App-facing exercise copy, equipment, words for each part of the movement, body areas, and what the camera can do for each exercise. Covers exactly the engine's registry |
 | `motion_exercise_page.dart`, `motion_manual_page.dart` | One exercise before it starts, and the same exercise without the camera |
+| `motion_exercise_instructions.dart` | The written instructions of an exercise, and the button that reads them aloud |
+| `motion_instructor_clip.dart` | The video of a real person for the four exercises that have one, with its credit |
+| `figure/` | The figure that demonstrates every exercise. See below |
 | `motion_routine_catalog.dart` | Routine descriptions and lengths for the committed `routine.v1` assets |
 | `motion_capture_driver.dart` | Camera + pose bridge; detects persistent detector failure |
 | `motion_pose_bridge.dart` | Platform channel to the MediaPipe pose landmarker |
@@ -91,7 +94,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_voice.dart`, `motion_session_clock.dart` | Order of spoken lines, and the ring when it follows time |
 | `motion_routine_save.dart` | Saves a finished routine once in each place that keeps it |
 | `motion_skeleton_overlay.dart` | Live tracking overlay on the camera preview |
-| `motion_demonstration_view.dart` | Stick-figure reference loop; honors reduce-motion |
+| `motion_demonstration_view.dart`, `motion_reference_view.dart` | The older demonstration loop, which the session and the reports still draw |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
 | `motion_routine_results_screen.dart` | Results of a routine, or of an exercise that could not be measured |
 | `motion_session_history.dart` | Encrypted session store that announces its changes, comparisons with earlier sessions, and backup reconciliation. Keeps the latest 1,000 sessions, compressed |
@@ -111,13 +114,34 @@ Two product modes, per the engine repo's design docs:
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |
 
+## The figure
+
+One figure demonstrates all 17 exercises. It is drawn from joint angles, so
+its limbs keep their length, its planted feet stay in place, and nothing goes
+below the floor.
+
+| File | Role |
+| --- | --- |
+| `figure/figure_specs.dart` | For each exercise: the resting and the peak position, the camera angle, the chair, the arrow, and the highlighted part |
+| `figure/figure_body.dart` | Turns joint angles into body points and blends two positions |
+| `figure/figure_painter.dart` | Draws the body, the chair, the floor, and the enlarged circle |
+| `figure/figure_timing.dart` | The six seconds of one repetition, and the clock of the player |
+| `figure/motion_figure.dart` | `MotionFigure` for a moment that the caller gives, `MotionFigure.still` for lists, and `MotionPhaseFigure` for a session |
+| `figure/motion_figure_player.dart` | The figure with its words, "Pause", and "Slower". It stops when it is off the screen, and Reduce Motion shows two still pictures |
+
+To change how an exercise looks, edit its entry in `figure_specs.dart` and run
+`test/motion_figure_test.dart`. The test checks the length of the limbs, the
+floor, and the planted parts, and it sends the movement through the engine to
+see that each demonstrated repetition is counted.
+
 ## Voice
 
 The coach speaks with recordings in `assets/motion/voice`, so it sounds the
 same on every phone and needs no network. `scripts/build-coach-voice.py` makes
 them with the Kokoro-82M voice (Apache 2.0). After you add or reword a
 sentence, update `motion_voice_lines.dart` and run the script.
-`test/motion_voice_test.dart` fails while a sentence has no recording.
+`test/motion_voice_test.dart` fails while a sentence has no recording, except
+for the sentences in its `unrecorded` set. The phone's own voice reads those.
 
 `MotionSessionVoice.sayNext` waits for the sentence in progress, and it drops
 advice that waited too long. Use `say` only for a line that must replace the

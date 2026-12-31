@@ -22,7 +22,7 @@ import '../widgets/reveal.dart';
 import '../widgets/sheet_frame.dart' show SheetTitle;
 import '../widgets/settle_touches.dart';
 import '../widgets/silk.dart' show HeroSurface, SilkPalette;
-import 'guide_pose_picture.dart';
+import 'figure/motion_figure.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show MotionScreenScroll;
 import 'motion_tutorial_launcher.dart';
@@ -30,7 +30,6 @@ import 'motion_exercise_catalog.dart';
 import 'motion_exercise_page.dart';
 import 'motion_progress_screen.dart';
 import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
 import 'motion_report_launcher.dart';
 import 'motion_routine_catalog.dart';
 import 'motion_score.dart' show sessionDayLabel;
@@ -72,8 +71,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   /// on their feet.
   MotionExercisePosture _posture = MotionExercisePosture.seated;
 
-  /// True while another page covers this one, so the clip does not play
-  /// behind it.
+  /// True while another page opens or covers this one, so a second tap does not
+  /// open it again.
   bool _covered = false;
 
   int _recordsVersion = Singleton().healthDataVersion;
@@ -122,7 +121,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     }
   }
 
-  /// Runs [open] with the clip on this page stopped.
   Future<void> _visit(Future<void> Function() open) async {
     if (_covered) return;
     setState(() => _covered = true);
@@ -192,8 +190,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             Reveal(
               child: _SuggestedExercise(
                 exercise: _suggested,
-                library: _library,
-                playing: !_covered,
                 available: available,
                 onOpen: () => _openExercise(_suggested),
                 onStart: () => unawaited(
@@ -295,7 +291,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                             for (final exercise in exercises)
                               _ExerciseRow(
                                 exercise: exercise,
-                                library: _library,
                                 onTap: () => _openExercise(exercise),
                               ),
                           ],
@@ -351,16 +346,12 @@ String _postureName(MotionExercisePosture posture) =>
 class _SuggestedExercise extends StatelessWidget {
   const _SuggestedExercise({
     required this.exercise,
-    required this.library,
-    required this.playing,
     required this.available,
     required this.onOpen,
     required this.onStart,
   });
 
   final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-  final bool playing;
   final bool available;
   final VoidCallback onOpen;
   final VoidCallback onStart;
@@ -382,12 +373,7 @@ class _SuggestedExercise extends StatelessWidget {
               child: SizedBox(
                 // Large text needs the room more than the picture does.
                 height: usesLargeText(context) ? 150 : 200,
-                child: MotionReferenceView(
-                  key: ValueKey<String>(exercise.exerciseId),
-                  exercise: exercise,
-                  library: library,
-                  playing: playing,
-                ),
+                child: MotionFigure.still(exercise: exercise),
               ),
             ),
           ),
@@ -420,15 +406,11 @@ class _SuggestedExercise extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpace.s4),
                 ModernButton(
-                  text: available ? 'Start exercise' : 'View exercise',
+                  text: available ? 'Start with the camera' : 'View exercise',
                   backgroundColor: Colors.white,
                   textColor: SilkPalette.card.deep,
                   onPressed: available ? onStart : onOpen,
                 ),
-                if (exercise.demoVideoAsset != null) ...[
-                  const SizedBox(height: AppSpace.s3),
-                  SourceCredit(motionClipSource, color: quiet),
-                ],
               ],
             ),
           ),
@@ -516,14 +498,9 @@ class _ProgressLine extends StatelessWidget {
 
 /// One exercise with a picture of its most telling pose.
 class _ExerciseRow extends StatelessWidget {
-  const _ExerciseRow({
-    required this.exercise,
-    required this.library,
-    required this.onTap,
-  });
+  const _ExerciseRow({required this.exercise, required this.onTap});
 
   final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
   final VoidCallback onTap;
 
   @override
@@ -545,7 +522,7 @@ class _ExerciseRow extends StatelessWidget {
         ),
         child: SizedBox.square(
           dimension: 72,
-          child: GuidePosePicture(exercise: exercise, library: library),
+          child: MotionFigure.still(exercise: exercise, onStage: false),
         ),
       ),
       onTap: onTap,

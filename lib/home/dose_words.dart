@@ -6,19 +6,37 @@ import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import 'dose_recorder.dart';
 
+/// The name of a [PlannedDose.isUnscheduled].
+const String unscheduledDose = 'Unscheduled dose';
+
 /// When a dose is planned: "Scheduled for 8:00 AM". A null [slot] belongs to
-/// a medication without set times.
-String scheduledLabel(BuildContext context, DateTime? slot, DateTime now) =>
-    slot == null
-    ? 'Any time today'
+/// a medication without set times: "Any time today", or "Any time on Monday,
+/// December 28" for an earlier [day].
+String scheduledLabel(
+  BuildContext context,
+  DateTime? slot,
+  DateTime now, {
+  DateTime? day,
+}) => slot == null
+    ? 'Any time ${_dayInSentence(day ?? now, now)}'
     : 'Scheduled for ${_slotTime(context, slot, now)}';
+
+/// "today", "yesterday", or "on Monday, December 28".
+String _dayInSentence(DateTime day, DateTime now) =>
+    daysFrom(now, day).abs() < 2
+    ? relativeDay(day, now)
+    : 'on ${dayLabel(day, now)}';
 
 /// [scheduledLabel] for the card and the sheet that ask about a dose. With large
 /// text it is the time alone, so that the button below it stays in view.
-String doseTiming(BuildContext context, DateTime? slot, DateTime now) =>
-    slot != null && usesLargeText(context)
+String doseTiming(
+  BuildContext context,
+  DateTime? slot,
+  DateTime now, {
+  DateTime? day,
+}) => slot != null && usesLargeText(context)
     ? _slotTime(context, slot, now)
-    : scheduledLabel(context, slot, now);
+    : scheduledLabel(context, slot, now, day: day);
 
 /// "8:00 AM", with the day when it is not today.
 String _slotTime(BuildContext context, DateTime slot, DateTime now) {
@@ -72,6 +90,17 @@ String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
   return dose.hasTime
       ? 'Next dose $when at ${clockTime(context, dose.at)}'
       : 'Next dose $when';
+}
+
+/// "First dose: Friday at 8:00 AM", for a [LaterDose.isFirst].
+String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
+  final day = switch (daysFrom(now, dose.at)) {
+    1 => 'tomorrow',
+    // A week ahead, the name of the day alone could also mean today.
+    7 => dayLabel(dose.at, now),
+    _ => weekdayNames[dose.at.weekday - 1],
+  };
+  return 'First dose: $day at ${clockTime(context, dose.at)}';
 }
 
 /// What the app knows about a dose. An open dose is "Not recorded", because

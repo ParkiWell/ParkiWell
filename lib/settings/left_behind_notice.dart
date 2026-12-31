@@ -36,19 +36,19 @@ class LeftBehindNotice extends StatelessWidget {
             lines: [
               switch (leftBehind) {
                 LeftBehind.records =>
-                  'They are encrypted with a key that this device does not '
-                      'have. When you move to a new device, the key stays on '
-                      'the earlier one.',
+                  "They're encrypted with a key that exists only on your "
+                      'earlier device.',
                 LeftBehind.changes =>
-                  'Your records return when you sign in to your account. '
-                      'Changes that were not backed up are encrypted with a '
-                      'key that stays on your earlier device.',
+                  'Your records will return when you sign in to your account. '
+                      "Changes that weren't backed up are encrypted with a key "
+                      'that exists only on your earlier device.',
               },
               'If you still have your earlier device, export a backup file '
                   'there and restore it here.',
             ],
             actions: [
-              ModernButton.tinted(
+              ModernButton(
+                isOutlined: true,
                 text: 'Restore from a backup file',
                 onPressed: () =>
                     openSettingsPage<void>(context, const RestorePage()),

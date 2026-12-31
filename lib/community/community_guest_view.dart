@@ -10,8 +10,8 @@ import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'community_resources.dart';
 
-/// Community for a person without a signed-in account: why posts need one, then
-/// every resource, which needs none.
+/// Community for a person without a signed-in account: what an account gives and
+/// stores, then every resource, which needs none.
 class CommunityGuestView extends StatelessWidget {
   final Singleton singleton;
 
@@ -22,14 +22,17 @@ class CommunityGuestView extends StatelessWidget {
     return PageScroll(
       key: const PageStorageKey('community-guest-scroll'),
       physics: const BouncingScrollPhysics(),
+      padding: pagePadding(context, top: 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const TabTitle('Community'),
+          const SizedBox(height: AppSpace.s2),
           if (singleton.isCloudConfigured)
             _Invitation(isGuest: singleton.isGuest)
           else
             Text(
-              'Community posts are not available in this version of ParkiWell. '
+              "Community posts aren't available in this version of ParkiWell. "
               'You can still use the resources below.',
               style: Theme.of(context).textTheme.bodyLarge,
             ),
@@ -52,18 +55,17 @@ class _Invitation extends StatelessWidget {
     void open({required bool signIn}) =>
         openSettingsPage<bool>(context, AccountScreen(startInSignIn: signIn));
     return StatusCard(
-      title: isGuest
-          ? 'Create an account to read and write posts'
-          : 'Sign in to read and write posts',
+      title: 'Join the community',
       icon: AppIcons.community,
       leadsWithActions: true,
       lines: [
-        if (isGuest) ...[
-          'Members can report and block each other, so each post needs an '
-              'account. Creating one also stores your health records online.',
-          'You can use the resources below without an account.',
-        ] else
-          'You can use the resources below without signing in.',
+        'Connect with others, ask questions, and share your experiences.',
+        if (isGuest)
+          'An account is required to participate, and it also stores your '
+              'health records online. You can browse the resources below '
+              'without one.'
+        else
+          'You can browse the resources below without signing in.',
       ],
       actions: [
         ModernButton(

@@ -22,13 +22,22 @@ const List<String> commonSymptoms = [
 
 /// Splits saved text back into a symptom and a note. Text that does not
 /// start with a common symptom or one the person added is all note.
-({String? symptom, String note}) splitSymptom(String text) {
-  for (final symptom in commonSymptoms.followedBy(
-    CustomSymptomStore.shared.known,
-  )) {
-    if (text == symptom) return (symptom: symptom, note: '');
-    if (text.startsWith('$symptom: ')) {
-      return (symptom: symptom, note: text.substring(symptom.length + 2));
+///
+/// The spelling of the known name counts, because two devices can write one
+/// symptom differently. [also] has names that are not in the store yet.
+({String? symptom, String note}) splitSymptom(
+  String text, {
+  Iterable<String> also = const [],
+}) {
+  // A name holds no colon, see [CustomSymptomStore.clean].
+  final end = text.indexOf(': ');
+  final name = (end < 0 ? text : text.substring(0, end)).toLowerCase();
+  for (final symptom
+      in commonSymptoms
+          .followedBy(CustomSymptomStore.shared.known)
+          .followedBy(also)) {
+    if (symptom.toLowerCase() == name) {
+      return (symptom: symptom, note: end < 0 ? '' : text.substring(end + 2));
     }
   }
   return (symptom: null, note: text);

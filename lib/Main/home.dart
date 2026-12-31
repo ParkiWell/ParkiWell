@@ -27,13 +27,12 @@ import '../services/care_focus.dart';
 import '../services/feature_flags.dart';
 import '../services/home_layout.dart';
 import '../services/practice_suggestion.dart';
-import '../services/record_rows.dart';
+import '../services/saved_symptom.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/log_timestamp.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
@@ -73,11 +72,12 @@ class _HomeData {
   });
 
   factory _HomeData.read(Singleton store, DateTime now) {
+    final symptoms = store.readSymptoms();
     final plan = TodayPlan.build(
       schedule: store.schedule,
       scheduleIds: store.scheduleIDs,
       doses: store.doses,
-      log: store.log,
+      symptoms: symptoms,
       recoverySessions: store.recoverySessions,
       movementGoal: store.weeklyPhysicalExerciseGoal,
       speechGoal: store.weeklySpeechExerciseGoal,
@@ -90,8 +90,8 @@ class _HomeData {
       version: store.healthDataVersion,
       plan: plan,
       symptomsThisWeek: [
-        for (final row in store.log)
-          if (parseLogTimestamp(SymptomRow(row).time) case final at?
+        for (final entry in symptoms)
+          if (entry.at case final at?
               when !at.isBefore(monday) && at.isBefore(nextMonday))
             at,
       ],
@@ -116,9 +116,10 @@ class _HomeData {
     return done.isEmpty ? null : HistoryEntry.of(done.last.record).title;
   }
 
-  SymptomMoment? get latestSymptom => plan.symptoms.isEmpty
+  /// The entries of the plan have a time.
+  SavedSymptom? get latestSymptom => plan.symptoms.isEmpty
       ? null
-      : plan.symptoms.reduce((a, b) => a.at.isAfter(b.at) ? a : b);
+      : plan.symptoms.reduce((a, b) => a.at!.isAfter(b.at!) ? a : b);
 }
 
 class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
@@ -304,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     listenable: HomeNotice.changes,
     builder: (context, _) => LayoutBuilder(
       builder: (context, box) => PageScroll(
-        padding: pagePadding(context),
+        padding: pagePadding(context, top: 0),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -314,7 +315,9 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
             context,
             cardLimit:
                 box.maxHeight -
-                pagePadding(context, bottom: 0).vertical -
+                pagePadding(context, top: 0, bottom: 0).vertical -
+                TabTitle.heightOf(context) -
+                AppSpace.s2 -
                 _nextSectionStart,
           ),
         ),
@@ -349,6 +352,8 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     const section = SizedBox(height: AppSpace.section);
 
     return [
+      const TabTitle('Today'),
+      const SizedBox(height: AppSpace.s2),
       Reveal(child: _medications(plan, slot, now, cardLimit)),
       if (layout.lead == HomeLead.medications && plan.hasMedications) ...[
         gap,

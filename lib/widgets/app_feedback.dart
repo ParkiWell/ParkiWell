@@ -158,7 +158,50 @@ EdgeInsets dialogTextInset(BuildContext context) => usesLargeText(context)
     ? const EdgeInsets.fromLTRB(10, 10, 10, 0)
     : EdgeInsets.zero;
 
+/// Facts of one kind in the text of [showChoiceDialog], under a label that says
+/// what they have in common.
+///
+/// From three facts on, a list is easier to take in than a paragraph.
+class DialogList extends StatelessWidget {
+  const DialogList(this.label, this.facts, {super.key});
+
+  final String label;
+  final List<String> facts;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        header: true,
+        child: WholeWordText(
+          label,
+          style: TextStyle(
+            color: context.colors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      for (final fact in facts)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.s1),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ExcludeSemantics(child: Text('•')),
+              const SizedBox(width: AppSpace.s2),
+              Expanded(child: WholeWordText(fact)),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
 /// Asks a question and returns the answer, or null when it is dismissed.
+///
+/// [details] follow the message, for example a [DialogList]. Text in them has the
+/// style of the message.
 ///
 /// The buttons are stacked at full width, so they are easy to hit and never
 /// wrap into a ragged row. [primary] comes first and is filled. Make it the
@@ -173,6 +216,7 @@ Future<T?> showChoiceDialog<T>(
   required String title,
   required String message,
   required DialogChoice<T> primary,
+  List<Widget> details = const [],
   List<DialogChoice<T>> others = const [],
   String? cancelLabel = 'Cancel',
 }) {
@@ -186,27 +230,60 @@ Future<T?> showChoiceDialog<T>(
     context: context,
     useSafeArea: !fillsScreen,
     builder: (context) => fillsScreen
-        ? _QuestionPage(title: title, message: message, answers: answers)
+        ? _QuestionPage(
+            title: title,
+            text: _QuestionText(message, details),
+            answers: answers,
+          )
         : AlertDialog(
             scrollable: true,
             title: Text(title),
-            content: Text(message),
+            content: _QuestionText(message, details),
             actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
             actions: [answers],
           ),
   );
 }
 
+class _QuestionText extends StatelessWidget {
+  const _QuestionText(this.message, this.details);
+
+  final String message;
+  final List<Widget> details;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = WholeWordText(this.message);
+    if (details.isEmpty) return message;
+    return SizedBox(
+      // An AlertDialog asks for the natural width of its content. The details can
+      // hold widgets that have none.
+      width: double.maxFinite,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          message,
+          for (final detail in details) ...[
+            const SizedBox(height: AppSpace.s4),
+            detail,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// A question that takes the whole screen.
 class _QuestionPage extends StatelessWidget {
   const _QuestionPage({
     required this.title,
-    required this.message,
+    required this.text,
     required this.answers,
   });
 
   final String title;
-  final String message;
+  final Widget text;
   final Widget answers;
 
   @override
@@ -252,11 +329,11 @@ class _QuestionPage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: AppSpace.s4),
-                        WholeWordText(
-                          message,
+                        DefaultTextStyle.merge(
                           style: textTheme.bodyLarge?.copyWith(
                             color: colors.textSecondary,
                           ),
+                          child: text,
                         ),
                         const SizedBox(height: AppSpace.s8),
                         answers,

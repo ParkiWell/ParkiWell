@@ -86,6 +86,50 @@ void main() {
       );
     });
 
+    test('the Privacy Policy names the control that withdraws the consent', () {
+      final policy = File(
+        LegalDocumentType.privacyPolicy.asset,
+      ).readAsStringSync();
+      final withdrawal = policy
+          .split('\n')
+          .singleWhere(
+            (line) => line.startsWith(
+              '**Withdrawing consent to health data in your account.**',
+            ),
+          );
+      expect(withdrawal, contains('choose "$withdrawHealthConsentLabel"'));
+      expect(withdrawal, contains('This deletes your account'));
+      expect(policy, isNot(contains('"Stop storing health data online"')));
+    });
+
+    testWidgets('a document opens at a section', (tester) async {
+      Future<double> topOf(String heading, {String? section}) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme(),
+            home: LegalDocumentScreen(
+              type: LegalDocumentType.termsOfService,
+              section: section,
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+        await tester.pump();
+        return tester.getTopLeft(find.text(heading)).dy;
+      }
+
+      const rules = '11. Community rules';
+      expect(await topOf(rules, section: 'Community rules'), lessThan(200));
+      expect(find.text(rules).hitTestable(), findsOneWidget);
+      // The start of the document is still above it.
+      expect(find.text('1. Agreement to these Terms'), findsOneWidget);
+      expect(await topOf('1. Agreement to these Terms'), lessThan(300));
+    });
+
     testWidgets('a document opens as a page', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

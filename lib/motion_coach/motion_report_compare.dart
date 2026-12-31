@@ -9,14 +9,12 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
+import 'figure/motion_figure.dart';
 import 'motion_body_painter.dart';
-import 'motion_demonstration_view.dart';
-import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart' show exercisePlural;
-import 'motion_pose_compare.dart' show motionAttention;
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_instructor_clip.dart' show motionClipSource;
 import 'motion_report_playback.dart';
+import 'motion_report_player.dart';
 import 'motion_report_timeline.dart';
 import 'motion_coach_layout.dart' show motionAction;
 import 'motion_report_track.dart';
@@ -112,7 +110,6 @@ class _Pictures extends StatelessWidget {
                 child: _Picture(
                   key: const ValueKey<String>('report-person'),
                   label: 'You',
-                  color: motionAttention,
                   description:
                       'Your recording, with the measured body positions marked',
                   child: _PersonPicture(playback: playback, moving: moving),
@@ -125,18 +122,13 @@ class _Pictures extends StatelessWidget {
                   builder: (_, MotionReportGuide? guide, _) => _Picture(
                     key: const ValueKey<String>('report-guide'),
                     label: 'Guide',
-                    color: GuideFigureTones.of(context, onDark: true).highlight,
                     description:
                         'Guide for '
                         '${exercisePlural(playback.exercise.exerciseId)}'
                         '${guide?.clip == null ? '' : ', a video of an instructor'}',
                     child: guide == null
                         ? const SizedBox.expand()
-                        : _GuidePicture(
-                            guide: guide,
-                            exercise: playback.exercise,
-                            position: playback.guidePosition,
-                          ),
+                        : _GuidePicture(guide: guide, playback: playback),
                   ),
                 ),
               ),
@@ -153,15 +145,11 @@ class _Picture extends StatelessWidget {
   const _Picture({
     super.key,
     required this.label,
-    required this.color,
     required this.description,
     required this.child,
   });
 
   final String label;
-
-  /// The color of this body in the picture of a suggestion.
-  final Color color;
   final String description;
   final Widget child;
 
@@ -197,27 +185,15 @@ class _Picture extends StatelessWidget {
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: color,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const SizedBox.square(dimension: 12),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              label,
-                              // The name lies over a small picture.
-                              textScaler: MediaQuery.textScalerOf(
-                                context,
-                              ).clamp(maxScaleFactor: 1.3),
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(color: Colors.white),
-                            ),
-                          ],
+                        child: Text(
+                          label,
+                          // The name lies over a small picture.
+                          textScaler: MediaQuery.textScalerOf(
+                            context,
+                          ).clamp(maxScaleFactor: 1.3),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.labelLarge?.copyWith(color: Colors.white),
                         ),
                       ),
                     ),
@@ -290,38 +266,21 @@ class _PersonPicture extends StatelessWidget {
 }
 
 class _GuidePicture extends StatelessWidget {
-  const _GuidePicture({
-    required this.guide,
-    required this.exercise,
-    required this.position,
-  });
+  const _GuidePicture({required this.guide, required this.playback});
 
   final MotionReportGuide guide;
-  final MotionExerciseDefinition exercise;
-  final ValueNotifier<Duration> position;
+  final MotionReportPlayback playback;
 
   @override
-  Widget build(BuildContext context) {
-    if (guide.figure case final MotionDemonstrationLoop loop) {
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _FigurePainter(
-            loop: loop,
-            position: position,
-            exercise: exercise,
-            tones: GuideFigureTones.of(context, onDark: true),
-          ),
-        ),
-      );
-    }
-    return _Placed(
-      aspectRatio: guide.clip!.aspectRatio,
+  Widget build(BuildContext context) => switch (guide.clip) {
+    final MotionReportPlayer clip => _Placed(
+      aspectRatio: clip.aspectRatio,
       person: guide.instructor,
-      picture: guide.clip!.buildPicture(),
+      picture: clip.buildPicture(),
       joints: null,
-    );
-  }
+    ),
+    null => MotionFigure(exercise: playback.exercise, moment: playback.figure),
+  };
 }
 
 class _JointsPainter extends CustomPainter {
@@ -361,72 +320,6 @@ class _JointsPainter extends CustomPainter {
       oldDelegate.position != position ||
       oldDelegate.jointsAt != jointsAt ||
       oldDelegate.moving != moving;
-}
-
-/// The guide figure at the position the report sets.
-///
-/// MotionReferenceView keeps its own time. The figure here has to start over
-/// with each replayed repetition and slow down with the person's video.
-class _FigurePainter extends CustomPainter {
-  _FigurePainter({
-    required this.loop,
-    required this.position,
-    required this.exercise,
-    required this.tones,
-  }) : super(repaint: position);
-
-  final MotionDemonstrationLoop loop;
-  final ValueNotifier<Duration> position;
-  final MotionExerciseDefinition exercise;
-  final GuideFigureTones tones;
-
-  late final Rect _bounds = _measure();
-
-  Rect _measure() {
-    double left = double.infinity, top = double.infinity;
-    double right = double.negativeInfinity, bottom = double.negativeInfinity;
-    for (int at = 0; at < loop.pointsXy.length; at += 2) {
-      left = math.min(left, loop.pointsXy[at]);
-      right = math.max(right, loop.pointsXy[at]);
-      top = math.min(top, loop.pointsXy[at + 1]);
-      bottom = math.max(bottom, loop.pointsXy[at + 1]);
-    }
-    return Rect.fromLTRB(left, top, right, bottom);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (_bounds.isEmpty) return;
-    // The outline reaches past the joints, most of all at the head.
-    final double margin = size.shortestSide * 0.1;
-    final double scale = math.min(
-      (size.width - margin * 2) / _bounds.width,
-      (size.height - margin * 3) / _bounds.height,
-    );
-    final Offset origin =
-        Offset(size.width / 2, size.height / 2) - _bounds.center * scale;
-    final double frame =
-        position.value.inMicroseconds / 1000 / loop.frameIntervalMs;
-    final List<Offset> from = loop.frame(frame.floor());
-    final List<Offset> to = loop.frame(frame.floor() + 1);
-    final double mix = frame - frame.floor();
-    paintGuideFigure(
-      canvas,
-      <Offset>[
-        for (int i = 0; i < from.length; i += 1)
-          origin + Offset.lerp(from[i], to[i], mix)! * scale,
-      ],
-      body: tones.body,
-      highlight: tones.highlight,
-      stool: tones.stool,
-      active: exercise.activeLandmarks,
-      seated: exercise.posture == MotionExercisePosture.seated,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_FigurePainter oldDelegate) =>
-      oldDelegate.loop != loop || oldDelegate.position != position;
 }
 
 /// Names the repetition on screen and how it compared.

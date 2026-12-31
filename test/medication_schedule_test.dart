@@ -227,7 +227,7 @@ void main() {
         schedule: [stopped],
         scheduleIds: const ['a'],
         doses: DoseLog.empty,
-        log: const [],
+        symptoms: const [],
         recoverySessions: const [],
         movementGoal: 0,
         speechGoal: 0,
@@ -264,7 +264,7 @@ void main() {
           schedule: schedule,
           scheduleIds: const ['stopped', 'other'],
           doses: DoseLog.empty,
-          log: const [],
+          symptoms: const [],
           recoverySessions: const [],
           movementGoal: 0,
           speechGoal: 0,
@@ -326,6 +326,47 @@ void main() {
         at(29, 14),
       );
     });
+  });
+
+  test('a medication that is taken as needed has no planned dose', () {
+    final row = medication('', days: MedicationRow.asNeeded, since: at(1, 7));
+    expect(row.isAsNeeded, isTrue);
+    expect(medication('').isAsNeeded, isFalse);
+    // Times from before the change stay with the medication and mean nothing.
+    for (final rescue in [row, medication('08:00', days: 'as needed')]) {
+      expect(slots(rescue, 29), isEmpty);
+      final schedule = [rescue];
+      final plan = TodayPlan.build(
+        schedule: schedule,
+        scheduleIds: const ['r'],
+        doses: DoseLog.empty,
+        symptoms: const [],
+        recoverySessions: const [],
+        movementGoal: 0,
+        speechGoal: 0,
+        now: at(29, 9),
+      );
+      expect(plan.doses, isEmpty);
+      expect(plan.nextLaterDose, isNull);
+      expect(
+        [for (final day in plan.doseWeek) ...day.doses],
+        isEmpty,
+        reason: 'A gap in the chart would look like a missed dose.',
+      );
+      expect(
+        MedicationReminderService.planReminderSlots(
+          schedule,
+          const TimeOfDay(hour: 9, minute: 0),
+          at(29, 12),
+        ),
+        isEmpty,
+      );
+    }
+    // Its days are stored as they are, also by a version that does not know
+    // them.
+    final record = row.toRecord('r');
+    expect(record['days'], 'As needed');
+    expect(MedicationRow.fromRecord(record), row);
   });
 
   test('the time that counts as a repeat follows the times of the day', () {

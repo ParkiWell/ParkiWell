@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/saved_symptom.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -10,7 +11,6 @@ import '../widgets/modern_button.dart';
 import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
 import 'record_filter.dart';
-import 'saved_symptom.dart';
 import 'symptom_row.dart';
 
 /// Every saved symptom, newest first, grouped by day. The list can be limited
@@ -43,9 +43,9 @@ class _LogScreenState extends State<LogScreen>
 
   @override
   void readRecords() {
-    _entries = SavedSymptom.readAll(singleton);
+    _entries = singleton.readSymptoms();
     // Deleting the last entry of a symptom also removes it from the filter.
-    if (!_entries.any((entry) => entry.title == _symptom)) _symptom = null;
+    if (!_entries.any((entry) => entry.countedAs == _symptom)) _symptom = null;
     _applyFilters();
   }
 
@@ -53,7 +53,7 @@ class _LogScreenState extends State<LogScreen>
     final from = _range?.startAt(DateTime.now());
     final shown = [
       for (final entry in _entries)
-        if ((_symptom == null || entry.title == _symptom) &&
+        if ((_symptom == null || entry.countedAs == _symptom) &&
             (from == null || !(entry.at?.isBefore(from) ?? true)))
           entry,
     ];
@@ -72,10 +72,11 @@ class _LogScreenState extends State<LogScreen>
   Future<void> _chooseSymptom() async {
     final counts = <String, int>{};
     for (final entry in _entries) {
-      counts[entry.title] = (counts[entry.title] ?? 0) + 1;
+      counts[entry.countedAs] = (counts[entry.countedAs] ?? 0) + 1;
     }
     final names = counts.keys.toList()
       ..sort((a, b) {
+        if (a == otherNotes || b == otherNotes) return a == otherNotes ? 1 : -1;
         final byCount = counts[b]!.compareTo(counts[a]!);
         return byCount != 0 ? byCount : a.compareTo(b);
       });
