@@ -128,7 +128,8 @@ void main() {
     expect(find.text('An exercise to begin with'), findsOneWidget);
     expect(find.text('Arm raises').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Learn how it works'), findsOneWidget);
-    // One filled button, and no start of the camera before the introduction.
+    expect(find.text('See how it works').hitTestable(), findsOneWidget);
+    // One filled button and no start of the camera before the introduction.
     expect(
       tester
           .widgetList<ModernButton>(find.byType(ModernButton))

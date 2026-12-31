@@ -474,9 +474,12 @@ class _Introduction extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Large text needs the room more than the picture does.
+        // Large text needs the room more than the picture does. On a small
+        // phone the button stays in the first view.
         if (!usesLargeText(context)) ...[
-          const MotionCoachPreview(height: 250),
+          MotionCoachPreview(
+            height: (MediaQuery.sizeOf(context).height * 0.3).clamp(170, 250),
+          ),
           const SizedBox(height: AppSpace.s6),
         ],
         Semantics(
