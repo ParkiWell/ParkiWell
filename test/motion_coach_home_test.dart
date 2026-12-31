@@ -242,7 +242,7 @@ void main() {
       findsNWidgets(3),
     );
     expect(find.text('Counts reps and gives feedback'), findsNWidgets(3));
-    expect(find.text('Practice without the camera'), findsNWidgets(2));
+    expect(find.text('Practice without the camera'), findsOneWidget);
 
     // A list ignores touches for a moment after it appears.
     await tester.pump(const Duration(seconds: 1));

@@ -55,11 +55,10 @@ const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   requiresStanding: true,
 );
 
-final MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
+const MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
   routineAssetId: 'seated_mobility_v1',
   title: 'Seated mobility',
-  // The routine is one exercise shorter while the camera cannot count toe lifts.
-  approximateMinutes: seatedToeLiftExercise.isMeasurable ? 5 : 4,
+  approximateMinutes: 5,
   icon: Icons.chair_alt_rounded,
   requiresStanding: false,
 );

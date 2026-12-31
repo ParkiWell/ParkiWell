@@ -265,9 +265,6 @@ const Set<String> _withoutCamera = <String>{
   // From the front a lifted thigh points at the camera, so the camera cannot
   // tell a march from someone who sits still.
   'seated_alternating_march',
-  // The engine measures the foot against the floor and not against its resting
-  // angle, so it counts only a very large lift.
-  'seated_toe_lift',
 };
 
 /// Whether the reference movement of an exercise was measured from a person.
