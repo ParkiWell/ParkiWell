@@ -1,6 +1,6 @@
 # Nevada Consumer Health Data Privacy Policy
 
-Effective and last updated: December 29, 2026
+Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. Who this policy covers
 
@@ -51,7 +51,7 @@ You can ask us to:
 
 Write to jcscen@gmail.com with the subject "Nevada health data request." We may ask for information that confirms your identity. We respond within 45 days of confirming it. If we need up to 45 more days, we will tell you why. We delete data within 30 days of confirming your identity and tell the companies that received it to do the same. Copies in backups can take longer, up to six months.
 
-**Review and correct.** You can review, change, and delete your records in the app at any time. You can also stop storing health data online, withdraw your consent to Motion Coach, and turn off AI session summaries there.
+**Review and correct.** You can review, change, and delete your records in the app at any time. You can also withdraw your consent to Motion Coach and turn off AI session summaries there. To stop storing health data online, open Profile, then "Backup and data", and choose "Delete account and keep records". This deletes your account, your online records, and your posts and comments. The records on your device stay.
 
 **Appeals.** If we refuse a request, write to the same address with the subject "Privacy appeal." We will answer in writing within 45 days and explain our decision. If we deny the appeal, you can contact the [Nevada Attorney General](https://ag.nv.gov/).
 

@@ -66,6 +66,21 @@ void main() {
       });
     }
 
+    test('every policy names the control that ends online storage', () {
+      for (final type in LegalDocumentType.values) {
+        if (type == LegalDocumentType.termsOfService) continue;
+        final source = File(type.asset).readAsStringSync();
+        expect(
+          source,
+          contains(
+            'choose "$withdrawHealthConsentLabel". This deletes your account, '
+            'your online records, and your posts and comments.',
+          ),
+          reason: type.title,
+        );
+      }
+    });
+
     test('the version matches the date of the documents', () {
       expect(LegalAcceptance.version, '2026-12-29');
     });
