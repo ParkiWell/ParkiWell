@@ -1034,11 +1034,92 @@ void main() {
       body.wait(158000 ~/ 60);
       await tester.pump();
       expect(controller.isNearTimeLimit, isFalse);
-      await leave(tester, 6);
+      await leave(tester, 7);
       expect(controller.isNearTimeLimit, isFalse);
-      body.wait(80);
+      // Back in view, they have the usual 20 seconds to begin again.
+      body.wait(19000 ~/ 60);
+      expect(controller.isNearTimeLimit, isFalse);
+      body.wait(30);
       expect(controller.isNearTimeLimit, isTrue);
     });
+
+    /// Each way in which an exercise can stop and go on.
+    final Map<String, Future<void> Function(WidgetTester tester)> breaks =
+        <String, Future<void> Function(WidgetTester tester)>{
+          'a pause': (WidgetTester tester) async {
+            await tester.tap(find.byTooltip('Pause session'));
+            await tester.pump(const Duration(seconds: 60));
+            await tester.tap(find.text('Resume session'));
+            await tester.pump();
+            await goOn(tester);
+          },
+          'leaving the view': (WidgetTester tester) async {
+            await leave(tester, 10);
+            // The coach waits a moment until the person is back for good.
+            body.settle();
+            await tester.pump();
+            await goOn(tester);
+          },
+          'leaving the view for a moment': (WidgetTester tester) =>
+              leave(tester, 6),
+          'losing the camera to a call': (WidgetTester tester) async {
+            body.timestampMs += 60000;
+          },
+        };
+    for (final (String notice, String limit) in <(String, String)>[
+      (SessionLines.endsUnlessMoving, 'a still person'),
+      (SessionLines.endsSoon, 'five minutes'),
+    ]) {
+      for (final MapEntry<String, Future<void> Function(WidgetTester)> way
+          in breaks.entries) {
+        testWidgets('after ${way.key}, the end for $limit is announced again', (
+          tester,
+        ) async {
+          await open(tester);
+          await startByHand(tester, body);
+          int said() =>
+              speaker.spoken.where((String line) => line == notice).length;
+          bool hasEnded() => headline('Session ended').evaluate().isNotEmpty;
+          while (said() == 0) {
+            expect(hasEnded(), isFalse);
+            // Movements that are too small to count keep the exercise going.
+            if (notice == SessionLines.endsSoon) {
+              for (final double phase in repPhase.take(9)) {
+                for (int ms = 0; ms < 450; ms += 60) {
+                  body.hold(10 + 10 * phase, 60);
+                }
+              }
+            }
+            body.wait(10);
+            await tester.pump();
+          }
+          // Ten of the fifteen seconds to react are over.
+          body.wait(167);
+          await tester.pump();
+          expect(hasEnded(), isFalse);
+
+          await way.value(tester);
+          final int before = said();
+          final int wentOnMs = body.timestampMs;
+          while (said() == before) {
+            expect(hasEnded(), isFalse);
+            expect(body.timestampMs - wentOnMs, lessThan(30000));
+            body.wait(1);
+            await tester.pump();
+          }
+          final int announcedMs = body.timestampMs;
+          while (!hasEnded()) {
+            expect(body.timestampMs - announcedMs, lessThan(16000));
+            body.wait(1);
+            await tester.pump();
+          }
+          expect(body.timestampMs - announcedMs, greaterThanOrEqualTo(14900));
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pump(const Duration(seconds: 3));
+          expect(reports.all, hasLength(1));
+        });
+      }
+    }
 
     testWidgets('turns the camera off after two minutes and says so', (
       tester,
