@@ -249,7 +249,7 @@ void main() {
       }
       // The last one is on the card, which has the button for it.
       final buttons = home.inDay(
-        find.widgetWithText(FilledButton, 'Mark as taken'),
+        find.widgetWithText(OutlinedButton, 'Mark as taken'),
       );
 
       for (var index = 0; index < 3; index++) {

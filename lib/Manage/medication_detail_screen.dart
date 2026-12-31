@@ -380,7 +380,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
                       style: textTheme.titleSmall,
                     ),
                   ),
-                ),
+                )
+              else
+                Divider(height: 1, color: context.colors.divider),
               DoseHistoryRow(
                 dose,
                 showsName: false,

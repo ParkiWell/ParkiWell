@@ -119,6 +119,7 @@ class TermsAgreement extends StatelessWidget {
         onChanged: onChanged,
         error: showError && !isChecked ? 'Check the box to continue.' : null,
       ),
+      const SizedBox(height: AppSpace.s2),
       TextActionButton(
         text: usesLargeText(context)
             ? 'Read the documents'

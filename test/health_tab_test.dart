@@ -283,6 +283,25 @@ void main() {
       expect(opened, [later, later]);
     });
 
+    testWidgets('a tap just above "Mark as taken" opens nothing', (
+      tester,
+    ) async {
+      final pressed = <PlannedDose>[];
+      await pumpList(
+        tester,
+        [dose(after: const Duration(minutes: 20))],
+        onTaken: pressed.add,
+        onOpen: pressed.add,
+      );
+      final button = tester.getRect(take);
+      for (final above in [2.0, 7.0]) {
+        await tester.tapAt(button.topCenter - Offset(0, above));
+      }
+      expect(pressed, isEmpty);
+      await tester.tapAt(button.topCenter - const Offset(0, 10));
+      expect(pressed, hasLength(1));
+    });
+
     testWidgets('has words of its own, and a shape', (tester) async {
       final noon = DateTime(now.year, now.month, now.day, 12);
       await pumpList(tester, [

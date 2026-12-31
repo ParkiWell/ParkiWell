@@ -456,7 +456,7 @@ class DoseHistoryRow extends StatelessWidget {
           onTap: onOpen,
           borderRadius: BorderRadius.circular(AppRadius.control),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: const BoxConstraints(minHeight: AppSpace.row),
             padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
             child: Row(
               children: [

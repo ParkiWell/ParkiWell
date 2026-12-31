@@ -223,7 +223,6 @@ class _DoseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final phase = dose.phaseAt(now);
     final slot = dose.slot;
     final canTake =
@@ -253,16 +252,8 @@ class _DoseRow extends StatelessWidget {
               button: true,
               onTap: onTake,
               child: ExcludeSemantics(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.primaryTint,
-                    foregroundColor: colors.onPrimaryTint,
-                    side: MediaQuery.highContrastOf(context)
-                        ? BorderSide(
-                            color: colors.border,
-                            width: AppEdge.strong,
-                          )
-                        : null,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size(64, 48),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpace.card,
