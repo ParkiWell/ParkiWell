@@ -331,6 +331,7 @@ class _Page {
       creator: 'ParkiWell',
       producer: 'ParkiWell',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
+      deflate: deflated,
     );
     final pages = [
       pw.MultiPage(

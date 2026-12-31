@@ -164,7 +164,7 @@ Future<ForeignPicture> _draw(
           !isOwn(index, 2, alpha);
     }
   }
-  if (!hasColors) return (shape: _deflated(shape), colors: null);
+  if (!hasColors) return (shape: _packed(shape), colors: null);
 
   final colors = Uint8List(width * height * 3);
   for (var i = 0; i < colors.length; i++) {
@@ -174,16 +174,19 @@ Future<ForeignPicture> _draw(
         ? own[part]
         : pixels[index + part];
   }
-  return (shape: _deflated(shape), colors: _deflated(colors));
+  return (shape: _packed(shape), colors: _packed(colors));
 }
 
-/// The memory of a `zlib` encoder is free only after a garbage collection, which
-/// does not know how much it is. An encoder with the usual settings has 256 KB.
-/// This one has 32 KB, and the pictures get only a little larger with it.
+/// An encoder with the usual settings takes 256 KB, and this one 32 KB. The memory
+/// is free only after a garbage collection, which does not know how much it is, so
+/// a document of many pages and pictures would hold a lot of it.
 final ZLibCodec _codec = ZLibCodec(windowBits: 12, memLevel: 5);
 
-TransferableTypedData _deflated(Uint8List bytes) =>
-    TransferableTypedData.fromList([Uint8List.fromList(_codec.encode(bytes))]);
+/// [bytes] in the compressed form of a PDF.
+Uint8List deflated(List<int> bytes) => Uint8List.fromList(_codec.encode(bytes));
+
+TransferableTypedData _packed(Uint8List bytes) =>
+    TransferableTypedData.fromList([deflated(bytes)]);
 
 ui.Paragraph _paragraphOf(ForeignKey key, List<String> fallback) {
   final weight = key.isStrong ? ui.FontWeight.w600 : ui.FontWeight.w400;
