@@ -330,8 +330,11 @@ class _ManageScreenState extends State<ManageScreen>
           // The card gives the counts once the day is complete.
           description: doses.isEmpty || day.isRecorded
               ? null
-              : '${day.recordedCount} of ${counted(doses.length, 'dose')} '
-                    'recorded',
+              : recordedOfDay(
+                  day.recordedCount,
+                  doses.length,
+                  isPartial: day.unlisted.isNotEmpty,
+                ),
           action: TextActionButton(
             text: usesLargeText(context) ? 'Add a medication' : 'Add',
             semanticLabel: 'Add a medication',

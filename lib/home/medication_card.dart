@@ -629,12 +629,24 @@ class _RestingWords {
     String? later(LaterDose? next) =>
         next == null ? null : laterDoseLabel(context, next, now);
     return switch (slot) {
-      NextDoseToday(:final next, :final recorded, :final total) =>
+      NextDoseToday(
+        :final next,
+        :final recorded,
+        :final total,
+        :final isPartial,
+      ) =>
         _RestingWords(
           'Next dose at ${clockTime(context, next.slot!)}',
           line: doseNames(next.doses),
           countdown: (_, now) => sentence(countdownText(next.slot!, now)),
-          detail: '$recorded of ${counted(total, 'dose')} recorded today',
+          detail: switch (recordedOfDay(
+            recorded,
+            total,
+            isPartial: isPartial,
+          )) {
+            null => null,
+            final count => '$count today',
+          },
         ),
       DosesComplete(
         :final taken,
