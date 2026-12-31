@@ -20,6 +20,7 @@ import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Makes a profile with five weeks of records, and returns false when the
@@ -235,12 +236,13 @@ Future<void> addSampleMotionReports() async {
   }
 }
 
-/// Copies the reference video of [exercise] to a file that players can open.
+/// Copies the reference video of [exercise] to a file that players can open. The
+/// app empties its temporary folders when it starts, so the copy is elsewhere.
 Future<File> exerciseClip(MotionExerciseDefinition exercise) async {
   final ByteData data = await rootBundle.load(exercise.demoVideoAsset!);
-  final File file = File(
-    '${Directory.systemTemp.path}/sample_${exercise.exerciseId}.mp4',
-  );
+  final Directory folder = await getApplicationSupportDirectory();
+  await folder.create(recursive: true);
+  final File file = File('${folder.path}/sample_${exercise.exerciseId}.mp4');
   return file.writeAsBytes(Uint8List.sublistView(data));
 }
 

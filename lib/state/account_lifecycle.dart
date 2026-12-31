@@ -16,6 +16,7 @@ import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/secure_session_storage.dart';
 import 'package:parkiwell/services/set_aside.dart';
 import 'package:parkiwell/services/symptom_draft.dart';
+import 'package:parkiwell/utils/orphaned_recording_sweep.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -763,6 +764,7 @@ class AccountLifecycle {
       ],
       _community.forgetIdentity,
       _deleteStoredAvatarFiles,
+      sweepOrphanedRecordings,
     ]);
     if (!isComplete && deletion != null) {
       await _runAll([() => _account.setDeletion(deletion)]);
@@ -830,6 +832,7 @@ class AccountLifecycle {
         _motion.clearHistory,
         MotionCoachPreferences.shared.load,
         _deleteStoredAvatarFiles,
+        sweepOrphanedRecordings,
       ]);
       _status.clear();
       _sync.forgetStored();

@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:motion_engine/motion_engine.dart' show RecordingBreak;
-import 'package:path_provider/path_provider.dart';
 
 import '../services/app_logger.dart';
+import '../utils/orphaned_recording_sweep.dart';
+import '../utils/temporary_folders.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_modal.dart';
 import 'motion_coach_consent.dart';
@@ -79,6 +80,12 @@ Future<void> pickVideoForReport(
       AppLogger().warning('No video could be picked', error, stackTrace);
       if (context.mounted) await _explainPickerError(context, from, error);
       return;
+    }
+    if (from == ImageSource.camera) {
+      // The system camera keeps its own file, also after "Cancel".
+      unawaited(
+        sweepOrphanedRecordings(keeping: path).catchError((Object _) => 0),
+      );
     }
     // Closing the picker leads back to the page the person came from.
     if (path == null) return;
@@ -153,12 +160,9 @@ Future<MotionReportExit?> _open(
 Future<bool> isAppCopy(String path) async {
   try {
     final String file = await File(path).resolveSymbolicLinks();
-    for (final Future<Directory> Function() folder
-        in <Future<Directory> Function()>[
-          getTemporaryDirectory,
-          getApplicationCacheDirectory,
-        ]) {
-      final String root = await (await folder()).resolveSymbolicLinks();
+    for (final Directory folder in await temporaryFolders()) {
+      if (!await folder.exists()) continue;
+      final String root = await folder.resolveSymbolicLinks();
       if (file.startsWith('$root${Platform.pathSeparator}')) return true;
     }
   } on Object {

@@ -17,6 +17,7 @@ import '../motion_coach/motion_session_launcher.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/orphaned_recording_sweep.dart';
 import '../utils/session_wakelock.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/modern_button.dart';
@@ -150,6 +151,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       await _deleteRecordingFile(path);
       return;
     }
+    holdRecording(path);
     setState(() {
       _recordedVideoPath = path;
       _recordingController = next;
@@ -197,6 +199,8 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
             : "Couldn't record the video. Try again.",
       );
     } finally {
+      // The system camera keeps its own file, also after "Cancel".
+      unawaited(sweepOrphanedRecordings().catchError((_) => 0));
       if (mounted) {
         setState(() => _isRecordingVideo = false);
       }
@@ -225,6 +229,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   Future<void> _deleteRecordingFile(String? path) async {
     if (path == null) return;
+    releaseRecording(path);
     final file = File(path);
     if (await file.exists()) {
       await file.delete();

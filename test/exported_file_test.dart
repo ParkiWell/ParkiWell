@@ -150,7 +150,11 @@ void main() {
     final root = channels.folder.path;
     for (final (index, name) in names.indexed) {
       for (final place in ['parkiwell-export-$index', 'share_plus']) {
-        File('$root/$place/$name').createSync(recursive: true);
+        File('$root/$place/$name')
+          ..createSync(recursive: true)
+          ..setLastModifiedSync(
+            DateTime.now().subtract(sharedFileReadingTime * 2),
+          );
       }
     }
     final other = File('$root/share_plus/community post.txt')..createSync();
