@@ -221,7 +221,7 @@ void main() {
 
   testWidgets('an empty history can log a session', (tester) async {
     await pumpHistory(tester);
-    await tapText(tester, 'Log a session');
+    await tapText(tester, 'Log an activity');
     expect(find.text('What would you like to log?'), findsOneWidget);
   });
 
@@ -333,7 +333,7 @@ void main() {
   group('logging a completed session', () {
     Future<void> openLog(WidgetTester tester) async {
       await pumpPractice(tester);
-      await tapText(tester, 'Log a session');
+      await tapText(tester, 'Log an activity');
     }
 
     testWidgets('offers every kind of practice', (tester) async {

@@ -8,10 +8,10 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
-import '../widgets/edge_text_button.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
-import '../widgets/motion_coach_entry.dart' show openMotionCoach;
+import '../widgets/motion_coach_entry.dart'
+    show motionCoachIntro, openMotionCoach;
 import '../widgets/practice_card.dart';
 import '../widgets/reveal.dart';
 import 'exercise.dart';
@@ -83,6 +83,7 @@ class RecoveryPlanView extends StatelessWidget {
                   week: data.week,
                   kinds: data.kinds,
                   onEditGoal: onEditGoal,
+                  onLog: onLog,
                 ),
                 delay: const Duration(milliseconds: 90),
               ),
@@ -90,15 +91,6 @@ class RecoveryPlanView extends StatelessWidget {
               const SectionHeading(title: 'Ways to practice'),
               const SizedBox(height: AppSpace.s1),
               _Ways(kinds: data.kinds),
-              const SizedBox(height: AppSpace.s2),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: EdgeTextButton(
-                  text: 'Log a session',
-                  icon: AppIcons.add,
-                  onPressed: onLog,
-                ),
-              ),
             ],
           ),
         ),
@@ -126,7 +118,7 @@ class _SuggestedExercise extends StatelessWidget {
   Widget build(BuildContext context) => PracticeCard(
     picture: MotionFigure.still(exercise: exercise, onStage: false),
     title: 'Motion Coach',
-    intro: isFirst ? 'Guided exercises, with or without the camera.' : null,
+    intro: isFirst ? motionCoachIntro : null,
     next: exercise.shortTitle,
     facts: [
       exercise.postureLabel,

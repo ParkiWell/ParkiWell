@@ -177,9 +177,9 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
 
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Log a session'));
+    await tester.ensureVisible(find.text('Log an activity'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Log a session'));
+    await tester.tap(find.text('Log an activity'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Movement video'));

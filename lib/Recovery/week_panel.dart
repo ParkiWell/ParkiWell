@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../services/practice_week.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/edge_text_button.dart';
 import '../widgets/weekly_goal.dart';
 import 'recovery_data.dart';
 
-/// This week's sessions against the weekly goals, with the way to change the
-/// goals.
+/// This week's sessions against the weekly goals, with the ways to change the
+/// goals and to add an activity.
 class WeekPanel extends StatelessWidget {
   final PracticeWeek week;
 
@@ -16,11 +17,15 @@ class WeekPanel extends StatelessWidget {
   final List<PracticeKind> kinds;
   final VoidCallback onEditGoal;
 
+  /// Records something that was done away from the app.
+  final VoidCallback onLog;
+
   const WeekPanel({
     super.key,
     required this.week,
     required this.kinds,
     required this.onEditGoal,
+    required this.onLog,
   });
 
   @override
@@ -68,6 +73,15 @@ class WeekPanel extends StatelessWidget {
           const SizedBox(height: AppSpace.s3),
           Text(exerciseCountRule, style: textTheme.bodySmall),
         ],
+        const SizedBox(height: AppSpace.s1),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: EdgeTextButton(
+            text: logActivityLabel,
+            icon: AppIcons.add,
+            onPressed: onLog,
+          ),
+        ),
       ],
     );
   }

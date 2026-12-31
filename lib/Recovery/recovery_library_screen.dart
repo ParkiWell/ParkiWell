@@ -151,7 +151,12 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     if (widget.kind == PracticeKind.speech) {
       return [
         if (practice.isNotEmpty) ...[
-          const SectionHeading(title: 'Practice sessions'),
+          const SectionHeading(
+            title: 'Practice sessions',
+            description:
+                'LSVT LOUD and SPEAK OUT! are speech therapy programs for '
+                "people with Parkinson's.",
+          ),
           ...SessionGroup.shortestFirst(practice),
         ],
         if (talks.isNotEmpty) ...[

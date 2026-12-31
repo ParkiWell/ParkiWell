@@ -285,8 +285,21 @@ void main() {
     // One goal of zero is no goal, and the other one is unchanged.
     singleton.weeklySpeechExerciseGoal = 3;
     await pumpPlan(tester);
-    expect(find.text('No goal'), findsOneWidget);
+    expect(find.text('No sessions yet'), findsOneWidget);
     expect(find.text('0 of 3 sessions'), findsOneWidget);
+  });
+
+  testWidgets('an activity can be added from the first view', (tester) async {
+    singleton
+      ..weeklyPhysicalExerciseGoal = 4
+      ..weeklySpeechExerciseGoal = 2;
+    await pumpPlan(tester);
+    // The floating bar covers the last 100 points.
+    expect(
+      tester.getBottomLeft(find.text('Log an activity')).dy,
+      lessThan(usualPhone.height - 100),
+    );
+    expect(top(tester, 'This week'), lessThan(top(tester, 'Log an activity')));
   });
 
   group('at the largest text', () {
