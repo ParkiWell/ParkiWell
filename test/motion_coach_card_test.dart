@@ -167,16 +167,13 @@ void main() {
         isBeside,
         reason: '$size at $scale, bold $bold',
       );
-      expect(
-        view.height,
-        closeTo(all.height, 0.01),
-        reason: 'neither label wraps',
-      );
-      expect(
-        view.height,
-        lessThan(2 * 25 * scale.clamp(1, 2)),
-        reason: 'one line at $scale',
-      );
+      for (final label in [view, all]) {
+        expect(
+          label.height,
+          lessThan(2 * 25 * scale.clamp(1, 2)),
+          reason: 'one line at $scale',
+        );
+      }
     }
   });
 

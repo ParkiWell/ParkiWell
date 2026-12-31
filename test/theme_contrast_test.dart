@@ -78,7 +78,7 @@ void main() {
             Color.alphaBlend(colors.primaryTint, ground.value),
           ),
           greaterThanOrEqualTo(4.5),
-          reason: 'tinted button on ${ground.key}',
+          reason: 'selected choice on ${ground.key}',
         );
       }
     });

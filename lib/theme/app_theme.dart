@@ -79,8 +79,11 @@ class AppEdge {
   /// The limit of a control that is not selected.
   static const double control = 1.2;
 
-  /// A selected segment, and every edge that Increase Contrast adds.
+  /// Every edge that Increase Contrast adds.
   static const double strong = 1.5;
+
+  /// The edge of a selected choice.
+  static const double selected = 2;
 
   /// The ring of keyboard focus.
   static const double focus = 3;
@@ -288,7 +291,9 @@ class AppTheme {
       height: height,
     );
     final filledBackground = colors.primary;
-    const buttonShape = StadiumBorder();
+    const buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(AppRadius.control)),
+    );
     final buttonLabel = TextStyle(
       fontFamily: kAppFontFamily,
       fontSize: 17,
@@ -464,7 +469,7 @@ class AppTheme {
         backgroundColor: filledBackground,
         foregroundColor: colors.textOnPrimary,
         elevation: 2,
-        shape: const StadiumBorder(),
+        shape: buttonShape,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceSheet,

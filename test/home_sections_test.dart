@@ -220,7 +220,7 @@ void main() {
   ) async {
     int filled() => tester
         .widgetList<ModernButton>(find.byType(ModernButton))
-        .where((button) => !button.isTinted && !button.isOutlined)
+        .where((button) => !button.isOutlined)
         .length;
 
     for (final choice in everyChoice()) {
