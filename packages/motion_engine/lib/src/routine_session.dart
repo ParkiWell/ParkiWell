@@ -261,7 +261,8 @@ final class RoutineSession {
   final RoutineDefinition routine;
 
   /// How long a step can go on for someone who keeps moving after its time is
-  /// over, in seconds. Null ends every step at its own limit.
+  /// over, in seconds. Null ends every step at its own limit. A late break adds
+  /// to both, see [interrupt].
   final double? longestStepS;
   final String _engineVersion;
   final List<ExerciseSpec> _specs = <ExerciseSpec>[];
@@ -274,6 +275,11 @@ final class RoutineSession {
   int _stepIndex = 0;
   int? _stepStartedMs;
   int _lastMovedMs = 0;
+
+  /// Whether a break holds the active step, and when it went on after the last
+  /// one.
+  bool _isInterrupted = false;
+  int? _wentOnMs;
   Map<String, Object?>? _evaluation;
 
   RoutineSessionPhase get phase => _phase;
@@ -283,23 +289,54 @@ final class RoutineSession {
   Map<String, Object?>? get evaluation => _evaluation;
 
   /// Whether the step ends within 15 seconds. Someone who is moving is not
-  /// rushed by an announcement until the step cannot go on any longer.
+  /// rushed by an announcement until the step cannot go on any longer. During a
+  /// break it is false, so each break is followed by a new announcement.
   bool isEndingAt(int timestampMs) {
-    if (_phase != RoutineSessionPhase.active) return false;
-    final int elapsedMs = timestampMs - _stepStartedMs!;
-    return elapsedMs >= 1000 * _longestS - _noticeMs ||
+    if (_phase != RoutineSessionPhase.active || _isInterrupted) return false;
+    return isAtLongestEndAt(timestampMs) ||
         timestampMs - _lastMovedMs >= _quietMs &&
-            elapsedMs >= 1000 * currentStep.maximumDurationS - _noticeMs;
+            timestampMs - _stepStartedMs! >=
+                1000 * currentStep.maximumDurationS - _noticeMs;
   }
 
   /// Whether the step ends within 15 seconds even if the person moves.
   bool isAtLongestEndAt(int timestampMs) =>
       _phase == RoutineSessionPhase.active &&
-      timestampMs - _stepStartedMs! >= 1000 * _longestS - _noticeMs;
+      !_isInterrupted &&
+      timestampMs >= _latestEndMs - _noticeMs;
 
-  /// When the current step ends at the latest, in seconds.
-  double get _longestS =>
-      math.max(longestStepS ?? 0, currentStep.maximumDurationS);
+  /// When the current step ends at the latest, also for someone who moves.
+  ///
+  /// The samples and the recording are kept until then, so breaks can at most
+  /// double the longest time of a step.
+  int get _latestEndMs {
+    final int longestMs =
+        (1000 * math.max(longestStepS ?? 0, currentStep.maximumDurationS))
+            .round();
+    final int endMs = _stepStartedMs! + longestMs;
+    final int? wentOnMs = _wentOnMs;
+    return wentOnMs == null
+        ? endMs
+        : math.min(math.max(endMs, wentOnMs + _noticeMs), endMs + longestMs);
+  }
+
+  /// Hold the active step for a break, and drop the movement under way.
+  ///
+  /// The next frame ends the break. From then on, the step does not end before
+  /// the person has had the time to react to a new announcement.
+  void interrupt() {
+    if (_phase != RoutineSessionPhase.active) return;
+    currentCoach.interruptTracking();
+    _isInterrupted = true;
+  }
+
+  /// Count a frame in which the person is out of view. The time until they are
+  /// back is a break.
+  void addHiddenFrame() {
+    if (_phase != RoutineSessionPhase.active) return;
+    currentCoach.addHiddenFrame();
+    _isInterrupted = true;
+  }
 
   /// Begin the first step at [timestampMs]. [waiting] holds the frames just
   /// before it, in which the person was in place and still.
@@ -319,6 +356,8 @@ final class RoutineSession {
   ) {
     _phase = RoutineSessionPhase.active;
     _stepStartedMs = _lastMovedMs = timestampMs;
+    _isInterrupted = false;
+    _wentOnMs = null;
     currentCoach.watchRest(waiting);
     return <RoutineSessionEvent>[_stepStartedEvent()];
   }
@@ -332,6 +371,10 @@ final class RoutineSession {
       return const <RoutineSessionEvent>[];
     }
 
+    if (_isInterrupted) {
+      _isInterrupted = false;
+      _lastMovedMs = _wentOnMs = frame.timestampMs;
+    }
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[];
     final LiveExerciseCoach coach = _coaches[_stepIndex];
     final LiveExerciseDecision? decision = coach.addFrame(frame);
@@ -366,10 +409,10 @@ final class RoutineSession {
   /// Whether the time of the step is over. A movement under way may always end.
   bool _isOver(int timestampMs) {
     if (currentCoach.isMoving) return false;
-    final double elapsedS = (timestampMs - _stepStartedMs!) / 1000;
-    if (elapsedS < currentStep.maximumDurationS) return false;
-    return elapsedS >= _longestS ||
-        timestampMs - _lastMovedMs >= _quietMs + _noticeMs;
+    return timestampMs >= _latestEndMs ||
+        timestampMs - _lastMovedMs >= _quietMs + _noticeMs &&
+            timestampMs - _stepStartedMs! >=
+                1000 * currentStep.maximumDurationS;
   }
 
   /// End the rest and start the next step at [timestampMs].
