@@ -36,12 +36,14 @@ final class LimbTracker {
   /// Whether the person has been still in the resting position.
   bool _knowsRest = false;
 
-  /// Lowest angle since the last movement. When the person has not come all the
-  /// way back, the next movement starts from here.
+  /// Lowest angle since the last movement.
   double _lowDeg = double.infinity;
 
-  /// Angle from which the current movement is measured.
-  double _baseDeg = 0;
+  /// Angle from which the current movement rose. It is above rest when the
+  /// person had not come all the way back. The way back is measured from rest
+  /// all the same. Measured from here, every half movement after the first one
+  /// would count as a whole one.
+  double _fromDeg = 0;
 
   /// Range that the current movement has to reach.
   double _minimumDeg = 0;
@@ -68,7 +70,7 @@ final class LimbTracker {
 
   /// Whether the limb stays near the top of a movement that is large enough.
   bool get isAtTop {
-    if (_phase != LimbPhase.out || _peakDeg - _baseDeg < _minimumDeg) {
+    if (_phase != LimbPhase.out || _peakDeg - _fromDeg < _minimumDeg) {
       return false;
     }
     final int now = _signal.lastMs!;
@@ -78,7 +80,7 @@ final class LimbTracker {
           orElse: () => _signal.recent.first,
         )
         .$2;
-    return (_signal.value - earlier).abs() <= 0.1 * (_peakDeg - _baseDeg);
+    return (_signal.value - earlier).abs() <= 0.1 * (_peakDeg - _restDeg);
   }
 
   /// Start from a resting position that was measured before the exercise.
@@ -141,22 +143,22 @@ final class LimbTracker {
   /// limb was nearly back, because its range is known by then.
   DetectedMovement? finish() {
     if (!isMoving) return null;
-    final double rangeDeg = _peakDeg - _baseDeg;
+    final double rangeDeg = _peakDeg - _restDeg;
     final bool isNearlyBack =
-        _phase == LimbPhase.back && _signal.value - _baseDeg <= 0.45 * rangeDeg;
+        _phase == LimbPhase.back && _signal.value - _restDeg <= 0.45 * rangeDeg;
     final DetectedMovement movement = _end(
       isNearlyBack ? MovementOutcome.counted : MovementOutcome.lostFromView,
       _signal.lastMs!,
     );
     _knowsRest = false;
-    return rangeDeg >= _minimumDeg ? movement : null;
+    return _peakDeg - _fromDeg >= _minimumDeg ? movement : null;
   }
 
   void _watchForStart(int ms) {
     final double angle = _signal.value;
     _lowDeg = math.min(_lowDeg, angle);
-    _baseDeg = math.max(_restDeg, _lowDeg);
-    if (angle - _baseDeg < 0.5 * _minimumDeg) return;
+    _fromDeg = math.max(_restDeg, _lowDeg);
+    if (angle - _fromDeg < 0.5 * _minimumDeg) return;
     _phase = LimbPhase.out;
     _beganMs = _peakMs = ms;
     _peakDeg = angle;
@@ -166,14 +168,14 @@ final class LimbTracker {
   DetectedMovement? _goOut(int ms) {
     final double angle = _signal.value;
     _raisePeak(ms);
-    final double rangeDeg = _peakDeg - _baseDeg;
-    if (rangeDeg < _minimumDeg) {
-      if (angle - _baseDeg > 0.35 * _minimumDeg) return _endWhenEndless(ms);
+    final double riseDeg = _peakDeg - _fromDeg;
+    if (riseDeg < _minimumDeg) {
+      if (angle - _fromDeg > 0.35 * _minimumDeg) return _endWhenEndless(ms);
       final DetectedMovement movement = _end(MovementOutcome.tooSmall, ms);
       // Anything smaller is as likely a change of posture as an attempt.
-      return rangeDeg >= 0.6 * _minimumDeg ? movement : null;
+      return riseDeg >= 0.6 * _minimumDeg ? movement : null;
     }
-    if (_peakDeg - angle < math.max(0.25 * rangeDeg, 0.4 * _minimumDeg)) {
+    if (_peakDeg - angle < math.max(0.25 * riseDeg, 0.4 * _minimumDeg)) {
       return _endWhenEndless(ms);
     }
     _phase = LimbPhase.back;
@@ -187,21 +189,21 @@ final class LimbTracker {
       _troughDeg = angle;
       _troughMs = ms;
     }
-    final double rangeDeg = _peakDeg - _baseDeg;
-    final double leftDeg = angle - _baseDeg;
+    final double rangeDeg = _peakDeg - _restDeg;
+    final double leftDeg = angle - _restDeg;
     if (leftDeg <= math.max(0.25 * rangeDeg, 0.35 * _minimumDeg)) {
       return _end(MovementOutcome.counted, ms);
     }
     // People often rest higher after a movement than before it. The higher the
     // new position, the longer the rest that shows it.
     if (leftDeg <= 0.5 * rangeDeg) {
-      final int restMs = leftDeg <= 0.35 * rangeDeg ? 500 : 2500;
+      final int restMs = leftDeg <= _nearRestDeg ? 800 : 3500;
       if (_signal.stillLevel(restMs, leastDeg) case final double level?) {
         return _endAtNewRest(MovementOutcome.counted, ms, level);
       }
     }
     if (angle - _troughDeg >= math.max(0.3 * rangeDeg, 0.4 * _minimumDeg)) {
-      if (_troughDeg - _baseDeg <= 0.35 * rangeDeg) {
+      if (_troughDeg - _restDeg <= _nearRestDeg) {
         return _endAtNextStart(ms);
       }
       // The limb turned around on the way back and goes out again.
@@ -209,6 +211,16 @@ final class LimbTracker {
       _raisePeak(ms);
     }
     return _endWhenEndless(ms);
+  }
+
+  /// Distance from rest at which the limb is as good as back, when the person
+  /// turns or rests there.
+  ///
+  /// It is lower in an exercise with a restless picture, so that a half movement
+  /// stays above it.
+  double get _nearRestDeg {
+    final double rangeDeg = _peakDeg - _restDeg;
+    return math.min(0.3 * rangeDeg, 0.35 * rangeDeg - 0.3 * leastDeg);
   }
 
   void _raisePeak(int ms) {
@@ -223,7 +235,7 @@ final class LimbTracker {
     final DetectedMovement movement = _end(MovementOutcome.counted, _troughMs);
     _phase = LimbPhase.out;
     _beganMs = _troughMs;
-    _baseDeg = _lowDeg = _troughDeg;
+    _lowDeg = _fromDeg = _troughDeg;
     _peakDeg = _signal.value;
     _peakMs = ms;
     _hiddenMs = 0;
@@ -277,7 +289,7 @@ final class LimbTracker {
   DetectedMovement _end(MovementOutcome outcome, int ms) {
     // The limits use the resting position. The measurement uses the lowest
     // angle before the top, which can be lower.
-    double lowDeg = _baseDeg;
+    double lowDeg = _restDeg;
     if (restIsLowest) {
       for (final (int t, double angle) in _signal.recent) {
         if (t > _endedMs && t <= _peakMs) lowDeg = math.min(lowDeg, angle);

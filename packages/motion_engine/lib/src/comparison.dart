@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'confidence.dart';
 import 'detected_movement.dart';
 import 'discarded_movement.dart';
-import 'exercise_check.dart';
 import 'exercise_specs.dart';
 import 'filtering.dart';
 import 'models.dart';
@@ -367,8 +366,9 @@ MovementComparison compareToReference({
     trackingJumps: tracking.jumps,
     match: match,
     similarity: similarities.isEmpty ? null : median(similarities),
-    likelyExerciseId:
-        match == ExerciseMatch.different ? _likelyExercise(verdicts) : null,
+    likelyExerciseId: match == ExerciseMatch.different
+        ? _likelyExercise(frames, spec.exerciseId)
+        : null,
     repetitions: List<RepetitionComparison>.unmodifiable(repetitions),
     discarded: discarded,
     form: _summarizeForm(repetitions),
@@ -417,25 +417,37 @@ ExerciseMatch _sessionMatch(
       : ExerciseMatch.unsure;
 }
 
-/// The exercise that most of the mismatched repetitions agree on.
-String? _likelyExercise(Iterable<PatternVerdict> verdicts) {
-  final Map<String, int> votes = <String, int>{};
-  for (final PatternVerdict verdict in verdicts) {
-    if (verdict.match == ExerciseMatch.different &&
-        (verdict.nearestSimilarity ?? 0) >= matchThreshold) {
-      votes.update(
-        verdict.nearestExerciseId!,
-        (int count) => count + 1,
-        ifAbsent: () => 1,
-      );
+/// The other exercise that [frames] show, or null when none is clear.
+///
+/// Every other exercise counts the recording with its own rule, and the one
+/// whose repetitions agree best is named. Exercises that move only the feet are
+/// left out, because landmark noise can look like them.
+String? _likelyExercise(List<PoseFrame> frames, String coachedId) {
+  String? likely;
+  double best = 0;
+  for (final ExerciseSpec spec in exerciseRegistry.values) {
+    if (spec.exerciseId == coachedId || !spec.comparesTop) continue;
+    // The range of its reference is not at hand. The smallest range that
+    // counts is about a quarter of it.
+    final RepetitionCounter counter = RepetitionCounter(
+      spec,
+      referenceRomDeg: 4 * spec.minimumExcursionDeg,
+    );
+    frames.forEach(counter.add);
+    final List<double> similarities = <double>[
+      for (final DetectedMovement movement in counter.movements)
+        if (movement.outcome == MovementOutcome.counted &&
+            movement.verdict.match == ExerciseMatch.match)
+          movement.verdict.similarity!,
+    ];
+    final double total =
+        similarities.fold(0, (double sum, double value) => sum + value);
+    if (similarities.length >= 2 && total > best) {
+      likely = spec.exerciseId;
+      best = total;
     }
   }
-  for (final MapEntry<String, int> entry in votes.entries) {
-    if (2 * entry.value > verdicts.length) {
-      return entry.key;
-    }
-  }
-  return null;
+  return likely;
 }
 
 /// Keep form differences that repeat. A single occurrence is too easily

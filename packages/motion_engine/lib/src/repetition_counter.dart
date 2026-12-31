@@ -110,11 +110,13 @@ final class RepetitionCounter {
       }
     }
     for (int limb = 0; limb < _limbs.length; limb += 1) {
-      if (signals[limb].calmest(_calmMs)
-          case (final double restDeg, final double rangeDeg)) {
+      final ({double? levelDeg, double rangeDeg})? calm =
+          signals[limb].calmest(_calmMs, spec.minimumExcursionDeg);
+      if (calm == null) continue;
+      if (calm.levelDeg case final double restDeg?) {
         _limbs[limb].setRest(restDeg);
-        _restlessDeg = math.max(_restlessDeg, _restlessFactor * rangeDeg);
       }
+      _restlessDeg = math.max(_restlessDeg, _restlessFactor * calm.rangeDeg);
     }
   }
 
