@@ -32,13 +32,7 @@ class _Person {
   String stay(LiveExercisePhase phase, int ms) {
     for (int passed = 0; passed < ms; passed += 50) {
       _now += 50;
-      cue.follow(
-        LiveMotionState(
-          phase: phase,
-          fill: 0,
-        ),
-        _now,
-      );
+      cue.follow(LiveMotionState(phase: phase, fill: 0), _now);
     }
     return cue.text;
   }

@@ -117,7 +117,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_coach_home_screen.dart` | Entry point: the introduction on a first visit, exercises and routines, results, video analysis, tutorial, preferences |
 | `motion_coach_preview.dart` | The moving figure with a count, for the introduction |
 | `motion_coach_consent.dart` | The agreement before the first use of the camera or a video |
-| `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
+| `motion_analysis.dart` | Compares the poses of a recording with the reference of its exercise |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |
 
