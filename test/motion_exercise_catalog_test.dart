@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
@@ -334,6 +337,53 @@ void main() {
       );
     }
   });
+
+  test(
+    'gives every step three minutes without a longer stated length',
+    () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      RoutineDefinition limited(RoutineDefinition routine, double seconds) =>
+          RoutineDefinition(
+            routineId: routine.routineId,
+            routineVersion: routine.routineVersion,
+            displayName: routine.displayName,
+            steps: <RoutineStepDefinition>[
+              for (final RoutineStepDefinition step in routine.steps)
+                RoutineStepDefinition(
+                  exerciseId: step.exerciseId,
+                  targetRepetitions: step.targetRepetitions,
+                  maximumDurationS: seconds,
+                  restDurationS: step.restDurationS,
+                ),
+            ],
+          );
+      for (final MotionRoutineDescription description in motionRoutineCatalog) {
+        final String id = description.routineAssetId;
+        // The file also holds the steps that are left out without the camera.
+        final RoutineDefinition stored = RoutineDefinition.fromJson(
+          jsonDecode(
+                await rootBundle.loadString('assets/motion/routines/$id.json'),
+              )
+              as Map<String, Object?>,
+        );
+        expect(
+          stored.steps.map(
+            (RoutineStepDefinition step) => step.maximumDurationS,
+          ),
+          everyElement(180),
+          reason: id,
+        );
+        final RoutineDefinition routine = await library.loadRoutine(id);
+        for (final double limit in const <double>[1, 3600]) {
+          expect(
+            estimatedRoutineMinutes(limited(routine, limit), (_) => 4),
+            estimatedRoutineMinutes(routine, (_) => 4),
+            reason: '$id with a limit of $limit seconds',
+          );
+        }
+      }
+    },
+  );
 
   test('history shows the short name of an exercise', () {
     for (final (String stored, String shown) in const <(String, String)>[
