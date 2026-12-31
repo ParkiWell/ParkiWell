@@ -11,17 +11,17 @@ String sessionCount(int count) => count == 1 ? '1 session' : '$count sessions';
 /// Whether [done] sessions reach a [goal]. No goal is never reached.
 bool isGoalReached(int done, int goal) => goal > 0 && done >= goal;
 
-/// Sessions done against a goal: "2 of 4 sessions completed", "6 sessions
-/// completed · Goal reached", or "No goal set".
+/// Sessions done against a goal: "2 of 4 sessions", "6 sessions. Goal reached.",
+/// or "No goal".
 String goalStatus(int done, int goal) => isGoalReached(done, goal)
-    ? '${sessionCount(done)} completed · Goal reached'
+    ? '${sessionCount(done)}. Goal reached.'
     : _goalCount(done, goal);
 
 String _goalCount(int done, int goal) {
-  if (goal == 0 && done == 0) return 'No goal set';
+  if (goal == 0 && done == 0) return 'No goal';
   return goal == 0 || isGoalReached(done, goal)
-      ? '${sessionCount(done)} completed'
-      : '$done of ${sessionCount(goal)} completed';
+      ? sessionCount(done)
+      : '$done of ${sessionCount(goal)}';
 }
 
 /// Practice of one kind this week against its goal. Home and Practice use it.
