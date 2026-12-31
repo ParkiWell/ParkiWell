@@ -39,7 +39,7 @@ Exercise videos come from other organizations and are general. They are not chos
 
 ## 6. Motion Coach and AI summaries
 
-Motion Coach uses your camera to estimate body positions, count repetitions, and compare an exercise with a reference movement. The estimates are approximate. They depend on lighting, clothing, camera position, and the software, and they can be wrong. A movement match score describes how closely an exercise matched the reference. It is not a measure of your health, a clinical assessment, or physical therapy.
+Motion Coach uses your camera to estimate body positions, count repetitions, and compare an exercise with a reference movement. The estimates are approximate. They depend on lighting, clothing, camera position, and the software, and they can be wrong. A match score describes how closely an exercise matched the reference. It is not a measure of your health, a clinical assessment, or physical therapy.
 
 If you turn on AI session summaries, artificial intelligence writes a short text from your exercise measurements. The text can contain mistakes. It is not medical advice.
 
