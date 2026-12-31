@@ -72,8 +72,8 @@ String _keptMessage(
   }
 
   if (open.isNotEmpty) {
-    return 'No new dose was added. ${doseNames(open)} still '
-        '${open.length == 1 ? 'needs' : 'need'} a record for '
+    return 'No new dose was added. ${doseNames(open)} '
+        "${open.length == 1 ? "hasn't" : "haven't"} been recorded for "
         '${timeOf(open.first)}.';
   }
   if (kept == null || kept.doses.length > 1) {

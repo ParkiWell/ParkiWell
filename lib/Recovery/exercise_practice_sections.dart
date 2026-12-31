@@ -146,9 +146,9 @@ class PracticeRecordingSection extends StatelessWidget {
         const SectionHeading(
           title: 'Record yourself (optional)',
           description:
-              'Record yourself so you can watch your movements alongside the '
-              'video. Record up to 3 minutes of video. Your recording stays on '
-              'your device and is deleted when you leave this screen.',
+              'You can record up to 3 minutes and watch your movements '
+              'alongside the video. The recording stays on your device and is '
+              'deleted when you leave this screen.',
         ),
         const SizedBox(height: AppSpace.s4),
         if (recording != null && recording.value.isInitialized) ...[

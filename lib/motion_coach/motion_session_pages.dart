@@ -136,7 +136,8 @@ class MotionPausedPage extends StatelessWidget {
                 child: Text(
                   isSaved
                       ? 'Saved on this device.'
-                      : 'Kept while ParkiWell stays open.',
+                      : "Keep ParkiWell open so you don't lose your "
+                            '${all == 1 ? 'repetition' : 'repetitions'}.',
                   style: body,
                 ),
               ),
@@ -159,14 +160,12 @@ class MotionPausedPage extends StatelessWidget {
   String? _cameraText(int repetitions) {
     final String kept = switch (repetitions) {
       0 => '',
-      1 => ' Your repetition is kept.',
-      _ => ' Your repetitions are kept.',
+      1 => ' Your repetition still counts.',
+      _ => ' Your repetitions still count.',
     };
     if (camera == MotionPauseCamera.holdsRecording) {
-      return repetitions == 0
-          ? 'After 2 minutes, the camera turns off and this video is deleted.'
-          : '${kept.trim()} After 2 minutes, the camera turns off and this '
-                'video is deleted.';
+      return 'After 2 minutes, the camera turns off and this video is deleted.'
+          '$kept';
     }
     if (!isExercise) return null;
     return <String>[
@@ -376,7 +375,7 @@ class MotionRestPage extends StatelessWidget {
         const SizedBox(height: 14),
         Text(
           !isCameraOn
-              ? 'The camera is off. "I\'m ready" turns it on again.'
+              ? 'The camera is off. Tap "I\'m ready" to turn it back on.'
               : controller.seesHands
               ? 'Raise one hand or tap "I\'m ready".'
               : 'Tap "I\'m ready" to continue.',

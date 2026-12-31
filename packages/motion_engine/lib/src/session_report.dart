@@ -45,10 +45,20 @@ final class ReportSection {
     required this.evidence,
   });
 
-  factory ReportSection.fromJson(Map<String, Object?> json) => ReportSection(
+  factory ReportSection.fromJson(
+    Map<String, Object?> json, {
+    bool isOfFeet = false,
+  }) =>
+      ReportSection(
         kind: ReportSectionKind.values.byName(json['kind']! as String),
         title: _inPresentWords(json['title']! as String),
-        text: _inPresentWords(json['text']! as String),
+        text: _inPresentWords(
+          isOfFeet
+              // Earlier versions gave the tip for the legs.
+              ? (json['text']! as String)
+                  .replaceAll(_viewTip('legs'), _viewTip('feet'))
+              : json['text']! as String,
+        ),
         evidence: _evidenceFromJson(json['evidence']),
       );
 
@@ -241,13 +251,20 @@ final class SessionReport {
   factory SessionReport.fromJson(Map<String, Object?> json) {
     List<Map<String, Object?>> list(String key) =>
         (json[key]! as List<Object?>).cast<Map<String, Object?>>();
+    final String exerciseId = json['exercise_id']! as String;
     return SessionReport(
-      exerciseId: json['exercise_id']! as String,
+      exerciseId: exerciseId,
       headline: _inPresentWords(json['headline']! as String),
       overview: ReportSection.fromJson(
         json['overview']! as Map<String, Object?>,
       ),
-      sections: list('sections').map(ReportSection.fromJson).toList(),
+      sections: <ReportSection>[
+        for (final Map<String, Object?> section in list('sections'))
+          ReportSection.fromJson(
+            section,
+            isOfFeet: _feetExercises.contains(exerciseId),
+          ),
+      ],
       focusPoints: list('focus_points').map(ReportFocus.fromJson).toList(),
       repetitions: list('repetitions').map(ReportRepetition.fromJson).toList(),
       confidence: ConfidenceLevel.values.byName(json['confidence']! as String),
@@ -366,6 +383,13 @@ Map<String, num> _evidenceFromJson(Object? json) =>
       (String key, Object? value) => MapEntry<String, num>(key, value! as num),
     );
 
+/// The exercises of the feet that a stored report can be about.
+const Set<String> _feetExercises = <String>{
+  'seated_heel_raise',
+  'seated_toe_lift',
+  'standing_heel_raise',
+};
+
 /// The words of earlier versions with the ones that replace them. The first
 /// match in a text wins, so a longer phrase stands before its parts.
 const List<(String, String)> _earlierWords = <(String, String)>[
@@ -387,6 +411,18 @@ const List<(String, String)> _earlierWords = <(String, String)>[
   ('bent than in the reference', "bent than the guide's"),
   ('range than the reference', 'range of motion than the guide'),
   ('pace similar to the reference', 'pace similar to the guide'),
+  (
+    "Make sure you're the only person the camera can see.",
+    'If someone is helping you, ask them to stand beside you. Otherwise, try '
+        'to be the only person the camera can see.',
+  ),
+  (
+    'watch the demonstration again and check that your whole body is in view '
+        'before you start.',
+    'make sure your whole body is in view before you start. You can also watch '
+        'the demonstration again.',
+  ),
+  ('Treat these results as approximate.', 'These results are approximate.'),
   ('the recording started or stopped', 'the camera started or stopped'),
   ('of the recording.', 'of the time.'),
   ('the reference video', 'the guide'),
@@ -611,16 +647,27 @@ List<UncomparedRepetition> _uncompared(MovementComparison comparison) {
   ];
 }
 
+/// How to let the camera see an exercise of [limbs]. For the feet, the phone is
+/// near the floor.
+String _viewTip(String limbs) => switch (limbs) {
+      'feet' =>
+        'Keep your knees and both feet in view the whole time. It may help to '
+            'keep the phone low, near the floor, and to have light in front of '
+            'you.',
+      _ =>
+        'Keep your ${limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
+            'in view the whole time. It may help to move the phone farther '
+            'away, set it at about chest height, and have light in front of '
+            'you.',
+    };
+
 /// Report for a session that supports no measurements. It explains what
 /// happened and how to fix it, and it contains no numbers.
 SessionReport _unmeasuredReport(MovementComparison comparison) {
   final ExerciseWording wording = wordingFor(comparison.reference.exerciseId);
   final _Prose overview = _Prose();
   final _Prose limits = _Prose();
-  final String viewTip = 'Keep your '
-      '${wording.limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
-      'in view the whole time. It may help to move the phone farther '
-      'away, set it at about chest height, and have light in front of you.';
+  final String viewTip = _viewTip(wording.limbs);
   final String headline;
   final String confidenceReason;
   if (comparison.unseen.isNotEmpty) {
@@ -646,7 +693,8 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     if (comparison.reasons.contains(ReasonCode.poseDiscontinuity)) {
       limits.add(
         'Motion Coach lost track of you, which can happen when someone else '
-        "is in view. Make sure you're the only person the camera can see.",
+        'is in view. If someone is helping you, ask them to stand beside you. '
+        'Otherwise, try to be the only person the camera can see.',
       );
     }
   } else if (comparison.match == ExerciseMatch.different) {
@@ -658,8 +706,8 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
       overview.add('They looked more like ${wordingFor(likely).plural}.');
     }
     limits.add(
-      'If you were doing ${wording.plural}, watch the demonstration again and '
-      'check that your whole body is in view before you start.',
+      'If you were doing ${wording.plural}, make sure your whole body is in '
+      'view before you start. You can also watch the demonstration again.',
     );
   } else {
     final Set<DiscardReason> seen = <DiscardReason>{
@@ -869,7 +917,7 @@ final class _ReportBuilder {
       '${prose.count('duration_s', comparison.durationS.round(), 'second')}.',
     );
     if (comparison.match == ExerciseMatch.unsure) {
-      prose.add('Treat these results as approximate.');
+      prose.add('These results are approximate.');
     }
     return prose.section(ReportSectionKind.overview, 'Overview');
   }

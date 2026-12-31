@@ -256,6 +256,10 @@ class MotionRoutineController extends ChangeNotifier {
       _phase == MotionRoutinePhase.active &&
       (_session?.isEndingAt(_lastTimestampMs) ?? false);
 
+  /// True when the current step is about to end even if the person moves.
+  bool get isAtLongestEnd =>
+      _session?.isAtLongestEndAt(_lastTimestampMs) ?? false;
+
   bool get isStarted => _session != null;
   bool get isPaused => _paused;
   bool get endedEarly => _endedEarly;

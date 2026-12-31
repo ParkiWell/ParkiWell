@@ -182,8 +182,8 @@ class _DoseSheetState extends State<_DoseSheet> {
     final time = clockTime(context, _dose.slot!);
     final away = countdownText(_dose.slot!, widget.now);
     return _isGroup
-        ? "These are your $time doses. They're scheduled $away."
-        : "This is your $time dose. It's scheduled $away.";
+        ? "These are your $time doses. They're coming up $away."
+        : "This is your $time dose. It's coming up $away.";
   }
 
   @override
@@ -323,7 +323,7 @@ class _DoseSheetState extends State<_DoseSheet> {
         MedicationSchedule.read(
           MedicationRow(store.schedule[index]),
         ).planned(at, _dose.slot);
-    if (!staysInList) return 'This dose will no longer be in your history.';
+    if (!staysInList) return 'This dose will be removed from your history.';
     final state = DateUtils.isSameDay(at, widget.now)
         ? 'Not recorded yet'
         : 'Not recorded';
@@ -357,12 +357,12 @@ class _DoseSheetState extends State<_DoseSheet> {
       ] else ...[
         if (record.taken) ...[
           ('Edit time taken', _chooseTime),
-          ('Change to skipped', () => _answer(DoseMark.skipped)),
+          ('Mark as skipped', () => _answer(DoseMark.skipped)),
         ] else if (_isRecent) ...[
-          ('Change to taken now', () => _answer(DoseMark.taken)),
+          ('Mark as taken now', () => _answer(DoseMark.taken)),
           ('Record a different time', _chooseTime),
         ] else
-          ('Change to taken', _chooseTime),
+          ('Mark as taken', _chooseTime),
         // No other dose can be added to a deleted medication.
         if (slot == null && record.taken && !_dose.isDeleted)
           ('Record another dose', () => _chooseTime(another: true)),

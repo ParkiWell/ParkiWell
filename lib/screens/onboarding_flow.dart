@@ -417,8 +417,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         const _IconLine(
           icon: AppIcons.motionCoach,
           title: 'Exercise with Motion Coach',
-          detail:
-              'It counts repetitions and gives feedback through your camera.',
+          detail: 'It uses your camera to count repetitions and give feedback.',
         ),
       _IconLine(
         icon: AppIcons.medication,
@@ -428,7 +427,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _IconLine(
         icon: AppIcons.video,
         color: colors.movement,
-        title: 'Follow movement and speech videos',
+        title: 'Follow along with movement and speech videos',
       ),
     ];
     return _StageFrame(

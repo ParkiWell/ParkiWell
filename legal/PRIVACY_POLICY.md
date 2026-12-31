@@ -19,9 +19,18 @@ If you live in Washington or Nevada, or your health data is collected there, a s
 
 ## 3. Information on your device
 
-ParkiWell stores the following on your device, whether or not you have an account:
+ParkiWell stores the following on your device, whether or not you have an account.
 
-- **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions (including the name of another movement that you type, such as a walk), and weekly goals.
+Your **health records** are:
+
+- **Symptoms,** including ones that you name, with their severity, times, and notes.
+- **Medications** with their dose details and schedules.
+- **Doses** marked as taken or skipped, with their date and time.
+- **Practice sessions,** including the name that you type for other physical activity, such as a walk.
+- **Weekly goals.**
+
+ParkiWell also stores:
+
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
 - **Profile and settings:** your name, an optional profile photo, focus areas, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
@@ -118,7 +127,7 @@ In the app, you can:
 
 - view, correct, and delete records, and export them to a file
 - turn off result backup and AI summaries
-- stop storing health data online and keep your records on your device
+- stop storing health data online: in Profile, under "Backup and data", choose "Delete account and keep records". This deletes your account, your online records, and your posts and comments. The records on your device stay.
 - change or refuse camera, microphone, photo, and notification access in your device settings
 - delete your account in Profile, under "Account"
 

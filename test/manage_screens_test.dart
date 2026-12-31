@@ -233,7 +233,7 @@ void main() {
       // The legend of the week has the same word.
       await tapLive(tester, find.text('Skipped').first);
       await tester.pumpAndSettle();
-      await tapLive(tester, find.textContaining('Change to taken'));
+      await tapLive(tester, find.textContaining('Mark as taken'));
       expect(singleton.medicationEvents.single['status'], 'taken');
       await settle(tester);
 
@@ -629,11 +629,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Remove dose record'), findsOneWidget);
       expect(
-        find.text('This dose will no longer be in your history.'),
+        find.text('This dose will be removed from your history.'),
         findsOneWidget,
       );
       expect(find.text('Record another dose'), findsNothing);
-      await tapLive(tester, find.text('Change to skipped'));
+      await tapLive(tester, find.text('Mark as skipped'));
       expect(singleton.medicationEvents.last['status'], 'skipped');
       await settle(tester);
 

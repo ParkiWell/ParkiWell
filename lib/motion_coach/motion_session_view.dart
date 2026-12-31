@@ -304,7 +304,7 @@ class MotionSessionView extends StatelessWidget {
             facts.secondsLeft != null ||
                 facts.startsWhenPlaced && !facts.isStuck
             ? MotionCapsuleButton(
-                label: 'Wait',
+                label: 'Not yet',
                 isPrimary: false,
                 onPressed: actions.wait,
               )
@@ -424,7 +424,7 @@ class MotionSessionView extends StatelessWidget {
   Widget _buildReady() {
     if (facts.offersAutoStart) {
       return MotionStatus(
-        title: 'Start without a sign?',
+        title: 'Start without raising a hand?',
         body: "Motion Coach can start 10 seconds after you're in position.",
         actions: <Widget>[
           MotionCapsuleButton(
@@ -445,7 +445,7 @@ class MotionSessionView extends StatelessWidget {
       body: isFirst
           ? motionStopAdvice
           : facts.secondsLeft != null
-          ? 'Tap Wait if you need more time.'
+          ? 'Tap "Not yet" if you need more time.'
           : controller.seesHands
           ? 'You can also tap $_startLabel.'
           : null,
@@ -512,9 +512,8 @@ class MotionSessionView extends StatelessWidget {
         facts.isSaved
             ? 'Your ${repetitionCount(count)} '
                   '${count == 1 ? 'is' : 'are'} saved on this device.'
-            : 'Your ${repetitionCount(count)} '
-                  '${count == 1 ? 'is' : 'are'} kept while ParkiWell stays '
-                  'open.',
+            : "Keep ParkiWell open so you don't lose your "
+                  '${repetitionCount(count)}.',
     ].join('\n\n'),
     actions: <Widget>[
       ..._remedies(problem),
@@ -570,8 +569,10 @@ MotionMessage liveMessage(MotionRoutineController controller) {
     );
   }
   if (controller.isNearTimeLimit) {
-    return const MotionMessage(
-      SessionLines.endsSoon,
+    return MotionMessage(
+      controller.isAtLongestEnd
+          ? SessionLines.endsSoon
+          : SessionLines.endsUnlessMoving,
       tone: MotionMessageTone.notice,
     );
   }

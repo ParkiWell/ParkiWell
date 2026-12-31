@@ -508,7 +508,9 @@ void main() {
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining("This doesn't delete an account"),
+        find.textContaining(
+          "If your account still exists, this won't delete it.",
+        ),
         findsOneWidget,
       );
     });
@@ -714,6 +716,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // These are in no account, so the dialog must not promise them back.
+      expect(find.text("3 changes that aren't backed up"), findsOneWidget);
+      expect(find.text('All records on this device'), findsNothing);
       expect(
         find.text("Custom symptoms you haven't used in an entry"),
         findsOneWidget,
@@ -735,6 +739,47 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(singleton.log, isNotEmpty);
+    });
+
+    testWidgets('names every record when the account is gone, on a small phone '
+        'too', (tester) async {
+      final symptoms = CustomSymptomStore.shared;
+      await tester.runAsync(() => symptoms.add('Hand cramps'));
+      addTearDown(symptoms.clear);
+      for (final textScale in [1.0, 3.12]) {
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+          tester,
+          AccountPage(
+            readAccount: () =>
+                account(deletion: DeletionState.gone, waiting: 2),
+          ),
+          size: const Size(320, 568),
+          textScale: textScale,
+        );
+        await tester.ensureVisible(find.text('Sign out'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+        for (final text in [
+          'All records on this device',
+          "Custom symptoms you haven't used in an entry",
+          'A backup file can restore your records, weekly goals, and custom '
+              'symptoms.',
+          'Continue without an account',
+          'Sign out and delete records',
+        ]) {
+          await tester.ensureVisible(find.text(text).last);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(text).last.hitTestable(),
+            findsOneWidget,
+            reason: '$text at $textScale',
+          );
+        }
+        expect(find.text("2 changes that aren't backed up"), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('says that reminders and drafts go too', (tester) async {
@@ -776,6 +821,7 @@ void main() {
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(find.text("1 change hasn't been backed up"), findsOneWidget);
+      expect(find.text("1 change that isn't backed up"), findsOneWidget);
       expect(find.textContaining("This change isn't in"), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
@@ -1076,7 +1122,7 @@ void main() {
       List<double> tops() => [
         for (final text in [
           'Remind me about my medications',
-          'Default time',
+          'Default reminder time',
           'Next reminder',
           'Hide medication names',
         ])

@@ -920,7 +920,7 @@ void main() {
       expect(drivers.last.disposeCalls, 1);
       expect(find.text('Rest'), findsOneWidget);
       expect(
-        find.text('The camera is off. "I\'m ready" turns it on again.'),
+        find.text('The camera is off. Tap "I\'m ready" to turn it back on.'),
         findsOneWidget,
       );
 
@@ -1152,7 +1152,9 @@ void main() {
       body.wait(760);
       await tester.pump();
       expect(
-        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
+        speaker.spoken.where(
+          (String line) => line == SessionLines.endsUnlessMoving,
+        ),
         hasLength(1),
       );
       // Someone who moves again gets the time to do so.

@@ -456,7 +456,7 @@ const MotionExerciseDefinition standingHipFlexionExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_hip_flexion',
       title: 'Standing knee raise',
-      start: 'Stand beside a stable chair and hold its back.',
+      start: 'Stand beside a stable chair and hold on to the back.',
       movement: 'Lift one knee toward hip height.',
       finish: 'Lower your foot to the floor, then lift the other knee.',
       counts: 'Each knee lift is one repetition.',
@@ -479,7 +479,7 @@ const MotionExerciseDefinition standingKneeFlexionExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_knee_flexion',
       title: 'Standing leg curl',
-      start: 'Stand beside a stable chair and hold its back.',
+      start: 'Stand beside a stable chair and hold on to the back.',
       movement: 'Bend one knee, bringing your heel back and up.',
       finish: 'Lower your foot to the floor, then switch legs.',
       counts: 'Each leg counts as one repetition.',
@@ -502,7 +502,7 @@ const MotionExerciseDefinition standingSideLegRaiseExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_side_leg_raise',
       title: 'Standing side leg raise',
-      start: 'Stand behind a stable chair and hold its back.',
+      start: 'Stand behind a stable chair and hold on to the back.',
       movement: 'Lift one leg out to the side, keeping the knee straight.',
       finish: 'Lower it beside the other leg, then switch legs.',
       counts: 'Each leg counts as one repetition.',

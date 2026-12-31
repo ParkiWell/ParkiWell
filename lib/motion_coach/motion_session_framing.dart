@@ -58,7 +58,7 @@ String? framingHelp(MotionRoutineController controller) =>
         MotionFramingStatus.showLowerBody =>
           'You can also tilt the phone down slightly.',
         MotionFramingStatus.showMoreBody =>
-          'You can also move the phone farther away.',
+          'Place it about 8 feet (2.5 meters) away.',
         _ => null,
       };
 

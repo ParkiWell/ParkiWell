@@ -12,11 +12,12 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/empty_state.dart';
-import '../widgets/modern_button.dart' show buttonTextScaler;
+import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_post_actions.dart';
+import 'community_resources.dart';
 import 'community_widgets.dart';
 
 /// Opens the comments of [post] and loads them in place.
@@ -63,9 +64,10 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   bool _isSending = false;
   String? _error;
 
-  /// Crisis support for the author of the last comment. It stays in the
-  /// sheet, because a SnackBar would show on the page the sheet covers.
+  /// Crisis support for the author of a comment. It stays in the sheet,
+  /// because a SnackBar would show on the page the sheet covers.
   String? _support;
+  bool _hasNoPhone = false;
 
   @override
   void initState() {
@@ -148,8 +150,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     setState(() {
       _isSending = false;
       _error = error;
-      _support = support;
+      _support = support ?? _support;
     });
+  }
+
+  Future<void> _callCrisisLine() async {
+    final called = await callCrisisLine();
+    if (mounted) setState(() => _hasNoPhone = !called);
   }
 
   @override
@@ -272,9 +279,25 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 color: context.colors.surfaceVariant,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: Text(
-                support,
-                style: Theme.of(context).textTheme.bodyLarge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(support, style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: AppSpace.s4),
+                  ModernButton(
+                    text: callCrisisLineLabel,
+                    icon: AppIcons.call,
+                    isOutlined: true,
+                    onPressed: _callCrisisLine,
+                  ),
+                  if (_hasNoPhone) ...[
+                    const SizedBox(height: AppSpace.s3),
+                    Text(
+                      noPhoneForCrisisLine,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

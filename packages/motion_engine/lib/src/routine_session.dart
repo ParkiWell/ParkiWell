@@ -30,7 +30,7 @@ const Map<String, String> strengthTexts = <String, String>{
   'symmetry': 'Your left and right sides moved about the same amount.',
 };
 const Map<String, String> focusTexts = <String, String>{
-  'range': 'If it feels comfortable, try moving a little farther.',
+  'range': 'If it feels comfortable, try making each movement a little larger.',
   'tempo': 'Try to keep a steady, comfortable pace.',
   'smoothness': 'Try to make each repetition one continuous movement.',
   'symmetry':
@@ -56,7 +56,8 @@ String presentSummaryText(String stored) => switch (stored) {
       'Your movement was similar on both sides.' =>
         strengthTexts['symmetry']!,
       'Focus on making each movement a little larger, within comfort.' ||
-      'If comfortable, try a slightly larger range of motion.' =>
+      'If comfortable, try a slightly larger range of motion.' ||
+      'If it feels comfortable, try moving a little farther.' =>
         focusTexts['range']!,
       'Focus on keeping a steady, comfortable pace.' => focusTexts['tempo']!,
       'Focus on keeping each movement smooth and continuous.' =>
@@ -307,6 +308,11 @@ final class RoutineSession {
         timestampMs - _lastMovedMs >= _quietMs &&
             elapsedMs >= 1000 * currentStep.maximumDurationS - _noticeMs;
   }
+
+  /// Whether the step ends within 15 seconds even if the person moves.
+  bool isAtLongestEndAt(int timestampMs) =>
+      _phase == RoutineSessionPhase.active &&
+      timestampMs - _stepStartedMs! >= 1000 * _longestS - _noticeMs;
 
   /// When the current step ends at the latest, in seconds.
   double get _longestS =>

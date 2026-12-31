@@ -257,12 +257,14 @@ void main() {
   ) async {
     await show(tester, _record(cues: 2));
     expect(
-      find.text('If it feels comfortable, try to move a little farther.'),
+      find.text(
+        'If it feels comfortable, try to make the movement a little larger.',
+      ),
       findsOneWidget,
     );
     await openRow(tester, 'More about this session');
     expect(
-      find.text('Move a little farther (suggested twice)'),
+      find.text('Make the movement a little larger (suggested twice)'),
       findsOneWidget,
     );
   });
@@ -278,8 +280,8 @@ void main() {
       expect(find.text('How it went'), findsOneWidget);
       expect(
         find.text(
-          'Your range of motion was similar to your last 3 sessions of arm '
-          'raises.',
+          'Your range of motion was about the same as in your last 3 sessions '
+          'of arm raises.',
         ),
         findsOneWidget,
       );

@@ -307,6 +307,7 @@ void main() {
       final Map<String, MotionMessageTone> all = <String, MotionMessageTone>{
         for (final String line in FramingLines.all)
           line: MotionMessageTone.lost,
+        SessionLines.endsUnlessMoving: MotionMessageTone.notice,
         for (final MotionExerciseDefinition exercise in measurableExercises)
           for (final ExerciseCueKind kind in promptsOf(exercise))
             promptFor(kind, exercise): MotionMessageTone.suggestion,

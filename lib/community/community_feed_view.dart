@@ -19,7 +19,7 @@ import 'community_post_tile.dart';
 import 'community_widgets.dart';
 
 /// The two views of the Community tab for a member.
-const List<String> communityTabs = ['Feed', 'Resources'];
+const List<String> communityTabs = ['Posts', 'Resources'];
 
 /// The posts of the community, for a member.
 class CommunityFeedView extends StatefulWidget {
@@ -185,13 +185,12 @@ class _FeedHeader extends StatelessWidget {
         ? (feed.visiblePosts.isEmpty ? null : 'Searching all posts…')
         : feed.searchedLoadedOnly && feed.visiblePosts.isNotEmpty
         ? feed.isOnline
-              ? "Couldn't search all posts. Showing matches from the posts "
-                    'that have already loaded.'
+              ? "Couldn't search all posts. These are the matches found so far."
               : "You're offline. Showing matches from saved posts only."
         : feed.hasMore &&
               (feed.sort == FeedSort.mostLiked ||
                   feed.sort == FeedSort.mostDiscussed)
-        ? 'Only the posts loaded so far are sorted.'
+        ? 'This order includes only the posts shown so far.'
         : null;
 
     return Column(
@@ -275,7 +274,7 @@ class _FeedHeader extends StatelessWidget {
                     Expanded(
                       child: Text(
                         feed.isOnline
-                            ? "Couldn't refresh the feed. Showing saved posts."
+                            ? "Couldn't refresh the posts. Showing saved ones."
                             : "You're offline. Showing saved posts.",
                         style: textTheme.bodyMedium,
                       ),
@@ -313,7 +312,7 @@ class _EmptyFeed extends StatelessWidget {
       ),
       _ when feed.searchedLoadedOnly => (
         "Couldn't search posts",
-        'None of the loaded posts match, but others might. Try again.',
+        "No matches so far, but some posts couldn't be searched. Try again.",
         ('Try again', feed.refresh),
       ),
       // Every post of this page is from a blocked member.
