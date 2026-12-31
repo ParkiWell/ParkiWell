@@ -37,8 +37,8 @@ void main() {
             template: await MotionReferenceLibrary().templateFor(id),
           );
 
-      expect(result.repCount, greaterThan(0));
-      expect(result.rangePercentOfReference, inInclusiveRange(92, 108));
+      expect(result.comparison.countedRepetitions, greaterThan(0));
+      expect(result.comparison.rangeRatio, inInclusiveRange(0.92, 1.08));
     }, timeout: const Timeout(Duration(minutes: 2)));
   }
 }

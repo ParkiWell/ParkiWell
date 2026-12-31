@@ -53,7 +53,6 @@ final class ExerciseSpec {
   ExerciseSpec({
     required this.exerciseId,
     required this.displayName,
-    required this.instruction,
     required this.posture,
     required this.features,
     required this.primarySignal,
@@ -83,7 +82,6 @@ final class ExerciseSpec {
 
   final String exerciseId;
   final String displayName;
-  final String instruction;
   final ExercisePosture posture;
   final Map<String, FeatureDefinition> features;
   final String primarySignal;
@@ -250,9 +248,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_bilateral_lateral_arm_raise': ExerciseSpec(
     exerciseId: 'seated_bilateral_lateral_arm_raise',
     displayName: 'Seated bilateral lateral arm raise',
-    instruction:
-        'Sitting tall, raise both arms out to the sides, then lower them '
-        'slowly.',
     posture: ExercisePosture.seated,
     features: _armFeatures(_MovementPlane.frontal),
     primarySignal: 'arm_elevation_mean',
@@ -272,9 +267,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_bilateral_forward_reach': ExerciseSpec(
     exerciseId: 'seated_bilateral_forward_reach',
     displayName: 'Seated bilateral forward reach',
-    instruction:
-        'Sitting tall, reach both arms forward and up, then bring them back '
-        'down.',
     posture: ExercisePosture.seated,
     features: _armFeatures(_MovementPlane.sagittal),
     primarySignal: 'arm_elevation_mean',
@@ -294,9 +286,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_bilateral_elbow_flexion': ExerciseSpec(
     exerciseId: 'seated_bilateral_elbow_flexion',
     displayName: 'Seated bilateral elbow bends',
-    instruction:
-        'With arms at your sides, bend both elbows to bring your hands up, '
-        'then lower.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'elbow_flexion_l': const AngleFeatureDefinition(
@@ -339,9 +328,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_alternating_march': ExerciseSpec(
     exerciseId: 'seated_alternating_march',
     displayName: 'Seated alternating march',
-    instruction:
-        'Sitting tall, lift one knee at a time as if marching, alternating '
-        'sides.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'hip_flexion_l': const _PlanarAngleFeature(
@@ -388,9 +374,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'sit_to_stand': ExerciseSpec(
     exerciseId: 'sit_to_stand',
     displayName: 'Sit to stand',
-    instruction:
-        'From sitting, stand up fully, then lower yourself back down with '
-        'control.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'knee_extension_l': const AngleFeatureDefinition(
@@ -431,9 +414,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_lateral_trunk_lean': ExerciseSpec(
     exerciseId: 'seated_lateral_trunk_lean',
     displayName: 'Seated side lean',
-    instruction:
-        'Sitting tall, lean gently to one side, return upright, then lean to '
-        'the other.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'trunk_lean': const _PlanarAngleFeature(
@@ -461,9 +441,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'standing_hip_flexion': ExerciseSpec(
     exerciseId: 'standing_hip_flexion',
     displayName: 'Standing knee raise',
-    instruction:
-        'Holding a stable chair, lift one knee toward hip height, lower it, '
-        'then lift the other.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'hip_flexion_l': const _PlanarAngleFeature(
@@ -510,9 +487,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'standing_knee_flexion': ExerciseSpec(
     exerciseId: 'standing_knee_flexion',
     displayName: 'Standing leg curl',
-    instruction:
-        'Holding a stable chair, bend one knee to bring your heel toward '
-        'your seat, lower it, then switch legs.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'knee_flexion_l': const AngleFeatureDefinition(
@@ -555,9 +529,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'standing_side_leg_raise': ExerciseSpec(
     exerciseId: 'standing_side_leg_raise',
     displayName: 'Standing side leg raise',
-    instruction:
-        'Holding a stable chair, lift one leg out to the side with the knee '
-        'straight, lower it, then switch legs.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'hip_abduction_l': const _PlanarAngleFeature(
@@ -604,9 +575,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'standing_heel_raise': ExerciseSpec(
     exerciseId: 'standing_heel_raise',
     displayName: 'Standing heel raises',
-    instruction:
-        'Holding a stable chair, rise slowly onto the balls of both feet, '
-        'then lower your heels with control.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'plantar_flexion_l': const AngleFeatureDefinition(

@@ -60,12 +60,8 @@ MotionAnalysisResult analyzeMotion({
 
 class MotionAnalysisResult {
   const MotionAnalysisResult({
-    required this.sessionConfidence,
     required this.reasonCodes,
     required this.coverage,
-    required this.repCount,
-    required this.rangeDegrees,
-    required this.rangePercentOfReference,
     required this.comparison,
     required this.report,
   });
@@ -78,38 +74,24 @@ class MotionAnalysisResult {
     MovementComparison comparison, {
     double? usualRomDeg,
   }) {
-    final bool insufficient =
-        comparison.confidence == ConfidenceLevel.insufficient;
-    final double? range = comparison.rangeRatio;
     return MotionAnalysisResult(
-      sessionConfidence: comparison.confidence.name,
       reasonCodes: <String>[
         for (final ReasonCode reason in comparison.reasons) reason.serialized,
         if (comparison.match == ExerciseMatch.different)
           DiscardReason.differentMovement.code,
       ],
       coverage: comparison.coverage,
-      repCount: insufficient ? null : comparison.countedRepetitions,
-      rangeDegrees: range == null ? null : range * comparison.reference.romDeg,
-      rangePercentOfReference: range == null ? null : 100 * range,
       comparison: comparison,
       report: buildSessionReport(comparison, usualRomDeg: usualRomDeg),
     );
   }
 
-  final String sessionConfidence;
   final List<String> reasonCodes;
   final double coverage;
-  final int? repCount;
-  final double? rangeDegrees;
-  final double? rangePercentOfReference;
 
   /// Per-repetition measurements against the reference.
   final MovementComparison comparison;
 
   /// The written feedback for this recording, with its evidence.
   final SessionReport report;
-
-  bool get needsSetupHelp =>
-      sessionConfidence == 'insufficient' || repCount == null || repCount == 0;
 }

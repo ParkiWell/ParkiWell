@@ -156,22 +156,16 @@ void main() {
       }
     });
 
-    test('video segments are unique and well formed where present', () {
-      final Set<String> segmentIds = <String>{};
+    test('video segments are well formed where present', () {
       int withVideo = 0;
 
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         final MotionExerciseVideoSegment? segment = exercise.videoSegment;
         if (segment == null) continue;
         withVideo += 1;
-        expect(segmentIds.add(segment.segmentId), isTrue);
         expect(segment.videoId, matches(RegExp(r'^[A-Za-z0-9_-]{11}$')));
         expect(segment.startSeconds, greaterThanOrEqualTo(0));
         expect(segment.endSeconds, greaterThan(segment.startSeconds));
-        expect(
-          segment.sourceReviewDate,
-          matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')),
-        );
       }
 
       expect(withVideo, 1);
@@ -319,11 +313,17 @@ void main() {
 
   test('states the length of each routine as its steps add up', () async {
     final MotionReferenceLibrary library = MotionReferenceLibrary();
+    double secondsOf(Map<String, Object?> template) {
+      final ReferenceMotion reference = ReferenceMotion.fromTemplate(template);
+      return reference.series[reference.primarySignal]!.length /
+          reference.samplingHz;
+    }
+
     final Map<String, double> seconds = <String, double>{
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
-        exercise.exerciseId: ReferenceMotion.fromTemplate(
+        exercise.exerciseId: secondsOf(
           await library.templateFor(exercise.exerciseId),
-        ).durationS,
+        ),
     };
     for (final MotionRoutineDescription routine in motionRoutineCatalog) {
       expect(

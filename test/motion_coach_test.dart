@@ -24,9 +24,8 @@ void main() {
             ),
           );
 
-      expect(result.needsSetupHelp, isTrue);
-      expect(result.sessionConfidence, 'insufficient');
-      expect(result.repCount, isNull);
+      expect(result.report.hasMeasurements, isFalse);
+      expect(result.comparison.confidence, ConfidenceLevel.insufficient);
       expect(result.reasonCodes, contains('low_required_landmark_coverage'));
     },
   );
@@ -40,8 +39,7 @@ void main() {
           ),
         );
 
-    expect(result.needsSetupHelp, isTrue);
-    expect(result.sessionConfidence, 'insufficient');
-    expect(result.repCount, isNull);
+    expect(result.report.hasMeasurements, isFalse);
+    expect(result.comparison.confidence, ConfidenceLevel.insufficient);
   });
 }

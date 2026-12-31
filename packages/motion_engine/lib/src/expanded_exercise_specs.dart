@@ -75,7 +75,6 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'seated_knee_extension': _pairedAngle(
     id: 'seated_knee_extension',
     title: 'Seated knee extensions',
-    instruction: 'Straighten one leg comfortably, lower it, then switch legs.',
     landmarks: const ['hip', 'knee', 'ankle'],
     alternating: true,
     minimumExcursionDeg: 18,
@@ -84,22 +83,17 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'seated_heel_raise': _seatedAnkleLift(
     id: 'seated_heel_raise',
     title: 'Seated heel raises',
-    instruction: 'Keep your toes down. Lift both heels, then lower them.',
     amplitudeCue: 'Lift your heels a little higher, if comfortable.',
   ),
   'seated_toe_lift': _seatedAnkleLift(
     id: 'seated_toe_lift',
     title: 'Seated toe lifts',
-    instruction:
-        'Keep your heels down. Lift the toes of both feet, then lower them.',
     toes: true,
     amplitudeCue: 'Lift your toes a little higher, if comfortable.',
   ),
   'seated_upper_body_turn': ExerciseSpec(
     exerciseId: 'seated_upper_body_turn',
     displayName: 'Seated upper-body turns',
-    instruction:
-        'Turn your shoulders gently, come back to center, then try the other side.',
     posture: ExercisePosture.seated,
     features: const {
       'turn': _TorsoTurnFeature(),
@@ -121,8 +115,6 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'seated_chest_press': _pairedAngle(
     id: 'seated_chest_press',
     title: 'Seated chest presses',
-    instruction:
-        'Start with bent elbows. Reach both hands forward, then bring them back.',
     landmarks: const ['shoulder', 'elbow', 'wrist'],
     minimumExcursionDeg: 15,
     amplitudeCue: 'Push your hands a little farther out, if comfortable.',
@@ -130,8 +122,6 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'standing_back_leg_reach': ExerciseSpec(
     exerciseId: 'standing_back_leg_reach',
     displayName: 'Supported backward leg reaches',
-    instruction:
-        'Hold a stable support. Reach one leg slightly behind you, return, then switch.',
     posture: ExercisePosture.standing,
     features: const {
       'movement_l': _BackwardThighFeature('left'),
@@ -155,8 +145,6 @@ final Map<String, ExerciseSpec> _expandedExercises = {
   'supported_shallow_knee_bend': _pairedAngle(
     id: 'supported_shallow_knee_bend',
     title: 'Supported shallow knee bends',
-    instruction:
-        'Hold a stable support. Bend both knees a little, then straighten.',
     landmarks: const ['hip', 'knee', 'ankle'],
     posture: ExercisePosture.standing,
     invert: true,
@@ -168,14 +156,12 @@ final Map<String, ExerciseSpec> _expandedExercises = {
 ExerciseSpec _seatedAnkleLift({
   required String id,
   required String title,
-  required String instruction,
   required String amplitudeCue,
   bool toes = false,
 }) =>
     ExerciseSpec(
       exerciseId: id,
       displayName: title,
-      instruction: instruction,
       posture: ExercisePosture.seated,
       features: {
         'movement_l': _AnkleLiftFeature('left', toes: toes),
@@ -201,7 +187,6 @@ ExerciseSpec _seatedAnkleLift({
 ExerciseSpec _pairedAngle({
   required String id,
   required String title,
-  required String instruction,
   required List<String> landmarks,
   required double minimumExcursionDeg,
   required String amplitudeCue,
@@ -219,7 +204,6 @@ ExerciseSpec _pairedAngle({
   return ExerciseSpec(
     exerciseId: id,
     displayName: title,
-    instruction: instruction,
     posture: posture,
     features: {
       'movement_l': angle('left'),

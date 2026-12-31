@@ -27,10 +27,10 @@ void main() {
         _analytic(exercise.exerciseId),
         exercise.exerciseId,
       );
-      expect(result.needsSetupHelp, isFalse);
-      expect(result.repCount, greaterThanOrEqualTo(3));
+      final int counted = result.comparison.countedRepetitions;
+      expect(counted, greaterThanOrEqualTo(3));
       expect(result.report.hasMeasurements, isTrue);
-      expect(result.report.repetitions, hasLength(result.repCount!));
+      expect(result.report.repetitions, hasLength(counted));
       expect(result.report.plainText.split(' ').length, greaterThan(120));
       expect(result.comparison.match, ExerciseMatch.match);
       final Map<String, Object?> template = await library.templateFor(
@@ -50,8 +50,8 @@ void main() {
       _replay('seated_bilateral_lateral_arm_raise', 'nia'),
       'seated_bilateral_forward_reach',
     );
-    expect(result.needsSetupHelp, isTrue);
-    expect(result.rangeDegrees, isNull);
+    expect(result.report.hasMeasurements, isFalse);
+    expect(result.comparison.rangeRatio, isNull);
     expect(result.reasonCodes, contains('different_movement'));
     expect(result.report.plainText, contains('arm raises'));
   });
