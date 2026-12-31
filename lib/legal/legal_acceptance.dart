@@ -48,7 +48,7 @@ class LegalAcceptance extends ChangeNotifier {
 
   /// The date of the documents in `legal/`. Change both together when a
   /// change is material, and everyone is asked again.
-  static const String version = '2026-12-29';
+  static const String version = '2026-12-31';
 
   static const String storageKey = 'parkiwell_legal_acceptance_v1';
 

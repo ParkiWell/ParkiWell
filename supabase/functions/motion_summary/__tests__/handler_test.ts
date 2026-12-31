@@ -1,13 +1,14 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   type Caller,
+  consentVersion,
   handleSummaryRequest,
   type SummaryDependencies,
 } from "../handler.ts";
 
 const consenting: Caller = {
   id: "owner",
-  user_metadata: { consent: { ai_summary_consent_version: "2026-12-28" } },
+  user_metadata: { consent: { ai_summary_consent_version: consentVersion } },
 };
 const withdrawn: Caller = {
   id: "owner",
@@ -126,6 +127,16 @@ Deno.test("checks consent for every request, also for stored text", async () => 
     body: { error: "consent_required" },
   });
   assertEquals(fake.generated, 1);
+});
+
+Deno.test("asks again when the consent is for an earlier version", async () => {
+  const fake = new Fake();
+  fake.callers = [{
+    ...consenting,
+    user_metadata: { consent: { ai_summary_consent_version: "2026-07-18" } },
+  }];
+  assertEquals((await ask(fake)).status, 403);
+  assertEquals(fake.generated, 0);
 });
 
 Deno.test("drops the text when consent ends while it is written", async () => {

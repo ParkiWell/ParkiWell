@@ -13,10 +13,11 @@ Two product modes, per the engine repo's design docs:
    next, and offer a suggestion now and then, as text and speech. Every
    suggestion is optional. Optional haptics mark a counted movement.
 2. Evidence-based feedback: after a session, show what was done and what was
-   measured. A report starts with the counted repetitions. Reliability follows
-   only when it is limited, then one observation, one optional suggestion, and
-   the video. Repetitions, sides, pace, and the score are in closed rows under
-   "Details".
+   measured. A report starts with the counted repetitions and the range of
+   motion beside the demonstration, in degrees. One explanation, a note when the
+   data is limited, and one optional suggestion follow. Sides, repetitions, and
+   pace each have a small chart, and then comes the video. Other measurements
+   and the match score are in closed rows under "Details".
 
 ## Architecture invariants
 
@@ -124,6 +125,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_progress_screen.dart` | "Motion Coach results": totals, exercises, past sessions, export, delete |
 | `motion_coach_preferences.dart` | Speech, haptics, automatic start, result backup, and AI summary preferences, and whether the introduction was answered |
 | `motion_score.dart` | The movement match score and what it means, shared by the results pages |
+| `motion_report_figures.dart`, `motion_range_trend.dart` | The charts of the report and of the results: repetitions and sessions over the line of the demonstration |
 | `motion_disclosure.dart` | A row that opens to show more, shared by the results and exercise pages |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
