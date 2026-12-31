@@ -12,7 +12,6 @@ import 'package:motion_engine/motion_engine.dart';
 /// `test/motion_front_pose_test.dart` checks this list for every exercise.
 const exerciseIds = [
   'seated_bilateral_lateral_arm_raise',
-  'seated_bilateral_elbow_flexion',
   'standing_hip_flexion',
 ];
 
@@ -60,12 +59,13 @@ const Map<String, String> _poses = <String, String>{
               )
               as Map<String, Object?>,
     );
-    // The mean of the repetitions that come close to the reference, all with the
-    // same side in motion. One of them alone would mark its own small
-    // differences as those of the person.
+    // The mean of the repetitions with a typical farthest point, all with the same
+    // side in motion. One of them alone would mark its own small differences as
+    // those of the person.
+    final top = median([for (final rep in comparison.repetitions) rep.topDeg]);
     final reps = [
       for (final rep in comparison.repetitions)
-        if ((rep.rangeRatio - 1).abs() <= 0.1) rep,
+        if ((rep.topDeg - top).abs() <= 0.1 * comparison.reference.romDeg) rep,
     ];
     final peaks = [
       for (final rep in reps)

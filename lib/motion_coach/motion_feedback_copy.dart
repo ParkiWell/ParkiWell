@@ -164,7 +164,7 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
 /// comfortable, raise your arms a little higher before lowering them." Null
 /// without a report or a suggestion.
 String? suggestionOf(MotionSessionRecord record) =>
-    record.report?.focusPoints.firstOrNull?.tip;
+    record.report?.suggestion?.tip;
 
 /// Headline and next step when a video cannot be checked.
 ///
@@ -221,8 +221,8 @@ String? suggestionOf(MotionSessionRecord record) =>
   ),
 };
 
-/// What the camera has to see for [exercise], such as "your head, hips, and
-/// both hands". It fits "Keep ... in view."
+/// What the camera has to see for [exercise], such as "your head, upper body,
+/// and both hands". It fits "Keep ... in view."
 String partsInView(MotionExerciseDefinition exercise) {
   final Set<MotionBodyPart> parts = _neededParts(exercise);
   return parts.contains(MotionBodyPart.feet)
@@ -230,7 +230,7 @@ String partsInView(MotionExerciseDefinition exercise) {
       : parts.contains(MotionBodyPart.knees)
       ? 'your head, hips, and both knees'
       : parts.contains(MotionBodyPart.hands)
-      ? 'your head, hips, and both hands'
+      ? 'your head, upper body, and both hands'
       : 'your head, shoulders, and hips';
 }
 

@@ -173,6 +173,7 @@ final class ExercisePrompter {
     _quietSinceMs = now;
     _smallInARow = 0;
     _differentInARow = 0;
+    if (!repetition.isMeasured) return _praise(ExercisePraise.counted, now);
     final LiveExerciseCue? correction =
         _correctionFor(repetition, measured, earlier);
     if (correction == null) {

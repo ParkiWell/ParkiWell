@@ -43,7 +43,6 @@ final class DetectedMovement {
     required this.endMs,
     required this.restDeg,
     required this.excursionDeg,
-    required this.hiddenShare,
     this.verdict = PatternVerdict.unseen,
   });
 
@@ -61,9 +60,6 @@ final class DetectedMovement {
   /// Distance between rest and the top, in degrees of the main angle.
   final double excursionDeg;
 
-  /// Share of the time in which the camera did not see enough.
-  final double hiddenShare;
-
   /// Whether it looked like the coached exercise.
   final PatternVerdict verdict;
 
@@ -78,7 +74,6 @@ final class DetectedMovement {
         endMs: endMs,
         restDeg: restDeg,
         excursionDeg: excursionDeg,
-        hiddenShare: hiddenShare,
         verdict: verdict,
       );
 }

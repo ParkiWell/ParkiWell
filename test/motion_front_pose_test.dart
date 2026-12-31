@@ -126,9 +126,14 @@ void main() {
         exercise.engineSpec,
       )[exercise.engineSpec.primarySignal]!;
 
+      final double top = median(<double>[
+        for (final RepetitionComparison rep in comparison.repetitions)
+          rep.topDeg,
+      ]);
       final List<RepetitionComparison> copies = <RepetitionComparison>[
         for (final RepetitionComparison rep in comparison.repetitions)
-          if ((rep.rangeRatio - 1).abs() <= 0.1) rep,
+          if ((rep.topDeg - top).abs() <= 0.1 * comparison.reference.romDeg)
+            rep,
       ];
       expect(copies, isNotEmpty);
       // Without a picture, the front view of the movement stands in for it.

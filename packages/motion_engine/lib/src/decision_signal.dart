@@ -60,18 +60,45 @@ final class DecisionSignal {
 
   /// The mean angle of the last [forMs] when the limb was still, or null.
   ///
-  /// [leastDeg] is the smallest movement that means something. Tremor moves
-  /// all parts of the time alike. A slow movement separates the first part
-  /// from the last, and a turn separates the middle from both ends.
+  /// [leastDeg] is the smallest movement that means something.
   double? stillLevel(int forMs, double leastDeg) {
-    final int now = _lastMs!;
-    final int from = now - forMs;
-    if (_recent.isEmpty || _recent.first.$1 > from + 100) return null;
+    final _Stretch? stretch = _stretchBefore(_recent.length, forMs);
+    return stretch != null && stretch.isStill(leastDeg)
+        ? stretch.meanDeg
+        : null;
+  }
+
+  /// The calmest stretch of [forMs]: its mean when the limb was still, and its
+  /// range. Null when there was not enough to see.
+  ({double? levelDeg, double rangeDeg})? calmest(int forMs, double leastDeg) {
+    _Stretch? calmest;
+    for (int end = 1; end <= _recent.length; end += 1) {
+      final _Stretch? stretch = _stretchBefore(end, forMs);
+      if (stretch != null &&
+          stretch.rangeDeg < (calmest?.rangeDeg ?? double.infinity)) {
+        calmest = stretch;
+      }
+    }
+    return calmest == null
+        ? null
+        : (
+            levelDeg: calmest.isStill(leastDeg) ? calmest.meanDeg : null,
+            rangeDeg: calmest.rangeDeg,
+          );
+  }
+
+  /// The [forMs] that end before the sample [end], or null when they are not
+  /// covered.
+  _Stretch? _stretchBefore(int end, int forMs) {
+    if (end == 0) return null;
+    final int from = _recent[end - 1].$1 - forMs;
+    if (_recent.first.$1 > from + 100) return null;
     final List<double> sums = <double>[0, 0, 0];
     final List<int> counts = <int>[0, 0, 0];
     double low = double.infinity;
     double high = double.negativeInfinity;
-    for (final (int ms, double angle) in _recent.reversed) {
+    for (int index = end - 1; index >= 0; index -= 1) {
+      final (int ms, double angle) = _recent[index];
       if (ms < from) break;
       final int part = math.min(2, 3 * (ms - from) ~/ forMs);
       sums[part] += angle;
@@ -79,33 +106,34 @@ final class DecisionSignal {
       low = math.min(low, angle);
       high = math.max(high, angle);
     }
-    if (counts.contains(0) || high - low > 0.7 * leastDeg) return null;
-    final List<double> means = <double>[
-      for (int part = 0; part < 3; part += 1) sums[part] / counts[part],
-    ];
-    return means.reduce(math.max) - means.reduce(math.min) > 0.12 * leastDeg
+    return counts.contains(0)
         ? null
-        : (sums[0] + sums[1] + sums[2]) / (counts[0] + counts[1] + counts[2]);
+        : _Stretch(
+            meanDeg: (sums[0] + sums[1] + sums[2]) /
+                (counts[0] + counts[1] + counts[2]),
+            rangeDeg: high - low,
+            partsDeg: <double>[
+              for (int part = 0; part < 3; part += 1) sums[part] / counts[part],
+            ],
+          );
   }
+}
 
-  /// The mean and the range of the calmest stretch of [forMs], or null when
-  /// there was not enough to see.
-  (double, double)? calmest(int forMs) {
-    (double, double)? best;
-    for (int first = 0; first < _recent.length; first += 1) {
-      final int until = _recent[first].$1 + forMs;
-      if (until > _recent.last.$1) break;
-      final List<double> angles = <double>[
-        for (final (int ms, double angle) in _recent.skip(first))
-          if (ms <= until) angle,
-      ];
-      if (angles.length < forMs / 200) continue;
-      final double range = angles.reduce(math.max) - angles.reduce(math.min);
-      if (best == null || range < best.$2) {
-        final double sum = angles.reduce((double a, double b) => a + b);
-        best = (sum / angles.length, range);
-      }
-    }
-    return best;
-  }
+/// A piece of the signal, and the means of its three parts.
+final class _Stretch {
+  const _Stretch({
+    required this.meanDeg,
+    required this.rangeDeg,
+    required this.partsDeg,
+  });
+
+  final double meanDeg;
+  final double rangeDeg;
+  final List<double> partsDeg;
+
+  /// Tremor moves all three parts alike. A slow movement separates the first
+  /// part from the last, and a turn separates the middle from both ends.
+  bool isStill(double leastDeg) =>
+      rangeDeg <= 0.7 * leastDeg &&
+      partsDeg.reduce(math.max) - partsDeg.reduce(math.min) <= 0.12 * leastDeg;
 }

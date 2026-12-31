@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'confidence.dart';
 import 'detected_movement.dart';
 import 'discarded_movement.dart';
-import 'exercise_check.dart';
 import 'exercise_specs.dart';
 import 'filtering.dart';
 import 'models.dart';
@@ -45,6 +44,7 @@ final class RepetitionComparison {
     required this.score,
   });
 
+  /// Its place among all counted repetitions, from 1.
   final int index;
 
   /// The person's own `left` or `right`, or `both`.
@@ -82,6 +82,30 @@ final class RepetitionComparison {
   final ExerciseRepScore score;
 }
 
+/// A repetition that counts, although the camera saw too little of it to compare
+/// it with the reference. Times count from the first frame.
+final class UnseenRepetition {
+  const UnseenRepetition({
+    required this.index,
+    required this.side,
+    required this.startMs,
+    required this.peakMs,
+    required this.endMs,
+    required this.hiddenLandmarks,
+  });
+
+  /// Its place among all counted repetitions, from 1.
+  final int index;
+  final String side;
+  final int startMs;
+  final int peakMs;
+  final int endMs;
+
+  /// Names such as `left_wrist`. All landmarks that the exercise needs are here
+  /// when the camera lost the whole person.
+  final List<String> hiddenLandmarks;
+}
+
 /// A form difference seen in several repetitions.
 final class FormSummary {
   const FormSummary({
@@ -113,6 +137,7 @@ final class MovementComparison {
     required this.similarity,
     required this.likelyExerciseId,
     required this.repetitions,
+    required this.unseen,
     required this.discarded,
     required this.form,
     required this.elbowsVisible,
@@ -145,7 +170,14 @@ final class MovementComparison {
   /// Set only when [match] is [ExerciseMatch.different] and another exercise
   /// clearly explains the movement better.
   final String? likelyExerciseId;
+
+  /// The repetitions that could be compared. Every average and score rests on
+  /// these alone.
   final List<RepetitionComparison> repetitions;
+
+  /// The other repetitions that count.
+  final List<UnseenRepetition> unseen;
+  int get countedRepetitions => repetitions.length + unseen.length;
 
   /// Movements left out of every measurement, with the reason. Times count
   /// from the first frame.
@@ -279,9 +311,10 @@ MovementComparison compareToReference({
 
   // Measure what counted.
   final List<RepetitionComparison> repetitions = <RepetitionComparison>[];
+  final List<UnseenRepetition> unseen = <UnseenRepetition>[];
   int comparableSides = 0;
   int previousEndMs = originMs;
-  for (final DetectedMovement movement in counted) {
+  for (final (int place, DetectedMovement movement) in counted.indexed) {
     final int fromMs = math.max(movement.startMs - restBeforeMs, previousEndMs);
     final MovementMeasurement measured = measureMovement(
       spec: spec,
@@ -294,10 +327,21 @@ MovementComparison compareToReference({
       ],
       reference: reference,
     );
-    if (measured.sidesComparable) comparableSides += 1;
     previousEndMs = movement.endMs;
+    if (measured.hiddenLandmarks.isNotEmpty) {
+      unseen.add(UnseenRepetition(
+        index: place + 1,
+        side: movement.side,
+        startMs: movement.startMs - originMs,
+        peakMs: movement.peakMs - originMs,
+        endMs: movement.endMs - originMs,
+        hiddenLandmarks: measured.hiddenLandmarks,
+      ));
+      continue;
+    }
+    if (measured.sidesComparable) comparableSides += 1;
     repetitions.add(RepetitionComparison(
-      index: repetitions.length + 1,
+      index: place + 1,
       side: movement.side,
       startMs: movement.startMs - originMs,
       peakMs: movement.peakMs - originMs,
@@ -338,16 +382,16 @@ MovementComparison compareToReference({
         discarded.any((DiscardedMovement movement) =>
             movement.reason == DiscardReason.trackingGap))
       ReasonCode.incompleteSessionTracking,
-    if (repetitions.isEmpty) ReasonCode.noCompleteReps,
-    if (repetitions.length == 1) ReasonCode.singleRep,
-    if (repetitions.length == 2) ReasonCode.insufficientRepsForSequence,
-    if (match != ExerciseMatch.match && repetitions.isNotEmpty)
+    if (counted.isEmpty) ReasonCode.noCompleteReps,
+    if (counted.length == 1) ReasonCode.singleRep,
+    if (counted.length == 2) ReasonCode.insufficientRepsForSequence,
+    if (match != ExerciseMatch.match && counted.isNotEmpty)
       ReasonCode.uncertainExercise,
   ];
   // Whatever was counted was seen well enough. Low coverage around the
   // repetitions limits the confidence and does not remove them.
-  final bool isUnseen = repetitions.isEmpty &&
-      (isTooSlow || tracking.coverage < _minimumCoverage);
+  final bool isUnseen =
+      counted.isEmpty && (isTooSlow || tracking.coverage < _minimumCoverage);
   final List<double> similarities = <double>[
     for (final PatternVerdict verdict in verdicts)
       if (verdict.similarity case final double value) value,
@@ -367,12 +411,14 @@ MovementComparison compareToReference({
     trackingJumps: tracking.jumps,
     match: match,
     similarity: similarities.isEmpty ? null : median(similarities),
-    likelyExerciseId:
-        match == ExerciseMatch.different ? _likelyExercise(verdicts) : null,
+    likelyExerciseId: match == ExerciseMatch.different
+        ? _likelyExercise(frames, spec.exerciseId)
+        : null,
     repetitions: List<RepetitionComparison>.unmodifiable(repetitions),
+    unseen: unseen,
     discarded: discarded,
     form: _summarizeForm(repetitions),
-    sidesComparable: 2 * comparableSides >= counted.length,
+    sidesComparable: 2 * comparableSides >= repetitions.length,
     elbowsVisible: <String>['elbow_angle_l', 'elbow_angle_r'].every(
       (String name) =>
           !spec.features.containsKey(name) ||
@@ -417,25 +463,37 @@ ExerciseMatch _sessionMatch(
       : ExerciseMatch.unsure;
 }
 
-/// The exercise that most of the mismatched repetitions agree on.
-String? _likelyExercise(Iterable<PatternVerdict> verdicts) {
-  final Map<String, int> votes = <String, int>{};
-  for (final PatternVerdict verdict in verdicts) {
-    if (verdict.match == ExerciseMatch.different &&
-        (verdict.nearestSimilarity ?? 0) >= matchThreshold) {
-      votes.update(
-        verdict.nearestExerciseId!,
-        (int count) => count + 1,
-        ifAbsent: () => 1,
-      );
+/// The other exercise that [frames] show, or null when none is clear.
+///
+/// Every other exercise counts the recording with its own rule, and the one
+/// whose repetitions agree best is named. Exercises that move only the feet are
+/// left out, because landmark noise can look like them.
+String? _likelyExercise(List<PoseFrame> frames, String coachedId) {
+  String? likely;
+  double best = 0;
+  for (final ExerciseSpec spec in exerciseRegistry.values) {
+    if (spec.exerciseId == coachedId || !spec.comparesTop) continue;
+    // The range of its reference is not at hand. The smallest range that
+    // counts is about a quarter of it.
+    final RepetitionCounter counter = RepetitionCounter(
+      spec,
+      referenceRomDeg: 4 * spec.minimumExcursionDeg,
+    );
+    frames.forEach(counter.add);
+    final List<double> similarities = <double>[
+      for (final DetectedMovement movement in counter.movements)
+        if (movement.outcome == MovementOutcome.counted &&
+            movement.verdict.match == ExerciseMatch.match)
+          movement.verdict.similarity!,
+    ];
+    final double total =
+        similarities.fold(0, (double sum, double value) => sum + value);
+    if (similarities.length >= 2 && total > best) {
+      likely = spec.exerciseId;
+      best = total;
     }
   }
-  for (final MapEntry<String, int> entry in votes.entries) {
-    if (2 * entry.value > verdicts.length) {
-      return entry.key;
-    }
-  }
-  return null;
+  return likely;
 }
 
 /// Keep form differences that repeat. A single occurrence is too easily
