@@ -148,11 +148,11 @@ String describeSchedule(BuildContext context, MedicationEntry entry) =>
       daysText: entry.daysText,
     );
 
-/// "Stopped today", "Stopped yesterday", or "Stopped on March 4".
+/// "Tracking stopped today", or "Tracking stopped on March 4".
 String stoppedLabel(DateTime at, DateTime now) => switch (daysFrom(at, now)) {
-  0 => 'Stopped today',
-  1 => 'Stopped yesterday',
-  _ => 'Stopped on ${calendarDay(at, now)}',
+  0 => 'Tracking stopped today',
+  1 => 'Tracking stopped yesterday',
+  _ => 'Tracking stopped on ${calendarDay(at, now)}',
 };
 
 /// The names that more than one medication in use has, each once.
@@ -194,24 +194,30 @@ String storedTimes(Iterable<TimeOfDay> times) {
       .join(',');
 }
 
-/// A schedule in words: "Every day at 8:00 AM and 6:00 PM".
+/// The days of a schedule in words: "Every day", "Weekdays", or "Monday and
+/// Friday".
 ///
-/// [daysText] is shown as it was written when no weekday can be read from
-/// it, because an earlier version accepted free text.
+/// [daysText] is shown as it was written when no weekday can be read from it,
+/// such as "As needed" or the free text of an earlier version.
+String describeDays(Set<int> weekdays, {String daysText = ''}) =>
+    switch (weekdays.toList()..sort()) {
+      [] => daysText.isEmpty ? 'No days selected' : daysText,
+      [1, 2, 3, 4, 5, 6, 7] => 'Every day',
+      [1, 2, 3, 4, 5] => 'Weekdays',
+      [6, 7] => 'Weekends',
+      final some => joinWords([for (final day in some) weekdayNames[day - 1]]),
+    };
+
+/// A schedule in words: "Every day at 8:00 AM and 6:00 PM", or "Every day, at any
+/// time". See [describeDays].
 String describeDaysAndTimes(
   BuildContext context, {
   required Set<int> weekdays,
   required Iterable<TimeOfDay> times,
   String daysText = '',
 }) {
-  final days = switch (weekdays.toList()..sort()) {
-    [] => daysText.isEmpty ? 'No days selected' : daysText,
-    [1, 2, 3, 4, 5, 6, 7] => 'Every day',
-    [1, 2, 3, 4, 5] => 'Weekdays',
-    [6, 7] => 'Weekends',
-    final some => joinWords([for (final day in some) weekdayNames[day - 1]]),
-  };
-  if (times.isEmpty) return days;
+  final days = describeDays(weekdays, daysText: daysText);
+  if (times.isEmpty) return weekdays.isEmpty ? days : '$days, at any time';
   final clock = joinWords([
     for (final time in times) timeOfDayText(context, time),
   ]);

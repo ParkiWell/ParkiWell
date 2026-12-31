@@ -289,3 +289,31 @@ class _RenderBarAwareViewport extends RenderViewport {
     );
   }
 }
+
+/// Scrolls the page until [part] is in view, after the next frame. The page stays
+/// where it is when the whole part is visible already. A part that is taller than
+/// the free room starts at its top.
+void bringIntoView(BuildContext? Function() part) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = part();
+      if (context == null || !context.mounted) return;
+      final height = (context.findRenderObject()! as RenderBox).size.height;
+      final isTall = height > MediaQuery.sizeOf(context).height * 0.6;
+      for (final policy in [
+        if (isTall)
+          ScrollPositionAlignmentPolicy.explicit
+        else ...[
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ],
+      ]) {
+        Scrollable.ensureVisible(
+          context,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+          alignmentPolicy: policy,
+        );
+      }
+    });

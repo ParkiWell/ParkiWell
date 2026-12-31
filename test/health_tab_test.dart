@@ -5,7 +5,7 @@ import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/dose_list.dart';
 import 'package:parkiwell/Manage/dose_mark.dart';
 import 'package:parkiwell/Manage/log.dart';
-import 'package:parkiwell/Manage/symptom_row.dart';
+import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/navbar.dart';
@@ -66,7 +66,7 @@ void main() {
     store.logIDs.add('s${store.logIDs.length}');
   }
 
-  final symptoms = find.text('Log a symptom');
+  final symptoms = find.text('Log symptoms');
   final take = find.widgetWithText(ModernButton, 'Mark as taken');
 
   Future<void> pumpHealth(
@@ -350,7 +350,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a later dose says how far away it is before the answers', (
+    testWidgets('a later dose is named before it can be marked as taken', (
       tester,
     ) async {
       final morning = DateTime(2026, 12, 23, 8);
@@ -381,10 +381,25 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        final away = tester.getRect(find.textContaining('6 hours'));
-        final answer = tester.getRect(take);
-        expect(away.bottom, lessThan(answer.top), reason: '$size');
-        expect(answer.bottom, lessThanOrEqualTo(size.height), reason: '$size');
+        final named = tester.getRect(
+          find.text(
+            "This is your 2:00\u00A0PM dose. It's scheduled in about 6 hours.",
+          ),
+        );
+        final strength = find.text('25/100 mg, 1 tablet with food');
+        expect(tester.getRect(strength).bottom, lessThanOrEqualTo(named.top));
+        expect(
+          named.bottom,
+          lessThan(tester.getRect(take).top),
+          reason: '$size',
+        );
+        // With the largest text the answers follow further down.
+        if (scale == 1) {
+          expect(tester.getRect(take).bottom, lessThanOrEqualTo(size.height));
+        }
+        await tester.ensureVisible(take);
+        await tester.pumpAndSettle();
+        expect(take.hitTestable(), findsOneWidget, reason: '$size');
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -402,7 +417,10 @@ void main() {
     expect(find.text('Notifications are turned off'), findsNothing);
 
     reminders.status.value = const ReminderStatus(planned: 3, isBlocked: true);
-    await waitUntil(tester, () => find.text('Blocked').evaluate().isNotEmpty);
+    await waitUntil(
+      tester,
+      () => find.text('Notifications off').evaluate().isNotEmpty,
+    );
     expect(find.text('Notifications are turned off'), findsOneWidget);
     expect(find.text('Open device settings'), findsOneWidget);
   });
@@ -464,7 +482,7 @@ void main() {
     // The three doses are of one medication.
     expect(find.text('Levodopa'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 5),
     );
 
@@ -484,7 +502,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3300 symptom entries'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 30),
     );
     // Far more than it needs, and far less than a screen would take that reads

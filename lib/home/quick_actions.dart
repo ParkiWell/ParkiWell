@@ -94,11 +94,7 @@ class _ActionTileState extends State<_ActionTile> {
     final still = MediaQuery.disableAnimationsOf(context);
     final margin = widget.uprightMargin;
     final (glyph, tint, text) = switch (widget.tile) {
-      HomeTile.logSymptom => (
-        AppIcons.symptom,
-        colors.symptom,
-        'Log a symptom',
-      ),
+      HomeTile.logSymptom => (AppIcons.symptom, colors.symptom, 'Log symptoms'),
       HomeTile.movementVideos => (
         AppIcons.movement,
         colors.movement,

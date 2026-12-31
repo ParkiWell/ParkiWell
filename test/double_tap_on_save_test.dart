@@ -51,7 +51,7 @@ void main() {
       for (final (list, open, save, form, isSymptom) in [
         (
           const LogScreen() as Widget,
-          'Log a symptom',
+          'Log symptoms',
           'Save symptom',
           EditLogScreen,
           true,
@@ -63,7 +63,7 @@ void main() {
           EditScheduleScreen,
           false,
         ),
-        (const Navbar(), 'Log a symptom', 'Save symptom', EditLogScreen, true),
+        (const Navbar(), 'Log symptoms', 'Save symptom', EditLogScreen, true),
       ]) {
         testWidgets('from ${list.runtimeType} saves once after $gap ms', (
           tester,
@@ -74,9 +74,11 @@ void main() {
           await tester.pumpAndSettle();
           if (isSymptom) {
             await tester.tap(find.text('Tremor').last);
+            await tester.pumpAndSettle();
             await tester.tap(find.text('Mild'));
           } else {
             await tester.enterText(find.byType(TextField).first, 'Levodopa');
+            await tester.tap(find.text('Morning'));
           }
           await tester.pump();
           final at = tester.getCenter(find.text(save));

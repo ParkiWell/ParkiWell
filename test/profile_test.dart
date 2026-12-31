@@ -326,8 +326,8 @@ void main() {
       time: TimeOfDay(hour: 8, minute: 0),
     );
     for (final (status, value) in const [
-      (ReminderStatus(planned: 1, notSet: [reminder]), 'Incomplete'),
-      (ReminderStatus(planned: 1, isBlocked: true), 'Blocked'),
+      (ReminderStatus(planned: 1, notSet: [reminder]), 'Some missing'),
+      (ReminderStatus(planned: 1, isBlocked: true), 'Notifications off'),
       (ReminderStatus(planned: 1), 'On'),
     ]) {
       reminders.status.value = status;

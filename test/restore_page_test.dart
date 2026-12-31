@@ -114,7 +114,7 @@ void main() {
     expect(find.text('Medications'), findsOneWidget);
     expect(find.text('1 new'), findsOneWidget);
     expect(find.text('Levodopa'), findsOneWidget);
-    expect(find.text('Every day'), findsOneWidget);
+    expect(find.text('Every day, at any time'), findsOneWidget);
     expect(find.text('Before you restore'), findsOneWidget);
     expect(find.textContaining('one at a time'), findsOneWidget);
     expect(singleton.log, hasLength(1), reason: 'Nothing is restored yet.');
@@ -191,7 +191,7 @@ void main() {
     expect(find.text('1 medication was left out.'), findsOneWidget);
   });
 
-  testWidgets('a stopped medication says so', (tester) async {
+  testWidgets('an inactive medication says so', (tester) async {
     await pump(
       tester,
       file(
@@ -208,7 +208,10 @@ void main() {
       ),
     );
     await choose(tester);
-    expect(find.text('1 tablet\nStopped on November 3, 2025'), findsOneWidget);
+    expect(
+      find.text('1 tablet\nTracking stopped on November 3, 2025'),
+      findsOneWidget,
+    );
     expect(find.textContaining('appear on Home'), findsNothing);
   });
 

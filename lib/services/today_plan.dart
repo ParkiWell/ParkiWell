@@ -107,26 +107,26 @@ class PracticeMoment {
   bool get isSpeech => record['type'] == 'speech';
 }
 
-/// One line of the day: a dose, a symptom, or a practice session.
+/// One line of the day: a dose, the symptoms of one time, or a practice session.
 class TimelineItem {
   /// Decides the place of the line. It is null for the lines at the end.
   final DateTime? at;
   final PlannedDose? dose;
-  final SavedSymptom? symptom;
+  final SymptomMoment? symptoms;
   final PracticeMoment? practice;
 
   TimelineItem.dose(PlannedDose this.dose, {bool isLast = false})
     : at = isLast ? null : dose.at,
-      symptom = null,
+      symptoms = null,
       practice = null;
-  TimelineItem.symptom(SavedSymptom this.symptom)
-    : at = symptom.at,
+  TimelineItem.symptoms(SymptomMoment this.symptoms)
+    : at = symptoms.at,
       dose = null,
       practice = null;
   TimelineItem.practice(PracticeMoment this.practice)
     : at = practice.at,
       dose = null,
-      symptom = null;
+      symptoms = null;
 }
 
 /// The doses to act on now, or to expect next. They share one scheduled time,
@@ -465,7 +465,7 @@ class TodayPlan {
           dose,
           isLast: dose.slot == null && stayLast.contains(dose.scheduleId),
         ),
-      for (final symptom in symptoms) TimelineItem.symptom(symptom),
+      for (final moment in groupByTime(symptoms)) TimelineItem.symptoms(moment),
       for (final session in practice) TimelineItem.practice(session),
     ];
     // The index keeps the order of two lines with the same time.
@@ -565,7 +565,8 @@ List<PlannedDose> dosesOfMedication({
   schedule: schedule,
   scheduleIds: scheduleIds,
   log: doses,
-  from: day,
+  // The whole day, also when [day] has a time.
+  from: _addDays(day, 0),
   to: _addDays(day, 1),
   now: now,
   only: scheduleId,
@@ -586,7 +587,8 @@ List<PlannedDose> dosesToRecord({
   schedule: schedule,
   scheduleIds: scheduleIds,
   log: doses,
-  from: day,
+  // The whole day, also when [day] has a time.
+  from: _addDays(day, 0),
   to: _addDays(day, 1),
   now: now,
   only: scheduleId,

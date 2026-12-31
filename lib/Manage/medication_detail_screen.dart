@@ -21,10 +21,10 @@ import 'dose_days_chart.dart';
 import 'dose_hero.dart';
 import 'dose_history_screen.dart';
 import 'dose_list.dart';
-import 'earlier_dose_sheet.dart';
 import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
+import 'record_dose_sheet.dart';
 import 'record_doses.dart';
 
 /// One medication: its next dose, its schedule, and its recent doses.
@@ -49,6 +49,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
   /// See [DoseHero.isRecordedElsewhere].
   bool _isRecordedElsewhere = false;
   LaterDose? _upNext;
+  DateTime? _lastTaken;
 
   /// The recorded doses before today, which has its own section.
   List<PlannedDose> _earlier = const [];
@@ -73,6 +74,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       scheduleId: widget.scheduleId,
       now: now,
     );
+    _lastTaken = lastTaken(singleton, widget.scheduleId);
     final history = doseHistory(singleton, widget.scheduleId);
     final earlierDays = {
       for (final record
@@ -119,29 +121,17 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     onOpenMedications: () => Navigator.of(context).pushNamed('/scheduleScreen'),
   );
 
-  /// Records a dose that has no place in today's plan: a further dose of an
-  /// unscheduled medication, or one taken on a day off.
-  void _recordExtra(MedicationEntry entry) => recordDoses(context, recorder, [
+  /// Records a dose of a medication that is taken as needed.
+  void _recordNow(MedicationEntry entry) => recordDoses(context, recorder, [
     PlannedDose(scheduleId: entry.id, name: entry.name, details: entry.details),
   ], DoseMark.taken);
 
-  Future<void> _recordEarlier(MedicationEntry entry) async {
-    final answer = await showEarlierDoseSheet(context, entry);
-    if (answer == null || !mounted) return;
-    await recordDoses(
-      context,
-      recorder,
-      answer.doses,
-      answer.mark,
-      takenAt: answer.takenAt,
-    );
-  }
-
-  void _openHistory() {
+  void _openHistory([DateTime? day]) {
     HapticUtils.lightImpact();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DoseHistoryScreen(scheduleId: widget.scheduleId),
+        builder: (_) =>
+            DoseHistoryScreen(scheduleId: widget.scheduleId, day: day),
       ),
     );
   }
@@ -159,12 +149,12 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     HapticUtils.lightImpact();
     final stops = await showChoiceDialog<bool>(
       context,
-      title: 'Stop $name?',
+      title: 'Stop tracking $name?',
       message:
-          'Use this when you no longer take $name. ParkiWell will stop showing '
-          'its doses and sending reminders. Your dose history stays, and you '
-          'can start it again at any time.',
-      primary: const DialogChoice('Stop medication', true),
+          'ParkiWell will remove its upcoming doses and reminders. Your '
+          'previous dose records will remain in your history. You can resume '
+          'tracking at any time.',
+      primary: const DialogChoice('Stop tracking', true),
     );
     if (stops != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -172,12 +162,12 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     await _change(
       messenger,
       singleton.stopMedication(id),
-      done: '$name stopped',
-      failed: "Couldn't stop the medication. Try again.",
+      done: 'Tracking stopped for $name',
+      failed: "Couldn't stop tracking. Try again.",
       onUndo: () => _change(
         messenger,
         singleton.restartMedication(id),
-        failed: "Couldn't undo. $name is still stopped.",
+        failed: "Couldn't undo. $name is still inactive.",
       ),
     );
   }
@@ -187,8 +177,8 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     await _change(
       ScaffoldMessenger.of(context),
       singleton.restartMedication(widget.scheduleId),
-      done: '$name started again',
-      failed: "Couldn't start the medication again. Try again.",
+      done: 'Tracking resumed for $name',
+      failed: "Couldn't resume tracking. Try again.",
     );
   }
 
@@ -218,10 +208,10 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       context,
       title: 'Delete $name?',
       message:
-          'This deletes its schedule and reminders for good. Doses you '
-          'recorded stay in your dose history, where you can still correct '
-          'them.\n\nTo keep the schedule for later, stop the medication '
-          'instead.',
+          'Its schedule and reminders will be permanently removed. Your '
+          'previous dose records will remain available to review or edit.'
+          '\n\nTo keep the schedule for future use, stop tracking this '
+          'medication instead.',
       keepLabel: 'Keep medication',
     );
     if (!confirmed || !mounted) return;
@@ -248,7 +238,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
         builder: (context) => entry == null
             ? Center(
                 child: Text(
-                  'This medication was deleted.',
+                  'This medication has been deleted.',
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               )
@@ -259,24 +249,12 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
 
   Widget _buildEntry(BuildContext context, MedicationEntry entry) {
     final textTheme = Theme.of(context).textTheme;
-    final hasPlan = day.doses.isNotEmpty;
-    // A medication without dose times can be taken again on the same day.
-    final canRecordExtra =
-        !entry.isStopped &&
-        !recorder.isSettling &&
-        (!hasPlan || (entry.times.isEmpty && day.isComplete));
     // The card already shows a dose that needs a record now.
     final onCard = moment?.isWaiting ?? false
         ? moment!.doses
         : const <PlannedDose>[];
     final endsAt = entry.endsAt;
     final large = usesLargeText(context);
-    // With large text the strength fills several lines, and the button of the
-    // card has to be in the first view.
-    final detailsLast = large && (onCard.isNotEmpty || entry.isStopped);
-    final details = entry.details.isEmpty
-        ? null
-        : Text(entry.details, style: textTheme.bodyMedium);
     final others = [
       for (final dose in day.doses)
         if (!onCard.any((shown) => shown.key == dose.key)) dose,
@@ -290,9 +268,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             entry.name,
             style: large ? textTheme.titleLarge : textTheme.headlineMedium,
           ),
-          if (details != null && !detailsLast) ...[
+          if (entry.details.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s1),
-            details,
+            Text(entry.details, style: textTheme.bodyMedium),
           ],
           SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
           if (endsAt != null)
@@ -300,15 +278,21 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               title: stoppedLabel(endsAt, DateTime.now()),
               leadsWithActions: true,
               lines: const [
-                'It no longer has scheduled doses or reminders in ParkiWell.',
+                "ParkiWell isn't scheduling doses or sending reminders for this "
+                    'medication.',
               ],
               actions: [
                 ModernButton(
-                  text: 'Start again',
+                  text: 'Resume tracking',
                   isOutlined: true,
                   onPressed: () => _restart(entry.name),
                 ),
               ],
+            )
+          else if (entry.isAsNeeded)
+            _AsNeededCard(
+              lastTaken: _lastTaken,
+              onTaken: () => _recordNow(entry),
             )
           else
             DoseHero(
@@ -321,20 +305,14 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               onTaken: _markTaken,
               onMore: _askAbout,
             ),
-          if (details != null && detailsLast) ...[
-            const SizedBox(height: AppSpace.s4),
-            details,
-          ],
-          if (canRecordExtra) ...[
-            const SizedBox(height: AppSpace.s3),
-            ModernButton(
-              text: hasPlan
-                  ? 'Mark another dose as taken'
-                  : 'Mark a dose as taken',
-              isOutlined: true,
-              onPressed: () => _recordExtra(entry),
-            ),
-          ],
+          const SizedBox(height: AppSpace.s3),
+          ModernButton(
+            text: 'Record a dose',
+            icon: AppIcons.add,
+            isOutlined: true,
+            onPressed: () =>
+                recordAnyDose(context, recorder, scheduleId: entry.id),
+          ),
           if (others.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: "Today's doses"),
@@ -355,19 +333,15 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),
             const SizedBox(height: AppSpace.s2),
-            DoseDaysChart(days: _week, now: DateTime.now()),
+            DoseDaysChart(
+              days: _week,
+              now: DateTime.now(),
+              onOpenDay: _openHistory,
+            ),
           ],
-          const SizedBox(height: AppSpace.section),
-          const SectionHeading(title: 'Earlier doses'),
-          const SizedBox(height: AppSpace.heading),
-          ModernButton(
-            text: 'Record an earlier dose',
-            icon: AppIcons.add,
-            isOutlined: true,
-            onPressed: () => _recordEarlier(entry),
-          ),
           if (_earlier.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s2),
+            const SizedBox(height: AppSpace.section),
+            const SectionHeading(title: 'Recently recorded doses'),
             for (final (index, dose) in _earlier.indexed) ...[
               if (index == 0 || _earlier[index - 1].day != dose.day)
                 Padding(
@@ -407,7 +381,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
                 if (!entry.isStopped) ...[
                   const SizedBox(height: AppSpace.s3),
                   ModernButton(
-                    text: 'Stop this medication',
+                    text: 'Stop tracking',
                     isOutlined: true,
                     onPressed: () => _stop(entry.name),
                   ),
@@ -424,6 +398,38 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A medication that is taken as needed: when it was taken last, and one tap for
+/// a dose that was taken now.
+class _AsNeededCard extends StatelessWidget {
+  const _AsNeededCard({required this.lastTaken, required this.onTaken});
+
+  final DateTime? lastTaken;
+  final VoidCallback onTaken;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = lastTaken;
+    final now = DateTime.now();
+    return StatusCard(
+      title: 'Taken as needed',
+      isLive: true,
+      lines: [
+        last == null
+            ? 'No doses recorded yet'
+            : 'Last taken ${relativeDay(last, now)} at '
+                  '${clockTime(context, last)}',
+      ],
+      actions: [
+        ModernButton(
+          text: 'Mark as taken now',
+          icon: AppIcons.check,
+          onPressed: onTaken,
+        ),
+      ],
     );
   }
 }

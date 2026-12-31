@@ -10,7 +10,7 @@ import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_doses.dart';
-import '../Manage/symptom_row.dart';
+import '../Manage/symptom_moment.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Manage/symptom_trend_card.dart';
 import '../home/dose_recorder.dart' show DoseMark;
@@ -34,6 +34,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
+import '../widgets/page_scroll.dart' show bringIntoView;
 import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
 import '../widgets/updates_while_shown.dart';
@@ -52,6 +53,10 @@ class _ManageScreenState extends State<ManageScreen>
 
   static const int _recentShown = 3;
 
+  /// Entries to read for the [_recentShown] times. One time rarely has more than a
+  /// few.
+  static const int _recentRead = 60;
+
   /// Doses in view before the day is unfolded.
   static const int _dosesShown = 5;
 
@@ -61,7 +66,10 @@ class _ManageScreenState extends State<ManageScreen>
 
   List<MedicationEntry> _medications = const [];
   bool _hasDoseRecords = false;
-  List<SavedSymptom> _recent = const [];
+  List<SymptomMoment> _recent = const [];
+
+  /// The heading above the newest symptoms.
+  final GlobalKey _newest = GlobalKey();
 
   /// The entries for the chart. They are read when the chart is first built,
   /// because a long history takes time and the other view does not need it.
@@ -106,7 +114,9 @@ class _ManageScreenState extends State<ManageScreen>
     readDoses();
     _medications = MedicationEntry.readAll(singleton);
     _hasDoseRecords = singleton.doses.all.isNotEmpty;
-    _recent = singleton.readSymptoms(limit: _recentShown);
+    _recent = groupByTime(
+      singleton.readSymptoms(limit: _recentRead),
+    ).take(_recentShown).toList();
     _entries = null;
 
     final now = DateTime.now();
@@ -310,20 +320,21 @@ class _ManageScreenState extends State<ManageScreen>
         DoseList(
           doses: visible,
           isSettling: recorder.isSettling,
-          footer: !folded
-              ? null
-              : GroupedRow(
-                  title: 'View all ${doses.length} doses',
-                  trailing: Icon(
-                    AppIcons.down,
-                    size: scaledIconSize(context, 18),
-                    color: context.colors.textTertiary,
-                  ),
-                  onTap: () {
-                    HapticUtils.selectionClick();
-                    setState(() => _showWholeDay = true);
-                  },
+          footers: [
+            if (folded)
+              GroupedRow(
+                title: 'View all ${doses.length} doses',
+                trailing: Icon(
+                  AppIcons.down,
+                  size: scaledIconSize(context, 18),
+                  color: context.colors.textTertiary,
                 ),
+                onTap: () {
+                  HapticUtils.selectionClick();
+                  setState(() => _showWholeDay = true);
+                },
+              ),
+          ],
           onTaken: (dose) => _markTaken([dose]),
           onOpen: (dose) => _askAbout([dose]),
         ),
@@ -363,9 +374,11 @@ class _ManageScreenState extends State<ManageScreen>
         ),
         const SizedBox(height: AppSpace.s6),
       ],
-      _shortened(const SectionHeading(title: 'Log a symptom')),
+      _shortened(const SectionHeading(title: 'Log symptoms')),
       const SizedBox(height: AppSpace.heading),
-      const SymptomShortcuts(),
+      SymptomShortcuts(
+        onSaved: () => bringIntoView(() => _newest.currentContext),
+      ),
       const SizedBox(height: AppSpace.section),
       if (_recent.isEmpty)
         const EmptyState(
@@ -373,22 +386,27 @@ class _ManageScreenState extends State<ManageScreen>
           body: 'Your recorded symptoms and their trends will appear here.',
         )
       else ...[
-        const SectionHeading(title: 'Recent symptoms'),
+        SectionHeading(
+          key: _newest,
+          title: 'Recent symptoms',
+          action: TextActionButton(
+            text: 'View all',
+            semanticLabel: 'View all symptoms',
+            onPressed: () => _open('/logScreen'),
+          ),
+        ),
         const SizedBox(height: AppSpace.s1),
-        for (final entry in _recent)
-          SymptomRow(key: ValueKey(entry.id), entry: entry, showDay: true),
-      ],
-      const SizedBox(height: AppSpace.s4),
-      GroupedSection(
-        children: [
-          if (_recent.isNotEmpty)
-            GroupedRow(
-              title: 'Symptom history',
-              onTap: () => _open('/logScreen'),
-            ),
-          _summaryRow(),
+        for (final (index, moment) in _recent.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpace.s2),
+          SymptomMomentCard(
+            key: ValueKey(moment.entries.first.id),
+            moment,
+            showsDay: true,
+          ),
         ],
-      ),
+      ],
+      const SizedBox(height: AppSpace.s6),
+      GroupedSection(children: [_summaryRow()]),
       if (_recent.isNotEmpty) ...[
         const SizedBox(height: AppSpace.section),
         const SectionHeading(title: 'Symptom trends'),
@@ -397,6 +415,7 @@ class _ManageScreenState extends State<ManageScreen>
           entries: _entries ??= singleton.readSymptoms(),
           now: now,
           comparison: insights.hasMeaningfulData ? insights.summary : null,
+          sample: insights.sample,
         ),
       ],
     ];

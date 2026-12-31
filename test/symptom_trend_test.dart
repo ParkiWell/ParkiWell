@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/saved_symptom.dart' show otherNotes;
 import 'package:parkiwell/services/symptom_trend.dart';
@@ -30,7 +31,8 @@ void main() {
     expect(day.description, '4 entries, 2 rated: very mild to very severe');
     expect(trend.symptomFacts, [
       '4 entries on 1 day',
-      '2 rated: very mild to very severe',
+      'Severity: Very mild to very severe',
+      '2 entries in your own words',
     ]);
   });
 
@@ -66,8 +68,15 @@ void main() {
 
   test('weeks start on Monday and months on the first', () {
     final weeks = SymptomTrend.build([], TrendRange.threeMonths, now).buckets;
-    expect(weeks, hasLength(13));
-    expect(weeks.every((week) => week.start.weekday == 1), isTrue);
+    // The period has 90 days, so its first week can be shorter.
+    expect(
+      DateUtils.addDaysToDate(weeks.first.start, 89),
+      DateUtils.dateOnly(now),
+    );
+    expect(weeks.skip(1).every((week) => week.start.weekday == 1), isTrue);
+    for (final (index, week) in weeks.indexed.skip(1)) {
+      expect(week.start, weeks[index - 1].end);
+    }
     expect(weeks.last.start, DateTime(2026, 12, 21));
 
     final months = SymptomTrend.build([], TrendRange.year, now).buckets;
@@ -94,12 +103,17 @@ void main() {
       ]);
       expect(result.facts, [
         '3 symptom entries',
-        'Recorded on 2 days',
-        'Most frequently recorded: Tremor (2 entries)',
+        'Symptoms recorded on 2 days',
+        'No entries in the 14 days before',
+        'Most recorded symptom: Tremor, 2 entries',
       ]);
       // The chart leaves out the very mild stiffness.
       expect(result.symptom, 'Tremor');
-      expect(result.symptomFacts, ['2 entries on 1 day', 'Moderate to severe']);
+      expect(result.symptomFacts, [
+        '2 entries on 1 day',
+        'Severity: Moderate to severe',
+        'No entries in the 14 days before',
+      ]);
       expect(result.buckets.map((bucket) => bucket.count).toSet(), {0, 2});
     });
 
@@ -109,7 +123,7 @@ void main() {
         ['10:00, 20 December 2026', 'Fell on the stairs', 'Severe'],
       ]);
       expect(alone.symptoms, [(name: otherNotes, count: 2)]);
-      expect(alone.facts, ['2 symptom entries', 'Recorded on 1 day']);
+      expect(alone.facts, ['2 symptom entries', 'Symptoms recorded on 1 day']);
 
       final mixed = trend([
         ['09:00, 20 December 2026', 'Fell on the stairs', 'Severe'],
@@ -120,7 +134,7 @@ void main() {
       ]);
       expect(mixed.symptom, 'Tremor', reason: 'A symptom leads the chart.');
       expect(mixed.symptoms.last, (name: otherNotes, count: 3));
-      expect(mixed.facts, ['5 symptom entries', 'Recorded on 1 day']);
+      expect(mixed.facts, ['5 symptom entries', 'Symptoms recorded on 1 day']);
     });
 
     test('a severity in own words is no missing one', () {
@@ -128,12 +142,18 @@ void main() {
         for (final severity in severities)
           ['09:00, 20 December 2026', 'Tremor', severity],
       ]).symptomFacts;
-      expect(facts(['', '']).last, 'No severity recorded');
-      expect(facts(['', 'Worse']).last, '1 in your own words');
-      expect(facts(['', 'Mild']).last, '1 rated: mild');
+      expect(facts(['', '']).skip(1), ['Severity: Not rated']);
+      expect(facts(['', 'Worse']).skip(1), [
+        '1 entry in your own words',
+        '1 entry not rated',
+      ]);
+      expect(facts(['', 'Mild']).skip(1), [
+        'Severity: Mild',
+        '1 entry not rated',
+      ]);
     });
 
-    test('a tie names both symptoms, or counts three or more', () {
+    test('a tie names both symptoms, and no three', () {
       List<List<String>> twice(List<String> names) => [
         for (final name in names)
           for (final day in [20, 21])
@@ -141,11 +161,11 @@ void main() {
       ];
       expect(
         trend(twice(['Tremor', 'Pain'])).facts.last,
-        'Most frequently recorded: Pain and Tremor (2 entries each)',
+        'Most recorded symptoms: Pain and Tremor, 2 entries each',
       );
       expect(
         trend(twice(['Tremor', 'Pain', 'Mood'])).facts.last,
-        'Most frequently recorded: 3 symptoms (2 entries each)',
+        'Symptoms recorded on 2 days',
       );
     });
 
@@ -155,7 +175,7 @@ void main() {
           ['09:00, 20 December 2026', 'Tremor', 'Mild'],
           ['09:00, 21 December 2026', 'Pain', 'Mild'],
         ]).facts,
-        ['2 symptom entries', 'Recorded on 2 days'],
+        ['2 symptom entries', 'Symptoms recorded on 2 days'],
       );
     });
 
@@ -168,7 +188,7 @@ void main() {
         'Recorded on December 20',
         'Symptom: Tremor',
       ]);
-      expect(result.symptomFacts, ['1 entry', 'Moderate']);
+      expect(result.symptomFacts, ['1 entry', 'Severity: Moderate']);
     });
 
     test('a period without entries says so', () {
@@ -176,7 +196,40 @@ void main() {
         ['09:00, 1 October 2026', 'Tremor', 'Moderate'],
       ]);
       expect(result.isEmpty, isTrue);
-      expect(result.facts, ['No symptom entries in this period']);
+      expect(result.facts, [
+        'No symptom entries in this period',
+        'No entries in the 14 days before',
+      ]);
+    });
+
+    test('the period before is as long as this one', () {
+      List<String> month(List<List<String>> log) =>
+          SymptomTrend.build(entries(log), TrendRange.month, now).facts;
+      // The 30 days are November 24 to December 23.
+      expect(
+        month([
+          ['09:00, 24 November 2026', 'Tremor', 'Mild'],
+          ['09:00, 23 November 2026', 'Tremor', 'Mild'],
+          ['09:00, 25 October 2026', 'Tremor', 'Mild'],
+          ['09:00, 24 October 2026', 'Tremor', 'Mild'],
+        ]),
+        contains('2 entries in the 30 days before'),
+      );
+      // Someone who has just begun has no earlier period to compare with.
+      expect(
+        month([
+          ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+        ]).join(),
+        isNot(contains('before')),
+      );
+      for (final range in TrendRange.values) {
+        final start = range.startAt(now);
+        final days = DateTime(2026, 12, 24).difference(start).inHours / 24;
+        expect(
+          start.difference(range.previousStartAt(now)).inHours / 24,
+          closeTo(days, 0.1),
+        );
+      }
     });
 
     test('a symptom that was asked for stays when it has no entries', () {
@@ -259,6 +312,7 @@ void main() {
       now,
     );
     expect(best('09:00, 20 December 2026'), TrendRange.twoWeeks);
+    expect(best('09:00, 30 November 2026'), TrendRange.month);
     expect(best('09:00, 20 November 2026'), TrendRange.threeMonths);
     expect(best('09:00, 20 May 2026'), TrendRange.year);
   });
