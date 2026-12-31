@@ -623,7 +623,9 @@ List<PlannedDose> dosesToRecord({
 
 /// Reads doses for any day out of the schedule and the recorded events.
 class _DoseBook {
-  final Map<String, List<DoseRecord>> _records = {};
+  /// The records of each medication by [_dayNumber], so that a year of days does
+  /// not search a year of records each.
+  final Map<int, Map<String, List<DoseRecord>>> _records = {};
   final Map<String, String> _recordedNames = {};
 
   /// The day of the first record for each weekday and scheduled time of a
@@ -670,7 +672,9 @@ class _DoseBook {
       final at = item.record.scheduledAt;
       _noteSchedule(item.scheduleId, item.record);
       if (at.isBefore(from) || !at.isBefore(to)) continue;
-      _records.putIfAbsent(item.scheduleId, () => []).add(item.record);
+      ((_records[_dayNumber(at)] ??= {})[item.scheduleId] ??= []).add(
+        item.record,
+      );
       _recordedNames[item.scheduleId] = item.name;
     }
   }
@@ -698,6 +702,13 @@ class _DoseBook {
   static int _dayNumber(DateTime at) =>
       at.year * 10000 + at.month * 100 + at.day;
 
+  /// The record of the dose of [medication] at [slot].
+  DoseRecord? _recordAt(DateTime slot, _Medication medication) => recordOfSlot(
+    slot,
+    _records[_dayNumber(slot)]?[medication.id] ?? const [],
+    now: _now,
+  );
+
   static (int, int)? _clock(DateTime? slot) =>
       slot == null ? null : (slot.hour, slot.minute);
 
@@ -711,12 +722,7 @@ class _DoseBook {
     for (final medication in _medications.values)
       for (final slot in medication.schedule.slotsToRecordOn(day))
         if (!_isOver(medication, slot) &&
-            recordOfSlot(
-                  slot,
-                  _records[medication.id] ?? const [],
-                  now: _now,
-                ) ==
-                null &&
+            _recordAt(slot, medication) == null &&
             !_log.isRecordedElsewhere(
               medication.id,
               slot: slot,
@@ -734,11 +740,11 @@ class _DoseBook {
     final timed = <PlannedDose>[];
     final untimed = <PlannedDose>[];
     final matched = <DoseRecord>{};
+    final recorded = _records[_dayNumber(day)] ?? const {};
 
     for (final medication in _medications.values) {
-      final records = _records[medication.id] ?? const <DoseRecord>[];
       for (final slot in medication.schedule.slotsOn(day)) {
-        final record = recordOfSlot(slot, records, now: _now);
+        final record = _recordAt(slot, medication);
         if (record != null) {
           matched.add(record);
         } else if (_isOver(medication, slot) ||
@@ -754,7 +760,7 @@ class _DoseBook {
       }
       if (medication.schedule.hasAnytimeOn(day) &&
           !_isOver(medication, _addDays(day, 1)) &&
-          !records.any((record) => _sameDay(record.scheduledAt, day)) &&
+          !recorded.containsKey(medication.id) &&
           !_log.isRecordedElsewhere(medication.id, day: day, now: _now)) {
         untimed.add(medication.dose(day: day));
       }
@@ -762,7 +768,7 @@ class _DoseBook {
 
     if (includeUnplanned) {
       final withSlots = {for (final dose in timed) dose.scheduleId};
-      for (final MapEntry(key: id, value: records) in _records.entries) {
+      for (final MapEntry(key: id, value: records) in recorded.entries) {
         final medication = _medications[id];
         bool isUnscheduled(DoseRecord record) {
           if (!record.taken ||
@@ -770,10 +776,7 @@ class _DoseBook {
               _log.isScheduledElsewhere(record)) {
             return false;
           }
-          final others = records.where(
-            (other) =>
-                !identical(other, record) && _sameDay(other.scheduledAt, day),
-          );
+          final others = records.where((other) => !identical(other, record));
           // The schedule of a deleted medication is known from its records only.
           return medication == null
               ? others.any((other) => other.slot != null)
@@ -786,9 +789,7 @@ class _DoseBook {
         }
 
         for (final record in records) {
-          if (matched.contains(record) || !_sameDay(record.scheduledAt, day)) {
-            continue;
-          }
+          if (matched.contains(record)) continue;
           // Two doses can have one local time after a trip. The second one is
           // in addition to the dose of that time.
           final slot =
