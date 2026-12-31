@@ -111,6 +111,11 @@ class MotionVoiceButton extends StatelessWidget {
   final bool isOn;
   final VoidCallback onPressed;
 
+  /// The picture is as wide as an upright page, and about as wide as the height
+  /// of a wide one.
+  static bool _isRoomy(Size page) =>
+      page.width < page.height ? page.width >= 360 : page.height >= 480;
+
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: 1.4,
@@ -135,9 +140,9 @@ class MotionVoiceButton extends StatelessWidget {
           children: <Widget>[
             Icon(isOn ? AppIcons.sound : AppIcons.soundOff, size: 24),
             const SizedBox(width: 8),
-            // Beside another button on a small phone, the picture of the speaker
-            // has to be enough.
-            if (MediaQuery.sizeOf(context).width >= 360) ...<Widget>[
+            // Beside another button in a narrow picture, the picture of the
+            // speaker has to be enough.
+            if (_isRoomy(MediaQuery.sizeOf(context))) ...<Widget>[
               const Text('Voice'),
               const SizedBox(width: 10),
             ],
@@ -365,12 +370,10 @@ class MotionSessionTopBar extends StatelessWidget {
     super.key,
     required this.onClose,
     required this.notes,
-    this.end,
   });
 
   final VoidCallback? onClose;
   final List<Widget> notes;
-  final Widget? end;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -383,31 +386,16 @@ class MotionSessionTopBar extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Flexible(
-          fit: end == null ? FlexFit.tight : FlexFit.loose,
-          flex: end == null ? 1 : 0,
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              MotionCloseButton(onPressed: onClose),
-              for (final Widget note in notes)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 170),
-                  child: note,
-                ),
-            ],
-          ),
-        ),
-        if (end case final Widget end) ...<Widget>[
+        MotionCloseButton(onPressed: onClose),
+        for (final Widget note in notes) ...<Widget>[
           const SizedBox(width: 10),
-          // A narrow picture has less room than the label needs.
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.topEnd,
-              child: end,
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: MotionRoundButton.size,
+                maxWidth: 170,
+              ),
+              child: Align(widthFactor: 1, heightFactor: 1, child: note),
             ),
           ),
         ],

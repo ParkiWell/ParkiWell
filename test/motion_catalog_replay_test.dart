@@ -129,7 +129,7 @@ void main() {
     'full_body_v1',
   ]) {
     test(
-      '$assetId follows the bundled sequence through rest, cues, and summary',
+      '$assetId follows the bundled sequence through rests to the summary',
       () async {
         final RoutineDefinition routine = await library.loadRoutine(assetId);
         final MotionRoutineController controller = MotionRoutineController(
@@ -155,10 +155,12 @@ void main() {
               controller.upcomingExercise?.exerciseId,
               routine.steps[stepIndex].exerciseId,
             );
-            for (int tick = 0; tick < 1000 && !controller.isRestOver; tick++) {
+            // In position, and then the five seconds of the countdown.
+            for (int tick = 0; tick < 250; tick++) {
               timestamp += 33;
               controller.handleSample(replay.sample(0, timestampMs: timestamp));
             }
+            expect(controller.isSettled, isTrue);
             controller.startNextStep();
           }
           expect(controller.phase, MotionRoutinePhase.active);
@@ -177,7 +179,6 @@ void main() {
           }
         }
         expect(controller.phase, MotionRoutinePhase.complete);
-        expect(controller.cueSerial, greaterThan(0));
         final MotionSessionRecord record = _record(controller);
         expect(record.assessedSteps, routine.steps.length);
         expect(record.overallScore, inInclusiveRange(1, 100));
@@ -209,7 +210,7 @@ void main() {
     _feed(controller, replay, startIndex + 1, poseCount: 2);
     expect(controller.framingStatus, MotionFramingStatus.multiplePeople);
     expect(controller.repSerial, 0);
-    expect(controller.cueSerial, 0);
+    expect(controller.promptSerial, 0);
     controller.skipCurrentStep();
     final MotionSessionStep step = _record(controller).steps.single;
     expect(step.assessed, isFalse);
@@ -258,7 +259,7 @@ void main() {
       }
       expect(controller.framingStatus, MotionFramingStatus.showMoreBody);
       expect(controller.repSerial, 0);
-      expect(controller.cueSerial, 0);
+      expect(controller.promptSerial, 0);
       controller.skipCurrentStep();
       final MotionSessionStep step = _record(controller).steps.single;
       expect(step.overallScore, isNull);

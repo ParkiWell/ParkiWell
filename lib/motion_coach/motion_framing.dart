@@ -175,7 +175,8 @@ bool _isFarAway(
               (marks[top].y + marks[top + 1].y))
           .abs() /
       2;
-  return spec.requiredLandmarks.any((String name) => name.endsWith('hip'))
+  return spec.requiredLandmarks.contains('left_hip') ||
+          spec.requiredLandmarks.contains('left_shoulder')
       ? between(11, 23) < height
       : between(25, 27) < height;
 }

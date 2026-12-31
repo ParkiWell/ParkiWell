@@ -8,7 +8,7 @@ import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
 import 'package:parkiwell/motion_coach/motion_session_framing.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
-import 'package:parkiwell/motion_coach/motion_session_panels.dart';
+import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 
@@ -71,7 +71,7 @@ void main() {
   test('a second person sees where to stand', () {
     final (String text, String? help) = wordsFor(0.4, people: 2);
     expect(text, 'Stay in the middle');
-    expect(help, 'A helper can stand at your side.');
+    expect(help, 'If someone is helping you, they can stand beside you.');
   });
 
   test('a covered hand asks for light, and a cut-off one for distance', () {
@@ -84,11 +84,57 @@ void main() {
     expect(help, 'You can also move the phone farther away.');
   });
 
-  testWidgets('every hint fits beside the button', (tester) async {
+  test('someone who bends their elbows does not need their feet', () async {
+    await library.templateFor(seatedElbowFlexionExercise.exerciseId);
+    final MotionRoutineController controller = MotionRoutineController(
+      routine: singleExerciseRoutine(seatedElbowFlexionExercise),
+      library: library,
+    );
+    addTearDown(controller.dispose);
+    int time = 0;
+    // The model guesses where feet outside the picture are.
+    MotionPoseSample guessing(MotionPoseSample sample) => MotionPoseSample(
+      detection: MotionPoseDetection(
+        timestampMs: sample.detection.timestampMs,
+        normalizedLandmarks: <MotionPoseLandmark>[
+          for (final (int index, MotionPoseLandmark mark)
+              in sample.detection.normalizedLandmarks!.indexed)
+            index < 25
+                ? mark
+                : MotionPoseLandmark(
+                    x: 0.5,
+                    y: 1.2 + (time % 180) / 600,
+                    z: 0,
+                    visibility: 0.1,
+                    presence: 0.1,
+                  ),
+        ],
+        worldLandmarks: sample.detection.worldLandmarks,
+        inferenceMs: 8,
+        poseCount: 1,
+      ),
+      frameWidth: 480,
+      frameHeight: 640,
+    );
+    for (; time < 4000; time += 60) {
+      controller.handleSample(guessing(armRaiseSample(10, time)));
+    }
+    expect(controller.isSettled, isTrue);
+    for (; time < 16000; time += 60) {
+      controller.handleSample(guessing(_withoutHands(1.2, time)));
+    }
+    expect(
+      framingMessage(controller, seatedElbowFlexionExercise).text,
+      'Move farther from the phone to show your hands',
+    );
+  });
+
+  testWidgets('every hint fits beside the figure', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final List<String> hints = <String>[
       wordsFor(0.6).$2!,
+      wordsFor(0.4, people: 2).$2!,
       'Use a well-lit room, and keep the phone steady.',
       'You can also tilt the phone down slightly.',
       'You can also move the phone farther away.',
@@ -97,6 +143,8 @@ void main() {
       Size(402, 874),
       Size(375, 667),
       Size(360, 740),
+      Size(320, 568),
+      Size(874, 402),
     ]) {
       tester.view.physicalSize = size;
       for (final double scale in <double>[1, 1.4, 3.1]) {
@@ -109,18 +157,21 @@ void main() {
                   size: size,
                   textScaler: AppTextScaler(TextScaler.linear(scale)),
                 ),
-                child: Material(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: MotionPlacingPanel(
-                      exercise: seatedArmRaiseExercise,
-                      problem: null,
-                      help: hint,
-                      isCountingDown: false,
-                      guide: const SizedBox(),
-                      onSkip: () {},
-                    ),
+                child: MotionLiveLayout(
+                  picture: const SizedBox.expand(),
+                  headline: const SizedBox(),
+                  status: MotionStatus(
+                    title: seatedArmRaiseExercise.shortTitle,
+                    body: hint,
+                    actions: <Widget>[
+                      MotionCapsuleButton(
+                        label: 'Skip exercise',
+                        isPrimary: false,
+                        onPressed: () {},
+                      ),
+                    ],
                   ),
+                  figure: const SizedBox(),
                 ),
               ),
             ),
@@ -132,7 +183,7 @@ void main() {
             ),
           );
           final String reason = '"$hint" at $size and $scale';
-          expect(words.didExceedMaxLines, isFalse, reason: reason);
+          expect(tester.takeException(), isNull, reason: reason);
           expect(
             words.getMaxIntrinsicHeight(words.size.width),
             lessThanOrEqualTo(words.size.height),

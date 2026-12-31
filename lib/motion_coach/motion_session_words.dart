@@ -37,7 +37,7 @@ abstract final class SessionLines {
 /// The lines that only the tutorial says.
 abstract final class TutorialLines {
   static const String sign = 'Raise one hand to start.';
-  static const String signSeen = "That's how you start an exercise.";
+  static const String signSeen = "That's the sign.";
   static const String goOn = 'Raise one hand or tap Continue.';
   static const String pause = 'Tap Pause whenever you need a break.';
   static const String done = "You're ready to exercise.";
@@ -87,7 +87,7 @@ const Map<String, String> _bothWays = <String, String>{
   'seated_bilateral_lateral_arm_raise': 'Raise and lower your arms',
   'seated_bilateral_forward_reach': 'Reach forward and back',
   'seated_bilateral_elbow_flexion': 'Bend and straighten your elbows',
-  'seated_chest_press': 'Push forward and back',
+  'seated_chest_press': 'Push your hands forward and back',
   'seated_lateral_trunk_lean': 'Lean from side to side',
   'seated_upper_body_turn': 'Turn from side to side',
   'seated_alternating_march': 'Keep marching',
@@ -237,16 +237,35 @@ abstract final class FramingLines {
   static String unclear(String part) =>
       "The camera can't see your $part clearly";
 
-  static List<String> get all => <String>[
-    sit,
-    stand,
-    comeBack,
+  /// What the camera can miss in the exercises that it follows.
+  static Set<String> get all => <String>{
     middle,
     closer,
-    for (final String part in framingParts) ...<String>[
-      farther(part),
-      unclear(part),
+    comeBack,
+    for (final MotionExerciseDefinition exercise
+        in measurableExercises) ...<String>[
+      exercise.equipment == MotionEquipment.chair ? sit : stand,
+      for (final String part in _partsOf(exercise)) ...<String>[
+        unclear(part),
+        needsOnlyFeet(exercise) ? tilt(part) : farther(part),
+      ],
     ],
-    for (final String part in const <String>['knees', 'feet']) tilt(part),
-  ];
+  };
+
+  /// Whether the camera follows nothing above the knees.
+  static bool needsOnlyFeet(MotionExerciseDefinition exercise) => _partsOf(
+    exercise,
+  ).intersection(const <String>{'shoulders', 'hips'}).isEmpty;
+
+  static Set<String> _partsOf(MotionExerciseDefinition exercise) => <String>{
+    for (final String name in exercise.engineSpec.requiredLandmarks)
+      switch (name.split('_')[1]) {
+        'shoulder' => 'shoulders',
+        'hip' => 'hips',
+        'elbow' => 'elbows',
+        'wrist' => 'hands',
+        'knee' => 'knees',
+        _ => 'feet',
+      },
+  };
 }
