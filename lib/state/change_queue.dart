@@ -108,6 +108,29 @@ class ChangeQueue {
     }
   }
 
+  /// Stores [changes] with one write: all of them, or none when it fails.
+  Future<void> addAll(List<SyncMutation> changes) async {
+    await engine.enqueueAll(changes);
+    noteVersions(changes);
+    for (final change in changes) {
+      if (change.operation == SyncMutationOperation.delete) {
+        await _setAside.noteDeletion(change.entityKey);
+      }
+    }
+  }
+
+  /// The removal of a record, for [addAll].
+  SyncMutation deletion(SyncEntityType type, String id) => SyncMutation(
+    mutationId: _uuid.v4(),
+    entityType: type,
+    entityId: id,
+    operation: SyncMutationOperation.delete,
+    payload: const {},
+    clientUpdatedAt: nextTimestamp(),
+    // The queue numbers it.
+    sequence: 0,
+  );
+
   /// An entry for [OfflineSyncEngine.enqueueAll]. [at] is its time when that is
   /// not now, and [symptomNames] has custom symptoms that are not stored yet.
   SyncMutation upsert(

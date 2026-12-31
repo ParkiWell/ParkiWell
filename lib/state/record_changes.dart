@@ -73,44 +73,76 @@ class RecordChanges {
     _notify();
   }
 
-  /// Saves a new symptom entry. Returns its id, or null when it was not saved.
-  Future<String?> saveLog(String time, String symptom, String severity) async {
+  /// Saves symptom entries that were logged together, under the ids that the
+  /// caller chose: all of them, or none when it returns false.
+  ///
+  /// An entry that exists is replaced, so a retry with the same ids adds nothing
+  /// twice. The id of a deleted entry cannot be used again, because the account
+  /// keeps it as deleted. Entries belong together when they have the same time:
+  /// see `groupByTime`.
+  Future<bool> saveLogs(Map<String, SymptomRow> entries) async {
     try {
-      final logId = _uuid.v4();
-      final payload = <String, dynamic>{
-        'time': time,
-        'symptom': symptom,
-        'severity': severity,
-      };
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.upsert,
-        payload: payload,
-      );
-
-      final entry = SymptomRow.of(
-        time: time,
-        symptom: symptom,
-        severity: severity,
-      );
-      // An account that was loaded while the queue was written has already
-      // added the entry from it.
-      final index = _records.logIDs.indexOf(logId);
-      if (index < 0) {
-        _records.log.add(entry);
-        _records.logIDs.add(logId);
-      } else {
-        _records.log[index] = entry;
+      await _queue.addAll([
+        for (final MapEntry(key: id, value: row) in entries.entries)
+          _queue.upsert(SyncEntityType.log, id, {
+            'time': row.time,
+            'symptom': row.symptom,
+            'severity': row.severity,
+          }),
+      ]);
+      for (final MapEntry(key: id, value: row) in entries.entries) {
+        // The list can change while the queue is written, and an account that
+        // was loaded meanwhile has already added a new entry from it.
+        final index = _records.logIDs.indexOf(id);
+        if (index < 0) {
+          _records.log.add(row);
+          _records.logIDs.add(id);
+        } else {
+          _records.log[index] = row;
+        }
       }
       _records.sortTime();
       await _stored();
-      return logId;
+      return true;
     } catch (e, stackTrace) {
-      _logger.error('Error saving log', e, stackTrace);
-      return null;
+      _logger.error('Error saving symptom entries', e, stackTrace);
+      return false;
     }
+  }
+
+  /// Deletes the entries with these [ids]: all that are still here, or none when
+  /// it returns false. It is also false when all of them are gone already.
+  Future<bool> deleteLogs(Set<String> ids) async {
+    try {
+      final here = ids.where(_records.logIDs.contains).toList();
+      if (here.isEmpty) return false;
+      await _queue.addAll([
+        for (final id in here) _queue.deletion(SyncEntityType.log, id),
+      ]);
+      for (final id in here) {
+        // The list can change while the queue is written.
+        final index = _records.logIDs.indexOf(id);
+        if (index < 0) continue;
+        _records.log.removeAt(index);
+        _records.logIDs.removeAt(index);
+      }
+      await _stored();
+      return true;
+    } catch (e, stackTrace) {
+      _logger.error('Error deleting symptom entries', e, stackTrace);
+      return false;
+    }
+  }
+
+  /// Saves a new symptom entry. Returns its id, or null when it was not saved.
+  Future<String?> saveLog(String time, String symptom, String severity) async {
+    final id = _uuid.v4();
+    final entry = SymptomRow.of(
+      time: time,
+      symptom: symptom,
+      severity: severity,
+    );
+    return await saveLogs({id: entry}) ? id : null;
   }
 
   /// Update an existing log entry
@@ -122,65 +154,14 @@ class RecordChanges {
     String time,
     String symptom,
     String severity,
-  ) async {
-    try {
-      if (!_records.logIDs.contains(logId)) return false;
-
-      final payload = <String, dynamic>{
-        'time': time,
-        'symptom': symptom,
-        'severity': severity,
-      };
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.upsert,
-        payload: payload,
-      );
-
-      // The list can change while the queue is written.
-      final index = _records.logIDs.indexOf(logId);
-      if (index >= 0) {
-        _records.log[index] = SymptomRow.of(
-          time: time,
-          symptom: symptom,
-          severity: severity,
-        );
-        _records.sortTime();
-      }
-      await _stored();
-      return true;
-    } catch (e, stackTrace) {
-      _logger.error('Error updating log', e, stackTrace);
-      return false;
-    }
-  }
+  ) async =>
+      _records.logIDs.contains(logId) &&
+      await saveLogs({
+        logId: SymptomRow.of(time: time, symptom: symptom, severity: severity),
+      });
 
   /// Delete a log entry by its stable ID (see [updateLogEntryById]).
-  Future<bool> deleteLogById(String logId) async {
-    try {
-      if (!_records.logIDs.contains(logId)) return false;
-
-      await _queue.add(
-        entityType: SyncEntityType.log,
-        entityId: logId,
-        operation: SyncMutationOperation.delete,
-      );
-
-      // The list can change while the queue is written.
-      final index = _records.logIDs.indexOf(logId);
-      if (index >= 0) {
-        _records.log.removeAt(index);
-        _records.logIDs.removeAt(index);
-      }
-      await _stored();
-      return true;
-    } catch (e, stackTrace) {
-      _logger.error('Error deleting log', e, stackTrace);
-      return false;
-    }
-  }
+  Future<bool> deleteLogById(String logId) => deleteLogs({logId});
 
   /// Adds a medication. Returns its id, or null when it was not saved.
   ///

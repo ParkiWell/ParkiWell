@@ -22,6 +22,7 @@ import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/open_work.dart';
+import 'package:parkiwell/services/record_rows.dart' show SymptomRow;
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/services/saved_symptom.dart';
@@ -567,6 +568,13 @@ class Singleton extends ChangeNotifier {
 
   Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
+
+  /// See [RecordChanges.saveLogs].
+  Future<bool> saveLogs(Map<String, SymptomRow> entries) =>
+      _changes.saveLogs(entries);
+
+  /// See [RecordChanges.deleteLogs].
+  Future<bool> deleteLogs(Set<String> ids) => _changes.deleteLogs(ids);
 
   /// [opened] has the same fields as the form began with. The ones that did not
   /// change then keep what another device wrote: see [keepOtherChanges].
