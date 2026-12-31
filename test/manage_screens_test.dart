@@ -8,6 +8,7 @@ import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/schedule.dart';
+import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/record_rows.dart';
@@ -304,16 +305,22 @@ void main() {
       await tester.tap(find.text('Save symptom'));
       // The error is felt as two taps, the second one a moment later.
       await tester.pump(const Duration(milliseconds: 120));
-      expect(
-        find.text('Select a symptom, or describe it in the notes.'),
-        findsOneWidget,
-      );
+      const missing = 'Choose a symptom or add your own.';
+      expect(find.text(missing), findsOneWidget);
       expect(find.text('Select a severity.'), findsOneWidget);
       expect(singleton.log, isEmpty);
 
+      // A note alone does not say what the entry is about.
+      await tester.enterText(find.byType(TextField), 'Fell on the stairs');
+      await tester.tap(find.text('Severe'));
+      await tapLive(tester, find.text('Save symptom'));
+      expect(find.text(missing), findsOneWidget);
+      expect(singleton.log, isEmpty);
+
+      await tester.ensureVisible(find.text('Mood'));
       await tester.tap(find.text('Mood'));
       await tester.pump();
-      expect(find.textContaining('Select a symptom, or'), findsNothing);
+      expect(find.text(missing), findsNothing);
     });
 
     testWidgets('an edit keeps the parts that were not touched', (
@@ -321,12 +328,33 @@ void main() {
     ) async {
       addSymptom('x', 'some other time', 'Shaky after lunch', '3');
       await openScreen(tester, const EditLogScreen(entryId: 'x'));
-      expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
+      expect(
+        tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
+        isNull,
+        reason: 'A number is no level.',
+      );
       await tester.enterText(find.byType(TextField), 'Shaky after tea');
       await tapLive(tester, find.text('Save changes'));
       expect(singleton.log.single, ['some other time', 'Shaky after tea', '3']);
       expect(singleton.logIDs.single, 'x');
     });
+
+    for (final (what, severity) in [
+      ('a severity in own words', 'Worse than usual'),
+      ('a missing severity', ''),
+    ]) {
+      testWidgets('an edit keeps $what', (tester) async {
+        addSymptom('x', '08:30, 12 February 2026', 'Tremor', severity);
+        await openScreen(tester, const EditLogScreen(entryId: 'x'));
+        await tester.enterText(find.byType(TextField), 'left hand');
+        await tapLive(tester, find.text('Save changes'));
+        expect(singleton.log.single, [
+          '08:30, 12 February 2026',
+          'Tremor: left hand',
+          severity,
+        ]);
+      });
+    }
 
     testWidgets('deleting asks first and can be undone', (tester) async {
       addSymptom('x', '08:30, 12 February 2026', 'Tremor', 'Mild');

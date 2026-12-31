@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
-import 'package:parkiwell/Manage/saved_symptom.dart' show Severity;
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
@@ -135,7 +135,7 @@ void main() {
 
     expect(
       tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-      Severity.severe,
+      SeverityLevel.severe,
     );
     expect(find.text('after lunch'), findsOneWidget);
     // Closing the sheet without a name changes nothing either.
@@ -147,7 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-      Severity.severe,
+      SeverityLevel.severe,
     );
     expect(find.text('after lunch'), findsOneWidget);
     await tester.runAsync(() async {

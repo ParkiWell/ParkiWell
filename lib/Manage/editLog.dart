@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../services/custom_symptoms.dart';
 import '../services/open_work.dart';
+import '../services/saved_symptom.dart';
 import '../services/symptom_draft.dart';
 import '../widgets/choice_tile.dart';
 import '../singleton.dart';
@@ -27,7 +28,6 @@ import 'confirm_delete.dart';
 import 'custom_symptom_sheet.dart';
 import 'record_filter.dart' show FilterField;
 import 'severity_picker.dart';
-import 'saved_symptom.dart';
 import '../widgets/smooth_size.dart';
 
 /// Logs a new symptom, or edits the saved one with [entryId].
@@ -75,7 +75,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
 
   /// Null until the person selects a level, so no rating is saved that nobody
   /// chose.
-  Severity? _severity;
+  SeverityLevel? _severity;
 
   /// Null means now for a new entry, and unchanged for a saved one.
   DateTime? _chosenTime;
@@ -89,7 +89,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
 
   /// What the form showed when it opened, to tell whether something changed.
   late final String? _openedSymptom;
-  late final Severity? _openedSeverity;
+  late final SeverityLevel? _openedSeverity;
   late final String _openedNote;
 
   bool get _isEditing => widget.entryId != null;
@@ -99,10 +99,17 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
       _note.text != _openedNote ||
       _chosenTime != null;
 
+  /// Whether the entry can be saved with the symptom and note of the form. Only
+  /// an older entry can be a note alone.
+  bool get _hasSymptom =>
+      _symptom != null ||
+      (_original != null &&
+          _original!.symptom == null &&
+          _note.text.trim().isNotEmpty);
+
   /// Whether a tap on the main button would save the entry.
   bool get _isComplete =>
-      composeSymptom(_symptom, _note.text).isNotEmpty &&
-      (_severity != null || _original != null);
+      _hasSymptom && (_severity != null || _original != null);
   DateTime get _shownTime => _chosenTime ?? _original?.at ?? DateTime.now();
 
   @override
@@ -110,14 +117,12 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     super.initState();
     _symptom = widget.initialSymptom;
     final id = widget.entryId;
-    final original = _original = id == null
-        ? null
-        : SavedSymptom.find(_singleton, id);
+    final original = _original = id == null ? null : _singleton.findSymptom(id);
     if (original != null) {
       final parts = splitSymptom(original.text);
       _symptom = parts.symptom;
       _note.text = parts.note;
-      _severity = original.severity;
+      _severity = original.severity.level;
     }
     _savedFields = [
       original?.storedTime ?? '',
@@ -161,7 +166,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     final draft = await SymptomDraftStore.shared.read();
     if (draft == null || !mounted || _isChanged) return;
     final now = DateTime.now();
-    final severity = Severity.parse(draft.severity ?? '');
+    final severity = Severity.read(draft.severity ?? '').level;
     final note = draft.note.trim();
     final continues = await showChoiceDialog<bool>(
       context,
@@ -283,21 +288,22 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     if (_isSaving) return;
     final text = composeSymptom(_symptom, _note.text);
     final original = _original;
-    // An older entry can hold a level that this version does not know. It
-    // stays as it is unless the person selects another one.
-    final keepsSeverity = original != null && _severity == original.severity;
+    // An entry can have a severity in the words of the person, or none. It stays
+    // as it is unless the person selects a level.
+    final keepsSeverity =
+        original != null && _severity == original.severity.level;
     final severity = keepsSeverity
         ? original.storedSeverity
         : _severity?.stored;
-    if (text.isEmpty || severity == null) {
+    if (!_hasSymptom || severity == null) {
       HapticUtils.error();
       setState(() {
-        _symptomError = text.isEmpty
-            ? 'Select a symptom, or describe it in the notes.'
-            : null;
+        _symptomError = _hasSymptom
+            ? null
+            : 'Choose a symptom or add your own.';
         _severityError = severity == null ? 'Select a severity.' : null;
       });
-      _reveal(text.isEmpty ? _symptomKey : _severityKey);
+      _reveal(_hasSymptom ? _severityKey : _symptomKey);
       return;
     }
     _noteFocus.unfocus();
@@ -369,7 +375,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     if (!confirmed || !mounted) return;
     // The entry as it is stored now. Another device can have changed it since
     // the form opened.
-    final entry = SavedSymptom.find(_singleton, widget.entryId!) ?? _original!;
+    final entry = _singleton.findSymptom(widget.entryId!) ?? _original!;
     final deleted = await _singleton.deleteLogById(widget.entryId!);
     if (!mounted) return;
     if (!deleted) {
@@ -501,7 +507,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
                 style: Theme.of(context).textTheme.bodyLarge,
                 inputFormatters: [LengthLimitingTextInputFormatter(_noteLimit)],
                 onChanged: (_) {
-                  if (_symptomError != null) {
+                  if (_symptomError != null && _hasSymptom) {
                     setState(() => _symptomError = null);
                   }
                 },

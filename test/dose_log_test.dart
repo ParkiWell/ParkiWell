@@ -164,7 +164,7 @@ void main() {
         schedule: store.schedule,
         scheduleIds: store.scheduleIDs,
         doses: store.doses,
-        log: const [],
+        symptoms: const [],
         recoverySessions: const [],
         movementGoal: 0,
         speechGoal: 0,

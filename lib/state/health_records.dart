@@ -1,7 +1,10 @@
+import 'dart:math' show min;
+
 import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/record_rows.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 
 import 'account_state.dart';
@@ -26,6 +29,24 @@ class HealthRecords {
   /// position has its id at the same position of [logIDs].
   List<List<String>> log = [];
   List<String> logIDs = [];
+
+  /// The entries of [log] in their order. [limit] avoids reading a long history
+  /// for a short preview.
+  List<SavedSymptom> readSymptoms({int? limit}) {
+    final count = min(log.length, logIDs.length);
+    return [
+      for (var i = 0; i < min(count, limit ?? count); i++)
+        SavedSymptom.read(logIDs[i], log[i]),
+    ];
+  }
+
+  /// The entry with [id], or null after it was deleted.
+  SavedSymptom? findSymptom(String id) {
+    final index = logIDs.indexOf(id);
+    return index < 0 || index >= log.length
+        ? null
+        : SavedSymptom.read(id, log[index]);
+  }
 
   /// Medications. See [MedicationRow]. The ids are in [scheduleIDs].
   List<List<String>> schedule = [];
@@ -65,7 +86,7 @@ class HealthRecords {
 
   LongitudinalAnalyticsResult get longitudinalInsights {
     return _analyticsCache ??= _longitudinalAnalytics.analyze(
-      symptoms: _symptomObservations(),
+      symptoms: readSymptoms(),
       medicationEvents: _medicationAdherenceEvents(),
       therapySessions: _therapyObservations(),
     );
@@ -74,20 +95,6 @@ class HealthRecords {
   void invalidateAnalytics() {
     _analyticsCache = null;
     _healthDataVersion += 1;
-  }
-
-  Iterable<SymptomObservation> _symptomObservations() sync* {
-    for (final entry in log) {
-      if (entry.length < 3) continue;
-      final row = SymptomRow(entry);
-      final occurredAt = parseLogTimestamp(row.time);
-      if (occurredAt == null) continue;
-      yield SymptomObservation(
-        occurredAt: occurredAt,
-        severity: _severityScore(row.severity),
-        symptom: row.symptom,
-      );
-    }
   }
 
   /// The doses as every screen shows them, so a cleared one does not count.
@@ -108,23 +115,6 @@ class HealthRecords {
         completedAt: completedAt,
         therapyType: session['type']?.toString() ?? 'therapy',
       );
-    }
-  }
-
-  double _severityScore(String severity) {
-    switch (severity.trim().toLowerCase()) {
-      case 'very mild':
-        return 1;
-      case 'mild':
-        return 2;
-      case 'moderate':
-        return 3;
-      case 'severe':
-        return 4;
-      case 'very severe':
-        return 5;
-      default:
-        return double.tryParse(severity) ?? 0;
     }
   }
 

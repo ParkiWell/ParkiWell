@@ -4,23 +4,7 @@ library;
 import 'dart:math' as math;
 
 import '../utils/log_timestamp.dart';
-import 'custom_symptoms.dart';
-
-class SymptomObservation {
-  const SymptomObservation({
-    required this.occurredAt,
-    required this.severity,
-    required this.symptom,
-  });
-
-  final DateTime occurredAt;
-
-  /// 1 to 5. Any other value means that the severity is unknown.
-  final double severity;
-
-  /// The saved text, such as "Tremor: left hand".
-  final String symptom;
-}
+import 'saved_symptom.dart';
 
 class MedicationAdherenceEvent {
   const MedicationAdherenceEvent({
@@ -48,7 +32,7 @@ class TherapyObservation {
 class SeverityGroup {
   final Map<int, ({double total, int count})> _days = {};
 
-  void _add(int day, double severity) {
+  void _add(int day, int severity) {
     final known = _days[day];
     _days[day] = (
       total: (known?.total ?? 0) + severity,
@@ -117,17 +101,21 @@ class LongitudinalAnalytics {
   static const int _minimumEntries = 3;
 
   /// Compares one symptom at a time, because an average across different
-  /// symptoms has no meaning. Doses come before practice sessions when both
-  /// have enough records.
+  /// symptoms has no meaning. Notes without a symptom are left out for the same
+  /// reason, and entries without a standard level because they have no number.
+  /// Doses come before practice sessions when both have enough records.
   LongitudinalAnalyticsResult analyze({
-    required Iterable<SymptomObservation> symptoms,
+    required Iterable<SavedSymptom> symptoms,
     required Iterable<MedicationAdherenceEvent> medicationEvents,
     required Iterable<TherapyObservation> therapySessions,
   }) {
     final rated = [
       for (final entry in symptoms)
-        if (entry.severity >= 1 && entry.severity <= 5) entry,
-    ]..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+        if (entry.at case final at?)
+          if (entry.symptom case final symptom?)
+            if (entry.severity.level case final level?)
+              (at: at, symptom: symptom, severity: level.rank),
+    ]..sort((a, b) => a.at.compareTo(b.at));
     final taken = [for (final event in medicationEvents) ?event.takenAt]
       ..sort();
     final practiced = [for (final item in therapySessions) item.completedAt]
@@ -154,21 +142,19 @@ class LongitudinalAnalytics {
   /// The others count only on a day with a recorded dose. On a day without
   /// one the app does not know whether a dose was taken.
   Map<String, _Groups> _groupByDose(
-    List<SymptomObservation> entries,
+    List<_Rated> entries,
     List<DateTime> taken,
   ) {
     final daysWithDose = taken.map(_dayKey).toSet();
     final groups = <String, _Groups>{};
     var last = -1;
     for (final entry in entries) {
-      while (last + 1 < taken.length &&
-          !taken[last + 1].isAfter(entry.occurredAt)) {
+      while (last + 1 < taken.length && !taken[last + 1].isAfter(entry.at)) {
         last += 1;
       }
-      final day = _dayKey(entry.occurredAt);
+      final day = _dayKey(entry.at);
       final follows =
-          last >= 0 &&
-          entry.occurredAt.difference(taken[last]) <= medicationWindow;
+          last >= 0 && entry.at.difference(taken[last]) <= medicationWindow;
       if (!follows && !daysWithDose.contains(day)) continue;
       groups.add(entry, day, near: follows);
     }
@@ -178,7 +164,7 @@ class LongitudinalAnalytics {
   /// Splits entries by whether their day has a practice session. Days before
   /// the first session are left out, because practice was not recorded yet.
   Map<String, _Groups> _groupByPractice(
-    List<SymptomObservation> entries,
+    List<_Rated> entries,
     List<DateTime> practiced,
   ) {
     final groups = <String, _Groups>{};
@@ -186,7 +172,7 @@ class LongitudinalAnalytics {
     final days = practiced.map(_dayKey).toSet();
     final first = _dayKey(practiced.first);
     for (final entry in entries) {
-      final day = _dayKey(entry.occurredAt);
+      final day = _dayKey(entry.at);
       if (day < first) continue;
       groups.add(entry, day, near: days.contains(day));
     }
@@ -245,13 +231,15 @@ class LongitudinalAnalytics {
   }
 }
 
+/// An entry that can be compared.
+typedef _Rated = ({DateTime at, String symptom, int severity});
+
 typedef _Groups = ({SeverityGroup near, SeverityGroup other});
 
 extension on Map<String, _Groups> {
-  void add(SymptomObservation entry, int day, {required bool near}) {
-    final name = splitSymptom(entry.symptom).symptom ?? entry.symptom.trim();
+  void add(_Rated entry, int day, {required bool near}) {
     final groups = putIfAbsent(
-      name,
+      entry.symptom,
       () => (near: SeverityGroup(), other: SeverityGroup()),
     );
     (near ? groups.near : groups.other)._add(day, entry.severity);

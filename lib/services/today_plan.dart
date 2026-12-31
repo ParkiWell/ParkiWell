@@ -17,7 +17,7 @@ import 'dose_log.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
 import 'record_rows.dart';
-import '../utils/log_timestamp.dart';
+import 'saved_symptom.dart';
 
 export 'dose_log.dart';
 export 'practice_week.dart' show PracticeWeek;
@@ -95,15 +95,6 @@ class PlannedDose {
   DateTime? get at => slot ?? record?.takenAt ?? record?.scheduledAt;
 }
 
-/// A symptom logged today.
-class SymptomMoment {
-  final DateTime at;
-  final String symptom;
-  final String severity;
-
-  const SymptomMoment(this.at, this.symptom, this.severity);
-}
-
 /// A practice session finished today.
 class PracticeMoment {
   final DateTime at;
@@ -121,14 +112,14 @@ class TimelineItem {
   /// Decides the place of the line. It is null for the lines at the end.
   final DateTime? at;
   final PlannedDose? dose;
-  final SymptomMoment? symptom;
+  final SavedSymptom? symptom;
   final PracticeMoment? practice;
 
   TimelineItem.dose(PlannedDose this.dose, {bool isLast = false})
     : at = isLast ? null : dose.at,
       symptom = null,
       practice = null;
-  TimelineItem.symptom(SymptomMoment this.symptom)
+  TimelineItem.symptom(SavedSymptom this.symptom)
     : at = symptom.at,
       dose = null,
       practice = null;
@@ -330,7 +321,9 @@ class TodayPlan {
   /// Doses of the previous evening. They matter only shortly after
   /// midnight: a dose due at 11 PM can still be recorded at 12:30 AM.
   final List<PlannedDose> lateYesterday;
-  final List<SymptomMoment> symptoms;
+
+  /// The entries of [day].
+  final List<SavedSymptom> symptoms;
   final List<PracticeMoment> practice;
   final PracticeWeek week;
 
@@ -372,12 +365,13 @@ class TodayPlan {
   /// Joins the stored records into the plan for the day of [now].
   ///
   /// [schedule] holds `[name, details, days, times]` rows and [scheduleIds]
-  /// holds the id of each row, as the singleton stores them.
+  /// holds the id of each row, as the singleton stores them. [symptoms] has
+  /// every entry.
   factory TodayPlan.build({
     required List<List<String>> schedule,
     required List<String> scheduleIds,
     required DoseLog doses,
-    required List<List<String>> log,
+    required List<SavedSymptom> symptoms,
     required List<Map<String, dynamic>> recoverySessions,
     required int movementGoal,
     required int speechGoal,
@@ -394,15 +388,6 @@ class TodayPlan {
       to: _addDays(monday, 8),
       now: now,
     );
-
-    final symptoms = <SymptomMoment>[];
-    for (final entry in log) {
-      if (entry.length < 2) continue;
-      final row = SymptomRow(entry);
-      final at = parseLogTimestamp(row.time);
-      if (at == null || !_sameDay(at, today)) continue;
-      symptoms.add(SymptomMoment(at, row.symptom, row.severity));
-    }
 
     final practice = <PracticeMoment>[];
     for (final session in recoverySessions) {
@@ -429,7 +414,10 @@ class TodayPlan {
           if (dose.slot != null && today.difference(dose.slot!) <= carryOver)
             dose,
       ],
-      symptoms: symptoms,
+      symptoms: [
+        for (final entry in symptoms)
+          if (entry.at case final at? when _sameDay(at, today)) entry,
+      ],
       practice: practice,
       week: PracticeWeek.of(
         recoverySessions,
@@ -446,7 +434,9 @@ class TodayPlan {
         (entry) => entry.isNotEmpty && !MedicationRow(entry).isStopped,
       ),
       hasHistory:
-          log.isNotEmpty || recoverySessions.isNotEmpty || doses.all.isNotEmpty,
+          symptoms.isNotEmpty ||
+          recoverySessions.isNotEmpty ||
+          doses.all.isNotEmpty,
       priorities: priorities,
     );
   }

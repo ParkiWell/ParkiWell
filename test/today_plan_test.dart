@@ -5,6 +5,8 @@ import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 
 import 'package:parkiwell/services/today_plan.dart';
 
+import 'symptoms.dart';
+
 void main() {
   // A Wednesday.
   DateTime at(int hour, [int minute = 0, int day = 23]) =>
@@ -50,7 +52,7 @@ void main() {
     schedule: schedule,
     scheduleIds: ids ?? [for (var i = 0; i < schedule.length; i++) 'm$i'],
     doses: DoseLog.read(events),
-    log: log,
+    symptoms: symptomsOf(log),
     recoverySessions: sessions,
     movementGoal: movementGoal,
     speechGoal: speechGoal,

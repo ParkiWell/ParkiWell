@@ -829,6 +829,31 @@ void main() {
     expect(find.textContaining('left hand'), findsNothing);
   });
 
+  testWidgets('the latest symptom says a severity in own words or that there '
+      'is none', (tester) async {
+    home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+    for (final (severity, words) in [
+      ('Worse than usual', '“Worse than usual”'),
+      ('4', '“4”'),
+      ('', 'not rated'),
+    ]) {
+      home.addSymptom(at(8, 30), 'Tremor', severity);
+      await home.pump(tester);
+      expect(
+        find.text('Latest: Tremor, $words, 8:30\u00A0AM'),
+        findsOneWidget,
+        reason: severity,
+      );
+      expect(
+        find.textContaining(severity.isEmpty ? 'Not rated' : words),
+        findsNWidgets(severity.isEmpty ? 1 : 2),
+        reason: 'The list of today says the same.',
+      );
+      home.store.log.clear();
+      home.store.logIDs.clear();
+    }
+  });
+
   testWidgets('Home is empty of notices and errors on a wide screen', (
     tester,
   ) async {

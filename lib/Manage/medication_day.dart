@@ -23,7 +23,7 @@ class MedicationDay {
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
       doses: singleton.doses,
-      log: const [],
+      symptoms: const [],
       recoverySessions: const [],
       movementGoal: 0,
       speechGoal: 0,
