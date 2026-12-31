@@ -134,7 +134,7 @@ step, and `total_steps` counts them all. The length of a rest in
 ## Run the checks
 
 ```bash
-dart pub get --enforce-lockfile
+dart pub get
 dart format --output=none --set-exit-if-changed lib test tool
 dart analyze --fatal-infos
 dart test
