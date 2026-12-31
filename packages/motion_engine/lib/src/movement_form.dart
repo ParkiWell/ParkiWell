@@ -93,6 +93,7 @@ final class MovementMeasurement {
     required this.form,
     required this.checkedForm,
     required this.score,
+    required this.hiddenLandmarks,
   });
 
   /// Main angle at rest and at the farthest point.
@@ -131,6 +132,30 @@ final class MovementMeasurement {
   /// missing from [form] is absent only when it is listed here.
   final Set<FormIssue> checkedForm;
   final ExerciseRepScore score;
+
+  /// Landmarks that were out of view for so long that the measurements cannot
+  /// be compared. Empty when the camera saw enough.
+  final List<String> hiddenLandmarks;
+}
+
+/// The landmarks that kept [samples] from being compared, or none.
+List<String> _hiddenLandmarks(ExerciseSpec spec, List<MotionSample> samples) {
+  if (!isPoorlySeen(samples)) return const <String>[];
+  final List<MotionSample> unclear = <MotionSample>[
+    for (final MotionSample sample in samples)
+      if (!sample.isClear) sample,
+  ];
+  final List<String> hidden = <String>[
+    for (final String name in spec.requiredLandmarks)
+      if (2 *
+              unclear
+                  .where((MotionSample sample) => !sample.sees(name))
+                  .length >
+          unclear.length)
+        name,
+  ];
+  // A skeleton that jumped to someone else shows every landmark.
+  return hidden.isEmpty ? spec.requiredLandmarks : hidden;
 }
 
 /// Measure [movement] from its [samples], which include a short stretch of
@@ -230,6 +255,7 @@ MovementMeasurement measureMovement({
       sideRatio: sideRatio,
       formDifferences: form.length,
     ),
+    hiddenLandmarks: _hiddenLandmarks(spec, samples),
   );
 }
 

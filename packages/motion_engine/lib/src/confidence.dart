@@ -50,6 +50,9 @@ double? normalizedPoseSpeed(
       (interval / 1000);
 }
 
+/// Visibility from which the position of a landmark is used.
+const double trustedVisibility = 0.5;
+
 /// Speed above which consecutive poses cannot belong to one moving person.
 const double maximumPlausiblePoseSpeed = 8;
 

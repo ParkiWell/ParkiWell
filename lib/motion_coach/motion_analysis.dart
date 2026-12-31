@@ -85,7 +85,7 @@ class MotionAnalysisResult {
           DiscardReason.differentMovement.code,
       ],
       coverage: comparison.coverage,
-      repCount: insufficient ? null : comparison.repetitions.length,
+      repCount: insufficient ? null : comparison.countedRepetitions,
       rangeDegrees: range == null ? null : range * comparison.reference.romDeg,
       rangePercentOfReference: range == null ? null : 100 * range,
       comparison: comparison,

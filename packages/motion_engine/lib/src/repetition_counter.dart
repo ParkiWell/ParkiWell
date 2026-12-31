@@ -23,9 +23,6 @@ import 'models.dart';
 import 'motion_sample.dart';
 import 'movement_pattern.dart';
 
-/// Visibility from which the position of a landmark is used.
-const double trustedVisibility = 0.5;
-
 /// Rest before a movement that belongs to its samples.
 const int restBeforeMs = 700;
 

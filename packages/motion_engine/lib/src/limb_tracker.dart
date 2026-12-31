@@ -52,7 +52,6 @@ final class LimbTracker {
   int _peakMs = 0;
   double _troughDeg = 0;
   int _troughMs = 0;
-  int _hiddenMs = 0;
   int _endedMs = -1;
 
   LimbPhase get phase => _phase;
@@ -118,7 +117,6 @@ final class LimbTracker {
       return isMoving && ms - last! > longestHiddenMs ? finish() : null;
     }
     final int gapMs = last == null ? 0 : ms - last;
-    if (gapMs > 300) _hiddenMs += gapMs;
     if (gapMs > longestHiddenMs) {
       if (finish() case final DetectedMovement movement?) return movement;
       _knowsRest = false;
@@ -162,7 +160,6 @@ final class LimbTracker {
     _phase = LimbPhase.out;
     _beganMs = _peakMs = ms;
     _peakDeg = angle;
-    _hiddenMs = 0;
   }
 
   DetectedMovement? _goOut(int ms) {
@@ -238,7 +235,6 @@ final class LimbTracker {
     _lowDeg = _fromDeg = _troughDeg;
     _peakDeg = _signal.value;
     _peakMs = ms;
-    _hiddenMs = 0;
     return movement;
   }
 
@@ -319,7 +315,6 @@ final class LimbTracker {
       endMs: endMs,
       restDeg: lowDeg,
       excursionDeg: _peakDeg - lowDeg,
-      hiddenShare: _hiddenMs / math.max(1, endMs - startMs),
     );
     _phase = LimbPhase.rest;
     _lowDeg = _signal.value;

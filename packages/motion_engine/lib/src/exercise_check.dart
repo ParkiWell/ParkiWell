@@ -34,8 +34,6 @@ PatternVerdict checkExercise(
   final List<double> levels = <double>[
     for (final MotionSample sample in samples) sample.angle(spec.primarySignal),
   ];
-  final int hidden =
-      samples.where((MotionSample sample) => !sample.isClear).length;
   final PatternVerdict verdict = _classify(
     MovementPattern.observe(
       <PoseFrame>[for (final MotionSample sample in samples) sample.frame],
@@ -48,8 +46,9 @@ PatternVerdict checkExercise(
     idleSide: _idleSide(spec, samples),
     // A hand or foot that was out of view leaves as little evidence as a small
     // movement.
-    rangeShare:
-        hidden > 0.3 * samples.length ? math.min(rangeShare, 0.25) : rangeShare,
+    rangeShare: isPoorlySeen(samples)
+        ? math.min(rangeShare, _leastEvidenceShare)
+        : rangeShare,
   );
   final ({double shoulders, double hips})? rise = _riseOf(samples, levels);
   if (rise == null) return verdict;

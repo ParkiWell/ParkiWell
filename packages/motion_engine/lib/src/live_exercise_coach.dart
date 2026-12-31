@@ -37,6 +37,7 @@ final class LiveExerciseRepetition {
     required this.score,
     this.verdict = PatternVerdict.unseen,
     this.form = const <FormObservation>[],
+    this.hiddenLandmarks = const <String>[],
   });
 
   final int index;
@@ -56,6 +57,11 @@ final class LiveExerciseRepetition {
   /// Whether the movement looked like the coached exercise.
   final PatternVerdict verdict;
   final List<FormObservation> form;
+
+  /// Landmarks that were out of view for too long. The repetition counts all the
+  /// same, and its measurements have no part in an average or a score.
+  final List<String> hiddenLandmarks;
+  bool get isMeasured => hiddenLandmarks.isEmpty;
 }
 
 final class LiveExerciseDecision {
@@ -124,6 +130,13 @@ final class LiveExerciseCoach {
       .length;
   List<LiveExerciseRepetition> get completedRepetitions =>
       List<LiveExerciseRepetition>.unmodifiable(_completed);
+
+  /// The completed repetitions that the camera saw well enough to measure.
+  List<LiveExerciseRepetition> get measuredRepetitions =>
+      <LiveExerciseRepetition>[
+        for (final LiveExerciseRepetition repetition in _completed)
+          if (repetition.isMeasured) repetition,
+      ];
   int get totalFrames => _totalFrames;
 
   /// Share of frames in which every needed part was in view.
@@ -200,6 +213,7 @@ final class LiveExerciseCoach {
       score: measured.score,
       verdict: movement.verdict,
       form: measured.form,
+      hiddenLandmarks: measured.hiddenLandmarks,
     );
     final LiveExerciseCue? cue = _prompter.forRepetition(
       repetition,
@@ -209,7 +223,7 @@ final class LiveExerciseCoach {
       isMovingOn: _counter.isMoving,
     );
     _completed.add(repetition);
-    _learnComfortableRange();
+    if (repetition.isMeasured) _learnComfortableRange();
     return LiveExerciseDecision(repetition: repetition, cue: cue);
   }
 
@@ -217,11 +231,11 @@ final class LiveExerciseCoach {
   /// person goes farther several times, and a tired repetition does not lower
   /// it.
   void _learnComfortableRange() {
-    final List<double> latest = <double>[
-      for (final LiveExerciseRepetition repetition
-          in _completed.skip(math.max(0, _completed.length - 3)))
-        repetition.romDeg,
+    final List<double> ranges = <double>[
+      for (final LiveExerciseRepetition repetition in _completed)
+        if (repetition.isMeasured) repetition.romDeg,
     ];
+    final List<double> latest = ranges.sublist(math.max(0, ranges.length - 3));
     _comfortableDeg = latest.length < 3
         ? median(latest)
         : math.max(_comfortableDeg, median(latest));
