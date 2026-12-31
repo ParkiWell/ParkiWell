@@ -363,16 +363,18 @@ class _ManageScreenState extends State<ManageScreen>
           onCard: dosesOnCard,
           isSettling: recorder.isSettling,
           // The heading counts every dose of the day, so the hidden ones are
-          // named where they belong.
+          // named where they belong. With large text the row would push the open
+          // doses out of view, and the last row opens the whole day.
           headers: [
-            if (earlier > 0)
+            if (earlier > 0 && !usesLargeText(context))
               unfoldRow(
                 'View ${counted(earlier, 'earlier dose')}',
                 AppIcons.up,
               ),
           ],
           footers: [
-            if (earlier + visible.length < doses.length)
+            if (earlier + visible.length < doses.length ||
+                (folded && usesLargeText(context)))
               unfoldRow('View all ${doses.length} doses', AppIcons.down),
             GroupedRow(title: 'Record a dose', onTap: _recordAnyDose),
           ],

@@ -491,6 +491,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(row, findsNothing);
     expect(marks, findsNWidgets(7));
+
+    // Large text keeps the room above the open doses.
+    await tester.pumpWidget(const SizedBox());
+    await pumpOnPhone(
+      tester,
+      const Scaffold(body: ManageScreen()),
+      size: const Size(402, 6000),
+      textScale: largestText,
+    );
+    await tester.pumpAndSettle();
+    expect(row, findsNothing);
+    expect(find.text('View all 7 doses'), findsOneWidget);
   });
 
   testWidgets('thousands of records build only what is on screen', (
