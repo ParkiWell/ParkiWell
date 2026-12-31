@@ -20,7 +20,6 @@ Future<T?> showAppSheet<T>({
   Color? backgroundColor,
 }) {
   final navigator = Navigator.of(context);
-  final localizations = MaterialLocalizations.of(context);
   return navigator.push(
     _AppSheetRoute<T>(
       builder: (context) => Theme(
@@ -36,10 +35,6 @@ Future<T?> showAppSheet<T>({
       showDragHandle: showDragHandle,
       backgroundColor: backgroundColor,
       clipBehavior: Clip.antiAlias,
-      barrierLabel: localizations.scrimLabel,
-      barrierOnTapHint: localizations.scrimOnTapHint(
-        localizations.bottomSheetLabel,
-      ),
       sheetAnimationStyle: _animationStyle(context),
     ),
   );
@@ -87,7 +82,25 @@ ThemeData _sheetTheme(BuildContext context) {
   );
 }
 
-class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
+/// The name of a dialog that builds its own surface, for a screen reader.
+///
+/// On iOS a screen reader goes to the title at once, so a name would be read
+/// before it as well.
+String modalName(BuildContext context) =>
+    Theme.of(context).platform == TargetPlatform.iOS
+    ? ''
+    : MaterialLocalizations.of(context).dialogLabel;
+
+/// Leaves the space around a sheet or a dialog out of the reading order. Each
+/// of them has a button that closes it, so the space would be one more element
+/// that says nothing.
+mixin _SilentBarrier<T> on ModalRoute<T> {
+  @override
+  bool get semanticsDismissible => false;
+}
+
+class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
+    with _SilentBarrier<T> {
   _AppSheetRoute({
     required super.builder,
     required super.isScrollControlled,
@@ -96,8 +109,6 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
     super.showDragHandle,
     super.backgroundColor,
     super.clipBehavior,
-    super.barrierLabel,
-    super.barrierOnTapHint,
     super.sheetAnimationStyle,
   });
 
@@ -113,7 +124,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   );
 }
 
-class _AppDialogRoute<T> extends DialogRoute<T> {
+class _AppDialogRoute<T> extends DialogRoute<T> with _SilentBarrier<T> {
   _AppDialogRoute({
     required super.context,
     required super.builder,

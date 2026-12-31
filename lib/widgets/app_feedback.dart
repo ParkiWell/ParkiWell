@@ -294,7 +294,7 @@ class _QuestionPage extends StatelessWidget {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: title,
+      label: modalName(context),
       child: Material(
         color: colors.surfaceSheet,
         child: SafeArea(

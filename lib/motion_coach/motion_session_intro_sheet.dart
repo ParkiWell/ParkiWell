@@ -8,7 +8,7 @@ import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
-import '../widgets/sheet_frame.dart' show SheetTitle;
+import '../widgets/sheet_frame.dart';
 import 'figure/motion_figure.dart';
 import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
@@ -54,74 +54,53 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
       0,
       (int total, RoutineStepDefinition step) => total + step.targetRepetitions,
     );
-    return SafeArea(
-      bottom: false,
-      child: SizedBox(
-        height: double.infinity,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.gutter,
-                  16,
-                  AppSpace.gutter,
-                  24,
-                ),
-                children: <Widget>[
-                  SheetTitle(widget.description.title),
-                  const SizedBox(height: AppSpace.s2),
-                  MetadataLine(<String>[
-                    widget.description.durationLabel,
-                    '${steps.length} exercises',
-                    '$repetitions repetitions',
-                  ]),
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(title: 'Before you start'),
-                  const SizedBox(height: AppSpace.heading),
-                  Text(
-                    routineSetup(<MotionExerciseDefinition>[
-                      for (final RoutineStepDefinition step in steps)
-                        motionExerciseById(step.exerciseId),
-                    ]),
-                    style: text.bodyLarge,
-                  ),
-                  const SizedBox(height: AppSpace.s2),
-                  Text(
-                    'Move within a comfortable range. $motionStopAdvice',
-                    style: text.bodyLarge,
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(title: 'Exercises in this routine'),
-                  const SizedBox(height: AppSpace.s1),
-                  for (final (int index, RoutineStepDefinition step)
-                      in steps.indexed)
-                    _ExerciseRow(
-                      exercise: motionExerciseById(step.exerciseId),
-                      repetitions: step.targetRepetitions,
-                      isOpen: _open == index,
-                      onTap: () =>
-                          setState(() => _open = _open == index ? null : index),
-                    ),
-                  const SizedBox(height: AppSpace.s6),
-                  Text(
-                    'Motion Coach processes camera images on your device, then '
-                    'discards them. No video is recorded during routines.',
-                    style: text.bodyMedium,
-                  ),
-                ],
-              ),
+    return SheetFrame.long(
+      title: widget.description.title,
+      action: ModernButton(
+        text: 'Start routine',
+        onPressed: () => Navigator.of(context).pop(true),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          MetadataLine(<String>[
+            widget.description.durationLabel,
+            '${steps.length} exercises',
+            '$repetitions repetitions',
+          ]),
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Before you start'),
+          const SizedBox(height: AppSpace.heading),
+          Text(
+            routineSetup(<MotionExerciseDefinition>[
+              for (final RoutineStepDefinition step in steps)
+                motionExerciseById(step.exerciseId),
+            ]),
+            style: text.bodyLarge,
+          ),
+          const SizedBox(height: AppSpace.s2),
+          Text(
+            'Move within a comfortable range. $motionStopAdvice',
+            style: text.bodyLarge,
+          ),
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Exercises in this routine'),
+          const SizedBox(height: AppSpace.s1),
+          for (final (int index, RoutineStepDefinition step) in steps.indexed)
+            _ExerciseRow(
+              exercise: motionExerciseById(step.exerciseId),
+              repetitions: step.targetRepetitions,
+              isOpen: _open == index,
+              onTap: () =>
+                  setState(() => _open = _open == index ? null : index),
             ),
-            ActionDock(
-              ground: context.colors.surfaceSheet,
-              child: ModernButton(
-                text: 'Start routine',
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-            ),
-          ],
-        ),
+          const SizedBox(height: AppSpace.s6),
+          Text(
+            'Motion Coach processes camera images on your device, then '
+            'discards them. No video is recorded during routines.',
+            style: text.bodyMedium,
+          ),
+        ],
       ),
     );
   }

@@ -4,8 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/soft_breaks.dart';
-import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/canvas_rows.dart';
@@ -137,17 +135,14 @@ class CommunityResources extends StatelessWidget {
           rows: [
             CanvasRow(
               title: "Call the Parkinson's Foundation Helpline",
-              subtitle: [
-                usesLargeText(context)
-                    ? withSoftBreaks(_helplineNumber)
-                    : _helplineNumber,
-                _helplineHours,
-                _helplineTerms,
-              ].join('\n'),
+              subtitle: '$_helplineNumber\n$_helplineHours\n$_helplineTerms',
               semanticLabel:
                   "Call the Parkinson's Foundation Helpline, $_helplineNumber. "
                   '$_helplineHours. $_helplineTerms.',
-              trailing: const _RowMark(AppIcons.call),
+              // The number needs the whole width at the largest text sizes.
+              trailing: rowsShowChevron(context)
+                  ? const _RowMark(AppIcons.call)
+                  : null,
               onTap: () => _callHelpline(context),
             ),
             const _LinkRow(_specialist),

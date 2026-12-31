@@ -188,6 +188,41 @@ void main() {
     });
   }
 
+  testWidgets('a phone number stays on one line', (tester) async {
+    const number = '1-800-473-4636';
+    for (final scale in [1.0, 1.5, 2.0, 2.6, 3.12]) {
+      for (final width in [320.0, 402.0]) {
+        await pump(
+          tester,
+          const Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(20),
+              child: CommunityResources(),
+            ),
+          ),
+          textScale: scale,
+          size: Size(width, 6000),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.textContaining(number),
+        );
+        final start = paragraph.text.toPlainText().indexOf(number);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + number.length),
+        );
+        expect(
+          boxes.map((box) => box.top.round()).toSet(),
+          hasLength(1),
+          reason: 'at $scale, $width points wide',
+        );
+        if (scale > 3) {
+          // Twice the ordinary size is still much larger than for most people.
+          expect(paragraph.textScaler.scale(10), greaterThan(20));
+        }
+      }
+    }
+  });
+
   group('AdaptiveRow', () {
     const name = 'Carbidopa/levodopa extended-release';
     Widget row(double width, {String text = name, String action = 'Undo'}) =>

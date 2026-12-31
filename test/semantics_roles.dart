@@ -66,3 +66,50 @@ List<String> readingOrder(WidgetTester tester) {
   );
   return labels;
 }
+
+/// What a screen reader would read badly on this screen: something that reacts
+/// and has no name, the space around a sheet or a dialog, and two neighbors with
+/// one text. Call `ensureSemantics` first.
+///
+/// It goes through the elements that the phone receives. A merged element
+/// arrives as one, although its parts still exist in the tree.
+List<String> badlyRead(WidgetTester tester) {
+  final problems = <String>[];
+  String? before;
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    final text = [
+      data.label,
+      data.value,
+      data.hint,
+      data.tooltip,
+    ].where((part) => part.trim().isNotEmpty).join(', ');
+    final reacts = [
+      SemanticsAction.tap,
+      SemanticsAction.longPress,
+      SemanticsAction.increase,
+      SemanticsAction.decrease,
+    ].any(data.hasAction);
+    if (reacts && text.isEmpty) problems.add('no name: ${node.rect}');
+    if (reacts && data.hasAction(SemanticsAction.dismiss)) {
+      problems.add('reads the space around it: "$text"');
+    }
+    if (text.isNotEmpty) {
+      if (text == before) problems.add('reads twice: "$text"');
+      before = text;
+    }
+    if (node.mergeAllDescendantsIntoThisNode) return;
+    node
+        .debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)
+        .forEach(visit);
+  }
+
+  visit(
+    tester
+        .renderObject(find.byType(WidgetsApp))
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!,
+  );
+  return problems;
+}
