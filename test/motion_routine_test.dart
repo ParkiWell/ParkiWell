@@ -957,6 +957,50 @@ void main() {
       expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
     });
 
+    for (final (String question, Finder Function() button, String answer)
+        in <(String, Finder Function(), String)>[
+          (
+            'Skip forward reaches?',
+            () => find.text('Skip this exercise'),
+            'Go back',
+          ),
+          (
+            'End this session?',
+            () => find.byTooltip('Close session'),
+            'Continue routine',
+          ),
+        ]) {
+      testWidgets('"$question" in a rest does not keep the camera on', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]),
+        );
+        await startByHand(tester, body);
+        body.raise();
+        await tester.pump();
+        body.wait(30);
+        await tester.pump();
+        await tester.tap(button());
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(find.text(question), findsOneWidget);
+        await tester.pump(const Duration(seconds: 117));
+        expect(drivers.single.disposeCalls, 0);
+        await tester.pump(const Duration(seconds: 5));
+        expect(drivers.single.disposeCalls, 1);
+
+        // The answer leads back to the rest, which goes on without the camera.
+        await press(tester, answer);
+        expect(find.text('Rest'), findsOneWidget);
+        await press(tester, "I'm ready");
+        expect(drivers, hasLength(2));
+        body = ArmRaises(drivers.last);
+        await startByHand(tester, body);
+        expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
+      });
+    }
+
     testWidgets('leaving the app during a rest keeps the rest', (tester) async {
       await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
