@@ -1,5 +1,9 @@
 /// Multi-step routine sessions: step loop, rest, and the final evaluation.
 ///
+/// Every step but the last is followed by a rest, which lasts until
+/// [RoutineSession.startNextStep]. No frame can end it, because the person
+/// decides when to go on.
+///
 /// The timestamps of the frames drive everything, and no clock is read. The
 /// evaluation follows the `session-evaluation.v1` contract, with a `status` for
 /// every planned step. Its scores come from [movementMatchScore].
@@ -95,7 +99,6 @@ final class RoutineStepDefinition {
     required this.exerciseId,
     required this.targetRepetitions,
     required this.maximumDurationS,
-    required this.restDurationS,
   }) {
     if (exerciseId.isEmpty) {
       throw ArgumentError('exercise_id must not be empty');
@@ -106,15 +109,11 @@ final class RoutineStepDefinition {
     if (maximumDurationS <= 0) {
       throw ArgumentError('maximum_duration_s must be positive');
     }
-    if (restDurationS < 0) {
-      throw ArgumentError('rest_duration_s must not be negative');
-    }
   }
 
   final String exerciseId;
   final int targetRepetitions;
   final double maximumDurationS;
-  final double restDurationS;
 }
 
 final class RoutineDefinition {
@@ -136,7 +135,8 @@ final class RoutineDefinition {
   }
 
   /// Build a routine from a raw `routine.v1` document, verifying every
-  /// referenced exercise is registered.
+  /// referenced exercise is registered. The length of a rest is not read,
+  /// because no rest ends by itself.
   factory RoutineDefinition.fromJson(Map<String, Object?> document) {
     if (document['schema_version'] != 'routine.v1') {
       throw const FormatException('unsupported routine schema');
@@ -152,7 +152,6 @@ final class RoutineDefinition {
           exerciseId: step['exercise_id']! as String,
           targetRepetitions: step['target_repetitions']! as int,
           maximumDurationS: (step['maximum_duration_s']! as num).toDouble(),
-          restDurationS: (step['rest_duration_s']! as num).toDouble(),
         );
       }).toList(growable: false),
     );
@@ -214,13 +213,9 @@ final class RoutineCueIssued extends RoutineSessionEvent {
 }
 
 final class RoutineRestStarted extends RoutineSessionEvent {
-  const RoutineRestStarted({
-    required this.completedStepIndex,
-    required this.restDurationS,
-  });
+  const RoutineRestStarted({required this.completedStepIndex});
 
   final int completedStepIndex;
-  final double restDurationS;
 }
 
 final class RoutineStepCompleted extends RoutineSessionEvent {
@@ -279,7 +274,6 @@ final class RoutineSession {
   int _stepIndex = 0;
   int? _stepStartedMs;
   int _lastMovedMs = 0;
-  int? _restUntilMs;
   Map<String, Object?>? _evaluation;
 
   RoutineSessionPhase get phase => _phase;
@@ -287,14 +281,6 @@ final class RoutineSession {
   LiveExerciseCoach get currentCoach => _coaches[_stepIndex];
   RoutineStepDefinition get currentStep => routine.steps[_stepIndex];
   Map<String, Object?>? get evaluation => _evaluation;
-
-  double restRemainingAt(int timestampMs) {
-    final int? restUntil = _restUntilMs;
-    if (_phase != RoutineSessionPhase.rest || restUntil == null) {
-      return 0.0;
-    }
-    return math.max(0.0, (restUntil - timestampMs) / 1000);
-  }
 
   /// Whether the step ends within 15 seconds. Someone who is moving is not
   /// rushed by an announcement until the step cannot go on any longer.
@@ -328,29 +314,20 @@ final class RoutineSession {
   ) {
     _phase = RoutineSessionPhase.active;
     _stepStartedMs = _lastMovedMs = timestampMs;
-    _restUntilMs = null;
     currentCoach.watchRest(waiting);
     return <RoutineSessionEvent>[_stepStartedEvent()];
   }
 
-  /// Advance the session with one camera frame.
+  /// Advance the session with one camera frame. A rest ignores it.
   List<RoutineSessionEvent> addFrame(PoseFrame frame) {
     if (_phase == RoutineSessionPhase.ready) {
       throw StateError('call start() before addFrame()');
     }
-    if (_phase == RoutineSessionPhase.complete) {
+    if (_phase != RoutineSessionPhase.active) {
       return const <RoutineSessionEvent>[];
     }
 
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[];
-    if (_phase == RoutineSessionPhase.rest) {
-      final int restUntil = _restUntilMs!;
-      if (frame.timestampMs < restUntil) {
-        return const <RoutineSessionEvent>[];
-      }
-      events.addAll(startNextStep(frame.timestampMs));
-    }
-
     final LiveExerciseCoach coach = _coaches[_stepIndex];
     final LiveExerciseDecision? decision = coach.addFrame(frame);
     if (coach.inProgressCue case final LiveExerciseCue cue) {
@@ -376,7 +353,7 @@ final class RoutineSession {
     if (coach.isMoving) _lastMovedMs = frame.timestampMs;
     if (coach.completedRepetitions.length >= step.targetRepetitions ||
         _isOver(frame.timestampMs)) {
-      events.addAll(_finishStep(frame.timestampMs));
+      events.addAll(_finishStep());
     }
     return events;
   }
@@ -405,7 +382,7 @@ final class RoutineSession {
   /// Leave out the step after the current rest. Its result has no repetitions.
   List<RoutineSessionEvent> skipNextStep(int timestampMs) {
     startNextStep(timestampMs);
-    return skipStep(timestampMs);
+    return skipStep();
   }
 
   /// End the active step now, keeping whatever was measured so far.
@@ -414,13 +391,13 @@ final class RoutineSession {
   /// the whole routine or wait out the step's maximum duration. The step
   /// result is built by the exact rules a timeout uses: completed
   /// repetitions still count, and a step with none is simply not assessed.
-  List<RoutineSessionEvent> skipStep(int timestampMs) {
+  List<RoutineSessionEvent> skipStep() {
     if (_phase != RoutineSessionPhase.active) {
       throw StateError('skipStep() requires an active step');
     }
     return <RoutineSessionEvent>[
       ..._finishMovement(),
-      ..._finishStep(timestampMs, ifShort: stepSkipped),
+      ..._finishStep(ifShort: stepSkipped),
     ];
   }
 
@@ -468,7 +445,6 @@ final class RoutineSession {
 
   RoutineSessionCompleted _complete() {
     _phase = RoutineSessionPhase.complete;
-    _restUntilMs = null;
     _evaluation = _buildEvaluation(_stepResults);
     return RoutineSessionCompleted(evaluation: _evaluation!);
   }
@@ -488,35 +464,20 @@ final class RoutineSession {
     counts[cue.kind.code] = (counts[cue.kind.code] ?? 0) + 1;
   }
 
-  List<RoutineSessionEvent> _finishStep(
-    int timestampMs, {
-    String ifShort = stepTimeLimit,
-  }) {
+  List<RoutineSessionEvent> _finishStep({String ifShort = stepTimeLimit}) {
     final Map<String, Object?> result = _buildStepResult(ifShort: ifShort);
     _stepResults.add(result);
-    final List<RoutineSessionEvent> events = <RoutineSessionEvent>[
-      RoutineStepCompleted(stepIndex: _stepIndex, result: result),
-    ];
-    final bool isLast = _stepIndex + 1 >= routine.steps.length;
-    if (isLast) {
-      events.add(_complete());
-      return events;
-    }
-    final double restS = routine.steps[_stepIndex].restDurationS;
-    if (restS > 0) {
-      _phase = RoutineSessionPhase.rest;
-      _restUntilMs = timestampMs + (restS * 1000).toInt();
-      events.add(
-        RoutineRestStarted(
-          completedStepIndex: _stepIndex,
-          restDurationS: restS,
-        ),
-      );
+    final RoutineSessionEvent next;
+    if (_stepIndex + 1 == routine.steps.length) {
+      next = _complete();
     } else {
-      _stepIndex += 1;
-      events.addAll(_beginStep(timestampMs, const <PoseFrame>[]));
+      _phase = RoutineSessionPhase.rest;
+      next = RoutineRestStarted(completedStepIndex: _stepIndex);
     }
-    return events;
+    return <RoutineSessionEvent>[
+      RoutineStepCompleted(stepIndex: _stepIndex, result: result),
+      next,
+    ];
   }
 
   /// The result of the current step. [ifShort] is its status when it has fewer

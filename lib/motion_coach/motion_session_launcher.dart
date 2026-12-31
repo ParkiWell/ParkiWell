@@ -121,7 +121,6 @@ RoutineDefinition singleExerciseRoutine(MotionExerciseDefinition exercise) =>
           // protects against a session that is not being tracked at all, and
           // it caps the length of the recording.
           maximumDurationS: 180,
-          restDurationS: 0,
         ),
       ],
     );

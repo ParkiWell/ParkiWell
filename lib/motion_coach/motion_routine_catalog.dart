@@ -1,7 +1,3 @@
-import 'package:motion_engine/motion_engine.dart';
-
-import 'motion_routine_controller.dart' show withFullRests;
-
 /// App-facing description of a committed `routine.v1` document.
 ///
 /// The routine's steps, rep targets, and rests live in the asset the engine
@@ -18,7 +14,8 @@ class MotionRoutineDescription {
   final String routineAssetId;
   final String title;
 
-  /// The result of [estimatedRoutineMinutes], which a test compares with it.
+  /// How long it takes at an unhurried pace.
+  /// `test/motion_exercise_catalog_test.dart` adds up the steps and the rests.
   final int approximateMinutes;
 
   /// Surfaced up front because a standing step needs a stable chair, more
@@ -71,25 +68,3 @@ final List<MotionRoutineDescription> motionRoutineCatalog =
       seatedMobilityRoutine,
       supportedMovementRoutine,
     ]);
-
-/// How long [routine] takes at an unhurried pace, in whole minutes.
-///
-/// It counts a minute to set up, every repetition at twice the length of the
-/// reference with a short stop after it, the rests of a session, and the few
-/// seconds to get into place after each rest. [referenceSeconds] gives the
-/// length of one reference repetition.
-int estimatedRoutineMinutes(
-  RoutineDefinition routine,
-  double Function(String exerciseId) referenceSeconds,
-) {
-  double seconds = 60;
-  for (final (int index, RoutineStepDefinition step) in withFullRests(
-    routine,
-  ).steps.indexed) {
-    if (index > 0) seconds += 5;
-    seconds +=
-        step.targetRepetitions * (2 * referenceSeconds(step.exerciseId) + 1.2) +
-        step.restDurationS;
-  }
-  return (seconds / 60).round();
-}
