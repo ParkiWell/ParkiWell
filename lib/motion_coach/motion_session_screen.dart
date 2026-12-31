@@ -665,6 +665,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// an exercise that [isNew].
   void _place({required bool isNew}) {
     _forgetStart();
+    _controller.awaitPlace();
     setState(() => _stage = MotionSessionStage.placing);
     _secondsReady = 0;
     _askedAtSecond = null;

@@ -72,10 +72,10 @@ void main() {
         'seated_bilateral_lateral_arm_raise',
       );
 
-      // The exercise video as the model on the phone measures it, at the
-      // 4.3-second threshold-crossing tempo of the template.
+      // The exercise video as the model on the phone measures it, with the
+      // time that the counter sees.
       expect(config.reference.romDeg, closeTo(89.1, 0.5));
-      expect(config.reference.durationS, closeTo(4.34, 0.05));
+      expect(config.reference.tempoS, closeTo(4.22, 0.05));
     });
 
     test('loads every routine and preloads the templates it names', () async {
@@ -575,7 +575,9 @@ void main() {
           for (int frame = 0; frame < 110; frame += 1, time += 60) {
             final double lift =
                 (1 - math.cos(math.min(frame, 80) / 80 * 2 * math.pi)) / 2;
-            controller.handleSample(armRaiseSample(10 + 45 * lift, time));
+            controller.handleSample(
+              armRaiseSample(10 + 45 * lift, time, straightArms: true),
+            );
             if (controller.promptSerial != serial) {
               serial = controller.promptSerial;
               said.addAll(controller.prompt);
@@ -587,8 +589,9 @@ void main() {
       }
 
       final String more = seatedArmRaiseExercise.engineSpec.cues.amplitude;
-      expect(suggestions(), contains(more));
+      expect(suggestions(usual: 80), contains(more));
       expect(suggestions(usual: 45), isNot(contains(more)));
+      expect(suggestions(), isNot(contains(more)));
     });
 
     test('does not notify after it is disposed', () async {
@@ -676,7 +679,7 @@ void main() {
       await open(tester, _routine(<_Step>[(_armRaise, 3, 0)]));
       await startByHand(tester, body);
       body.lift(70);
-      for (int index = 0; index < 100; index += 1) {
+      for (int index = 0; index < 240; index += 1) {
         body.hold(70, 60);
       }
       await tester.pump();
@@ -753,7 +756,8 @@ void main() {
         _routine(<_Step>[(_armRaise, 1, 0)], maximumDurationS: 1),
       );
       await startByHand(tester, body);
-      body.wait(25);
+      // The time is over, and nobody has moved for 35 seconds.
+      body.wait(620);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Routine results'), findsOneWidget);

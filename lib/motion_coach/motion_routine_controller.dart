@@ -207,6 +207,10 @@ class MotionRoutineController extends ChangeNotifier {
       _phase == MotionRoutinePhase.active &&
       _framing.missingMs >= _awayMs;
 
+  /// Starts to wait until the person [isSettled], also when they are already in
+  /// place, so that they have time to read what comes next.
+  void awaitPlace() => _anchor = null;
+
   /// Counts the raised hands since [awaitHand].
   int get handSerial => _handSerial;
 

@@ -22,12 +22,14 @@ const List<double> repPhase = <double>[
 /// A fully visible, well-framed detection whose arms are raised to
 /// [angleDegrees] from the trunk.
 ///
+/// The arms are bent, which the coach comments on, unless [straightArms] is set.
 /// Built analytically rather than replayed from a recording so that a test's
 /// expected range of motion is exact and independent of any device.
 MotionPoseSample armRaiseSample(
   double angleDegrees,
   int timestampMs, {
   bool wellFramed = true,
+  bool straightArms = false,
   int people = 1,
 }) {
   final List<MotionPoseLandmark> normalized = _framedNormalizedLandmarks();
@@ -79,6 +81,19 @@ MotionPoseSample armRaiseSample(
     visibility: 1,
     presence: 1,
   );
+  for (final int elbow in <int>[
+    if (straightArms) ...<int>[13, 14],
+  ]) {
+    final MotionPoseLandmark shoulder = world[elbow - 2];
+    final MotionPoseLandmark wrist = world[elbow + 2];
+    world[elbow] = MotionPoseLandmark(
+      x: (shoulder.x + wrist.x) / 2,
+      y: (shoulder.y + wrist.y) / 2,
+      z: 0,
+      visibility: 1,
+      presence: 1,
+    );
+  }
   world[23] = const MotionPoseLandmark(
     x: -0.2,
     y: 0,
