@@ -12,13 +12,13 @@ import 'dart:math' as math;
 
 import 'comparison.dart';
 import 'confidence.dart';
+import 'discarded_movement.dart';
 import 'exercise_specs.dart';
 import 'exercise_wording.dart';
 import 'movement_form.dart';
 import 'movement_pattern.dart';
 import 'reference_motion.dart';
 import 'scoring.dart';
-import 'segmentation.dart';
 
 enum ReportSectionKind {
   overview,

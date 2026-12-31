@@ -380,7 +380,23 @@ final class RoutineSession {
     if (_phase != RoutineSessionPhase.active) {
       throw StateError('skipStep() requires an active step');
     }
-    return _finishStep(timestampMs, ifShort: stepSkipped);
+    return <RoutineSessionEvent>[
+      ..._finishMovement(),
+      ..._finishStep(timestampMs, ifShort: stepSkipped),
+    ];
+  }
+
+  /// Count a repetition of the active step that was nearly back.
+  List<RoutineSessionEvent> _finishMovement() {
+    final LiveExerciseDecision? decision = currentCoach.finish();
+    return <RoutineSessionEvent>[
+      if (decision != null)
+        RoutineRepetitionScored(
+          stepIndex: _stepIndex,
+          repetition: decision.repetition,
+          cue: null,
+        ),
+    ];
   }
 
   /// Evaluate the exercises reached so far, including the active exercise.
@@ -392,6 +408,7 @@ final class RoutineSession {
     }
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[];
     if (_phase == RoutineSessionPhase.active) {
+      events.addAll(_finishMovement());
       final Map<String, Object?> result =
           _buildStepResult(ifShort: stepEndedEarly);
       _stepResults.add(result);
@@ -401,10 +418,20 @@ final class RoutineSession {
     return events;
   }
 
+  /// The evaluation that the session would have if it ended here. The session
+  /// goes on unchanged, and a movement under way is not part of it.
+  Map<String, Object?> evaluationSoFar() =>
+      _evaluation ??
+      _buildEvaluation(<Map<String, Object?>>[
+        ..._stepResults,
+        if (_phase == RoutineSessionPhase.active)
+          _buildStepResult(ifShort: stepEndedEarly),
+      ]);
+
   RoutineSessionCompleted _complete() {
     _phase = RoutineSessionPhase.complete;
     _restUntilMs = null;
-    _evaluation = _buildEvaluation();
+    _evaluation = _buildEvaluation(_stepResults);
     return RoutineSessionCompleted(evaluation: _evaluation!);
   }
 
@@ -529,7 +556,6 @@ final class RoutineSession {
               'rom_deg': rep.romDeg,
               'rom_pct_of_reference': rep.romPctOfReference,
               'tempo_s': rep.tempoS,
-              'extra_reversals': rep.extraReversals,
               'left_rom_deg': rep.leftRomDeg,
               'right_rom_deg': rep.rightRomDeg,
               'score': <String, Object?>{
@@ -572,15 +598,13 @@ final class RoutineSession {
         'cues': const <Object?>[],
       };
 
-  Map<String, Object?> _buildEvaluation() {
+  Map<String, Object?> _buildEvaluation(List<Map<String, Object?>> results) {
     final List<Map<String, Object?>> planned = <Map<String, Object?>>[
-      ..._stepResults,
-      for (int index = _stepResults.length;
-          index < routine.steps.length;
-          index += 1)
+      ...results,
+      for (int index = results.length; index < routine.steps.length; index += 1)
         _notStarted(index),
     ];
-    final List<Map<String, Object?>> assessed = _stepResults
+    final List<Map<String, Object?>> assessed = results
         .where((Map<String, Object?> result) => result['assessed']! as bool)
         .toList(growable: false);
     final double? overallScore = movementMatchScore(
@@ -620,7 +644,7 @@ final class RoutineSession {
         focusAreas.add(focusTexts[component]!);
       }
     }
-    final bool wasOutOfView = _stepResults.any(
+    final bool wasOutOfView = results.any(
       (Map<String, Object?> result) =>
           result['status'] != stepSkipped &&
           (result['reason_codes']! as List<String>).contains(reasonLowCoverage),

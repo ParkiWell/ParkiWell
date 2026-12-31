@@ -58,12 +58,7 @@ void main() {
       final List<PoseFrame> frames = video.frames;
       final int usable = frames.where((f) => f.landmarks != null).length;
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
-          .analyze(
-            frames: frames,
-            width: video.width,
-            height: video.height,
-            template: await library.templateFor(clip),
-          );
+          .analyze(frames: frames, template: await library.templateFor(clip));
       final double seconds = video.duration.inMilliseconds / 1000;
       debugPrint(
         'VIDEO $clip: ${video.samples.length} frames, '

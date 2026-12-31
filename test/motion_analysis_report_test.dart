@@ -18,9 +18,6 @@ void main() {
     String exerciseId,
   ) async => const MotionCoachAnalyzer().analyze(
     frames: frames,
-    width: 480,
-    height: 640,
-    runtime: 'mediapipe_tasks_test',
     template: await library.templateFor(exerciseId),
   );
 

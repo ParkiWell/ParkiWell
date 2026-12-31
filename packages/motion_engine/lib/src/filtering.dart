@@ -186,6 +186,23 @@ List<double> lowpassSegmented(
   return output;
 }
 
+/// Longest dropout that is bridged by interpolation. An arm or leg travels
+/// only a few degrees in this time at exercise speed.
+const int maximumBridgedGapMs = 300;
+
+/// Remove landmark noise from the angles of one movement.
+List<double> smoothAngles(List<double> angles, List<int> timestampsMs) =>
+    angles.length < 2
+        ? angles
+        : lowpassTimestamped(
+            angles,
+            timestampsMs,
+            maxGapFrames: math.max(
+              3,
+              maximumBridgedGapMs * estimateSamplingHz(timestampsMs) ~/ 1000,
+            ),
+          );
+
 double median(List<double> values) => percentile(values, 50);
 
 double percentile(List<double> values, double percentage) {

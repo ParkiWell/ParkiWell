@@ -23,8 +23,6 @@ void main() {
   setUpAll(() async {
     report = (await const SyncMotionAnalyzer().analyze(
       frames: analysisOf(replaySamples(_reach)).frames,
-      width: 480,
-      height: 640,
       template: await MotionReferenceLibrary().templateFor(_reach),
     )).report;
   });

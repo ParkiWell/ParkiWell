@@ -19,9 +19,6 @@ void main() {
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
           .analyze(
             frames: frames,
-            width: 480,
-            height: 640,
-            runtime: 'mediapipe_tasks_test',
             template: await MotionReferenceLibrary().templateFor(
               'seated_bilateral_lateral_arm_raise',
             ),
@@ -30,7 +27,7 @@ void main() {
       expect(result.needsSetupHelp, isTrue);
       expect(result.sessionConfidence, 'insufficient');
       expect(result.repCount, isNull);
-      expect(result.flags, contains('low_coverage'));
+      expect(result.reasonCodes, contains('low_required_landmark_coverage'));
     },
   );
 
@@ -38,9 +35,6 @@ void main() {
     final MotionAnalysisResult result = await const MotionCoachAnalyzer()
         .analyze(
           frames: const <PoseFrame>[],
-          width: 480,
-          height: 640,
-          runtime: 'mediapipe_tasks_test',
           template: await MotionReferenceLibrary().templateFor(
             'seated_bilateral_lateral_arm_raise',
           ),
