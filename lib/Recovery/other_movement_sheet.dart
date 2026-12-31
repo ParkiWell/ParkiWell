@@ -189,7 +189,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
                 decoration: InputDecoration(
                   hintText: usesLargeText(context)
                       ? null
-                      : 'For example, a walk or exercise class',
+                      : 'For example, a walk',
                 ),
               ),
             ),
