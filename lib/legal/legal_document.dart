@@ -1,8 +1,11 @@
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
-/// The address for privacy requests, reports, and questions. The documents in
-/// `legal/` name the same one.
-const String legalContactEmail = 'jcscen@gmail.com';
+/// The address for privacy requests, reports, and questions.
+///
+/// The documents in `legal/`, the password reset email in
+/// `supabase/email_templates/`, and the website repeat this address. Update
+/// them together, and never publish a personal address.
+const String legalContactEmail = 'support@parkiwell.com';
 
 /// The legal documents of ParkiWell.
 ///

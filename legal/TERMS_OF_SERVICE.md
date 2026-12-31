@@ -96,11 +96,11 @@ We have no tolerance for objectionable content or abusive members.
 
 ## 12. Intimate images shared without consent
 
-Members cannot post images in ParkiWell. If an intimate image of you, real or made with AI, or a link to one still appears here without your consent, you or someone you authorize can write to jcscen@gmail.com with the subject "Intimate image removal." You do not need an account. Include your physical or electronic signature, information that lets us find the image, a short statement that you believe in good faith that it was published without your consent, and how to contact you. After we receive a valid request, we will remove the image as soon as possible and within 48 hours, and make reasonable efforts to find and remove known identical copies.
+Members cannot post images in ParkiWell. If an intimate image of you, real or made with AI, or a link to one still appears here without your consent, you or someone you authorize can write to support@parkiwell.com with the subject "Intimate image removal." You do not need an account. Include your physical or electronic signature, information that lets us find the image, a short statement that you believe in good faith that it was published without your consent, and how to contact you. After we receive a valid request, we will remove the image as soon as possible and within 48 hours, and make reasonable efforts to find and remove known identical copies.
 
 ## 13. Copyright complaints
 
-If you believe that content in ParkiWell infringes your copyright, send a notice to jcscen@gmail.com with the subject "Copyright notice." Include:
+If you believe that content in ParkiWell infringes your copyright, send a notice to support@parkiwell.com with the subject "Copyright notice." Include:
 
 - your physical or electronic signature
 - the copyrighted work
@@ -194,4 +194,4 @@ If you got the app from the Apple App Store, these terms also apply:
 ## 23. Contact
 
 ParkiWell, California, United States
-Email: jcscen@gmail.com
+Email: support@parkiwell.com

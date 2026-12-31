@@ -1,6 +1,6 @@
 # Nevada Consumer Health Data Privacy Policy
 
-Effective and last updated: December 29, 2026
+Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. Who this policy covers
 
@@ -49,7 +49,7 @@ You can ask us to:
 - stop collecting, sharing, or selling it
 - delete it
 
-Write to jcscen@gmail.com with the subject "Nevada health data request." We may ask for information that confirms your identity. We respond within 45 days of confirming it. If we need up to 45 more days, we will tell you why. We delete data within 30 days of confirming your identity and tell the companies that received it to do the same. Copies in backups can take longer, up to six months.
+Write to support@parkiwell.com with the subject "Nevada health data request." We may ask for information that confirms your identity. We respond within 45 days of confirming it. If we need up to 45 more days, we will tell you why. We delete data within 30 days of confirming your identity and tell the companies that received it to do the same. Copies in backups can take longer, up to six months.
 
 **Review and correct.** You can review, change, and delete your records in the app at any time. You can also stop storing health data online, withdraw your consent to Motion Coach, and turn off AI session summaries there.
 
