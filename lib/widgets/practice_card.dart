@@ -209,32 +209,30 @@ class _PracticeCardState extends State<PracticeCard> {
     final main = _mainButton(widget.main);
     final other = widget.other;
     if (other == null) return main;
-    final outlined = _otherButton(other);
+    final text = _otherButton(other);
     return LayoutBuilder(
       builder: (context, box) => _labelFits(context, box.maxWidth)
           ? Row(
               children: [
                 Expanded(child: main),
                 const SizedBox(width: AppSpace.s3),
-                Expanded(child: outlined),
+                Expanded(child: text),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 main,
-                const SizedBox(height: AppSpace.s3),
-                outlined,
+                const SizedBox(height: AppSpace.s2),
+                text,
               ],
             ),
     );
   }
 
-  Widget _otherButton(PracticeAction action) => ModernButton(
+  Widget _otherButton(PracticeAction action) => TextActionButton(
     text: action.label,
     semanticLabel: action.semanticLabel,
-    isOutlined: true,
-    padding: _buttonPadding,
     onPressed: action.onPressed,
   );
 
@@ -260,21 +258,14 @@ class _PracticeCardState extends State<PracticeCard> {
         (width - AppSpace.s3) / 2;
   }
 
-  Widget _mainButton(PracticeAction action) => widget.isFilled
-      ? ModernButton(
-          text: action.label,
-          semanticLabel: action.semanticLabel,
-          trailingIcon: AppIcons.forward,
-          padding: _buttonPadding,
-          onPressed: action.onPressed,
-        )
-      : ModernButton.tinted(
-          text: action.label,
-          semanticLabel: action.semanticLabel,
-          trailingIcon: AppIcons.forward,
-          padding: _buttonPadding,
-          onPressed: action.onPressed,
-        );
+  Widget _mainButton(PracticeAction action) => ModernButton(
+    text: action.label,
+    semanticLabel: action.semanticLabel,
+    isOutlined: !widget.isFilled,
+    trailingIcon: AppIcons.forward,
+    padding: _buttonPadding,
+    onPressed: action.onPressed,
+  );
 }
 
 class _Picture extends StatelessWidget {

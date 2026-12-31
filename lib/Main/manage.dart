@@ -154,6 +154,7 @@ class _ManageScreenState extends State<ManageScreen>
     return Material(
       type: MaterialType.transparency,
       child: FloatingTabsView(
+        title: 'Health',
         labels: const ['Medications', 'Symptoms'],
         semanticLabel: 'Health view',
         index: _views.indexOf(view),

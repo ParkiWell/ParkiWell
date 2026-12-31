@@ -81,7 +81,7 @@ void main() {
       await tester.pumpAndSettle();
       final dock = tester.getRect(save);
       // Shows under the dock before anything asks for it.
-      final item = find.text('Row 11', skipOffstage: false);
+      final item = find.text('Row 12', skipOffstage: false);
       expect(tester.getRect(item).bottom, greaterThan(dock.top));
       await showForScreenReader(tester, item);
       expect(tester.getRect(item).bottom, lessThanOrEqualTo(dock.top));
@@ -145,6 +145,7 @@ void main() {
       tester,
       Scaffold(
         body: FloatingTabsView(
+          title: 'Practice',
           labels: const ['Plan', 'History'],
           index: 0,
           onChanged: (_) {},
@@ -183,6 +184,7 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) => Scaffold(
           body: FloatingTabsView(
+            title: 'Practice',
             labels: const ['Plan', 'History'],
             index: index,
             onChanged: (next) => setState(() => index = next),

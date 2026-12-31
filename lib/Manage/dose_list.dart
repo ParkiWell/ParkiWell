@@ -146,7 +146,8 @@ class _DoseRowState extends State<_DoseRow> {
                 AppSpace.s4,
                 AppSpace.s4,
               ),
-              child: ModernButton.tinted(
+              child: ModernButton(
+                isOutlined: true,
                 text: 'Mark as taken',
                 semanticLabel: markAsTakenFor(context, dose.name, slot),
                 onPressed: widget.onTaken,

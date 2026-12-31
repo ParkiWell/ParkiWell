@@ -7,7 +7,63 @@ import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
-/// A large choice that fills with blue when selected.
+/// The surface of every choice: a tile, a row in a list, or a pill.
+///
+/// A selected choice has a blue tint and a strong blue edge, and its content adds
+/// a check and a bold label. It never takes the solid fill of a button, which
+/// means that a tap does something.
+class ChoiceSurface extends StatelessWidget {
+  const ChoiceSurface({
+    super.key,
+    required this.isSelected,
+    required this.onTap,
+    required this.child,
+    this.radius = AppRadius.control,
+  });
+
+  final bool isSelected;
+  final VoidCallback onTap;
+  final double radius;
+  final Widget child;
+
+  /// Width that the edge takes on each side, selected or not. A choice therefore
+  /// keeps its size and the place of its words.
+  static const double edge = AppEdge.selected;
+
+  /// The color of the words on a choice.
+  static Color foregroundOf(BuildContext context, {required bool isSelected}) =>
+      isSelected ? context.colors.onPrimaryTint : context.colors.textPrimary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final corners = BorderRadius.circular(radius);
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppMotion.quick,
+      curve: AppMotion.curve,
+      padding: EdgeInsets.all(isSelected ? 0 : edge - AppEdge.control),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? Color.alphaBlend(colors.primaryTint, colors.surface)
+            : colors.surface,
+        borderRadius: corners,
+        border: Border.all(
+          color: isSelected ? colors.primary : colors.border,
+          width: isSelected ? edge : AppEdge.control,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(borderRadius: corners, onTap: onTap, child: child),
+      ),
+    );
+  }
+}
+
+/// A choice in a grid of short words, such as a symptom, a time, or a weekday.
+/// `ChoiceRow` is the form for a list of answers.
 class ChoiceTile extends StatelessWidget {
   final String label;
 
@@ -21,6 +77,8 @@ class ChoiceTile extends StatelessWidget {
   /// True for one choice out of a group. False for a tile that switches on
   /// and off by itself, and null for a plain action.
   final bool? exclusive;
+
+  /// A picture above [label], left out with large text.
   final IconData? icon;
   final VoidCallback onTap;
 
@@ -50,9 +108,10 @@ class ChoiceTile extends StatelessWidget {
   Widget _build(BuildContext context, double? width) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
-    final radius = BorderRadius.circular(AppRadius.control);
+    final foreground = ChoiceSurface.foregroundOf(
+      context,
+      isSelected: selected,
+    );
     final centered = detail == null;
     // Large text needs the width of the mark, so it moves to the corner.
     final showsMark = !centered && width == null;
@@ -63,6 +122,7 @@ class ChoiceTile extends StatelessWidget {
         : _Checked.extentOf(context);
     final start = centered ? math.max(6.0, corner) : AppSpace.s4;
     final end = centered ? start : math.max(AppSpace.s4, corner);
+    final bold = textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
 
     TextScaler? wholeWords(String text, TextStyle? style) => width == null
         ? null
@@ -70,7 +130,7 @@ class ChoiceTile extends StatelessWidget {
             context,
             texts: [text],
             style: style,
-            width: width - start - end - AppEdge.control * 2,
+            width: width - start - end - ChoiceSurface.edge * 2,
           );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
@@ -78,11 +138,17 @@ class ChoiceTile extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
+        if (icon != null && width == null) ...[
+          Icon(icon, size: scaledIconSize(context, 26), color: colors.primary),
+          const SizedBox(height: AppSpace.s2),
+        ],
         Text(
           label,
           textAlign: centered ? TextAlign.center : TextAlign.start,
-          textScaler: wholeWords(label, textTheme.titleSmall),
-          style: textTheme.titleSmall?.copyWith(color: foreground),
+          textScaler: wholeWords(label, bold),
+          style: (selected ? bold : textTheme.titleSmall)?.copyWith(
+            color: foreground,
+          ),
         ),
         if (detail != null)
           Text(
@@ -102,56 +168,43 @@ class ChoiceTile extends StatelessWidget {
       inMutuallyExclusiveGroup: exclusive ?? false,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: AnimatedContainer(
-          duration: still ? Duration.zero : AppMotion.quick,
-          curve: AppMotion.curve,
-          decoration: BoxDecoration(
-            color: selected ? colors.primary : colors.surface,
-            borderRadius: radius,
-            border: Border.all(
-              color: selected ? colors.primary : colors.border,
-              width: AppEdge.control,
+        child: ChoiceSurface(
+          isSelected: selected,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  (icon != null
+                      ? 96
+                      : centered
+                      ? AppSpace.control
+                      : 72) -
+                  ChoiceSurface.edge * 2,
             ),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: centered ? AppSpace.control : 72,
+            child: _Checked(
+              isShown: selected && !showsMark,
+              color: foreground,
+              child: Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  start,
+                  AppSpace.s3 - ChoiceSurface.edge,
+                  end,
+                  AppSpace.s3 - ChoiceSurface.edge,
                 ),
-                child: _Checked(
-                  isShown: selected && !showsMark,
-                  color: foreground,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      start,
-                      AppSpace.s3,
-                      end,
-                      AppSpace.s3,
-                    ),
-                    child: centered
-                        ? Center(child: text)
-                        : Row(
-                            children: [
-                              Expanded(child: text),
-                              if (showsMark) ...[
-                                const SizedBox(width: AppSpace.s2),
-                                Icon(
-                                  icon ??
-                                      (selected
-                                          ? AppIcons.checkCircle
-                                          : AppIcons.circle),
-                                  size: scaledIconSize(context, 24),
-                                  color: selected ? foreground : colors.border,
-                                ),
-                              ],
-                            ],
-                          ),
-                  ),
-                ),
+                child: centered
+                    ? Center(child: text)
+                    : Row(
+                        children: [
+                          Expanded(child: text),
+                          if (showsMark) ...[
+                            const SizedBox(width: AppSpace.s2),
+                            ChoiceMark(
+                              isSelected: selected,
+                              isExclusive: exclusive ?? true,
+                            ),
+                          ],
+                        ],
+                      ),
               ),
             ),
           ),
@@ -159,6 +212,31 @@ class ChoiceTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows whether a choice is selected. It is round where one answer is possible
+/// and square where several are.
+class ChoiceMark extends StatelessWidget {
+  const ChoiceMark({
+    super.key,
+    required this.isSelected,
+    this.isExclusive = true,
+  });
+
+  final bool isSelected;
+  final bool isExclusive;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    switch ((isExclusive, isSelected)) {
+      (true, true) => AppIcons.checkCircle,
+      (true, false) => AppIcons.circle,
+      (false, true) => AppIcons.boxChecked,
+      (false, false) => AppIcons.box,
+    },
+    size: scaledIconSize(context, 26),
+    color: isSelected ? context.colors.primary : context.colors.border,
+  );
 }
 
 /// Puts a small check in the corner of a selected tile, so the selection shows

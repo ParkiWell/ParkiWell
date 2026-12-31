@@ -17,11 +17,15 @@ const double kSettingsMaxWidth = 640;
 class SettingsScroll extends StatelessWidget {
   final List<Widget> children;
 
-  const SettingsScroll({super.key, required this.children});
+  /// True for a tab, whose first child is a [TabTitle].
+  final bool isTab;
+
+  const SettingsScroll({super.key, required this.children, this.isTab = false});
 
   @override
   Widget build(BuildContext context) {
     return PageScroll(
+      padding: isTab ? pagePadding(context, top: 0) : null,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
