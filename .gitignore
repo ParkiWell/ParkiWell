@@ -103,3 +103,8 @@ secrets/
 
 # Library package lockfiles (resolved by CI; only the app lockfile is pinned)
 /packages/*/pubspec.lock
+
+# App Store campaign: the rendered scene and the review pictures are made by
+# marketing/generate.py.
+/marketing/campaign/scene/
+/marketing/previews/*/panorama-master.png
