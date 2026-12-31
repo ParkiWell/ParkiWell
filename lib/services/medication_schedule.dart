@@ -76,18 +76,6 @@ class MedicationSchedule {
     };
   }
 
-  /// Whether [day] is a day of the first schedule and has no dose, because its
-  /// times had passed when the schedule began.
-  bool beganAfterTimesOn(DateTime day) {
-    if (_periods.length != 1) return false;
-    final from = _periods.single.from;
-    if (from == null) return false;
-    final times = _periods.single.slotsOn(day);
-    return times.isNotEmpty &&
-        times.every(from.isAfter) &&
-        slotsOn(day).isEmpty;
-  }
-
   /// Whether [day] has a dose without a set time. The schedule at the end of
   /// the day decides, so a change adds no second dose to the day it is made.
   bool hasAnytimeOn(DateTime day) {

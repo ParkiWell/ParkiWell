@@ -28,24 +28,50 @@ class DoseReceipt {
   /// What each dose needs to go back to its state before the answer.
   final List<DoseChange> changes;
 
+  /// The doses that the same answer left with the record they already had, see
+  /// [DoseRecorder.keepOne]. The message of the answer does not name them, and an
+  /// undo opens them again as well.
+  final DoseReceipt? kept;
+
   const DoseReceipt({
     required this.doses,
     required this.mark,
     required this.at,
     required this.changes,
     this.takenAt,
+    this.kept,
   });
+
+  DoseReceipt withKept(DoseReceipt? kept) => DoseReceipt(
+    doses: doses,
+    mark: mark,
+    at: at,
+    changes: changes,
+    takenAt: takenAt,
+    kept: kept,
+  );
 
   static const Duration lifetime = Duration(minutes: 3);
 
+  /// Whether every record is still as this answer left it. An undo would keep a
+  /// later change, so it could not take back what the message of the answer says.
+  bool get canUndo =>
+      changes.every(Singleton().isLatestDoseChange) && (kept?.canUndo ?? true);
+
   String get names => doseNames(doses);
 
-  /// " for yesterday" or " for Monday, December 28", when the doses do not belong
-  /// to the day of the answer.
-  String _skippedDay() {
-    final day = doses.first.day;
-    if (day == null || DateUtils.isSameDay(day, at)) return '';
-    return ' for ${daysFrom(at, day) == -1 ? 'yesterday' : dayLabel(day, at)}';
+  /// Says which dose was skipped: " for yesterday at 5:00 PM", or " for Monday,
+  /// December 28" without a set time. The doses of one answer share their time.
+  String _skippedDose(BuildContext context) {
+    final PlannedDose(:day, :slot) = doses.first;
+    if (day == null) return '';
+    final name = switch (daysFrom(at, day)) {
+      0 => 'today',
+      -1 => 'yesterday',
+      _ => dayLabel(day, at),
+    };
+    if (slot != null) return ' for $name at ${clockTime(context, slot)}';
+    return DateUtils.isSameDay(day, at) ? '' : ' for $name';
   }
 
   /// "Levodopa marked as taken at 8:10 PM".
@@ -53,7 +79,7 @@ class DoseReceipt {
     final time = takenAt;
     return switch (mark) {
       DoseMark.open => 'Dose record removed for $names',
-      DoseMark.skipped => '$names marked as skipped${_skippedDay()}',
+      DoseMark.skipped => '$names marked as skipped${_skippedDose(context)}',
       DoseMark.taken when time == null => '$names marked as taken',
       DoseMark.taken =>
         '$names marked as taken at ${clockTime(context, time!)}'
@@ -236,9 +262,10 @@ class DoseRecorder extends ChangeNotifier {
   /// Notes that the doses of [question] are the ones that are already recorded,
   /// so that the app does not ask for them again. See `keepOneDose` of the store.
   ///
-  /// The receipt takes the notes back. It is null when none was needed. The
-  /// second list has the doses that still have no record, because the recorded
-  /// one belongs to another dose.
+  /// The receipt takes the notes back. It is null when none was needed. When other
+  /// doses were saved with the same answer, [receipt] takes back both. The second
+  /// list has the doses that still have no record, because the recorded one
+  /// belongs to another dose.
   Future<(DoseReceipt?, List<PlannedDose>)> keepOne(
     DoseQuestion question,
   ) async {
@@ -266,18 +293,21 @@ class DoseRecorder extends ChangeNotifier {
         open.add(dose);
       }
     }
-    if (kept.isEmpty) _endSettling();
-    return (
-      kept.isEmpty
-          ? null
-          : DoseReceipt(
-              doses: kept,
-              mark: DoseMark.open,
-              at: answer.at,
-              changes: changes,
-            ),
-      open,
+    if (kept.isEmpty) {
+      _endSettling();
+      return (null, open);
+    }
+    final notes = DoseReceipt(
+      doses: kept,
+      mark: DoseMark.open,
+      at: answer.at,
+      changes: changes,
     );
+    if (answer.doses.isNotEmpty) {
+      _receipt = answer.withKept(notes);
+      if (!_disposed) notifyListeners();
+    }
+    return (notes, open);
   }
 
   /// Saves the mark of [answer] for [doses] and adds them to it.
@@ -372,22 +402,28 @@ class DoseRecorder extends ChangeNotifier {
     );
   }
 
-  /// Puts the doses of the last answer back to what they were before it.
-  /// Returns null when there is nothing to undo.
-  Future<DoseReport?> undoLast() async {
-    final last = _receipt;
-    if (last == null || isSaving) return null;
-    // Undo is an answer to the last one, so it does not wait for the end of it.
-    _settling?.cancel();
-    _settling = null;
-    _saving.addAll(last.doses.map((dose) => dose.key));
+  /// Puts the doses of [answer] back to what they were before it. Returns null
+  /// while one of them is being saved.
+  ///
+  /// A message can offer to undo an answer that is not the last one any more. The
+  /// answers after it stay as they are.
+  Future<DoseReport?> undo(DoseReceipt answer) async {
+    final keys = {for (final dose in answer.doses) dose.key};
+    if (_saving.any(keys.contains)) return null;
+    final isLast = identical(answer, _receipt);
+    if (isLast) {
+      // Undo replies to the last answer, so it does not wait for its end.
+      _settling?.cancel();
+      _settling = null;
+    }
+    _saving.addAll(keys);
     notifyListeners();
     try {
-      final (report, retry) = await undoDoses(last);
-      _receipt = retry;
+      final (report, retry) = await undoDoses(answer);
+      if (isLast) _receipt = retry;
       return report;
     } finally {
-      _saving.clear();
+      _saving.removeAll(keys);
       if (!_disposed) notifyListeners();
     }
   }
@@ -422,6 +458,18 @@ class DoseRecorder extends ChangeNotifier {
 /// be closed by now. The second value is a receipt for the doses that could
 /// not be saved and can be tried again.
 Future<(DoseReport, DoseReceipt?)> undoDoses(DoseReceipt receipt) async {
+  if (receipt.kept case final kept?) {
+    final (report, retry) = await undoDoses(receipt.withKept(null));
+    final (notes, openNotes) = await undoDoses(kept);
+    return (
+      DoseReport(
+        receipt: null,
+        refused: joinRefused(report.refused, notes.refused),
+        undoing: receipt.mark,
+      ),
+      retry?.withKept(openNotes) ?? openNotes,
+    );
+  }
   final refused = <DoseResult, List<PlannedDose>>{};
   final retryDoses = <PlannedDose>[];
   final retryChanges = <DoseChange>[];
@@ -450,6 +498,30 @@ Future<(DoseReport, DoseReceipt?)> undoDoses(DoseReceipt receipt) async {
           ),
   );
 }
+
+/// The doses of two answers that were not saved, by reason.
+Map<DoseResult, List<PlannedDose>> joinRefused(
+  Map<DoseResult, List<PlannedDose>> first,
+  Map<DoseResult, List<PlannedDose>> second,
+) => {
+  for (final reason in {...first.keys, ...second.keys})
+    reason: [...?first[reason], ...?second[reason]],
+};
+
+/// Shows [message] with an "Undo" for [receipt] and for no other answer. Without
+/// [onUndo] it works after the screen of the answer has closed.
+void showUndoMessage(
+  ScaffoldMessengerState messenger,
+  String message,
+  DoseReceipt receipt, {
+  VoidCallback? onUndo,
+}) => showAppMessageOn(
+  messenger,
+  message,
+  onUndo: onUndo ?? () => undoFromMessage(messenger, receipt),
+  records: Singleton(),
+  canUndo: () => receipt.canUndo,
+);
 
 /// Undoes [receipt] from a message, which can outlive the screen of the answer.
 /// It says so when the records stay as they are.

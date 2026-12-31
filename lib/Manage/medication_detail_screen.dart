@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart' show RemindersRow;
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -71,7 +73,6 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     _upNext = laterDose(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      doses: singleton.doses,
       scheduleId: widget.scheduleId,
       now: now,
     );
@@ -160,16 +161,23 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     if (stops != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final id = widget.scheduleId;
+    final store = singleton;
+    // It can be in use again or deleted by the time of an undo.
+    bool isStopped() => MedicationEntry.find(store, id)?.isStopped ?? false;
     await _change(
       messenger,
-      singleton.stopMedication(id),
+      store.stopMedication(id),
       done: 'Tracking stopped for $name',
       failed: "Couldn't stop tracking. Try again.",
-      onUndo: () => _change(
-        messenger,
-        singleton.restartMedication(id),
-        failed: "Couldn't undo. $name is still inactive.",
-      ),
+      onUndo: () {
+        if (!isStopped()) return;
+        _change(
+          messenger,
+          store.restartMedication(id),
+          failed: "Couldn't undo. $name is still inactive.",
+        );
+      },
+      canUndo: isStopped,
     );
   }
 
@@ -191,6 +199,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     required String failed,
     String? done,
     VoidCallback? onUndo,
+    bool Function()? canUndo,
   }) async {
     final isDone = await change;
     if (!messenger.mounted) return;
@@ -200,6 +209,8 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       messenger,
       isDone ? done! : failed,
       onUndo: isDone ? onUndo : null,
+      records: canUndo == null ? null : Singleton(),
+      canUndo: canUndo,
     );
   }
 
@@ -250,16 +261,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
 
   Widget _buildEntry(BuildContext context, MedicationEntry entry) {
     final textTheme = Theme.of(context).textTheme;
-    // The card already shows a dose that needs a record now.
-    final onCard = moment?.isWaiting ?? false
-        ? moment!.doses
-        : const <PlannedDose>[];
+    final onCard = dosesOnCard;
     final endsAt = entry.endsAt;
     final large = usesLargeText(context);
-    final others = [
-      for (final dose in day.doses)
-        if (!onCard.any((shown) => shown.key == dose.key)) dose,
-    ];
 
     return PageScroll(
       child: Column(
@@ -315,12 +319,14 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             onPressed: () =>
                 recordAnyDose(context, recorder, scheduleId: entry.id),
           ),
-          if (others.isNotEmpty) ...[
+          // The card says everything about a single dose.
+          if (day.doses.any((dose) => !onCard.contains(dose.key))) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: "Today's doses"),
             const SizedBox(height: AppSpace.heading),
             DoseList(
-              doses: others,
+              doses: day.doses,
+              onCard: onCard,
               showName: false,
               isSettling: recorder.isSettling,
               onTaken: (dose) => _markTaken([dose]),
@@ -331,6 +337,11 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           const SectionHeading(title: 'Schedule'),
           const SizedBox(height: AppSpace.s2),
           Text(describeSchedule(context, entry), style: textTheme.bodyLarge),
+          // Nothing reminds of the other medications.
+          if (!entry.isStopped && !entry.isAsNeeded) ...[
+            const SizedBox(height: AppSpace.s4),
+            const GroupedSection(children: [RemindersRow()]),
+          ],
           if (_week.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),
@@ -339,6 +350,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               days: _week,
               now: DateTime.now(),
               onOpenDay: _openHistory,
+              onOpenDays: _openHistory,
             ),
           ],
           if (_earlier.isNotEmpty) ...[

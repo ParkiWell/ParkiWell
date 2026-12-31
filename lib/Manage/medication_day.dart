@@ -18,10 +18,14 @@ class MedicationDay {
   /// See [TodayPlan.unlisted].
   final Set<String> unlisted;
 
+  /// See [TodayPlan.anytime].
+  final Set<String> anytime;
+
   const MedicationDay(
     this.doses, {
     this.week = const [],
     this.unlisted = const {},
+    this.anytime = const {},
   });
 
   /// Reads the same plan that Home shows, so both agree on every dose.
@@ -40,6 +44,7 @@ class MedicationDay {
       [for (final item in plan.timelineAt(now)) ?item.dose],
       week: plan.doseWeek,
       unlisted: plan.unlisted,
+      anytime: plan.anytime,
     );
   }
 
@@ -52,8 +57,12 @@ class MedicationDay {
       if (dose.isOpen && dose.phaseAt(now) != DosePhase.later) dose,
   ];
 
-  bool get isComplete =>
+  /// Whether every listed dose has a record.
+  bool get isRecorded =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
+
+  /// Whether every scheduled dose has a record. See [hasScheduledDose].
+  bool get isComplete => isRecorded && hasScheduledDose(doses, anytime);
 
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();
@@ -183,6 +192,25 @@ List<String> repeatedNames(Iterable<MedicationEntry> entries) {
 
 int compareTimes(TimeOfDay a, TimeOfDay b) =>
     (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute);
+
+/// Where the control for one more time opens, so that few steps lead to the time
+/// that the person wants.
+///
+/// Most schedules start in the morning, and their doses are some hours apart. It
+/// is never one of the times in [chosen].
+TimeOfDay suggestedDoseTime(Set<TimeOfDay> chosen) {
+  const morning = TimeOfDay(hour: 7, minute: 0);
+  if (chosen.every((time) => time.hour >= 12)) return morning;
+  final last = chosen.reduce((a, b) => compareTimes(a, b) > 0 ? a : b);
+  const latest = TimeOfDay(hour: 22, minute: 0);
+  final later = TimeOfDay(hour: last.hour + 4, minute: last.minute);
+  final next = compareTimes(later, latest) > 0 ? latest : later;
+  return [
+    for (var hour = next.hour; hour >= 0; hour--) next.replacing(hour: hour),
+    for (var hour = next.hour + 1; hour < 24; hour++)
+      next.replacing(hour: hour),
+  ].firstWhere((time) => !chosen.contains(time), orElse: () => next);
+}
 
 /// The saved form of a set of ISO weekdays: "Everyday", or the names in
 /// week order. The reminder service and the charts read this text.

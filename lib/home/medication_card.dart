@@ -38,6 +38,7 @@ class MedicationCard extends StatefulWidget {
     required this.clock,
     required this.onTake,
     required this.onMore,
+    required this.onOpenMedication,
     required this.onUndo,
     required this.onAddMedication,
     required this.onOpen,
@@ -78,6 +79,9 @@ class MedicationCard extends StatefulWidget {
 
   /// Opens the other answers for a dose, such as skipped.
   final ValueChanged<List<PlannedDose>> onMore;
+
+  /// See [DoseToRecord.onOpenMedication].
+  final ValueChanged<PlannedDose> onOpenMedication;
   final VoidCallback onUndo;
   final VoidCallback onAddMedication;
 
@@ -346,6 +350,7 @@ class _MedicationCardState extends State<MedicationCard> {
       isSaving: _slowSave,
       onTaken: () => widget.onTake(moment.doses),
       onMore: () => widget.onMore(moment.doses),
+      onOpenMedication: widget.onOpenMedication,
     );
   }
 
@@ -645,9 +650,6 @@ class _RestingWords {
               : doseCounts(taken: taken, skipped: skipped),
           isDone: true,
         ),
-      NoDosesToday(:final next?) when next.isFirst => _RestingWords(
-        firstDoseLabel(context, next, now),
-      ),
       NoDosesToday(:final next, :final isPartial) => _RestingWords(
         isPartial
             ? completeDayLabel(isPartial: true)

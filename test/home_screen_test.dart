@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
+import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
@@ -83,6 +85,111 @@ void main() {
     await home.tapAndSave(tester, take());
     await waitUntil(tester, () => home.shows('Undo'));
     expect(home.statuses, ['taken']);
+  });
+
+  testWidgets('the name in the card opens its medication', (tester) async {
+    final semantics = tester.ensureSemantics();
+    home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    final name = home.inCard(find.text('Levodopa'));
+    expect(
+      tester.getSemantics(name),
+      isSemantics(
+        label: '8:00\u00A0AM, in 40 minutes\nLevodopa\n1 tablet',
+        hint: 'Opens this medication',
+        isButton: true,
+        isHeader: true,
+        hasTapAction: true,
+      ),
+    );
+    final target = find.ancestor(of: name, matching: find.byType(InkWell));
+    expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48));
+    await tester.tap(home.inCard(find.text('1 tablet')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MedicationDetailScreen>(find.byType(MedicationDetailScreen))
+          .scheduleId,
+      'm1',
+    );
+    expect(home.store.medicationEvents, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('two names in the card open nothing', (tester) async {
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Rasagiline', '08:00');
+    await home.pump(tester);
+    await tester.tap(home.inCard(find.text('Rasagiline')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MedicationDetailScreen), findsNothing);
+  });
+
+  testWidgets('a dose as needed does not complete the day', (tester) async {
+    home.now = DateTime(2026, 12, 23, 10);
+    home.store.schedule.add(['Rescue', '', MedicationRow.asNeeded]);
+    home.store.scheduleIDs.add('r');
+    home.addDose('r', 'Rescue', DateTime(2026, 12, 23, 9, 10, 0, 1));
+    await home.pump(tester);
+    expect(home.inCard(find.text('No doses scheduled today')), findsOneWidget);
+    expect(find.text("All of today's doses are recorded"), findsNothing);
+  });
+
+  group('the message after an answer in the day', () {
+    Finder inMessage(Finder finder) =>
+        find.descendant(of: find.byType(SnackBar), matching: finder);
+
+    Map<Object?, Object?> statuses() => {
+      for (final event in home.store.medicationEvents)
+        event['medication_name']: event['status'],
+    };
+
+    /// Records Levodopa in the day while the card asks for Rasagiline.
+    Future<void> takeLevodopa(WidgetTester tester) async {
+      home.now = DateTime(2026, 12, 23, 10);
+      home.addMedication('m1', 'Levodopa', '08:00');
+      home.addMedication('m2', 'Rasagiline', '09:00');
+      await home.pump(tester);
+      await home.tapAndSave(
+        tester,
+        home.inDay(find.widgetWithText(OutlinedButton, 'Mark as taken')),
+      );
+      final message = inMessage(
+        find.textContaining('Levodopa marked as taken'),
+      );
+      await waitUntil(tester, () => message.evaluate().isNotEmpty);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+    }
+
+    testWidgets('takes back the dose that it names, and no later one', (
+      tester,
+    ) async {
+      await takeLevodopa(tester);
+      await home.tapAndSave(tester, take());
+      await waitUntil(tester, () => home.store.medicationEvents.length == 2);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+
+      await home.tapAndSave(tester, inMessage(find.text('Undo')));
+      await waitUntil(tester, () => home.statuses.contains('scheduled'));
+      await home.wait(tester, DoseRecorder.defaultSettle);
+      expect(statuses(), {'Levodopa': 'scheduled', 'Rasagiline': 'taken'});
+    });
+
+    testWidgets('closes once the dose has a later change', (tester) async {
+      await takeLevodopa(tester);
+      await tester.runAsync(
+        () => home.store.changeDose(
+          home.store.medicationEvents.single['id'] as String,
+          mark: DoseMark.skipped,
+          now: home.now,
+        ),
+      );
+      await waitForSaves(tester);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(statuses(), {'Levodopa': 'skipped'});
+    });
   });
 
   testWidgets('the way back leaves after a few minutes', (tester) async {

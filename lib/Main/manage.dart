@@ -9,6 +9,7 @@ import '../Manage/dose_history_screen.dart';
 import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
+import '../Manage/medication_detail_screen.dart';
 import '../Manage/record_dose_sheet.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/symptom_moment.dart';
@@ -128,7 +129,6 @@ class _ManageScreenState extends State<ManageScreen>
     _upNext = laterDose(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      doses: singleton.doses,
       now: now,
     );
 
@@ -229,6 +229,9 @@ class _ManageScreenState extends State<ManageScreen>
                           isPartial: day.unlisted.isNotEmpty,
                           onTaken: _markTaken,
                           onMore: _askAbout,
+                          onOpenMedication: (dose) => _openPage(
+                            MedicationDetailScreen(scheduleId: dose.scheduleId),
+                          ),
                         ),
                 ),
               ),
@@ -284,6 +287,7 @@ class _ManageScreenState extends State<ManageScreen>
           days: day.week,
           now: DateTime.now(),
           onOpenDay: (day) => _openPage(DoseHistoryScreen(day: day)),
+          onOpenDays: () => _openPage(const DoseHistoryScreen()),
         ),
       ],
     ];
@@ -310,25 +314,13 @@ class _ManageScreenState extends State<ManageScreen>
 
   Widget _buildToday(BuildContext context) {
     final doses = day.doses;
-    // The card above already shows these doses with their buttons.
-    final onCard = moment?.isWaiting ?? false
-        ? {for (final dose in moment!.doses) dose.key}
-        : const <String>{};
-    final others = [
-      for (final dose in doses)
-        if (!onCard.contains(dose.key)) dose,
-    ];
-    final folded = !_showWholeDay && others.length > _dosesShown + 1;
-    final before = doses
-        .take(_firstDose)
-        .where((dose) => !onCard.contains(dose.key))
-        .length;
+    final folded = !_showWholeDay && doses.length > _dosesShown + 1;
     final visible = folded
-        ? others
-              .skip(math.min(before, others.length - _dosesShown))
+        ? doses
+              .skip(math.min(_firstDose, doses.length - _dosesShown))
               .take(_dosesShown)
               .toList()
-        : others;
+        : doses;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,7 +329,7 @@ class _ManageScreenState extends State<ManageScreen>
           key: _today,
           title: "Today's medications",
           // The card gives the counts once the day is complete.
-          description: doses.isEmpty || day.isComplete
+          description: doses.isEmpty || day.isRecorded
               ? null
               : '${day.takenCount + day.skippedCount} of '
                     '${counted(doses.length, 'dose')} recorded',
@@ -351,6 +343,7 @@ class _ManageScreenState extends State<ManageScreen>
         const SizedBox(height: AppSpace.heading),
         DoseList(
           doses: visible,
+          onCard: dosesOnCard,
           isSettling: recorder.isSettling,
           footers: [
             if (folded)

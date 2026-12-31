@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/manage.dart';
@@ -13,6 +12,7 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/choice_row.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
+import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -249,7 +249,7 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CupertinoDatePicker), findsOneWidget);
+    expect(find.byType(TimeWheel), findsOneWidget);
   });
 
   testWidgets('Navbar renders all primary tabs', (tester) async {

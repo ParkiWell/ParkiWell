@@ -13,7 +13,7 @@ import 'package:flutter/foundation.dart' show mergeSort;
 
 import '../utils/words.dart';
 import 'care_focus.dart';
-import 'dose_changes.dart' show isSameMedicationName, readMoment;
+import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
@@ -185,12 +185,7 @@ class LaterDose {
   /// False when none of the doses of that day has a set time.
   final bool hasTime;
 
-  /// True for the first dose of a new medication, whose times of today had
-  /// passed when it was added. Today is then a day of the schedule without a
-  /// dose.
-  final bool isFirst;
-
-  const LaterDose(this.at, {required this.hasTime, this.isFirst = false});
+  const LaterDose(this.at, {required this.hasTime});
 }
 
 /// The first dose that is planned for a day after [now], or null when the next
@@ -198,7 +193,6 @@ class LaterDose {
 LaterDose? laterDose({
   required List<List<String>> schedule,
   required List<String> scheduleIds,
-  required DoseLog doses,
   required DateTime now,
   String? scheduleId,
 }) => _DoseBook(
@@ -209,7 +203,7 @@ LaterDose? laterDose({
   to: now,
   now: now,
   only: scheduleId,
-).firstAfter(now, doses);
+).firstAfter(now);
 
 /// What the charts tell apart, in the order in which they stack it.
 enum DoseState { taken, skipped, notRecorded, scheduled }
@@ -295,7 +289,7 @@ class NextDoseToday extends MedicationSlot {
   const NextDoseToday(this.next, {required this.recorded, required this.total});
 }
 
-/// Every dose that the app lists for today has a record.
+/// Today has a scheduled dose, and every dose that the app lists has a record.
 class DosesComplete extends MedicationSlot {
   /// This and [skipped] are zero when the records belong to another day or
   /// another medication.
@@ -314,7 +308,8 @@ class DosesComplete extends MedicationSlot {
   });
 }
 
-/// The person has medications, and the app lists no dose of them for today.
+/// The person has medications, and the app lists no scheduled dose of them for
+/// today. A dose that was taken as needed changes nothing about that.
 class NoDosesToday extends MedicationSlot {
   final LaterDose? next;
 
@@ -359,10 +354,14 @@ class TodayPlan {
   /// another day or another medication. It is then not in [doses].
   final bool isRecordedElsewhere;
 
-  /// The medications whose schedule has a time of [day] that was over before they
-  /// were added. The app lists no dose for it, and the person may have taken it.
+  /// The medications with a scheduled time of [day] that has no record and that
+  /// the app does not ask about. The time was over before the medication was
+  /// added, or tracking of the medication has stopped since.
   /// Nothing may therefore say that all doses of the day are recorded.
   final Set<String> unlisted;
+
+  /// The medications with a dose of [day] that has no set time.
+  final Set<String> anytime;
 
   /// False when the person has none, or has stopped all of them.
   final bool hasMedications;
@@ -385,6 +384,7 @@ class TodayPlan {
     required this.nextLaterDose,
     required this.isRecordedElsewhere,
     required this.unlisted,
+    required this.anytime,
     required this.hasMedications,
     required this.hasInactive,
     required this.hasHistory,
@@ -445,11 +445,10 @@ class TodayPlan {
       doses: asked,
       unlisted: {
         for (final dose in book.openWithTimeOn(today))
-          if (!stopped.contains(dose.scheduleId) &&
-              !dose.slot!.isAfter(now) &&
-              !listed.contains(dose.key))
+          if (!dose.slot!.isAfter(now) && !listed.contains(dose.key))
             dose.scheduleId,
       },
+      anytime: book.anytimeOn(today),
       lateYesterday: [
         for (final dose in askedOn(yesterday))
           if (dose.slot != null && today.difference(dose.slot!) <= carryOver)
@@ -467,7 +466,7 @@ class TodayPlan {
         now: now,
       ),
       doseWeek: book.chart(monday, 7, now),
-      nextLaterDose: book.firstAfter(today, doses),
+      nextLaterDose: book.firstAfter(today),
       isRecordedElsewhere: scheduleIds.any(
         (id) => doses.hasRecordElsewhere(id, today),
       ),
@@ -549,7 +548,7 @@ class TodayPlan {
             );
     }
     if (!hasMedications) return NoMedications(hasInactive: hasInactive);
-    if (recorded.isEmpty && !isRecordedElsewhere) {
+    if (!hasScheduledDose(doses, anytime) && !isRecordedElsewhere) {
       return NoDosesToday(nextLaterDose, isPartial: unlisted.isNotEmpty);
     }
     final taken = recorded.where((dose) => dose.record!.taken).length;
@@ -588,6 +587,14 @@ class TodayPlan {
       !practice.any((session) => session.isSpeech == isSpeech) &&
       !(isSpeech ? week.reachedSpeech : week.reachedMovement);
 }
+
+/// Whether one of [doses] was scheduled for the day. [anytime] has the
+/// medications whose dose of the day has no set time.
+///
+/// Without one, for example with a dose that was taken as needed, nobody can say
+/// that the doses of the day are complete.
+bool hasScheduledDose(Iterable<PlannedDose> doses, Set<String> anytime) =>
+    doses.any((dose) => dose.slot != null || anytime.contains(dose.scheduleId));
 
 /// The doses of one medication on [day], recorded or not, in the order of
 /// [PlannedDose.at]. An open dose without a set time comes last.
@@ -727,6 +734,12 @@ class _DoseBook {
   bool _isOver(_Medication medication, DateTime due) =>
       medication.isStopped && due.isAfter(_now);
 
+  /// The medications with a dose of [day] that has no set time.
+  Set<String> anytimeOn(DateTime day) => {
+    for (final medication in _medications.values)
+      if (medication.schedule.hasAnytimeOn(day)) medication.id,
+  };
+
   /// See [dosesToRecord].
   List<PlannedDose> openWithTimeOn(DateTime day) => [
     for (final medication in _medications.values)
@@ -832,30 +845,15 @@ class _DoseBook {
     return [...withTime, ...untimed.where((dose) => dose.isOpen)];
   }
 
-  /// Whether [medication] is one that the person has recorded before.
-  static bool _isIn(DoseLog log, _Medication medication) => log.all.any(
-    (dose) =>
-        dose.scheduleId == medication.id ||
-        isSameMedicationName(dose.name, medication.name),
-  );
-
-  /// The first planned dose on one of the seven days after [now]. [history] has
-  /// every record.
-  LaterDose? firstAfter(DateTime now, DoseLog history) {
+  /// The first planned dose on one of the seven days after [now].
+  LaterDose? firstAfter(DateTime now) {
     for (var offset = 1; offset <= 7; offset++) {
       final day = _addDays(now, offset);
       final doses = dosesOn(day, includeUnplanned: false);
       if (doses.isEmpty) continue;
       // Doses with a time come first.
       final slot = doses.first.slot;
-      final medication = _medications[doses.first.scheduleId]!;
-      return LaterDose(
-        slot ?? day,
-        hasTime: slot != null,
-        isFirst:
-            medication.schedule.beganAfterTimesOn(now) &&
-            !_isIn(history, medication),
-      );
+      return LaterDose(slot ?? day, hasTime: slot != null);
     }
     return null;
   }

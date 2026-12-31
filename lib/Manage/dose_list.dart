@@ -20,6 +20,10 @@ import 'medication_name.dart';
 class DoseList extends StatelessWidget {
   final List<PlannedDose> doses;
 
+  /// The keys of the doses that a card on the same page asks for. They have no
+  /// second button here.
+  final Set<String> onCard;
+
   /// Hides the name on a screen that is about one medication.
   final bool showName;
 
@@ -37,6 +41,7 @@ class DoseList extends StatelessWidget {
     required this.doses,
     required this.onTaken,
     required this.onOpen,
+    this.onCard = const {},
     this.showName = true,
     this.isSettling = false,
     this.footers = const [],
@@ -49,6 +54,7 @@ class DoseList extends StatelessWidget {
         _DoseRow(
           key: ValueKey('${dose.scheduleId}-${dose.slot}-$index'),
           dose: dose,
+          isOnCard: onCard.contains(dose.key),
           showName: showName,
           isSettling: isSettling,
           onTaken: () => onTaken(dose),
@@ -61,6 +67,7 @@ class DoseList extends StatelessWidget {
 
 class _DoseRow extends StatefulWidget {
   final PlannedDose dose;
+  final bool isOnCard;
   final bool showName;
   final bool isSettling;
   final VoidCallback onTaken;
@@ -69,6 +76,7 @@ class _DoseRow extends StatefulWidget {
   const _DoseRow({
     super.key,
     required this.dose,
+    required this.isOnCard,
     required this.showName,
     required this.isSettling,
     required this.onTaken,
@@ -93,7 +101,9 @@ class _DoseRowState extends State<_DoseRow> {
     final now = DateTime.now();
     final phase = dose.phaseAt(now);
     final needsRecord = switch (phase) {
-      DosePhase.due || DosePhase.overdue || DosePhase.anytime => true,
+      DosePhase.due ||
+      DosePhase.overdue ||
+      DosePhase.anytime => !widget.isOnCard,
       DosePhase.taken || DosePhase.skipped || DosePhase.later => false,
     };
     _hasRoomForButton = needsRecord || (_hasRoomForButton && widget.isSettling);
@@ -108,7 +118,11 @@ class _DoseRowState extends State<_DoseRow> {
       if (slot != null && !DateUtils.isSameDay(slot, now))
         shortDayLabel(slot, now),
       if (dose.isUnscheduled) unscheduledDose,
-      doseStatus(context, dose, now),
+      // The card asks for a record already, so "Scheduled" would sound as if
+      // there was nothing to do.
+      widget.isOnCard && dose.isOpen
+          ? 'Not recorded yet'
+          : doseStatus(context, dose, now),
       if (showName && dose.isOpen && dose.details.isNotEmpty) dose.details,
     ];
     final timeText = time == null
