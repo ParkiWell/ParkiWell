@@ -1340,6 +1340,33 @@ void main() {
       expect(speaker.disposed, isTrue);
     });
 
+    testWidgets('the count is large on every phone and at every text size', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      for (final (Size size, double least) in const <(Size, double)>[
+        (Size(320, 568), 80),
+        (Size(402, 874), 110),
+        (Size(874, 402), 110),
+      ]) {
+        for (final double scale in const <double>[1, 3.1]) {
+          tester.view.physicalSize = size;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          await open(tester);
+          await startByHand(tester, body);
+          expect(
+            tester.getRect(find.text('0')).height,
+            greaterThan(least),
+            reason: '$size at $scale',
+          );
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+    });
+
     testWidgets('fits a small phone and a tablet at the largest text', (
       tester,
     ) async {

@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/auth_failure.dart';
 import 'package:parkiwell/services/backup_format.dart';
@@ -898,6 +900,81 @@ void main() {
       );
       await settle();
     }
+
+    group('of a session with a pause', () {
+      MotionRecordBuilder counted(int repetitions) =>
+          ({required String id, required DateTime completedAt}) =>
+              countOfExercise(
+                seatedArmRaiseExercise,
+                repetitions: repetitions,
+                endedEarly: true,
+                id: id,
+                completedAt: completedAt,
+              );
+      int sent() => MotionSessionRecord.fromJson(
+        server.rows['motion_sessions']!.single['record']
+            as Map<String, dynamic>,
+      ).completedRepetitions;
+
+      test('reach the account at the end, once', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(server.rows['motion_sessions'], isNull);
+        final id = history.entries.single.id;
+        expect(server.rows['recovery_sessions']!.single['id'], id);
+
+        await keeper.finish(counted(5));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(singleton.pendingMutationCount, 0);
+        expect(server.rows['motion_sessions']!.single['id'], id);
+        expect(sent(), 5);
+        expect(server.rows['recovery_sessions'], hasLength(1));
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries.single.completedRepetitions, 5);
+        expect(singleton.recoverySessions, hasLength(1));
+      });
+
+      test('reach it with a load when the end never comes', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        expect(await singleton.loadUser(), isTrue);
+        await singleton.syncPendingMutations();
+        expect(sent(), 2);
+
+        // The end replaces what a load during the pause has sent.
+        await keeper.finish(counted(4));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(sent(), 4);
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries.single.completedRepetitions, 4);
+      });
+
+      test('do not come back once it was discarded', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        expect(await singleton.loadUser(), isTrue);
+        await singleton.syncPendingMutations();
+        expect(server.rows['motion_sessions'], hasLength(1));
+
+        await keeper.discard();
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries, isEmpty);
+        expect(singleton.recoverySessions, isEmpty);
+        expect(server.rows['motion_sessions'] ?? const [], isEmpty);
+        expect(server.rows['recovery_sessions'] ?? const [], isEmpty);
+      });
+    });
 
     test('without a session reach the account later', () async {
       expect(await signIn(), isTrue);

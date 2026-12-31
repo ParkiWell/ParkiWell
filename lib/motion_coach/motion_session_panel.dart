@@ -228,11 +228,69 @@ class MotionBigNumber extends StatelessWidget {
   /// One more line for someone near the phone.
   final String? note;
 
+  /// Below this height, there is room for one line under the number.
+  static const double _low = 150;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: !MotionSpokenAloud.of(context),
+    container: true,
+    label: <String>[countOf(value, target), ?note].join('. '),
+    excludeSemantics: true,
+    child: LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final TextStyle words = Theme.of(context).textTheme.headlineLarge!
+            .copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            );
+        final bool isLow = box.maxHeight < _low;
+        final String? note = this.note;
+        // These words are large to begin with. They do not grow with the text
+        // size, because they would take the height from the number.
+        Widget line(String text, double size) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            textScaler: TextScaler.noScaling,
+            style: words.copyWith(fontSize: size),
+          ),
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Flexible(
+              child: FittedBox(
+                alignment: AlignmentDirectional.bottomStart,
+                child: _Digits(value: value, target: target),
+              ),
+            ),
+            SizedBox(height: isLow ? 6 : 10),
+            if (note == null || !isLow)
+              line(
+                repetitionCount(target).substring('$target '.length),
+                isLow ? 24 : 32,
+              ),
+            if (note != null) line(note, 20),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// "2 of 5", which its parent scales to the space it has.
+class _Digits extends StatelessWidget {
+  const _Digits({required this.value, required this.target});
+
+  final int value;
+  final int target;
+
   @override
   Widget build(BuildContext context) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    final bool still = MediaQuery.disableAnimationsOf(context);
-    final TextStyle digits = theme.displayLarge!.copyWith(
+    final TextStyle digits = Theme.of(context).textTheme.displayLarge!.copyWith(
       color: Colors.white,
       fontSize: 200,
       // Digits fill about seven tenths of their line.
@@ -241,82 +299,37 @@ class MotionBigNumber extends StatelessWidget {
       letterSpacing: -4,
       fontWeight: FontWeight.w900,
     );
-    return Semantics(
-      liveRegion: !MotionSpokenAloud.of(context),
-      container: true,
-      label: <String>[countOf(value, target), ?note].join('. '),
-      excludeSemantics: true,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Flexible(
-            child: FittedBox(
-              alignment: AlignmentDirectional.bottomStart,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  AnimatedSwitcher(
-                    duration: Duration(milliseconds: still ? 0 : 260),
-                    switchInCurve: Curves.easeOutBack,
-                    transitionBuilder:
-                        (Widget child, Animation<double> animation) =>
-                            ScaleTransition(
-                              scale: Tween<double>(
-                                begin: 0.6,
-                                end: 1,
-                              ).animate(animation),
-                              child: FadeTransition(
-                                opacity: animation,
-                                child: child,
-                              ),
-                            ),
-                    child: Text(
-                      '$value',
-                      key: ValueKey<int>(value),
-                      textScaler: TextScaler.noScaling,
-                      style: digits,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    'of $target',
-                    textScaler: TextScaler.noScaling,
-                    style: digits.copyWith(
-                      fontSize: 70,
-                      letterSpacing: -1,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        AnimatedSwitcher(
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 260,
           ),
-          const SizedBox(height: 10),
-          // One line each, so that the number keeps its size.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              repetitionCount(target).substring('$target '.length),
-              style: theme.headlineLarge!.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
+          switchInCurve: Curves.easeOutBack,
+          transitionBuilder: (Widget child, Animation<double> animation) =>
+              ScaleTransition(
+                scale: Tween<double>(begin: 0.6, end: 1).animate(animation),
+                child: FadeTransition(opacity: animation, child: child),
               ),
-            ),
+          child: Text(
+            '$value',
+            key: ValueKey<int>(value),
+            textScaler: TextScaler.noScaling,
+            style: digits,
           ),
-          if (note case final String note)
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                note,
-                style: theme.titleSmall!.copyWith(
-                  color: Colors.white.withValues(alpha: 0.9),
-                ),
-              ),
-            ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          'of $target',
+          textScaler: TextScaler.noScaling,
+          style: digits.copyWith(
+            fontSize: 70,
+            letterSpacing: -1,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
     );
   }
 }

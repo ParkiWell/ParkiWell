@@ -157,7 +157,11 @@ class MotionSessionKeeper {
     _kept = 0;
     try {
       await history.removeById(_id);
-      if (onLogged == null) await Singleton().deleteRecoverySessionById(_id);
+      if (onLogged != null) return;
+      // The account can have it already, because a load sends every result that
+      // the account does not know.
+      await Singleton().deleteMotionSession(_id);
+      await Singleton().deleteRecoverySessionById(_id);
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Session was not discarded', error, stackTrace);
     }
