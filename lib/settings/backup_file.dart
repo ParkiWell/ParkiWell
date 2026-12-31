@@ -33,7 +33,7 @@ Future<void> saveBackupFile(BuildContext context) async {
       ]),
       DialogList('Not included:', [
         'Your photo',
-        'Health priorities and app settings',
+        'Your focus areas and app settings',
       ]),
       StatusCard(
         title: "This file isn't encrypted",

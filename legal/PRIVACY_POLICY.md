@@ -23,11 +23,11 @@ ParkiWell stores the following on your device, whether or not you have an accoun
 
 - **Health records:** symptoms (including ones that you name) with their severity, times, and notes, medications with their dose details and schedules, doses marked as taken or skipped with their date and time, practice sessions (including the name of another movement that you type, such as a walk), and weekly goals.
 - **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and written feedback. The app keeps your latest 1,000 sessions on your device.
-- **Profile and settings:** your name, an optional profile photo, health priorities, reminders, and preferences.
+- **Profile and settings:** your name, an optional profile photo, focus areas, reminders, and preferences.
 - **Community drafts:** a post or comment that you have not sent yet. Drafts are encrypted. They are removed when you send or delete them, and when you sign out.
 - **An unfinished symptom entry:** what you had filled in when the app went to the background, so that you can finish it later. It is encrypted. It is removed when you continue it or start a new entry instead, and when you sign out.
 
-Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your health priorities, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Profile, under "Medication reminders", and are not encrypted by ParkiWell either.
+Health records and Motion Coach results are encrypted with a key that is kept in your device's secure storage. Your profile photo and some settings, such as your focus areas, are not encrypted by ParkiWell. They are protected by the device's own security. On Android, scheduled reminders include the medication name, unless you hide medication names in Profile, under "Medication reminders", and are not encrypted by ParkiWell either.
 
 **Camera and recordings.** Motion Coach estimates body positions from camera images as you move, and then discards the images and positions. A single exercise is also recorded on your device so that you can review it with your report. ParkiWell deletes the recording when you close the report. Routines are not recorded. If you record yourself during a practice session, ParkiWell deletes the video when you leave the page. ParkiWell never deletes a video that you choose from your photo library. If you share or save a video yourself, the copy is outside our control.
 
@@ -46,7 +46,7 @@ If you create an account, we collect and store:
 - **Community activity:** posts, comments, likes, reports, the members you block, and your alias.
 - **Consent records:** what you agreed to, in which version, and when.
 
-Your profile photo, weekly goals, and health priorities are not sent to your account. The name of a custom symptom is sent only with the entries that use it.
+Your profile photo, weekly goals, and focus areas are not sent to your account. The name of a custom symptom is sent only with the entries that use it.
 
 ## 5. Information collected automatically
 
