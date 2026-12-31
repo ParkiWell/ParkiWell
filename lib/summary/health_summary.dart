@@ -72,6 +72,10 @@ String monthAndDay(DateTime day) =>
 /// "December 30, 2026".
 String longDate(DateTime day) => '${monthAndDay(day)}, ${day.year}';
 
+/// "Dec 30, 2026".
+String shortDateWithYear(DateTime day) =>
+    '${logMonthNames[day.month - 1].substring(0, 3)} ${day.day}, ${day.year}';
+
 /// How severe a symptom was. The three kinds never mix in a count.
 sealed class SummarySeverity {
   const SummarySeverity();

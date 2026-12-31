@@ -369,7 +369,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
           ),
           child: Semantics(
             header: true,
-            child: Text(
+            child: WholeWordText(
               text,
               style: level <= 2
                   ? Theme.of(context).textTheme.titleLarge
@@ -380,7 +380,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       case SummaryText(:final text, :final isStrong):
         yield (context) => Padding(
           padding: const EdgeInsets.only(bottom: AppSpace.s2),
-          child: Text(
+          child: WholeWordText(
             text,
             style: isStrong
                 ? Theme.of(context).textTheme.titleSmall
@@ -415,14 +415,14 @@ class _RowGroup extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(row.cells.first.text, style: textTheme.titleSmall),
+            WholeWordText(row.cells.first.text, style: textTheme.titleSmall),
             const SizedBox(height: AppSpace.s1),
             for (final (index, cell) in row.cells.indexed)
               if (index > 0 && cell.text.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: large
-                      ? Text(
+                      ? WholeWordText(
                           '${columns[index].label}: ${cell.text}',
                           style: textTheme.bodyMedium,
                         )

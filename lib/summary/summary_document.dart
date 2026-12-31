@@ -126,7 +126,9 @@ class _Words {
   Iterable<SummaryBlock> _head() sync* {
     yield const SummaryHeading('ParkiWell health summary', level: 1);
     yield SummaryText(summary.period.label, isStrong: true);
-    if (summary.name case final name?) yield SummaryText('Name: $name');
+    if (summary.name case final name?) {
+      yield SummaryText('Name: ${_shortened(name)}');
+    }
     yield SummaryText(
       'Created on ${longDate(summary.createdAt)}',
       isSoft: true,
@@ -295,7 +297,7 @@ class _Words {
     // year in the row.
     String moment(DateTime at) => summary.period.isOneYear
         ? _moment(at)
-        : '${_day(at).substring(5)}, ${at.year}, ${summary.clock(at)}';
+        : '${shortDateWithYear(at)}, ${summary.clock(at)}';
     yield SummaryTable(
       columns: const [
         SummaryColumn.fixed('Date', 126),
@@ -526,7 +528,7 @@ class _Words {
 
   /// How much of a cell stands in one row, in letters. A restored record can
   /// hold ten thousand of them, and a row cannot continue on the next page.
-  static const int _longestCell = 400;
+  static const int _longestCell = 340;
 
   /// About how many letters a line of the narrowest such column has.
   static const int _lineLength = 24;
@@ -585,7 +587,7 @@ class _Words {
     return parts..add(text.substring(start).trim());
   }
 
-  /// A name for the head of a narrow column, which every page repeats.
+  /// A name for a place that has no second row for the rest of it.
   static String _shortened(String name) {
     const longest = 80;
     if (name.length <= longest) return name;

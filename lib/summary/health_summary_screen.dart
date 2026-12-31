@@ -257,12 +257,12 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
               FilterBar(
                 first: FilterField(
                   label: 'First day',
-                  value: longDate(_period.from),
+                  value: shortDateWithYear(_period.from),
                   onTap: () => _chooseDay(isFirst: true),
                 ),
                 second: FilterField(
                   label: 'Last day',
-                  value: longDate(_period.to),
+                  value: shortDateWithYear(_period.to),
                   onTap: () => _chooseDay(isFirst: false),
                 ),
               )
