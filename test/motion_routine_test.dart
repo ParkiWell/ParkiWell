@@ -696,7 +696,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Routine results'), findsOneWidget);
       expect(
-        find.textContaining('no repetitions were counted'),
+        find.textContaining("didn't count any repetitions"),
         findsOneWidget,
       );
       expect(history.entries, isEmpty);

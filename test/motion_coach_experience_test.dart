@@ -171,8 +171,11 @@ void main() {
     );
     // An earlier version stored only the exercises that were reached, so the
     // page does not say how many there were.
-    expect(find.text('1 exercise done\n3 repetitions'), findsOneWidget);
-    expect(find.text('You ended the routine early.'), findsOneWidget);
+    expect(find.text('3 repetitions completed'), findsOneWidget);
+    expect(
+      find.text('1 exercise completed. Your results are saved on this device.'),
+      findsOneWidget,
+    );
     expect(find.text('Done').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

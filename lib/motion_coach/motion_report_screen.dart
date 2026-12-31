@@ -7,6 +7,7 @@ import '../services/app_logger.dart';
 import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
+import 'motion_coach_session.dart' show MotionBodyPart;
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
@@ -138,7 +139,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         state == _playbackFor ||
         player == null ||
         state.video == null ||
-        !state.report.hasMeasurements) {
+        state.report.repetitions.isEmpty) {
       return;
     }
     _playback?.dispose();
@@ -149,9 +150,12 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       player: player,
       track: MotionReportTrack(state.video!.samples),
       repetitions: state.report.repetitions,
+      guideRepetition: Duration(
+        milliseconds: (1000 * state.result.comparison.reference.tempoS).round(),
+      ),
     );
     unawaited(playback.prepare());
-    unawaited(playback.loadGuide(_controller.library, _tools.openPlayer));
+    unawaited(playback.loadGuide(_tools.openPlayer));
   }
 
   Future<void> _moveStill() async {
@@ -199,10 +203,9 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         context,
         title: 'Cancel movement analysis?',
         message: widget.request.countedRepetitions == 0
-            ? 'Your recording will be deleted, and the report will not be '
-                  'created.'
-            : 'Your recording will be deleted, and the report will not be '
-                  'created. The session stays in your practice history.',
+            ? "Your recording will be deleted, and you won't get a report."
+            : "Your recording will be deleted, and you won't get a report. "
+                  'The session will stay in your practice history.',
         primary: const DialogChoice<bool>(
           'Cancel and delete',
           true,
@@ -288,6 +291,16 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     );
   }
 
+  /// The same exercise with the figure and the voice, for someone whom the
+  /// camera could not count.
+  MotionReportAction? get _withoutCamera => widget.request.fromCoach
+      ? (
+          label: 'Practice without the camera',
+          onPressed: () =>
+              practiceWithoutCamera(context, widget.request.exercise),
+        )
+      : null;
+
   /// The way forward after a video that gave no feedback: another video for
   /// someone who chose one, and another try for someone who recorded.
   MotionReportAction get _another => widget.request.fromCoach
@@ -308,19 +321,19 @@ class _MotionReportScreenState extends State<MotionReportScreen>
             failure == MotionVideoFailure.cancelled);
     final (:String title, :String body) = videoFailureCopy(
       failure,
+      exercise: widget.request.exercise,
       recorded: widget.request.fromCoach,
       deletesVideo: _deletesRecording,
     );
     return MotionReportProblem(
       exercise: widget.request.exercise,
-      library: widget.library,
       title: title,
       explanation: body,
       showFraming: failure == MotionVideoFailure.noPersonFound,
       primary: canRetry
           ? (label: 'Try again', onPressed: _controller.start)
           : _another,
-      secondary: canRetry ? _another : null,
+      secondary: canRetry ? _another : _withoutCamera,
       countedRepetitions: _controller.isSaved
           ? widget.request.countedRepetitions
           : 0,
@@ -334,14 +347,24 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     final MotionExerciseDefinition? likely = findMotionExercise(
       report.likelyExerciseId,
     );
+    final String? framing = different
+        ? null
+        : framingAdvice(state.framingProblem, state.exercise);
     return MotionReportProblem(
       exercise: state.exercise,
-      library: widget.library,
       title: report.headline,
-      explanation: report.overview.text,
+      explanation: switch (state.hiddenPart) {
+        final MotionBodyPart part
+            when report.confidence == ConfidenceLevel.insufficient =>
+          "The camera couldn't see ${missedPart(part)} well enough.",
+        _ => report.overview.text,
+      },
       advice: <String>[
-        if (!different) ?framingAdvice(state.framingProblem),
-        for (final ReportSection section in report.sections) section.text,
+        ?framing,
+        // The report's own advice about the camera is the general one.
+        if (framing == null ||
+            report.confidence != ConfidenceLevel.insufficient)
+          for (final ReportSection section in report.sections) section.text,
       ],
       notes: _notes(state, framing: false),
       showFraming: !different,
@@ -351,7 +374,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
               label: 'Compare with ${wordingFor(likely.exerciseId).plural}',
               onPressed: () => unawaited(_controller.compareWith(likely)),
             ),
-      secondary: likely == null ? null : _another,
+      secondary: likely == null ? _withoutCamera : _another,
       countedRepetitions: _controller.isSaved
           ? widget.request.countedRepetitions
           : 0,
@@ -370,7 +393,6 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       comparison: state.result.comparison,
       playback: _playback,
       exercise: state.exercise,
-      guidePose: _controller.library.guidePoses?[state.exercise.exerciseId],
       poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
       onShare: _onShare,
@@ -388,34 +410,25 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   List<String> _notes(MotionReportReady state, {required bool framing}) =>
       <String>[
         if (state.video == null)
-          'This session has no video. The report uses the measurements from '
-              'the live session.'
+          "There's no video for this session, so this report is based on "
+              'measurements from the live session.'
         else if (_playerFailed)
-          "This device can't play the video, so there is no video comparison.",
+          "This device can't play the video, so there's no side-by-side "
+              'comparison.',
         if (state.video?.otherPeopleVisible ?? false)
-          'Another person appeared in the video. Motion Coach analyzed the '
-              'person who was most prominent and in view the longest.',
+          'Someone else appeared in the video. Motion Coach followed the '
+              'person who was most visible for the longest time.',
         if (state.video?.trimmed ?? false)
-          'Only the first ${MotionVideoAnalyzer.maximumDuration.inMinutes} '
-              'minutes of the video were analyzed.',
-        if (_countNote(state) case final String note) note,
+          'Motion Coach analyzed only the first '
+              '${MotionVideoAnalyzer.maximumDuration.inMinutes} minutes of the '
+              'video.',
         // Advice about the camera helps only when it saw too little.
         if (framing &&
             state.result.reasonCodes.contains(
               ReasonCode.lowRequiredLandmarkCoverage.serialized,
             ))
-          ?framingAdvice(state.framingProblem),
+          ?framingAdvice(state.framingProblem, state.exercise),
       ];
-
-  /// Explains a count that is higher than the one the person saw while moving.
-  String? _countNote(MotionReportReady state) {
-    final int live = widget.request.countedRepetitions;
-    final int measured = state.report.repetitions.length;
-    return live == 0 || measured <= live
-        ? null
-        : 'The recording shows $measured repetitions. The live session counted '
-              '$live.';
-  }
 }
 
 /// An earlier report, opened from the history.
@@ -445,7 +458,7 @@ class StoredMotionReportScreen extends StatelessWidget {
         onPractice: exercise == null
             ? null
             : () => practiceAgain(context, exercise, history: history),
-        caption: 'Videos are not kept, so this report has no video comparison.',
+        caption: "Videos aren't kept, so this report has none.",
         onDelete: () async {
           final bool deleted = await confirmDeleteReport(
             context,

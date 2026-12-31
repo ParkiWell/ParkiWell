@@ -7,6 +7,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_controller.dart';
 import 'motion_session_history.dart';
@@ -43,7 +44,7 @@ class MotionReportActions extends StatelessWidget {
           StatusCard(
             title: 'Report not saved',
             lines: const <String>[
-              "This report couldn't be saved on this device. It will be lost "
+              "This report couldn't be saved on this device. You'll lose it "
                   'when you leave this page.',
             ],
             tone: StatusTone.attention,
@@ -118,6 +119,19 @@ void practiceAgain(
     exercise,
     library: library,
     history: history,
+  );
+}
+
+/// Close the report, then open the exercise with the figure and the voice.
+void practiceWithoutCamera(
+  BuildContext context,
+  MotionExerciseDefinition exercise,
+) {
+  final NavigatorState navigator = Navigator.of(context)..pop();
+  navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => MotionManualPage(exercise: exercise),
+    ),
   );
 }
 

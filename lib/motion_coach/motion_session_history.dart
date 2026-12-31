@@ -377,6 +377,36 @@ class MotionSessionHistory extends ChangeNotifier {
                 step.medianRomPctOfReference! / 100,
       ].take(5).toList(growable: false);
 
+  /// The latest [limit] sessions before [record] with a repetition of
+  /// [exerciseId], newest first. A range is missing where another engine version
+  /// measured it differently.
+  List<EarlierSession> sessionsBefore(
+    MotionSessionRecord record,
+    String exerciseId, {
+    int limit = 3,
+  }) => <EarlierSession>[
+    for (final MotionSessionRecord entry
+        in _entries
+            .where(
+              (entry) =>
+                  entry.completedAt.isBefore(record.completedAt) &&
+                  entry.repetitionsOf(exerciseId) > 0,
+            )
+            .take(limit))
+      (
+        record: entry,
+        repetitions: entry.repetitionsOf(exerciseId),
+        rangePercent: _measuresAlike(entry.engineVersion, record.engineVersion)
+            ? entry.steps
+                  .where((step) => step.exerciseId == exerciseId)
+                  .map((step) => step.medianRomPctOfReference)
+                  .nonNulls
+                  .firstOrNull
+                  ?.round()
+            : null,
+      ),
+  ];
+
   /// The score of the session before [record], or null.
   ///
   /// For a routine it is the last completed session of the same routine, and
@@ -520,6 +550,14 @@ typedef ExercisePractice = ({
   int sessions,
   int repetitions,
   DateTime? last,
+});
+
+/// What a report shows of an earlier session: the median range as a percentage
+/// of the guide's, when it is known.
+typedef EarlierSession = ({
+  MotionSessionRecord record,
+  int repetitions,
+  int? rangePercent,
 });
 
 enum RangeChange { similar, larger, smaller }

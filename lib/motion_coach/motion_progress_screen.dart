@@ -244,9 +244,9 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   static String? _limitNote(int count) {
     const int limit = MotionSessionHistory.maximumEntries;
     if (count < limit - 50) return null;
-    return 'This device keeps your latest $limit sessions and removes the '
-        'oldest ones after that. To keep a copy of them, export a backup file '
-        'in Profile, under Backup and data.';
+    return 'This device keeps your latest $limit sessions and removes older '
+        'ones. To keep a copy, export a backup file in Profile, under Backup '
+        'and data.';
   }
 }
 
@@ -332,9 +332,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => PageScroll(
     child: EmptyState(
       title: 'No results yet',
-      body:
-          'Complete an exercise with Motion Coach to see your score and '
-          'report here.',
+      body: 'Complete an exercise with Motion Coach to see your results here.',
       actionLabel: 'Choose an exercise',
       onAction: () => Navigator.of(context).maybePop(),
     ),

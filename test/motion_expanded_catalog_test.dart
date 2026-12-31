@@ -83,7 +83,7 @@ void main() {
           ),
           isTrue,
         );
-        expect(step.evidenceStatements, isNotEmpty);
+        expect(step.medianRomPctOfReference, greaterThan(0));
         if (exercise.engineSpec.laterality == ExerciseLaterality.alternating) {
           expect(step.repetitions.map((rep) => rep.side).toSet(), {
             'left',

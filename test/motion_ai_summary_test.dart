@@ -103,7 +103,10 @@ void main() {
     expect(requests, 1);
     expect(find.text('Session summary'), findsOneWidget);
     expect(find.text('AI summary'), findsNothing);
-    expect(find.textContaining('was not written by AI'), findsOneWidget);
+    expect(
+      find.textContaining("There's no AI summary for this session"),
+      findsOneWidget,
+    );
     expect(
       find.text('You completed 8 of 10 planned repetitions.'),
       findsOneWidget,
@@ -183,13 +186,13 @@ void main() {
   });
 
   group('measuredSessionSummary', () {
-    test('names the closest and least close measure of an exercise', () {
+    test('names the measure of an exercise that was closest to the guide', () {
       expect(
         measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
         <String>[
           'You completed 8 of 10 planned repetitions.',
-          'Sit to stand: Smoothness matched the reference movement most '
-              'closely (91/100). Pace matched it least closely (72/100).',
+          'In sit-to-stands, your smoothness was closest to the guide '
+              '(91/100).',
         ],
       );
     });
@@ -225,8 +228,7 @@ void main() {
         summary(MotionStepStatus.endedEarly, <String>[reasonLowCoverage]),
         <String>[
           count,
-          "The camera couldn't see you well enough to measure this exercise: "
-              'Sit to stand.',
+          "The camera couldn't see you well enough to measure sit-to-stands.",
         ],
       );
       expect(

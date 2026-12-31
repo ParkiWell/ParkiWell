@@ -5,6 +5,7 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
@@ -19,15 +20,18 @@ import 'motion_pose_compare.dart';
 import 'motion_report_actions.dart';
 import 'motion_report_compare.dart';
 import 'motion_report_evidence.dart';
+import 'motion_report_launcher.dart';
+import 'motion_report_measures.dart';
 import 'motion_report_playback.dart';
 import 'motion_report_repetitions.dart';
 import 'motion_score.dart';
 import 'motion_session_history.dart';
 
-/// The report on one exercise. It leads with what the person did. How far to
-/// trust the measurements follows only when they are limited, then one
-/// observation, one optional suggestion, and the video. The measurements and
-/// the match score are in closed rows under "Details".
+/// The report on one exercise, in the order of the questions that a person has:
+/// what they completed, how it went, what stood out, what they could try next,
+/// how it looked beside the guide, and how it was before. The remaining
+/// measurements and the match score are in closed rows under "Details". A block
+/// without content is absent.
 ///
 /// It serves a video that was just checked, where [playback] is set, and an
 /// earlier result from the history, where the video no longer exists.
@@ -42,7 +46,6 @@ class MotionReportPage extends StatefulWidget {
     this.comparison,
     this.playback,
     this.exercise,
-    this.guidePose,
     this.poseAt,
     this.notes = const <String>[],
     this.onShare,
@@ -63,10 +66,9 @@ class MotionReportPage extends StatefulWidget {
   final MovementComparison? comparison;
   final MotionReportPlayback? playback;
 
-  /// With [guidePose] and [poseAt], shows the main focus point as a picture.
-  /// A stored report has none, because poses are never kept.
+  /// With [poseAt], shows the main focus point as a picture. A stored report has
+  /// neither, because poses are never kept.
   final MotionExerciseDefinition? exercise;
-  final List<Offset>? guidePose;
   final List<Offset>? Function(int atMs)? poseAt;
 
   /// Facts about the video that affect how far to trust the result.
@@ -85,6 +87,15 @@ class MotionReportPage extends StatefulWidget {
 
 class _MotionReportPageState extends State<MotionReportPage> {
   final GlobalKey _compare = GlobalKey();
+  late ReportFindings _findings = ReportFindings(widget.report);
+
+  @override
+  void didUpdateWidget(MotionReportPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.report != widget.report) {
+      _findings = ReportFindings(widget.report);
+    }
+  }
 
   /// Play a repetition and bring the videos into view.
   void _show(int index) {
@@ -103,27 +114,29 @@ class _MotionReportPageState extends State<MotionReportPage> {
     unawaited(playback.showRepetition(index));
   }
 
+  void _openEarlier(MotionSessionRecord record) {
+    HapticUtils.lightImpact();
+    unawaited(widget.playback?.pause());
+    unawaited(openStoredSession(context, record, history: widget.history));
+  }
+
+  /// The person at the peak of the repetition that shows [focus], over the
+  /// guide. Null where a picture from the front would show no difference.
   Widget? _pictureOf(ReportFocus? focus) {
     final MotionExerciseDefinition? exercise = widget.exercise;
     final MovementComparison? comparison = widget.comparison;
-    final List<Offset>? guide = widget.guidePose;
     if (focus == null ||
         exercise == null ||
         comparison == null ||
-        guide == null ||
         !poseShowsFocus(focus)) {
       return null;
     }
     final int? index = repetitionShowing(focus, comparison);
     if (index == null) return null;
-    final List<Offset>? you = widget.poseAt?.call(
-      comparison.repetitions[index].peakMs,
-    );
-    if (you == null) return null;
-    final int number = comparison.repetitions[index].index;
-    final String caption =
-        'Repetition $number at its farthest point.'
-        '${posesDiffer(you: you, guide: guide, exercise: exercise) ? ' The arrows point to the reference.' : ''}';
+    final RepetitionComparison rep = comparison.repetitions[index];
+    final List<Offset>? you = widget.poseAt?.call(rep.peakMs);
+    final List<Offset>? guide = you == null ? null : guideToShow(exercise, you);
+    if (you == null || guide == null) return null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -134,24 +147,29 @@ class _MotionReportPageState extends State<MotionReportPage> {
               you: you,
               guide: guide,
               exercise: exercise,
-              guideLabel: 'Reference',
             ),
           ),
         ),
         const SizedBox(height: AppSpace.s2),
-        Text(caption, style: Theme.of(context).textTheme.bodyMedium),
+        Text(
+          'Repetition ${rep.index} at the peak of the movement. The arrows '
+          "point to the guide's position.",
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
     final SessionReport report = widget.report;
     final MotionReportPlayback? playback = widget.playback;
     final MovementComparison? comparison = widget.comparison;
-    final ReportFocus? focus = report.focusPoints.firstOrNull;
-    final (String title, String text)? observation = _observation(report);
-    const Widget gap = SizedBox(height: AppSpace.section);
+    final ReportFocus? focus = _findings.focus;
+    final List<MotionMeasure> noticed = _findings.noticed;
+    final String? change = _change;
+    final String exerciseId = widget.record.steps.first.exerciseId;
     return AppPage(
       title: 'Exercise report',
       body: MotionScreenScroll(
@@ -170,81 +188,117 @@ class _MotionReportPageState extends State<MotionReportPage> {
               ...widget.notes,
             ])
               MotionReportNote(note),
-            if (observation != null) ...<Widget>[
-              gap,
-              SectionHeading(title: observation.$1),
-              const SizedBox(height: AppSpace.heading),
-              Text(
-                observation.$2,
-                style: Theme.of(context).textTheme.bodyLarge,
+            if (change != null || _findings.main.isNotEmpty)
+              _Block(
+                title: 'How it went',
+                children: <Widget>[
+                  if (change != null) Text(change, style: text.bodyLarge),
+                  if (change != null && _findings.main.isNotEmpty)
+                    const SizedBox(height: AppSpace.s6),
+                  MotionMeasures(_findings.main),
+                  if (report.provenance != ReferenceProvenance.measuredFootage)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.s4),
+                      child: Text(
+                        'The guide for this exercise is an estimate.',
+                        style: text.bodyMedium,
+                      ),
+                    ),
+                ],
               ),
-            ],
+            if (noticed.isNotEmpty)
+              _Block(
+                title: 'What Motion Coach noticed',
+                children: <Widget>[
+                  for (final (int index, MotionMeasure measure)
+                      in noticed.indexed) ...<Widget>[
+                    if (index > 0) const SizedBox(height: AppSpace.s4),
+                    // A sentence names its subject. Values alone do not.
+                    MotionMeasureView(measure, showTitle: measure.text.isEmpty),
+                  ],
+                ],
+              ),
             // Limited data cannot show that nothing needs to change, and the
             // note above already gives the reason.
-            if (focus != null ||
-                report.confidence == ConfidenceLevel.high) ...<Widget>[
-              gap,
-              _Suggestion(
-                focus: focus,
-                picture: _pictureOf(focus),
-                repetition:
-                    focus == null || playback == null || comparison == null
-                    ? null
-                    : repetitionShowing(focus, comparison),
-                onShow: _show,
+            if (focus != null || report.confidence == ConfidenceLevel.high)
+              _Block(
+                title: 'For next time',
+                children: <Widget>[
+                  _Suggestion(
+                    advice: _advice,
+                    picture: _pictureOf(focus),
+                    repetition:
+                        focus == null || playback == null || comparison == null
+                        ? null
+                        : repetitionShowing(focus, comparison),
+                    onShow: _show,
+                  ),
+                ],
               ),
-            ],
-            if (playback != null || widget.onShare != null) ...<Widget>[
-              gap,
-              KeyedSubtree(
+            if (playback != null || widget.onShare != null)
+              _Block(
                 key: _compare,
-                child: _Video(playback: playback, onShare: widget.onShare),
+                title: playback == null
+                    ? 'Your video'
+                    : 'Compare with the guide',
+                children: <Widget>[
+                  _Video(playback: playback, onShare: widget.onShare),
+                ],
               ),
-            ],
-            gap,
-            const SectionHeading(title: 'Details'),
-            const SizedBox(height: AppSpace.heading),
-            GroupedSection(
+            ListenableBuilder(
+              listenable: widget.history,
+              builder: (BuildContext context, _) => _Earlier(
+                sessions: widget.history.sessionsBefore(
+                  widget.record,
+                  exerciseId,
+                ),
+                onOpen: _openEarlier,
+              ),
+            ),
+            _Block(
+              title: 'Details',
               children: <Widget>[
-                MotionDisclosure.titled(
-                  'Repetitions',
-                  child: MotionReportRepetitions(
-                    report: report,
-                    current: playback?.current,
-                    onShow: playback == null ? null : _show,
-                  ),
-                ),
-                if (_measurements(report, observation)
-                    case final List<(String, String)> rows when rows.isNotEmpty)
-                  MotionDisclosure.titled(
-                    'Measurements',
-                    child: MotionFacts(rows),
-                  ),
-                MotionDisclosure.titled(
-                  'Movement match score',
-                  child: MotionScoreDetails(
-                    score: widget.record.overallScore,
-                    isApproximate: report.confidence != ConfidenceLevel.high,
-                    hasMeasuredReference:
-                        report.provenance ==
-                        ReferenceProvenance.measuredFootage,
-                    previous: widget.history.resultBefore(widget.record),
-                  ),
-                ),
-                MotionDisclosure.titled(
-                  'About these results',
-                  child: _About(report: report),
+                GroupedSection(
+                  children: <Widget>[
+                    MotionDisclosure.titled(
+                      'Repetitions',
+                      child: MotionReportRepetitions(
+                        report: report,
+                        current: playback?.current,
+                        onShow: playback == null ? null : _show,
+                      ),
+                    ),
+                    if (_findings.others.isNotEmpty)
+                      MotionDisclosure.titled(
+                        'More measurements',
+                        child: MotionMeasures(_findings.others),
+                      ),
+                    MotionDisclosure.titled(
+                      'Match score',
+                      child: MotionScoreDetails(
+                        score: widget.record.overallScore,
+                        isApproximate:
+                            report.confidence != ConfidenceLevel.high,
+                        hasMeasuredReference:
+                            report.provenance ==
+                            ReferenceProvenance.measuredFootage,
+                        previous: widget.history.resultBefore(widget.record),
+                      ),
+                    ),
+                    MotionDisclosure.titled(
+                      'About these results',
+                      child: _About(report: report),
+                    ),
+                  ],
                 ),
               ],
             ),
-            gap,
+            const SizedBox(height: AppSpace.section),
             widget.actions,
             const SizedBox(height: AppSpace.s6),
             Text(
-              'These results are not a diagnosis. Move within a comfortable '
-              'range, and stop if you feel pain, dizziness, or shortness of '
-              'breath.',
-              style: Theme.of(context).textTheme.bodySmall,
+              'These results are not a diagnosis. $comfortSentence',
+              style: text.bodySmall,
             ),
           ],
         ),
@@ -252,16 +306,32 @@ class _MotionReportPageState extends State<MotionReportPage> {
     );
   }
 
+  /// The one thing to try next. "A little higher" beside half of the guide's
+  /// range needs a word on why it asks for no more.
+  String get _advice => switch (_findings.focus) {
+    null =>
+      'No suggestions this time. Keep doing it the way you did today, as long '
+          'as it feels comfortable.',
+    ReportFocus(code: 'range', :final String tip) =>
+      "$tip A small increase is enough. You don't need to match the guide's "
+          'full range.',
+    ReportFocus(:final String tip) => tip,
+  };
+
   /// Why the results are limited, or null when they are not.
   String? _reliability(SessionReport report) {
     final int counted = widget.record.completedRepetitions;
+    if (report.uncompared.isNotEmpty) {
+      return uncomparedText(report.uncompared, counted: counted);
+    }
     final int measured = report.repetitions.length;
     if (measured < counted) {
       final Map<String, num> limits = <String, num>{
         for (final ReportSection section in report.sections)
           if (section.kind == ReportSectionKind.limits) ...section.evidence,
       };
-      return '$measured of $counted repetitions could be measured. '
+      return 'All $counted repetitions count. Motion Coach could compare '
+          '$measured of them with the guide. '
           '${leftOutReason(limits, count: counted - measured)}';
     }
     return report.confidence == ConfidenceLevel.high
@@ -269,45 +339,36 @@ class _MotionReportPageState extends State<MotionReportPage> {
         : report.confidenceReason;
   }
 
-  /// The one thing to say about this session: how it compares with the
-  /// person's own earlier ones, or else the first measurement of the report.
-  (String, String)? _observation(SessionReport report) {
+  /// How the session compares with the person's own earlier ones.
+  String? get _change {
+    final MotionSessionStep step = widget.record.steps.first;
     final RangeComparison? change = widget.history.rangeComparedWithEarlier(
       widget.record,
-      widget.record.steps.first,
+      step,
     );
-    if (change != null) {
-      return (
-        'Compared with your earlier sessions',
-        rangeChangeText(change, exercise: 'this exercise'),
-      );
-    }
-    const List<ReportSectionKind> order = <ReportSectionKind>[
-      ReportSectionKind.sequence,
-      ReportSectionKind.steadiness,
-      ReportSectionKind.range,
-      ReportSectionKind.timing,
-    ];
-    for (final ReportSectionKind kind in order) {
-      for (final ReportSection section in report.sections) {
-        if (section.kind == kind) return (section.title, section.text);
-      }
-    }
-    return null;
+    return change == null
+        ? null
+        : rangeChangeText(change, exercise: exercisePlural(step.exerciseId));
   }
+}
 
-  /// Everything else that was measured, without what the page already says.
-  static List<(String, String)> _measurements(
-    SessionReport report,
-    (String, String)? observation,
-  ) => <(String, String)>[
-    for (final ReportFocus focus in report.focusPoints.skip(1))
-      (focus.title, focus.suggestion),
-    for (final ReportSection section in report.sections)
-      if (section.kind != ReportSectionKind.limits &&
-          section.text != observation?.$2)
-        (section.title, section.text),
-  ];
+/// One question of the page with its answer.
+class _Block extends StatelessWidget {
+  const _Block({super.key, required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      const SizedBox(height: AppSpace.section),
+      SectionHeading(title: title),
+      const SizedBox(height: AppSpace.heading),
+      ...children,
+    ],
+  );
 }
 
 /// What the person did.
@@ -335,29 +396,57 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final num? seconds = report.overview.evidence['duration_s'];
-    final MotionSessionStep step = record.steps.first;
-    final MotionStepStatus? status = record.statusOf(step);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
           header: true,
-          child: WholeWordText(exercise, style: text.headlineLarge),
+          child: WholeWordText(
+            repetitionsCompleted(record.completedRepetitions),
+            style: text.headlineLarge,
+          ),
         ),
-        const SizedBox(height: AppSpace.s2),
-        MetadataLine(<String>[
-          repetitionsDone(step, status),
-          if (seconds != null) _duration(seconds.round()),
-        ], style: text.titleLarge),
-        if (shortfallText(status) case final String reason) ...<Widget>[
-          const SizedBox(height: AppSpace.s1),
-          Text(reason, style: text.bodyLarge),
-        ],
         const SizedBox(height: AppSpace.s1),
-        Text(recordTimeLabel(context, record), style: text.bodyMedium),
+        WholeWordText(exercise, style: text.titleLarge),
+        const SizedBox(height: AppSpace.s1),
+        MetadataLine(<String>[
+          recordTimeLabel(context, record),
+          if (seconds != null) _duration(seconds.round()),
+        ]),
       ],
     );
   }
+}
+
+/// The last sessions with the same exercise. A row opens the result of one.
+class _Earlier extends StatelessWidget {
+  const _Earlier({required this.sessions, required this.onOpen});
+
+  final List<EarlierSession> sessions;
+  final ValueChanged<MotionSessionRecord> onOpen;
+
+  @override
+  Widget build(BuildContext context) => sessions.isEmpty
+      ? const SizedBox.shrink()
+      : _Block(
+          title: 'Earlier results',
+          children: <Widget>[
+            GroupedSection(
+              children: <Widget>[
+                for (final EarlierSession session in sessions)
+                  GroupedRow(
+                    title: recordTimeLabel(context, session.record),
+                    subtitle: <String>[
+                      counted(session.repetitions, 'repetition'),
+                      if (session.rangePercent case final int percent)
+                        "$percent% of the guide's range",
+                    ].join(usesLargeText(context) ? '\n' : ' · '),
+                    onTap: () => onOpen(session.record),
+                  ),
+              ],
+            ),
+          ],
+        );
 }
 
 /// Subjects with what was measured about each.
@@ -416,84 +505,57 @@ class MotionReportNote extends StatelessWidget {
 /// The one optional thing to try next, with its picture.
 class _Suggestion extends StatelessWidget {
   const _Suggestion({
-    required this.focus,
+    required this.advice,
     required this.picture,
     required this.repetition,
     required this.onShow,
   });
 
-  /// Null when the measurements led to no suggestion.
-  final ReportFocus? focus;
+  final String advice;
   final Widget? picture;
 
-  /// Index of the repetition in the video that shows [focus].
+  /// Index of the repetition in the video that shows what the advice is about.
   final int? repetition;
   final ValueChanged<int> onShow;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final ReportFocus? focus = this.focus;
-    if (focus == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const SectionHeading(title: 'No adjustments suggested'),
-          const SizedBox(height: AppSpace.heading),
-          Text(
-            'If comfortable, continue with the same range of motion and pace.',
-            style: text.bodyLarge,
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const SectionHeading(title: 'Suggested focus'),
-        const SizedBox(height: AppSpace.heading),
-        DecoratedBox(
-          // A card with a button stands off the page.
-          decoration: repetition == null
-              ? surfaceDecoration(context)
-              : raisedDecoration(context),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpace.card),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(focus.title, style: text.headlineSmall),
-                if (picture case final Widget picture) ...<Widget>[
-                  const SizedBox(height: AppSpace.s4),
-                  picture,
-                  const SizedBox(height: AppSpace.s2),
-                ],
-                const SizedBox(height: AppSpace.s2),
-                Text(focus.suggestion, style: text.bodyLarge),
-                if (repetition case final int index)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s4),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: ModernButton(
-                        text: 'Review repetition ${index + 1}',
-                        icon: AppIcons.play,
-                        isOutlined: true,
-                        onPressed: () => onShow(index),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+    final Widget words = Text(advice, style: text.bodyLarge);
+    if (picture == null && repetition == null) return words;
+    return DecoratedBox(
+      // A card with a button stands off the page.
+      decoration: repetition == null
+          ? surfaceDecoration(context)
+          : raisedDecoration(context),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.card),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            words,
+            if (picture case final Widget picture) ...<Widget>[
+              const SizedBox(height: AppSpace.s4),
+              picture,
+            ],
+            if (repetition case final int index) ...<Widget>[
+              const SizedBox(height: AppSpace.s4),
+              ModernButton(
+                text: 'Watch repetition ${index + 1}',
+                icon: AppIcons.play,
+                isOutlined: true,
+                onPressed: () => onShow(index),
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-/// The video beside the reference, and the one chance to keep it. Going back
-/// deletes the file, so the offer stands where the video is.
+/// The video beside the guide, and the one chance to keep it. Going back deletes
+/// the file, so the offer stands where the video is.
 class _Video extends StatelessWidget {
   const _Video({required this.playback, required this.onShare});
 
@@ -504,10 +566,6 @@ class _Video extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      SectionHeading(
-        title: playback == null ? 'Your video' : 'Video comparison',
-      ),
-      const SizedBox(height: AppSpace.heading),
       if (playback case final MotionReportPlayback playback)
         MotionReportCompare(playback: playback),
       if (onShare case final ValueChanged<Rect?> onShare) ...<Widget>[

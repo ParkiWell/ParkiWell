@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart'
         combineScores,
         focusTexts,
         movementMatchScore,
+        presentSummaryText,
         reasonLowCoverage;
 import 'package:uuid/uuid.dart';
 
@@ -170,12 +171,19 @@ class MotionSessionRecord {
       isDateKnown: json['date_unknown'] != true,
       assessedSteps: steps.where((step) => step.assessed).length,
       totalSteps: (json['total_steps']! as num).toInt(),
-      strengths: List<String>.from(json['strengths']! as List<Object?>),
-      focusAreas: List<String>.from(json['focus_areas']! as List<Object?>),
+      strengths: _summary(json['strengths']),
+      focusAreas: _summary(json['focus_areas']),
       steps: steps,
       report: _reportFromJson(json['report']),
     );
   }
+
+  /// The stored sentences in the words of this version, so that the pages can
+  /// compare them with the ones of the engine.
+  static List<String> _summary(Object? json) => <String>[
+    for (final Object? line in json! as List<Object?>)
+      presentSummaryText(line! as String),
+  ];
 
   static const String _singlePrefix = 'check:';
 
@@ -525,37 +533,6 @@ class MotionSessionStep {
   double? get medianTempoSeconds => medianOf(<double>[
     for (final MotionSessionRep rep in repetitions) rep.tempoSeconds,
   ]);
-
-  /// Deterministic evidence sentences built only from engine measurements.
-  /// Wording stays neutral and observational; nothing here scores, praises,
-  /// or diagnoses, matching the engine's allowlisted-copy policy.
-  List<String> get evidenceStatements {
-    final List<String> statements = <String>[];
-    final String typical = repetitions.length == 1 ? '' : 'typical ';
-    final double? rom = medianRomPctOfReference;
-    if (rom != null) {
-      statements.add(
-        'Your ${typical}range of motion was ${rom.round()}% of the reference '
-        'range.',
-      );
-    }
-    final double? tempo = medianTempoSeconds;
-    if (tempo != null) {
-      statements.add(
-        '${typical.isEmpty ? 'The' : 'A typical'} repetition took '
-        '${tempo.toStringAsFixed(1)} seconds.',
-      );
-    }
-    final double? tracked = coverage;
-    // Coverage is evidence about measured movements; a step with none has
-    // no movement story to qualify.
-    if (tracked != null && repetitions.isNotEmpty) {
-      statements.add(
-        'You were clearly in view for ${(tracked * 100).round()}% of the exercise.',
-      );
-    }
-    return statements;
-  }
 
   /// The parts of a score explain it, so [isBackup] leaves them out where there
   /// is no score. The account writes its summary from the numbers it receives.
