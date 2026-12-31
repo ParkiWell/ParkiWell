@@ -124,16 +124,28 @@ DosesOfDay readDosesOfDay(
   );
 }
 
+/// How early a dose can have been taken on the day before its own.
+const Duration _mostEarly = Duration(hours: 4);
+
 /// The moment that [time] stands for in the record of a dose of [slot].
 ///
-/// A dose of the evening can be taken after midnight, so [time] is on [day] or on
-/// the day after it, whichever is nearer to [slot]. With the same distance the
-/// later one counts, because more doses are taken late than early.
+/// A dose of midnight can be taken on the evening before. Only a few hours count
+/// as that: 9:00 PM for a dose of 8:00 AM is late on the same day, although the
+/// evening before is nearer.
+///
+/// A dose of the evening can be taken after midnight. So [time] is otherwise on
+/// [day] or on the day after it, whichever is nearer to [slot]. With the same
+/// distance the later one counts, because more doses are taken late than early.
+///
+/// The moment can be still to come. The form then refuses it.
 DateTime takenMoment(DateTime day, TimeOfDay time, {DateTime? slot}) {
   DateTime on(int offset) =>
       DateTime(day.year, day.month, day.day + offset, time.hour, time.minute);
   final sameDay = on(0);
-  if (slot == null || !sameDay.isBefore(slot)) return sameDay;
+  if (slot == null) return sameDay;
+  final dayBefore = on(-1);
+  if (slot.difference(dayBefore) <= _mostEarly) return dayBefore;
+  if (!sameDay.isBefore(slot)) return sameDay;
   final nextDay = on(1);
   return nextDay.difference(slot) <= slot.difference(sameDay)
       ? nextDay
