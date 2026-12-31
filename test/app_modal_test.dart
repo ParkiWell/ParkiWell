@@ -19,6 +19,7 @@ import 'package:parkiwell/widgets/guide_dialog.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/sheet_frame.dart';
+import 'package:parkiwell/widgets/status_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -296,6 +297,48 @@ void main() {
       matching: find.byType(Material),
     );
     expect(tester.getSize(surface.first).width, 620);
+  });
+
+  testWidgets('a question shows its lists and its warning before the answers', (
+    tester,
+  ) async {
+    for (final (size, scale) in [
+      (smallPhone, 1.0),
+      (usualPhone, largestText),
+    ]) {
+      await pumpOnPhone(
+        tester,
+        opener(
+          (context) => showChoiceDialog<bool>(
+            context,
+            title: 'Export a file?',
+            message: 'You can restore it later.',
+            details: const [
+              DialogList('Included:', ['Medications', 'Practice sessions']),
+              StatusCard(title: 'Not encrypted', tone: StatusTone.attention),
+            ],
+            primary: const DialogChoice('Export file', true),
+          ),
+        ),
+        size: size,
+        textScale: scale,
+      );
+      await tester.tapAt(const Offset(100, 100));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      double top(String text) =>
+          tester.getTopLeft(find.text(text, skipOffstage: false)).dy;
+      final order = [
+        'You can restore it later.',
+        'Included:',
+        'Medications',
+        'Practice sessions',
+        'Not encrypted',
+        'Export file',
+      ].map(top).toList();
+      expect(order, [...order]..sort());
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   group('a question', () {
