@@ -28,7 +28,7 @@ Setup takes three short screens, and creating an account is optional.
 
 <p align="center">
   <img src="marketing/readme/welcome.jpg" alt="Welcome" width="19%">
-  <img src="marketing/readme/focus.jpg" alt="Setup: what would you like to focus on?" width="19%">
+  <img src="marketing/readme/focus.jpg" alt="Setup: choosing what to see first on Home" width="19%">
   <img src="marketing/readme/create-account.jpg" alt="Create an account" width="19%">
   <img src="marketing/readme/sign-in.jpg" alt="Sign in" width="19%">
   <img src="marketing/readme/ready.jpg" alt="Home before the first record" width="19%">
@@ -40,9 +40,9 @@ The app is still changing, so these screenshots will be updated again.
 
 ### Home
 
-Home starts with the next dose. Below it comes the area that you choose during
-setup: medications, symptoms, movement, or speech. The rest of the page shows
-your day and your week.
+Home shows your next dose at the top, followed by the area you chose to see first
+during setup: medications, symptoms, movement, or speech. The rest of the page
+shows your day and your week.
 
 ### Medications
 
@@ -55,21 +55,22 @@ hide medication names on the lock screen.
 
 ### Symptoms
 
-Log one or several symptoms at once, with a severity for each, your own words, or
-no rating, and an optional note. You can add your own symptoms. Trends show one
-symptom at a time, with the number of entries and the most frequent rating, and
-the same two facts for the period before. The app does not draw medical
-conclusions from them.
+Log one or several symptoms at once, including symptoms that you add yourself. You
+can rate the severity of each one and add a note. Trends show one symptom at a
+time, with the number of entries and the most frequent rating for the selected
+period and the period before it. The app does not draw medical conclusions from
+them.
 
 ### Motion Coach
 
-Follow a seated or standing exercise in front of the phone. Raise one hand to
-start, and rest for as long as you like. Motion Coach shows one instruction at a
-time, counts repetitions, compares your movement with a guide, and offers
-suggestions. A report shows what you completed, how your movement compared with
-the guide and with your earlier sessions, and one suggestion for next time. A
-tutorial in four short steps explains how it works. You can also do every
-exercise without the camera. Motion Coach is not a medical assessment.
+Follow a seated or standing exercise in front of the phone. Raise one hand when
+you are ready to start, and take a break whenever you need one. Motion Coach shows
+one instruction at a time, counts repetitions, compares your movement with a
+demonstration, and offers suggestions. Afterward, a report shows what you
+completed, how your movement compared with the demonstration and with your earlier
+sessions, and one suggestion for next time. A short tutorial explains how it
+works, and you can do every exercise without the camera. Motion Coach is not a
+medical assessment.
 
 <p align="center">
   <img src="marketing/readme/exercise.jpg" alt="An exercise with its demonstration" width="19%">
@@ -99,8 +100,8 @@ optional and needs an account. Resources are open to everyone.
 - **With an account:** records are also stored in the account, after you agree
   to it. Row-level security limits them to that account.
 - **Backup file and health summary:** you can export all records to a file and
-  restore them later. A restore adds missing records and replaces none. You can
-  also save, share, or print a health summary as a PDF, or as a CSV file for a
+  restore them later. Restoring a file adds missing records without replacing the
+  ones you already have. You can also save, share, or print a health summary as a PDF, or as a CSV file for a
   spreadsheet, with the period and the records that you choose. None of these
   files is encrypted.
 - **Camera:** images and body positions are processed on the device and

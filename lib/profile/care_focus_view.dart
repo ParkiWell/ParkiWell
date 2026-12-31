@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
@@ -19,10 +19,14 @@ import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
 
 /// The question that setup, Profile, and Home ask in the same words.
-const String focusQuestion = 'What would you like to focus on?';
+const String focusQuestion = 'What would you like to see first on Home?';
 
-/// What an answer to [focusQuestion] changes.
-const String focusEffect = "We'll put it near the top of the Home page.";
+/// Opens [focusQuestion] from a list of actions.
+const String chooseHomeOrder = 'Choose what to see first on Home';
+
+/// What no answer to [focusQuestion] changes.
+const String _nextDoseLeads =
+    'Your next medication dose always stays at the top.';
 
 /// The name of each area, what it offers, and its picture.
 ({String label, String contents, IconData icon}) careFocusWords(
@@ -52,12 +56,12 @@ const String focusEffect = "We'll put it near the top of the Home page.";
   ),
 };
 
-/// The saved focus in one line: "Mainly speech, also medications".
+/// The saved order in one line: "Speech first, then medications".
 String describePriorities(Priorities priorities) {
-  if (priorities.chosen.isEmpty) return 'Not chosen yet';
+  if (priorities.chosen.isEmpty) return 'Standard order';
   final first = priorities.first;
   // Earlier versions stored several areas and did not ask which comes first.
-  if (first == null) return 'Choose what to focus on';
+  if (first == null) return 'Choose what to see first';
   final main = careFocusWords(first).label;
   final others = [
     for (final focus in CareFocus.values)
@@ -65,34 +69,20 @@ String describePriorities(Priorities priorities) {
         careFocusWords(focus).label.toLowerCase(),
   ];
   return others.isEmpty
-      ? main
-      : 'Mainly ${main.toLowerCase()}, also ${joinWords(others)}';
+      ? '$main first'
+      : '$main first, then ${joinWords(others)}';
 }
 
-/// What a change of the focus did, with every tab that is different now. Null
-/// without a change.
+/// What a change of the order did, or null without a change.
 String? focusChangeMessage(Priorities before, Priorities now) {
   if (before.first == now.first && setEquals(before.chosen, now.chosen)) {
     return null;
   }
-  final (was, layout) = (HomeLayout.of(before), HomeLayout.of(now));
-  final tabs = [
-    'Home',
-    if (was.healthView != layout.healthView) 'Health',
-    if (was.leadsWithSpeech != layout.leadsWithSpeech ||
-        !listEquals(was.practiceKinds, layout.practiceKinds))
-      'Practice',
-  ];
   final first = now.first;
-  return [
-    if (first == null)
-      'Your focus is cleared.'
-    else if (first == before.first)
-      'Your focus is saved.'
-    else
-      'Your focus is now ${careFocusWords(first).label.toLowerCase()}.',
-    '${joinWords(tabs)} ${tabs.length == 1 ? 'has' : 'have'} changed to match.',
-  ].join(' ');
+  if (first == null) return 'Home is back in its standard order.';
+  return first == before.first
+      ? 'Preferences saved.'
+      : '${careFocusWords(first).label} will appear near the top of Home.';
 }
 
 /// Opens the page that sets the focus.
@@ -122,7 +112,7 @@ class HealthPrioritiesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = CareFocusStore.shared;
     return AppPage(
-      title: 'Your focus',
+      title: 'Home screen',
       dock: ModernButton(text: 'Done', onPressed: () => Navigator.pop(context)),
       body: PageScroll(
         child: Column(
@@ -184,7 +174,7 @@ class _FocusChoices extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeading(title: focusQuestion, description: focusEffect),
+        const SectionHeading(title: focusQuestion, description: _nextDoseLeads),
         const SizedBox(height: AppSpace.heading),
         for (final (index, focus) in CareFocus.values.indexed) ...[
           if (index > 0) const SizedBox(height: AppSpace.s3),
@@ -198,8 +188,8 @@ class _FocusChoices extends StatelessWidget {
         if (hasChoice) ...[
           const SizedBox(height: AppSpace.section),
           const SectionHeading(
-            title: 'Other areas of interest (optional)',
-            description: "We'll keep these near the top, too.",
+            title: 'Other priorities',
+            description: 'These will come next. You can choose more than one.',
           ),
           const SizedBox(height: AppSpace.heading),
           // A tile can go when it is turned off, and the next one takes its
@@ -222,7 +212,7 @@ class _FocusChoices extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.s4),
           TextActionButton(
-            text: 'Clear my choices',
+            text: 'Use the standard order',
             onPressed: () => onChanged(Priorities.none),
           ),
         ],

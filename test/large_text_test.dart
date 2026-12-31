@@ -573,7 +573,7 @@ void main() {
               onTap: () {},
             ),
             GroupedRow(
-              title: 'Your focus',
+              title: 'Home screen',
               trailing: TextButton(onPressed: () {}, child: const Text('Edit')),
             ),
           ],

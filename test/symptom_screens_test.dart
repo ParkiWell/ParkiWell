@@ -117,7 +117,7 @@ void main() {
     await pumpScreen(tester, const EditLogScreen(initialSymptom: 'Tremor'));
     await tester.tap(find.text('Moderate'));
     await tester.pumpAndSettle();
-    expect(find.text('Some effect on daily activities'), findsOneWidget);
+    expect(find.text('Has some effect on daily activities'), findsOneWidget);
     await tester.pump(kTouchSettle);
     await tester.tap(find.bySemanticsLabel('Tremor, moderate'));
     await tester.pumpAndSettle();
@@ -139,7 +139,7 @@ void main() {
     expect(find.text(question), findsOneWidget);
     await tester.tap(find.text('Tremor'));
     await tester.pumpAndSettle();
-    expect(find.text('How severe was each symptom?'), findsOneWidget);
+    expect(find.text('How severe were your symptoms?'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(SeverityPanel),
@@ -392,10 +392,9 @@ void main() {
     testWidgets('the comparison and its caution have one size and fit a small '
         'phone', (tester) async {
       const comparison =
-          'Tremor had an average severity of 2.9 in the 4 hours after a dose '
-          'you recorded as taken and 1.8 at other times on days with a dose '
-          'you recorded as taken. On this scale, 1 is very mild and 5 is very '
-          'severe.';
+          'On days when you recorded a dose as taken, the average severity of '
+          'tremor was 2.9 in the 4 hours after a dose and 1.8 at other times. '
+          'The scale runs from 1 (very mild) to 5 (very severe).';
       const caution = "This comparison doesn't show what causes a symptom.";
       const sample = 'Based on 26 entries.';
       for (final textScale in [1.0, 3.12]) {

@@ -49,7 +49,7 @@ void main() {
   }
 
   Future<void> openWheel(WidgetTester tester) async {
-    await tester.tap(find.text('Another time'));
+    await tester.tap(find.text('Earlier'));
     await tester.pumpAndSettle();
     await tester.pump(kTouchSettle);
   }

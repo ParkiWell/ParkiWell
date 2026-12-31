@@ -17,7 +17,10 @@ import '../motion_coach/motion_exercise_facts.dart';
 
 /// The kinds of practice that a person can add to the history by hand.
 enum LogKind {
-  exercise('Exercise without the camera', 'Any of the Motion Coach exercises'),
+  exercise(
+    'Exercise without the camera',
+    'Choose from the Motion Coach exercises',
+  ),
   movementVideo('Movement video'),
   speechVideo('Speech video'),
   otherMovement(

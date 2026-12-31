@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart' show immutable;
 /// The five standard levels, the mildest first.
 enum SeverityLevel {
   veryMild('Very Mild', 'Very mild', 'Barely noticeable'),
-  mild('Mild', 'Mild', 'Noticeable, with little effect on daily activities'),
-  moderate('Moderate', 'Moderate', 'Some effect on daily activities'),
-  severe('Severe', 'Severe', 'Significant difficulty with daily activities'),
+  mild('Mild', 'Mild', 'Noticeable, but has little effect on daily activities'),
+  moderate('Moderate', 'Moderate', 'Has some effect on daily activities'),
+  severe('Severe', 'Severe', 'Makes daily activities significantly harder'),
   verySevere(
     'Very Severe',
     'Very severe',

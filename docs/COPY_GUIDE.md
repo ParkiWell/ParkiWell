@@ -6,122 +6,118 @@ Read it before you add or change text.
 
 ## Voice
 
-ParkiWell sounds like a thoughtful person who knows the app well and respects
-your time. The reader is an adult who may be tired or in pain, and who has used
-many apps before this one. The text is calm, warm, and exact. It does not cheer,
-teach, or apologize.
+Write the way a person who knows the app well would explain it to someone they
+respect. The reader is an adult who may be tired or in pain, and who has used
+many apps before this one. If the information is right and the sentence is
+natural, the text will sound considerate without trying to.
 
-### Before you write
+The examples show what good text looks like. Do not paste them into every similar
+place. No rule in this guide justifies a sentence that nobody would say.
 
-Ask three questions. If a text has no answer to the first one, leave it out.
+### Decide whether text is needed at all
 
-1. What does the person want to know or do at this point?
-2. What changes for them after they read this?
-3. Which form is easiest to read: a label, a value, a list, or a sentence?
+Ask what the person would not know from the rest of the screen. If the answer is
+nothing, leave the text out. A setting whose name says what it does needs no
+description. A change that is visible needs no message, or a short one such as
+"Preferences saved."
 
-### Write about the person
+Text about privacy, deletion, cost, consent, and medication safety always counts
+as needed.
 
-Say what someone can do, what they did, or what will happen for them. The app is
-the subject only when it acts on its own.
+### Write whole, ordinary sentences
 
-| Instead of | Write |
-|---|---|
-| Home starts with movement, after any dose you need to record. | (nothing) |
-| Your scheduled doses will appear here so you can record them. | Add your medications to start tracking your daily doses. |
-| This symptom entry hasn't been saved. | If you leave now, this entry will be lost. |
-| The routine goes on with the next exercise. | You'll move on to the next exercise. |
-
-### Explain only what changes a decision
-
-Do not describe how a page is ordered, how data is stored, or why a rule exists,
-unless the person needs it for the choice in front of them. Privacy, deletion,
-cost, and medication safety always count as needed.
+Read the sentence aloud. If you would not say it to someone across a table,
+start again with what you mean instead of replacing single words. Join ideas
+that belong together. Three short commands in a row sound like a machine, and one
+well-built sentence is easier to read.
 
 | Instead of | Write |
 |---|---|
-| Members can report and block each other, so each post needs an account. | An account is required to participate. |
-| Earlier days keep the schedule they had. | Doses you've already recorded stay the same. |
+| Choose one or more. You can rate each one next. | Select one or more symptoms. |
+| With the camera, it counts your repetitions and gives feedback. | Uses your camera to count repetitions and give you feedback as you exercise. |
+| No set time. Record a dose whenever you take it. | This medication has no set times. Record a dose whenever you take it. |
+| Rest for as long as you like. Next, side leans. | Take a break if you need to. Side leans are next. |
 
-### Say it the way people say it
+Instructions that someone follows while moving are the exception. Keep those
+short and separate: "Raise your arms", then "Lower your arms".
 
-Read the sentence aloud. If you would not say it to someone at a table, write it
-again. Use contractions, everyday verbs, and one idea in each sentence. A short
-text that sounds cut off is worse than a slightly longer one.
+### Avoid the sound of marketing
+
+Do not write a heading that could belong to any health app, such as "Your health,
+on your terms" or "Small steps toward better days". Watch for these patterns:
+
+- a comma that adds a qualifier for effect: "Daily life, better organized"
+- a contrast that nobody asked about: "not just a tracker, but a companion"
+- three parallel items because three sounds complete
+- a question that the text then answers
+- praise or sympathy that the app cannot mean
 
 | Instead of | Write |
 |---|---|
-| Chair to hold | Chair for support |
-| A place where your phone can stand safely | A safe place to set up your phone |
-| Rate how much trouble you had with sleep. | How much trouble did you have with sleep? |
-| Try another word or fewer filters. | Try a different search or remove some filters. |
+| A little more support for everyday life with Parkinson's. | Keep track of your medications and symptoms, and find exercises you can follow at home. |
+| Connect with others, ask questions, and share your experiences. | Ask questions and share your experience with other members. |
 
-"Cannot" stays in legal text, in consent, and on the pages that erase
-everything.
+### Avoid the sound of documentation
+
+Text can be exact and still be stiff. Say what the person can do or what happened
+to them, not how the page or the data is arranged.
+
+| Instead of | Write |
+|---|---|
+| One record kept. The dose you took at 9:15 AM now counts as your 8:00 AM dose of Levodopa. | Your 9:15 AM record of Levodopa is now linked to the scheduled 8:00 AM dose. |
+| This dose will show as "Not recorded yet" again. | This will mark the scheduled dose as unrecorded. |
+| Tremor was logged together with Stiffness and Slowness. | You recorded tremor, stiffness, and slowness in the same entry. |
+| Your arm raises covered about half of the guide's range. | You raised your arms about half as far as in the demonstration. |
+
+### Use the words of the thing itself
+
+Name the movement, the symptom, or the record instead of a general term. A report
+about arm raises says "Raising your arms: 1.2 seconds", and one about side leans
+says how far someone leaned. The same general sentence for every exercise is a
+sign that the text was written for the code and not for the reader.
 
 ### Say who did what
 
-Name Motion Coach, the camera, or your phone when something did not work. A
-person should never read that they failed.
+Name Motion Coach, the camera, or the phone when something did not work. A
+person should never read that they failed. When the cause is known, give it. When
+it is not, say only what happened.
 
 | Instead of | Write |
 |---|---|
+| That one wasn't counted. | That one was too small to count. |
 | No complete repetitions were found. | Motion Coach couldn't count any completed repetitions. |
-| Your repetitions were not clearly visible. | The camera couldn't see your repetitions clearly. |
 
 Write "we" only for the people of ParkiWell. Never use it for the camera or for a
 video, because nobody looks at them.
-
-### Give each element one job
-
-| Element | Job | Example |
-|---|---|---|
-| Page title | Names the place | Symptom history |
-| Section heading | Names what is below | Recent symptoms |
-| Row or option | What you get, in words people say | Past sessions and exercise reports |
-| Description | One thing that the title does not say | You'll get a notification at each scheduled time. |
-| Button | A verb and what it acts on | Stop tracking |
-| Status | The state in two to four words | Backup incomplete |
-| Question in a dialog | What you decide | Stop tracking Carbidopa-Levodopa? |
-| Text in a dialog | What happens, then what stays | ParkiWell will remove its upcoming doses and reminders. Your previous dose records will remain in your history. |
-| Error | What failed, whether anything is lost, what to do | Couldn't back up your records. They're still saved on this device. Try again in a few minutes. |
-| Live coaching | The next movement | Raise your arms |
-
-When you finish a page, read it from top to bottom. If two elements say the same
-thing, remove one.
-
-### Show data as data
-
-Two or more facts of the same kind are labels and values, not a sentence.
-
-| Instead of | Write |
-|---|---|
-| The latest score was 100/100, 27 points higher than the average of the 4 sessions before it (73/100). | Latest score: 100/100. Previous 4-session average: 73/100. 27 points higher. (three rows) |
-| Every day at 7:00 AM, 11:30 AM, and 2:05 PM | Days: Every day. Times: 7:00 AM, 11:30 AM, 2:05 PM. (two rows) |
-
-A sentence built from data is written out for zero, one, two, many, and unknown.
-With one or two repetitions, say how few there are.
 
 ### Suggest, never order
 
 A suggestion about a movement says that it is optional in the same sentence and
 at the same size. On a page: "If it feels comfortable, raise your arms a little
 higher." While someone exercises: "Raise your arms a little higher, if
-comfortable."
+comfortable." Do not add a suggestion just because a page has room for one.
 
-### What good text here looks like
+### Choose the form that fits
 
-A whole page, from top to bottom:
+A list, a value, a table, and a paragraph each do something well. Number the steps
+that have an order. Show two or more facts of the same kind as labels and values.
+Use a paragraph for an explanation. Do not cut a good paragraph into fragments to
+make a page look lighter.
 
-> **Medications**
-> No medications yet
-> Add your medications to start tracking your daily doses.
-> [Add a medication]
+| Instead of | Write |
+|---|---|
+| Every day at 7:00 AM, 11:30 AM, and 2:05 PM | Days: Every day. Times: 7:00 AM, 11:30 AM, 2:05 PM. (two rows) |
+| Before deleting your account, ParkiWell copies your online records to this device. If that step fails, nothing is deleted. | ParkiWell will copy your online records to this device before deleting your account. If any of them can't be copied, your account won't be deleted. |
 
-> **Session paused**
-> You've completed 2 repetitions. Keep ParkiWell open so you don't lose them.
-> Recording is paused. After 2 minutes, the camera turns off and this video is
-> deleted. Your repetitions still count.
-> [Resume session] [End session and view results]
+When you finish a page, read it from top to bottom. If two elements say the same
+thing, remove one. Then ask whether the whole page sounds like one person wrote it.
+
+### Leave good text alone
+
+Change a sentence when it is wrong, unclear, or awkward. An example in this guide
+that looks different is no reason. This one has been right from the start: "This
+file isn't encrypted. Anyone who has it can read it, so share it only with people
+you trust."
 
 ## Punctuation, numbers, and dates
 
@@ -129,12 +125,15 @@ A whole page, from top to bottom:
   official program titles keep their capitals.
 - Use numerals for counts, times, scores, and durations. Write a range as
   "3 to 5 repetitions".
-- Join two plain facts with a middle dot through `MetadataLine`:
-  "Seated · 3 to 5 repetitions". Show more facts as labels and values.
+- Show plain facts side by side with `FactsLine`, each with its icon: "Seated",
+  "3 to 5 repetitions". Do not join them with a dot or a dash. Give more than three
+  facts their own labels and values.
 - Put a comma before "and" in a list of three or more.
 - Dates: "Today, 7:29 PM", "Yesterday, 11:30 AM", "Sat, Dec 26, 6:45 PM", and
   "Monday, December 28" as a heading. Add the year for another year.
 - Do not use em dashes, exclamation marks, or "please".
+- "Cannot" stays in legal text, in consent, and on the pages that erase
+  everything. Everywhere else, use contractions.
 - Use straight apostrophes and quotation marks in every string.
 
 ## Headings and descriptions
@@ -223,17 +222,18 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | Stop tracking, Resume tracking | End and restart a schedule in the app | Stop, start again |
 | Inactive medications | Medications that are not tracked | Stopped medications |
 | Remove dose record | Take back an answer | Clear |
-| your focus | The choice of setup and of the row in Profile. The legal texts say "focus areas" | health priorities, first choice, focus areas |
+| Home screen (order) | The setting for what comes first on Home. The legal texts say "focus areas" | your focus, health priorities |
 | exercise | One guided movement | movement, activity |
 | repetition, "rep" in tight places | One full movement and back | count, movement |
 | routine | Several exercises with rests | plan |
 | session | One time that someone practiced | practice, one |
 | activity | Anything in the practice history | entry, movement |
 | Motion Coach | The camera feature, and the actor in every sentence about the camera | we, the app, the coach |
-| guide | The movement on screen, and what results are compared with | reference, reference movement, reference range, example |
-| instructor | Only the person in a filmed video | guide, for a drawing |
-| match score | How close a session was to the guide, 0 to 100 | movement match score, reference match score |
-| suggestion | An optional tip about a movement | correction, adjustment, focus |
+| demonstration | The movement that the figure or the video shows, and what results are compared with | guide, reference, example |
+| in the demonstration | For how far someone moved: "about as far as in the demonstration" | the guide's range, the person in the demonstration |
+| instructor | Only the person in a filmed video | |
+| match score | How close a session was to the demonstration, 0 to 100 | movement match score, reference match score |
+| suggestion | An optional tip about a movement | correction, focus |
 | exercise report | The result of one exercise | session results |
 | Motion Coach results | All reports and scores | |
 | recording | Camera footage only | a health record |
@@ -272,7 +272,7 @@ The app knows what was recorded, and nothing more.
   have no level, the line says how many have one: "10 entries, 3 rated, most
   often mild".
 - "Not recorded" does not mean that a dose was missed.
-- A higher match score is a closer match to the guide. It says nothing about
+- A higher match score is a closer match to the demonstration. It says nothing about
   health, progress of the disease, or recovery.
 - Suggestions stay optional: "If comfortable, ...". Do not suggest that everyone
   should move more or further.
@@ -317,7 +317,9 @@ medication or exercise name.
   backed up".
 - Say each fact once. A heading, its card, and the details under it must not
   repeat the same observation.
-- When there is not enough data, say so plainly.
+- When there is not enough data, say so beside the result that it affects: "Only 2
+  repetitions were available for this comparison, so the results may not reflect
+  your usual movement."
 - On a small screen, a heading with two or three short facts is easier to read
   than one dense sentence: "Last 14 days", then "10 symptom entries", "Symptoms
   recorded on 10 days", and "Most recorded symptom: Tremor".
@@ -330,9 +332,10 @@ medication or exercise name.
 
 ## Spoken lines
 
-Live feedback names what changed ("You moved a little farther that time."). When
-nothing specific was measured, it states the fact ("Repetition counted.")
-instead of praising. The engine compares how far each side moves. It does not
+Live feedback names what changed ("You moved a little farther that time."). It
+does not praise when nothing specific was measured. Someone hears a line while
+moving, so it must be about what they are doing now, and two lines must not follow
+each other without a pause. The engine compares how far each side moves. It does not
 compare their timing, so no line says that both sides moved together. An
 instruction starts with its verb, without "Let's". It never asks for a step
 backward, which makes a fall more likely.

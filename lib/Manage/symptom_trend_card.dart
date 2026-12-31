@@ -329,10 +329,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         WholeWordText('$symptom severity', style: textTheme.titleSmall),
       const SizedBox(height: AppSpace.s2),
       if (_trend.symptomFacts.isEmpty)
-        WholeWordText(
-          'No entries for this symptom in this period',
-          style: textTheme.bodyMedium,
-        )
+        WholeWordText('No entries for this period', style: textTheme.bodyMedium)
       else
         for (final fact in _trend.symptomFacts)
           WholeWordText(fact, style: textTheme.bodyMedium),
@@ -353,9 +350,9 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         if (selected == null)
           ExcludeSemantics(
             child: WholeWordText(
-              'Each dot is the average for one $unit'
-              '${_trend.hasSeverityRange ? ', and the bar shows the range' : ''}. '
-              'Tap the chart for details.',
+              'Each dot shows the average severity for one $unit'
+              '${_trend.hasSeverityRange ? ', and the bar shows the lowest and highest ratings' : ''}. '
+              'Tap a dot to see more details.',
               style: textTheme.bodySmall,
             ),
           )

@@ -348,8 +348,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     expect(scheduled, [
-      'Levodopa is on your schedule. Open ParkiWell to record it or to check if '
-          'you already did.',
+      'Levodopa is on your schedule. Open ParkiWell to record your dose or '
+          "check whether it's already recorded.",
     ]);
     singleton.notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 100));

@@ -72,18 +72,19 @@ String _keptMessage(
 
   if (open.isNotEmpty) {
     return 'No new dose was added. ${doseNames(open)} '
-        "${open.length == 1 ? "hasn't" : "haven't"} been recorded for "
+        '${open.length == 1 ? 'is' : 'are'} still not recorded for '
         '${timeOf(open.first)}.';
   }
-  if (kept == null || kept.doses.length > 1) {
-    return 'No new dose was added.';
+  if (kept == null) return "Your dose records haven't changed.";
+  if (kept.doses.length > 1) {
+    return 'Your existing records are now linked to the scheduled doses.';
   }
   final dose = kept.doses.single;
   final taken = clockTime(context, question.takenNearby[dose]!.at);
   return dose.slot == null
-      ? 'One record kept. It shows ${dose.name} as taken at $taken.'
-      : 'One record kept. The dose you took at $taken now counts as your '
-            '${timeOf(dose)} dose of ${dose.name}.';
+      ? 'Your $taken record of ${dose.name} is now linked to the scheduled dose.'
+      : 'Your $taken record of ${dose.name} is now linked to the scheduled '
+            '${timeOf(dose)} dose.';
 }
 
 /// Returns true for one more dose, false for the one that is recorded, and null

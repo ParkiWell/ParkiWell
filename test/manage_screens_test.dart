@@ -190,7 +190,10 @@ void main() {
       await tapLive(tester, find.text('Keep one record'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Is this a separate dose?'), findsNothing);
-      expect(find.textContaining('One record kept.'), findsOneWidget);
+      expect(
+        find.textContaining('is now linked to the scheduled'),
+        findsOneWidget,
+      );
       expect(
         singleton.medicationEvents.where((item) => item['status'] == 'taken'),
         hasLength(1),
@@ -639,7 +642,10 @@ void main() {
       await tapLive(tester, find.text('Amantadine'));
       await tester.pumpAndSettle();
       expect(find.text('Remove dose record'), findsOneWidget);
-      expect(find.text('Removes this dose from your history.'), findsOneWidget);
+      expect(
+        find.text('This will remove the dose from your history.'),
+        findsOneWidget,
+      );
       expect(find.text('Record another dose'), findsNothing);
       await tapLive(tester, find.text('Mark as skipped'));
       expect(singleton.medicationEvents.last['status'], 'skipped');

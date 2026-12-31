@@ -220,10 +220,11 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       context,
       title: 'Delete $name?',
       message:
-          'Its schedule and reminders will be permanently removed. Your '
-          'previous dose records will remain available to review or edit.'
-          '\n\nTo keep the schedule for future use, stop tracking this '
-          'medication instead.',
+          'Its schedule and reminders will be permanently deleted. The doses '
+          "you've recorded will stay in your history, where you can still "
+          'review and edit them.\n\n'
+          'If you might need the schedule again, stop tracking the medication '
+          'instead.',
       keepLabel: 'Keep medication',
     );
     if (!confirmed || !mounted) return;
@@ -355,7 +356,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           ],
           if (_earlier.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Recently recorded doses'),
+            const SectionHeading(title: 'Recent doses'),
             for (final (index, dose) in _earlier.indexed) ...[
               if (index == 0 || _earlier[index - 1].day != dose.day)
                 Padding(

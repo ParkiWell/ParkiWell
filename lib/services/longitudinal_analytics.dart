@@ -1,6 +1,7 @@
 /// Compares the severity of a symptom after a recorded dose with other times.
 library;
 
+import 'custom_symptoms.dart' show symptomInSentence;
 import 'saved_symptom.dart';
 
 class MedicationAdherenceEvent {
@@ -164,10 +165,10 @@ class LongitudinalAnalytics {
   String _describe(SeverityComparison comparison) {
     final SeverityComparison(:symptom, :near, :other) = comparison;
     String score(SeverityGroup group) => group.average.toStringAsFixed(1);
-    return '$symptom had an average severity of ${score(near)} in the '
-        '${medicationWindow.inHours} hours after a dose you recorded as taken '
-        'and ${score(other)} at other times on days with a dose you recorded '
-        'as taken. On this scale, 1 is very mild and 5 is very severe.';
+    return 'On days when you recorded a dose as taken, the average severity of '
+        '${symptomInSentence(symptom)} was ${score(near)} in the '
+        '${medicationWindow.inHours} hours after a dose and ${score(other)} '
+        'at other times. The scale runs from 1 (very mild) to 5 (very severe).';
   }
 
   static String _sampleOf(SeverityComparison comparison) =>

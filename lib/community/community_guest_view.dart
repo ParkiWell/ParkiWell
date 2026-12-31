@@ -34,11 +34,11 @@ class CommunityGuestView extends StatelessWidget {
       icon: AppIcons.community,
       leadsWithActions: true,
       lines: [
-        'Connect with others, ask questions, and share your experiences.',
+        'Ask questions and share your experience with other members.',
         if (isGuest)
-          'An account is required to participate, and it also stores your '
+          'You need an account to take part, and creating one also stores your '
               'health records online. You can browse the resources without '
-              'one.'
+              'an account.'
         else
           'Sign in to read and write posts. You can browse the resources '
               'without signing in.',

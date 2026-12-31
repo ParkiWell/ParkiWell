@@ -116,9 +116,9 @@ class _CoachingPageState extends State<CoachingPage> {
                   SwitchRow(
                     title: 'Start automatically',
                     subtitle:
-                        "An exercise starts 10 seconds after you're in "
-                        'position. When this is off, you raise one hand or '
-                        'tap Start.',
+                        "Exercises start 10 seconds after you're in position. "
+                        'When this is off, raise one hand or tap Start to '
+                        'begin.',
                     value: p.startsAutomatically,
                     onChanged: loaded ? p.setStartsAutomatically : null,
                   ),

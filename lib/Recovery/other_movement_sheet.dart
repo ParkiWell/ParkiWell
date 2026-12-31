@@ -243,7 +243,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
               label: 'When',
               isGroup: true,
               child: WhenField(
-                suggestion: 'Now',
+                suggestion: WhenField.now,
                 value: _time,
                 startAt: () => roundedTime(DateTime.now()),
                 onChanged: (time) => setState(() => _time = time),

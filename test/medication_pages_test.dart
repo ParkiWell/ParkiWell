@@ -260,8 +260,8 @@ void main() {
         lessThan(tester.getTopLeft(find.text('Delete medication')).dy),
       );
       await tapAndSettle(tester, find.text('Delete medication'));
-      expect(find.textContaining('permanently removed'), findsOneWidget);
-      expect(find.textContaining('stop tracking this'), findsOne);
+      expect(find.textContaining('permanently deleted'), findsOneWidget);
+      expect(find.textContaining('stop tracking the medication'), findsOne);
       expect(
         tester.getTopLeft(find.text('Keep medication')).dy,
         lessThan(tester.getTopLeft(find.text('Delete')).dy),
@@ -293,7 +293,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       expect(find.text('Last 7 days'), findsNothing);
-      expect(find.text('Recently recorded doses'), findsOneWidget);
+      expect(find.text('Recent doses'), findsOneWidget);
     });
   });
 
@@ -938,7 +938,7 @@ void main() {
       (
         'a medication',
         const MedicationDetailScreen(scheduleId: 'a'),
-        ['Levodopa', 'Schedule', 'Last 7 days', 'Recently recorded doses'],
+        ['Levodopa', 'Schedule', 'Last 7 days', 'Recent doses'],
       ),
       (
         'an inactive one',
@@ -951,7 +951,7 @@ void main() {
       (
         'the symptom form',
         const EditLogScreen(initialSymptom: 'Tremor'),
-        ['What did you notice?', 'How severe was it?', 'When'],
+        ['Which symptoms did you experience?', 'How severe was it?', 'When'],
       ),
     ]) {
       await pump(tester, page);

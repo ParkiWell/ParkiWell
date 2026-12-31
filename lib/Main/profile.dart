@@ -254,10 +254,10 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
           ],
           between,
           GroupedSection(
-            header: 'Focus and goals',
+            header: 'Home screen and goals',
             children: [
               ValueRow(
-                title: 'Your focus',
+                title: 'Home screen',
                 subtitle: _shown.priorities,
                 onTap: () => openHealthPriorities(context, confirms: true),
               ),
@@ -300,7 +300,7 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
               ),
               ValueRow(
                 title: 'Health summary',
-                subtitle: 'A report for you or your doctor',
+                subtitle: 'To share with your doctor or keep for yourself',
                 onTap: () => _open(const HealthSummaryScreen()),
               ),
               if (!guest)

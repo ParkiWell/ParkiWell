@@ -92,7 +92,7 @@ void main() {
     await pump(tester, profile());
 
     expect(find.text('Janet Rivera'), findsOneWidget);
-    expect(find.text('Mainly speech, also medications'), findsOneWidget);
+    expect(find.text('Speech first, then medications'), findsOneWidget);
     expect(find.text('Movement: 4 per week\nSpeech: 3 per week'), findsOne);
     expect(valueOf(tester, 'Medication reminders'), 'Off');
     expect(valueOf(tester, 'Appearance'), 'Same as device');
@@ -213,7 +213,7 @@ void main() {
       await pump(tester, profile(snapshot));
       expect(
         tester.getTopLeft(find.text(title)).dy,
-        lessThan(tester.getTopLeft(find.text('Focus and goals')).dy),
+        lessThan(tester.getTopLeft(find.text('Home screen and goals')).dy),
       );
       expect(valueOf(tester, 'Backup and data'), value);
       await tester.tap(find.text('View options'));
@@ -228,7 +228,7 @@ void main() {
       (
         account(),
         [
-          'Your focus',
+          'Home screen',
           'Medication reminders',
           'Appearance',
           'Motion Coach',
@@ -266,12 +266,10 @@ void main() {
     );
   });
 
-  testWidgets('a changed focus shows at once, with every tab it changed', (
-    tester,
-  ) async {
+  testWidgets('a changed order of Home shows at once', (tester) async {
     await pump(tester, profile());
-    expect(find.text('Not chosen yet'), findsOneWidget);
-    await tester.tap(find.text('Your focus'));
+    expect(find.text('Standard order'), findsOneWidget);
+    await tester.tap(find.text('Home screen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Speech'));
     await tester.pumpAndSettle();
@@ -279,11 +277,9 @@ void main() {
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Speech'), findsOneWidget);
+    expect(find.text('Speech first'), findsOneWidget);
     expect(
-      find.text(
-        'Your focus is now speech. Home and Practice have changed to match.',
-      ),
+      find.text('Speech will appear near the top of Home.'),
       findsOneWidget,
     );
   });

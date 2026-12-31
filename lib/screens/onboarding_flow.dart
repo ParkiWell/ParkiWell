@@ -6,8 +6,7 @@ import 'package:flutter/material.dart';
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../profile/care_focus_view.dart'
-    show careFocusWords, focusEffect, focusQuestion;
+import '../profile/care_focus_view.dart' show careFocusWords, focusQuestion;
 import '../services/care_focus.dart';
 import '../services/cloud_backend_service.dart';
 import '../singleton.dart';
@@ -416,19 +415,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (motionCoachAvailable)
         const _IconLine(
           icon: AppIcons.motionCoach,
-          title: 'Exercise with Motion Coach',
+          title: 'Motion Coach',
           detail:
-              'With the camera, it counts your repetitions and gives feedback.',
+              'Uses your camera to count repetitions and give you feedback as '
+              'you exercise.',
         ),
       _IconLine(
         icon: AppIcons.medication,
         color: colors.medication,
-        title: 'Track your medications and symptoms',
+        title: 'Medication reminders and symptom history',
       ),
       _IconLine(
         icon: AppIcons.video,
         color: colors.movement,
-        title: 'Follow along with movement and speech videos',
+        title: 'Movement and speech videos',
       ),
     ];
     return _StageFrame(
@@ -453,8 +453,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           Reveal(
             delay: const Duration(milliseconds: 420),
             child: WholeWordText(
-              "A little more support for everyday life with Parkinson's. No "
-              'account required.',
+              'Keep track of your medications and symptoms, and find exercises '
+              'you can follow at home. You can get started without an account.',
               style: _descriptionStyle(),
             ),
           ),
@@ -577,7 +577,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     );
     return _buildQuestion(
       title: focusQuestion,
-      detail: '$focusEffect You can change this later.',
+      detail: 'You can change this later in Profile.',
       leadsWithControl: true,
       child: ChoiceGrid(
         columns: 2,
@@ -623,12 +623,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return _buildQuestion(
       picture: height == 0 ? null : SetupRecordsVault(height: height),
       title: canCreateAccount
-          ? 'Would you like an account?'
+          ? 'Would you like to create an account?'
           : 'Your records stay on this device',
       detail: canCreateAccount
-          ? 'You can use ParkiWell without one. Your records are encrypted and '
-                'stored on this device, and an account also backs them up '
-                'online. You can create one later.'
+          ? "You don't need an account to use ParkiWell. Your records are "
+                'encrypted and stored on this device. If you create an account, '
+                "we'll ask for your consent to back them up online."
           : 'Your records are encrypted and stored only on this device. To '
                 'keep a copy somewhere else, export a backup file from '
                 'Profile.',

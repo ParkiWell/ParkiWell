@@ -54,7 +54,7 @@ class WeekPanel extends StatelessWidget {
         ),
         if (!hasGoal && week.done == 0)
           Text(
-            "If you'd like, set a goal for how often you practice each week.",
+            "You can set a goal for how often you'd like to practice each week.",
             style: textTheme.bodyMedium,
           )
         else

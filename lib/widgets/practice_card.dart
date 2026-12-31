@@ -200,10 +200,11 @@ class _PracticeCardState extends State<PracticeCard> {
     ];
   }
 
-  /// Nothing comes "next" for someone who has not started, so the card with an
-  /// [PracticeCard.intro] names a place to begin.
-  String _suggestion(String next) =>
-      widget.intro == null ? 'Suggested next: $next' : 'Start with: $next';
+  /// Nothing comes "next" for someone who has not started, which is when the
+  /// card has a [PracticeCard.intro].
+  String _suggestion(String next) => widget.intro == null
+      ? 'Suggested next: $next'
+      : 'Suggested exercise: $next';
 
   Widget _buttons(BuildContext context) {
     final main = _mainButton(widget.main);

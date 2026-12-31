@@ -449,8 +449,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
           notice != HomeNotice.chooseAgain) ...[
         const SizedBox(height: AppSpace.s4),
         CanvasRow(
-          title: focusQuestion,
-          subtitle: focusEffect,
+          title: chooseHomeOrder,
           onTap: () => unawaited(openHealthPriorities(context)),
         ),
       ],

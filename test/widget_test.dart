@@ -167,7 +167,7 @@ void main() {
     await pumpTestApp(tester, home: const RecoveryScreen());
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
-    expect(find.text('Ways to practice'), findsOneWidget);
+    expect(find.text('Exercises and videos'), findsOneWidget);
     expect(find.text('0 of 4 sessions'), findsNWidgets(2));
   });
 
@@ -226,9 +226,9 @@ void main() {
     // The time is now unless the person changes it.
     expect(find.text('Now'), findsOneWidget);
     expect(find.text('Another day'), findsNothing);
-    await tester.ensureVisible(find.text('Another time'));
+    await tester.ensureVisible(find.text('Earlier'));
     await tester.pump();
-    await tester.tap(find.text('Another time'));
+    await tester.tap(find.text('Earlier'));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
 
