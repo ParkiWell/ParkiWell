@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_sheet.dart';
-import '../widgets/choice_tile.dart';
+import '../widgets/choice_row.dart';
 import '../home/dose_words.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
@@ -149,7 +149,7 @@ class _EarlierDoseState extends State<_EarlierDose> {
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.s2),
-              child: ChoiceTile(
+              child: ChoiceRow(
                 label: label,
                 selected: _slot == slot,
                 onTap: () {

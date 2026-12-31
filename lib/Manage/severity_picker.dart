@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/adaptive_layout.dart';
+import '../widgets/choice_row.dart';
 import 'saved_symptom.dart';
 
 /// Sets how severe a symptom was, with one choice of the same size for each
@@ -46,9 +45,16 @@ class SeverityPicker extends StatelessWidget {
         for (final severity in Severity.values)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.s2),
-            child: _Level(
-              severity: severity,
-              isSelected: severity == chosen,
+            child: ChoiceRow(
+              label: severity.label,
+              semanticLabel:
+                  '${severity.label}, severity ${severity.level} of 5',
+              semanticHint: severity.feeling,
+              selected: severity == chosen,
+              // Large text needs the width for the word.
+              trailing: usesLargeText(context)
+                  ? null
+                  : SeverityMeter(severity: severity),
               onTap: () => _select(severity),
             ),
           ),
@@ -67,115 +73,23 @@ class SeverityPicker extends StatelessWidget {
   }
 }
 
-class _Level extends StatelessWidget {
-  const _Level({
-    required this.severity,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final Severity severity;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final foreground = isSelected ? colors.textOnPrimary : colors.textPrimary;
-    final radius = BorderRadius.circular(AppRadius.control);
-    return Semantics(
-      container: true,
-      button: true,
-      inMutuallyExclusiveGroup: true,
-      checked: isSelected,
-      label: '${severity.label}, severity ${severity.level} of 5',
-      hint: severity.feeling,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : AppMotion.quick,
-        curve: AppMotion.curve,
-        decoration: BoxDecoration(
-          color: isSelected ? colors.primary : colors.surface,
-          borderRadius: radius,
-          border: Border.all(
-            color: isSelected ? colors.primary : colors.border,
-            width: AppEdge.control,
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.s4,
-                  vertical: AppSpace.s2,
-                ),
-                child: Row(
-                  children: [
-                    // Large text needs the width for the word.
-                    if (!usesLargeText(context)) ...[
-                      SeverityMeter(
-                        severity: severity,
-                        color: isSelected ? foreground : null,
-                      ),
-                      const SizedBox(width: AppSpace.s4),
-                    ],
-                    Expanded(
-                      child: WholeWordText(
-                        severity.label,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: foreground,
-                          fontWeight: isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.s2),
-                    Icon(
-                      isSelected ? AppIcons.checkCircle : AppIcons.circle,
-                      size: scaledIconSize(context, 24),
-                      color: isSelected ? foreground : colors.border,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The level of a symptom as five small bars. The words beside it carry the same
 /// meaning, so the picture is never needed to read a level.
 class SeverityMeter extends StatelessWidget {
   final Severity? severity;
 
-  /// Replaces the color of the bars, on a filled surface.
-  final Color? color;
-
-  const SeverityMeter({super.key, required this.severity, this.color});
+  const SeverityMeter({super.key, required this.severity});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fill = color ?? colors.primary;
     return ExcludeSemantics(
       child: CustomPaint(
         size: const Size(38, 30),
         painter: _MeterPainter(
           severity?.level ?? 0,
-          fill,
-          color == null ? colors.divider : fill.withValues(alpha: 0.35),
+          colors.primary,
+          colors.divider,
           // The strong gray of high contrast would look filled as well.
           isRestOutlined: MediaQuery.highContrastOf(context),
         ),
