@@ -7,12 +7,13 @@ import 'motion_exercise_catalog.dart';
 
 /// The outline of a sitting or standing body over the camera.
 ///
-/// It shows where to be and how much of the body has to fit. The outline is
-/// traced once per size, so the camera under it costs nothing extra.
+/// It shows where to be, and which parts of the body [exercise] needs in the
+/// picture. The other parts are fainter. The outline is traced once per size,
+/// so the camera under it costs nothing extra.
 class MotionBodyOutline extends StatelessWidget {
-  const MotionBodyOutline({super.key, required this.posture});
+  const MotionBodyOutline({super.key, required this.exercise});
 
-  final MotionExercisePosture posture;
+  final MotionExerciseDefinition exercise;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -20,7 +21,7 @@ class MotionBodyOutline extends StatelessWidget {
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _OutlinePainter(posture),
+          painter: _OutlinePainter(exercise),
         ),
       ),
     ),
@@ -28,51 +29,78 @@ class MotionBodyOutline extends StatelessWidget {
 }
 
 class _OutlinePainter extends CustomPainter {
-  const _OutlinePainter(this.posture);
+  const _OutlinePainter(this.exercise);
 
-  final MotionExercisePosture posture;
+  final MotionExerciseDefinition exercise;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Path outline = motionBodyPath(posture, size);
+    final bool sits = exercise.equipment == MotionEquipment.chair;
+    final List<String> needed = exercise.engineSpec.requiredLandmarks;
+    bool needs(List<String> parts) => needed.any(
+      (String name) => parts.any((String part) => name.endsWith(part)),
+    );
+    final double height = math.min(size.height * 0.8, size.width * 1.5);
+    final double scale = height / 1000;
+    canvas
+      ..save()
+      ..translate(size.width / 2, (size.height - height) / 2)
+      ..scale(scale);
     final Paint line = Paint()
       ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..drawPath(
-        outline,
-        line
-          ..strokeWidth = 12
-          ..color = motionNight.withValues(alpha: 0.45),
-      )
-      ..drawPath(
-        outline,
-        line
-          ..strokeWidth = 6
-          ..color = Colors.white,
-      );
+    void draw(Path path, {required bool isNeeded}) {
+      final double width = (isNeeded ? 6 : 3) / scale;
+      canvas
+        ..drawPath(
+          path,
+          line
+            ..strokeWidth = width + 6 / scale
+            ..color = motionNight.withValues(alpha: 0.45),
+        )
+        ..drawPath(
+          path,
+          line
+            ..strokeWidth = width
+            ..color = Colors.white.withValues(alpha: isNeeded ? 1 : 0.6),
+        );
+    }
+
+    if (sits) draw(_chair, isNeeded: false);
+    draw(
+      _legs(sits ? _sitting[1] : _standing[1]),
+      isNeeded: needs(const <String>['knee', 'ankle', 'foot_index']),
+    );
+    draw(
+      _upperBody(sits),
+      isNeeded: needs(const <String>['shoulder', 'elbow', 'wrist', 'hip']),
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_OutlinePainter oldDelegate) =>
-      oldDelegate.posture != posture;
+      oldDelegate.exercise.exerciseId != exercise.exerciseId;
 }
 
-/// The body of [MotionBodyOutline] in a picture of [size], [zoom] times as
-/// large as someone who stands in the right place.
-Path motionBodyPath(
-  MotionExercisePosture posture,
-  Size size, {
-  double zoom = 1,
-}) {
-  final double height = math.min(size.height * 0.76, size.width * 1.5) * zoom;
-  return _body(posture).transform(
-    (Matrix4.identity()
-          ..translateByDouble(size.width / 2, (size.height - height) / 2, 0, 1)
-          ..scaleByDouble(height / 1000, height / 1000, 1, 1))
-        .storage,
-  );
-}
+/// The seat, its front legs, and the sides of its back. A sitting body looks
+/// much like a standing one from the front, and the chair tells them apart.
+final Path _chair = Path()
+  ..addRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTRB(-215, 636, 215, 690),
+      const Radius.circular(22),
+    ),
+  )
+  ..moveTo(-190, 690)
+  ..lineTo(-200, 985)
+  ..moveTo(190, 690)
+  ..lineTo(200, 985)
+  ..moveTo(-215, 660)
+  ..lineTo(-215, 330)
+  ..moveTo(215, 660)
+  ..lineTo(215, 330);
 
 /// A joint of the right half of the body: x from the middle, y from the top
 /// of the head, and the thickness of the body there. The body is 1000 high,
@@ -92,11 +120,14 @@ const List<List<_Joint>> _sitting = <List<_Joint>>[
   <_Joint>[(92, 600, 88), (124, 690, 72), (122, 920, 46), (150, 952, 40)],
 ];
 
-Path _body(MotionExercisePosture posture) {
-  final bool sitting = posture == MotionExercisePosture.seated;
-  final List<List<_Joint>> limbs = sitting ? _sitting : _standing;
-  final (double shoulderX, double shoulderY, _) = limbs[0][0];
-  final (double hipX, double hipY, double hipRadius) = limbs[1][0];
+Path _legs(List<_Joint> leg) => _limb(Path(), leg);
+
+Path _upperBody(bool sits) {
+  final List<_Joint> arm = (sits ? _sitting : _standing)[0];
+  final (double shoulderX, double shoulderY, _) = arm[0];
+  final (double hipX, double hipY, double hipRadius) = (sits
+      ? _sitting
+      : _standing)[1][0];
   Path body = Path()
     ..addPolygon(<Offset>[
       Offset(-shoulderX, shoulderY - 50),
@@ -104,18 +135,10 @@ Path _body(MotionExercisePosture posture) {
       Offset(hipX + hipRadius * 0.9, hipY),
       Offset(-hipX - hipRadius * 0.9, hipY),
     ], true);
-  void add(Path part) => body = Path.combine(PathOperation.union, body, part);
-  for (final List<_Joint> limb in limbs) {
-    for (int index = 1; index < limb.length; index += 1) {
-      final (double x1, double y1, double r1) = limb[index - 1];
-      final (double x2, double y2, double r2) = limb[index];
-      add(_taper(Offset(x1, y1), Offset(x2, y2), r1, r2));
-      add(_taper(Offset(-x1, y1), Offset(-x2, y2), r1, r2));
-    }
-  }
-  final double head = sitting ? 92 : 75;
-  add(_taper(Offset(0, head), Offset(0, shoulderY), head * 0.58, head * 0.66));
-  add(
+  body = _limb(body, arm);
+  final double head = sits ? 92 : 75;
+  for (final Path part in <Path>[
+    _taper(Offset(0, head), Offset(0, shoulderY), head * 0.58, head * 0.66),
     Path()..addOval(
       Rect.fromCenter(
         center: Offset(0, head * 1.18),
@@ -123,8 +146,27 @@ Path _body(MotionExercisePosture posture) {
         height: head * 2.36,
       ),
     ),
-  );
+  ]) {
+    body = Path.combine(PathOperation.union, body, part);
+  }
   return body;
+}
+
+/// [body] with a limb on both sides.
+Path _limb(Path body, List<_Joint> joints) {
+  Path whole = body;
+  for (int index = 1; index < joints.length; index += 1) {
+    final (double x1, double y1, double r1) = joints[index - 1];
+    final (double x2, double y2, double r2) = joints[index];
+    for (final double side in const <double>[1, -1]) {
+      whole = Path.combine(
+        PathOperation.union,
+        whole,
+        _taper(Offset(side * x1, y1), Offset(side * x2, y2), r1, r2),
+      );
+    }
+  }
+  return whole;
 }
 
 /// A limb that is wider at one end: the outline around two circles.

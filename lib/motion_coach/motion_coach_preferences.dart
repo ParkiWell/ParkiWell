@@ -17,6 +17,13 @@ class MotionCoachPreferences extends ChangeNotifier {
   static const String hapticsKey = 'parkiwell_motion_coach_haptics_enabled_v1';
   static const String syncResultsKey = 'parkiwell_motion_coach_sync_enabled_v1';
   static const String aiSummaryKey = 'parkiwell_motion_coach_ai_summary_v1';
+  static const String autoStartKey = 'parkiwell_motion_coach_auto_start_v1';
+  static const String autoStartOfferedKey =
+      'parkiwell_motion_coach_auto_start_offered_v1';
+
+  /// An earlier version stored this once it had explained the live page, so the
+  /// people who know that page are not asked again.
+  static const String knowsSessionsKey = 'parkiwell_motion_coach_practice_v1';
 
   /// Process-wide instance so every screen observes the same toggles.
   static final MotionCoachPreferences shared = MotionCoachPreferences();
@@ -26,11 +33,25 @@ class MotionCoachPreferences extends ChangeNotifier {
   bool _hapticsEnabled = true;
   bool _syncResultsEnabled = true;
   bool _aiSummaryEnabled = false;
+  bool _startsAutomatically = false;
+  bool _wasAutoStartOffered = false;
+  bool _knowsSessions = false;
   bool _loaded = false;
 
   bool get isLoaded => _loaded;
   bool get speechEnabled => _speechEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
+
+  /// Whether an exercise starts ten seconds after the person is in position,
+  /// for someone who can neither raise a hand nor reach the phone. Off by
+  /// default, because nothing should start by itself.
+  bool get startsAutomatically => _startsAutomatically;
+
+  /// Whether a session has offered [startsAutomatically] before.
+  bool get wasAutoStartOffered => _wasAutoStartOffered;
+
+  /// Whether the person was asked if they want to see how a session works.
+  bool get knowsSessions => _knowsSessions;
 
   /// Whether derived session results (scores and repetition counts, never
   /// video or pose data) are backed up to the signed-in account.
@@ -49,6 +70,9 @@ class MotionCoachPreferences extends ChangeNotifier {
     _hapticsEnabled = preferences.getBool(hapticsKey) ?? true;
     _syncResultsEnabled = preferences.getBool(syncResultsKey) ?? true;
     _aiSummaryEnabled = preferences.getBool(aiSummaryKey) ?? false;
+    _startsAutomatically = preferences.getBool(autoStartKey) ?? false;
+    _wasAutoStartOffered = preferences.getBool(autoStartOfferedKey) ?? false;
+    _knowsSessions = preferences.getBool(knowsSessionsKey) ?? false;
     _loaded = true;
     notifyListeners();
   }
@@ -67,6 +91,28 @@ class MotionCoachPreferences extends ChangeNotifier {
     notifyListeners();
     final SharedPreferences preferences = await _resolve();
     await preferences.setBool(hapticsKey, enabled);
+  }
+
+  Future<void> setStartsAutomatically(bool enabled) async {
+    if (_startsAutomatically == enabled) return;
+    _startsAutomatically = enabled;
+    notifyListeners();
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(autoStartKey, enabled);
+  }
+
+  Future<void> setAutoStartOffered() async {
+    if (_wasAutoStartOffered) return;
+    _wasAutoStartOffered = true;
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(autoStartOfferedKey, true);
+  }
+
+  Future<void> setKnowsSessions() async {
+    if (_knowsSessions) return;
+    _knowsSessions = true;
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(knowsSessionsKey, true);
   }
 
   Future<void> setSyncResultsEnabled(bool enabled) async {

@@ -48,6 +48,16 @@ class RaisedHandSign {
   int _lastUpMs = 0;
   int _lastSeenMs = 0;
 
+  /// Whether the picture shows enough of the person, and enough room above the
+  /// shoulders, to notice a raised hand. A phone on the floor in front of the
+  /// feet does not.
+  static bool canBeSeen(MotionPoseSample sample) {
+    final _Body? body = _Body.of(sample, minimumVisibility: _visible);
+    return body != null &&
+        body.shoulders > 2 * _above * body.trunk &&
+        body.shoulders < sample.frameHeight;
+  }
+
   /// Forgets everything, so that a hand that is up now has to come down first.
   void reset() {
     _anchor = null;

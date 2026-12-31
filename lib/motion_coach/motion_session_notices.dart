@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show wordingFor;
 
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import 'motion_coach_layout.dart';
+import 'motion_exercise_catalog.dart';
 import 'motion_session_panel.dart';
 import 'motion_session_stage.dart' show MotionCloseButton;
+import 'motion_session_words.dart';
 
 /// One answer in a session question.
 class MotionChoice<T> {
@@ -150,41 +153,73 @@ class MotionNotice extends StatelessWidget {
   }
 }
 
-/// A session that is not running: paused, or stopped by a problem.
+/// A page of a session without the camera picture.
 ///
-/// The buttons stay in view under the text. At a large text size only the
-/// first one does, and the others follow the text.
-class MotionNoticePage extends StatelessWidget {
-  const MotionNoticePage({
+/// The buttons stay in view under the text, or beside it in a low, wide window.
+/// At a large text size only the first one does, and the others follow the
+/// text.
+class MotionStillPage extends StatelessWidget {
+  const MotionStillPage({
     super.key,
     required this.onClose,
-    required this.picture,
-    required this.title,
-    required this.body,
+    required this.children,
     required this.actions,
-    this.note,
+    this.notes = const <Widget>[],
+    this.end,
+    this.isLow = false,
   });
 
   final VoidCallback onClose;
-
-  /// Fills the space above the text. It gives way to large text.
-  final Widget picture;
-  final String title;
-  final String body;
+  final List<Widget> children;
   final List<Widget> actions;
 
-  /// A small control beside the close button.
-  final Widget? note;
+  /// Beside the close button, and in the other corner.
+  final List<Widget> notes;
+  final Widget? end;
+
+  /// Puts the text next to the buttons at the bottom of a tall page.
+  final bool isLow;
 
   @override
   Widget build(BuildContext context) {
-    final int pinned = usesLargeText(context) ? 1 : actions.length;
+    final Size page = MediaQuery.sizeOf(context);
+    final bool isWide = page.width > page.height && page.height < 620;
+    final int pinned = usesLargeText(context) && !isWide ? 1 : actions.length;
     final List<Widget> scrolled = actions.skip(pinned).toList();
+    final Widget text = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) =>
+          SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: Column(
+                mainAxisAlignment: isLow && !usesLargeText(context)
+                    ? MainAxisAlignment.end
+                    : MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const SizedBox(height: 16),
+                  ...children,
+                  const SizedBox(height: 16),
+                  if (scrolled.isNotEmpty) ...<Widget>[
+                    MotionButtonStack(buttons: scrolled),
+                    const SizedBox(height: 24),
+                  ],
+                ],
+              ),
+            ),
+          ),
+    );
+    final Widget buttons = MotionButtonStack(
+      buttons: actions.take(pinned).toList(),
+    );
     return SafeArea(
       minimum: const EdgeInsets.only(bottom: 16),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: BoxConstraints(
+            maxWidth: isWide ? double.infinity : motionContentMaxWidth,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -193,53 +228,96 @@ class MotionNoticePage extends StatelessWidget {
                 child: Row(
                   children: <Widget>[
                     MotionCloseButton(onPressed: onClose),
-                    const Spacer(),
-                    ?note,
+                    for (final Widget note in notes) ...<Widget>[
+                      const SizedBox(width: 10),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 170),
+                        child: note,
+                      ),
+                    ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: end),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints box) =>
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: box.maxHeight),
-                          child: Column(
-                            mainAxisAlignment: usesLargeText(context)
-                                ? MainAxisAlignment.start
-                                : MainAxisAlignment.end,
-                            children: <Widget>[
-                              if (box.maxHeight > 380 &&
-                                  !usesLargeText(context))
-                                SizedBox(
-                                  height: box.maxHeight * 0.5,
-                                  width: double.infinity,
-                                  child: ExcludeSemantics(child: picture),
-                                ),
-                              const SizedBox(height: 24),
-                              MotionNotice(title: title, body: body),
-                              const SizedBox(height: 24),
-                              if (scrolled.isNotEmpty) ...<Widget>[
-                                MotionButtonStack(buttons: scrolled),
-                                const SizedBox(height: 24),
-                              ],
-                            ],
+              if (isWide)
+                Expanded(
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(flex: 3, child: text),
+                      Expanded(
+                        flex: 2,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: buttons,
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                )
+              else ...<Widget>[
+                Expanded(child: text),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  child: buttons,
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: MotionButtonStack(
-                  buttons: actions.take(pinned).toList(),
-                ),
-              ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A picture, a title, and one explanation, such as a problem with the camera.
+class MotionNoticePage extends StatelessWidget {
+  const MotionNoticePage({
+    super.key,
+    required this.onClose,
+    required this.picture,
+    required this.title,
+    required this.body,
+    required this.actions,
+    this.end,
+  });
+
+  final VoidCallback onClose;
+
+  /// Stands above the text and gives way to large text.
+  final Widget picture;
+  final String title;
+  final String body;
+  final List<Widget> actions;
+
+  /// A small control in the corner across from the close button.
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) {
+    final double height = MediaQuery.sizeOf(context).height;
+    return MotionStillPage(
+      onClose: onClose,
+      actions: actions,
+      end: end,
+      isLow: true,
+      children: <Widget>[
+        if (height > 620 && !usesLargeText(context)) ...<Widget>[
+          SizedBox(
+            height: height * 0.32,
+            child: ExcludeSemantics(child: picture),
+          ),
+          const SizedBox(height: 24),
+        ],
+        MotionNotice(title: title, body: body),
+      ],
     );
   }
 }
@@ -273,29 +351,31 @@ enum MotionExit { resume, finish, discard }
 
 /// Asks before a started session is left.
 ///
-/// [canFinish] is true when at least one repetition was counted, and
-/// [isRecorded] for a single exercise, which has a recording and a report.
-/// [wasPaused] is true when the question came up over a pause.
+/// [repetitions] is how many were counted, and [isRecorded] is true for a single
+/// exercise, which has a recording and a report. [wasPaused] is true when the
+/// question came up over a pause.
 Future<MotionExit?> askHowToLeave(
   BuildContext context, {
-  required bool canFinish,
+  required int repetitions,
   required bool isRecorded,
   required bool wasPaused,
 }) => showMotionChoice<MotionExit>(
   context,
   title: 'End this session?',
-  body: switch ((canFinish, isRecorded)) {
+  body: switch ((repetitions > 0, isRecorded)) {
     (true, true) =>
-      'You can view the results of your completed repetitions. If you discard '
-          'the session, its results and recording are deleted.',
+      "You've completed ${repetitionCount(repetitions)}. You can view your "
+          'results now. If you discard the session, its results and recording '
+          'will be deleted.',
     (true, false) =>
-      'You can save the results of your completed repetitions, or discard the '
-          'session.',
+      "You've completed ${repetitionCount(repetitions)}. You can save your "
+          'results or discard the session.',
     (false, true) =>
-      'No repetitions have been counted yet. If you end the session, the '
-          'recording is deleted.',
+      "Motion Coach hasn't counted any repetitions yet. If you end the "
+          'session, the recording will be deleted.',
     (false, false) =>
-      'No repetitions have been counted yet, so there is nothing to save.',
+      "Motion Coach hasn't counted any repetitions yet, so there's nothing to "
+          'save.',
   },
   choices: <MotionChoice<MotionExit>>[
     MotionChoice<MotionExit>(
@@ -307,15 +387,42 @@ Future<MotionExit?> askHowToLeave(
       MotionExit.resume,
       isPrimary: true,
     ),
-    if (canFinish)
+    if (repetitions > 0)
       MotionChoice<MotionExit>(
         isRecorded ? 'End and view results' : 'End and save results',
         MotionExit.finish,
       ),
     MotionChoice<MotionExit>(
-      canFinish ? 'Discard session' : 'End session',
+      repetitions > 0 ? 'Discard session' : 'End session',
       MotionExit.discard,
       isDestructive: true,
     ),
   ],
 );
+
+/// Asks before an exercise of a routine is left out. Returns true to skip it.
+///
+/// [next] is the exercise after it, or null when it is the last one, and
+/// [hasRepetitions] is true when some of it was already done.
+Future<bool> askToSkip(
+  BuildContext context, {
+  required MotionExerciseDefinition exercise,
+  required MotionExerciseDefinition? next,
+  required bool hasRepetitions,
+}) async =>
+    await showMotionChoice<bool>(
+      context,
+      title: 'Skip ${wordingFor(exercise.exerciseId).plural}?',
+      body: <String>[
+        next == null
+            ? 'This is the last exercise, so skipping it ends the routine.'
+            : "You'll move on to ${wordingFor(next.exerciseId).plural}.",
+        if (hasRepetitions)
+          "The repetitions you've already done will still count.",
+      ].join(' '),
+      choices: const <MotionChoice<bool>>[
+        MotionChoice<bool>('Continue exercise', false, isPrimary: true),
+        MotionChoice<bool>('Skip exercise', true),
+      ],
+    ) ??
+    false;

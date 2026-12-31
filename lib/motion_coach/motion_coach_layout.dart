@@ -152,55 +152,32 @@ class MotionCameraBackdrop extends StatelessWidget {
   }
 }
 
-/// Size of the words a person reads from across the room.
-///
-/// It starts far above body text, so the text size setting adds at most a
-/// fifth. Growing further would cut a six-word sentence short.
-double motionHeadlineSize(BuildContext context) {
-  final Size screen = MediaQuery.sizeOf(context);
-  final double base = screen.shortestSide >= 600
-      ? 46
-      : screen.width < 360
-      ? 30
-      : 34;
-  return MediaQuery.textScalerOf(context).scale(base).clamp(base, base * 1.2);
-}
-
 /// Sizes of a live session, which is seen from 2 to 3 meters away.
-///
-/// At that distance only a sign, one or two words, and a number can be read.
-/// Whole sentences are for the voice and for someone near the phone.
 @immutable
 class MotionLiveSizes {
-  const MotionLiveSizes._({
-    required this.message,
-    required this.row,
-    required this.count,
-  });
+  const MotionLiveSizes._({required this.message, required this.row});
 
-  factory MotionLiveSizes.of(BuildContext context) {
-    final Size screen = MediaQuery.sizeOf(context);
-    if (screen.shortestSide >= 600 && screen.height >= 900) {
-      return const MotionLiveSizes._(message: 156, row: 260, count: 210);
+  factory MotionLiveSizes.of(Size page) {
+    // Beside the picture, the words have the whole height for themselves.
+    if (page.width > page.height) {
+      final double height = math.min(page.height, 640) - 40;
+      return MotionLiveSizes._(message: height * 0.38, row: height * 0.58);
     }
-    if (screen.height >= 740) {
-      return const MotionLiveSizes._(message: 132, row: 190, count: 160);
+    if (page.width >= 600 && page.height >= 900) {
+      return const MotionLiveSizes._(message: 164, row: 280);
     }
-    if (screen.height >= 620) {
-      return const MotionLiveSizes._(message: 108, row: 160, count: 160);
+    if (page.height >= 740) {
+      return const MotionLiveSizes._(message: 136, row: 196);
     }
-    return const MotionLiveSizes._(message: 84, row: 124, count: 112);
+    if (page.height >= 620) {
+      return const MotionLiveSizes._(message: 108, row: 166);
+    }
+    return const MotionLiveSizes._(message: 84, row: 132);
   }
 
-  /// Height of the message, and of the row with the count and the guide.
+  /// Height of the message, and of the row with the count and the figure.
   final double message;
   final double row;
-
-  /// Font size of the count.
-  final double count;
-
-  /// Font size of the words in a message, before they shrink to fit.
-  static const double words = 68;
 }
 
 /// Shows [text] whole in the space it gets, at [maximumSize] or smaller.

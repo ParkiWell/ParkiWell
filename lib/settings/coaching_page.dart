@@ -112,11 +112,20 @@ class _CoachingPageState extends State<CoachingPage> {
               ),
               const SizedBox(height: AppSpace.section),
               GroupedSection(
+                header: 'Starting an exercise',
                 children: [
-                  ValueRow(
-                    title: 'Motion Coach tutorial',
+                  SwitchRow(
+                    title: 'Start automatically',
                     subtitle:
-                        'Learn how to follow the guide and read your feedback.',
+                        "An exercise starts 10 seconds after you're in "
+                        'position. When this is off, you raise one hand or '
+                        'tap Start.',
+                    value: p.startsAutomatically,
+                    onChanged: loaded ? p.setStartsAutomatically : null,
+                  ),
+                  ValueRow(
+                    title: 'Learn how it works',
+                    subtitle: 'Four short steps, with or without the camera.',
                     onTap: () => unawaited(openMotionTutorial(context)),
                   ),
                 ],
