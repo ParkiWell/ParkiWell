@@ -72,8 +72,8 @@ void main() {
 
       // The exercise video as the model on the phone measures it, at the
       // 4.3-second threshold-crossing tempo of the template.
-      expect(config.referenceRomDeg, closeTo(89.1, 0.5));
-      expect(config.referenceTempoS, closeTo(4.34, 0.05));
+      expect(config.reference.romDeg, closeTo(89.1, 0.5));
+      expect(config.reference.tempoS, closeTo(4.34, 0.05));
     });
 
     test('loads every routine and preloads the templates it names', () async {
