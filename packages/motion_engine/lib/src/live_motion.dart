@@ -24,18 +24,12 @@ final class LiveMotionState {
   const LiveMotionState({
     required this.phase,
     required this.fill,
-    required this.progress,
-    required this.referencePhase,
-    required this.referenceProgress,
     this.lastSide,
   });
 
   static const LiveMotionState unseen = LiveMotionState(
     phase: LiveExercisePhase.unknown,
     fill: 0,
-    progress: 0,
-    referencePhase: 0,
-    referenceProgress: 0,
   );
 
   final LiveExercisePhase phase;
@@ -47,18 +41,6 @@ final class LiveMotionState {
   /// `left`, `right`, or `both` for the last counted repetition, or null before
   /// the first one.
   final String? lastSide;
-
-  /// Distance from rest as a share of the reference range. A movement that
-  /// reaches the full reference range reads 1, and larger ones exceed it.
-  final double progress;
-
-  /// Position in the reference repetition, from 0 at rest through the top and
-  /// back to 1, for someone moving at the reference pace since this movement
-  /// began.
-  final double referencePhase;
-
-  /// Height of the reference at [referencePhase], from 0 to 1.
-  final double referenceProgress;
 
   bool get isMoving => switch (phase) {
         LiveExercisePhase.goingOut ||

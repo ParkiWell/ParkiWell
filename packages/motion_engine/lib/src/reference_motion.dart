@@ -113,23 +113,8 @@ final class ReferenceMotion {
   bool isReachedBy(double angle) =>
       specFor(this).comparesTop && angle >= topDeg - 0.1 * romDeg;
 
+  /// Seconds of one repetition.
   double get durationS => series[primarySignal]!.length / samplingHz;
-
-  /// Reference height at [phase], where 0 is rest and 1 is the full range.
-  ///
-  /// [phase] runs from 0 to 1 over one complete repetition.
-  double heightAt(double phase) {
-    final List<double> values = series[primarySignal]!;
-    final double position = phase.clamp(0.0, 1.0) * (values.length - 1);
-    final int index = position.floor();
-    final double value = index + 1 >= values.length
-        ? values.last
-        : values[index] +
-            (values[index + 1] - values[index]) * (position - index);
-    final double low = values.reduce(math.min);
-    final double span = values.reduce(math.max) - low;
-    return span <= 0 ? 0 : (value - low) / span;
-  }
 }
 
 /// Registered specification behind a reference.

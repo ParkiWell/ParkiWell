@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -816,6 +817,7 @@ void main() {
       double range, {
       int count = 4,
       double coverage = 1,
+      String engineVersion = '0.5.0',
     }) => MotionSessionRecord.fromMotionCheck(
       id: '$day',
       exerciseId: _exerciseId,
@@ -824,7 +826,7 @@ void main() {
       assessed: true,
       coverage: coverage,
       targetRepetitions: 5,
-      engineVersion: '0.5.0',
+      engineVersion: engineVersion,
       repetitions: _reps(List<double>.filled(count, 80), range: range),
     );
     late MotionSessionHistory history;
@@ -862,6 +864,34 @@ void main() {
         reason: 'Two sessions show no habit.',
       );
       expect(usualRangeOf('sit_to_stand', history.entries), isNull);
+    });
+
+    test('are not compared in the first sessions of a new counter', () async {
+      // Smaller repetitions count since this version, so the typical range can
+      // fall although the person moves as before.
+      MotionSessionRecord now(int day) =>
+          at(day, 30, engineVersion: motionCoachEngineVersion);
+      for (int day = 8; day <= 10; day++) {
+        expect(compare(now(day)), isNull, reason: 'session of day $day');
+        await history.add(now(day));
+      }
+      expect(compare(now(11)), isNotNull);
+
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final MotionSessionHistory first = MotionSessionHistory();
+      for (int day = 1; day <= 3; day++) {
+        await first.add(at(day, 60, engineVersion: motionCoachEngineVersion));
+      }
+      final MotionSessionRecord next = at(
+        4,
+        60,
+        engineVersion: motionCoachEngineVersion,
+      );
+      expect(
+        first.rangeComparedWithEarlier(next, next.steps.single),
+        isNotNull,
+        reason: 'There is no earlier version to differ from.',
+      );
     });
 
     test('are compared in words that the measurement supports', () {

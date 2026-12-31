@@ -26,7 +26,6 @@ void main() {
         'standing_heel_raise',
         'standing_side_leg_raise',
         'seated_alternating_march',
-        'seated_toe_lift',
       });
       expect(suggestedExercises.first, seatedArmRaiseExercise);
     });

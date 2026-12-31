@@ -36,9 +36,6 @@ class _Person {
         LiveMotionState(
           phase: phase,
           fill: 0,
-          progress: 0,
-          referencePhase: 0,
-          referenceProgress: 0,
         ),
         _now,
       );

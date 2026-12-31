@@ -252,8 +252,6 @@ final class LiveExerciseCoach {
       _motion = LiveMotionState.unseen;
       return;
     }
-    final double far = math.max(0, limb.excursionDeg);
-    final double phase = _referencePhase(now, limb);
     _motion = LiveMotionState(
       phase: switch (limb.phase) {
         LimbPhase.rest => LiveExercisePhase.rest,
@@ -261,11 +259,8 @@ final class LiveExerciseCoach {
           limb.isAtTop ? LiveExercisePhase.atTop : LiveExercisePhase.goingOut,
         LimbPhase.back => LiveExercisePhase.comingBack,
       },
-      fill: _fill(far),
+      fill: _fill(limb.excursionDeg),
       lastSide: _completed.isEmpty ? null : _completed.last.side,
-      progress: far / config.reference.romDeg,
-      referencePhase: phase,
-      referenceProgress: phase == 0 ? 0 : config.reference.heightAt(phase),
     );
   }
 
@@ -277,21 +272,4 @@ final class LiveExerciseCoach {
     final double fullDeg = math.max(0.9 * _comfortableDeg, 2 * emptyDeg);
     return ((far - emptyDeg) / (fullDeg - emptyDeg)).clamp(0.0, 1.0);
   }
-
-  /// Where the reference would be, if it had begun with the person.
-  double _referencePhase(int now, LimbTracker limb) => limb.isMoving
-      ? math.min(
-          1,
-          _referenceStartPhase +
-              (now - limb.beganMs) / 1000 / config.reference.durationS,
-        )
-      : 0;
-
-  late final double _referenceStartPhase = () {
-    double phase = 0;
-    while (phase < 0.5 && config.reference.heightAt(phase) < 0.2) {
-      phase += 0.01;
-    }
-    return phase;
-  }();
 }
