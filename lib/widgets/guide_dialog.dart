@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'accessibility_scope.dart';
 import 'adaptive_layout.dart';
+import 'app_modal.dart' show modalName;
 import 'modern_button.dart';
 import 'settle_touches.dart';
 
@@ -107,12 +108,11 @@ Future<void> showGuideDialog(
             child: GestureDetector(
               onTap: () {},
               excludeFromSemantics: true,
-              // Names the guide for a screen reader when it opens.
               child: Semantics(
                 scopesRoute: true,
                 namesRoute: true,
                 explicitChildNodes: true,
-                label: title,
+                label: modalName(ctx),
                 child: guide,
               ),
             ),

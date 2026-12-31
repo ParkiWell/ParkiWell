@@ -23,6 +23,9 @@ class SheetFrame extends StatelessWidget {
   /// False on the second step of a sheet, whose "Back" button is the way out.
   final bool showsClose;
 
+  /// Whether the frame scrolls [child]. Otherwise [child] is a scroll view.
+  final bool _isLong;
+
   const SheetFrame({
     super.key,
     required this.title,
@@ -30,7 +33,21 @@ class SheetFrame extends StatelessWidget {
     this.description,
     this.action,
     this.showsClose = true,
-  });
+  }) : _isLong = false;
+
+  /// A sheet that is long to read and has no text field.
+  ///
+  /// At large text the title scrolls away with the content, because one of
+  /// several lines would leave little room for it. The button that closes the
+  /// sheet always stays.
+  const SheetFrame.long({
+    super.key,
+    required this.title,
+    required this.child,
+    this.action,
+  }) : description = null,
+       showsClose = true,
+       _isLong = true;
 
   @override
   Widget build(BuildContext context) {
@@ -41,16 +58,23 @@ class SheetFrame extends StatelessWidget {
     // Clears the keyboard, or the home indicator when it is closed.
     final bottom = math.max(keyboard, media.viewPadding.bottom);
 
+    final titleScrolls = _isLong && usesLargeText(context);
+    final heading = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 2,
+      child: SheetTitle(title, showsClose: showsClose && !titleScrolls),
+    );
+
     final sheet = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Center(child: _SheetHandle()),
-        SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.s6),
-        MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 2,
-          child: SheetTitle(title, showsClose: showsClose),
-        ),
+        if (titleScrolls)
+          _CloseLine(title)
+        else ...[
+          const Center(child: _SheetHandle()),
+          SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.s6),
+          heading,
+        ],
         if (description != null) ...[
           const SizedBox(height: AppSpace.s2),
           Text(
@@ -58,8 +82,29 @@ class SheetFrame extends StatelessWidget {
             style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
           ),
         ],
-        SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.card),
-        Flexible(child: _FadedEnd(child: child)),
+        SizedBox(
+          height: titleScrolls
+              ? AppSpace.s2
+              : (showsClose ? AppSpace.s4 : AppSpace.card),
+        ),
+        Flexible(
+          child: _FadedEnd(
+            child: !_isLong
+                ? child
+                : SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (titleScrolls) ...[
+                          ExcludeSemantics(child: heading),
+                          const SizedBox(height: AppSpace.s4),
+                        ],
+                        child,
+                      ],
+                    ),
+                  ),
+          ),
+        ),
         if (action != null) ...[const SizedBox(height: AppSpace.card), action!],
       ],
     );
@@ -134,15 +179,50 @@ class SheetTitle extends StatelessWidget {
           ),
         ),
         const SizedBox(width: AppSpace.s3),
-        GlassIconButton(
-          icon: AppIcons.close,
-          tooltip: 'Close',
-          // A form with changes asks before it closes.
-          onPressed: () => Navigator.maybePop(context),
-        ),
+        const _CloseButton(),
       ],
     );
   }
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton();
+
+  @override
+  Widget build(BuildContext context) => GlassIconButton(
+    icon: AppIcons.close,
+    tooltip: 'Close',
+    // A form with changes asks before it closes.
+    onPressed: () => Navigator.maybePop(context),
+  );
+}
+
+/// The top of a sheet whose title scrolls. A screen reader finds the title here,
+/// before the button, as in every other sheet.
+class _CloseLine extends StatelessWidget {
+  const _CloseLine(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      const _SheetHandle(),
+      Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              label: title,
+              child: const SizedBox(height: AppSpace.target),
+            ),
+          ),
+          const _CloseButton(),
+        ],
+      ),
+    ],
+  );
 }
 
 class _SheetHandle extends StatelessWidget {

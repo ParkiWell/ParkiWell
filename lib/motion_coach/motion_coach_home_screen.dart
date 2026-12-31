@@ -19,7 +19,7 @@ import '../widgets/choice_pill.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
-import '../widgets/sheet_frame.dart' show SheetTitle;
+import '../widgets/sheet_frame.dart';
 import '../widgets/settle_touches.dart';
 import '../widgets/silk.dart' show HeroSurface, SilkPalette;
 import 'figure/motion_figure.dart';
@@ -170,7 +170,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     HapticUtils.lightImpact();
     final exercise = await showAppSheet<MotionExerciseDefinition>(
       context: context,
-      showDragHandle: true,
       builder: (_) => const _ExercisePicker(),
     );
     if (exercise == null || !mounted) return;
@@ -652,27 +651,27 @@ class _ExercisePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      children: [
-        const SheetTitle('Which exercise is in the video?'),
-        const SizedBox(height: AppSpace.s6),
-        for (final posture in MotionExercisePosture.values) ...[
-          GroupedSection(
-            header: _postureName(posture),
-            children: [
-              for (final exercise in measurableExercises)
-                if (exercise.posture == posture)
-                  GroupedRow(
-                    title: exercise.shortTitle,
-                    onTap: () => Navigator.of(context).pop(exercise),
-                  ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s6),
+    return SheetFrame.long(
+      title: 'Which exercise is in the video?',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final posture in MotionExercisePosture.values) ...[
+            GroupedSection(
+              header: _postureName(posture),
+              children: [
+                for (final exercise in measurableExercises)
+                  if (exercise.posture == posture)
+                    GroupedRow(
+                      title: exercise.shortTitle,
+                      onTap: () => Navigator.of(context).pop(exercise),
+                    ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s6),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
