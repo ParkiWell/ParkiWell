@@ -45,5 +45,28 @@ PoseFrame poseFrameFromDetection(
             : 0,
       );
     }, growable: false),
+    trunkInPicture: _trunkInPicture(normalized),
   );
+}
+
+/// Height of the shoulders and the hips in the picture, or null when one of the
+/// four is outside it.
+TrunkInPicture? _trunkInPicture(List<MotionPoseLandmark> points) {
+  final MotionPoseLandmark leftShoulder =
+      points[landmarkIndex['left_shoulder']!];
+  final MotionPoseLandmark rightShoulder =
+      points[landmarkIndex['right_shoulder']!];
+  final MotionPoseLandmark leftHip = points[landmarkIndex['left_hip']!];
+  final MotionPoseLandmark rightHip = points[landmarkIndex['right_hip']!];
+  return <MotionPoseLandmark>[
+        leftShoulder,
+        rightShoulder,
+        leftHip,
+        rightHip,
+      ].every(isInPicture)
+      ? TrunkInPicture(
+          shoulderY: (leftShoulder.y + rightShoulder.y) / 2,
+          hipY: (leftHip.y + rightHip.y) / 2,
+        )
+      : null;
 }

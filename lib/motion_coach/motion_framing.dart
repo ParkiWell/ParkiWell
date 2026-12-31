@@ -190,7 +190,7 @@ class MotionFramingTracker {
   static const int _readMs = 2500;
 
   /// The engine bridges this much inside a movement.
-  static const int bridgedMs = 3000;
+  static const int bridgedMs = longestHiddenMs;
 
   MotionFraming _shown = const MotionFraming(
     MotionFramingStatus.lookingForPerson,

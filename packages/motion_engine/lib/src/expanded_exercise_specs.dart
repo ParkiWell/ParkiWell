@@ -1,9 +1,45 @@
 part of 'exercise_specs.dart';
 
+/// Turn of the shoulders against the hips in degrees.
 final class _TorsoTurnFeature extends FeatureDefinition {
-  const _TorsoTurnFeature();
+  const _TorsoTurnFeature({this.signed = false});
+
+  /// Whether a turn toward the person's right is negative.
+  final bool signed;
+
+  double evaluate(List<PoseLandmark>? points) {
+    final Vector3? hips = _horizontalAxis(points, 'hip');
+    final Vector3? shoulders = _horizontalAxis(points, 'shoulder');
+    if (hips == null || shoulders == null) return double.nan;
+    final double turn = math.atan2(
+          hips.x * shoulders.z - hips.z * shoulders.x,
+          hips.x * shoulders.x + hips.z * shoulders.z,
+        ) *
+        180 /
+        math.pi;
+    return signed ? turn : turn.abs();
+  }
 }
 
+/// Sideways lean of the trunk in degrees, positive toward the person's left.
+final class _TorsoLeanFeature extends FeatureDefinition {
+  const _TorsoLeanFeature();
+
+  double evaluate(List<PoseLandmark>? points) {
+    final Vector3? hips = _horizontalAxis(points, 'hip');
+    final Vector3? low = _resolvePoint(midHipPoint, points, null);
+    final Vector3? high = _resolvePoint(midShoulderPoint, points, null);
+    if (hips == null || low == null || high == null) return double.nan;
+    final double width = math.sqrt(hips.x * hips.x + hips.z * hips.z);
+    if (width < 1e-5) return double.nan;
+    final Vector3 trunk = high - low;
+    final double right = (trunk.x * hips.x + trunk.z * hips.z) / width;
+    return -math.atan2(right, -trunk.y) * 180 / math.pi;
+  }
+}
+
+/// Tilt of a foot in degrees. It is below zero when the foot rests with the
+/// lifted end lower than the other one, and only the change counts.
 final class _AnkleLiftFeature extends FeatureDefinition {
   const _AnkleLiftFeature(this.side, {required this.toes});
 
@@ -17,8 +53,7 @@ final class _AnkleLiftFeature extends FeatureDefinition {
     final Vector3 foot = toe - ankle;
     final double length = math.sqrt(foot.x * foot.x + foot.z * foot.z);
     if (length < 1e-5) return double.nan;
-    return math.max(
-        0, math.atan2(toes ? -foot.y : foot.y, length) * 180 / math.pi);
+    return math.atan2(toes ? -foot.y : foot.y, length) * 180 / math.pi;
   }
 }
 
@@ -43,6 +78,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     instruction: 'Straighten one leg comfortably, lower it, then switch legs.',
     landmarks: const ['hip', 'knee', 'ankle'],
     alternating: true,
+    minimumExcursionDeg: 18,
     amplitude: 'Straighten your leg a little more, if comfortable.',
   ),
   'seated_heel_raise': _seatedAnkleLift(
@@ -65,8 +101,13 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     instruction:
         'Turn your shoulders gently, come back to center, then try the other side.',
     posture: ExercisePosture.seated,
-    features: const {'turn': _TorsoTurnFeature()},
+    features: const {
+      'turn': _TorsoTurnFeature(),
+      'turn_left': _TorsoTurnFeature(signed: true),
+    },
     primarySignal: 'turn',
+    directionSignal: 'turn_left',
+    restIsLowest: false,
     laterality: ExerciseLaterality.none,
     requiredLandmarks: const [
       'left_shoulder',
@@ -74,6 +115,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'left_hip',
       'right_hip',
     ],
+    minimumExcursionDeg: 7,
     cues: const ExerciseCueTexts(
       amplitude: 'Turn a little farther, if comfortable.',
     ),
@@ -84,6 +126,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     instruction:
         'Start with bent elbows. Reach both hands forward, then bring them back.',
     landmarks: const ['shoulder', 'elbow', 'wrist'],
+    minimumExcursionDeg: 15,
     amplitude: 'Push your hands a little farther out, if comfortable.',
   ),
   'standing_back_leg_reach': ExerciseSpec(
@@ -107,6 +150,8 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'left_knee',
       'right_knee',
     ],
+    minimumExcursionDeg: 8,
+    restIsLowest: false,
     cues: const ExerciseCueTexts(
       amplitude: 'Reach your leg a little farther back, if comfortable.',
     ),
@@ -119,6 +164,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     landmarks: const ['hip', 'knee', 'ankle'],
     posture: ExercisePosture.standing,
     invert: true,
+    minimumExcursionDeg: 13,
     amplitude: 'Bend your knees a little more, if comfortable.',
   ),
 };
@@ -150,6 +196,9 @@ ExerciseSpec _seatedAnkleLift({
         'left_foot_index',
         'right_foot_index',
       ],
+      minimumExcursionDeg: 8,
+      restIsLowest: false,
+      comparesTop: false,
       cues: ExerciseCueTexts(amplitude: amplitude),
     );
 
@@ -158,6 +207,7 @@ ExerciseSpec _pairedAngle({
   required String title,
   required String instruction,
   required List<String> landmarks,
+  required double minimumExcursionDeg,
   required String amplitude,
   ExercisePosture posture = ExercisePosture.seated,
   bool alternating = false,
@@ -195,6 +245,7 @@ ExerciseSpec _pairedAngle({
         'right_$landmark'
       ],
     ],
+    minimumExcursionDeg: minimumExcursionDeg,
     cues: ExerciseCueTexts(amplitude: amplitude),
   );
 }

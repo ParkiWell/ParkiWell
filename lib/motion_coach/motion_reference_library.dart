@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -72,30 +73,39 @@ class MotionReferenceLibrary {
     return _templates[exerciseId] = _onDeviceScale(document);
   }
 
-  /// Size of the movement in each reference video, in degrees, as measured by
-  /// the pose model that this app runs.
+  /// Main angle at rest and range of the movement in each reference video, in
+  /// degrees, as measured by the pose model that this app runs.
   ///
   /// The templates were measured with a larger model, which reads the same
   /// movement up to 18 percent smaller or larger. A person who copies the
   /// video exactly has to reach 100 percent of the guide, so both sides need
   /// the same measure. `integration_test/motion_reference_scale_test.dart`
-  /// checks these numbers on a device.
-  static const Map<String, double> _measuredRangeDegrees = <String, double>{
-    'seated_bilateral_lateral_arm_raise': 89.1,
-    'seated_bilateral_forward_reach': 64.5,
-    'seated_bilateral_elbow_flexion': 78.9,
-    'sit_to_stand': 61.4,
-    'standing_hip_flexion': 89.2,
-  };
+  /// checks the ranges on a device.
+  static const Map<String, ({double rest, double range})> _measuredDegrees =
+      <String, ({double rest, double range})>{
+        'seated_bilateral_lateral_arm_raise': (rest: 16.9, range: 89.1),
+        'seated_bilateral_forward_reach': (rest: 23.4, range: 64.5),
+        'seated_bilateral_elbow_flexion': (rest: 23.4, range: 78.9),
+        'sit_to_stand': (rest: 100.2, range: 61.4),
+        'standing_hip_flexion': (rest: 15.5, range: 89.2),
+      };
 
   static Map<String, Object?> _onDeviceScale(Map<String, Object?> document) {
-    final double? measured = _measuredRangeDegrees[document['exercise_id']];
+    final ({double rest, double range})? measured =
+        _measuredDegrees[document['exercise_id']];
     if (measured == null) return document;
     final Map<String, Object?> rep = document['rep']! as Map<String, Object?>;
     final Map<String, Object?> ranges = rep['rom_deg']! as Map<String, Object?>;
     final String signal = document['primary_signal']! as String;
     final Map<String, Object?> range = ranges[signal]! as Map<String, Object?>;
-    final double scale = measured / (range['median']! as num);
+    final double scale = measured.range / (range['median']! as num);
+    final Map<String, Object?> reference =
+        document['reference_series']! as Map<String, Object?>;
+    final Map<String, Object?> series =
+        reference['features']! as Map<String, Object?>;
+    final List<num> angles = (series[signal]! as List<Object?>).cast<num>();
+    final num low = angles.reduce(math.min);
+    final double stretch = measured.range / (angles.reduce(math.max) - low);
     return <String, Object?>{
       ...document,
       'rep': <String, Object?>{
@@ -106,6 +116,16 @@ class MotionReferenceLibrary {
             (String name, Object? value) =>
                 MapEntry<String, Object?>(name, (value! as num) * scale),
           ),
+        },
+      },
+      'reference_series': <String, Object?>{
+        ...reference,
+        'features': <String, Object?>{
+          ...series,
+          signal: <double>[
+            for (final num angle in angles)
+              measured.rest + (angle - low) * stretch,
+          ],
         },
       },
     };

@@ -44,8 +44,8 @@ final class LiveMotionState {
   /// 0 to 1. The first two repetitions set that range, and it can grow.
   final double fill;
 
-  /// `left`, `right`, or `both` for the last counted repetition, `unknown` when
-  /// two legs moved alike, or null before the first one.
+  /// `left`, `right`, or `both` for the last counted repetition, or null before
+  /// the first one.
   final String? lastSide;
 
   /// Distance from rest as a share of the reference range. A movement that

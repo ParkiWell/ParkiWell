@@ -1,19 +1,21 @@
-/// Measures one repetition: phases, steadiness, exercise match, and form.
+/// Measures one repetition: range, sides, phases, steadiness, form, and score.
 ///
-/// The live coach and the offline comparison both call [measureMovement], so
-/// a cue during practice and a sentence in the report rest on the same
-/// numbers.
+/// The live coach and the report both call [measureMovement], so a cue during
+/// practice and a sentence in the report rest on the same numbers.
 library;
 
 import 'dart:math' as math;
 
 import 'alignment.dart';
+import 'detected_movement.dart';
 import 'exercise_specs.dart';
 import 'filtering.dart';
 import 'models.dart';
+import 'motion_sample.dart';
 import 'movement_pattern.dart';
 import 'phase_timing.dart';
 import 'reference_motion.dart';
+import 'scoring.dart';
 
 enum FormIssue {
   /// The elbow stayed more bent than in the reference.
@@ -71,28 +73,55 @@ const double sideLeanHeldDeg = 20;
 /// did two thirds of the other's work. Front-facing footage stays under 13.
 const double maximumTurnForSidesDeg = 20;
 
+/// One side's share of the other side's range below which it counts as idle.
+const double idleSideRatio = 0.25;
+
 final class MovementMeasurement {
   const MovementMeasurement({
-    required this.bodyTurnDeg,
+    required this.restDeg,
+    required this.topDeg,
+    required this.rangeRatio,
+    required this.leftDeg,
+    required this.rightDeg,
+    required this.sideRatio,
+    required this.durationS,
+    required this.tempoRatio,
     required this.timing,
     required this.hesitation,
-    required this.verdict,
+    required this.sidesComparable,
     required this.shapeDistanceDeg,
     required this.form,
     required this.checkedForm,
-    required this.directionSide,
+    required this.score,
   });
 
-  /// Median turn of the hips away from the camera, or null when hidden.
-  final double? bodyTurnDeg;
+  /// Main angle at rest and at the farthest point.
+  final double restDeg;
+  final double topDeg;
+  double get romDeg => topDeg - restDeg;
+
+  /// Range as a share of the reference range.
+  final double rangeRatio;
+
+  /// Range of each side, or null when the exercise has none or one was hidden.
+  final double? leftDeg;
+  final double? rightDeg;
+
+  /// Smaller side's range as a share of the larger side's, for exercises that
+  /// move both sides together. Null when the sides cannot be compared.
+  final double? sideRatio;
+  final double durationS;
+
+  /// Duration as a share of the reference duration.
+  final double tempoRatio;
   final PhaseTiming? timing;
 
-  /// Whether the person faced the camera squarely enough to compare sides.
-  bool get sidesComparable => (bodyTurnDeg ?? 0) <= maximumTurnForSidesDeg;
-
-  /// Share of the moving time spent stalled, from 0 to 1.
+  /// Share of the moving time spent stalled, from 0 to 1. Landmarks jitter
+  /// around a gap, so it is null when a part was out of view in between.
   final double? hesitation;
-  final PatternVerdict verdict;
+
+  /// Whether the person faced the camera squarely enough to compare sides.
+  final bool sidesComparable;
 
   /// Aligned distance from the size-adjusted reference, in degrees per step.
   final double? shapeDistanceDeg;
@@ -101,101 +130,123 @@ final class MovementMeasurement {
   /// Issues that enough of the body was in view to look for. One that is
   /// missing from [form] is absent only when it is listed here.
   final Set<FormIssue> checkedForm;
-
-  /// Side the person leaned or turned toward, for exercises without a left
-  /// and right limb.
-  final String? directionSide;
+  final ExerciseRepScore score;
 }
 
-/// Measure the frames of one repetition, including a short stretch of rest
-/// before it.
-///
-/// [features] holds the exercise's feature series for the same frames.
-/// Without [reference], the comparison with the reference shape is skipped.
+/// Measure [movement] from its [samples], which include a short stretch of
+/// rest before it.
 MovementMeasurement measureMovement({
   required ExerciseSpec spec,
-  required List<PoseFrame> frames,
-  required List<int> timestampsMs,
-  required Map<String, List<double>> features,
-  ReferenceMotion? reference,
+  required DetectedMovement movement,
+  required List<MotionSample> samples,
+  required ReferenceMotion reference,
 }) {
-  final List<double> primary = features[spec.primarySignal]!;
-  final MovementPattern? pattern = MovementPattern.observe(frames, primary);
-  final (Alignment, List<String>)? aligned =
-      reference == null ? null : _align(spec, features, reference);
-  final List<double> turns = <double>[
-    for (final PoseFrame frame in frames)
-      if (bodyTurnDeg(frame.landmarks) case final double turn) turn,
+  final List<int> times = <int>[
+    for (final MotionSample sample in samples) sample.frame.timestampMs,
   ];
-  return MovementMeasurement(
-    bodyTurnDeg: turns.isEmpty ? null : median(turns),
-    timing: measurePhases(primary, timestampsMs),
-    hesitation: measureHesitation(primary, timestampsMs),
-    verdict: classifyMovement(
-      pattern,
-      spec.exerciseId,
-      frames: frames,
-      idleSide: _idleSide(spec, features),
-    ),
-    shapeDistanceDeg: aligned?.$1.distance,
-    form: <FormObservation>[
-      if (reference != null && aligned != null)
-        ..._elbowForm(features, reference, aligned.$1),
-      if (pattern != null) ...<FormObservation>[
-        ..._kneeForm(spec, pattern),
-        ..._trunkForm(spec, pattern),
-      ],
+  final Map<String, List<double>> angles = <String, List<double>>{
+    for (final String name in spec.features.keys)
+      name: smoothAngles(
+        <double>[for (final MotionSample sample in samples) sample.angle(name)],
+        times,
+      ),
+  };
+  final List<double> primary = angles[spec.primarySignal]!;
+  (double, double)? limitsOf(List<double> values) {
+    final List<double> seen = <double>[
+      for (int index = 0; index < values.length; index += 1)
+        if (times[index] <= movement.endMs && values[index].isFinite)
+          values[index],
+    ];
+    return seen.length < 2
+        ? null
+        : (seen.reduce(math.min), seen.reduce(math.max));
+  }
+
+  double? rangeWithin(List<double> values) => switch (limitsOf(values)) {
+        (final double low, final double high) => high - low,
+        null => null,
+      };
+
+  final List<String>? sides = spec.sideFeatures;
+  final double? leftDeg = sides == null ? null : rangeWithin(angles[sides[0]]!);
+  final double? rightDeg =
+      sides == null ? null : rangeWithin(angles[sides[1]]!);
+  final bool sidesComparable = _facesCamera(samples);
+  final double? sideRatio = !sidesComparable ||
+          spec.laterality != ExerciseLaterality.bilateralSync ||
+          leftDeg == null ||
+          rightDeg == null
+      ? null
+      : math.min(leftDeg, rightDeg) /
+          math.max(1e-9, math.max(leftDeg, rightDeg));
+
+  final MovementPattern? pattern = MovementPattern.observe(
+    <PoseFrame>[for (final MotionSample sample in samples) sample.frame],
+    primary,
+  );
+  final Alignment? aligned = _align(spec, angles, reference);
+  final List<FormObservation> form = <FormObservation>[
+    if (aligned != null) ..._elbowForm(angles, reference, aligned),
+    if (pattern != null) ...<FormObservation>[
+      ..._kneeForm(spec, pattern),
+      ..._trunkForm(spec, pattern),
     ],
+  ];
+  final double? hesitation =
+      samples.every((MotionSample sample) => sample.isClear)
+          ? measureHesitation(primary, times)
+          : null;
+  // A hand that stayed hidden leaves only what the counter found.
+  final (double restDeg, double topDeg) = limitsOf(primary) ??
+      (movement.restDeg, movement.restDeg + movement.excursionDeg);
+  final double rangeRatio = (topDeg - restDeg) / reference.romDeg;
+  final double durationS = (movement.endMs - movement.startMs) / 1000;
+  final double tempoRatio = durationS / reference.tempoS;
+  return MovementMeasurement(
+    restDeg: restDeg,
+    topDeg: topDeg,
+    rangeRatio: rangeRatio,
+    leftDeg: leftDeg,
+    rightDeg: rightDeg,
+    sideRatio: sideRatio,
+    durationS: durationS,
+    tempoRatio: tempoRatio,
+    timing: measurePhases(primary, times),
+    hesitation: hesitation,
+    sidesComparable: sidesComparable,
+    shapeDistanceDeg: aligned?.distance,
+    form: form,
     checkedForm: <FormIssue>{
       if (aligned != null && (pattern?.showsElbows ?? false))
         FormIssue.bentElbow,
       if (pattern?.restTilt != null && pattern?.peakTilt != null)
         FormIssue.sideLean,
     },
-    directionSide: switch (spec.exerciseId) {
-      'seated_lateral_trunk_lean' => _tiltSide(pattern?.peakTilt),
-      'seated_upper_body_turn' => pattern?.turnSide,
-      _ => null,
-    },
+    score: scoreRepetition(
+      romRatio: rangeRatio,
+      tempoRatio: tempoRatio,
+      hesitation: hesitation ?? 0,
+      sideRatio: sideRatio,
+      formDifferences: form.length,
+    ),
   );
 }
 
-/// One side's share of the other side's range below which it counts as idle.
-const double idleSideRatio = 0.25;
-
-/// The side that stayed still in an exercise that moves both together.
-String? _idleSide(ExerciseSpec spec, Map<String, List<double>> features) {
-  if (spec.laterality != ExerciseLaterality.bilateralSync) {
-    return null;
-  }
-  final List<double> ranges = <double>[
-    for (final String name in spec.sideFeatures!)
-      _range(<double>[
-        for (final double value in features[name]!)
-          if (value.isFinite) value,
-      ]),
+bool _facesCamera(List<MotionSample> samples) {
+  final List<double> turns = <double>[
+    for (final MotionSample sample in samples)
+      if (bodyTurnDeg(sample.frame.landmarks) case final double turn) turn,
   ];
-  if (ranges[0] < idleSideRatio * ranges[1]) {
-    return 'left';
-  }
-  return ranges[1] < idleSideRatio * ranges[0] ? 'right' : null;
+  return turns.isEmpty || median(turns) <= maximumTurnForSidesDeg;
 }
-
-double _range(List<double> values) =>
-    values.isEmpty ? 0 : values.reduce(math.max) - values.reduce(math.min);
-
-String? _tiltSide(double? tilt) => tilt == null || tilt.abs() < 3
-    ? null
-    : tilt > 0
-        ? 'right'
-        : 'left';
 
 /// Align the tracked features with the reference repetition.
 ///
 /// Both series start from their own resting angle, and the reference is
 /// scaled to the person's range. The distance then describes shape and
 /// timing, because the size of the movement is reported separately.
-(Alignment, List<String>)? _align(
+Alignment? _align(
   ExerciseSpec spec,
   Map<String, List<double>> features,
   ReferenceMotion reference,
@@ -207,7 +258,6 @@ String? _tiltSide(double? tilt) => tilt == null || tilt.abs() < 3
   final double scale =
       ((primary.reduce(math.max) - primary.reduce(math.min)) / reference.romDeg)
           .clamp(0.25, 1.5);
-  final List<String> names = <String>[];
   final List<List<double>> observed = <List<double>>[];
   final List<List<double>> target = <List<double>>[];
   // For exercises that alternate sides, only the moving side's angle has a
@@ -231,7 +281,6 @@ String? _tiltSide(double? tilt) => tilt == null || tilt.abs() < 3
     }
     final double userRest = user.reduce(math.min);
     final double templateRest = template.reduce(math.min);
-    names.add(name);
     observed.add(<double>[for (final double value in user) value - userRest]);
     target.add(
       <double>[
@@ -239,7 +288,7 @@ String? _tiltSide(double? tilt) => tilt == null || tilt.abs() < 3
       ],
     );
   }
-  return names.isEmpty ? null : (alignSeries(observed, target), names);
+  return observed.isEmpty ? null : alignSeries(observed, target);
 }
 
 List<double> _finite(Map<String, List<double>> features, ExerciseSpec spec) =>
