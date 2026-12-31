@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
-import '../legal/legal_consent.dart' show AgreementBox;
+import '../legal/legal_consent.dart' show AgreementBox, AgreementKey;
 import '../legal/legal_document_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/liquid_glass.dart' show ActionDock;
@@ -41,31 +40,15 @@ class _ConsentSheet extends StatefulWidget {
 }
 
 class _ConsentSheetState extends State<_ConsentSheet> {
-  final GlobalKey _boxKey = GlobalKey();
+  final AgreementKey _box = GlobalKey();
 
   /// Agreement to what Google receives. State health privacy laws ask for it
   /// apart from the agreement to use the camera.
   bool _google = false;
-  bool _showError = false;
 
   void _continue() {
-    if (_google) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    HapticUtils.error();
-    setState(() => _showError = true);
-    // The box is below the facts and can be out of view.
-    final BuildContext? box = _boxKey.currentContext;
-    if (box != null) {
-      Scrollable.ensureVisible(
-        box,
-        alignment: 0.5,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
-      );
-    }
+    if (!AgreementBox.allChecked({_box: _google})) return;
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -148,16 +131,13 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                           'and to detect misuse.',
                     ),
                     AgreementBox(
-                      key: _boxKey,
+                      key: _box,
                       text:
                           'I agree that Google receives this technical data '
                           'when I use Motion Coach.',
                       isChecked: _google,
                       onChanged: (bool value) =>
                           setState(() => _google = value),
-                      error: _showError && !_google
-                          ? 'Check the box to continue.'
-                          : null,
                     ),
                     const SizedBox(height: AppSpace.s2),
                     TextActionButton(

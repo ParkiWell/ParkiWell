@@ -9,7 +9,6 @@ import '../settings/settings_widgets.dart';
 import '../settings/sign_out.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'legal_acceptance.dart';
@@ -47,15 +46,11 @@ class LegalUpdateScreen extends StatefulWidget {
 
 class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
   final bool _isGuest = Singleton().isGuest;
+  final AgreementKey _termsBox = GlobalKey();
   bool _terms = false;
-  bool _showError = false;
 
   Future<void> _continue() async {
-    if (!_terms) {
-      HapticUtils.error();
-      setState(() => _showError = true);
-      return;
-    }
+    if (!AgreementBox.allChecked({_termsBox: _terms})) return;
     await LegalAcceptance.shared.acceptTerms();
     if (mounted) widget.onComplete();
   }
@@ -101,9 +96,9 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                   const SizedBox(height: AppSpace.s6),
                   if (_isGuest) ...[
                     TermsAgreement(
+                      boxKey: _termsBox,
                       isChecked: _terms,
                       onChanged: (value) => setState(() => _terms = value),
-                      showError: _showError,
                     ),
                     const SizedBox(height: AppSpace.s3),
                     ModernButton(
