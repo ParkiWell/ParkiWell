@@ -248,7 +248,14 @@ class DayField extends StatelessWidget {
           ),
         if (!hasFew)
           ChoiceTile(
-            label: isOther ? shortDayLabel(value, now) : 'Another day',
+            // The month and the day stay together where the label takes two
+            // lines.
+            label: isOther
+                ? shortDayLabel(
+                    value,
+                    now,
+                  ).replaceFirst(RegExp(r' (?=\d+$)'), '\u00A0')
+                : 'Another day',
             semanticLabel: isOther
                 ? 'Another day, ${dayLabel(value, now)}'
                 : null,

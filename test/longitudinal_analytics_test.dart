@@ -29,17 +29,10 @@ void main() {
         scheduledAt: time.toUtc(),
         takenAt: taken ? time.toUtc() : null,
       );
-  TherapyObservation session(DateTime time) =>
-      TherapyObservation(completedAt: time.toUtc(), therapyType: 'physical');
   LongitudinalAnalyticsResult analyze({
     List<SavedSymptom> symptoms = const [],
     List<MedicationAdherenceEvent> doses = const [],
-    List<TherapyObservation> sessions = const [],
-  }) => analytics.analyze(
-    symptoms: symptoms,
-    medicationEvents: doses,
-    therapySessions: sessions,
-  );
+  }) => analytics.analyze(symptoms: symptoms, medicationEvents: doses);
 
   test('compares one symptom after doses with other times, with counts', () {
     final result = analyze(
@@ -61,11 +54,7 @@ void main() {
       'recorded as taken and 4.0 at other times on days with a dose you '
       'recorded as taken. On this scale, 1 is very mild and 5 is very severe.',
     );
-    expect(
-      result.sample,
-      'Based on 6 entries on 6 days and 6 entries on 6 days, March 1 to '
-      'March 6, 2026.',
-    );
+    expect(result.sample, 'Based on 12 entries.');
   });
 
   test('four days are too few, however many entries they hold', () {
@@ -118,22 +107,6 @@ void main() {
     expect(result.comparison!.other.average, closeTo(3.39, 0.01));
   });
 
-  test('practice is compared from the first session on', () {
-    final symptoms = [
-      for (var day = 1; day <= 20; day++)
-        entry(at(day, 18), day < 11 ? 5 : (day.isEven ? 2 : 3)),
-    ];
-    final result = analyze(
-      symptoms: symptoms,
-      sessions: [for (var day = 11; day <= 19; day += 2) session(at(day, 9))],
-    );
-    final comparison = result.comparison!;
-    expect(comparison.kind, ComparisonKind.practice);
-    expect((comparison.near.days, comparison.other.days), (5, 5));
-    expect((comparison.near.average, comparison.other.average), (3.0, 2.0));
-    expect(result.sample, contains('5 entries on 5 days'));
-  });
-
   test('only standard levels of a symptom count, and nothing to compare is '
       'silent', () {
     for (final severity in ['', 'Worse than usual', '4']) {
@@ -164,7 +137,7 @@ void main() {
         symptoms: [for (var day = 1; day <= 9; day++) entry(at(day, 9), 3)],
       ).summary,
       isNull,
-      reason: 'no doses and no sessions',
+      reason: 'no doses',
     );
   });
 
@@ -187,9 +160,8 @@ void main() {
 
   test('analyzes 10k longitudinal events under 100ms p95', () {
     const symptomCount = 5000;
-    const medicationCount = 3000;
-    const therapyCount = 2000;
-    const eventCount = symptomCount + medicationCount + therapyCount;
+    const medicationCount = 5000;
+    const eventCount = symptomCount + medicationCount;
     final start = DateTime.utc(2020, 1, 1);
     final symptoms = List<SavedSymptom>.generate(symptomCount, (index) {
       return entry(
@@ -211,19 +183,9 @@ void main() {
         );
       },
     );
-    final therapy = List<TherapyObservation>.generate(therapyCount, (index) {
-      return TherapyObservation(
-        completedAt: start.add(Duration(hours: index * 7)),
-        therapyType: index.isEven ? 'physical' : 'speech',
-      );
-    });
 
     for (var warmup = 0; warmup < 5; warmup += 1) {
-      analytics.analyze(
-        symptoms: symptoms,
-        medicationEvents: medications,
-        therapySessions: therapy,
-      );
+      analytics.analyze(symptoms: symptoms, medicationEvents: medications);
     }
 
     final samples = <int>[];
@@ -232,7 +194,6 @@ void main() {
       final result = analytics.analyze(
         symptoms: symptoms,
         medicationEvents: medications,
-        therapySessions: therapy,
       );
       stopwatch.stop();
       expect(result.hasMeaningfulData, isTrue);

@@ -88,6 +88,64 @@ void main() {
     );
   });
 
+  test('the strength stands with the name', () {
+    String labelOf(String name, String details) => read(
+      [row(name, details, '07:00')],
+      [event('m0', name, DateTime(2026, 12, 22, 7))],
+    ).single.label;
+    for (final (details, strength) in [
+      ('25-100 mg', '25-100 mg'),
+      ('25-100 mg, 1 tablet', '25-100 mg'),
+      ('ER 50-200 mg at night', 'ER 50-200 mg'),
+      ('25 mg/100 mg one tablet', '25 mg/100 mg'),
+      ('25/100, 2 tablets', '25/100'),
+      ('0.5mg with breakfast', '0.5mg'),
+      ('10 mg/24 h patch', '10 mg/24 h'),
+      ('1,000 IU', '1,000 IU'),
+      ('12.5 \u00B5g\nwith water', '12.5 \u00B5g'),
+    ]) {
+      expect(labelOf('Levodopa', details), 'Levodopa ($strength)');
+    }
+    // Neither an amount, an instruction, nor a choice is a strength.
+    for (final details in [
+      '',
+      '1 tablet with food',
+      '1/2 tablet',
+      '1 glass of water',
+      '5 ml',
+      'no more than 4000 mg a day',
+      '50 mg or 100 mg',
+    ]) {
+      expect(labelOf('Levodopa', details), 'Levodopa', reason: details);
+    }
+    expect(labelOf('Sinemet 25/100', '25/100'), 'Sinemet 25/100');
+  });
+
+  test('the report says that the strength is the present one', () {
+    String wordsOf(List<MedicationDoses> items) => [
+      for (final block in describeSummary(
+        HealthSummary(
+          period: period,
+          createdAt: now,
+          is24Hour: false,
+          medications: items,
+        ),
+      ))
+        if (block is SummaryText) block.text,
+    ].join('\n');
+    const sentence =
+        'The strength beside a name is the current one in ParkiWell.';
+    final events = [event('m0', 'Levodopa', DateTime(2026, 12, 22, 7))];
+    expect(
+      wordsOf(read([row('Levodopa', '100 mg', '07:00')], events)),
+      contains(sentence),
+    );
+    expect(
+      wordsOf(read([row('Levodopa', 'with food', '07:00')], events)),
+      isNot(contains('strength')),
+    );
+  });
+
   test('a medication without a recorded dose is left out', () {
     expect(read([row('Rasagiline', '', '08:00')], const []), isEmpty);
   });
@@ -113,7 +171,7 @@ void main() {
       ],
     );
     expect(counts(renamed), [
-      ('Levodopa XR (earlier name: Levodopa)', 2, 0, 2),
+      ('Levodopa XR (50 mg, earlier name: Levodopa)', 2, 0, 2),
     ]);
     expect(renamed.single.shortLabel, 'Levodopa XR');
 
@@ -268,13 +326,18 @@ void main() {
         [taken(MedicationRow.asNeeded)],
         [dose(18), dose(21), dose(21)],
       );
-      expect(firstRow(asNeeded), ['Acetaminophen', '2', '0', 'As needed']);
+      expect(firstRow(asNeeded), [
+        'Acetaminophen (500 mg)',
+        '2',
+        '0',
+        'As needed',
+      ]);
       expect(words(asNeeded), contains(explanation));
       expect(columns(asNeeded), ['Date', 'As needed']);
       // The spreadsheet names no date for which it was scheduled.
       expect(
         buildSummaryCsv(asNeeded),
-        contains('Dose,2026-12-18,14:00,Acetaminophen,,,Taken,,,,,,'),
+        contains('Dose,2026-12-18,14:00,Acetaminophen (500 mg),,,Taken,,,,,,'),
       );
     });
 
@@ -291,14 +354,19 @@ void main() {
         [event('m0', 'Acetaminophen', DateTime(2026, 12, 18, 8)), dose(21)],
       );
       // December 17 and 19 have no record.
-      expect(firstRow(changed), ['Acetaminophen', '2', '0', '2']);
+      expect(firstRow(changed), ['Acetaminophen (500 mg)', '2', '0', '2']);
       expect(words(changed), isNot(contains(explanation)));
       expect(columns(changed), ['Date', '8:00 AM', 'As needed']);
     });
 
     test('days in words that name no weekday are no schedule', () {
       final inWords = summary([taken('when my hands are stiff')], [dose(18)]);
-      expect(firstRow(inWords), ['Acetaminophen', '1', '0', 'None scheduled']);
+      expect(firstRow(inWords), [
+        'Acetaminophen (500 mg)',
+        '1',
+        '0',
+        'None scheduled',
+      ]);
       expect(columns(inWords), ['Date', 'No set time']);
     });
 
@@ -308,7 +376,7 @@ void main() {
         // December 18 is the only Friday of the period.
         [dose(18)],
       );
-      expect(firstRow(anyTime), ['Acetaminophen', '1', '0', '0']);
+      expect(firstRow(anyTime), ['Acetaminophen (500 mg)', '1', '0', '0']);
       expect(columns(anyTime), ['Date', 'No set time']);
     });
 
@@ -320,7 +388,7 @@ void main() {
       expect(columns(beside), ['Date', '8:00 AM', 'Unscheduled']);
       expect(
         buildSummaryCsv(beside),
-        contains('Dose,2026-12-18,14:00,Acetaminophen,,,Taken,,,,,,'),
+        contains('Dose,2026-12-18,14:00,Acetaminophen (500 mg),,,Taken,,,,,,'),
       );
     });
 

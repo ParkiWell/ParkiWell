@@ -239,6 +239,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | recording | Camera footage only | a health record |
 | video | A file from the library, or a video session | |
 | health summary | The report for the person and their doctor or care team | summary, text, export |
+| medication list | In a health summary: the names, strengths, and schedules | medication schedules |
 | backup, back up | Records in the account | sync, copy, transfer |
 | backup file | The file that can be restored | export |
 | Stored only on this device | Records without a backup | Saved only on this device |
@@ -263,6 +264,11 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 The app knows what was recorded, and nothing more.
 
 - "Most recorded symptom: Tremor", never "you had tremor most often".
+- "Most often rated mild" and "In the 30 days before that: 6 entries, most often
+  moderate", never that a symptom is better, worse, or improved. The app gives
+  both facts without an arrow, and the person compares them. It names a most
+  frequent rating only from three rated entries on, and the period before only
+  when the records reach back over all of it.
 - "Not recorded" does not mean that a dose was missed.
 - A higher match score is a closer match to the guide. It says nothing about
   health, progress of the disease, or recovery.
@@ -284,7 +290,8 @@ before you change a sentence that depends on them.
 | With an account | Records are also stored in the account. Records made as a guest are added to it, and they also stay on the device. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost, and so are weekly goals, focus areas, the photo, community drafts, and custom symptoms that no entry uses. Reminders are turned off. |
 | Backup file | The person can export one and restore from it, with or without an account. It is not encrypted. It has no photo, focus areas, or app settings. |
-| Health summary | A PDF, and a CSV file on request, made on the device from the period and the kinds of records that the person selects. At first, notes, schedules, Motion Coach results, and the name are off. A kind without records in the period is not in the report. The PDF has room for about 80,000 letters of notes with emoji or in another script, the latest first, and says how many older notes it leaves out. The CSV file has no name and no schedules. Neither file is encrypted. The app opens the dialogs of the system to save, share, or print, and sends nothing itself. It says "saved" only after the system confirms it, and never says that a file was sent or printed. |
+| Health summary | A PDF, and a CSV file on request, made on the device from the period and the kinds of records that the person selects. At first, the name, notes, and Motion Coach results are off. The list of medications with their strengths and schedules is on, and each part can be turned off. The strength beside a name is the one that the person entered at the start of "Dose and instructions", as it is now. A kind without records in the period is not in the report. The PDF has room for about 80,000 letters of notes with emoji or in another script, the latest first, and says how many older notes it leaves out. The CSV file has no name and no medication list. Neither file is encrypted. The app opens the dialogs of the system to save, share, or print, and sends nothing itself. It says "saved" only after the system confirms it, and never says that a file was sent or printed. |
+| Lock | The app has no lock of its own. Anyone who can unlock the device can open it and see the records. |
 | Reminders | Name a medication on the lock screen only if the person allows it. |
 | Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
 | An unfinished symptom entry | Encrypted on the device when the app goes to the background, and offered once when the form is opened again. Continuing, starting a new entry, and signing out remove it. |

@@ -122,6 +122,12 @@ class ChoiceTile extends StatelessWidget {
         : _Checked.extentOf(context);
     final start = centered ? math.max(6.0, corner) : AppSpace.s4;
     final end = centered ? start : math.max(AppSpace.s4, corner);
+    const edgeRoom = AppSpace.s3 - ChoiceSurface.edge;
+    // A label such as "Sun, Dec 27" is as wide as its tile, so it begins below
+    // the check. All labels of a row do, to stand on one line.
+    final top = centered && width == null && icon == null
+        ? _Checked.clearOf(context)
+        : edgeRoom;
     final bold = textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
 
     TextScaler? wholeWords(String text, TextStyle? style) => width == null
@@ -187,9 +193,9 @@ class ChoiceTile extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(
                   start,
-                  AppSpace.s3 - ChoiceSurface.edge,
+                  top,
                   end,
-                  AppSpace.s3 - ChoiceSurface.edge,
+                  edgeRoom,
                 ),
                 child: centered
                     ? Center(child: text)
@@ -252,11 +258,16 @@ class _Checked extends StatelessWidget {
     required this.child,
   });
 
+  static const double _top = 4;
   static const double _inset = 8;
   static double _sizeOf(BuildContext context) => scaledIconSize(context, 14);
 
   /// How far the check reaches into the tile from its end.
   static double extentOf(BuildContext context) => _inset + _sizeOf(context) + 2;
+
+  /// Where a line of words begins whose letters stay clear of the check. Above its
+  /// letters, a line has at least 4 pixels of room.
+  static double clearOf(BuildContext context) => _top + _sizeOf(context) - 4;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -265,7 +276,7 @@ class _Checked extends StatelessWidget {
       child,
       if (isShown)
         PositionedDirectional(
-          top: 6,
+          top: _top,
           end: _inset,
           child: Icon(AppIcons.check, size: _sizeOf(context), color: color),
         ),

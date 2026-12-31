@@ -32,6 +32,9 @@ typedef SummaryPdfMaker =
       required SummaryFonts fonts,
     });
 
+/// What a person can do with a summary.
+enum _Action { save, share, print, csv }
+
 /// The words of the report, before anything leaves the app, and what a person
 /// can do with it.
 class SummaryPreviewScreen extends StatefulWidget {
@@ -72,8 +75,9 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
   late Future<SummaryPdf?> _making;
   bool _canPrint = false;
 
-  /// Whether the share sheet or another dialog of the system is open.
-  bool _isBusy = false;
+  /// The action whose dialog of the system is open or about to open. Its button
+  /// shows that, because the dialog can take a while.
+  _Action? _running;
 
   @override
   void initState() {
@@ -134,24 +138,25 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
 
   // Actions
 
-  /// Runs [action], which returns what to say after it. Says [failure] when it
-  /// fails. A second tap while a dialog of the system opens does nothing.
+  /// Runs the [work] of [action], which returns what to say after it. Says
+  /// [failure] when it fails. Another tap before the end does nothing.
   Future<void> _run(
-    Future<String?> Function() action, {
+    _Action action,
+    Future<String?> Function() work, {
     required String failure,
   }) async {
-    if (_isBusy) return;
+    if (_running != null) return;
     HapticUtils.lightImpact();
-    setState(() => _isBusy = true);
+    setState(() => _running = action);
     String? message;
     try {
-      message = await action();
+      message = await work();
     } catch (_) {
       HapticUtils.error();
       message = failure;
     }
     if (!mounted) return;
-    setState(() => _isBusy = false);
+    setState(() => _running = null);
     if (message != null) showAppMessage(context, message);
   }
 
@@ -182,7 +187,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
   static const String _shareFailure =
       "Couldn't open the sharing options. Try again.";
 
-  Future<void> _sharePdf(BuildContext button) => _run(() async {
+  Future<void> _sharePdf(BuildContext button) => _run(_Action.share, () async {
     final origin = _placeOf(button);
     final pdf = await _making;
     if (pdf == null) return null;
@@ -192,6 +197,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
   }, failure: _shareFailure);
 
   Future<void> _savePdf() => _run(
+    _Action.save,
     () async {
       final pdf = await _making;
       if (pdf == null) return null;
@@ -201,13 +207,17 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
         "Couldn't save the summary. Choose another location and try again.",
   );
 
-  Future<void> _print(BuildContext row) => _run(() async {
-    final origin = _placeOf(row);
-    final pdf = await _making;
-    if (pdf == null) return null;
-    await _pdfFile(pdf).print(pages: pdf.pages, origin: origin);
-    return null;
-  }, failure: "Couldn't print the summary. Save it as a PDF, or try again.");
+  Future<void> _print(BuildContext row) => _run(
+    _Action.print,
+    () async {
+      final origin = _placeOf(row);
+      final pdf = await _making;
+      if (pdf == null) return null;
+      await _pdfFile(pdf).print(pages: pdf.pages, origin: origin);
+      return null;
+    },
+    failure: "Couldn't print the summary. Save it as a PDF, or try again.",
+  );
 
   Future<void> _exportCsv(BuildContext row) async {
     final saves = await showChoiceDialog<bool>(
@@ -223,6 +233,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     if (saves == null || !mounted || !row.mounted) return;
     final origin = _placeOf(row);
     await _run(
+      _Action.csv,
       () async {
         final text = await compute(buildSummaryCsv, widget.summary);
         final file = ExportedFile(
@@ -245,18 +256,64 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
   @override
   Widget build(BuildContext context) => AppPage(
     title: 'Preview',
-    dock: _hasFailed
-        ? null
-        : Builder(
+    dock: _hasFailed ? null : _dock(context),
+    // The page reports the room under its bars to the body only.
+    body: Builder(builder: _content),
+  );
+
+  /// The two usual ways to keep the file. Large text has room for one.
+  Widget _dock(BuildContext context) {
+    // Half of a small phone is narrow for a label with an icon.
+    const padding = EdgeInsets.symmetric(horizontal: AppSpace.s3, vertical: 15);
+    final save = ModernButton(
+      text: 'Save PDF',
+      isLoading: _running == _Action.save,
+      padding: padding,
+      onPressed: _savePdf,
+    );
+    if (usesLargeText(context)) return save;
+    return Row(
+      children: [
+        Expanded(child: save),
+        const SizedBox(width: AppSpace.s3),
+        Expanded(
+          child: Builder(
             builder: (button) => ModernButton(
-              text: 'Share PDF',
+              text: 'Share',
+              semanticLabel: 'Share PDF',
               icon: AppIcons.share,
-              isLoading: _pdf == null,
+              isOutlined: true,
+              isLoading: _running == _Action.share,
+              padding: padding,
               onPressed: () => _sharePdf(button),
             ),
           ),
-    // The page reports the room under its bars to the body only.
-    body: Builder(builder: _content),
+        ),
+      ],
+    );
+  }
+
+  /// A row of the list. The [onTap] gets the row, where an iPad opens its dialog.
+  Widget _row(
+    _Action action, {
+    required String title,
+    required void Function(BuildContext row) onTap,
+    String? subtitle,
+  }) => Builder(
+    builder: (row) => GroupedRow(
+      title: title,
+      subtitle: subtitle,
+      trailing: _running == action
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                semanticsLabel: 'In progress',
+              ),
+            )
+          : null,
+      onTap: () => onTap(row),
+    ),
   );
 
   Widget _content(BuildContext context) {
@@ -264,24 +321,16 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     final textTheme = Theme.of(context).textTheme;
     final rows = [
       if (!_hasFailed) ...[
-        GroupedRow(
-          title: 'Save PDF',
-          subtitle: 'Choose where to keep the file.',
-          onTap: _savePdf,
-        ),
-        if (_canPrint)
-          Builder(
-            builder: (row) =>
-                GroupedRow(title: 'Print', onTap: () => _print(row)),
-          ),
+        if (usesLargeText(context))
+          _row(_Action.share, title: 'Share', onTap: _sharePdf),
+        if (_canPrint) _row(_Action.print, title: 'Print', onTap: _print),
       ],
       if (hasCsvRecords(widget.summary))
-        Builder(
-          builder: (row) => GroupedRow(
-            title: 'Export CSV',
-            subtitle: _describeCsv(),
-            onTap: () => _exportCsv(row),
-          ),
+        _row(
+          _Action.csv,
+          title: 'Export for a spreadsheet (CSV)',
+          subtitle: _describeCsv(),
+          onTap: _exportCsv,
         ),
     ];
     return PageScroll.slivers(
@@ -306,12 +355,13 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
                 ),
                 const SizedBox(height: AppSpace.s6),
               ],
-              if (rows.isNotEmpty) ...[
+              if (!_hasFailed || rows.isNotEmpty)
                 Text(
                   "This file isn't encrypted. Anyone who has it can read it, "
                   'so share it only with people you trust.',
                   style: textTheme.bodyLarge,
                 ),
+              if (rows.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.s4),
                 GroupedSection(children: rows),
               ],
@@ -346,13 +396,12 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     );
   }
 
-  String _describeCsv() {
+  String? _describeCsv() {
     final missing = joinWords([
       if (widget.summary.name != null) 'your name',
-      if (widget.summary.schedules != null) 'medication schedules',
+      if (widget.summary.schedules != null) 'the medication list',
     ]);
-    return 'The same records for a spreadsheet'
-        '${missing.isEmpty ? '' : ', without $missing'}.';
+    return missing.isEmpty ? null : 'The same records, without $missing.';
   }
 
   String? _describePages() {

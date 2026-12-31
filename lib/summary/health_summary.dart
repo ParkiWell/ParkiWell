@@ -11,17 +11,18 @@ import '../services/saved_symptom.dart' show otherNotes;
 import '../services/severity.dart';
 import '../services/today_plan.dart';
 import '../utils/date_words.dart';
+import '../utils/words.dart' show counted;
 
-/// What a person can include. The parts that are off at first hold personal
-/// details or belong to fewer appointments.
+/// What a person can include, in the order of the choices. The parts that are off
+/// at first hold personal details or belong to fewer appointments.
 enum SummaryPart {
+  name('Your name'),
   symptoms('Symptoms', isOnAtFirst: true),
   notes('Symptom notes'),
   doses('Medication doses', isOnAtFirst: true),
-  schedules('Medication schedules'),
+  schedules('Medication list', isOnAtFirst: true),
   practice('Practice', isOnAtFirst: true),
   results('Motion Coach results'),
-  name('Your name'),
   entries('Date and time of each record', isOnAtFirst: true);
 
   const SummaryPart(this.label, {this.isOnAtFirst = false});
@@ -118,14 +119,21 @@ class SymptomCount {
   int _inOwnWords = 0;
   int _unrated = 0;
 
-  /// "2 mild, 3 moderate, 1 in own words, 1 not rated", the mildest first.
-  String get severities => [
-    for (final level in SeverityLevel.values)
-      if (_levels[level] case final count?) '$count ${level.phrase}',
-    if (_inOwnWords > 0) '$_inOwnWords in own words',
-    if (_unrated > 0) '$_unrated not rated',
+  /// "2 mild, 3 moderate, 1 in own words, 1 without a rating", the mildest first.
+  /// Without any rating, it is "2 entries without a rating".
+  String get severities {
     // A count and its words stay on one line.
-  ].map((part) => part.replaceAll(' ', '\u00A0')).join(', ');
+    String whole(String part) => part.replaceAll(' ', '\u00A0');
+    return [
+      for (final level in SeverityLevel.values)
+        if (_levels[level] case final count?) whole('$count ${level.phrase}'),
+      if (_inOwnWords > 0) whole('$_inOwnWords in own words'),
+      if (_unrated == entries)
+        '${counted(_unrated, 'entry', 'entries')} without a rating'
+      else if (_unrated > 0)
+        '${whole('$_unrated without')} a rating',
+    ].join(', ');
+  }
 
   void add(SummarySymptom entry) {
     entries += 1;
@@ -188,21 +196,32 @@ class MedicationDoses {
   final Set<String> earlierNames = {};
 
   /// The strength and instructions as they are now, or null for a medication
-  /// that was deleted. They can have changed since a dose was recorded, so they
-  /// appear only to tell two medications with one name apart.
+  /// that was deleted. They can have changed since a dose was recorded.
   final String? details;
+
+  /// Whether another medication has the same name.
   bool isRepeated = false;
 
   String get _ownDetails =>
       isRepeated ? details ?? 'deleted from ParkiWell' : '';
 
-  /// The name, with what tells it from another one, such as "Levodopa (25-100
-  /// mg)".
+  /// The strength to show with the name. Null without one, and when the name or
+  /// its other notes already have it.
+  String? get strength {
+    final own = isRepeated ? null : strengthOf(details ?? '');
+    return own == null || name.toLowerCase().contains(own.toLowerCase())
+        ? null
+        : own;
+  }
+
+  /// The name, with what tells it from another one, for a narrow column.
   String get shortLabel => _withNotes([_ownDetails]);
 
-  /// The [shortLabel] with the earlier names.
+  /// The name with its strength and its earlier names, such as "Levodopa (25-100
+  /// mg)".
   String get label => _withNotes([
     _ownDetails,
+    ?strength,
     if (earlierNames.isNotEmpty)
       'earlier ${earlierNames.length == 1 ? 'name' : 'names'}: '
           '${earlierNames.join(', ')}',
@@ -242,7 +261,35 @@ class MedicationDoses {
   bool get isAsNeeded => doses.every((dose) => dose.plan == DosePlan.asNeeded);
 }
 
+/// "25-100 mg", "ER 50-200 mg", "25 mg/100 mg", or "10 mg/24 h". Also "25/100"
+/// alone, which is a common way to write a medication with two ingredients. "1/2"
+/// alone is a part of a tablet.
+final RegExp _strength = () {
+  const unit = 'mg|mcg|[\u00B5\u03BC]g|g|IU|units?|%';
+  return RegExp(
+    r'(?:(?:ER|CR|XR|SR|IR|LA|XL)\s+)?'
+    '(?:'
+    '\\d[\\d.,/-]*\\s?(?:$unit)'
+    '(?:\\s?[/+-]\\s?(?:\\d[\\d.,]*\\s?)?(?:$unit|ml|hours?|hr|h|day))*'
+    r'|\d{2,}(?:\.\d+)?(?:[/-]\d{2,}(?:\.\d+)?)+'
+    // "50 mg or 100 mg" is no single strength.
+    r')(?![a-z\d])(?!\s(?:to|or|and)\s\d)',
+    caseSensitive: false,
+  );
+}();
+
+/// The strength at the start of [details], as the person typed it. Null when they
+/// start with something else. A strength further on can be part of an
+/// instruction, such as "no more than 4000 mg a day".
+String? strengthOf(String details) =>
+    _strength.matchAsPrefix(details.trimLeft())?.group(0);
+
 typedef ScheduleLine = ({String name, String details, List<String> schedules});
+
+/// Whether the name or the details of [line] have a strength.
+bool hasStrength(ScheduleLine line) =>
+    _strength.hasMatch(line.name) || strengthOf(line.details) != null;
+
 typedef SummarySession = ({DateTime at, String title, String kind});
 
 /// One exercise of a Motion Coach session. [isDateKnown] is false for a video
