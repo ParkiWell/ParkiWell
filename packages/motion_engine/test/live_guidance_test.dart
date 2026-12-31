@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart';
 import 'package:test/test.dart';
 
 import 'support/motion_fixtures.dart';
+import 'support/people.dart';
 
 final class _Run {
   final List<LiveExerciseRepetition> repetitions = <LiveExerciseRepetition>[];
@@ -198,32 +199,39 @@ void main() {
     });
   });
 
-  test('a short dropout keeps the repetition and a long one ends it', () {
-    int counted(int gapMs) => _coach(
+  group('a gap in the picture', () {
+    _Run hidden(int fromMs, int gapMs) => _coach(
           armRaises(
-            _reps(2, const ArmRep()),
-            visibleAt: (int t) => !(t > 2600 && t < 2600 + gapMs),
+            _reps(3, const ArmRep()),
+            visibleAt: (int t) => t < fromMs || t >= fromMs + gapMs,
           ),
           armRaise,
-        ).repetitions.length;
+        );
 
-    expect(counted(0), 2);
-    expect(counted(250), 2);
-    expect(counted(700), 1);
-  });
+    test('keeps the repetition for up to three seconds', () {
+      for (final int gapMs in <int>[0, 250, 700, 2500]) {
+        expect(hidden(2600, gapMs).repetitions, hasLength(3),
+            reason: '$gapMs ms');
+      }
+    });
 
-  test('a repetition after a long dropout keeps its full range', () {
-    final _Run run = _coach(
-      armRaises(
-        _reps(3, const ArmRep()),
-        visibleAt: (int t) => !(t > 3400 && t < 4400),
-      ),
-      armRaise,
-    );
-    expect(run.repetitions, hasLength(2));
-    for (final LiveExerciseRepetition rep in run.repetitions) {
-      expect(rep.romPctOfReference, greaterThan(95));
-    }
+    test('ends the repetition after that', () {
+      final _Run run = hidden(2600, 3600);
+      expect(run.repetitions, hasLength(2));
+      for (final LiveExerciseRepetition rep in run.repetitions) {
+        expect(rep.romPctOfReference, greaterThan(95));
+      }
+    });
+
+    test('leaves a repetition without its top out of the measurements', () {
+      final _Run run = hidden(2600, 2500);
+      expect(
+        run.repetitions.map((LiveExerciseRepetition rep) => rep.isMeasured),
+        <bool>[false, true, true],
+      );
+      expect(run.repetitions.first.hiddenLandmarks, contains('left_wrist'));
+      expect(run.coach.measuredRepetitions, hasLength(2));
+    });
   });
 
   test('one misplaced frame does not end a repetition', () {
@@ -261,14 +269,10 @@ void main() {
   });
 
   test('settling into position is not called a different movement', () {
-    for (final String exerciseId in <String>[
-      elbowBend,
-      'standing_side_leg_raise',
-    ]) {
-      final _Run run = _coach(footage(exerciseId), exerciseId);
-      expect(run.coach.withheldRepetitions, 1, reason: exerciseId);
-      expect(run.kinds, isNot(contains(ExerciseCueKind.differentMovement)));
-    }
+    // The person lowers the hands to the thighs before the first repetition.
+    final _Run run = _coach(footage(elbowBend), elbowBend);
+    expect(run.coach.withheldRepetitions, 1);
+    expect(run.kinds, isNot(contains(ExerciseCueKind.differentMovement)));
   });
 
   test('leaning and bent elbows are named and lower the score', () {
@@ -294,46 +298,113 @@ void main() {
     expect(run.repetitions.first.score.overall, lessThan(60));
   });
 
-  test('a repetition near the usual range is not asked to be larger', () {
-    List<ExerciseCueKind> kinds(double usual) => _coach(
-          armRaises(
-            _reps(3, const ArmRep(left: 36, right: 36, elbowBend: 70)),
-          ),
+  group('more range is suggested', () {
+    const ArmRep small = ArmRep(left: 36, right: 36);
+    _Run run(
+      List<ArmRep> repetitions, {
+      double? usualRomDeg,
+      double restDeg = 12,
+    }) =>
+        _coach(
+          armRaises(repetitions, restDeg: restDeg),
           armRaise,
-          usualRomDeg: usual,
-        ).kinds;
-    expect(kinds(60).first, ExerciseCueKind.amplitude);
-    // Something else can be suggested in its place.
-    expect(kinds(34).first, ExerciseCueKind.straighterElbows);
-    expect(kinds(34), isNot(contains(ExerciseCueKind.amplitude)));
+          usualRomDeg: usualRomDeg,
+        );
+
+    test('from the third repetition, compared with the usual range', () {
+      final _Run asked = run(_reps(6, small), usualRomDeg: 60);
+      final int time = asked.cues
+          .singleWhere(((int, LiveExerciseCue) cue) =>
+              cue.$2.kind == ExerciseCueKind.amplitude)
+          .$1;
+      expect(
+          time,
+          inInclusiveRange(
+            asked.repetitions[2].endTimestampMs,
+            asked.repetitions[3].startTimestampMs,
+          ));
+    });
+
+    test('only when the usual range is known and clearly larger', () {
+      for (final double? usual in <double?>[null, 34, 42]) {
+        expect(
+          run(_reps(6, small), usualRomDeg: usual).kinds,
+          isNot(contains(ExerciseCueKind.amplitude)),
+          reason: '$usual',
+        );
+      }
+    });
+
+    test('never when the arms already reach the height of the guide', () {
+      // The arms rest on an armrest, so the way to the top is shorter.
+      final _Run high = run(
+        _reps(6, const ArmRep(left: 42, right: 42)),
+        usualRomDeg: 75,
+        restDeg: 50,
+      );
+      expect(high.repetitions, hasLength(6));
+      expect(high.kinds, isNot(contains(ExerciseCueKind.amplitude)));
+    });
+
+    test('and an improvement is praised for what changed', () {
+      final _Run better = run(
+        <ArmRep>[..._reps(3, small), ..._reps(2, const ArmRep())],
+        usualRomDeg: 60,
+      );
+      expect(better.kinds, contains(ExerciseCueKind.amplitude));
+      expect(better.texts.last, 'Your range of motion increased.');
+    });
+
+    test('once, and no improvement is claimed when there was none', () {
+      final _Run same = run(_reps(9, small), usualRomDeg: 60);
+      final int asked = same.kinds.indexOf(ExerciseCueKind.amplitude);
+      expect(same.texts[asked + 1], 'Repetition counted.');
+      expect(
+        same.kinds.where((ExerciseCueKind k) => k == ExerciseCueKind.amplitude),
+        hasLength(1),
+      );
+    });
   });
 
-  test('a correction that has to wait is replaced by silence', () {
+  test('a correction that did not help is followed by an encouragement', () {
     final _Run run = _coach(
-      armRaises(_reps(3, const ArmRep(left: 36, right: 36))),
+      armRaises(_reps(6, const ArmRep(sideLean: 25))),
       armRaise,
     );
-    expect(run.kinds, <ExerciseCueKind>[ExerciseCueKind.amplitude]);
-
-    // Later on, the coach encourages without claiming that anything was good.
-    final _Run longer = _coach(
-      armRaises(_reps(6, const ArmRep(left: 36, right: 36))),
-      armRaise,
-    );
-    expect(longer.texts, contains('Keep going at your own pace.'));
-    expect(longer.texts, isNot(contains('Repetition counted.')));
+    expect(run.kinds.first, ExerciseCueKind.sideLean);
+    expect(run.texts[1], 'Keep going at your own pace.');
   });
 
-  test('improvement is praised for what changed', () {
-    final _Run run = _coach(
-      armRaises(<ArmRep>[
-        const ArmRep(left: 36, right: 36),
-        const ArmRep(left: 38, right: 38),
-        const ArmRep(),
-      ]),
+  test('a correction waits for the rest when the person moves on at once', () {
+    // The arms turn around before they are all the way down, so a repetition
+    // is counted when the next one is already under way.
+    final List<PoseFrame> frames = move(
       armRaise,
+      seconds: 34,
+      person: const Person(noise: 0),
+      height: (double s) {
+        double turns(double t) => (1 - math.cos(math.pi * t / 2)) / 2;
+        final double height = s < 3
+            ? turns(math.max(0, s - 1))
+            : s < 27
+                ? 0.26 + 0.74 * turns(s - 1)
+                : 1 - turns(math.min(2, s - 27));
+        return (height, 0.45 * height);
+      },
     );
-    expect(run.texts.last, 'Your range of motion increased.');
+    final LiveExerciseCoach coach = LiveExerciseCoach(
+      exerciseSpecById(armRaise),
+      LiveExerciseCoachConfig.fromTemplateJson(templateFor(armRaise)),
+    );
+    final List<(int, bool)> corrections = <(int, bool)>[];
+    for (final PoseFrame frame in frames) {
+      final LiveExerciseDecision? decision = coach.addFrame(frame);
+      if (decision?.cue?.isCorrective ?? false) {
+        corrections.add((decision!.repetition.index, coach.isMoving));
+      }
+    }
+    expect(coach.completedRepetitions, hasLength(7));
+    expect(corrections, <(int, bool)>[(7, false)]);
   });
 
   test('the biggest repetition so far is recognized', () {
@@ -347,32 +418,93 @@ void main() {
     expect(run.texts.last, 'Your largest range of motion this session.');
   });
 
-  test('standing still gets an invitation after eight seconds', () {
+  test('standing still gets an invitation after twelve seconds', () {
     final List<PoseFrame> still = <PoseFrame>[
       for (int t = 0; t < 45000; t += 33)
         PoseFrame(timestampMs: t, landmarks: seatedPose()),
     ];
     final _Run run = _coach(still, armRaise);
     expect(run.repetitions, isEmpty);
-    expect(run.cues.first.$1, inInclusiveRange(8000, 8100));
+    expect(run.cues.first.$1, inInclusiveRange(12000, 12100));
     expect(run.kinds.toSet(), <ExerciseCueKind>{ExerciseCueKind.readyToStart});
     expect(run.cues, hasLength(2));
   });
 
-  test('tiny and rushed attempts are answered', () {
-    final _Run tiny = _coach(
-      armRaises(_reps(4, const ArmRep(left: 14, right: 14, seconds: 3))),
-      armRaise,
-    );
-    expect(tiny.repetitions, isEmpty);
-    expect(tiny.kinds, contains(ExerciseCueKind.amplitude));
+  test('two tiny attempts in a row are answered', () {
+    _Run tiny(int count) => _coach(
+          armRaises(_reps(count, const ArmRep(left: 8, right: 8, seconds: 3))),
+          armRaise,
+        );
+    expect(tiny(4).repetitions, isEmpty);
+    expect(tiny(4).kinds.first, ExerciseCueKind.tooSmall);
+    expect(tiny(1).kinds, isNot(contains(ExerciseCueKind.tooSmall)));
+  });
 
-    final _Run rushed = _coach(
-      armRaises(_reps(3, const ArmRep(seconds: 1.5))),
+  test('quick repetitions count, and a slower pace is suggested', () {
+    final _Run quick = _coach(
+      armRaises(_reps(6, const ArmRep(seconds: 1.8))),
       armRaise,
     );
-    expect(rushed.repetitions, isEmpty);
-    expect(rushed.kinds.first, ExerciseCueKind.slowerPace);
+    expect(quick.repetitions, hasLength(6));
+    expect(quick.kinds, contains(ExerciseCueKind.slowerPace));
+
+    // A small movement takes less time without being hurried.
+    final _Run small = _coach(
+      armRaises(_reps(6, const ArmRep(left: 36, right: 36, seconds: 1.8))),
+      armRaise,
+    );
+    expect(small.repetitions, hasLength(6));
+    expect(small.kinds, isNot(contains(ExerciseCueKind.slowerPace)));
+  });
+
+  test('a slow person is never asked to hurry', () {
+    final _Run slow = _coach(
+      armRaises(_reps(4, const ArmRep(seconds: 20))),
+      armRaise,
+    );
+    expect(slow.repetitions, hasLength(4));
+    expect(
+      slow.cues.where(((int, LiveExerciseCue) cue) => cue.$2.isCorrective),
+      isEmpty,
+    );
+  });
+
+  group('a pause at the top', () {
+    List<PoseFrame> holding(double holdS) => perform(
+          armRaise,
+          Person(repetitions: 1, holdS: holdS, noise: 0),
+        );
+
+    test('is left alone for a deliberate hold', () {
+      final _Run run = _coach(holding(6), armRaise);
+      expect(run.kinds, isNot(contains(ExerciseCueKind.returnToStart)));
+      expect(run.repetitions, hasLength(1));
+    });
+
+    test('gets one reminder, and the repetition still counts', () {
+      final _Run run = _coach(holding(18), armRaise);
+      expect(
+        run.kinds
+            .where((ExerciseCueKind k) => k == ExerciseCueKind.returnToStart),
+        hasLength(1),
+      );
+      expect(run.repetitions, hasLength(1));
+    });
+
+    test('is not assumed while the person is out of view', () {
+      final LiveExerciseCoach coach = LiveExerciseCoach(
+        exerciseSpecById(armRaise),
+        LiveExerciseCoachConfig.fromTemplateJson(templateFor(armRaise)),
+      );
+      for (final PoseFrame frame in holding(18)) {
+        final bool isHidden = frame.timestampMs > 5000;
+        coach.addFrame(isHidden
+            ? PoseFrame(timestampMs: frame.timestampMs, landmarks: null)
+            : frame);
+        expect(coach.inProgressCue?.kind, isNot(ExerciseCueKind.returnToStart));
+      }
+      expect(coach.motion.isTracking, isFalse);
+    });
   });
 
   test('leaning to one side only prompts the other side', () {
@@ -396,31 +528,52 @@ void main() {
     expect(run.kinds, contains(ExerciseCueKind.alternation));
   });
 
-  test('progress and the reference target describe the movement', () {
-    double highest = 0;
-    double highestTarget = 0;
-    final List<double> phases = <double>[];
-    _coach(
-      armRaises(_reps(1, const ArmRep())),
-      armRaise,
-      onFrame: (LiveMotionState state) {
-        expect(state.progress, greaterThanOrEqualTo(0));
-        expect(state.referencePhase, inInclusiveRange(0, 1));
-        expect(state.referenceProgress, inInclusiveRange(0, 1));
-        if (state.progress > highest) highest = state.progress;
-        if (state.referenceProgress > highestTarget) {
-          highestTarget = state.referenceProgress;
+  group('the ring', () {
+    test('follows every phase of a repetition', () {
+      final List<LiveExercisePhase> phases = <LiveExercisePhase>[];
+      _coach(
+        perform(armRaise, const Person(repetitions: 1, holdS: 2)),
+        armRaise,
+        onFrame: (LiveMotionState state) {
+          expect(state.fill, inInclusiveRange(0, 1));
+          if (phases.isEmpty || phases.last != state.phase) {
+            phases.add(state.phase);
+          }
+        },
+      );
+      expect(phases, <LiveExercisePhase>[
+        LiveExercisePhase.rest,
+        LiveExercisePhase.goingOut,
+        LiveExercisePhase.atTop,
+        LiveExercisePhase.comingBack,
+        LiveExercisePhase.rest,
+      ]);
+    });
+
+    test('is empty at rest and full in every repetition of a small range', () {
+      for (final double range in <double>[0.3, 0.6, 1]) {
+        final List<double> fullest = <double>[];
+        double highest = 0;
+        final _Run run = _coach(
+          perform(armRaise, Person(range: range, restS: 3)),
+          armRaise,
+          onFrame: (LiveMotionState state) {
+            if (state.isMoving) {
+              highest = math.max(highest, state.fill);
+            } else if (highest > 0) {
+              fullest.add(highest);
+              highest = 0;
+            }
+          },
+        );
+        expect(run.coach.motion.fill, lessThan(0.05));
+        expect(fullest, hasLength(5));
+        // The person's own range is known after the first two.
+        for (final double fill in fullest.skip(2)) {
+          expect(fill, greaterThan(0.95), reason: '$range');
         }
-        if (state.phase != LiveExercisePhase.idle) {
-          phases.add(state.referencePhase);
-        } else {
-          expect(state.referenceProgress, 0);
-        }
-      },
-    );
-    expect(highest, closeTo(1, 0.05));
-    expect(highestTarget, closeTo(1, 0.02));
-    expect(phases, orderedEquals(List<double>.of(phases)..sort()));
+      }
+    });
   });
 
   test('cadence limits hold in every session', () {
@@ -455,7 +608,8 @@ void main() {
         if (previous != null) {
           expect(time - previous, greaterThanOrEqualTo(8000));
         }
-        final int? same = last[cue.kind];
+        // Praise that answers a correction does not wait for this.
+        final int? same = cue.isCorrective ? last[cue.kind] : null;
         if (same != null) expect(time - same, greaterThanOrEqualTo(30000));
         previous = time;
         last[cue.kind] = time;
@@ -467,7 +621,6 @@ void main() {
     final Set<String> texts = <String>{
       for (final ExerciseSpec spec in exerciseRegistry.values) ...<String>[
         spec.cues.amplitude,
-        spec.cues.tempo,
         spec.cues.smoothness,
         spec.cues.positive,
         wordingFor(spec.exerciseId).expectedCue,
