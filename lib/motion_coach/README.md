@@ -2,7 +2,7 @@
 
 Camera-coached exercise for ParkiWell. The engine
 ([packages/motion_engine](../../packages/motion_engine/), vendored from the
-motion-coach-cv repo) measures movement from pose landmarks; everything in
+motion-coach-cv repo) measures movement from pose landmarks. Everything in
 this directory adapts the camera, assets, and app around it.
 
 ## Purpose
@@ -20,7 +20,7 @@ Two product modes, per the engine repo's design docs:
 
 ## Architecture invariants
 
-- The engine decides; the app delivers. Every score, threshold, and decision to
+- The engine decides, and the app delivers. Every score, threshold, and decision to
   say something comes from `motion_engine` or from a template it validated. UI
   code never invents a measurement. The engine gives a prompt as a code, and
   `motion_session_words.dart` turns it into the one sentence that is shown and
@@ -90,14 +90,14 @@ Two product modes, per the engine repo's design docs:
 
 | File | Role |
 | --- | --- |
-| `motion_reference_library.dart` | Loads templates and routines; the engine's IO adapter |
+| `motion_reference_library.dart` | Loads templates and routines for the engine |
 | `motion_exercise_catalog.dart` | App-facing exercise copy, equipment, words for each part of the movement, body areas, and what the camera can do for each exercise. Covers exactly the engine's registry |
 | `motion_exercise_page.dart`, `motion_manual_page.dart` | One exercise before it starts, and the same exercise without the camera |
 | `motion_exercise_instructions.dart` | The written instructions of an exercise, and the button that reads them aloud |
 | `motion_instructor_clip.dart` | The video of a real person for the four exercises that have one, with its credit |
 | `figure/` | The figure that demonstrates every exercise. See below |
 | `motion_routine_catalog.dart` | Routine descriptions and lengths for the committed `routine.v1` assets |
-| `motion_capture_driver.dart` | Camera + pose bridge; detects persistent detector failure |
+| `motion_capture_driver.dart` | The camera and the pose bridge. Detects a detector that keeps failing |
 | `motion_pose_bridge.dart` | Platform channel to the MediaPipe pose landmarker |
 | `motion_coach_session.dart` | Pose samples and framing checks |
 | `motion_routine_controller.dart` | Adapts camera samples into the engine `RoutineSession` |
@@ -134,7 +134,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_coach_home_screen.dart` | Entry point: the introduction on a first visit, exercises and routines, results, video analysis, tutorial, preferences |
 | `motion_coach_preview.dart` | The moving figure with a count, for the introduction |
 | `motion_coach_consent.dart` | The agreement before the first use of the camera or a video |
-| `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
+| `motion_analysis.dart` | Offline detailed analysis |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |
 
@@ -210,4 +210,4 @@ that result from either history while it is available on the device.
   backup applies to derived results. An optional AI summary uses a bounded
   set of measurements and requires separate opt-in.
 - Clinical thresholds, device performance, and PT approval remain unverified
-  externally; templates carry `review.status: draft`.
+  externally. Templates carry `review.status: draft`.
