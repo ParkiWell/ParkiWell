@@ -259,8 +259,8 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     final textTheme = Theme.of(context).textTheme;
     final all = _summarize(context);
     final intro = Text(
-      'Prepare a report of your health records to keep or to share with your '
-      'doctor or care team.',
+      'Prepare a report of your health records to keep or share with your '
+      'doctor.',
       style: textTheme.bodyLarge,
     );
     // With large text the first control has to be in the first view.

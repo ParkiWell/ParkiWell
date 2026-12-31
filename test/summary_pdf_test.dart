@@ -177,6 +177,33 @@ void main() {
     }
   });
 
+  test('a long name above one dose time does not break inside a word', () {
+    final all = Samples(now, days: 30).summary(SummaryPeriod.lastDays(30, now));
+    for (final paper in [PdfPageFormat.letter, PdfPageFormat.a4]) {
+      final tables = [
+        for (final block in describeSummary(
+          all,
+          doseColumns: doseColumnsOn(paper),
+        ))
+          if (block is SummaryTable && block.isDense) block,
+      ];
+      expect(tables, isNotEmpty);
+      for (final table in tables) {
+        final shares = table.columns.fold(
+          0.0,
+          (all, it) => all + (it.share ?? 0),
+        );
+        expect(shares, lessThanOrEqualTo(doseColumnsOn(paper)));
+        final above = [
+          for (final column in table.columns)
+            if (column.group == 'Acetaminophen') column.share,
+        ];
+        // It has 13 letters, and the usual column has room for about 10.
+        if (above.isNotEmpty) expect(above.single, greaterThan(1.3));
+      }
+    }
+  });
+
   test('a part without records has no section', () async {
     final all = Samples(now, days: 0).summary(SummaryPeriod.lastDays(14, now));
     final reader = await draw(all.only(SummaryPart.values.toSet()));

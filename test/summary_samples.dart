@@ -110,7 +110,7 @@ class Samples {
       if (random.nextInt(18) == 0) {
         takeNow('a', 'Carbidopa-Levodopa', at(21, 40));
       }
-      if (offset % 6 == 2) takeNow('d', 'Acetaminophen', at(13, offset % 50));
+      if (offset % 3 == 2) takeNow('d', 'Acetaminophen', at(13, offset % 50));
       var occasions = entriesPerDay.floor();
       if (random.nextDouble() < entriesPerDay - occasions) occasions++;
       final hours = {

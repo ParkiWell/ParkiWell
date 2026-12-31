@@ -4,6 +4,8 @@
 /// what the file says.
 library;
 
+import 'dart:math' show max;
+
 import '../services/severity.dart' show NotRated;
 import '../services/today_plan.dart' show DoseState;
 import '../utils/date_words.dart';
@@ -411,21 +413,37 @@ class _Words {
     }
   }
 
+  /// About how many letters of a name fit above one dose time.
+  static const int _nameLength = 9;
+
   /// Puts the medications side by side while they fit. The columns of one
-  /// medication stay together unless it has too many of them.
+  /// medication stay together unless it has too many of them. A long name above
+  /// few columns makes them wider, so that it does not break inside a word.
   List<List<_DoseColumn>> _packed(List<_DoseColumn> columns) {
     final byName = <String, List<_DoseColumn>>{};
     for (final column in columns) {
       (byName[column.name] ??= []).add(column);
     }
     final tables = <List<_DoseColumn>>[];
-    for (final own in byName.values) {
-      if (tables.isNotEmpty && tables.last.length + own.length <= doseColumns) {
+    var used = 0.0;
+    for (final MapEntry(key: name, value: own) in byName.entries) {
+      final longestWord = name
+          .split(RegExp(r'\s'))
+          .fold(0, (most, word) => max(most, word.length));
+      final share = (longestWord / _nameLength / own.length).clamp(1.0, 3.0);
+      for (final column in own) {
+        column.share = share;
+      }
+      final needed = share * own.length;
+      if (tables.isNotEmpty && used + needed <= doseColumns) {
         tables.last.addAll(own);
+        used += needed;
         continue;
       }
       for (var i = 0; i < own.length; i += mostDoseColumns) {
-        tables.add(own.skip(i).take(mostDoseColumns).toList());
+        final part = own.skip(i).take(mostDoseColumns).toList();
+        tables.add(part);
+        used = share * part.length;
       }
     }
     return tables;
@@ -439,7 +457,7 @@ class _Words {
       columns: [
         const SummaryColumn.fixed('Date', 72),
         for (final column in columns)
-          SummaryColumn(column.title, group: column.name),
+          SummaryColumn(column.title, group: column.name, share: column.share),
       ],
       rows: [
         for (final day in days)
@@ -635,6 +653,9 @@ class _DoseColumn {
   final String name;
   final String title;
   final int order;
+
+  /// How wide it is beside the others.
+  double share = 1;
   final Map<DateTime, List<SummaryDose>> cells = {};
 
   void add(SummaryDose dose) => (cells[dose.day] ??= []).add(dose);
