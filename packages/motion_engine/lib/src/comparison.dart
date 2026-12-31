@@ -292,18 +292,18 @@ MovementComparison compareToReference({
   final RepetitionCounter counter =
       RepetitionCounter(spec, referenceRomDeg: reference.romDeg);
   final List<MotionSample> samples = <MotionSample>[];
+  int previousMs = -1;
   for (final PoseFrame frame in frames) {
+    // A stop can be shorter than the time between two frames.
     if (breaks.any((RecordingBreak stop) =>
-        stop.afterMs < frame.timestampMs &&
-        frame.timestampMs <= stop.untilMs)) {
+        stop.afterMs < frame.timestampMs && stop.untilMs > previousMs)) {
       counter.interrupt();
     }
     counter.add(frame);
     samples.add(counter.latest!);
+    previousMs = frame.timestampMs;
   }
-  if (frames.isNotEmpty &&
-      breaks.any(
-          (RecordingBreak stop) => stop.untilMs > frames.last.timestampMs)) {
+  if (breaks.any((RecordingBreak stop) => stop.untilMs > previousMs)) {
     counter.interrupt();
   }
   counter.finish();

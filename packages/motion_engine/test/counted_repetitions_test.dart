@@ -125,11 +125,15 @@ void main() {
             ),
       ];
       expect(compare(held).countedRepetitions, 3);
-      expect(
-        compare(held, <RecordingBreak>[(afterMs: topMs, untilMs: topMs + 40)])
-            .countedRepetitions,
-        2,
-      );
+      for (final int lengthMs in <int>[1, 40, 400]) {
+        expect(
+          compare(held, <RecordingBreak>[
+            (afterMs: topMs, untilMs: topMs + lengthMs),
+          ]).countedRepetitions,
+          2,
+          reason: 'a stop of $lengthMs ms',
+        );
+      }
     });
 
     test('between two repetitions takes nothing away', () {
