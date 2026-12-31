@@ -128,21 +128,34 @@ class GuestRecordsCard extends StatelessWidget {
             onPressed: () => saveBackupFile(context),
           ),
         ),
-      if (accountsAvailable) ...[
-        ModernButton(
-          text: 'Create an account',
-          isOutlined: true,
-          onPressed: () =>
-              openSettingsPage<bool>(context, const AccountScreen()),
-        ),
-        TextActionButton(
-          text: 'Sign in',
-          onPressed: () => openSettingsPage<bool>(
-            context,
-            const AccountScreen(startInSignIn: true),
-          ),
-        ),
-      ],
+      if (accountsAvailable) ..._account(context),
     ],
   );
+
+  /// One row where it fits, so that the settings below stay in view.
+  List<Widget> _account(BuildContext context) {
+    final create = ModernButton(
+      text: 'Create an account',
+      isOutlined: true,
+      onPressed: () => openSettingsPage<bool>(context, const AccountScreen()),
+    );
+    final signIn = TextActionButton(
+      text: 'Sign in',
+      onPressed: () => openSettingsPage<bool>(
+        context,
+        const AccountScreen(startInSignIn: true),
+      ),
+    );
+    return usesLargeText(context) || MediaQuery.sizeOf(context).width < 390
+        ? [create, signIn]
+        : [
+            Row(
+              children: [
+                Expanded(flex: 3, child: create),
+                const SizedBox(width: AppSpace.s2),
+                Expanded(flex: 2, child: signIn),
+              ],
+            ),
+          ];
+  }
 }
