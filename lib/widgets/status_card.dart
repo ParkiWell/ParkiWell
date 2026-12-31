@@ -63,12 +63,20 @@ class StatusCard extends StatelessWidget {
     };
     final large = usesLargeText(context);
     final leads = large && leadsWithActions && actions.isNotEmpty;
-    final explanation = [
-      for (final line in lines) ...[
-        const SizedBox(height: AppSpace.s1),
-        WholeWordText(line, style: textTheme.bodyMedium),
-      ],
-    ];
+    // The title is a heading of its own. A live card is announced as a whole, so
+    // its words stay together.
+    final explanation = Semantics(
+      container: !isLive,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in lines) ...[
+            const SizedBox(height: AppSpace.s1),
+            WholeWordText(line, style: textTheme.bodyMedium),
+          ],
+        ],
+      ),
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.card),
@@ -101,8 +109,15 @@ class StatusCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      WholeWordText(title, style: textTheme.titleLarge),
-                      if (!leads) ...explanation,
+                      Semantics(
+                        container: !isLive,
+                        header: true,
+                        child: WholeWordText(
+                          title,
+                          style: textTheme.titleLarge,
+                        ),
+                      ),
+                      if (!leads && lines.isNotEmpty) explanation,
                     ],
                   ),
                 ),
@@ -113,7 +128,10 @@ class StatusCard extends StatelessWidget {
             SizedBox(height: index == 0 ? AppSpace.s4 : AppSpace.s2),
             action,
           ],
-          if (leads) ...[const SizedBox(height: AppSpace.s3), ...explanation],
+          if (leads && lines.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s3),
+            explanation,
+          ],
         ],
       ),
     );
