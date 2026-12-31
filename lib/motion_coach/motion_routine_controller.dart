@@ -540,30 +540,6 @@ class MotionRoutineController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Abandon the run without an evaluation, e.g. the user backing out.
-  void reset() {
-    if (_disposed) return;
-    _session = null;
-    _phase = MotionRoutinePhase.framing;
-    _paused = false;
-    _endedEarly = false;
-    _captureTimeOffsetMs = 0;
-    _isClockLoose = false;
-    _resetFraming();
-    _lastTimestampMs = -1;
-    _lastSampleTimestampMs = 0;
-    _stepIndex = _startedIndex = 0;
-    _completedReps = 0;
-    _repSerial = 0;
-    _promptSerial = 0;
-    _live = MotionLiveCue(currentExercise);
-    _evaluation = null;
-    _samples.clear();
-    _sampleGapMs = 0;
-    fill.value = 0;
-    notifyListeners();
-  }
-
   void _resetFraming() {
     skeleton.value = null;
     _framing.reset();

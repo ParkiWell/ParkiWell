@@ -593,22 +593,6 @@ void main() {
         returnsNormally,
       );
     });
-
-    test('reset abandons the run without producing an evaluation', () async {
-      final MotionRoutineController controller = await _controller(
-        targetRepetitions: 4,
-      );
-      addTearDown(controller.dispose);
-
-      controller.start();
-      _driveRepetitions(controller, count: 1, startMs: 200);
-      controller.reset();
-
-      expect(controller.isStarted, isFalse);
-      expect(controller.evaluation, isNull);
-      expect(controller.completedRepetitions, 0);
-      expect(controller.phase, MotionRoutinePhase.framing);
-    });
   });
 
   group('a routine session', () {
