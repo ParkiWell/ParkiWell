@@ -11,6 +11,8 @@ import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/practice_week.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/state/practice_log.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
+import 'package:parkiwell/widgets/when_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -129,18 +131,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Taps [text] and lets the save or the removal in the encrypted cache
-  /// finish. The cache works in real time, which a test otherwise stops.
-  Future<void> tapAndSave(WidgetTester tester, String text) async {
-    await tester.runAsync(() async {
-      await tester.tap(find.text(text));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  }
+  /// Taps [text] and lets the save or the removal finish.
+  Future<void> tapAndSave(WidgetTester tester, String text) =>
+      tapAndSettle(tester, find.text(text));
 
   test('every record has a kind of its own', () {
     singleton.recoverySessions.addAll(oneOfEach());
@@ -427,6 +420,92 @@ void main() {
       expect(saved['video_id'], motionVideoId(otherMovementId('Walk')));
       expect(find.text('Walk added to your history'), findsOneWidget);
     });
+
+    WhenField whenField(WidgetTester tester) =>
+        tester.widget<WhenField>(find.byType(WhenField));
+
+    testWidgets('an activity is saved for the day and time that were set', (
+      tester,
+    ) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      await tapText(tester, 'Another time');
+      await tester.pump(kTouchSettle);
+      await tapText(tester, 'Yesterday');
+      await tapText(tester, '1 hour earlier');
+      final set = whenField(tester).value!;
+      expect(DateUtils.isSameDay(set, daysAgo(1)), isTrue);
+      await tapAndSave(tester, 'Add to history');
+      expect(
+        DateTime.parse(
+          '${singleton.recoverySessions.single['completed_at']}',
+        ).toLocal(),
+        completionAt(set),
+      );
+    });
+
+    testWidgets('an activity cannot be saved for a time to come', (
+      tester,
+    ) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      whenField(
+        tester,
+      ).onChanged(DateTime.now().add(const Duration(minutes: 5)));
+      await tester.pumpAndSettle();
+      expect(find.text(futureTimeError), findsOneWidget);
+      await tapAndSave(tester, 'Add to history');
+      expect(singleton.recoverySessions, isEmpty);
+
+      await tapText(tester, 'Now');
+      await tapAndSave(tester, 'Add to history');
+      expect(singleton.recoverySessions, hasLength(1));
+    });
+
+    for (final (size, scale) in [
+      (usualPhone, 1.0),
+      (smallPhone, 1.0),
+      (smallPhone, largestText),
+    ]) {
+      testWidgets('the time of an activity fits $size at $scale', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        await pumpOnPhone(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showOtherMovementSheet(context, singleton),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          size: size,
+          textScale: scale,
+        );
+        await tapText(tester, 'Open');
+        expect(
+          tester.getSemantics(find.text('When')),
+          isSemantics(label: 'When', isHeader: true),
+        );
+        await tapText(tester, 'Another time');
+        for (final label in ['Yesterday', '5 minutes earlier']) {
+          await tester.ensureVisible(find.bySemanticsLabel(label).first);
+          await tester.pumpAndSettle();
+          expect(
+            find.bySemanticsLabel(label).hitTestable(),
+            findsAtLeast(1),
+            reason: '$label can be reached',
+          );
+        }
+        expect(tester.takeException(), isNull);
+        expect(splitWords(tester), isEmpty);
+        handle.dispose();
+      });
+    }
 
     testWidgets('a second tap takes the length away', (tester) async {
       await openLog(tester);
