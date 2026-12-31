@@ -918,6 +918,24 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('are fewer than the video shows, and the report says so', (
+      tester,
+    ) async {
+      await openReport(tester, exercise: _reach, counted: 1);
+      platform.complete(analysisOf(replaySamples(_reach)));
+      await settle(tester);
+      final int shown = history.entries.single.completedRepetitions;
+      expect(shown, greaterThan(2));
+      expect(find.text('$shown repetitions completed'), findsOneWidget);
+      expect(
+        find.text(
+          'The video shows ${shown - 1} repetitions that weren\'t counted '
+          'during your session.',
+        ),
+        findsOneWidget,
+      );
+    });
   });
 
   group('a hand that the camera hardly saw', () {
