@@ -192,8 +192,7 @@ Future<void> _report() async {
     ),
   );
   await _see(find.text('Range of motion'), seconds: 60);
-  // The two videos side by side say more in a small panel than the numbers.
-  await _bring(find.text('For next time'), at: 0);
+  await _settle();
   await _shot('motion-report');
 }
 
