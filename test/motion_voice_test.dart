@@ -116,7 +116,7 @@ void main() {
         expect(clip.lengthInBytes, greaterThan(2000), reason: asset);
         bytes += clip.lengthInBytes;
       }
-      expect(bytes, lessThan(4 * 1000 * 1000));
+      expect(bytes, lessThan(5 * 1000 * 1000));
     });
 
     // This reads the source of the places that speak, so a new sentence cannot

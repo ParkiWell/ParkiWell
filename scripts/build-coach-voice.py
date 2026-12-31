@@ -112,6 +112,8 @@ PEAK = -1.0
 # key is a part of the sentence.
 SPOKEN = {
     "straighter": "[straighter](/stɹˈATəɹ/)",
+    # A comma is too short to separate the name of the next exercise.
+    "Next, ": "Next: ",
 }
 
 # The voice is mastered for a phone speaker heard from two metres away: no
