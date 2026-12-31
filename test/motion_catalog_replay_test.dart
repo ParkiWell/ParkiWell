@@ -43,18 +43,9 @@ const _niaExpected = <String, ({int reps, double coverage})>{
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final MotionReferenceLibrary library = MotionReferenceLibrary();
-  final Map<String, Object?> document =
-      jsonDecode(
-            utf8.decode(
-              gzip.decode(
-                File(
-                  'test/fixtures/motion-replays.v1.json.gz',
-                ).readAsBytesSync(),
-              ),
-            ),
-          )
+  final exercises =
+      _fixture('motion-replays.v1.json.gz')['exercises']!
           as Map<String, Object?>;
-  final exercises = document['exercises']! as Map<String, Object?>;
 
   _PoseReplay load(String exerciseId, String source) {
     final variants = exercises[exerciseId]! as Map<String, Object?>;
@@ -148,10 +139,10 @@ void main() {
         addTearDown(controller.dispose);
         int timestamp = 0;
         for (int stepIndex = 0; stepIndex < routine.steps.length; stepIndex++) {
-          final _PoseReplay replay = load(
-            routine.steps[stepIndex].exerciseId,
-            'synthetic',
-          );
+          final String exerciseId = routine.steps[stepIndex].exerciseId;
+          final _PoseReplay replay = exercises.containsKey(exerciseId)
+              ? load(exerciseId, 'synthetic')
+              : _PoseReplay.ofCycles(exerciseId);
           int firstMovementFrame = 1;
           if (stepIndex == 0) {
             final int startIndex = _start(controller, replay);
@@ -337,7 +328,7 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
   expect(step.assessed, isTrue);
   expect(step.completedRepetitions, expectedRepetitions);
   expect(step.repetitions, hasLength(expectedRepetitions));
-  expect(step.evidenceStatements, isNotEmpty);
+  expect(step.medianRomPctOfReference, greaterThan(0));
   for (final MotionSessionRep rep in step.repetitions) {
     expect(rep.romDeg, greaterThan(0));
     expect(rep.tempoSeconds, greaterThan(0));
@@ -348,7 +339,43 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
 /// Captures contain world landmarks and source visibility. The archived pose
 /// format has no image channel, so project those landmarks into a portrait
 /// viewport to exercise the app's framing and confidence path as well.
+Map<String, Object?> _fixture(String name) =>
+    jsonDecode(
+          utf8.decode(
+            gzip.decode(File('test/fixtures/$name').readAsBytesSync()),
+          ),
+        )
+        as Map<String, Object?>;
+
 class _PoseReplay {
+  /// Four repetitions of one of the later exercises, whose fixture has one
+  /// repetition for each side.
+  factory _PoseReplay.ofCycles(String exerciseId) {
+    final exercise =
+        _fixture('expanded_motion_exercises.v1.json.gz')[exerciseId]!
+            as Map<String, Object?>;
+    final cycles = (exercise['cycles']! as List<Object?>).cast<List<Object?>>();
+    final moments = <List<Object?>>[
+      for (int index = 0; index < 4; index++)
+        ...cycles[index % cycles.length].cast<List<Object?>>(),
+    ];
+    return _PoseReplay(<String, Object?>{
+      'frames': <Object?>[
+        for (final (int index, List<Object?> point) in moments.indexed)
+          <Object?>[
+            index * 50,
+            <Object?>[
+              for (int at = 0; at < point.length; at += 3) ...<int>[
+                for (int axis = 0; axis < 3; axis++)
+                  ((point[at + axis]! as num) * 10000).round(),
+                1000,
+              ],
+            ],
+          ],
+      ],
+    });
+  }
+
   _PoseReplay(Map<String, Object?> json)
     : frames = (json['frames']! as List<Object?>).cast<List<Object?>>() {
     double left = double.infinity;

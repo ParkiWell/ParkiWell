@@ -20,6 +20,8 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/practice_suggestion.dart'
+    show suggestedExercises;
 import 'package:parkiwell/services/practice_week.dart'
     show motionVideoId, otherMovementId;
 import 'package:parkiwell/utils/app_tab.dart';
@@ -810,7 +812,7 @@ void main() {
       home.addCoachSession(at(8));
       await home.pump(tester);
       expect(
-        find.text('Next: ${seatedAlternatingMarchExercise.shortTitle}'),
+        find.text('Next: ${suggestedExercises[1].shortTitle}'),
         findsOneWidget,
       );
       expect(

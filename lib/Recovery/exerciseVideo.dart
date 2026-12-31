@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../motion_coach/motion_analysis.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_exercise_page.dart';
@@ -203,17 +204,14 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   }
 
   Future<void> _clearRecording() async {
-    final confirmed = await showChoiceDialog<bool>(
+    final confirmed = await confirmDelete(
       context,
       title: 'Delete this recording?',
       message: 'This cannot be undone.',
-      primary: const DialogChoice(
-        'Delete recording',
-        true,
-        isDestructive: true,
-      ),
+      keepLabel: 'Keep recording',
+      deleteLabel: 'Delete recording',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     HapticUtils.lightImpact();
     final controller = _recordingController;
     final path = _recordedVideoPath;

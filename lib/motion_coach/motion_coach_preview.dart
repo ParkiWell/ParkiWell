@@ -1,24 +1,25 @@
 import 'package:flutter/material.dart';
 
-import '../motion_coach/figure/figure_timing.dart';
-import '../motion_coach/figure/motion_figure.dart';
-import '../motion_coach/motion_coach_layout.dart' show motionStageBlue;
-import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
+import '../widgets/on_screen.dart';
+import 'figure/figure_timing.dart';
+import 'figure/motion_figure.dart';
+import 'motion_coach_layout.dart' show motionStageBlue;
+import 'motion_exercise_catalog.dart';
 
-/// Motion Coach at work, for setup: the figure raises its arms, and each full
-/// raise is counted.
-class SetupCoachPreview extends StatefulWidget {
+/// Motion Coach at work, for someone who has not used it: the figure raises its
+/// arms, and each full raise is counted. It stops while it is off screen.
+class MotionCoachPreview extends StatefulWidget {
   final double height;
 
-  const SetupCoachPreview({super.key, required this.height});
+  const MotionCoachPreview({super.key, required this.height});
 
   @override
-  State<SetupCoachPreview> createState() => _SetupCoachPreviewState();
+  State<MotionCoachPreview> createState() => _MotionCoachPreviewState();
 }
 
-class _SetupCoachPreviewState extends State<SetupCoachPreview> {
+class _MotionCoachPreviewState extends State<MotionCoachPreview>
+    with OnScreen<MotionCoachPreview> {
   /// The count begins again after this many, as in a real exercise.
   static final int _target = seatedArmRaiseExercise.maximumRecordingRepetitions;
 
@@ -35,11 +36,17 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _clock.run(
-      TickerMode.valuesOf(context).enabled &&
-          !MediaQuery.disableAnimationsOf(context),
-    );
+    _sync();
   }
+
+  @override
+  void onScreenChanged() => _sync();
+
+  void _sync() => _clock.run(
+    isOnScreen &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context),
+  );
 
   @override
   void dispose() {
@@ -50,7 +57,6 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
   void _follow() {
     final amount = _clock.moment.value.amount;
     if (!_raised && amount > 0.85) {
-      HapticUtils.lightImpact();
       setState(() {
         _raised = true;
         _count = _count % _target + 1;
@@ -154,30 +160,33 @@ class _CountBadge extends StatelessWidget {
           style: TextStyle(
             color: lit ? colors.textOnPrimary : colors.textPrimary,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                '$count',
-                textScaler: TextScaler.noScaling,
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: [FontFeature.tabularFigures()],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '$count',
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                count == 1 ? 'rep counted' : 'reps counted',
-                textScaler: TextScaler.noScaling,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                const SizedBox(width: 8),
+                Text(
+                  count == 1 ? 'rep counted' : 'reps counted',
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

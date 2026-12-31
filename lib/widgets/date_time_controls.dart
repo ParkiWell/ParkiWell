@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import 'adaptive_layout.dart';
 import 'app_feedback.dart' show SaveErrorLine;
 import 'app_modal.dart';
 import 'app_page.dart' show scaledIconSize;
@@ -145,27 +144,11 @@ class _TimeSheetState extends State<_TimeSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // Pinned on a small phone, it would hide the last pair of buttons.
-    final cancelScrolls =
-        usesLargeText(context) || MediaQuery.sizeOf(context).height < 600;
     return SheetFrame(
       title: widget.title,
-      showsClose: false,
-      action: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton(
-            onPressed: _isFuture ? null : () => Navigator.pop(context, _time),
-            child: Text(
-              widget.confirmLabel,
-              textScaler: buttonTextScaler(context),
-            ),
-          ),
-          if (!cancelScrolls) ...[
-            const SizedBox(height: AppSpace.s2),
-            const _CancelButton(),
-          ],
-        ],
+      action: FilledButton(
+        onPressed: _isFuture ? null : () => Navigator.pop(context, _time),
+        child: Text(widget.confirmLabel, textScaler: buttonTextScaler(context)),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -180,21 +163,9 @@ class _TimeSheetState extends State<_TimeSheet> {
                 padding: EdgeInsets.only(top: AppSpace.s2),
                 child: SaveErrorLine(futureTimeError),
               ),
-            if (cancelScrolls) ...[
-              const SizedBox(height: AppSpace.s2),
-              const _CancelButton(),
-            ],
           ],
         ),
       ),
     );
   }
-}
-
-class _CancelButton extends StatelessWidget {
-  const _CancelButton();
-
-  @override
-  Widget build(BuildContext context) =>
-      TextActionButton(text: 'Cancel', onPressed: () => Navigator.pop(context));
 }

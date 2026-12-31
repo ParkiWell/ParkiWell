@@ -26,7 +26,7 @@ class PageScroll extends StatelessWidget {
     this.padding,
     this.physics,
     this.keyboardDismissBehavior,
-  }) : slivers = [SliverToBoxAdapter(child: child)],
+  }) : slivers = [WholePageSliver(child: child)],
        controller = null,
        _isWhole = true,
        _isPadded = true;
@@ -110,6 +110,13 @@ class PageScroll extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The content of a page as one sliver. It is a picture of its own, so a scroll
+/// moves it and does not draw its rows again in every frame.
+class WholePageSliver extends SliverToBoxAdapter {
+  WholePageSliver({super.key, required Widget child})
+    : super(child: RepaintBoundary(child: child));
 }
 
 /// Lets the [PageScroll] below it scroll by [height] at least, however short its

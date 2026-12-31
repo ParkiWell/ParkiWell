@@ -83,7 +83,7 @@ void main() {
           ),
           isTrue,
         );
-        expect(step.evidenceStatements, isNotEmpty);
+        expect(step.medianRomPctOfReference, greaterThan(0));
         if (exercise.engineSpec.laterality == ExerciseLaterality.alternating) {
           expect(step.repetitions.map((rep) => rep.side).toSet(), {
             'left',
@@ -171,7 +171,10 @@ void main() {
           ),
         );
       }
-      expect(seen, _exerciseIds.toSet());
+      expect(seen, <String>{
+        for (final String id in _exerciseIds)
+          if (motionExerciseById(id).isMeasurable) id,
+      });
     },
   );
 

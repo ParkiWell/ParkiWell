@@ -54,7 +54,7 @@ class RecoveryPlanView extends StatelessWidget {
           padding: pagePadding(context).copyWith(top: 0),
           // The plan has a fixed, short length. One box keeps its entrance
           // from replaying when a part scrolls out and back.
-          sliver: SliverToBoxAdapter(
+          sliver: WholePageSliver(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

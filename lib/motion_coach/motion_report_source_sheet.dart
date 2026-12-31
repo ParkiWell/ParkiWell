@@ -8,16 +8,14 @@ import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart' show SheetTitle;
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
 import 'motion_report_framing.dart';
 
 /// Asks where the video comes from. Returns null when the sheet closes
 /// without a choice.
 Future<ImageSource?> showVideoSourceSheet(
   BuildContext context,
-  MotionExerciseDefinition exercise, {
-  MotionReferenceLibrary? library,
-}) {
+  MotionExerciseDefinition exercise,
+) {
   HapticUtils.lightImpact();
   return showAppSheet<ImageSource>(
     context: context,
@@ -39,7 +37,6 @@ Future<ImageSource?> showVideoSourceSheet(
             const SizedBox(height: AppSpace.s4),
             MotionReportFraming(
               exercise: exercise,
-              library: library,
               lines: const <String>[
                 'Record your whole body from the front, with the phone on a '
                     'stable surface.',

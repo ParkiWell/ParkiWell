@@ -198,6 +198,21 @@ void main() {
     }
   });
 
+  test('an Android switch that cannot be used is fainter', () {
+    for (final theme in [AppTheme.lightTheme(), AppTheme.darkTheme()]) {
+      final track = theme.switchTheme.trackColor!;
+      for (final state in [
+        <WidgetState>{},
+        {WidgetState.selected},
+      ]) {
+        expect(
+          track.resolve({...state, WidgetState.disabled})!.a,
+          lessThan(track.resolve(state)!.a),
+        );
+      }
+    }
+  });
+
   test('the glass tint thickens more in dark mode', () {
     // A bright picture under the dark bar hides its labels first.
     expect(

@@ -81,6 +81,7 @@ class AppIcons {
   static const document = CupertinoIcons.doc_text;
   static const privacy = CupertinoIcons.hand_raised;
   static const info = CupertinoIcons.info_circle;
+  static const help = CupertinoIcons.question_circle;
   static const warning = CupertinoIcons.exclamationmark_circle;
   static const tour = CupertinoIcons.map;
   static const signOut = CupertinoIcons.square_arrow_right;

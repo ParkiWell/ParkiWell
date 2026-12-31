@@ -2,17 +2,13 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../services/exported_file.dart' show isExportedFile;
+
 const Set<String> _videoExtensions = {'.mp4', '.mov', '.temp'};
 
-/// Whether the file [name] is a backup file or a health summary. Both are
-/// written unencrypted for the share sheet, and the file picker leaves a copy
-/// of a backup file that was opened.
-bool _isExport(String name) =>
-    name.startsWith('parkiwell-backup') && name.endsWith('.json') ||
-    name.endsWith('parkiwell-summary.txt');
-
 /// Deletes exercise recordings stranded by a crash or OS kill, plus exported
-/// files that were not removed after sharing.
+/// files that were not removed after sharing. The file picker also leaves a copy
+/// of a backup file that was opened.
 ///
 /// Recordings are normally deleted when their screen disposes, but a
 /// mid-session process death leaves an unencrypted video of the patient in
@@ -36,7 +32,7 @@ Future<int> sweepOrphanedRecordings() async {
       final dot = name.lastIndexOf('.');
       final isVideo =
           dot != -1 && _videoExtensions.contains(name.substring(dot));
-      if (!isVideo && !_isExport(name)) continue;
+      if (!isVideo && !isExportedFile(name)) continue;
       try {
         await entity.delete();
         removed++;

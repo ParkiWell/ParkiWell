@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_consent.dart' show AgreementBox;
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
@@ -69,11 +70,11 @@ void main() {
     expect(find.text('Before using Motion Coach'), findsOneWidget);
     for (final String fact in <String>[
       'not a medical assessment',
-      'camera frames to follow your movement, and then discards them',
-      'deleted when you close the report',
-      'Routines are not recorded',
+      'to follow your movements, then discards them',
+      'deletes the video when you close the report',
+      'No video is recorded during routines',
       'and written feedback are stored on your device',
-      "if you're signed in and result backup is on",
+      "If you're signed in and result backup is on",
       "the app's identifier, and your system version",
       'may also contact Google for updates',
       'to measure performance and usage',
@@ -89,9 +90,15 @@ void main() {
         reason: fact,
       );
     }
+    // The agreement follows directly on the text that it is about.
+    expect(
+      tester.getTopLeft(find.byType(AgreementBox)).dy -
+          tester.getBottomLeft(find.textContaining('to detect misuse')).dy,
+      lessThan(32),
+    );
     expect(find.byType(MotionSessionScreen), findsNothing);
 
-    await tester.tap(find.byTooltip('Not now'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(MotionSessionScreen), findsNothing);
     expect(acceptance.has(LegalConsent.motionCoach), isFalse);

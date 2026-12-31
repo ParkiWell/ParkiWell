@@ -545,11 +545,15 @@ class AppTheme {
       adaptations: <Adaptation<Object>>[_SwitchAdaptation(colors, isDark)],
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.all(Colors.white),
-        trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          final track = states.contains(WidgetState.selected)
               ? (isDark ? colors.primaryDark : colors.primary)
-              : colors.border,
-        ),
+              : colors.border;
+          // As much as the switch of iOS, which does not read this theme.
+          return states.contains(WidgetState.disabled)
+              ? track.withValues(alpha: 0.5)
+              : track;
+        }),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(

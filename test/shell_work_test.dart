@@ -173,6 +173,39 @@ void main() {
     expect(back.keys, [HomeScreen]);
   });
 
+  testWidgets('a scroll builds nothing and draws no row again', (tester) async {
+    await openAllTabs(tester);
+    for (final (tab, name) in tabs.indexed) {
+      await show(tester, AppTab.values[tab]);
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(name),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      // Past the title, where only the page moves.
+      position.jumpTo(50);
+      await tester.pump();
+      var builds = 0;
+      var paints = 0;
+      debugOnRebuildDirtyWidget = (_, _) => builds++;
+      debugOnProfilePaint = (_) => paints++;
+      try {
+        position.jumpTo(54);
+        await tester.pump();
+      } finally {
+        debugOnRebuildDirtyWidget = null;
+        debugOnProfilePaint = null;
+      }
+      expect(builds, 0, reason: '$name');
+      expect(paints, lessThan(15), reason: '$name');
+    }
+  });
+
   testWidgets('an idle shell schedules no frame', (tester) async {
     await openAllTabs(tester);
     for (final (tab, name) in tabs.indexed) {
