@@ -106,8 +106,6 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'right_hip',
       'left_knee',
       'right_knee',
-      'left_ankle',
-      'right_ankle',
     ],
     cues: const ExerciseCueTexts(
       amplitude: 'Reach your leg a little farther back, if comfortable.',
@@ -147,8 +145,6 @@ ExerciseSpec _seatedAnkleLift({
       laterality: ExerciseLaterality.bilateralSync,
       sideFeatures: const ['movement_l', 'movement_r'],
       requiredLandmarks: const [
-        'left_knee',
-        'right_knee',
         'left_ankle',
         'right_ankle',
         'left_foot_index',

@@ -200,7 +200,7 @@ Future<void> _addMotionReports() async {
       );
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
           .analyze(
-            frames: moved.framesFor(exercise.engineSpec),
+            frames: moved.frames,
             width: video.width,
             height: video.height,
             template: await MotionReferenceLibrary.shared.templateFor(id),

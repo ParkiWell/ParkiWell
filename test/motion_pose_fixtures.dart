@@ -32,9 +32,8 @@ MotionPoseSample armRaiseSample(
 }) {
   final List<MotionPoseLandmark> normalized = _framedNormalizedLandmarks();
   if (!wellFramed) {
-    // A framing landmark above the picture classifies the frame as
-    // showMoreBody without touching the world-space measurement.
-    normalized[0] = const MotionPoseLandmark(
+    // A hip outside the picture makes the frame ask for more of the body.
+    normalized[23] = const MotionPoseLandmark(
       x: 0.5,
       y: -0.2,
       z: 0,

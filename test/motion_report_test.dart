@@ -1105,9 +1105,8 @@ void main() {
   });
 
   test('each focus point finds the repetition that shows it', () async {
-    final MotionExerciseDefinition exercise = motionExerciseById(_armRaise);
     final comparison = (await const SyncMotionAnalyzer().analyze(
-      frames: analysisOf(_smallArmRaises()).framesFor(exercise.engineSpec),
+      frames: analysisOf(_smallArmRaises()).frames,
       width: 480,
       height: 640,
       template: await library.templateFor(_armRaise),

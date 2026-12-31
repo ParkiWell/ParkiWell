@@ -53,6 +53,7 @@ class MotionMessage {
     detail: switch (cue.kind) {
       ExerciseCueKind.differentMovement => "That repetition wasn't counted.",
       ExerciseCueKind.amplitude ||
+      ExerciseCueKind.tooSmall ||
       ExerciseCueKind.symmetry ||
       ExerciseCueKind.straighterElbows ||
       ExerciseCueKind.straighterKnee => onlyIfComfortable,
@@ -98,9 +99,9 @@ IconData? _iconFor(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.positive =>
     cue.text == neutralEncouragement ? null : AppIcons.check,
   ExerciseCueKind.readyToStart => null,
-  ExerciseCueKind.amplitude => AppIcons.add,
+  ExerciseCueKind.amplitude || ExerciseCueKind.tooSmall => AppIcons.add,
   ExerciseCueKind.smallerRange => AppIcons.remove,
-  ExerciseCueKind.tempo || ExerciseCueKind.slowerPace => AppIcons.clock,
+  ExerciseCueKind.slowerPace => AppIcons.clock,
   ExerciseCueKind.returnToStart => AppIcons.down,
   ExerciseCueKind.alternation ||
   ExerciseCueKind.differentMovement => AppIcons.refresh,
@@ -125,7 +126,7 @@ String shortCueText(LiveExerciseCue cue) {
   return switch (cue.kind) {
     // The instruction stays, and the comfort reminder is on its own line.
     ExerciseCueKind.amplitude => cue.text.replaceFirst(', if comfortable.', ''),
-    ExerciseCueKind.tempo => 'Keep a steady, comfortable pace',
+    ExerciseCueKind.tooSmall => 'Move a little farther',
     ExerciseCueKind.slowerPace => 'Try a slower pace',
     ExerciseCueKind.smoothness => 'Try one smooth, easy movement',
     ExerciseCueKind.symmetry => 'Move both sides evenly',
@@ -148,7 +149,7 @@ String shortCueText(LiveExerciseCue cue) {
 /// One or two words for [cue] that can be read from 2 to 3 meters away.
 String cueWords(LiveExerciseCue cue) => switch (cue.kind) {
   ExerciseCueKind.amplitude => _largerWords(cue.text),
-  ExerciseCueKind.tempo => 'Steady',
+  ExerciseCueKind.tooSmall => 'Farther',
   ExerciseCueKind.slowerPace => 'Slower',
   ExerciseCueKind.smoothness => 'Smooth',
   ExerciseCueKind.symmetry => 'Evenly',

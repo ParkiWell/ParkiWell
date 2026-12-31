@@ -38,7 +38,10 @@ MotionMessage framingMessage(
     MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
       controller.isHiddenPartUnclear
           ? "The camera can't see your ${_name(hidden)} clearly"
-          : 'Move farther from the phone to show your ${_name(hidden)}',
+          // More distance would make the feet too small to measure.
+          : exercise.engineSpec.requiredLandmarks.contains('left_hip')
+          ? 'Move farther from the phone to show your ${_name(hidden)}'
+          : 'Tilt the phone down to show your ${_name(hidden)}',
     MotionFramingStatus.moveCloser => 'Come a little closer',
     MotionFramingStatus.ready => "You're in view.",
   };

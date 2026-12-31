@@ -26,7 +26,6 @@ Set<String> coachVoiceLines() => <String>{
     exercise.setupHint,
     restLine(exercise),
     exercise.engineSpec.cues.amplitude,
-    exercise.engineSpec.cues.tempo,
     exercise.engineSpec.cues.smoothness,
     exercise.engineSpec.cues.positive,
     wordingFor(exercise.exerciseId).expectedCue,
@@ -60,7 +59,6 @@ const List<String> _sessionLines = <String>[
   ..._counts,
   "Continue when you're ready.",
   'Paused. Come back into view to continue.',
-  'Thirty seconds left. The exercise will end automatically.',
   'Fifteen seconds left. The exercise will end automatically.',
   'Your session has ended.',
 ];

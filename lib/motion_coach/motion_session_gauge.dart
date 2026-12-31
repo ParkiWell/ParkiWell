@@ -20,11 +20,10 @@ class MotionGauge {
   /// [reached] stays true for the rest of a movement that got to the full
   /// range, so the mark is still lit while the person returns.
   factory MotionGauge.fromMotion(LiveMotionState motion, MotionGauge previous) {
-    final bool moving = motion.phase != LiveExercisePhase.idle;
     return MotionGauge(
       progress: motion.progress.clamp(0.0, 1.0),
       guide: motion.referenceProgress.clamp(0.0, 1.0),
-      reached: moving && (previous.reached || motion.progress >= 1),
+      reached: motion.isMoving && (previous.reached || motion.progress >= 1),
       isTracking: motion.isTracking,
     );
   }

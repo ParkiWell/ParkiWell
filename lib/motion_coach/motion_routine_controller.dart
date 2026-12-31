@@ -114,9 +114,9 @@ class MotionRoutineController extends ChangeNotifier {
   /// Time without good framing, in milliseconds, before more help is due.
   static const int _stuckMs = 9000;
 
-  /// Time out of view, in milliseconds, before the exercise clock stops. The
-  /// engine has given up on the movement under way by then.
-  static const int _clockStopMs = 400;
+  /// How long the person waits in front of the camera to be measured at rest,
+  /// in milliseconds.
+  static const int _waitingMs = 3500;
 
   /// Time out of view, in milliseconds, before the session pauses.
   static const int _awayMs = 8000;
@@ -127,14 +127,8 @@ class MotionRoutineController extends ChangeNotifier {
 
   RoutineSession? _session;
   bool _disposed = false;
-  MotionFramingStatus _framingStatus = MotionFramingStatus.lookingForPerson;
+  final MotionFramingTracker _framing = MotionFramingTracker();
   MotionRoutinePhase _phase = MotionRoutinePhase.framing;
-  int _goodFramingFrames = 0;
-  int _badFramingFrames = 0;
-  MotionFramingStatus _candidateFramingStatus =
-      MotionFramingStatus.lookingForPerson;
-  int _candidateFramingFrames = 0;
-  bool _framingReady = false;
   bool _paused = false;
   bool _endedEarly = false;
   int _captureTimeOffsetMs = 0;
@@ -157,61 +151,54 @@ class MotionRoutineController extends ChangeNotifier {
   MotionCorrection? _lastCorrection;
   double _restRemainingSeconds = 0;
   Map<String, Object?>? _evaluation;
-  (MotionBodyPart?, bool) _hidden = (null, false);
-  (MotionBodyPart?, bool) _hiddenCandidate = (null, false);
-  int _hiddenFrames = 0;
   Offset? _anchor;
   int _anchoredAtMs = 0;
-  int? _badFramingSinceMs;
-  bool _framingStuck = false;
+  int? _notReadySinceMs;
+
+  /// The latest frames of someone who is ready and has not started.
+  final List<PoseFrame> _waiting = <PoseFrame>[];
   final List<MotionPoseSample> _samples = <MotionPoseSample>[];
   int _sampleGapMs = 0;
-  int? _stepStartedMs;
 
-  MotionFramingStatus get framingStatus => _framingStatus;
+  /// What the camera misses for the current or the next exercise.
+  MotionFraming get framing => _framing.framing;
+  MotionFramingStatus get framingStatus => framing.status;
   MotionRoutinePhase get phase => _phase;
 
   /// True once framing has been stable long enough to begin.
-  bool get isFramingReady => _framingReady;
+  bool get isFramingReady => framing.isReady;
 
   /// What the camera is missing while [framingStatus] asks for more of the
   /// body.
-  MotionBodyPart? get hiddenPart => _hidden.$1;
+  MotionBodyPart? get hiddenPart => framing.part;
 
   /// Whether [hiddenPart] is in the picture but too unclear to measure.
-  bool get isHiddenPartUnclear => _hidden.$2;
+  bool get isHiddenPartUnclear => framing.isUnclear;
 
   /// True once the person is well framed and has stopped walking around.
   bool get isSettled =>
-      _framingReady &&
+      isFramingReady &&
       _anchor != null &&
       _lastSampleTimestampMs - _anchoredAtMs >= _settleMs;
 
   /// True after a long stretch in which the coach could not measure anyone.
-  bool get isFramingStuck => _framingStuck;
+  bool get isFramingStuck {
+    final int? since = _notReadySinceMs;
+    return since != null && _lastSampleTimestampMs - since >= _stuckMs;
+  }
 
   /// True once the person has been out of view for so long that the session
   /// should wait for them.
-  bool get isAway {
-    final int? since = _badFramingSinceMs;
-    return since != null &&
-        !_paused &&
-        _phase == MotionRoutinePhase.active &&
-        _lastSampleTimestampMs - since >= _awayMs;
-  }
+  bool get isAway =>
+      !_paused &&
+      _phase == MotionRoutinePhase.active &&
+      _framing.missingMs >= _awayMs;
 
-  /// How long before its end a step announces it, in seconds.
-  int get timeWarningSeconds => currentStep.maximumDurationS >= 120 ? 30 : 15;
-
-  /// True in the last [timeWarningSeconds] before the current step ends by
-  /// itself.
-  bool get isNearTimeLimit {
-    final int? started = _stepStartedMs;
-    if (started == null || _phase != MotionRoutinePhase.active) return false;
-    final double leftS =
-        currentStep.maximumDurationS - (_lastTimestampMs - started) / 1000;
-    return leftS <= timeWarningSeconds;
-  }
+  /// True when the current step is about to end by itself, because its time is
+  /// over and nobody has moved for a while.
+  bool get isNearTimeLimit =>
+      _phase == MotionRoutinePhase.active &&
+      (_session?.isEndingAt(_lastTimestampMs) ?? false);
 
   bool get isStarted => _session != null;
   bool get isPaused => _paused;
@@ -286,14 +273,14 @@ class MotionRoutineController extends ChangeNotifier {
       routine,
       engineVersion: engineVersion,
       templateLoader: _library.template,
-      // An exercise that stops in the middle of a slow movement would lose it.
-      finishesRepetitions: true,
+      // A recorded exercise keeps its limit, which also limits the recording.
+      longestStepS: keepsSamples ? null : 300,
       usualRomDeg: usualRange,
     );
     _session = session;
     _evaluation = null;
     _lastTimestampMs = _lastSampleTimestampMs;
-    _applyEvents(session.start(_lastTimestampMs));
+    _applyEvents(session.start(_lastTimestampMs, waiting: _takeWaiting()));
   }
 
   /// Freeze engine time and prepare to recheck framing on the next capture.
@@ -315,7 +302,7 @@ class MotionRoutineController extends ChangeNotifier {
   /// does not.
   bool resume() {
     final bool isResting = _phase == MotionRoutinePhase.rest && !isRestOver;
-    if (_disposed || !_paused || !(_framingReady || isResting)) return false;
+    if (_disposed || !_paused || !(isFramingReady || isResting)) return false;
     _goOn();
     notifyListeners();
     return true;
@@ -357,7 +344,9 @@ class MotionRoutineController extends ChangeNotifier {
   void startNextStep() {
     if (_disposed || !isRestOver) return;
     if (_paused) _goOn();
-    _applyEvents(_session!.startNextStep(_lastTimestampMs));
+    _applyEvents(
+      _session!.startNextStep(_lastTimestampMs, waiting: _takeWaiting()),
+    );
     notifyListeners();
   }
 
@@ -434,7 +423,7 @@ class MotionRoutineController extends ChangeNotifier {
       _holdClock(silentMs);
     }
     skeleton.value = MotionSkeletonFrame.fromDetection(sample.detection);
-    final MotionFramingStatus framing = _updateFraming(sample);
+    _updateFraming(sample);
 
     final RoutineSession? session = _session;
     final int sessionTimestampMs =
@@ -444,9 +433,8 @@ class MotionRoutineController extends ChangeNotifier {
         !_paused &&
         _phase != MotionRoutinePhase.complete &&
         sessionTimestampMs > _lastTimestampMs) {
-      final bool usable = framing == MotionFramingStatus.ready;
       if (_phase == MotionRoutinePhase.active &&
-          _isOutOfViewFor(_clockStopMs)) {
+          _framing.missingMs > MotionFramingTracker.bridgedMs) {
         session.currentCoach.addHiddenFrame();
         _holdClock(sessionTimestampMs - _lastTimestampMs);
       } else if (_phase == MotionRoutinePhase.rest) {
@@ -456,19 +444,17 @@ class MotionRoutineController extends ChangeNotifier {
         _restRemainingSeconds = session.restRemainingAt(sessionTimestampMs);
       } else {
         _lastTimestampMs = sessionTimestampMs;
-        final PoseFrame frame = poseFrameFromDetection(
-          sample.detection,
-          timestampMs: sessionTimestampMs,
-          inFrame: usable,
+        final List<RoutineSessionEvent> events = session.addFrame(
+          poseFrameFromDetection(
+            sample.detection,
+            timestampMs: sessionTimestampMs,
+          ),
         );
-        final List<RoutineSessionEvent> events = session.addFrame(frame);
-        if (usable) _keepFurthest(session.currentCoach.motion, sample);
+        _keepFurthest(session.currentCoach.motion, sample);
         _applyEvents(events);
-        if (usable && frame.landmarks != null) {
+        if (framing.isReady) {
           _expireCue(sessionTimestampMs);
-        } else if (_badFramingFrames >= 3) {
-          // The engine bridges dropouts of a few frames, so a single missed
-          // pose must not clear guidance that is still being read.
+        } else {
           _cue = null;
           _cueTimestampMs = null;
         }
@@ -485,11 +471,6 @@ class MotionRoutineController extends ChangeNotifier {
     }
   }
 
-  bool _isOutOfViewFor(int milliseconds) {
-    final int? since = _badFramingSinceMs;
-    return since != null && _lastSampleTimestampMs - since > milliseconds;
-  }
-
   /// Keeps session time where it was [passedMs] ago, so the time of the
   /// exercise does not run out while nobody can be seen.
   void _holdClock(int passedMs) {
@@ -503,8 +484,7 @@ class MotionRoutineController extends ChangeNotifier {
   /// Everything a listener can render, folded into one comparable value.
   /// Rest time is compared at the ceiled second, which is all the UI shows.
   Object _observableState() => Object.hash(
-    _framingStatus,
-    _framingReady,
+    framing,
     _phase,
     _stepIndex,
     _completedReps,
@@ -512,9 +492,8 @@ class MotionRoutineController extends ChangeNotifier {
     _cueSerial,
     _cue,
     _restRemainingSeconds.ceil(),
-    _hidden,
     isSettled,
-    _framingStuck,
+    isFramingStuck,
     isNearTimeLimit,
     isAway,
   );
@@ -557,100 +536,70 @@ class MotionRoutineController extends ChangeNotifier {
     _evaluation = null;
     _samples.clear();
     _sampleGapMs = 0;
-    _stepStartedMs = null;
     gauge.value = MotionGauge.idle;
     notifyListeners();
   }
 
   void _resetFraming() {
     skeleton.value = null;
-    _hidden = _hiddenCandidate = (null, false);
-    _hiddenFrames = 0;
+    _framing.reset();
+    _waiting.clear();
     _anchor = null;
-    _badFramingSinceMs = null;
-    _framingStuck = false;
-    _framingStatus = MotionFramingStatus.lookingForPerson;
-    _goodFramingFrames = 0;
-    _badFramingFrames = 0;
-    _candidateFramingStatus = MotionFramingStatus.lookingForPerson;
-    _candidateFramingFrames = 0;
-    _framingReady = false;
+    _notReadySinceMs = null;
   }
 
-  // Cached per target exercise: this runs at camera rate and must not
-  // rebuild the landmark list or re-resolve the catalog every frame.
-  List<int> _framingExtra = const <int>[];
-  String? _framingExerciseId;
-
-  MotionFramingStatus _updateFraming(MotionPoseSample sample) {
-    // Frame against the exercise the person is setting up for: during rest
-    // that is the next step, mirroring the demonstration preview. A green
-    // "ready" that the engine would immediately invalidate (legs out of
-    // frame for a leg exercise) would misdirect the whole session.
-    final MotionExerciseDefinition target = upcomingExercise ?? currentExercise;
-    if (_framingExerciseId != target.exerciseId) {
-      _framingExerciseId = target.exerciseId;
-      _framingExtra = framingLandmarksFor(target.engineSpec);
-    }
-    final MotionFramingStatus raw = assessFraming(
-      sample.detection,
-      additionalLandmarks: _framingExtra,
+  void _updateFraming(MotionPoseSample sample) {
+    final MotionPoseDetection detection = sample.detection;
+    // During a rest, the person gets into place for the next exercise.
+    final ExerciseSpec spec = (upcomingExercise ?? currentExercise).engineSpec;
+    final MotionFraming now = _framing.add(
+      detection,
+      spec,
+      isMoving:
+          _phase == MotionRoutinePhase.active &&
+          (_session?.currentCoach.motion.isMoving ?? false),
     );
-    // The published status is debounced: landmarks hovering at a threshold
-    // can reclassify every frame, and the status feeds user-visible (and
-    // screen-reader live-region) guidance that must not flap. A new reading
-    // must persist for three consecutive frames before it is shown.
-    if (raw == _candidateFramingStatus) {
-      _candidateFramingFrames += 1;
+    if (now.isReady) {
+      _notReadySinceMs = null;
     } else {
-      _candidateFramingStatus = raw;
-      _candidateFramingFrames = 1;
+      _notReadySinceMs ??= _lastSampleTimestampMs;
     }
-    if (_candidateFramingFrames >= 3) {
-      _framingStatus = raw;
-    }
-    _updateHidden(sample.detection);
-    if (raw == MotionFramingStatus.ready) {
-      _goodFramingFrames += 1;
-      _badFramingFrames = 0;
-      if (_goodFramingFrames >= 6) _framingReady = true;
-      _badFramingSinceMs = null;
-      _framingStuck = false;
-      _trackPlace(sample.detection);
+    if (_framing.missingMs == 0) {
+      _trackPlace(detection, spec);
     } else {
       _anchor = null;
-      final int since = _badFramingSinceMs ??= _lastSampleTimestampMs;
-      _framingStuck = _lastSampleTimestampMs - since >= _stuckMs;
-      _badFramingFrames += 1;
-      _goodFramingFrames = 0;
-      if (_badFramingFrames >= 3) _framingReady = false;
     }
-    return raw;
+    if (_phase == MotionRoutinePhase.active) return;
+    _waiting
+      ..add(poseFrameFromDetection(detection))
+      ..removeWhere(
+        (PoseFrame frame) =>
+            _lastSampleTimestampMs - frame.timestampMs > _waitingMs,
+      );
   }
 
-  /// Debounced like the status, so the named part does not change with every
-  /// frame.
-  void _updateHidden(MotionPoseDetection detection) {
-    final (MotionBodyPart?, bool) now = (
-      hiddenBodyPart(detection, additionalLandmarks: _framingExtra),
-      isBodyPartUnclear(detection, additionalLandmarks: _framingExtra),
-    );
-    _hiddenFrames = now == _hiddenCandidate ? _hiddenFrames + 1 : 1;
-    _hiddenCandidate = now;
-    if (_hiddenFrames >= 3) _hidden = now;
+  List<PoseFrame> _takeWaiting() {
+    final List<PoseFrame> waiting = List<PoseFrame>.of(_waiting);
+    _waiting.clear();
+    return waiting;
   }
 
-  /// Notice when the person stops moving to their place. The middle of the
-  /// hips barely moves while someone waits, even with a tremor in the hands.
-  void _trackPlace(MotionPoseDetection detection) {
+  /// Notice when the person stops moving to their place. The hips barely move
+  /// while someone waits, even with a tremor in the hands. An exercise of the
+  /// feet may show nothing above the ankles.
+  void _trackPlace(MotionPoseDetection detection, ExerciseSpec spec) {
     final List<MotionPoseLandmark> points = detection.normalizedLandmarks!;
-    final Offset hips = Offset(
-      (points[23].x + points[24].x) / 2,
-      (points[23].y + points[24].y) / 2,
+    final int left =
+        landmarkIndex[spec.requiredLandmarks.contains('left_hip')
+            ? 'left_hip'
+            : 'left_ankle']!;
+    final Offset place = Offset(
+      (points[left].x + points[left + 1].x) / 2,
+      (points[left].y + points[left + 1].y) / 2,
     );
     final Offset? anchor = _anchor;
-    if (anchor == null || (hips - anchor).distance > 0.05) {
-      _anchor = hips;
+    if (anchor == null || (place - anchor).distance > 0.05) {
+      _anchor = place;
       _anchoredAtMs = _lastSampleTimestampMs;
     }
   }
@@ -669,7 +618,6 @@ class MotionRoutineController extends ChangeNotifier {
           _cue = null;
           _cueTimestampMs = null;
           _phase = MotionRoutinePhase.active;
-          _stepStartedMs = _lastTimestampMs;
           gauge.value = MotionGauge.idle;
         case RoutineRepetitionScored(
           :final LiveExerciseRepetition repetition,
@@ -705,7 +653,7 @@ class MotionRoutineController extends ChangeNotifier {
   }
 
   void _keepFurthest(LiveMotionState motion, MotionPoseSample sample) {
-    if (motion.phase == LiveExercisePhase.idle) _furthest = 0;
+    if (!motion.isMoving) _furthest = 0;
     final List<MotionPoseLandmark>? marks =
         sample.detection.normalizedLandmarks;
     if (marks == null || marks.length != 33 || motion.progress <= _furthest) {
