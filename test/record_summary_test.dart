@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/record_summary.dart';
-import 'package:parkiwell/Manage/saved_symptom.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart'
     show HistoryEntry, HistoryKind;
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/services/today_plan.dart' show DoseRecord;
 import 'package:parkiwell/singleton.dart';
@@ -96,7 +96,7 @@ Symptoms
 3 symptom entries on 2 days
 Severity is the person's own rating, from very mild to very severe.
 Tremor: 2 entries on 2 days (1 mild, 1 severe)
-Described in a note: 1 entry on 1 day (1 moderate)
+Other notes: 1 entry on 1 day (1 moderate)
 1 entry without a readable date is not included.
 
 Doses
@@ -115,7 +115,7 @@ Note: left hand
 
 Tuesday, December 22, 2026
 9:00: Tremor, severe
-8:00: Described in a note, moderate
+8:00: Other notes, moderate
 Note: Could not sleep
 ''');
   });
@@ -129,11 +129,32 @@ Note: Could not sleep
     ).text;
     expect(text, isNot(contains('left hand')));
     expect(text, isNot(contains('Could not sleep')));
-    expect(text, contains('8:00: Described in a note, moderate'));
+    expect(text, contains('8:00: Other notes, moderate'));
     // Records that were not selected do not appear, even as a heading.
     expect(text, isNot(contains('Levodopa')));
     expect(text, isNot(contains('Doses')));
     expect(text, isNot(contains('Practice sessions')));
+  });
+
+  test('own words and missing ratings are said and never turned into a '
+      'level', () {
+    final text = build(
+      parts: {SummaryPart.symptoms},
+      symptoms: [
+        entry(DateTime(2026, 12, 23, 9), 'Tremor', 'Mild'),
+        entry(DateTime(2026, 12, 22, 9), 'Tremor', 'Worse than usual'),
+        entry(DateTime(2026, 12, 22, 8), 'Tremor', '4'),
+        entry(DateTime(2026, 12, 21, 8), 'Tremor', ''),
+      ],
+    ).text;
+    expect(
+      text,
+      contains('4 entries on 3 days (1 mild, 2 in own words, 1 not rated)'),
+    );
+    expect(text, contains('very severe, or in their own words.'));
+    expect(text, contains('9:00: Tremor, “Worse than usual”\n'));
+    expect(text, contains('8:00: Tremor, “4”\n'));
+    expect(text, contains('8:00: Tremor, not rated\n'));
   });
 
   test('doses are listed under the name they were recorded with', () {

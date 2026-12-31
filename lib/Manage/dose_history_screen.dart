@@ -7,6 +7,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
@@ -33,9 +34,6 @@ class DoseHistoryScreen extends StatefulWidget {
   @override
   State<DoseHistoryScreen> createState() => _DoseHistoryScreenState();
 }
-
-/// A dose in the list, and whether it was taken in addition to the others.
-typedef _ListedDose = ({PlannedDose dose, bool isAdditional});
 
 class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     with UpdatesWhileShown, HealthRecordsListener {
@@ -64,7 +62,9 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
   /// Day headings and doses in one flat list, so the page builds only the
   /// rows on screen.
   List<Object> _items = const [];
-  int _count = 0;
+
+  /// How many doses in view have each state.
+  Map<DoseState, int> _counts = const {};
 
   bool get _isFiltered => _medication != null || _status != null;
   bool get _hasEarlier => _firstMonth?.isBefore(_month) ?? false;
@@ -118,22 +118,41 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
           : now.day,
       now: now,
     );
-    _count = 0;
+    _counts = {};
     _items = [];
     for (final day in days.reversed) {
-      final doses = <_ListedDose>[
-        for (final dose in day.doses)
-          if (day.stateOf(dose, now) case final state
-              when state != DoseState.scheduled &&
-                  (_status == null || state == _status))
-            (dose: dose, isAdditional: isAdditionalDose(dose, day.doses)),
-      ];
+      final doses = <PlannedDose>[];
+      for (final dose in day.doses) {
+        final state = day.stateOf(dose, now);
+        if (state == DoseState.scheduled ||
+            (_status != null && state != _status)) {
+          continue;
+        }
+        doses.add(dose);
+        _counts[state] = (_counts[state] ?? 0) + 1;
+      }
       if (doses.isEmpty) continue;
-      _count += doses.length;
       _items
         ..add(day.day)
         ..addAll(doses);
     }
+  }
+
+  /// "27 taken, 1 skipped, 2 not recorded", or "1 skipped dose" for one status.
+  /// The app does not know whether there was a dose where none is recorded, so it
+  /// never calls that one a dose.
+  String get _countText {
+    final status = _status;
+    if (status != null && status != DoseState.notRecorded) {
+      return counted(
+        _counts[status]!,
+        '${_statuses[status]!.toLowerCase()} dose',
+      );
+    }
+    return [
+      for (final MapEntry(key: state, value: name) in _statuses.entries)
+        if (_counts[state] case final count?) '$count ${name.toLowerCase()}',
+    ].join(', ');
   }
 
   /// Shows [month] from its newest day on.
@@ -260,11 +279,10 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
             ),
           );
         }
-        final (:dose, :isAdditional) = item as _ListedDose;
+        final dose = item as PlannedDose;
         return DoseHistoryRow(
           dose,
           showsName: true,
-          isAdditional: isAdditional,
           onOpen: () => askAboutDoses(context, _recorder, [dose]),
         );
       },
@@ -297,14 +315,8 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
         const SizedBox(height: AppSpace.s3),
         FilterBar(first: medication, second: status, ratio: 1.5),
         const SizedBox(height: AppSpace.s2),
-        if (_count > 0)
-          FilteredCount(
-            _isFiltered
-                ? '${_count == 1 ? '1 matching dose' : '$_count matching doses'} '
-                      'in $month'
-                : '${_count == 1 ? '1 dose' : '$_count doses'} in $month',
-            onClear: _isFiltered ? _clearFilters : null,
-          )
+        if (_items.isNotEmpty)
+          FilteredCount(_countText, onClear: _isFiltered ? _clearFilters : null)
         else if (_isFiltered) ...[
           const SizedBox(height: AppSpace.s2),
           EmptyState(
@@ -411,9 +423,6 @@ class DoseHistoryRow extends StatelessWidget {
   /// False on a page about one medication.
   final bool showsName;
 
-  /// See [isAdditionalDose].
-  final bool isAdditional;
-
   /// Opens the options for the dose.
   final VoidCallback onOpen;
 
@@ -422,7 +431,6 @@ class DoseHistoryRow extends StatelessWidget {
     super.key,
     required this.showsName,
     required this.onOpen,
-    this.isAdditional = false,
   });
 
   @override
@@ -431,23 +439,30 @@ class DoseHistoryRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final now = DateTime.now();
     final slot = dose.slot;
-    final scheduled = slot != null
+    final day = dose.day;
+    // A skipped dose has no time of its own, so its scheduled one stands beside
+    // the word.
+    final isSkippedSlot = slot != null && dose.isSkipped;
+    final scheduled = slot != null && !isSkippedSlot
         ? 'Scheduled for ${clockTime(context, slot)}'
-        : isAdditional
-        ? 'Additional dose'
+        : dose.isUnscheduled
+        ? unscheduledDose
         : null;
-    final status = dose.record == null
-        ? 'Not recorded'
-        : recordLabel(context, dose.record!, now);
-    final day = dose.at;
+    final status = [
+      if (isSkippedSlot) '${clockTime(context, slot)} dose',
+      if (dose.record case final record?)
+        recordLabel(context, record, now)
+      else
+        'Not recorded',
+    ];
 
     return Semantics(
       button: true,
       label: [
         if (showsName) dose.name,
-        if (day != null) shortDayLabel(slot ?? dose.record!.scheduledAt, now),
+        if (day != null) shortDayLabel(day, now),
         ?scheduled,
-        status,
+        ...status,
       ].join(', '),
       hint: 'Opens the options for this dose',
       onTap: onOpen,
@@ -478,7 +493,7 @@ class DoseHistoryRow extends StatelessWidget {
                             color: showsName ? null : colors.textPrimary,
                           ),
                         ),
-                      Text(
+                      MetadataLine(
                         status,
                         style: textTheme.bodyMedium?.copyWith(
                           color: dose.isTaken ? colors.medication : null,

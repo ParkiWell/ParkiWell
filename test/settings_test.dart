@@ -17,6 +17,7 @@ import 'package:parkiwell/settings/help_page.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/settings/restore_page.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/soft_breaks.dart';
@@ -994,6 +995,39 @@ void main() {
         tester.getTopLeft(find.textContaining('Get a notification')).dy,
         greaterThanOrEqualTo(toggle.bottom),
       );
+    });
+
+    testWidgets('count only medications that get the default time', (
+      tester,
+    ) async {
+      await MedicationReminderService().setRemindersEnabled(true);
+      final schedule = Singleton().schedule;
+      final before = [...schedule];
+      addTearDown(
+        () => schedule
+          ..clear()
+          ..addAll(before),
+      );
+      schedule
+        ..clear()
+        ..addAll([
+          ['Rescue', '', MedicationRow.asNeeded],
+          MedicationRow.of(
+            name: 'Old',
+            details: '',
+            days: 'Everyday',
+            times: '',
+            endsAt: DateTime(2026),
+          ),
+        ]);
+      await pump(tester, RemindersPage(readPermission: () async => true));
+      expect(
+        find.text(
+          'Not in use, because every scheduled medication has its own times.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('No doses scheduled'), findsOneWidget);
     });
 
     testWidgets('turn on in place and name the next dose', (tester) async {

@@ -76,9 +76,9 @@ typedef DoseWrite = ({
   TakenNearby? takenNearby,
 });
 
-/// Two doses outside the schedule that are closer together than this are most
-/// likely one dose entered twice. The time is short because some medications
-/// are taken several times a day without a schedule.
+/// Two doses of a medication without set times that are closer together than this
+/// are most likely one dose entered twice. The time is short because some
+/// medications are taken several times a day without a schedule.
 const Duration doseRepeatWindow = Duration(minutes: 10);
 
 /// Whether [time] can be a time of a medication schedule.
@@ -90,10 +90,18 @@ const Duration doseRepeatWindow = Duration(minutes: 10);
 bool isScheduledTime(DateTime time) =>
     time.second == 0 && time.millisecond == 0 && time.microsecond == 0;
 
-/// The `scheduled_at` value for a dose outside the schedule. See
+/// The `scheduled_at` value for a dose without a scheduled time. See
 /// [isScheduledTime].
-DateTime unscheduledDoseTime(DateTime time) =>
-    isScheduledTime(time) ? time.add(const Duration(milliseconds: 1)) : time;
+///
+/// It is [time], or noon when the dose belongs to another [day]. The record then
+/// stays on that day.
+DateTime unscheduledDoseTime(DateTime time, {DateTime? day}) {
+  final isOnDay =
+      day == null ||
+      (day.year == time.year && day.month == time.month && day.day == time.day);
+  final at = isOnDay ? time : DateTime(day.year, day.month, day.day, 12);
+  return isScheduledTime(at) ? at.add(const Duration(milliseconds: 1)) : at;
+}
 
 /// The field with the date and time on the clock of the person when the dose
 /// was scheduled, such as "2026-12-23T22:00:00.000". It has no time zone.

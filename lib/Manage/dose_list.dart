@@ -49,7 +49,6 @@ class DoseList extends StatelessWidget {
         _DoseRow(
           key: ValueKey('${dose.scheduleId}-${dose.slot}-$index'),
           dose: dose,
-          isAdditional: isAdditionalDose(dose, doses),
           showName: showName,
           isSettling: isSettling,
           onTaken: () => onTaken(dose),
@@ -62,7 +61,6 @@ class DoseList extends StatelessWidget {
 
 class _DoseRow extends StatefulWidget {
   final PlannedDose dose;
-  final bool isAdditional;
   final bool showName;
   final bool isSettling;
   final VoidCallback onTaken;
@@ -71,7 +69,6 @@ class _DoseRow extends StatefulWidget {
   const _DoseRow({
     super.key,
     required this.dose,
-    required this.isAdditional,
     required this.showName,
     required this.isSettling,
     required this.onTaken,
@@ -110,7 +107,7 @@ class _DoseRowState extends State<_DoseRow> {
     final facts = [
       if (slot != null && !DateUtils.isSameDay(slot, now))
         shortDayLabel(slot, now),
-      if (widget.isAdditional) 'Additional dose',
+      if (dose.isUnscheduled) unscheduledDose,
       doseStatus(context, dose, now),
       if (showName && dose.isOpen && dose.details.isNotEmpty) dose.details,
     ];

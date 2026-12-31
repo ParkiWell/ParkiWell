@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/backup_format.dart';
+import 'package:parkiwell/services/severity.dart';
 
 const _log = {
   'id': 'log-1',
@@ -457,6 +458,8 @@ void main() {
       // it cannot read, so that stays.
       for (final change in [
         {'severity': '3'},
+        {'severity': ''},
+        {'severity': 'w' * Severity.maximumLength},
         {'time': 'this morning'},
       ]) {
         expect(
@@ -464,6 +467,19 @@ void main() {
           0,
         );
       }
+      expect(
+        Severity.maximumLength,
+        40,
+        reason: 'Older versions read no more.',
+      );
+      expect(
+        unreadable(RecordKind.symptoms, {
+          ..._log,
+          'id': 'o',
+          'severity': 'w' * 41,
+        }),
+        1,
+      );
     });
 
     test('for a medication', () {

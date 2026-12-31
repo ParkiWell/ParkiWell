@@ -63,18 +63,24 @@ String _keptMessage(
   List<PlannedDose> open,
   DateTime now,
 ) {
-  String timeOf(DateTime? slot) =>
-      slot == null ? 'today' : clockTime(context, slot);
+  String timeOf(PlannedDose dose) {
+    if (dose.slot case final slot?) return clockTime(context, slot);
+    final day = dose.day ?? now;
+    return daysFrom(now, day).abs() < 2
+        ? relativeDay(day, now)
+        : calendarDay(day, now);
+  }
+
   if (open.isNotEmpty) {
     return 'No other dose was recorded. ${doseNames(open)} still '
         '${open.length == 1 ? 'has' : 'have'} no record for '
-        '${timeOf(open.first.slot)}.';
+        '${timeOf(open.first)}.';
   }
   if (kept == null || kept.doses.length > 1) {
     return 'No other dose was recorded.';
   }
   final dose = kept.doses.single;
-  return 'Kept one record. The ${dose.name} dose for ${timeOf(dose.slot)} is '
+  return 'Kept one record. The ${dose.name} dose for ${timeOf(dose)} is '
       'the one taken at ${clockTime(context, question.takenNearby[dose]!.at)}.';
 }
 

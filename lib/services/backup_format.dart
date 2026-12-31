@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'dose_changes.dart';
+import 'severity.dart';
 import 'package:uuid/uuid.dart';
 
 import '../utils/log_timestamp.dart';
@@ -406,7 +407,9 @@ class _BackupReader {
     final time = _text(value['time']);
     final severity = value['severity'];
     if (symptom == null || time == null) return null;
-    if (severity is! String || severity.length > 40) return null;
+    if (severity is! String || severity.length > Severity.maximumLength) {
+      return null;
+    }
     final rating = num.tryParse(severity);
     if (rating != null && (rating < 0 || rating > 10)) return null;
     // The app keeps an entry whose time it cannot read and lists it last.

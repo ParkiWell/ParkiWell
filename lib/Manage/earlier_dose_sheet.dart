@@ -27,7 +27,8 @@ Future<DoseAnswer?> showEarlierDoseSheet(
 }
 
 /// The scheduled doses without a record that a dose taken at [time] can be:
-/// those of its day, and the late ones of the evening before.
+/// those of its day, and the late ones of the evening before. See
+/// [dosesToRecord] for the days before the medication was added.
 List<PlannedDose> openDosesAround(
   Singleton singleton,
   String scheduleId,
@@ -37,7 +38,7 @@ List<PlannedDose> openDosesAround(
   final day = DateTime(time.year, time.month, time.day);
   return [
     for (final offset in [-1, 0])
-      for (final dose in dosesOfMedication(
+      for (final dose in dosesToRecord(
         schedule: singleton.schedule,
         scheduleIds: singleton.scheduleIDs,
         doses: singleton.doses,
@@ -45,10 +46,10 @@ List<PlannedDose> openDosesAround(
         day: DateTime(day.year, day.month, day.day + offset),
         now: now,
       ))
-        if (dose.slot case final slot? when dose.isOpen)
-          if (!slot.isAfter(now.add(PlannedDose.leadTime)) &&
-              (offset == 0 || time.difference(slot) <= TodayPlan.carryOver))
-            dose,
+        if (dose.slot case final slot?
+            when !slot.isAfter(now.add(PlannedDose.leadTime)) &&
+                (offset == 0 || time.difference(slot) <= TodayPlan.carryOver))
+          dose,
   ];
 }
 

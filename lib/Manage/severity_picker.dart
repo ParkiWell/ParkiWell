@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../services/severity.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/adaptive_layout.dart';
-import 'saved_symptom.dart';
 
 /// Sets how severe a symptom was, with one choice of the same size for each
 /// level.
@@ -14,8 +14,8 @@ import 'saved_symptom.dart';
 /// use for the same level.
 class SeverityPicker extends StatelessWidget {
   /// Null until the person selects a level.
-  final Severity? value;
-  final ValueChanged<Severity> onChanged;
+  final SeverityLevel? value;
+  final ValueChanged<SeverityLevel> onChanged;
 
   const SeverityPicker({
     super.key,
@@ -23,15 +23,15 @@ class SeverityPicker extends StatelessWidget {
     required this.onChanged,
   });
 
-  void _select(Severity next) {
+  void _select(SeverityLevel next) {
     if (next == value) return;
     // A more severe level gives a stronger tap.
     switch (next) {
-      case Severity.veryMild || Severity.mild:
+      case SeverityLevel.veryMild || SeverityLevel.mild:
         HapticUtils.selectionClick();
-      case Severity.moderate || Severity.severe:
+      case SeverityLevel.moderate || SeverityLevel.severe:
         HapticUtils.lightImpact();
-      case Severity.verySevere:
+      case SeverityLevel.verySevere:
         HapticUtils.mediumImpact();
     }
     onChanged(next);
@@ -43,21 +43,21 @@ class SeverityPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final severity in Severity.values)
+        for (final level in SeverityLevel.values)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.s2),
             child: _Level(
-              severity: severity,
-              isSelected: severity == chosen,
-              onTap: () => _select(severity),
+              level: level,
+              isSelected: level == chosen,
+              onTap: () => _select(level),
             ),
           ),
         // The choices already read their meaning aloud.
         ExcludeSemantics(
           child: Text(
             chosen == null
-                ? 'From ${Severity.values.first.feeling.toLowerCase()} to '
-                      '${Severity.values.last.feeling.toLowerCase()}.'
+                ? 'From ${SeverityLevel.values.first.feeling.toLowerCase()} to '
+                      '${SeverityLevel.values.last.feeling.toLowerCase()}.'
                 : '${chosen.label}: ${chosen.feeling.toLowerCase()}.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
@@ -69,12 +69,12 @@ class SeverityPicker extends StatelessWidget {
 
 class _Level extends StatelessWidget {
   const _Level({
-    required this.severity,
+    required this.level,
     required this.isSelected,
     required this.onTap,
   });
 
-  final Severity severity;
+  final SeverityLevel level;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -88,8 +88,8 @@ class _Level extends StatelessWidget {
       button: true,
       inMutuallyExclusiveGroup: true,
       checked: isSelected,
-      label: '${severity.label}, severity ${severity.level} of 5',
-      hint: severity.feeling,
+      label: '${level.label}, severity ${level.rank} of 5',
+      hint: level.feeling,
       onTap: onTap,
       excludeSemantics: true,
       child: AnimatedContainer(
@@ -122,14 +122,14 @@ class _Level extends StatelessWidget {
                     // Large text needs the width for the word.
                     if (!usesLargeText(context)) ...[
                       SeverityMeter(
-                        severity: severity,
+                        level,
                         color: isSelected ? foreground : null,
                       ),
                       const SizedBox(width: AppSpace.s4),
                     ],
                     Expanded(
                       child: WholeWordText(
-                        severity.label,
+                        level.label,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: foreground,
                           fontWeight: isSelected
@@ -157,13 +157,17 @@ class _Level extends StatelessWidget {
 
 /// The level of a symptom as five small bars. The words beside it carry the same
 /// meaning, so the picture is never needed to read a level.
+///
+/// Only a standard level has one. Empty bars would look like a severity of zero.
 class SeverityMeter extends StatelessWidget {
-  final Severity? severity;
+  final SeverityLevel level;
 
   /// Replaces the color of the bars, on a filled surface.
   final Color? color;
 
-  const SeverityMeter({super.key, required this.severity, this.color});
+  const SeverityMeter(this.level, {super.key, this.color});
+
+  static const Size size = Size(38, 30);
 
   @override
   Widget build(BuildContext context) {
@@ -171,9 +175,9 @@ class SeverityMeter extends StatelessWidget {
     final fill = color ?? colors.primary;
     return ExcludeSemantics(
       child: CustomPaint(
-        size: const Size(38, 30),
+        size: size,
         painter: _MeterPainter(
-          severity?.level ?? 0,
+          level.rank,
           fill,
           color == null ? colors.divider : fill.withValues(alpha: 0.35),
           // The strong gray of high contrast would look filled as well.

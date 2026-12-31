@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_bench.dart' show everyChoice;
 
+import 'symptoms.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -42,9 +44,9 @@ void main() {
     ],
     scheduleIds: [if (hasMedication) 'm0'],
     doses: DoseLog.read(doses),
-    log: [
+    symptoms: symptomsOf([
       if (symptom) ['08:10, 23 December 2026', 'Tremor', 'Mild'],
-    ],
+    ]),
     recoverySessions: sessions,
     movementGoal: goal,
     speechGoal: goal,

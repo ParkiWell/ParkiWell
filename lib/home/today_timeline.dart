@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/saved_symptom.dart' show Severity, splitSymptom;
 import '../Recovery/recovery_data.dart' show HistoryEntry, historyTime;
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
@@ -174,12 +173,8 @@ class _TodayTimelineState extends State<TodayTimeline> {
         isLast: isLast,
         node: _GlyphNode(icon: AppIcons.symptom, color: colors.symptom),
         // The note stays in the symptom history.
-        title: splitSymptom(symptom.symptom).symptom ?? symptom.symptom,
-        facts: [
-          'Symptom',
-          if (symptom.severity.isNotEmpty)
-            Severity.parse(symptom.severity)?.label ?? symptom.severity,
-        ],
+        title: symptom.title,
+        facts: ['Symptom', symptom.severity.label],
         onTap: widget.onOpenSymptoms,
       );
     }
