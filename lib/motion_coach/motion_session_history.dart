@@ -406,7 +406,9 @@ class MotionSessionHistory extends ChangeNotifier {
       (
         record: entry,
         repetitions: entry.repetitionsOf(exerciseId),
-        rangeDegrees: _measuresAlike(entry.engineVersion, record.engineVersion)
+        rangeDegrees:
+            measuringOf(entry.engineVersion) ==
+                measuringOf(record.engineVersion)
             ? entry.steps
                   .where((step) => step.exerciseId == exerciseId)
                   .map((step) => step.medianRomDeg)
@@ -459,7 +461,7 @@ class MotionSessionHistory extends ChangeNotifier {
       if (ranges.length == most) break;
       // A video of an unknown day has no place on a scale of days.
       if (!entry.isDateKnown ||
-          version != null && !_measuresAlike(entry.engineVersion, version)) {
+          version != null && measuringOf(entry.engineVersion) != version) {
         continue;
       }
       for (final MotionSessionStep step in entry.steps) {
@@ -468,7 +470,7 @@ class MotionSessionHistory extends ChangeNotifier {
           :final int you,
           :final int demonstration,
         )) {
-          version ??= entry.engineVersion;
+          version ??= measuringOf(entry.engineVersion);
           ranges.add((
             completedAt: entry.completedAt,
             degrees: you,
@@ -619,4 +621,13 @@ double? usualRangeOf(String exerciseId, List<MotionSessionRecord> records) {
 const Set<String> _alike = <String>{'0.4.0', '0.5.0', '0.6.0'};
 
 bool _measuresAlike(String a, String b) =>
-    a == b || (_alike.contains(a) && _alike.contains(b));
+    a == b || _alike.contains(a) && _alike.contains(b);
+
+/// A name for the way in which [engineVersion] measures a session. Only results
+/// with the same name stand in one chart.
+///
+/// Version 0.6.0 has its own name although it measures a repetition like the two
+/// before it. It also counts smaller repetitions, and a chart would show that as
+/// a decline of the person.
+String measuringOf(String engineVersion) =>
+    engineVersion == '0.4.0' ? '0.5.0' : engineVersion;

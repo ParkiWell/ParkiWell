@@ -246,7 +246,7 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
       children: [
         if (_trend.isEmpty)
           WholeWordText(
-            'No symptom entries in this period',
+            'No symptom entries for this period',
             style: textTheme.titleSmall,
           )
         else

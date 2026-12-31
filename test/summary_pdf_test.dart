@@ -60,7 +60,23 @@ void main() {
       switch (block) {
         case SummaryHeading(:final text) || SummaryText(:final text):
           yield text;
-        case SummaryTable(:final columns, :final rows):
+        case SummaryFacts(:final facts):
+          yield* facts.expand((fact) => [fact.label, fact.value]);
+        case SummaryFigures(:final rows):
+          yield* rows
+              .expand((row) => row)
+              .expand((figure) => [figure.label, figure.value]);
+        case SummaryBars(:final rowTitle, :final series, :final rows):
+          yield rowTitle;
+          yield* series.map((item) => item.label);
+          for (final row in rows) {
+            yield row.label;
+            yield* row.values.map((value) => '$value');
+          }
+        case SummaryPlots(:final plots):
+          yield* plots.expand((plot) => [plot.title, plot.description]);
+        case SummaryTable(:final title, :final columns, :final rows):
+          if (title != null) yield title;
           for (final column in columns) {
             yield column.title;
             if (column.group case final group?) yield group;
@@ -76,6 +92,22 @@ void main() {
       text.replaceAll(RegExp(r'\s+'), ' ').replaceAll('\u00A0', ' ').trim();
 
   final month = Samples(now, days: 90).summary(december);
+
+  HealthSummary summaryOf({
+    List<SummarySymptom>? symptoms,
+    List<MedicationDoses>? medications,
+    List<SummarySession>? sessions,
+    List<SummaryResult>? results,
+  }) => HealthSummary(
+    period: december,
+    createdAt: now,
+    is24Hour: false,
+    includesNotes: true,
+    symptoms: symptoms,
+    medications: medications,
+    sessions: sessions,
+    results: results,
+  );
 
   for (final (country, width, height) in [
     ('US', 612.0, 792.0),
@@ -120,17 +152,26 @@ void main() {
     Iterable<String> texts(String type) => reader.elements
         .where((element) => element.type == type)
         .map((element) => plain(element.text));
-    expect(texts('H1'), ['ParkiWell health summary']);
+    expect(texts('H1'), ['Health summary']);
     expect(texts('H2'), [
+      'Overview',
       'Symptoms',
-      'Medication doses',
-      'Medication list',
+      'Medications',
+      'Doses',
       'Practice',
-      'Motion Coach results',
+      'Motion Coach',
       'Symptom entries',
       'Dose records',
       'Practice sessions',
+      'Motion Coach results',
     ]);
+    // Each plot has a description, because its marks are no text.
+    final plots = blocksOf(
+      month,
+      paperOf('US'),
+    ).whereType<SummaryPlots>().expand((block) => block.plots);
+    expect(plots, isNotEmpty);
+    expect(texts('Figure'), plots.map((plot) => plot.description));
     expect(texts('TH'), containsAll(['Severity', 'Tremor', 'Taken']));
     expect(reader.catalog, contains('/StructTreeRoot'));
     expect(reader.catalog, contains('/Marked true'));
@@ -144,7 +185,7 @@ void main() {
     }
   });
 
-  test('no heading ends a page, and no table leaves one row behind', () async {
+  test('pages end between parts, and none is nearly empty', () async {
     for (final days in [14, 30, 75, 200]) {
       for (final country in ['US', 'DE']) {
         final reader = await draw(
@@ -157,24 +198,105 @@ void main() {
         );
         final elements = reader.elements;
         for (final (index, element) in elements.indexed) {
-          if (!element.type.startsWith('H') || element.type == 'H1') continue;
-          // The titles of the table are up to seven cells, and rows follow.
-          final following = elements.skip(index + 1).take(24);
+          if (!element.type.startsWith('H')) continue;
+          // A heading has the first cells of its table on its page, or its whole
+          // plot.
+          final parts = elements
+              .skip(index + 1)
+              .where((other) => const {'TD', 'Figure'}.contains(other.type));
+          final following = parts.first.type == 'Figure'
+              ? parts.take(1)
+              : parts.take(3);
           expect(
-            following.where((other) => other.page == element.page).length,
-            greaterThan(10),
+            following.every((other) => other.page == element.page),
+            isTrue,
             reason: '${element.text} on page ${element.page}, $days $country',
           );
         }
-        // Pages without a heading hold two rows or more.
+        for (final (index, element) in elements.indexed) {
+          final isNote =
+              element.type == 'P' &&
+              index > 0 &&
+              const {'TD', 'Figure'}.contains(elements[index - 1].type) &&
+              element.text.endsWith('.');
+          if (!isNote) continue;
+          expect(
+            element.page,
+            elements[index - 1].page,
+            reason: 'The note "${element.text}" stays with its table.',
+          );
+        }
         for (var page = 1; page <= reader.pages; page++) {
           expect(
             elements.where((element) => element.page == page).length,
-            greaterThan(5),
+            greaterThan(9),
+            reason: 'page $page of ${reader.pages}, $days $country',
           );
         }
       }
     }
+  });
+
+  test('a table names its columns on each of its pages', () async {
+    final reader = await draw(
+      Samples(
+        now,
+        days: 60,
+        entriesPerDay: 3,
+      ).summary(december).only({SummaryPart.symptoms, SummaryPart.entries}),
+    );
+    expect(reader.pages, greaterThan(2));
+    // The titles are repeated as decoration, so a screen reader hears them once.
+    for (final page in reader.decoration.skip(2)) {
+      expect(page, contains('DateTimeSymptomSeverity'));
+    }
+    expect(
+      reader.elements.where((element) => element.text == 'Severity over time'),
+      hasLength(1),
+    );
+  });
+
+  test('a page is saved when the rows only need a little less room', () async {
+    // The number of entries decides how full the last page is. Without closer
+    // rows, some of these documents would end in one or two lines.
+    for (var count = 20; count <= 44; count++) {
+      final reader = await draw(
+        summaryOf(
+          symptoms: [
+            for (var i = 0; i < count; i++)
+              SummarySymptom(
+                at: DateTime(2026, 12, 1 + i ~/ 2, 9 + i % 2),
+                name: 'Tremor',
+                severity: const StandardSeverity(SeverityLevel.mild),
+              ),
+          ],
+        ),
+      );
+      final last = reader.elements.where(
+        (element) => element.page == reader.pages && element.type == 'TH',
+      );
+      expect(last.length, greaterThan(4), reason: '$count entries');
+    }
+  });
+
+  test('a long note is whole, in one column with room for it', () async {
+    final note = List.generate(60, (index) => 'word$index').join(' ');
+    final reader = await draw(
+      summaryOf(
+        symptoms: [
+          SummarySymptom(
+            at: DateTime(2026, 12, 3, 9),
+            name: 'Tremor',
+            severity: const StandardSeverity(SeverityLevel.mild),
+            note: note,
+          ),
+        ],
+      ),
+    );
+    expect(
+      reader.elements.where((element) => plain(element.text) == note),
+      hasLength(1),
+    );
   });
 
   test('a long name above one dose time does not break inside a word', () {
@@ -199,7 +321,12 @@ void main() {
             if (column.group == 'Acetaminophen') column.share,
         ];
         // It has 13 letters, and the usual column has room for about 10.
-        if (above.isNotEmpty) expect(above.single, greaterThan(1.3));
+        if (above.isNotEmpty) expect(above.single, 1.3);
+        final unscheduled = [
+          for (final column in table.columns)
+            if (column.title == 'Unscheduled') column.share,
+        ];
+        if (unscheduled.isNotEmpty) expect(unscheduled.single, 1.1);
       }
     }
   });
@@ -208,12 +335,13 @@ void main() {
     final all = Samples(now, days: 0).summary(SummaryPeriod.lastDays(14, now));
     final reader = await draw(all.only(SummaryPart.values.toSet()));
     expect(reader.pages, 1);
-    expect(reader.text, contains('Medication list'));
+    expect(reader.text, contains('Medications'));
     for (final title in [
+      'Overview',
       'Symptoms',
-      'Medication doses',
+      'Doses',
       'Practice',
-      'Motion Coach results',
+      'Motion Coach',
       'Dose records',
     ]) {
       expect(reader.text, isNot(contains(title)));
@@ -264,13 +392,7 @@ void main() {
       ],
       sessions: [(at: day, title: 'Tango class', kind: 'Other movement')],
       results: [
-        (
-          at: day,
-          isDateKnown: true,
-          title: 'Heel lift',
-          repetitions: 7,
-          score: 81,
-        ),
+        SummaryResult(at: day, title: 'Heel lift', repetitions: 7, score: 81),
       ],
     );
 
@@ -324,70 +446,20 @@ void main() {
       final reader = await draw(
         all.only({...SummaryPart.values}..remove(SummaryPart.entries)),
       );
-      expect(reader.text, contains('Match scores'));
+      expect(reader.text, contains('Heel lift'));
       expect(reader.text, isNot(contains('9:17')));
       expect(reader.text, isNot(contains('Dec 20')));
     });
 
     test('the name is in the document and not in its properties', () async {
       final reader = await draw(all);
-      expect(reader.text, contains('Name: Rosalind Quimby'));
+      expect(reader.text, contains('Name\nRosalind Quimby'));
       expect(reader.information, isNot(contains('Rosalind')));
       expect(
         reader.information,
         contains('Health summary, December 1 to December 30, 2026'),
       );
     });
-  });
-
-  test('totals count the results of each exercise', () {
-    SummaryResult result(
-      String title,
-      int repetitions,
-      int? score, {
-      bool isDateKnown = true,
-    }) => (
-      at: DateTime(2026, 12, 20, 9, 17),
-      isDateKnown: isDateKnown,
-      title: title,
-      repetitions: repetitions,
-      score: score,
-    );
-    List<SummaryBlock> totals(List<SummaryResult> results) => describeSummary(
-      HealthSummary(
-        period: december,
-        createdAt: now,
-        is24Hour: false,
-        results: results,
-        listsEntries: false,
-      ),
-    );
-    final blocks = totals([
-      result('Heel raises', 8, null),
-      result('Arm raises', 5, 94),
-      result('Arm raises', 7, 60),
-      result('Arm raises', 6, null, isDateKnown: false),
-      result('Finger taps', 10, 71),
-    ]);
-    expect(
-      [
-        for (final row in (blocks.last as SummaryTable).rows)
-          [for (final cell in row.cells) cell.text],
-      ],
-      [
-        ['Arm raises', '3', '18', '60 to 94, 1 without a score'],
-        ['Finger taps', '1', '10', '71'],
-        ['Heel raises', '1', '8', 'No score'],
-      ],
-    );
-    const added = 'on the day the video was added to ParkiWell.';
-    expect(wordsOf(blocks).where((text) => text.endsWith(added)), hasLength(1));
-    expect(
-      wordsOf(
-        totals([result('Arm raises', 5, 94)]),
-      ).where((text) => text.endsWith(added)),
-      isEmpty,
-    );
   });
 
   test('a restored record of any length fits the pages', () async {
@@ -433,7 +505,6 @@ void main() {
         reader.elements
             .where((element) => element.type == 'TD')
             .map((element) => element.text.replaceAll(RegExp(r'\s'), ''))
-            .where((part) => part != '(continued)')
             .join(),
         contains(wanted.substring(0, 300)),
       );

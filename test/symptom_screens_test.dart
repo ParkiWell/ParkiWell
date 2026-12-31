@@ -505,7 +505,7 @@ void main() {
       ]);
       await tester.tap(find.text('14 days'));
       await tester.pumpAndSettle();
-      expect(find.text('No symptom entries in this period'), findsOneWidget);
+      expect(find.text('No symptom entries for this period'), findsOneWidget);
       expect(
         find.text('The latest entry is from November 20, 2026.'),
         findsOneWidget,

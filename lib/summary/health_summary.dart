@@ -13,20 +13,36 @@ import '../services/today_plan.dart';
 import '../utils/date_words.dart';
 import '../utils/words.dart' show counted;
 
+/// The groups of the choices, in their order.
+enum SummaryGroup {
+  personal('Personal information'),
+  symptoms('Symptoms'),
+  medications('Medications'),
+  practice('Practice'),
+  detail('Level of detail');
+
+  const SummaryGroup(this.label);
+  final String label;
+
+  Iterable<SummaryPart> get parts =>
+      SummaryPart.values.where((part) => part.group == this);
+}
+
 /// What a person can include, in the order of the choices. The parts that are off
 /// at first hold personal details or belong to fewer appointments.
 enum SummaryPart {
-  name('Your name'),
-  symptoms('Symptoms', isOnAtFirst: true),
-  notes('Symptom notes'),
-  doses('Medication doses', isOnAtFirst: true),
-  schedules('Medication list', isOnAtFirst: true),
-  practice('Practice', isOnAtFirst: true),
-  results('Motion Coach results'),
-  entries('Date and time of each record', isOnAtFirst: true);
+  name('Your name', SummaryGroup.personal),
+  symptoms('Symptom entries', SummaryGroup.symptoms, isOnAtFirst: true),
+  notes('Notes', SummaryGroup.symptoms),
+  schedules('Medication list', SummaryGroup.medications, isOnAtFirst: true),
+  doses('Dose records', SummaryGroup.medications, isOnAtFirst: true),
+  practice('Practice sessions', SummaryGroup.practice, isOnAtFirst: true),
+  results('Motion Coach results', SummaryGroup.practice),
+  entries('Individual dates and times', SummaryGroup.detail, isOnAtFirst: true);
 
-  const SummaryPart(this.label, {this.isOnAtFirst = false});
+  const SummaryPart(this.label, this.group, {this.isOnAtFirst = false});
   final String label;
+  final SummaryGroup group;
   final bool isOnAtFirst;
 }
 
@@ -119,9 +135,14 @@ class SymptomCount {
   int _inOwnWords = 0;
   int _unrated = 0;
 
+  int at(SeverityLevel level) => _levels[level] ?? 0;
+  int get inOwnWords => _inOwnWords;
+  int get unrated => _unrated;
+
   /// "2 mild, 3 moderate, 1 in own words, 1 without a rating", the mildest first.
   /// Without any rating, it is "2 entries without a rating".
   String get severities {
+    if (entries == 0) return 'no entries';
     // A count and its words stay on one line.
     String whole(String part) => part.replaceAll(' ', '\u00A0');
     return [
@@ -334,24 +355,37 @@ String? strengthOf(String details) {
 
 typedef ScheduleLine = ({String name, String details, List<String> schedules});
 
-/// Whether the name or the details of [line] tell a strength, also one that
-/// [strengthOf] leaves out.
-bool hasStrength(ScheduleLine line) =>
-    _amount.hasMatch('${line.name}\n${line.details}') ||
-    _pair.hasMatch(line.name) ||
-    strengthOf(line.details) != null;
-
 typedef SummarySession = ({DateTime at, String title, String kind});
 
-/// One exercise of a Motion Coach session. [isDateKnown] is false for a video
-/// from the library, whose [at] is the time when it was added.
-typedef SummaryResult = ({
-  DateTime at,
-  bool isDateKnown,
-  String title,
-  int repetitions,
-  int? score,
-});
+/// One exercise of a Motion Coach session.
+class SummaryResult {
+  const SummaryResult({
+    required this.at,
+    required this.title,
+    required this.repetitions,
+    this.isDateKnown = true,
+    this.score,
+    this.ranges = const [],
+    this.measuring = '',
+  });
+
+  final DateTime at;
+
+  /// False for a video from the library, whose [at] is the time when it was
+  /// added.
+  final bool isDateKnown;
+  final String title;
+  final int repetitions;
+  final int? score;
+
+  /// The range of motion of each measured repetition, in degrees. The camera can
+  /// measure fewer repetitions than it counts.
+  final List<double> ranges;
+
+  /// How the ranges were measured. Only results with the same value here can be
+  /// compared.
+  final String measuring;
+}
 
 class HealthSummary {
   const HealthSummary({

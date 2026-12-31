@@ -1,375 +1,276 @@
-/// The words of a health summary, as headings, paragraphs, and tables.
+/// The words of a health summary, as headings, tables, and charts.
 ///
 /// The PDF and the preview both draw these blocks, so a person sees in the app
 /// what the file says.
 library;
 
-import 'dart:math' show max, min;
+import 'dart:math' show max;
 
-import '../services/severity.dart' show NotRated;
+import '../motion_coach/motion_session_record.dart' show medianOf;
+import '../services/dose_changes.dart' show isSameMedicationName;
+import '../services/severity.dart' show NotRated, SeverityLevel;
 import '../services/today_plan.dart' show DoseState;
 import '../utils/date_words.dart';
+import '../utils/words.dart' show sentence;
 import 'foreign_text.dart' show isForeign, mostPictureLetters;
 import 'health_summary.dart';
+import 'summary_blocks.dart';
+import 'summary_charts.dart';
 
-sealed class SummaryBlock {
-  const SummaryBlock();
-}
-
-class SummaryHeading extends SummaryBlock {
-  const SummaryHeading(this.text, {this.level = 2});
-  final String text;
-
-  /// 1 to 3.
-  final int level;
-}
-
-class SummaryText extends SummaryBlock {
-  const SummaryText(this.text, {this.isStrong = false, this.isSoft = false});
-  final String text;
-  final bool isStrong;
-  final bool isSoft;
-}
-
-/// A table whose first column names the row.
-class SummaryTable extends SummaryBlock {
-  const SummaryTable({
-    required this.columns,
-    required this.rows,
-    this.isDense = false,
-  });
-  final List<SummaryColumn> columns;
-  final List<SummaryRow> rows;
-
-  /// Whether it has many columns with short values.
-  final bool isDense;
-}
-
-class SummaryColumn {
-  /// A column that takes [share] of the room that is left.
-  const SummaryColumn(
-    this.title, {
-    this.share = 1,
-    this.isNumber = false,
-    this.group,
-  }) : width = null;
-
-  /// A column that is [width] points wide.
-  const SummaryColumn.fixed(
-    this.title,
-    double this.width, {
-    this.isNumber = false,
-  }) : share = null,
-       group = null;
-
-  final String title;
-
-  /// A title that this column shares with the ones beside it.
-  final String? group;
-  final double? share;
-  final double? width;
-  final bool isNumber;
-
-  /// The full title, for a place that shows the column on its own.
-  String get label => group == null ? title : '$group, $title';
-}
-
-class SummaryRow {
-  const SummaryRow(this.cells, {this.isJoined = false});
-  final List<SummaryCell> cells;
-
-  /// Whether the next row belongs to the same moment.
-  final bool isJoined;
-}
-
-class SummaryCell {
-  const SummaryCell(this.text, {this.isStrong = false, this.isSoft = false});
-  final String text;
-  final bool isStrong;
-  final bool isSoft;
-}
+export 'summary_blocks.dart';
 
 /// How many dose times a table holds when one medication has more of them than
 /// [describeSummary] is asked for. "Not recorded" then takes two lines.
 const int mostDoseColumns = 8;
 
+/// The width of the column with the days of the doses, in points.
+const double doseDateWidth = 66;
+
 /// Describes [summary]. [doseColumns] is how many dose times fit beside each
 /// other on the page.
+///
+/// The totals of each kind of record come first. The records themselves follow
+/// them, because a doctor reads the first page and looks up the rest.
 List<SummaryBlock> describeSummary(
   HealthSummary summary, {
-  int doseColumns = 6,
+  double doseColumns = 6,
 }) => _Words(summary, doseColumns).blocks().toList();
 
 class _Words {
   _Words(this.summary, this.doseColumns);
   final HealthSummary summary;
-  final int doseColumns;
+  final double doseColumns;
+
+  late final Map<String, List<SummaryResult>> _resultsByTitle = _byCount(
+    summary.results ?? const [],
+    (item) => item.title,
+  );
 
   Iterable<SummaryBlock> blocks() sync* {
-    yield* _head();
+    yield* _opening();
+    yield* _overview();
     if (summary.symptoms case final entries?) yield* _symptoms(entries);
-    if (summary.medications case final items?) yield* _doses(items);
     if (summary.schedules case final lines?) yield* _schedules(lines);
+    if (summary.medications case final items?) yield* _doses(items);
     if (summary.sessions case final items?) yield* _practice(items);
     if (summary.results case final items?) yield* _results(items);
     if (!summary.listsEntries) return;
-    if (summary.symptoms case final entries?) {
-      if (summary.period.days > 45) yield* _symptomMonths(entries);
-      yield* _symptomEntries(entries);
-    }
+    if (summary.symptoms case final entries?) yield* _symptomEntries(entries);
     if (summary.medications case final items?) yield* _doseRecords(items);
     if (summary.sessions case final items?) yield* _practiceSessions(items);
+    if (summary.results case final items?) yield* _resultRecords(items);
   }
 
-  // Overview
+  // Opening and overview
 
-  Iterable<SummaryBlock> _head() sync* {
-    yield const SummaryHeading('ParkiWell health summary', level: 1);
-    yield SummaryText(summary.period.label, isStrong: true);
-    if (summary.name case final name?) {
-      yield SummaryText('Name: ${_shortened(name)}');
-    }
-    yield SummaryText(
-      'Created on ${longDate(summary.createdAt)}',
-      isSoft: true,
-    );
-    yield const SummaryText(
-      'This report summarizes information recorded in ParkiWell. It is not a '
+  Iterable<SummaryBlock> _opening() sync* {
+    yield const SummaryHeading('Health summary', level: 1);
+    yield SummaryFacts([
+      if (summary.name case final name?)
+        (label: 'Name', value: _shortened(name)),
+      (label: 'Period', value: summary.period.label),
+      (label: 'Created', value: longDate(summary.createdAt)),
+      if (_kinds() case final kinds when kinds.isNotEmpty)
+        (label: 'Includes', value: sentence(kinds.join(', '))),
+      if (!summary.listsEntries)
+        (label: 'Detail', value: 'Totals without individual dates and times'),
+    ]);
+    yield const SummaryText.note(
+      'This summary contains information recorded in ParkiWell. It is not a '
       'clinical assessment.',
     );
     if (summary.mayBeIncomplete) {
-      yield const SummaryText(
-        'It covers the records that are available on this device. Some records '
-        'may be missing.',
+      yield const SummaryText.note(
+        'It covers the records available on this device. Some records may be '
+        'missing.',
       );
+    }
+    if (summary.isEmpty) {
+      yield const SummaryText('There are no records in this period.');
     }
   }
 
-  Iterable<SummaryBlock> _symptoms(List<SummarySymptom> entries) sync* {
-    yield const SummaryHeading('Symptoms');
-    yield SummaryText(
-      '${_number(entries.length)} '
-      '${entries.length == 1 ? 'entry' : 'entries'} on '
-      '${_dayCount(entries.map((entry) => entry.at))}. Symptom severity is '
-      'self-reported. A day without an entry does not mean a day without '
-      'symptoms.',
-    );
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn('Symptom', share: 1.7),
-        SummaryColumn.fixed('Entries', 58, isNumber: true),
-        SummaryColumn.fixed('Days recorded', 88, isNumber: true),
-        SummaryColumn('Ratings', share: 3),
+  List<String> _kinds() => [
+    if (summary.symptoms case final entries?)
+      entries.any((entry) => entry.note != null)
+          ? 'symptoms with notes'
+          : 'symptoms',
+    if (summary.schedules != null) 'medications',
+    if (summary.medications != null) 'doses',
+    if (summary.sessions != null) 'practice sessions',
+    if (summary.results != null) 'Motion Coach results',
+  ];
+
+  Iterable<SummaryBlock> _overview() sync* {
+    final symptomDays = summary.symptoms == null
+        ? null
+        : _days(summary.symptoms!.map((entry) => entry.at));
+    final medications = summary.medications;
+    int doses(DoseState state) =>
+        medications!.fold(0, (sum, item) => sum + item.count(state));
+    // Without every schedule, the number would be too low. The table of the
+    // doses says which one is unknown.
+    final unrecorded = medications != null && knowsSchedules(medications)
+        ? doses(DoseState.notRecorded)
+        : null;
+    final rows = [
+      [
+        if (symptomDays != null)
+          (
+            label: 'Days with symptom entries',
+            value: '${_number(symptomDays)} of ${_number(summary.period.days)}',
+          ),
+        if (summary.sessions case final items?)
+          (label: 'Practice sessions', value: _number(items.length)),
+        if (summary.results case final items?)
+          (label: 'Motion Coach results', value: _number(items.length)),
+      ],
+      if (medications != null)
+        [
+          (
+            label: 'Doses recorded as taken',
+            value: _number(doses(DoseState.taken)),
+          ),
+          (
+            label: 'Doses recorded as skipped',
+            value: _number(doses(DoseState.skipped)),
+          ),
+          if (unrecorded != null)
+            (
+              label: 'Scheduled doses without a record',
+              value: _number(unrecorded),
+            ),
+        ],
+    ].where((row) => row.isNotEmpty).toList();
+    final figures = rows.expand((row) => row).length;
+    // The section of a single kind of record begins with its number anyway.
+    if (figures == 0 || figures == 1 && symptomDays == null) return;
+    yield const SummaryHeading('Overview');
+    yield SummaryFigures(rows);
+    final gaps = [
+      if (symptomDays != null && symptomDays < summary.period.days)
+        'a day without a symptom entry may still have had symptoms',
+      if ((unrecorded ?? 0) > 0)
+        'a dose without a record may still have been taken',
+    ];
+    if (gaps.isNotEmpty) {
+      yield SummaryText.note('${sentence(gaps.join(', and '))}.');
+    }
+  }
+
+  // Totals
+
+  /// Each label has room on one line.
+  static final List<SummaryColumn> _severityColumns = [
+    for (final (level, width) in [
+      (SeverityLevel.veryMild, 52.0),
+      (SeverityLevel.mild, 38.0),
+      (SeverityLevel.moderate, 54.0),
+      (SeverityLevel.severe, 46.0),
+      (SeverityLevel.verySevere, 60.0),
+    ])
+      SummaryColumn.fixed(
+        level.label,
+        width,
+        isNumber: true,
+        group: 'Severity',
+      ),
+  ];
+
+  /// How often each symptom had each severity, or one symptom in each month. The
+  /// two kinds of entries without a level have a column only when there are any.
+  SummaryTable _severityTable(
+    Iterable<(String, SymptomCount)> counts, {
+    String rowTitle = 'Symptom',
+    String? title,
+  }) {
+    final hasOwnWords = counts.any((item) => item.$2.inOwnWords > 0);
+    final hasUnrated = counts.any((item) => item.$2.unrated > 0);
+    return SummaryTable(
+      title: title,
+      isDense: true,
+      columns: [
+        SummaryColumn(rowTitle, place: SummaryPlace.title),
+        const SummaryColumn.fixed('Entries', 46, isNumber: true),
+        const SummaryColumn.fixed('Days', 38, isNumber: true),
+        ..._severityColumns,
+        if (hasOwnWords)
+          const SummaryColumn.fixed(
+            'Own words',
+            44,
+            isNumber: true,
+            group: 'Severity',
+          ),
+        if (hasUnrated)
+          const SummaryColumn.fixed(
+            'Not rated',
+            42,
+            isNumber: true,
+            group: 'Severity',
+          ),
       ],
       rows: [
-        for (final count in countSymptoms(entries))
-          ..._rows([SummaryCell(count.name), ..._counts(count)]),
+        for (final (name, count) in counts)
+          ..._rows([
+            SummaryCell(name),
+            SummaryCell(_number(count.entries)),
+            SummaryCell(_number(count.days)),
+            for (final level in SeverityLevel.values) _count(count.at(level)),
+            if (hasOwnWords) _count(count.inOwnWords),
+            if (hasUnrated) _count(count.unrated),
+          ], counts: sentence(count.severities)),
       ],
+    );
+  }
+
+  /// A zero is quieter than the other numbers.
+  static SummaryCell _count(int count) =>
+      SummaryCell(_number(count), isSoft: count == 0);
+
+  Iterable<SummaryBlock> _symptoms(List<SummarySymptom> entries) sync* {
+    yield const SummaryHeading('Symptoms');
+    yield _severityTable([
+      for (final count in countSymptoms(entries)) (count.name, count),
+    ]);
+    yield const SummaryText.note(
+      'Severity is self-reported on a five-point scale from very mild to very '
+      'severe.',
     );
     final undated = summary.undatedSymptoms;
     if (undated > 0) {
-      yield SummaryText(
+      yield SummaryText.note(
         undated == 1
             ? '1 entry without a readable date is not included.'
             : '${_number(undated)} entries without a readable date are not '
                   'included.',
       );
     }
-  }
-
-  List<SummaryCell> _counts(SymptomCount count) => [
-    SummaryCell(_number(count.entries)),
-    SummaryCell(_number(count.days)),
-    SummaryCell(count.severities),
-  ];
-
-  Iterable<SummaryBlock> _doses(List<MedicationDoses> items) sync* {
-    yield const SummaryHeading('Medication doses');
-    yield SummaryText(
-      [
-        '"Not recorded" means that a scheduled dose has no record. It does not '
-            'mean that the dose was missed.',
-        if (items.any(
-          (item) => item.strength != null || item.isRepeated && !item.isDeleted,
-        ))
-          'The strength beside a name is the current one in ParkiWell.',
-        if (items.any((item) => item.isAsNeeded))
-          '"As needed" means that the medication has no scheduled doses.',
-        if (items.any((item) => item.isScheduleUnknown))
-          '"Unknown" means that ParkiWell does not have the medication\'s full '
-              'schedule for this period.',
-        if (items.any(
-          (item) =>
-              item.isAddedLate && !item.isScheduleUnknown && !item.isAsNeeded,
-        ))
-          "Days before a medication's schedule was added to ParkiWell are not "
-              'counted.',
-      ].join(' '),
-    );
-    SummaryCell cell(int count) =>
-        SummaryCell(_number(count), isSoft: count == 0);
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn('Medication'),
-        SummaryColumn.fixed('Taken', 70, isNumber: true),
-        SummaryColumn.fixed('Skipped', 70, isNumber: true),
-        SummaryColumn.fixed('Not recorded', 90, isNumber: true),
-      ],
-      rows: [
-        for (final item in items)
-          ..._rows([
-            SummaryCell(item.label),
-            cell(item.count(DoseState.taken)),
-            cell(item.count(DoseState.skipped)),
-            // A zero would say that every scheduled dose has a record.
-            if (item.isScheduleUnknown)
-              const SummaryCell('Unknown', isSoft: true)
-            else if (item.isAsNeeded)
-              const SummaryCell('As needed', isSoft: true)
-            else if (item.hasScheduledDoses)
-              cell(item.count(DoseState.notRecorded))
-            else
-              const SummaryCell('None scheduled', isSoft: true),
-          ]),
-      ],
-    );
-  }
-
-  Iterable<SummaryBlock> _schedules(List<ScheduleLine> lines) sync* {
-    yield const SummaryHeading('Medication list');
-    yield const SummaryText('As entered in ParkiWell.');
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn('Medication', share: 1.5),
-        SummaryColumn('Details', share: 1.4),
-        SummaryColumn('Schedule', share: 2.4),
-      ],
-      rows: [
-        for (final line in lines)
-          ..._rows([
-            SummaryCell(line.name),
-            SummaryCell(line.details),
-            SummaryCell(line.schedules.join('\n')),
-          ]),
-      ],
-    );
-  }
-
-  Iterable<SummaryBlock> _practice(List<SummarySession> items) sync* {
-    yield const SummaryHeading('Practice');
-    final byKind = <String, List<SummarySession>>{};
-    for (final item in items) {
-      (byKind[item.kind] ??= []).add(item);
-    }
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn('Activity'),
-        SummaryColumn.fixed('Sessions', 70, isNumber: true),
-        SummaryColumn.fixed('Days recorded', 90, isNumber: true),
-      ],
-      rows: [
-        for (final MapEntry(:key, :value)
-            in byKind.entries.toList()
-              ..sort((a, b) => b.value.length.compareTo(a.value.length)))
-          SummaryRow([
-            SummaryCell(key),
-            SummaryCell(_number(value.length)),
-            SummaryCell(_number(_days(value.map((item) => item.at)))),
-          ]),
-      ],
-    );
-  }
-
-  Iterable<SummaryBlock> _results(List<SummaryResult> items) sync* {
-    yield const SummaryHeading('Motion Coach results');
-    yield const SummaryText(
-      'The match score, from 0 to 100, shows how closely the movements matched '
-      'the exercise guide. It is not a measure of health.',
-    );
-    if (!summary.listsEntries) {
-      yield* _resultTotals(items);
+    if (countsByMonth(summary.period)) {
+      yield* _symptomMonths(entries);
       return;
     }
-    // This table has no heading for each month, so a longer period needs the
-    // year in the row.
-    String moment(DateTime at) => summary.period.isOneYear
-        ? _moment(at)
-        : '${shortDateWithYear(at)}, ${summary.clock(at)}';
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn.fixed('Date', 126),
-        SummaryColumn('Exercise'),
-        SummaryColumn.fixed('Repetitions', 80, isNumber: true),
-        SummaryColumn.fixed('Match score', 80, isNumber: true),
-      ],
-      rows: [
-        for (final item in items)
-          ..._rows([
-            SummaryCell(
-              '${item.isDateKnown ? '' : 'Video added: '}${moment(item.at)}',
-            ),
-            SummaryCell(item.title),
-            SummaryCell(_number(item.repetitions)),
-            item.score == null
-                ? const SummaryCell('No score', isSoft: true)
-                : SummaryCell('${item.score}'),
-          ]),
-      ],
-    );
-  }
-
-  Iterable<SummaryBlock> _resultTotals(List<SummaryResult> items) sync* {
-    if (items.any((item) => !item.isDateKnown)) {
-      yield const SummaryText(
-        'Results from a saved video are counted on the day the video was added '
-        'to ParkiWell.',
-      );
-    }
-    final byTitle = <String, List<SummaryResult>>{};
-    for (final item in items) {
-      (byTitle[item.title] ??= []).add(item);
-    }
-    yield SummaryTable(
-      columns: const [
-        SummaryColumn('Exercise', share: 1.4),
-        SummaryColumn.fixed('Results', 58, isNumber: true),
-        SummaryColumn.fixed('Repetitions', 80, isNumber: true),
-        SummaryColumn('Match scores'),
-      ],
-      rows: [
-        for (final MapEntry(key: title, value: own)
-            in byTitle.entries.toList()..sort((a, b) {
-              final byCount = b.value.length.compareTo(a.value.length);
-              return byCount != 0 ? byCount : a.key.compareTo(b.key);
-            }))
-          ..._rows([
-            SummaryCell(title),
-            SummaryCell(_number(own.length)),
-            SummaryCell(
-              _number(own.fold(0, (sum, item) => sum + item.repetitions)),
-            ),
-            _scores([for (final item in own) ?item.score], of: own.length),
-          ]),
-      ],
-    );
-  }
-
-  /// The lowest and the highest of [scores], and how many [of] the results have
-  /// none.
-  SummaryCell _scores(List<int> scores, {required int of}) {
-    if (scores.isEmpty) return const SummaryCell('No score', isSoft: true);
-    final lowest = scores.reduce(min);
-    final highest = scores.reduce(max);
-    final without = of - scores.length;
-    return SummaryCell(
+    // A mark stands for one entry on one day, which totals do not show.
+    if (!summary.listsEntries) return;
+    final found = severityPlots(entries, summary.period);
+    if (found == null) return;
+    final shown = {for (final plot in found.plots.plots) plot.title};
+    final isRated = entries
+        .where((entry) => shown.contains(entry.name))
+        .every((entry) => entry.severity.level != null);
+    yield const SummaryHeading('Severity over time', level: 3);
+    yield SummaryText.note(
       [
-        lowest == highest ? '$lowest' : '$lowest to $highest',
-        if (without > 0) '$without without a score',
-      ].join(', '),
+        isRated
+            ? 'Each mark is one entry. Days without a mark have no entry for '
+                  'that symptom.'
+            : 'Each mark is one rated entry. Days without a mark have no '
+                  'rated entry for that symptom.',
+        if (found.isPartial)
+          'The charts show the $mostPlots symptoms with the most entries.',
+      ].join(' '),
     );
+    yield found.plots;
   }
-
-  // Records
 
   /// How the most recorded symptoms changed. It shows counts, because an
   /// average of words has no meaning.
@@ -379,29 +280,250 @@ class _Words {
         if (count.entries > 1 && count.isSymptom) count.name,
     ].take(3);
     if (names.isEmpty) return;
-    yield const SummaryHeading('Most recorded symptoms by month');
+    yield const SummaryHeading('Most recorded symptoms by month', level: 3);
+    final spans = spansOf(summary.period);
+    for (final name in names) {
+      yield _severityTable(
+        [
+          for (final span in spans)
+            (
+              spanLabel(span, summary.period),
+              countSymptoms([
+                    for (final entry in entries)
+                      if (entry.name == name && span.contains(entry.at)) entry,
+                  ]).firstOrNull ??
+                  SymptomCount(name, isSymptom: true),
+            ),
+        ],
+        rowTitle: 'Month',
+        title: name,
+      );
+    }
+  }
+
+  Iterable<SummaryBlock> _schedules(List<ScheduleLine> lines) sync* {
+    final hasDetails = lines.any((line) => line.details.isNotEmpty);
+    yield const SummaryHeading('Medications');
     yield SummaryTable(
-      columns: const [
-        SummaryColumn('Symptom', share: 1.4),
-        SummaryColumn.fixed('Month', 96),
-        SummaryColumn.fixed('Entries', 54, isNumber: true),
-        SummaryColumn.fixed('Days recorded', 86, isNumber: true),
-        SummaryColumn('Severity', share: 2.8),
+      columns: [
+        const SummaryColumn(
+          'Medication',
+          share: 1.5,
+          place: SummaryPlace.title,
+        ),
+        if (hasDetails)
+          const SummaryColumn(
+            'Strength or instructions',
+            share: 1.5,
+            place: SummaryPlace.detail,
+          ),
+        const SummaryColumn('Schedule', share: 2.3, place: SummaryPlace.detail),
       ],
       rows: [
-        for (final name in names)
-          for (final (month, items) in _byMonth([
-            for (final entry in entries)
-              if (entry.name == name) entry,
-          ], (entry) => entry.at))
-            ..._rows([
-              SummaryCell(name),
-              SummaryCell(_monthName(month)),
-              ..._counts(countSymptoms(items).single),
-            ]),
+        for (final line in lines)
+          ..._rows([
+            SummaryCell(line.name),
+            if (hasDetails) SummaryCell(line.details),
+            SummaryCell(line.schedules.join('\n')),
+          ]),
       ],
     );
+    yield const SummaryText.note('As entered in ParkiWell.');
   }
+
+  Iterable<SummaryBlock> _doses(List<MedicationDoses> items) sync* {
+    yield const SummaryHeading('Doses');
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Medication', place: SummaryPlace.title),
+        SummaryColumn.fixed('Taken', 64, isNumber: true),
+        SummaryColumn.fixed('Skipped', 68, isNumber: true),
+        SummaryColumn.fixed('Not recorded', 92, isNumber: true),
+      ],
+      rows: [
+        for (final item in items)
+          ..._rows([
+            SummaryCell(item.label),
+            _count(item.count(DoseState.taken)),
+            _count(item.count(DoseState.skipped)),
+            // A zero would say that every scheduled dose has a record.
+            if (item.isScheduleUnknown)
+              const SummaryCell('Unknown', isSoft: true)
+            else if (item.isAsNeeded)
+              const SummaryCell('As needed', isSoft: true)
+            else if (item.hasScheduledDoses)
+              _count(item.count(DoseState.notRecorded))
+            else
+              const SummaryCell('None scheduled', isSoft: true),
+          ]),
+      ],
+    );
+    for (final (applies, note) in [
+      (
+        true,
+        '"Not recorded" means that ParkiWell has no entry for a scheduled '
+            'dose. It does not mean that the dose was missed.',
+      ),
+      (
+        items.any((item) => item.isAsNeeded),
+        '"As needed" means that the medication has no scheduled doses.',
+      ),
+      (
+        items.any((item) => item.isScheduleUnknown),
+        '"Unknown" means that ParkiWell does not have the full schedule for '
+            'this period.',
+      ),
+      (
+        items.any(
+          (item) => item.strength != null || item.isRepeated && !item.isDeleted,
+        ),
+        'The strength shown is the one currently entered in ParkiWell.',
+      ),
+      (
+        items.any(
+          (item) =>
+              item.isAddedLate && !item.isScheduleUnknown && !item.isAsNeeded,
+        ),
+        'Days before a medication was added to ParkiWell are not counted.',
+      ),
+      (
+        summary.schedules?.any(
+              (line) => !items.any(
+                (item) => isSameMedicationName(item.name, line.name),
+              ),
+            ) ??
+            false,
+        'A medication without a recorded dose in this period is not listed '
+            'or counted here.',
+      ),
+    ]) {
+      if (applies) yield SummaryText.note(note);
+    }
+    if (doseBars(items, summary.period) case final bars?) {
+      final isComplete = knowsSchedules(items);
+      yield SummaryHeading(
+        '${isComplete ? 'Doses' : 'Recorded doses'} by '
+        '${bars.rowTitle.toLowerCase()}',
+        level: 3,
+      );
+      yield bars;
+      if (!isComplete) {
+        yield const SummaryText.note(
+          'Doses without a record are not shown, because ParkiWell does not '
+          'have every schedule for this period.',
+        );
+      }
+    }
+  }
+
+  Iterable<SummaryBlock> _practice(List<SummarySession> items) sync* {
+    yield const SummaryHeading('Practice');
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Activity', place: SummaryPlace.title),
+        SummaryColumn.fixed('Sessions', 76, isNumber: true),
+        SummaryColumn.fixed('Days', 60, isNumber: true),
+      ],
+      rows: [
+        for (final MapEntry(:key, :value) in _byCount(
+          items,
+          (item) => item.kind,
+        ).entries)
+          SummaryRow([
+            SummaryCell(key),
+            SummaryCell(_number(value.length)),
+            SummaryCell(_number(_days(value.map((item) => item.at)))),
+          ]),
+      ],
+    );
+    if (sessionBars(items, summary.period) case final bars?) {
+      yield SummaryHeading(
+        'Sessions by ${bars.rowTitle.toLowerCase()}',
+        level: 3,
+      );
+      yield bars;
+    }
+  }
+
+  Iterable<SummaryBlock> _results(List<SummaryResult> items) sync* {
+    yield const SummaryHeading('Motion Coach');
+    var leftOut = 0;
+    SummaryCell range(List<SummaryResult> own) {
+      final alike = comparableResults(own);
+      leftOut += own.where((item) => item.ranges.isNotEmpty).length;
+      leftOut -= alike.length;
+      return _range([for (final item in alike) ...item.ranges]);
+    }
+
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Exercise', place: SummaryPlace.title),
+        SummaryColumn.fixed('Sessions', 76, isNumber: true),
+        SummaryColumn.fixed('Repetitions', 84, isNumber: true),
+        SummaryColumn.fixed('Range of motion', 110, isNumber: true),
+      ],
+      rows: [
+        for (final MapEntry(key: title, value: own) in _resultsByTitle.entries)
+          ..._rows([
+            SummaryCell(title),
+            SummaryCell(_number(own.map((item) => item.at).toSet().length)),
+            SummaryCell(
+              _number(own.fold(0, (sum, item) => sum + item.repetitions)),
+            ),
+            range(own),
+          ]),
+      ],
+    );
+    yield const SummaryText.note(
+      "These measurements come from the camera of the person's phone. The range "
+      'of motion is the median of all measured repetitions.',
+    );
+    yield const SummaryText.note(
+      'The results describe individual exercise sessions and are not a clinical '
+      'measurement.',
+    );
+    if (leftOut > 0) {
+      yield SummaryText.note(
+        leftOut == 1
+            ? 'The range of motion leaves out 1 result, because an earlier '
+                  'version of Motion Coach measured it differently.'
+            : 'The range of motion leaves out ${_number(leftOut)} results, '
+                  'because an earlier version of Motion Coach measured them '
+                  'differently.',
+      );
+    }
+    if (!summary.listsEntries) {
+      if (items.any((item) => !item.isDateKnown)) yield _savedVideos;
+      return;
+    }
+    final found = rangePlots(_resultsByTitle, summary.period);
+    if (found == null) return;
+    yield const SummaryHeading('Range of motion by session', level: 3);
+    yield SummaryText.note(
+      [
+        'Each mark is one session. Sessions with fewer than 3 measured '
+            'repetitions are not shown. Measurements can vary with the camera '
+            'position and from day to day, so a difference does not necessarily '
+            'reflect a change in ability.',
+        if (found.isPartial)
+          'The charts show the $mostPlots exercises with the most results.',
+      ].join(' '),
+    );
+    yield found.plots;
+  }
+
+  static const SummaryText _savedVideos = SummaryText.note(
+    'A result from a saved video is counted on the day when the video was added '
+    'to ParkiWell.',
+  );
+
+  /// The median of [ranges], such as "45°".
+  static SummaryCell _range(List<double> ranges) => switch (medianOf(ranges)) {
+    null => const SummaryCell('Not measured', isSoft: true),
+    final degrees => SummaryCell('${degrees.round()}°'),
+  };
+
+  // Records
 
   /// The entries whose note does not fit in the file. The latest notes have the
   /// first right to a place, because an appointment is mostly about them.
@@ -432,18 +554,23 @@ class _Words {
       }
       yield SummaryTable(
         columns: [
-          const SummaryColumn.fixed('Date', 122),
-          const SummaryColumn('Symptom', share: 1.2),
-          const SummaryColumn('Severity', share: 1.2),
-          if (hasNotes) const SummaryColumn('Note', share: 2),
+          ..._momentColumns,
+          if (hasNotes) ...const [
+            SummaryColumn.fixed('Symptom', 104, place: SummaryPlace.title),
+            SummaryColumn.fixed('Severity', 88, place: SummaryPlace.value),
+            SummaryColumn('Note', place: SummaryPlace.detail),
+          ] else ...const [
+            SummaryColumn('Symptom', share: 1.4, place: SummaryPlace.title),
+            SummaryColumn('Severity', place: SummaryPlace.value),
+          ],
         ],
         rows: [
           for (final (index, entry) in items.indexed)
             ..._rows(
               [
-                SummaryCell(
-                  _moment(entry.at),
-                  isSoft: index > 0 && items[index - 1].isTogetherWith(entry),
+                ..._moment(
+                  entry.at,
+                  after: index == 0 ? null : items[index - 1].at,
                 ),
                 SummaryCell(entry.label),
                 SummaryCell(
@@ -458,11 +585,24 @@ class _Words {
               isJoined:
                   index + 1 < items.length &&
                   entry.isTogetherWith(items[index + 1]),
+              hasNote: hasNotes,
             ),
         ],
       );
     }
   }
+
+  static const List<SummaryColumn> _momentColumns = [
+    SummaryColumn.fixed('Date', 78, place: SummaryPlace.detail),
+    SummaryColumn.fixed('Time', 62, place: SummaryPlace.detail),
+  ];
+
+  /// The cells with the day and the time. What the row before, at [after],
+  /// already says is quieter. It stays, because a new page can begin here.
+  List<SummaryCell> _moment(DateTime at, {DateTime? after}) => [
+    SummaryCell(_day(at), isSoft: after != null && dayOf(after) == dayOf(at)),
+    SummaryCell(summary.clock(at), isSoft: at == after),
+  ];
 
   Iterable<SummaryBlock> _doseRecords(List<MedicationDoses> items) sync* {
     final months = <DateTime, List<_DoseColumn>>{};
@@ -485,9 +625,9 @@ class _Words {
     }
     yield const SummaryHeading('Dose records');
     yield const SummaryText(
-      'Each scheduled time is followed by the time when the dose was taken, as '
-      'recorded in ParkiWell. An empty cell means that ParkiWell has no record '
-      'for that time and does not know of a scheduled dose.',
+      'Each cell shows when the dose was taken. An empty cell means that '
+      'ParkiWell has neither a scheduled dose nor a record for that time.',
+      isAboutCells: true,
     );
     for (final month in months.keys.toList()..sort()) {
       if (!summary.period.isOneMonth) {
@@ -499,40 +639,48 @@ class _Words {
     }
   }
 
-  /// About how many letters of a name fit above one dose time.
-  static const int _nameLength = 9;
+  /// About how many letters fit above one dose time.
+  static const int _nameLength = 10;
 
-  /// Puts the medications side by side while they fit. The columns of one
+  /// Puts the medications side by side where they fit. The columns of one
   /// medication stay together unless it has too many of them. A long name above
-  /// few columns makes them wider, so that it does not break inside a word.
+  /// few columns, and a long title, make them wider, so that no word breaks.
   List<List<_DoseColumn>> _packed(List<_DoseColumn> columns) {
     final byName = <String, List<_DoseColumn>>{};
     for (final column in columns) {
       (byName[column.name] ??= []).add(column);
     }
-    final tables = <List<_DoseColumn>>[];
-    var used = 0.0;
+    final tables = <({List<_DoseColumn> columns, double used})>[];
+    double shareFor(String text) =>
+        text
+            .split(RegExp(r'\s'))
+            .fold(0, (most, word) => max(most, word.length)) /
+        _nameLength;
+    double shareOf(Iterable<_DoseColumn> columns) =>
+        columns.fold(0, (sum, column) => sum + column.share);
     for (final MapEntry(key: name, value: own) in byName.entries) {
-      final longestWord = name
-          .split(RegExp(r'\s'))
-          .fold(0, (most, word) => max(most, word.length));
-      final share = (longestWord / _nameLength / own.length).clamp(1.0, 3.0);
       for (final column in own) {
-        column.share = share;
+        column.share = max(
+          shareFor(name) / own.length,
+          shareFor(column.title),
+        ).clamp(1.0, 3.0);
       }
-      final needed = share * own.length;
-      if (tables.isNotEmpty && used + needed <= doseColumns) {
-        tables.last.addAll(own);
-        used += needed;
+      final needed = shareOf(own);
+      // An earlier table can still have room for a medication with few doses.
+      final place = tables.indexWhere(
+        (table) => table.used + needed <= doseColumns,
+      );
+      if (place >= 0) {
+        final (columns: beside, :used) = tables[place];
+        tables[place] = (columns: beside..addAll(own), used: used + needed);
         continue;
       }
       for (var i = 0; i < own.length; i += mostDoseColumns) {
         final part = own.skip(i).take(mostDoseColumns).toList();
-        tables.add(part);
-        used = share * part.length;
+        tables.add((columns: part, used: shareOf(part)));
       }
     }
-    return tables;
+    return [for (final table in tables) table.columns];
   }
 
   SummaryTable _doseTable(List<_DoseColumn> columns) {
@@ -541,7 +689,11 @@ class _Words {
     return SummaryTable(
       isDense: true,
       columns: [
-        const SummaryColumn.fixed('Date', 72),
+        const SummaryColumn.fixed(
+          'Date',
+          doseDateWidth,
+          place: SummaryPlace.title,
+        ),
         for (final column in columns)
           SummaryColumn(column.title, group: column.name, share: column.share),
       ],
@@ -577,17 +729,21 @@ class _Words {
   SummaryCell _doseCell(List<SummaryDose>? doses) {
     if (doses == null) return const SummaryCell('');
     final states = {for (final dose in doses) dose.state};
+    String words({required bool isFull}) => [
+      for (final dose in doses)
+        switch (dose.state) {
+          DoseState.taken when isFull && dose.takenAt != null =>
+            'Taken at ${_takenText(dose)}',
+          DoseState.taken => _takenText(dose),
+          DoseState.skipped => 'Skipped',
+          DoseState.notRecorded => 'Not recorded',
+          // A dose of today whose time has not come.
+          DoseState.scheduled => 'Scheduled',
+        },
+    ].join(', ');
     return SummaryCell(
-      [
-        for (final dose in doses)
-          switch (dose.state) {
-            DoseState.taken => _takenText(dose),
-            DoseState.skipped => 'Skipped',
-            DoseState.notRecorded => 'Not recorded',
-            // A dose of today whose time has not come.
-            DoseState.scheduled => 'Scheduled',
-          },
-      ].join(', '),
+      words(isFull: false),
+      full: words(isFull: true),
       isStrong: states.contains(DoseState.skipped),
       isSoft:
           !states.contains(DoseState.taken) &&
@@ -603,14 +759,17 @@ class _Words {
       }
       yield SummaryTable(
         columns: const [
-          SummaryColumn.fixed('Date', 122),
-          SummaryColumn('Session', share: 1.6),
-          SummaryColumn('Activity'),
+          ..._momentColumns,
+          SummaryColumn('Session', share: 1.4, place: SummaryPlace.title),
+          SummaryColumn('Activity', place: SummaryPlace.detail),
         ],
         rows: [
-          for (final item in sessions)
+          for (final (index, item) in sessions.indexed)
             ..._rows([
-              SummaryCell(_moment(item.at)),
+              ..._moment(
+                item.at,
+                after: index == 0 ? null : sessions[index - 1].at,
+              ),
               SummaryCell(item.title),
               SummaryCell(item.kind),
             ]),
@@ -619,50 +778,101 @@ class _Words {
     }
   }
 
+  Iterable<SummaryBlock> _resultRecords(List<SummaryResult> items) sync* {
+    yield const SummaryHeading('Motion Coach results');
+    for (final (month, results) in _byMonth(items, (item) => item.at)) {
+      if (!summary.period.isOneMonth) {
+        yield SummaryHeading(_monthName(month), level: 3);
+      }
+      yield SummaryTable(
+        columns: const [
+          ..._momentColumns,
+          SummaryColumn('Exercise', place: SummaryPlace.title),
+          SummaryColumn.fixed('Repetitions', 84, isNumber: true),
+          SummaryColumn.fixed('Range of motion', 110, isNumber: true),
+        ],
+        rows: [
+          for (final (index, item) in results.indexed)
+            ..._rows([
+              ..._moment(
+                item.at,
+                after: index == 0 ? null : results[index - 1].at,
+              ),
+              SummaryCell(
+                item.isDateKnown ? item.title : '${item.title} (saved video)',
+              ),
+              SummaryCell(_number(item.repetitions)),
+              _range(item.ranges),
+            ]),
+        ],
+      );
+    }
+    if (items.any((item) => !item.isDateKnown)) {
+      yield const SummaryText.note(
+        'For a saved video, the date and time show when it was added to '
+        'ParkiWell.',
+      );
+    }
+  }
+
   // Long texts
 
   /// How much of a cell stands in one row, in letters. A restored record can
   /// hold ten thousand of them, and a row cannot continue on the next page.
-  static const int _longestCell = 340;
+  static const int _longestCell = 290;
+
+  /// The same for the last cell of a row with a note, which is wider.
+  static const int _longestNote = 700;
 
   /// About how many letters a line of the narrowest such column has.
   static const int _lineLength = 24;
 
   /// One row, or several when a cell is too long for one. Each of them begins
-  /// with the first cell.
+  /// with the first cell. The last cell has more room when [hasNote] is true.
   static Iterable<SummaryRow> _rows(
     List<SummaryCell> cells, {
     bool isJoined = false,
+    bool hasNote = false,
+    String? counts,
   }) sync* {
-    final parts = [for (final cell in cells) _parts(cell.text)];
-    final count = parts.fold(
-      1,
-      (most, own) => own.length > most ? own.length : most,
-    );
-    for (var row = 0; row < count; row++) {
-      yield SummaryRow([
+    final parts = [
+      for (final (index, cell) in cells.indexed)
+        _parts(
+          cell.text,
+          hasNote && index == cells.length - 1 ? _longestNote : _longestCell,
+        ),
+    ];
+    final count = parts.fold(1, (most, own) => max(most, own.length));
+    yield SummaryRow(
+      [
         for (final (index, cell) in cells.indexed)
-          row == 0
-              ? SummaryCell(
+          parts[index].length == 1
+              ? cell
+              : SummaryCell(
                   parts[index].first,
                   isStrong: cell.isStrong,
                   isSoft: cell.isSoft,
-                )
-              : row < parts[index].length
-              ? SummaryCell(parts[index][row], isStrong: cell.isStrong)
-              : SummaryCell(switch (index) {
-                  0 => parts[0].first,
-                  1 => '(continued)',
-                  _ => '',
-                }, isSoft: true),
+                ),
+      ],
+      isJoined: isJoined || count > 1,
+      counts: counts,
+    );
+    for (var row = 1; row < count; row++) {
+      yield SummaryRow([
+        for (final (index, own) in parts.indexed)
+          row < own.length
+              ? SummaryCell(own[row])
+              : index == 0
+              ? SummaryCell('${own.first} (continued)', isSoft: true)
+              : const SummaryCell(''),
       ], isJoined: isJoined || row + 1 < count);
     }
   }
 
-  /// [text] in pieces of at most [_longestCell] letters. A new line counts as a
-  /// full one, and a wide letter, such as a Chinese one, counts as two.
-  static List<String> _parts(String text) {
-    if (text.length < _longestCell ~/ _lineLength) return [text];
+  /// [text] in pieces of at most [longest] letters. A new line counts as a full
+  /// one, and a wide letter, such as a Chinese one, counts as two.
+  static List<String> _parts(String text, int longest) {
+    if (text.length < longest ~/ _lineLength) return [text];
     final parts = <String>[];
     var start = 0;
     var space = 0;
@@ -670,7 +880,7 @@ class _Words {
     var i = 0;
     for (final rune in text.runes) {
       size += rune == 0x0A ? _lineLength : (rune > 0x10FF ? 2 : 1);
-      if (size > _longestCell) {
+      if (size > longest) {
         final end = space > start ? space : i;
         parts.add(text.substring(start, end).trim());
         start = end;
@@ -693,11 +903,6 @@ class _Words {
 
   static int _days(Iterable<DateTime> times) => times.map(dayOf).toSet().length;
 
-  static String _dayCount(Iterable<DateTime> times) {
-    final days = _days(times);
-    return '${_number(days)} ${days == 1 ? 'day' : 'days'}';
-  }
-
   /// "1,466".
   static String _number(int value) => value.toString().replaceAllMapped(
     RegExp(r'(\d)(?=(\d{3})+$)'),
@@ -709,10 +914,25 @@ class _Words {
       '${weekdayNames[at.weekday - 1].substring(0, 3)}, '
       '${logMonthNames[at.month - 1].substring(0, 3)} ${at.day}';
 
-  String _moment(DateTime at) => '${_day(at)}, ${summary.clock(at)}';
-
   static String _monthName(DateTime month) =>
       '${logMonthNames[month.month - 1]} ${month.year}';
+
+  /// [items] under what [nameOf] says, the largest group first.
+  static Map<String, List<T>> _byCount<T>(
+    List<T> items,
+    String Function(T) nameOf,
+  ) {
+    final groups = <String, List<T>>{};
+    for (final item in items) {
+      (groups[nameOf(item)] ??= []).add(item);
+    }
+    return Map.fromEntries(
+      groups.entries.toList()..sort((a, b) {
+        final byCount = b.value.length.compareTo(a.value.length);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      }),
+    );
+  }
 
   static Iterable<(DateTime, List<T>)> _byMonth<T>(
     List<T> items,

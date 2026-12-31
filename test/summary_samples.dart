@@ -154,13 +154,20 @@ class Samples {
         final time = at(16, random.nextInt(60));
         sessions.add((at: time, title: title, kind: kind));
         if (kind == 'Motion Coach exercise') {
-          results.add((
-            at: time,
-            isDateKnown: random.nextInt(9) > 0,
-            title: title,
-            repetitions: 5 + random.nextInt(8),
-            score: random.nextInt(8) == 0 ? null : 60 + random.nextInt(35),
-          ));
+          final isDateKnown = random.nextInt(9) > 0;
+          final repetitions = 5 + random.nextInt(8);
+          results.add(
+            SummaryResult(
+              at: time,
+              isDateKnown: isDateKnown,
+              title: title,
+              repetitions: repetitions,
+              score: random.nextInt(8) == 0 ? null : 60 + random.nextInt(35),
+              ranges: [
+                for (var i = 0; i < repetitions; i++) 60.0 + (i * 7) % 11,
+              ],
+            ),
+          );
         }
       }
     }

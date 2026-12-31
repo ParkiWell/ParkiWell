@@ -23,12 +23,15 @@ import 'package:pdf/widgets.dart' as pw;
 class StructNode {
   StructNode(this.type, {this.attributes});
 
-  /// A standard type of PDF 1.7, such as `H1`, `P`, or `TD`.
+  /// A standard type of PDF 1.7, such as `H1`, `P`, `TD`, or `Figure`.
   final String type;
   final Map<String, PdfDataType>? attributes;
 
   /// What a screen reader says in the place of the drawn content.
   String? actualText;
+
+  /// What a screen reader says about a picture that has no words of its own.
+  String? altText;
   final List<StructNode> children = [];
   final List<(PdfPage, int)> marks = [];
   late PdfObject<PdfDict> object;
@@ -94,15 +97,22 @@ class RowDecoration extends pw.BoxDecoration {
   const RowDecoration({
     super.color,
     this.hasRule = false,
+    this.hasTopRule = false,
     this.columnLines = const [],
     required this.lineColor,
+    this.ruleColor,
   });
 
+  /// Whether there is a line below the row, and one above it.
   final bool hasRule;
+  final bool hasTopRule;
 
   /// Where the lines between columns stand, from the left edge.
   final List<double> columnLines;
   final PdfColor lineColor;
+
+  /// The color of the lines above and below the row, when it is another one.
+  final PdfColor? ruleColor;
 
   @override
   void paint(
@@ -113,15 +123,21 @@ class RowDecoration extends pw.BoxDecoration {
     if (phase == pw.PaintPhase.foreground) return;
     writeToPage(context, '/Artifact BMC\n');
     super.paint(context, box, phase);
-    if (hasRule || columnLines.isNotEmpty) {
+    if (hasRule || hasTopRule || columnLines.isNotEmpty) {
       final canvas = context.canvas
-        ..setStrokeColor(lineColor)
-        ..setLineWidth(0.6);
+        ..setLineWidth(0.6)
+        ..setStrokeColor(lineColor);
+      for (final x in columnLines) {
+        canvas.drawLine(box.left + x, box.bottom, box.left + x, box.top);
+      }
+      canvas
+        ..strokePath()
+        ..setStrokeColor(ruleColor ?? lineColor);
       if (hasRule) {
         canvas.drawLine(box.left, box.bottom, box.right, box.bottom);
       }
-      for (final x in columnLines) {
-        canvas.drawLine(box.left + x, box.bottom, box.left + x, box.top);
+      if (hasTopRule) {
+        canvas.drawLine(box.left, box.top, box.right, box.top);
       }
       canvas.strokePath();
     }
@@ -163,6 +179,9 @@ class PdfTags {
       }
       if (node.actualText case final text?) {
         object.params['/ActualText'] = PdfString.fromString(text);
+      }
+      if (node.altText case final text?) {
+        object.params['/Alt'] = PdfString.fromString(text);
       }
       for (final child in node.children) {
         build(child, object);
