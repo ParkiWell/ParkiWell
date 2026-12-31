@@ -239,7 +239,8 @@ void main() {
         _report(_sessions[name]!.$1, _sessions[name]!.$2);
 
     expect(session('nobody there').confidence, ConfidenceLevel.insufficient);
-    expect(session('nobody there').plainText, contains('Keep your shoulders'));
+    expect(session('nobody there').plainText,
+        contains('Keep your head, upper body'));
     expect(session('slow camera').plainText,
         contains("couldn't process the video fast enough"));
     // Quick repetitions count, and only their pace is worth a suggestion.
@@ -346,7 +347,7 @@ void main() {
       expect(hidden.hasMeasurements, isTrue);
       expect(hidden.focusPoints, isEmpty);
       expect(hidden.plainText, isNot(contains("couldn't count")));
-      expect(hidden.plainText, contains('Keep your shoulders, hands'));
+      expect(hidden.plainText, contains('Keep your head, upper body'));
     });
   });
 
@@ -747,7 +748,7 @@ void main() {
             'range of motion decreased from an average of 90% of the reference '
             'in the first 2 repetitions to 60% in the last 2.',
         'evidence': <String, Object?>{},
-      });
+      }, exerciseId: armRaise);
       expect(section.title, 'Consistency');
       expect(
         section.text,
@@ -800,23 +801,31 @@ void main() {
         limits(armRaise, 'Treat these results as approximate.'),
         'These results are approximate.',
       );
-      // The phone is near the floor for the feet only.
-      const String chestHeight =
+      const String wholeLegs =
           'Keep your hips, knees, and feet in view the whole time. It may help '
           'to move the phone farther away, set it at about chest height, and '
           'have light in front of you.';
-      expect(limits('seated_knee_extension', chestHeight), chestHeight);
-      for (final String id in <String>[
-        'seated_heel_raise',
-        'seated_toe_lift'
-      ]) {
-        expect(
-          limits(id, chestHeight),
-          'Keep your knees and both feet in view the whole time. It may help '
-          'to keep the phone low, near the floor, and to have light in front '
-          'of you.',
-        );
+      const String after = ' These results are approximate.';
+      for (final String id in exerciseRegistry.keys) {
+        expect(limits(id, '$wholeLegs$after'), '${cameraTipFor(id)}$after');
+        expect(limits(id, cameraTipFor(id)), cameraTipFor(id));
       }
+      expect(limits('an exercise of a later version', wholeLegs), wholeLegs);
+    });
+
+    test('names the parts that the camera needs, and where the phone goes', () {
+      expect(
+        cameraTipFor('seated_upper_body_turn'),
+        'Keep your head, shoulders, and hips in view the whole time. It may '
+        'help to move the phone farther away, set it at about chest height, '
+        'and have light in front of you.',
+      );
+      expect(
+        cameraTipFor('seated_heel_raise'),
+        'Keep your head, knees, and both feet in view the whole time. It may '
+        'help to keep the phone low, near the floor, and to have light in '
+        'front of you.',
+      );
     });
 
     test('keeps what was measured apart from what to try', () {

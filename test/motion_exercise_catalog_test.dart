@@ -6,6 +6,7 @@ import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/services/practice_suggestion.dart'
@@ -115,6 +116,21 @@ void main() {
         expect(line, contains(lowest.name), reason: exercise.exerciseId);
         if (lowest == MotionBodyPart.hips) {
           expect(line, isNot(anyOf(contains('knees'), contains('feet'))));
+        }
+      }
+    });
+
+    test('names the same parts on the page and in the report', () {
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+        final String parts = partsInView(exercise);
+        expect(
+          cameraTipFor(exercise.exerciseId),
+          startsWith('Keep $parts in view the whole time.'),
+        );
+        if (exercise.framing case final String framing) {
+          expect(framing, startsWith('Keep $parts in view'));
+        } else {
+          expect(exercise.isMeasurable, isFalse);
         }
       }
     });

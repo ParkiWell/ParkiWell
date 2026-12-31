@@ -227,7 +227,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
   final ExerciseWording wording = wordingFor(comparison.reference.exerciseId);
   final _Prose overview = _Prose();
   final _Prose limits = _Prose();
-  final String viewTip = cameraTipFor(wording.limbs);
+  final String viewTip = cameraTipFor(comparison.reference.exerciseId);
   final String headline;
   final String confidenceReason;
   if (comparison.unseen.isNotEmpty) {

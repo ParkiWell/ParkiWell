@@ -647,7 +647,7 @@ const standingBackLegReachExercise = MotionExerciseDefinition(
   goingOutOther: 'Reach the other leg back',
   comingBack: 'Bring your leg in',
   viewNote: 'Shown from the side.',
-  framing: 'Keep your head, knees, and both feet in view.',
+  framing: 'Keep your head, hips, and both knees in view.',
   setupHint:
       "Face the phone at a slight angle. Leave space behind you and keep your legs in view.",
   minimumRecordingRepetitions: 4,
