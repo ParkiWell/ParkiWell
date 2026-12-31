@@ -41,12 +41,16 @@ class DoseHero extends StatelessWidget {
   final ValueChanged<List<PlannedDose>> onTaken;
   final ValueChanged<List<PlannedDose>> onMore;
 
+  /// See [DoseToRecord.onOpenMedication].
+  final ValueChanged<PlannedDose>? onOpenMedication;
+
   const DoseHero({
     super.key,
     required this.moment,
     required this.day,
     required this.onTaken,
     required this.onMore,
+    this.onOpenMedication,
     this.upNext,
     this.settled,
     this.showName = true,
@@ -99,6 +103,7 @@ class DoseHero extends StatelessWidget {
       showName: showName,
       onTaken: () => onTaken(moment.doses),
       onMore: () => onMore(moment.doses),
+      onOpenMedication: onOpenMedication,
     );
     final mark = settled;
     return HeroSurface(

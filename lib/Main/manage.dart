@@ -9,6 +9,7 @@ import '../Manage/dose_history_screen.dart';
 import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
+import '../Manage/medication_detail_screen.dart';
 import '../Manage/record_dose_sheet.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/symptom_moment.dart';
@@ -229,6 +230,9 @@ class _ManageScreenState extends State<ManageScreen>
                           isPartial: day.unlisted.isNotEmpty,
                           onTaken: _markTaken,
                           onMore: _askAbout,
+                          onOpenMedication: (dose) => _openPage(
+                            MedicationDetailScreen(scheduleId: dose.scheduleId),
+                          ),
                         ),
                 ),
               ),

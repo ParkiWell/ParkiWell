@@ -5,6 +5,7 @@ import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/dose_list.dart';
 import 'package:parkiwell/Manage/dose_mark.dart';
 import 'package:parkiwell/Manage/log.dart';
+import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
@@ -508,6 +509,15 @@ void main() {
     // Far more than it needs, and far less than a screen would take that reads
     // all records again for each row.
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
+  });
+
+  testWidgets('the name in the card opens its medication', (tester) async {
+    addMedication('a', 'Levodopa', times: '00:00');
+    await pumpHealth(tester);
+    await tester.tap(find.text('Levodopa').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(MedicationDetailScreen), findsOneWidget);
+    expect(store.medicationEvents, isEmpty);
   });
 
   testWidgets('a dose as needed does not complete the day', (tester) async {

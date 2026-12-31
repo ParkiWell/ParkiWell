@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
+import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
@@ -84,6 +85,45 @@ void main() {
     await home.tapAndSave(tester, take());
     await waitUntil(tester, () => home.shows('Undo'));
     expect(home.statuses, ['taken']);
+  });
+
+  testWidgets('the name in the card opens its medication', (tester) async {
+    final semantics = tester.ensureSemantics();
+    home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+    home.addMedication('m1', 'Levodopa', '08:00');
+    await home.pump(tester);
+    final name = home.inCard(find.text('Levodopa'));
+    expect(
+      tester.getSemantics(name),
+      isSemantics(
+        label: '8:00\u00A0AM, in 40 minutes\nLevodopa\n1 tablet',
+        hint: 'Opens this medication',
+        isButton: true,
+        isHeader: true,
+        hasTapAction: true,
+      ),
+    );
+    final target = find.ancestor(of: name, matching: find.byType(InkWell));
+    expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48));
+    await tester.tap(home.inCard(find.text('1 tablet')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MedicationDetailScreen>(find.byType(MedicationDetailScreen))
+          .scheduleId,
+      'm1',
+    );
+    expect(home.store.medicationEvents, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('two names in the card open nothing', (tester) async {
+    home.addMedication('m1', 'Levodopa', '08:00');
+    home.addMedication('m2', 'Rasagiline', '08:00');
+    await home.pump(tester);
+    await tester.tap(home.inCard(find.text('Rasagiline')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MedicationDetailScreen), findsNothing);
   });
 
   testWidgets('a dose as needed does not complete the day', (tester) async {

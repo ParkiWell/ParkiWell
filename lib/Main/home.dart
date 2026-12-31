@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../Manage/medication_detail_screen.dart';
 import '../Manage/symptom_moment.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Recovery/open_guided_session.dart';
@@ -465,6 +466,15 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
           onTake: (doses) =>
               unawaited(_answer(doses, DoseMark.taken, onCard: true)),
           onMore: (doses) => unawaited(_openDoses(doses, onCard: true)),
+          onOpenMedication: (dose) {
+            HapticUtils.lightImpact();
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    MedicationDetailScreen(scheduleId: dose.scheduleId),
+              ),
+            );
+          },
           onUndo: () {
             if (receipt != null) unawaited(_undo(receipt));
           },
