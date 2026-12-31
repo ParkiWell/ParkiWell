@@ -507,6 +507,120 @@ void main() {
     handle.dispose();
   });
 
+  group('behind another page', () {
+    /// Opens a page of the app over the session, as a link from an email does.
+    Future<NavigatorState> cover(WidgetTester tester) async {
+      final NavigatorState navigator = tester.state<NavigatorState>(
+        find.byType(Navigator),
+      );
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Account')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      return navigator;
+    }
+
+    Future<void> leaveAndReturn(WidgetTester tester) async {
+      background(tester, AppLifecycleState.paused);
+      await tester.pump();
+      background(tester, AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('the camera stays off while the positioning help is open', (
+      tester,
+    ) async {
+      final List<FakeCaptureDriver> cameras = <FakeCaptureDriver>[];
+      await pumpSession(
+        tester,
+        MotionSessionScreen.exercise(
+          exercise: seatedArmRaiseExercise,
+          library: library,
+          history: history,
+          driverFactory: () {
+            cameras.add(FakeCaptureDriver());
+            return cameras.last;
+          },
+          cueSpeaker: speaker = FakeCueSpeaker(),
+          openHelp: (BuildContext context, _) =>
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Help')),
+                ),
+              ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      ArmRaises(cameras.single).wait(560, wellFramed: false);
+      await tester.pump();
+      await tester.tap(find.text('Positioning help'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Help'), findsOneWidget);
+      expect(cameras.single.isInitialized, isFalse);
+
+      await leaveAndReturn(tester);
+      await leaveAndReturn(tester);
+      expect(find.text('Help'), findsOneWidget);
+      expect(cameras, hasLength(1));
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(cameras, hasLength(2));
+      expect(cameras.last.isInitialized, isTrue);
+      expect(find.text('Stay where you are'), findsNothing);
+      expect(find.byType(MotionLiveLayout), findsOneWidget);
+    });
+
+    testWidgets('a session that has not started waits with its camera off', (
+      tester,
+    ) async {
+      await open(tester);
+      final FakeCaptureDriver first = driver;
+      body.settle();
+      await tester.pump();
+      driver = FakeCaptureDriver();
+      final NavigatorState navigator = await cover(tester);
+      expect(first.isInitialized, isFalse);
+      await leaveAndReturn(tester);
+      expect(driver.isInitialized, isFalse);
+
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(driver.isInitialized, isTrue);
+    });
+
+    testWidgets('a session under way pauses and keeps its count', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      final FakeCaptureDriver first = driver;
+      driver = FakeCaptureDriver();
+      final NavigatorState navigator = await cover(tester);
+      expect(first.disposeCalls, 1);
+      await leaveAndReturn(tester);
+
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Session paused'), findsOneWidget);
+      expect(driver.isInitialized, isFalse);
+      expect(history.entries.single.completedRepetitions, 1);
+    });
+  });
+
   group('recording', () {
     testWidgets('finishes at the target and hands over the recording once', (
       tester,
@@ -772,6 +886,36 @@ void main() {
       expect(speaker.disposed, isTrue);
     });
 
+    testWidgets('a discarded session stays away when the app closes at once', (
+      tester,
+    ) async {
+      await pumpSession(tester, const Text('Before'));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(MaterialPageRoute<void>(builder: (_) => session())),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard session'));
+      await tester.pump();
+      await tester.pump();
+      // The page still slides away.
+      expect(find.byType(MotionSessionScreen), findsOneWidget);
+      background(tester, AppLifecycleState.paused);
+      await tester.pump();
+      background(tester, AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Before'), findsOneWidget);
+      expect(history.entries, isEmpty);
+      expect(logged, isEmpty);
+    });
+
     testWidgets('a broken detector stops the session and keeps the count', (
       tester,
     ) async {
@@ -915,6 +1059,37 @@ void main() {
       );
       expect(find.text('Saved on this device.'), findsOneWidget);
       expect(find.text('Resume session'), findsOneWidget);
+    });
+
+    testWidgets('the camera stays on for someone who has given the sign', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      for (int frame = 0; frame < 160; frame += 1) {
+        driver.emit(emptySample(body.timestampMs));
+        body.timestampMs += 60;
+      }
+      await tester.pump();
+      expect(find.text('Paused'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 117));
+      body.settle();
+      await tester.pump();
+      body.raiseHand();
+      await tester.pump();
+      for (int second = 0; second < 4; second += 1) {
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(MotionCountdownNumber), findsOneWidget);
+      }
+      // Someone who takes the sign back gets the whole two minutes again.
+      await tester.tap(find.text('Wait'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 118));
+      expect(driver.disposeCalls, 0);
+      await tester.pump(const Duration(seconds: 3));
+      expect(driver.disposeCalls, 1);
     });
 
     testWidgets('the pose model rests during a pause', (tester) async {
@@ -1321,8 +1496,13 @@ void main() {
         speaker.spoken.where((String line) => line == SessionLines.endsSoon),
         hasLength(1),
       );
+      driver.stopGate = Completer<void>();
       body.wait(300);
       await tester.pump(const Duration(seconds: 1));
+      // The page and the voice say the same.
+      expect(speaker.spoken.last, SessionLines.ended);
+      expect(headline('Session ended'), findsOneWidget);
+      driver.stopGate!.complete();
       await tester.pumpAndSettle();
       expect(reports.all, hasLength(1));
     });

@@ -82,7 +82,7 @@ class MotionTutorialScreen extends StatefulWidget {
 }
 
 class _MotionTutorialScreenState extends State<MotionTutorialScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, CameraPage {
   static const int _countdownFrom = 5;
 
   /// How long the result of a step stays before the headline says how to go on.
@@ -156,6 +156,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_showCameraOff);
 
   bool get _onlyPosition => widget.positionFor != null;
+
+  /// Whether the camera runs or is about to.
+  bool get _isFilming =>
+      _usesCamera && (_page == _Page.live || _page == _Page.opening);
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -209,14 +213,18 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      if (_usesCamera && (_page == _Page.live || _page == _Page.opening)) {
-        _showCameraOff();
-      }
+      if (_isFilming) _showCameraOff();
     } else if (state == AppLifecycleState.resumed &&
         _page == _Page.problem &&
+        isInFront &&
         (_problem?.offersSettings ?? false)) {
       unawaited(_openCamera());
     }
+  }
+
+  @override
+  void onCoverChanged({required bool isCovered}) {
+    if (isCovered && _isFilming) _showCameraOff();
   }
 
   // The camera.
@@ -396,9 +404,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (_step != _Step.pause) {
       _enter(_Step.pause);
     }
-    _voice.stop();
+    _stop();
     setState(() => _page = _Page.paused);
-    _syncCamera();
   }
 
   void _finish() {
@@ -427,6 +434,11 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       return;
     }
     if (!_isDone) {
+      // Someone who left the picture before the movement began goes on with it
+      // once they are back. This reports a change of its own.
+      if (_step == _Step.movement && _controller.isPaused) {
+        if (_controller.resume()) return;
+      }
       if (_step == _Step.position && _controller.isSettled) _finishStep();
       if (_step == _Step.movement) {
         final FigurePhase half = _controller.live.half;

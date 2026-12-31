@@ -61,6 +61,7 @@ class MotionSessionFacts {
     required this.isSaved,
     required this.lostVideo,
     required this.pausedTooLong,
+    required this.isCompleted,
     required this.problem,
     required this.isSpeechOn,
   });
@@ -102,6 +103,10 @@ class MotionSessionFacts {
   /// Whether a recording was deleted because the camera turned off.
   final bool lostVideo;
   final bool pausedTooLong;
+
+  /// Whether the last repetition ended the session, and not a time limit or
+  /// the person.
+  final bool isCompleted;
   final MotionProblem? problem;
   final bool isSpeechOn;
 }
@@ -344,12 +349,11 @@ class MotionSessionView extends StatelessWidget {
         return const MotionMessage('Get ready');
       case MotionSessionStage.finishing:
         return MotionMessage(
-          controller.phase == MotionRoutinePhase.complete &&
-                  !controller.endedEarly
-              ? facts.isExercise
-                    ? 'Exercise completed'
-                    : 'Routine completed'
-              : 'Session ended',
+          !facts.isCompleted
+              ? 'Session ended'
+              : facts.isExercise
+              ? 'Exercise completed'
+              : 'Routine completed',
         );
       case MotionSessionStage.moving:
         return liveMessage(controller);

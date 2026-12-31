@@ -125,7 +125,7 @@ class MotionSessionScreen extends StatefulWidget {
 }
 
 class _MotionSessionScreenState extends State<MotionSessionScreen>
-    with WidgetsBindingObserver, OpenWorkPage {
+    with WidgetsBindingObserver, OpenWorkPage, CameraPage {
   /// Seconds from a sign to the first movement. The engine measures the
   /// starting position during them.
   static const int _countdownFrom = 5;
@@ -176,6 +176,12 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   MotionSessionStage _currentStage = MotionSessionStage.opening;
   bool _isAsking = false;
+
+  /// Whether the positioning help is open, which has a camera of its own.
+  bool _isHelping = false;
+
+  /// Whether the exercise or the routine reached its end with a repetition.
+  bool _isCompleted = false;
 
   MotionSessionStage get _stage => _currentStage;
   set _stage(MotionSessionStage stage) {
@@ -317,12 +323,28 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _suspend();
       return;
     }
-    if (state != AppLifecycleState.resumed) return;
-    // A session under way waits for the person to turn the camera back on.
-    // Before it has started, or after a trip to the phone's settings, there
-    // is nothing to protect and one tap less is needed.
-    if ((_stage == MotionSessionStage.paused && !_controller.isStarted) ||
-        (_stage == MotionSessionStage.error && _problem!.offersSettings)) {
+    // Behind another page the camera stays off until that page closes.
+    if (state != AppLifecycleState.resumed || !(isInFront || _asking)) return;
+    // A trip to the phone's settings can have solved the problem.
+    if (_stage == MotionSessionStage.error && _problem!.offersSettings) {
+      unawaited(_openCamera());
+    } else {
+      _reopen();
+    }
+  }
+
+  @override
+  void onCoverChanged({required bool isCovered}) {
+    // The questions and the help pause the session themselves.
+    if (_asking || _isHelping) return;
+    isCovered ? _suspend() : _reopen();
+  }
+
+  /// Opens the camera again before the first exercise has started, where there
+  /// is nothing to protect. A session under way waits for the person to turn it
+  /// back on.
+  void _reopen() {
+    if (_stage == MotionSessionStage.paused && !_controller.isStarted) {
       unawaited(_openCamera());
     }
   }
@@ -777,6 +799,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   void _wait() {
     _stopSeconds();
+    _limitPause();
     _startsWhenPlaced = false;
     _wantsToWait = true;
     _voice.stop();
@@ -786,6 +809,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   void _countDown() {
     _stopSeconds();
+    // The person is here and has given the sign, so the camera has a use.
+    _pauseTimer?.cancel();
     _stage = MotionSessionStage.countdown;
     _offersAutoStart = false;
     _secondsLeft = _countdownFrom;
@@ -808,7 +833,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// The person left their position before the exercise began. A tap on "Start"
   /// still counts, and a raised hand has to be given again.
   void _leavePosition() {
-    if (_stage == MotionSessionStage.countdown) _voice.stop();
+    if (_stage == MotionSessionStage.countdown) {
+      _voice.stop();
+      _limitPause();
+    }
     _stopSeconds();
     _stage = MotionSessionStage.placing;
   }
@@ -878,17 +906,18 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _stopForNow();
     _pauseTimer?.cancel();
     setState(() => _stage = MotionSessionStage.opening);
-    // The help has a camera of its own.
+    _isHelping = true;
     await _camera.turnOff();
     if (!mounted) return;
     await widget.openHelp(context, _exercise);
+    _isHelping = false;
     if (mounted) unawaited(_openCamera());
   }
 
   // The end of a session.
 
   void _enterFinishing({required bool lastWasCounted}) {
-    final bool isDone =
+    _isCompleted =
         lastWasCounted &&
         !_controller.endedEarly &&
         _controller.phase == MotionRoutinePhase.complete;
@@ -897,7 +926,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _forgetStart();
     _voice.forgetGuidance();
     final int last = _controller.completedRepetitions;
-    if (!isDone) {
+    if (!_isCompleted) {
       _voice.say(SessionLines.ended);
     } else if (_isExercise) {
       _voice.sayNext(completedLine(last));
@@ -1136,6 +1165,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
           isSaved: _keeper.hasKept(_controller.repSerial),
           lostVideo: _lostVideo,
           pausedTooLong: _pausedTooLong,
+          isCompleted: _isCompleted,
           problem: _problem,
           isSpeechOn: _preferences.speechEnabled,
         ),
