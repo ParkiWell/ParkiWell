@@ -260,7 +260,7 @@ void main() {
         '1 capsule',
         reason: 'the page at $scale: $page',
       );
-      final options = find.text('Taken earlier or skipped');
+      final options = find.text('Other options');
       await tester.ensureVisible(options);
       await tester.pumpAndSettle();
       await tapAndSettle(tester, options);
@@ -286,7 +286,7 @@ void main() {
       textScale: largestText,
     );
     await tester.pumpAndSettle();
-    final options = find.text('Taken earlier or skipped');
+    final options = find.text('Other options');
     await tester.ensureVisible(options);
     await tester.pumpAndSettle();
     await tapAndSettle(tester, options);

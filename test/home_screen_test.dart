@@ -187,7 +187,7 @@ void main() {
     expect(home.inCard(find.text('Rasagiline')), findsOneWidget);
     expect(home.inCard(find.text('Levodopa')), findsNothing);
     expect(find.semantics.byLabel('Mark as taken'), findsOne);
-    expect(find.semantics.byLabel('Taken earlier or skipped'), findsOne);
+    expect(find.semantics.byLabel('Other options for Rasagiline'), findsOne);
     handle.dispose();
   });
 
@@ -326,8 +326,8 @@ void main() {
       home.inCard(find.text('Scheduled for 8:00\u00A0AM')),
       findsOneWidget,
     );
-    expect(home.inCard(find.text('Not recorded')), findsOneWidget);
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    expect(home.inCard(find.text('Not recorded yet')), findsOneWidget);
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Mark as taken at 8:00\u00A0AM'));
     await waitUntil(tester, () => home.store.medicationEvents.isNotEmpty);
@@ -346,7 +346,7 @@ void main() {
     home.now = DateTime(2026, 12, 23, 10);
     home.addMedication('m1', 'Levodopa', '08:00');
     await home.pump(tester);
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Mark as skipped'));
     await waitUntil(tester, () => home.shows('Undo'));
@@ -378,7 +378,7 @@ void main() {
     home.addMedication('m2', 'Rasagiline', '08:00');
     await home.pump(tester);
 
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
     // The sheet lists both, and this leaves one of them out.
     await tester.tap(find.text('Levodopa').last);
@@ -553,7 +553,7 @@ void main() {
         dark: dark,
         reduceMotion: true,
       );
-      const last = 'Choose what Home shows first';
+      const last = 'Speech practice';
       for (var i = 0; i < 60 && !home.shows(last); i++) {
         await tester.drag(find.byType(PageScroll), const Offset(0, -420));
         await tester.pump(const Duration(milliseconds: 60));

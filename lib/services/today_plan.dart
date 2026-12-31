@@ -280,7 +280,7 @@ class NextDoseToday extends MedicationSlot {
   const NextDoseToday(this.next, {required this.recorded, required this.total});
 }
 
-/// Every dose of today has a record.
+/// Every dose that the app lists for today has a record.
 class DosesComplete extends MedicationSlot {
   /// This and [skipped] are zero when the records belong to another day or
   /// another medication.
@@ -288,26 +288,33 @@ class DosesComplete extends MedicationSlot {
   final int skipped;
   final LaterDose? next;
 
+  /// See [TodayPlan.unlisted].
+  final bool isPartial;
+
   const DosesComplete({
     required this.taken,
     required this.skipped,
     required this.next,
+    required this.isPartial,
   });
 }
 
-/// The person has medications, and none of them is scheduled for today.
+/// The person has medications, and the app lists no dose of them for today.
 class NoDosesToday extends MedicationSlot {
   final LaterDose? next;
 
-  const NoDosesToday(this.next);
+  /// See [TodayPlan.unlisted].
+  final bool isPartial;
+
+  const NoDosesToday(this.next, {required this.isPartial});
 }
 
+/// The person has no medications, or has stopped all of them.
 class NoMedications extends MedicationSlot {
-  /// True for a card, and false for one row. The card is for a person who has
-  /// recorded nothing yet, unless another area comes first for them.
-  final bool isCard;
+  /// True when there is one that the person has stopped.
+  final bool hasInactive;
 
-  const NoMedications({required this.isCard});
+  const NoMedications({required this.hasInactive});
 }
 
 /// The records of one day, joined with the medication schedule.
@@ -337,8 +344,16 @@ class TodayPlan {
   /// another day or another medication. It is then not in [doses].
   final bool isRecordedElsewhere;
 
+  /// The medications whose schedule has a time of [day] that was over before they
+  /// were added. The app lists no dose for it, and the person may have taken it.
+  /// Nothing may therefore say that all doses of the day are recorded.
+  final Set<String> unlisted;
+
   /// False when the person has none, or has stopped all of them.
   final bool hasMedications;
+
+  /// True when there is a medication that the person has stopped.
+  final bool hasInactive;
 
   /// False for a person who has recorded nothing so far.
   final bool hasHistory;
@@ -354,7 +369,9 @@ class TodayPlan {
     required this.doseWeek,
     required this.nextLaterDose,
     required this.isRecordedElsewhere,
+    required this.unlisted,
     required this.hasMedications,
+    required this.hasInactive,
     required this.hasHistory,
     required this.priorities,
   });
@@ -406,9 +423,18 @@ class TodayPlan {
         .dosesOn(day)
         .where((dose) => !dose.isOpen || !stopped.contains(dose.scheduleId));
     final yesterday = _addDays(today, -1);
+    final asked = [...askedOn(today)];
+    final listed = {for (final dose in asked) dose.key};
     return TodayPlan(
       day: today,
-      doses: [...askedOn(today)],
+      doses: asked,
+      unlisted: {
+        for (final dose in book.openWithTimeOn(today))
+          if (!stopped.contains(dose.scheduleId) &&
+              !dose.slot!.isAfter(now) &&
+              !listed.contains(dose.key))
+            dose.scheduleId,
+      },
       lateYesterday: [
         for (final dose in askedOn(yesterday))
           if (dose.slot != null && today.difference(dose.slot!) <= carryOver)
@@ -433,6 +459,7 @@ class TodayPlan {
       hasMedications: schedule.any(
         (entry) => entry.isNotEmpty && !MedicationRow(entry).isStopped,
       ),
+      hasInactive: stopped.isNotEmpty,
       hasHistory:
           symptoms.isNotEmpty ||
           recoverySessions.isNotEmpty ||
@@ -506,21 +533,16 @@ class TodayPlan {
               total: doses.length,
             );
     }
-    if (!hasMedications) {
-      final first = priorities.first;
-      return NoMedications(
-        isCard:
-            !hasHistory && (first == null || first == CareFocus.medications),
-      );
-    }
+    if (!hasMedications) return NoMedications(hasInactive: hasInactive);
     if (recorded.isEmpty && !isRecordedElsewhere) {
-      return NoDosesToday(nextLaterDose);
+      return NoDosesToday(nextLaterDose, isPartial: unlisted.isNotEmpty);
     }
     final taken = recorded.where((dose) => dose.record!.taken).length;
     return DosesComplete(
       taken: taken,
       skipped: recorded.length - taken,
       next: nextLaterDose,
+      isPartial: unlisted.isNotEmpty,
     );
   }
 

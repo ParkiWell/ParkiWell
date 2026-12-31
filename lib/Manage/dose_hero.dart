@@ -29,9 +29,15 @@ class DoseHero extends StatelessWidget {
   final DoseMark? settled;
   final bool showName;
 
+  /// See [DoseToRecord.isCompact].
+  final bool isCompact;
+
   /// True when the doses of today belong to records of another medication or
   /// another time, so that [day] is empty although they are recorded.
   final bool isRecordedElsewhere;
+
+  /// True when a dose of today can be missing in [day], see `TodayPlan.unlisted`.
+  final bool isPartial;
   final ValueChanged<List<PlannedDose>> onTaken;
   final ValueChanged<List<PlannedDose>> onMore;
 
@@ -44,7 +50,9 @@ class DoseHero extends StatelessWidget {
     this.upNext,
     this.settled,
     this.showName = true,
+    this.isCompact = false,
     this.isRecordedElsewhere = false,
+    this.isPartial = false,
   });
 
   @override
@@ -75,14 +83,19 @@ class DoseHero extends StatelessWidget {
   }
 
   Widget _buildMoment(BuildContext context, DoseMoment moment) {
+    final now = DateTime.now();
+    final compact = isCompact && DoseToRecord.fitsCompact(moment.doses);
     final body = DoseToRecord(
       doses: moment.doses,
+      isCompact: compact,
       timing: (style) => WholeWordText(
-        doseTiming(context, moment.slot, DateTime.now()),
+        doseTiming(context, moment.slot, now, isShort: compact),
         // One line of large text needs no room between lines.
         style: usesLargeText(context) ? style?.copyWith(height: 1.2) : style,
       ),
-      isNotRecorded: moment.phase != DosePhase.due,
+      status: moment.phase == DosePhase.due
+          ? null
+          : doseStatus(context, moment.doses.first, now),
       showName: showName,
       onTaken: () => onTaken(moment.doses),
       onMore: () => onMore(moment.doses),
@@ -90,14 +103,7 @@ class DoseHero extends StatelessWidget {
     final mark = settled;
     return HeroSurface(
       seed: 1.3,
-      padding: usesLargeText(context)
-          ? const EdgeInsets.all(AppSpace.s4)
-          : const EdgeInsets.fromLTRB(
-              AppSpace.card,
-              AppSpace.s6,
-              AppSpace.card,
-              AppSpace.s4,
-            ),
+      padding: DoseToRecord.paddingOf(context, isCompact: compact),
       child: mark == null
           ? body
           // The confirmation takes the exact place of the content it confirms,
@@ -129,9 +135,11 @@ class DoseHero extends StatelessWidget {
       title: later != null
           ? 'Next dose today at ${clockTime(context, later.slot!)}'
           : isComplete
-          ? "All of today's doses are recorded"
+          ? completeDayLabel(isPartial: isPartial)
           : isFirst
           ? firstDoseLabel(context, following!, DateTime.now())
+          : isPartial
+          ? completeDayLabel(isPartial: true)
           : 'No doses scheduled today',
       lines: [
         if (later != null && showName) doseNames(later.doses),

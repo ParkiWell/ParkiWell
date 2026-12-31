@@ -9,6 +9,7 @@ import '../Manage/dose_history_screen.dart';
 import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
+import '../Manage/record_dose_sheet.dart';
 import '../Manage/record_doses.dart';
 import '../Manage/symptom_moment.dart';
 import '../Manage/symptom_shortcuts.dart';
@@ -36,6 +37,8 @@ import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/page_scroll.dart' show bringIntoView;
 import '../widgets/reveal.dart';
+import '../widgets/settle_touches.dart';
+import '../widgets/smooth_size.dart';
 import '../widgets/status_card.dart';
 import '../widgets/updates_while_shown.dart';
 
@@ -68,7 +71,9 @@ class _ManageScreenState extends State<ManageScreen>
   bool _hasDoseRecords = false;
   List<SymptomMoment> _recent = const [];
 
-  /// The heading above the newest symptoms.
+  /// The headings above the doses of today and the newest symptoms. A new record
+  /// is brought into view below them.
+  final GlobalKey _today = GlobalKey();
   final GlobalKey _newest = GlobalKey();
 
   /// The entries for the chart. They are read when the chart is first built,
@@ -150,6 +155,12 @@ class _ManageScreenState extends State<ManageScreen>
   void _markTaken(List<PlannedDose> doses) =>
       recordDoses(context, recorder, doses, DoseMark.taken);
 
+  Future<void> _recordAnyDose() async {
+    if (await recordAnyDose(context, recorder)) {
+      bringIntoView(() => _today.currentContext);
+    }
+  }
+
   void _askAbout(List<PlannedDose> doses) => askAboutDoses(
     context,
     recorder,
@@ -196,17 +207,29 @@ class _ManageScreenState extends State<ManageScreen>
     final inUse = _medications.where((entry) => !entry.isStopped).length;
     final stopped = _medications.length - inUse;
     final repeated = repeatedNames(_medications);
+    final current = moment;
+    // The list below names a dose that comes later today.
+    final showsCard = current == null || current.isWaiting || settled != null;
     return [
-      Reveal(
-        child: inUse == 0 && day.doses.isEmpty
-            ? _buildFirstMedication(stopped)
-            : DoseHero(
-                moment: moment,
-                settled: settled,
-                day: day,
-                upNext: _upNext,
-                onTaken: _markTaken,
-                onMore: _askAbout,
+      SmoothSize(
+        child: !showsCard
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.section),
+                child: Reveal(
+                  child: inUse == 0 && day.doses.isEmpty
+                      ? _buildFirstMedication(stopped)
+                      : DoseHero(
+                          moment: current,
+                          settled: settled,
+                          day: day,
+                          upNext: _upNext,
+                          isCompact: true,
+                          isPartial: day.unlisted.isNotEmpty,
+                          onTaken: _markTaken,
+                          onMore: _askAbout,
+                        ),
+                ),
               ),
       ),
       if (inUse > 0)
@@ -214,15 +237,18 @@ class _ManageScreenState extends State<ManageScreen>
           builder: (context, reminders) =>
               reminders?.state == ReminderState.blocked
               ? const Padding(
-                  padding: EdgeInsets.only(top: AppSpace.s4),
+                  padding: EdgeInsets.only(bottom: AppSpace.section),
                   child: BlockedRemindersNotice(),
                 )
               : const SizedBox.shrink(),
         ),
-      _buildToday(context),
+      // The rows move up when the card goes.
+      if (inUse > 0 || day.doses.isNotEmpty)
+        SettleTouches(trigger: showsCard, child: _buildToday(context)),
       // Before the first medication, the card above is the only way on.
       if (_medications.isNotEmpty || _hasDoseRecords) ...[
-        const SizedBox(height: AppSpace.section),
+        if (inUse > 0 || day.doses.isNotEmpty)
+          const SizedBox(height: AppSpace.section),
         GroupedSection(
           children: [
             if (_medications.isNotEmpty)
@@ -230,9 +256,8 @@ class _ManageScreenState extends State<ManageScreen>
                 title: 'Medications and schedules',
                 subtitle: [
                   [
-                    if (inUse > 0)
-                      inUse == 1 ? '1 medication' : '$inUse medications',
-                    if (stopped > 0) '$stopped stopped',
+                    if (inUse > 0) counted(inUse, 'medication'),
+                    if (stopped > 0) '$stopped inactive',
                   ].join(', '),
                   if (repeated.isNotEmpty)
                     '${joinWords(repeated)} '
@@ -241,17 +266,12 @@ class _ManageScreenState extends State<ManageScreen>
                 ].join('\n'),
                 onTap: () => _open('/scheduleScreen'),
               ),
-            if (inUse > 0)
-              GroupedRow(
-                title: 'Add a medication',
-                onTap: () => _open('/editScheduleScreen'),
-              ),
             GroupedRow(
               title: 'Dose history',
               onTap: () => _openPage(const DoseHistoryScreen()),
             ),
-            _summaryRow(),
             const RemindersRow(),
+            _summaryRow(),
           ],
         ),
       ],
@@ -259,15 +279,21 @@ class _ManageScreenState extends State<ManageScreen>
         const SizedBox(height: AppSpace.section),
         const SectionHeading(title: "This week's doses"),
         const SizedBox(height: AppSpace.s2),
-        DoseDaysChart(days: day.week, now: DateTime.now()),
+        DoseDaysChart(
+          days: day.week,
+          now: DateTime.now(),
+          onOpenDay: (day) => _openPage(DoseHistoryScreen(day: day)),
+        ),
       ],
     ];
   }
 
   Widget _buildFirstMedication(int stopped) => StatusCard(
-    title: stopped == 0 ? 'No medications added' : 'No medications in use',
-    lines: const [
-      'Your scheduled doses will appear here so you can record them.',
+    title: stopped == 0 ? 'No medications yet' : 'No active medications',
+    lines: [
+      stopped == 0
+          ? 'Add your medications to start tracking your daily doses.'
+          : "Add a medication, or resume tracking one you've used before.",
     ],
     icon: usesLargeText(context) ? null : AppIcons.medication,
     leadsWithActions: true,
@@ -291,7 +317,6 @@ class _ManageScreenState extends State<ManageScreen>
       for (final dose in doses)
         if (!onCard.contains(dose.key)) dose,
     ];
-    if (others.isEmpty) return const SizedBox.shrink();
     final folded = !_showWholeDay && others.length > _dosesShown + 1;
     final before = doses
         .take(_firstDose)
@@ -307,14 +332,20 @@ class _ManageScreenState extends State<ManageScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: AppSpace.section),
         SectionHeading(
+          key: _today,
           title: "Today's medications",
           // The card gives the counts once the day is complete.
-          description: day.isComplete
+          description: doses.isEmpty || day.isComplete
               ? null
-              : '${day.takenCount + day.skippedCount} of ${doses.length} '
-                    'doses recorded',
+              : '${day.takenCount + day.skippedCount} of '
+                    '${counted(doses.length, 'dose')} recorded',
+          action: TextActionButton(
+            text: usesLargeText(context) ? 'Add a medication' : 'Add',
+            semanticLabel: 'Add a medication',
+            icon: AppIcons.add,
+            onPressed: () => _open('/editScheduleScreen'),
+          ),
         ),
         const SizedBox(height: AppSpace.heading),
         DoseList(
@@ -334,6 +365,7 @@ class _ManageScreenState extends State<ManageScreen>
                   setState(() => _showWholeDay = true);
                 },
               ),
+            GroupedRow(title: 'Record a dose', onTap: _recordAnyDose),
           ],
           onTaken: (dose) => _markTaken([dose]),
           onOpen: (dose) => _askAbout([dose]),
@@ -383,7 +415,7 @@ class _ManageScreenState extends State<ManageScreen>
       if (_recent.isEmpty)
         const EmptyState(
           title: 'No symptom entries yet',
-          body: 'Your recorded symptoms and their trends will appear here.',
+          body: 'Log a symptom to start building your history.',
         )
       else ...[
         SectionHeading(
