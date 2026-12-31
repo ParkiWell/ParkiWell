@@ -197,13 +197,14 @@ class _BackupPageState extends State<BackupPage> {
       if (account.saveFailed)
         export()
       else if (account.isGuest) ...[
+        export(isOutlined: account.unopened),
         // An account does not help with records that can't be opened.
         if (account.accountsAvailable && !account.unopened)
           button(
             'Create an account',
             () => openSettingsPage<bool>(context, const AccountScreen()),
+            isOutlined: true,
           ),
-        export(isOutlined: account.accountsAvailable || account.unopened),
       ] else if (account.deletion == DeletionState.gone)
         button('Continue without an account', _leaveAccount)
       else if (!account.signedIn)
