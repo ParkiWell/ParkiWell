@@ -739,6 +739,16 @@ final class _ReportBuilder {
     return count == 0 ? 0 : total / count;
   }
 
+  /// Whether one side did the typical repetition alone in an exercise for both.
+  /// The range is then a mean of both sides, so it cannot show whether the side
+  /// that moved should go farther.
+  bool get _isOneSided =>
+      2 *
+          reps
+              .where((RepetitionComparison rep) => _onlySide(rep) != null)
+              .length >=
+      reps.length;
+
   /// Repeated same-side movement in an exercise that switches sides.
   bool get _onlyOneDirection {
     final Set<String> seen = <String>{
@@ -1123,7 +1133,7 @@ final class _ReportBuilder {
     }
 
     void size() {
-      if (range < _shortRange + 0.05 && !_isUsualRange) {
+      if (range < _shortRange + 0.05 && !_isUsualRange && !_isOneSided) {
         if (comparison.reachesReferenceTop) {
           add(
             'start_position',

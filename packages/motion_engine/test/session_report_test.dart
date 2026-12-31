@@ -296,6 +296,9 @@ void main() {
     final SessionReport report =
         _report(_sessions['one arm']!.$1, _sessions['one arm']!.$2);
     expect(report.repetitions, hasLength(3));
+    // The arm that moved went all the way, so nothing asks for more range.
+    expect(report.suggestion?.code, isNot('range'));
+    expect(report.suggestion?.code, isNot('start_position'));
     expect(
       sidesSentence(armRaise, leftDeg: 76, rightDeg: 3),
       'In this session, your left arm did the movement, and your right arm '
