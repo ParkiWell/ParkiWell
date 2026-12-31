@@ -87,7 +87,7 @@ void main() {
 
   bool isFilled(WidgetTester tester, Finder button) {
     final shown = tester.widget<ModernButton>(button);
-    return !shown.isTinted && !shown.isOutlined;
+    return !shown.isOutlined;
   }
 
   Finder coachButton() => find

@@ -147,8 +147,8 @@ class FilterPill extends StatelessWidget {
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: colors.border, width: 1.2),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+          side: BorderSide(color: colors.border, width: AppEdge.control),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -101,12 +101,11 @@ void main() {
 
     final hero = tester.getRect(find.byType(MedicationCard));
     final title = tester.getRect(
-      find.descendant(of: find.byType(AppTopBar), matching: find.byType(Text)),
+      find.descendant(of: find.byType(TabTitle), matching: find.byType(Text)),
     );
     // The content column is 720 wide and centred, so it spans 156 to 876.
     expect(hero.center.dx, closeTo(516, 1));
     expect(title.left, closeTo(156 + 20, 1));
-    // The title bar keeps its own height and does not push the body down.
     expect(hero.top, lessThan(900));
     expect(find.text('Log a symptom').hitTestable(), findsOneWidget);
   });
@@ -351,7 +350,7 @@ void main() {
     final button = tester.getRect(find.byType(ModernButton));
     expect(button.bottom, lessThanOrEqualTo(667 - 291));
     expect(field.bottom, lessThanOrEqualTo(button.top));
-    expect(field.top, greaterThanOrEqualTo(kAppTopBarHeight + kTopFadeExtent));
+    expect(field.top, greaterThanOrEqualTo(kAppTopBarHeight + kTopBarGap));
   });
 
   testWidgets('the storage warning leaves room for the page', (tester) async {

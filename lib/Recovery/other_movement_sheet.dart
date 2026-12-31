@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../widgets/app_feedback.dart' show FieldError;
-import '../widgets/choice_pill.dart';
+import '../widgets/choice_tile.dart';
 import '../services/app_logger.dart';
 import '../services/practice_week.dart';
 import '../singleton.dart';
@@ -158,12 +158,12 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
             ),
             if (_error case final error?) FieldError(error),
             const SizedBox(height: AppSpace.s3),
-            Wrap(
-              spacing: AppSpace.s2,
-              runSpacing: AppSpace.s2,
+            ChoiceGrid(
+              columns: 2,
+              minCellWidth: 120,
               children: [
                 for (final name in _names)
-                  ChoicePill(
+                  ChoiceTile(
                     label: name,
                     selected: _name.text.trim() == name,
                     onTap: () => _use(name),

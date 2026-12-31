@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -94,6 +96,7 @@ class PageScroll extends StatelessWidget {
                 ? slivers.single
                 : SliverMainAxisGroup(slivers: slivers),
           ),
+        if (ScrollsPast._of(context) case final past?) _FillsScreen(past),
         if (dock != null)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
@@ -105,6 +108,63 @@ class PageScroll extends StatelessWidget {
             sliver: SliverToBoxAdapter(child: dock),
           ),
       ],
+    );
+  }
+}
+
+/// Lets the [PageScroll] below it scroll by [height] at least, however short its
+/// content is, so that a title of this height can always scroll away.
+class ScrollsPast extends InheritedWidget {
+  const ScrollsPast({super.key, required this.height, required super.child});
+
+  final double height;
+
+  static double? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ScrollsPast>()?.height;
+
+  @override
+  bool updateShouldNotify(ScrollsPast oldWidget) => oldWidget.height != height;
+}
+
+/// Empty space after a short page. It ends [past] below the screen.
+class _FillsScreen extends LeafRenderObjectWidget {
+  const _FillsScreen(this.past);
+
+  final double past;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFillsScreen(past);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderFillsScreen renderObject,
+  ) => renderObject.past = past;
+}
+
+class _RenderFillsScreen extends RenderSliver {
+  _RenderFillsScreen(this._past);
+
+  double _past;
+  set past(double value) {
+    if (value == _past) return;
+    _past = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final space = math.max(
+      0.0,
+      constraints.viewportMainAxisExtent +
+          _past -
+          constraints.precedingScrollExtent,
+    );
+    geometry = SliverGeometry(
+      scrollExtent: space,
+      paintExtent: calculatePaintOffset(constraints, from: 0, to: space),
+      maxPaintExtent: space,
     );
   }
 }

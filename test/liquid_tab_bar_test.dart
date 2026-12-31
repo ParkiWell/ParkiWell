@@ -84,7 +84,9 @@ void main() {
     );
   }
 
-  testWidgets('a tap selects one tab once', (tester) async {
+  testWidgets('a tap reports its tab, also when that tab is open', (
+    tester,
+  ) async {
     await pumpBar(tester);
     await tester.tap(find.text('Health'));
     await tester.pumpAndSettle();
@@ -92,7 +94,7 @@ void main() {
 
     await tester.tap(find.text('Health'));
     await tester.pumpAndSettle();
-    expect(selected, [1], reason: 'the open tab does not reload');
+    expect(selected, [1, 1], reason: 'the page returns to its top');
   });
 
   testWidgets('a finger that slides opens the tab where it lifts', (

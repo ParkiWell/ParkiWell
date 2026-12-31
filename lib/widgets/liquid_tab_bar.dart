@@ -40,6 +40,8 @@ class LiquidTab {
 class LiquidTabBar extends StatefulWidget {
   final List<LiquidTab> tabs;
   final int currentIndex;
+
+  /// Also called for a tap on the current tab.
   final ValueChanged<int> onSelected;
 
   /// Keys for the tab items, used as targets by the guided tour.
@@ -210,8 +212,7 @@ class _LiquidTabBarState extends State<LiquidTabBar>
   }
 
   void _select(int index) {
-    if (index == widget.currentIndex) return;
-    HapticUtils.selectionClick();
+    if (index != widget.currentIndex) HapticUtils.selectionClick();
     widget.onSelected(index);
   }
 
