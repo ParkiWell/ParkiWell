@@ -616,12 +616,14 @@ class Singleton extends ChangeNotifier {
     String details,
     String days, {
     String doseTimes = '',
+    String? id,
     DateTime? now,
   }) => _changes.saveSchedule(
     medName,
     details,
     days,
     doseTimes: doseTimes,
+    id: id,
     now: now,
   );
 
