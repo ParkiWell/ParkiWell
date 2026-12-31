@@ -324,8 +324,8 @@ class _MotionReportPageState extends State<MotionReportPage> {
   /// range needs a word on why it asks for no more.
   String get _advice => switch (_findings.focus) {
     null =>
-      'No suggestions this time. Keep doing it the way you did today, as long '
-          'as it feels comfortable.',
+      'No specific suggestions this time. Stay with a range and pace that '
+          'feel comfortable.',
     ReportFocus(code: 'range', :final String tip) =>
       "$tip A small increase is enough. You don't need to match the guide's "
           'full range.',

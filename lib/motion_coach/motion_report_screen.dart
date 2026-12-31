@@ -466,7 +466,7 @@ class StoredMotionReportScreen extends StatelessWidget {
         onPractice: exercise == null
             ? null
             : () => practiceAgain(context, exercise, history: history),
-        caption: "Videos aren't kept, so this report has none.",
+        caption: "Videos aren't saved, so this report doesn't include one.",
         onDelete: () async {
           final bool deleted = await confirmDeleteReport(
             context,

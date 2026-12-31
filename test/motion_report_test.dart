@@ -781,6 +781,29 @@ void main() {
     });
   });
 
+  test('advice about the camera fits a helper and exercises of the feet', () {
+    expect(
+      framingAdvice(
+        MotionFramingStatus.multiplePeople,
+        motionExerciseById(_armRaise),
+      ),
+      'Someone else appeared in the video. If someone is helping you, ask them '
+      'to stand beside you. Otherwise, try to be the only person in view.',
+    );
+    // More distance would make the feet too small to measure.
+    expect(
+      framingAdvice(MotionFramingStatus.showLowerBody, seatedHeelRaiseExercise),
+      'Your legs and feet were out of view. Tilt the phone down slightly.',
+    );
+    expect(
+      framingAdvice(
+        MotionFramingStatus.showLowerBody,
+        standingKneeFlexionExercise,
+      ),
+      contains('Move the phone farther away'),
+    );
+  });
+
   group('repetitions that were counted live', () {
     void expectKept(int repetitions, MotionStepStatus status) {
       final MotionSessionRecord record = history.entries.single;
@@ -1039,8 +1062,8 @@ void main() {
     expect((await focusWith(usual: 45))?.code, isNot('range'));
     expect(
       find.text(
-        'Your range of motion was similar to your last 3 sessions of arm '
-        'raises.',
+        'Your range of motion was about the same as in your last 3 sessions of '
+        'arm raises.',
       ),
       findsOneWidget,
     );
