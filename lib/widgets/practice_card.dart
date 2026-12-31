@@ -133,13 +133,13 @@ class _PracticeCardState extends State<PracticeCard> {
                     children: [
                       if (doneToday != null)
                         Text(
-                          'Done today: $doneToday',
+                          'Completed today: $doneToday',
                           style: textTheme.bodyMedium,
                         ),
                       if (widget.intro case final intro?)
                         Text(intro, style: textTheme.bodyMedium),
                       if (widget.next case final next?) ...[
-                        Text('Next: $next', style: textTheme.titleSmall),
+                        Text(_suggestion(next), style: textTheme.titleSmall),
                         if (doneToday == null && widget.facts.isNotEmpty)
                           MetadataLine(widget.facts),
                       ],
@@ -188,7 +188,10 @@ class _PracticeCardState extends State<PracticeCard> {
             if (widget.intro case final intro?)
               WholeWordText(intro, style: textTheme.bodyMedium),
             if (widget.doneToday case final done?)
-              WholeWordText('Done today: $done', style: textTheme.bodyMedium),
+              WholeWordText(
+                'Completed today: $done',
+                style: textTheme.bodyMedium,
+              ),
             if (widget.reason case final reason?)
               WholeWordText(reason, style: textTheme.bodyMedium),
           ],
@@ -204,6 +207,11 @@ class _PracticeCardState extends State<PracticeCard> {
       ],
     ];
   }
+
+  /// Nothing comes "next" for someone who has not started, so the card with an
+  /// [PracticeCard.intro] names a place to begin.
+  String _suggestion(String next) =>
+      widget.intro == null ? 'Suggested next: $next' : 'Start with: $next';
 
   Widget _buttons(BuildContext context) {
     final main = _mainButton(widget.main);

@@ -18,14 +18,10 @@ class SuggestedVideoCard extends StatelessWidget {
     super.key,
     required this.session,
     required this.onOpen,
-    this.reason,
   });
 
   final GuidedSession session;
   final VoidCallback onOpen;
-
-  /// Why it is worth doing now, or null without a reason.
-  final String? reason;
 
   @override
   Widget build(BuildContext context) {
@@ -55,12 +51,6 @@ class SuggestedVideoCard extends StatelessWidget {
       if (session.minutes case final minutes?)
         Text(minutesLabel(minutes), style: textTheme.bodyMedium),
     ];
-    final why = [
-      if (reason case final reason?) ...[
-        const SizedBox(height: AppSpace.s2),
-        WholeWordText(reason, style: textTheme.bodyMedium),
-      ],
-    ];
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -86,17 +76,14 @@ class SuggestedVideoCard extends StatelessWidget {
                     const SizedBox(height: AppSpace.s4),
                     label,
                     ...length,
-                    ...why,
                   ]
                 : [
                     Row(
                       children: [
-                        SizedBox(
+                        SessionThumbnail(
+                          videoId: session.videoId,
+                          kind: session.kind,
                           width: 116,
-                          child: SessionThumbnail(
-                            videoId: session.videoId,
-                            kind: session.kind,
-                          ),
                         ),
                         const SizedBox(width: AppSpace.s4),
                         Expanded(
@@ -107,7 +94,6 @@ class SuggestedVideoCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    ...why,
                     const SizedBox(height: AppSpace.s4),
                     button,
                   ],

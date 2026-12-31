@@ -2,7 +2,7 @@ import 'package:flutter/material.dart' show Color, DateUtils, IconData;
 
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_exercise_catalog.dart'
-    show manualExerciseFor, motionSessionTitle;
+    show MotionExerciseDefinition, manualExerciseFor, motionSessionTitle;
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
 import '../services/practice_suggestion.dart';
@@ -34,7 +34,7 @@ enum HistoryGroup {
   withoutCamera('Exercises without the camera'),
   movementVideos('Movement videos'),
   speechVideos('Speech videos'),
-  otherMovement('Other movement');
+  otherMovement('Other physical activity');
 
   const HistoryGroup(this.label);
 
@@ -60,8 +60,12 @@ enum HistoryKind {
     AppIcons.practice,
   ),
   speechVideo('Speech video', HistoryGroup.speechVideos, AppIcons.speech),
-  speechTalk('Talk about speech', HistoryGroup.speechVideos, AppIcons.book),
-  otherMovement('Other movement', HistoryGroup.otherMovement, AppIcons.walk);
+  speechTalk('Educational video', HistoryGroup.speechVideos, AppIcons.book),
+  otherMovement(
+    'Other physical activity',
+    HistoryGroup.otherMovement,
+    AppIcons.walk,
+  );
 
   const HistoryKind(this.label, this.group, this.icon);
 
@@ -90,7 +94,7 @@ enum HistoryKind {
 
 /// Says why several exercises raise a count by one.
 const String exerciseCountRule =
-    'Motion Coach exercises done on the same day count as one movement '
+    'Motion Coach exercises you complete on the same day count as one movement '
     'session.';
 
 /// The still picture YouTube serves for a video.
@@ -149,22 +153,12 @@ class GuidedSession {
   factory GuidedSession.suggested(
     Singleton singleton,
     VideoSuggestion suggestion,
-  ) => GuidedSession._of(
-    singleton,
-    suggestion.isSpeech ? PracticeKind.speech : PracticeKind.movement,
-    suggestion.videoId,
-  );
-
-  factory GuidedSession._of(
-    Singleton singleton,
-    PracticeKind kind,
-    String videoId,
   ) => GuidedSession.fromCatalog(
-    videoId,
-    kind,
-    (kind == PracticeKind.speech
+    suggestion.videoId,
+    suggestion.isSpeech ? PracticeKind.speech : PracticeKind.movement,
+    (suggestion.isSpeech
         ? singleton.speeches
-        : singleton.exercises)[videoId],
+        : singleton.exercises)[suggestion.videoId],
   );
 
   String? get lengthLabel => minutes == null ? null : '$minutes min';
@@ -303,20 +297,15 @@ class RecoverySnapshot {
   /// The last weeks, oldest first. The last one is this week.
   final List<PracticeWeek> weeks;
 
-  /// The video to lead with, or null while a Motion Coach exercise leads.
+  /// The one practice to lead with: an exercise, or a video, or neither when the
+  /// catalog has none to suggest.
+  final MotionExerciseDefinition? leadExercise;
   final GuidedSession? leadVideo;
 
   final CoachPractice coach;
 
-  /// Why it is worth doing the suggested practice now, or null when the records
-  /// give no reason.
-  final String? reason;
-
   /// Movement and speech in the order in which the page shows them.
   final List<PracticeKind> kinds;
-
-  /// One more video of each kind, in the order of [kinds].
-  final List<GuidedSession> videos;
 
   /// Every completed session, newest first.
   final List<HistoryEntry> entries;
@@ -325,11 +314,10 @@ class RecoverySnapshot {
   const RecoverySnapshot._({
     required this.version,
     required this.weeks,
+    required this.leadExercise,
     required this.leadVideo,
     required this.coach,
-    required this.reason,
     required this.kinds,
-    required this.videos,
     required this.entries,
     required this.today,
   });
@@ -361,61 +349,24 @@ class RecoverySnapshot {
         ),
     ];
 
-    final suggestion = practiceSuggestionOf(singleton);
-    final lead = suggestion is VideoSuggestion
-        ? GuidedSession.suggested(singleton, suggestion)
-        : null;
-    final kinds = [
-      for (final area in HomeLayout.of(version.$6).practiceKinds)
-        area == CareFocus.speech ? PracticeKind.speech : PracticeKind.movement,
-    ];
+    final lead = practiceSuggestionOf(singleton);
     return RecoverySnapshot._(
       version: version,
       weeks: weeks,
-      leadVideo: lead,
+      leadExercise: lead is ExerciseSuggestion ? lead.exercise : null,
+      leadVideo: lead is VideoSuggestion
+          ? GuidedSession.suggested(singleton, lead)
+          : null,
       coach: coachPracticeOf(sessions, today),
-      reason: _reasonFor(lead?.kind, weeks.last, entries, today),
-      kinds: kinds,
-      videos: [
-        for (final kind in kinds)
-          for (final id
-              in (kind == PracticeKind.speech
-                      ? singleton.recommendedSpeechExerciseIds(limit: 2)
-                      : singleton.recommendedPhysicalExerciseIds())
-                  .where((id) => id != lead?.videoId)
-                  .take(1))
-            GuidedSession._of(singleton, kind, id),
+      kinds: [
+        for (final area in HomeLayout.of(version.$6).practiceKinds)
+          area == CareFocus.speech
+              ? PracticeKind.speech
+              : PracticeKind.movement,
       ],
       entries: entries,
       today: today,
     );
-  }
-
-  /// The weekly goal is the one reason that the records support. Another
-  /// exercise on the same day does not bring it closer. A null [video] stands
-  /// for a Motion Coach exercise.
-  static String? _reasonFor(
-    PracticeKind? video,
-    PracticeWeek week,
-    List<HistoryEntry> entries,
-    DateTime today,
-  ) {
-    if (video == PracticeKind.speech) {
-      return week.speechLeft > 0
-          ? 'Counts toward your weekly speech goal.'
-          : null;
-    }
-    final countedToday =
-        video == null &&
-        entries.any(
-          (entry) =>
-              (entry.kind == HistoryKind.exercise ||
-                  entry.kind == HistoryKind.manualExercise) &&
-              DateUtils.isSameDay(entry.completedAt, today),
-        );
-    return week.movementLeft > 0 && !countedToday
-        ? 'Counts toward your weekly movement goal.'
-        : null;
   }
 
   /// Sessions with no date go last.

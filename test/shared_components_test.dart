@@ -44,12 +44,12 @@ void main() {
 
   testWidgets('a weekly goal states the count in words', (tester) async {
     for (final (int done, int target, String text) in [
-      (0, 0, 'No goal set'),
-      (1, 0, '1 session completed'),
-      (0, 1, '0 of 1 session completed'),
-      (2, 4, '2 of 4 sessions completed'),
-      (4, 4, '4 sessions completed · Goal reached'),
-      (6, 4, '6 sessions completed · Goal reached'),
+      (0, 0, 'No goal'),
+      (1, 0, '1 session'),
+      (0, 1, '0 of 1 session'),
+      (2, 4, '2 of 4 sessions'),
+      (4, 4, '4 sessions. Goal reached.'),
+      (6, 4, '6 sessions. Goal reached.'),
     ]) {
       await pump(tester, goal(done, target));
       expect(find.text(text), findsOneWidget, reason: '$done of $target');
@@ -61,9 +61,9 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     for (final (int done, int target, String label) in [
-      (0, 0, 'Movement, No goal set'),
-      (2, 4, 'Movement, 2 of 4 sessions completed this week'),
-      (6, 4, 'Movement, 6 sessions completed this week, goal reached'),
+      (0, 0, 'Movement, No goal'),
+      (2, 4, 'Movement, 2 of 4 sessions this week'),
+      (6, 4, 'Movement, 6 sessions this week, goal reached'),
     ]) {
       await pump(tester, goal(done, target));
       expect(find.bySemanticsLabel(label), findsOneWidget);

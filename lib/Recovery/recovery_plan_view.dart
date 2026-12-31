@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../motion_coach/figure/motion_figure.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
+import '../motion_coach/motion_exercise_catalog.dart';
+import '../motion_coach/motion_exercise_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
-import '../widgets/motion_coach_entry.dart';
-import '../widgets/recovery_lesson_card.dart';
+import '../widgets/motion_coach_entry.dart' show openMotionCoach;
+import '../widgets/practice_card.dart';
 import '../widgets/reveal.dart';
 import 'exercise.dart';
 import 'recovery_data.dart';
@@ -16,11 +19,11 @@ import 'speech.dart';
 import 'suggested_video_card.dart';
 import 'week_panel.dart';
 
-/// The Plan view: one practice to start with, every way to practice, the week
-/// so far, and a video of each kind.
+/// The Plan view: one practice to start with, the week so far, and every way to
+/// practice.
 ///
-/// Motion Coach leads, or a speech session for someone who put speech first. The
-/// other one of the two follows, so both keep a place of their own.
+/// The card at the top has the one filled button of the page. It holds a Motion
+/// Coach exercise, or a video for someone who put speech first.
 class RecoveryPlanView extends StatelessWidget {
   final RecoverySnapshot data;
   final ValueChanged<GuidedSession> onOpen;
@@ -43,73 +46,93 @@ class RecoveryPlanView extends StatelessWidget {
       animateIn ? Reveal(delay: delay, child: child) : child;
 
   @override
-  Widget build(BuildContext context) {
-    final lead = data.leadVideo;
-    return PageScroll.slivers(
-      key: const PageStorageKey('recovery-plan-scroll'),
-      physics: const BouncingScrollPhysics(),
-      slivers: [
-        const FloatingTabsInset(),
-        SliverPadding(
-          padding: pagePadding(context).copyWith(top: 0),
-          // The plan has a fixed, short length. One box keeps its entrance
-          // from replaying when a part scrolls out and back.
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (lead != null) ...[
-                  _entrance(
-                    SuggestedVideoCard(
-                      session: lead,
-                      reason: data.reason,
-                      onOpen: () => onOpen(lead),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.tight),
-                ],
-                if (motionCoachAvailable) ...[
-                  _entrance(
-                    MotionCoachEntry(
-                      practice: data.coach,
-                      isFilled: lead == null,
-                      reason: lead == null ? data.reason : null,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.tight),
-                ],
-                const SizedBox(height: AppSpace.tight),
-                const SectionHeading(title: 'Ways to practice'),
-                const SizedBox(height: AppSpace.s1),
-                _Ways(kinds: data.kinds),
-                const SizedBox(height: AppSpace.section),
+  Widget build(BuildContext context) => PageScroll.slivers(
+    key: const PageStorageKey('recovery-plan-scroll'),
+    physics: const BouncingScrollPhysics(),
+    slivers: [
+      const FloatingTabsInset(),
+      SliverPadding(
+        padding: pagePadding(context).copyWith(top: 0),
+        // The plan has a fixed, short length. One box keeps its entrance
+        // from replaying when a part scrolls out and back.
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (data.leadExercise case final exercise?)
                 _entrance(
-                  WeekPanel(
-                    week: data.week,
-                    kinds: data.kinds,
-                    onEditGoal: onEditGoal,
-                    onLog: onLog,
+                  _SuggestedExercise(
+                    exercise: exercise,
+                    isFirst: data.coach.next == null,
+                    doneToday: data.coach.doneToday,
                   ),
-                  delay: const Duration(milliseconds: 90),
+                )
+              else if (data.leadVideo case final video?)
+                _entrance(
+                  SuggestedVideoCard(
+                    session: video,
+                    onOpen: () => onOpen(video),
+                  ),
                 ),
-                if (data.videos.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(title: 'Suggested videos'),
-                  const SizedBox(height: AppSpace.s2),
-                  for (final session in data.videos)
-                    RecoveryLessonCard(
-                      session: session,
-                      showKind: true,
-                      onStart: () => onOpen(session),
-                    ),
-                ],
-              ],
-            ),
+              const SizedBox(height: AppSpace.s6),
+              _entrance(
+                WeekPanel(
+                  week: data.week,
+                  kinds: data.kinds,
+                  onEditGoal: onEditGoal,
+                  onLog: onLog,
+                ),
+                delay: const Duration(milliseconds: 90),
+              ),
+              const SizedBox(height: AppSpace.s6),
+              const SectionHeading(title: 'Ways to practice'),
+              const SizedBox(height: AppSpace.s1),
+              _Ways(kinds: data.kinds),
+            ],
           ),
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
+}
+
+/// The Motion Coach exercise to do next. The list of ways below it opens all
+/// exercises, so the card has one button.
+class _SuggestedExercise extends StatelessWidget {
+  final MotionExerciseDefinition exercise;
+
+  /// Before the first exercise, the card also says what Motion Coach is.
+  final bool isFirst;
+  final String? doneToday;
+
+  const _SuggestedExercise({
+    required this.exercise,
+    required this.isFirst,
+    required this.doneToday,
+  });
+
+  @override
+  Widget build(BuildContext context) => PracticeCard(
+    picture: MotionFigure.still(exercise: exercise, onStage: false),
+    title: 'Motion Coach',
+    intro: isFirst ? 'Guided exercises with camera feedback.' : null,
+    next: exercise.shortTitle,
+    facts: [
+      exercise.postureLabel,
+      '${exercise.recordingRepetitionLabel} repetitions',
+    ],
+    doneToday: doneToday,
+    isFilled: true,
+    main: PracticeAction(
+      'View exercise',
+      () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MotionExercisePage(exercise: exercise),
+        ),
+      ),
+      semanticLabel: 'View exercise, ${exercise.shortTitle}',
+    ),
+  );
 }
 
 /// Every way to practice, each with one name and one row.
@@ -129,7 +152,7 @@ class _Ways extends StatelessWidget {
             icon: PracticeKind.speech.icon,
             color: context.colors.speech,
             title: 'Speech videos',
-            subtitle: 'Voice and clear speech',
+            subtitle: 'Voice and speech practice',
             onTap: () => _open(context, const SpeechScreen()),
           )
         else ...[
@@ -138,14 +161,14 @@ class _Ways extends StatelessWidget {
               context,
               icon: AppIcons.motionCoach,
               title: 'Motion Coach exercises',
-              subtitle: 'With feedback from your camera',
+              subtitle: 'Guided exercises, with or without camera feedback',
               onTap: () => openMotionCoach(context),
             ),
             _row(
               context,
               icon: AppIcons.routine,
               title: 'Motion Coach routines',
-              subtitle: 'Several exercises with rests',
+              subtitle: 'Several exercises in a row, with camera feedback',
               onTap: () => openMotionCoach(context, showsRoutines: true),
             ),
           ],

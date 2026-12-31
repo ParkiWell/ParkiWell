@@ -201,7 +201,7 @@ void main() {
           (
             'Practice',
             ['Plan', 'History'],
-            ['Ways to practice', 'No completed sessions yet'],
+            ['This week', 'No completed sessions yet'],
           ),
         ]) {
           singleton.setPage(tab == 'Health' ? AppTab.health : AppTab.practice);
