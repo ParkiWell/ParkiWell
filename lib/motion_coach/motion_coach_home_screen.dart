@@ -25,6 +25,8 @@ import '../widgets/silk.dart' show HeroSurface, SilkPalette;
 import 'figure/motion_figure.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_coach_layout.dart' show MotionScreenScroll;
+import 'motion_coach_preferences.dart';
+import 'motion_coach_preview.dart';
 import 'motion_tutorial_launcher.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_page.dart';
@@ -38,19 +40,22 @@ import 'motion_session_launcher.dart';
 
 /// The front page of Motion Coach.
 ///
-/// It leads with one suggested exercise. Below that are the results so far,
-/// the exercises by position and body area or the routines, the analysis of an
-/// existing video, and the tutorial.
+/// A first visit begins with what Motion Coach does and one exercise to begin
+/// with. After that the page leads with the suggested exercise. Below are the
+/// results so far, the exercises by position and body area or the routines, and
+/// the analysis of an existing video.
 class MotionCoachHomeScreen extends StatefulWidget {
   const MotionCoachHomeScreen({
     super.key,
     this.library,
     this.history,
+    this.preferences,
     this.showsRoutines = false,
   });
 
   final MotionReferenceLibrary? library;
   final MotionSessionHistory? history;
+  final MotionCoachPreferences? preferences;
 
   /// Whether the page opens on the routines and not on the exercises.
   final bool showsRoutines;
@@ -64,6 +69,11 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
       widget.library ?? MotionReferenceLibrary.shared;
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
+  late final MotionCoachPreferences _preferences =
+      widget.preferences ?? MotionCoachPreferences.shared;
+
+  /// False until the page knows whether this is a first visit.
+  bool _isReady = false;
 
   late bool _showsRoutines = widget.showsRoutines;
 
@@ -83,8 +93,9 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
     super.initState();
     FeatureFlags.shared.addListener(_refresh);
     _history.addListener(_refresh);
+    _preferences.addListener(_refresh);
     Singleton().addListener(_onRecords);
-    unawaited(_loadHistory());
+    unawaited(_load());
     // The app can stay open for several days, so the switch is read again.
     unawaited(FeatureFlags.shared.refresh(CloudBackendService()));
   }
@@ -93,6 +104,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   void dispose() {
     FeatureFlags.shared.removeListener(_refresh);
     _history.removeListener(_refresh);
+    _preferences.removeListener(_refresh);
     Singleton().removeListener(_onRecords);
     super.dispose();
   }
@@ -113,12 +125,19 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   static MotionExerciseDefinition _readSuggested() =>
       suggestExercise(Singleton().recoverySessions).exercise;
 
-  Future<void> _loadHistory() async {
+  Future<void> _load() async {
     try {
       if (!_history.isLoaded) await _history.load();
+      if (!_preferences.isLoaded) await _preferences.load();
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Could not load motion history', error, stackTrace);
     }
+    if (mounted) setState(() => _isReady = true);
+  }
+
+  Future<void> _openTutorial() async {
+    await _visit(() => openMotionTutorial(context, library: _library));
+    await _preferences.setIntroduced();
   }
 
   Future<void> _visit(Future<void> Function() open) async {
@@ -174,9 +193,15 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
   Widget build(BuildContext context) {
     final available = motionCoachAvailable;
     final hasHistory = _history.entries.isNotEmpty;
+    final isFirstVisit = available && !hasHistory && !_preferences.isIntroduced;
     return AppPage(
       title: 'Motion Coach',
       actions: [
+        GlassIconButton(
+          icon: AppIcons.help,
+          tooltip: 'Learn how it works',
+          onPressed: () => unawaited(_openTutorial()),
+        ),
         GlassIconButton(
           icon: AppIcons.settings,
           tooltip: 'Motion Coach settings',
@@ -187,28 +212,49 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Reveal(
-              child: _SuggestedExercise(
-                exercise: _suggested,
-                available: available,
-                onOpen: () => _openExercise(_suggested),
-                onStart: () => unawaited(
-                  _visit(
-                    () => startMotionExercise(
-                      context,
-                      _suggested,
-                      library: _library,
-                      history: _history,
+            if (isFirstVisit) ...[
+              // The page stays empty here for the moment of loading, so nobody
+              // sees one start turn into the other.
+              if (_isReady)
+                Reveal(
+                  child: _Introduction(
+                    onShow: () => unawaited(_openTutorial()),
+                    onClose: () => unawaited(_preferences.setIntroduced()),
+                  ),
+                ),
+              const SizedBox(height: AppSpace.section),
+              GroupedSection(
+                header: 'An exercise to begin with',
+                children: [
+                  _ExerciseRow(
+                    exercise: _suggested,
+                    onTap: () => _openExercise(_suggested),
+                  ),
+                ],
+              ),
+            ] else
+              Reveal(
+                child: _SuggestedExercise(
+                  exercise: _suggested,
+                  available: available,
+                  onOpen: () => _openExercise(_suggested),
+                  onStart: () => unawaited(
+                    _visit(
+                      () => startMotionExercise(
+                        context,
+                        _suggested,
+                        library: _library,
+                        history: _history,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             if (!available) ...[
               const SizedBox(height: AppSpace.tight),
               Text(
-                'Camera sessions and video analysis are currently '
-                'unavailable. You can still view each exercise and its '
+                "Camera sessions and video analysis aren't available right "
+                'now. You can still open any exercise and follow its '
                 'instructions.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
@@ -233,10 +279,11 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             const SizedBox(height: AppSpace.tight),
             Text(
               _showsRoutines
-                  ? 'Several exercises with rests in between. Routines are not '
-                        'recorded.'
-                  : 'Each exercise is recorded on your device for its report. '
-                        'The recording is deleted when you close the report.',
+                  ? 'Several exercises with rest breaks in between. The camera '
+                        'follows your movements, but no video is recorded.'
+                  : 'With the camera, Motion Coach records a video of each '
+                        'exercise on your device to make your report, then '
+                        'deletes it when you close the report.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.tight),
@@ -300,35 +347,23 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                 ],
               ),
             ),
-            if (!hasHistory) ...[
-              const SizedBox(height: AppSpace.section),
-              const _HowItWorks(),
-            ],
             const SizedBox(height: AppSpace.section),
             GroupedSection(
               children: [
                 _HomeRow(
                   title: 'Analyze a video',
                   facts: const [
-                    'Compare a video of yourself with a reference movement',
+                    'Compare a video of yourself with the exercise guide',
                   ],
                   onTap: available ? () => unawaited(_analyzeVideo()) : null,
                 ),
-                // The steps have a button for it before the first session.
-                if (hasHistory)
-                  _HomeRow(
-                    title: 'View the tutorial',
-                    facts: const ['Practice with or without the camera'],
-                    onTap: () =>
-                        unawaited(_visit(() => openMotionTutorial(context))),
-                  ),
               ],
             ),
             const SizedBox(height: AppSpace.section),
             Text(
-              'Camera frames and videos are processed on your device. '
-              'Motion Coach provides feedback for general wellness and '
-              'does not replace advice from your care team.',
+              'Motion Coach processes camera images and videos on your device. '
+              "Its feedback is for general wellness and doesn't replace advice "
+              'from your care team.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -341,8 +376,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
 String _postureName(MotionExercisePosture posture) =>
     posture == MotionExercisePosture.seated ? 'Seated' : 'Standing';
 
-/// The exercise to start with: its demonstration, what it takes, and one
-/// button.
+/// The exercise to start with: its picture, what it takes, and the ways to
+/// start it or to read about it first.
 class _SuggestedExercise extends StatelessWidget {
   const _SuggestedExercise({
     required this.exercise,
@@ -365,9 +400,8 @@ class _SuggestedExercise extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            button: true,
-            label: 'View details of ${exercise.shortTitle}',
+          // The button below opens the same page.
+          ExcludeSemantics(
             child: GestureDetector(
               onTap: onOpen,
               child: SizedBox(
@@ -411,6 +445,12 @@ class _SuggestedExercise extends StatelessWidget {
                   textColor: SilkPalette.card.deep,
                   onPressed: available ? onStart : onOpen,
                 ),
+                if (available)
+                  TextActionButton(
+                    text: 'View exercise',
+                    color: Colors.white,
+                    onPressed: onOpen,
+                  ),
               ],
             ),
           ),
@@ -420,46 +460,44 @@ class _SuggestedExercise extends StatelessWidget {
   }
 }
 
-/// The three parts of a session, for someone who has not had one yet.
-class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
+/// What Motion Coach does, for someone who has not used it yet. It goes away
+/// for good with either answer.
+class _Introduction extends StatelessWidget {
+  const _Introduction({required this.onShow, required this.onClose});
 
-  static const _steps = [
-    'Position your phone so your body is visible in the camera.',
-    'Follow the guide while Motion Coach counts repetitions and gives '
-        'feedback.',
-    'Review how your movement compared with the reference movement.',
-  ];
+  final VoidCallback onShow;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final number = text.titleMedium?.copyWith(color: context.colors.primary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeading(title: 'How it works'),
-        const SizedBox(height: AppSpace.heading),
-        for (final (index, step) in _steps.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.s3),
-            child: MergeSemantics(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${index + 1}.', style: number),
-                  const SizedBox(width: AppSpace.s3),
-                  Expanded(child: Text(step, style: text.bodyLarge)),
-                ],
-              ),
-            ),
+        // Large text needs the room more than the picture does. On a small
+        // phone the button stays in the first view.
+        if (!usesLargeText(context)) ...[
+          MotionCoachPreview(
+            height: (MediaQuery.sizeOf(context).height * 0.3).clamp(170, 250),
           ),
-        const SizedBox(height: AppSpace.s1),
-        ModernButton(
-          text: 'View the tutorial',
-          isOutlined: true,
-          onPressed: () => unawaited(openMotionTutorial(context)),
+          const SizedBox(height: AppSpace.s6),
+        ],
+        Semantics(
+          header: true,
+          child: WholeWordText(
+            'Exercise with Motion Coach',
+            style: text.headlineMedium,
+          ),
         ),
+        const SizedBox(height: AppSpace.s2),
+        WholeWordText(
+          "Motion Coach follows your movements through your phone's camera, "
+          'counts repetitions, and offers feedback as you exercise.',
+          style: text.bodyLarge,
+        ),
+        const SizedBox(height: AppSpace.s4),
+        ModernButton(text: 'See how it works', onPressed: onShow),
+        TextActionButton(text: 'Not now', onPressed: onClose),
       ],
     );
   }
@@ -608,8 +646,7 @@ class _HomeRow extends StatelessWidget {
   }
 }
 
-/// Asks which exercise a video shows, so it is compared with the right
-/// reference movement.
+/// Asks which exercise a video shows, so it is compared with the right guide.
 class _ExercisePicker extends StatelessWidget {
   const _ExercisePicker();
 

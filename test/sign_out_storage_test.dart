@@ -20,6 +20,7 @@ void main() {
     'parkiwell_motion_coach_practice_v1': true,
     'parkiwell_motion_coach_speech_enabled_v1': true,
     'parkiwell_motion_coach_haptics_enabled_v1': true,
+    'parkiwell_motion_coach_introduced_v1': true,
     // The results of this account still have to be deleted on the server. That
     // happens when the same account signs in again.
     'parkiwell_motion_bulk_delete_pending_v2:$owner': true,

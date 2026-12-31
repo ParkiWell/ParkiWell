@@ -220,7 +220,7 @@ void main() {
     }
 
     await open(tester);
-    await choose('Keep pace with the guide');
+    await choose("Follow the guide's pace");
     await start(tester);
     expect(find.text('Step 3 of 4'), findsOneWidget);
     expect(find.text('Next, move with the instructor'), findsOneWidget);
@@ -228,7 +228,7 @@ void main() {
     await run(tester, 600);
 
     await open(tester);
-    await choose('Use a suggestion');
+    await choose('Try a suggestion');
     await tester.tap(find.text('Practice without the camera'));
     await run(tester, 3600);
     expect(find.text('Step 4 of 4'), findsOneWidget);

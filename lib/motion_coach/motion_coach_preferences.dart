@@ -3,7 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../legal/legal_acceptance.dart';
 
-/// User preferences for how live coaching is delivered.
+/// User preferences for how live coaching is delivered, and whether the person
+/// has met Motion Coach.
 ///
 /// Spoken cues and haptic taps are delivery channels, not measurements, so
 /// they are the person's choice: some find speech during exercise
@@ -17,6 +18,7 @@ class MotionCoachPreferences extends ChangeNotifier {
   static const String hapticsKey = 'parkiwell_motion_coach_haptics_enabled_v1';
   static const String syncResultsKey = 'parkiwell_motion_coach_sync_enabled_v1';
   static const String aiSummaryKey = 'parkiwell_motion_coach_ai_summary_v1';
+  static const String introducedKey = 'parkiwell_motion_coach_introduced_v1';
 
   /// Process-wide instance so every screen observes the same toggles.
   static final MotionCoachPreferences shared = MotionCoachPreferences();
@@ -26,11 +28,16 @@ class MotionCoachPreferences extends ChangeNotifier {
   bool _hapticsEnabled = true;
   bool _syncResultsEnabled = true;
   bool _aiSummaryEnabled = false;
+  bool _isIntroduced = false;
   bool _loaded = false;
 
   bool get isLoaded => _loaded;
   bool get speechEnabled => _speechEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
+
+  /// Whether the person has answered the introduction of Motion Coach, by
+  /// opening the tutorial or by closing it.
+  bool get isIntroduced => _isIntroduced;
 
   /// Whether derived session results (scores and repetition counts, never
   /// video or pose data) are backed up to the signed-in account.
@@ -49,6 +56,7 @@ class MotionCoachPreferences extends ChangeNotifier {
     _hapticsEnabled = preferences.getBool(hapticsKey) ?? true;
     _syncResultsEnabled = preferences.getBool(syncResultsKey) ?? true;
     _aiSummaryEnabled = preferences.getBool(aiSummaryKey) ?? false;
+    _isIntroduced = preferences.getBool(introducedKey) ?? false;
     _loaded = true;
     notifyListeners();
   }
@@ -67,6 +75,14 @@ class MotionCoachPreferences extends ChangeNotifier {
     notifyListeners();
     final SharedPreferences preferences = await _resolve();
     await preferences.setBool(hapticsKey, enabled);
+  }
+
+  Future<void> setIntroduced() async {
+    if (_isIntroduced) return;
+    _isIntroduced = true;
+    notifyListeners();
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(introducedKey, true);
   }
 
   Future<void> setSyncResultsEnabled(bool enabled) async {

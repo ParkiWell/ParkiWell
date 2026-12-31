@@ -7,6 +7,8 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
+import 'package:parkiwell/services/practice_suggestion.dart'
+    show suggestedExercises;
 import 'package:parkiwell/services/practice_week.dart'
     show motionSessionIdPrefix;
 
@@ -22,7 +24,27 @@ void main() {
       expect(hidden, <String>{
         'standing_heel_raise',
         'standing_side_leg_raise',
+        'seated_alternating_march',
+        'seated_toe_lift',
       });
+      expect(suggestedExercises.first, seatedArmRaiseExercise);
+    });
+
+    test('no routine has an exercise that is not counted', () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      for (final MotionRoutineDescription routine in motionRoutineCatalog) {
+        final List<RoutineStepDefinition> steps = (await library.loadRoutine(
+          routine.routineAssetId,
+        )).steps;
+        expect(steps.length, greaterThan(1));
+        for (final RoutineStepDefinition step in steps) {
+          expect(
+            motionExerciseById(step.exerciseId).isMeasurable,
+            isTrue,
+            reason: '${routine.title}: ${step.exerciseId}',
+          );
+        }
+      }
     });
 
     test('covers every exercise the engine implements, exactly once', () {
@@ -73,7 +95,7 @@ void main() {
     test('asks the person to keep in view what the engine needs', () {
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         final String? line = exercise.framing;
-        expect(line != null, exercise.isMeasurable);
+        if (exercise.isMeasurable) expect(line, isNotNull);
         if (line == null) continue;
         final Set<MotionBodyPart> needed = <MotionBodyPart>{
           for (final int index in framingLandmarksFor(exercise.engineSpec))
@@ -82,7 +104,8 @@ void main() {
         expect(line, contains('head'));
         // Whatever is between two named parts is in view as well.
         if (needed.contains(MotionBodyPart.hands)) {
-          expect(line, contains('hands'));
+          expect(line, contains('upper body, and both hands'));
+          continue;
         }
         final MotionBodyPart lowest = <MotionBodyPart>[
           MotionBodyPart.feet,

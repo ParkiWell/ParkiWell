@@ -95,6 +95,8 @@ void main() {
         for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
           exercise.instructions,
         seatedKneeExtensionExercise.setupHint,
+        standingHeelRaiseExercise.setupHint,
+        supportedShallowKneeBendExercise.setupHint,
       };
       expect(lines.difference(clips.keys.toSet()), unrecorded, reason: hint);
       expect(clips.keys.toSet().difference(lines), isEmpty, reason: hint);

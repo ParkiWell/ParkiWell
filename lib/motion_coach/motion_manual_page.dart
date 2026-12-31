@@ -96,7 +96,10 @@ class _MotionManualPageState extends State<MotionManualPage> {
               borderRadius: BorderRadius.circular(AppRadius.hero),
               child: ColoredBox(
                 color: motionStageBlue,
-                child: MotionFigurePlayer(exercise: exercise, height: height),
+                child: MotionFigurePlayer(
+                  exercise: exercise,
+                  maxHeight: height,
+                ),
               ),
             ),
             if (exercise.viewNote case final String note) ...<Widget>[
@@ -119,11 +122,9 @@ class _MotionManualPageState extends State<MotionManualPage> {
             Text(
               exercise.posture == MotionExercisePosture.standing
                   ? 'Keep a hand near something stable, and ask someone to '
-                        'stay close if you feel unsteady. Stop if you feel '
-                        'pain, dizziness, or shortness of breath.'
-                  : 'Stop if you feel pain, dizziness, or shortness of '
-                        'breath.',
-              style: text.bodyMedium,
+                        'stay close if you feel unsteady. $motionStopAdvice'
+                  : motionStopAdvice,
+              style: text.bodyLarge,
             ),
           ],
         ),
