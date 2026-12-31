@@ -118,9 +118,9 @@ A whole page, from top to bottom:
 > [Add a medication]
 
 > **Session paused**
-> You've completed 2 repetitions. Keep the app open so you don't lose them.
-> Recording is paused. After 2 minutes, the camera turns off and the video is
-> deleted.
+> You've completed 2 repetitions. Keep ParkiWell open so you don't lose them.
+> Recording is paused. After 2 minutes, the camera turns off and this video is
+> deleted. Your repetitions still count.
 > [Resume session] [End session and view results]
 
 ## Punctuation, numbers, and dates
@@ -219,7 +219,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | dose, scheduled dose, unscheduled dose | One occurrence of a medication | additional dose, extra dose |
 | Not recorded yet | A dose of today without an answer | |
 | Not recorded | A dose of an earlier day without an answer | Missed, not taken |
-| Unknown | In a health summary: ParkiWell does not know the schedule for every day, so it cannot count the doses without an answer | 0, none |
+| Unknown | In a health summary: ParkiWell does not have the medication's full schedule for the period, so it cannot count the doses without an answer | 0, none |
 | Stop tracking, Resume tracking | End and restart a schedule in the app | Stop, start again |
 | Inactive medications | Medications that are not tracked | Stopped medications |
 | Remove dose record | Take back an answer | Clear |
@@ -249,7 +249,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | Mark as taken, Mark as skipped | Record a dose now | Take, Taken (as a button) |
 | severity: very mild, mild, moderate, severe, very severe | The person's own rating | strength |
 | weekly goal | Sessions a person wants each week | rhythm, pace, target |
-| spoken feedback | The setting for the coach's voice | coach voice |
+| spoken feedback | The setting for the coach's voice. Only its button in a session says "Voice", because the long name does not fit there | coach voice |
 | Delete account and keep records | Withdraws the consent to store health data online | Stop storing health data online |
 | restore | Bring records back from a backup file | import |
 | create an account, sign in (verb), sign-in (noun) | | add an account, log in |

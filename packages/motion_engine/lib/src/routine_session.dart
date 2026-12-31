@@ -292,6 +292,11 @@ final class RoutineSession {
             elapsedMs >= 1000 * currentStep.maximumDurationS - _noticeMs;
   }
 
+  /// Whether the step ends within 15 seconds even if the person moves.
+  bool isAtLongestEndAt(int timestampMs) =>
+      _phase == RoutineSessionPhase.active &&
+      timestampMs - _stepStartedMs! >= 1000 * _longestS - _noticeMs;
+
   /// When the current step ends at the latest, in seconds.
   double get _longestS =>
       math.max(longestStepS ?? 0, currentStep.maximumDurationS);

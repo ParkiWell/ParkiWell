@@ -1,6 +1,6 @@
 # Washington Consumer Health Data Privacy Policy
 
-Effective and last updated: December 29, 2026
+Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. Who this policy covers
 
@@ -51,10 +51,10 @@ You have the right to:
 - withdraw your consent to its collection and sharing
 - have it deleted, including by the companies that received it from us
 
-To use a right, write to jcscen@gmail.com with the subject "Washington health data request." In the app, you can delete records or your whole account, stop storing health data online, withdraw your consent to Motion Coach, and turn off AI session summaries. We may ask for information that confirms your identity. You do not need to create an account.
+To use a right, write to support@parkiwell.com with the subject "Washington health data request." In the app, you can delete records or your whole account, withdraw your consent to Motion Coach, and turn off AI session summaries. To stop storing health data online, open Profile, then "Backup and data", and choose "Delete account and keep records". This deletes your account, your online records, and your posts and comments. The records on your device stay. We may ask for information that confirms your identity. You do not need to create an account.
 
 We respond within 45 days. If we need up to 45 more days, we will tell you why within the first 45 days. Deletion from backups can take up to six months. There is no charge for up to two requests a year.
 
 ## 7. Appeals
 
-If we refuse a request, you can appeal by writing to jcscen@gmail.com with the subject "Privacy appeal." We will answer in writing within 45 days and explain our decision. If we deny the appeal, you can submit a complaint to the [Washington State Attorney General](https://www.atg.wa.gov/file-complaint).
+If we refuse a request, you can appeal by writing to support@parkiwell.com with the subject "Privacy appeal." We will answer in writing within 45 days and explain our decision. If we deny the appeal, you can submit a complaint to the [Washington State Attorney General](https://www.atg.wa.gov/file-complaint).

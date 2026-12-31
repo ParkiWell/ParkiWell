@@ -251,7 +251,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   int _handledPrompts = 0;
   int _handledHands = 0;
   FigurePhase? _saidHalf;
-  bool _saidEnd = false;
+  String? _saidEnd;
   Timer? _pauseTimer;
   late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_turnOffUnused);
 
@@ -428,17 +428,18 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       }
     }
     _saidHalf = half;
-    final bool endsSoon = _controller.isNearTimeLimit;
-    if (endsSoon && !_saidEnd) {
+    final String? end = _controller.isNearTimeLimit
+        ? (_controller.isAtLongestEnd
+              ? SessionLines.endsSoon
+              : SessionLines.endsUnlessMoving)
+        : null;
+    if (end != null && end != _saidEnd) {
       // An unannounced end would surprise a slow mover. Someone who moves again
       // gets more time, and with it a new announcement.
       _tap(HapticUtils.mediumImpact);
-      _voice.sayNext(
-        SessionLines.endsSoon,
-        patience: const Duration(seconds: 12),
-      );
+      _voice.sayNext(end, patience: const Duration(seconds: 12));
     }
-    _saidEnd = endsSoon;
+    _saidEnd = end;
   }
 
   /// Whether the camera sees what it needs, or the person starts without that.

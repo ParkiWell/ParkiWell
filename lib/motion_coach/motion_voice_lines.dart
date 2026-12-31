@@ -45,6 +45,7 @@ const List<String> _sessionLines = <String>[
   SessionLines.away,
   SessionLines.tooSmall,
   SessionLines.endsSoon,
+  SessionLines.endsUnlessMoving,
   SessionLines.ended,
   SessionLines.routineDone,
 ];

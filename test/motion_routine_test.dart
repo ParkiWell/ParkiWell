@@ -1122,7 +1122,9 @@ void main() {
       body.wait(760);
       await tester.pump();
       expect(
-        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
+        speaker.spoken.where(
+          (String line) => line == SessionLines.endsUnlessMoving,
+        ),
         hasLength(1),
       );
       // Someone who moves again gets the time to do so.
