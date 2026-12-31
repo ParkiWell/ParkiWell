@@ -4,6 +4,7 @@ import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show GroupedRow;
 import '../widgets/liquid_glass.dart';
 import '../widgets/weekly_goal.dart' show sessionCount;
 import 'recovery_data.dart' show exerciseCountRule;
@@ -18,7 +19,16 @@ class PracticeCalendar extends StatelessWidget {
   final List<PracticeWeek> weeks;
   final DateTime today;
 
-  const PracticeCalendar({super.key, required this.weeks, required this.today});
+  /// Opens the Motion Coach results, which are the last row of the card. Null
+  /// leaves the row out.
+  final VoidCallback? onOpenResults;
+
+  const PracticeCalendar({
+    super.key,
+    required this.weeks,
+    required this.today,
+    this.onOpenResults,
+  });
 
   /// The days of [weeks] weeks up to the one of [today], oldest first. Calendar
   /// arithmetic keeps each one at midnight across a clock change.
@@ -50,7 +60,7 @@ class PracticeCalendar extends StatelessWidget {
         : '${sessionCount(sessions)} in the last ${weeks.length} weeks';
     final isCombined = weeks.any((week) => week.combinesExercises);
 
-    return SurfaceCard(
+    final calendar = Padding(
       padding: const EdgeInsets.all(AppSpace.card),
       child: Semantics(
         container: true,
@@ -116,6 +126,24 @@ class PracticeCalendar extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          calendar,
+          if (onOpenResults != null) ...[
+            Divider(
+              height: 1,
+              indent: AppSpace.card,
+              endIndent: AppSpace.card,
+              color: colors.divider,
+            ),
+            GroupedRow(title: 'Motion Coach results', onTap: onOpenResults),
+          ],
+        ],
       ),
     );
   }

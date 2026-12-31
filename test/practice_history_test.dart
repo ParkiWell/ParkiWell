@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/recovery.dart';
 import 'package:parkiwell/Recovery/other_movement_sheet.dart';
+import 'package:parkiwell/Recovery/practice_calendar.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_plan_view.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
@@ -159,9 +160,9 @@ void main() {
     singleton.recoverySessions.add(oneOfEach().last);
     await pumpHistory(tester);
     expect(rows(tester), ['Walk with Sam']);
-    expect(find.text('Other movement · 8:05\u00A0AM'), findsOneWidget);
+    expect(find.text('Other physical activity · 8:05\u00A0AM'), findsOneWidget);
     // One kind needs no filter, and nothing here has a Motion Coach result.
-    expect(find.text('Type'), findsNothing);
+    expect(find.text('All activities'), findsNothing);
     expect(find.text('Motion Coach results'), findsNothing);
   });
 
@@ -172,23 +173,63 @@ void main() {
     await pumpHistory(tester, size: const Size(402, 1800));
     expect(rows(tester), hasLength(7));
 
-    await tapText(tester, 'All practice');
+    await tapText(tester, 'All activities');
     // The filter lists the kinds that the history has, with their numbers.
-    expect(find.text('7 entries'), findsOneWidget);
-    expect(find.text('2 entries'), findsNWidgets(2));
-    expect(find.text('1 entry'), findsNWidgets(3));
+    expect(find.text('7 activities'), findsOneWidget);
+    expect(find.text('2 activities'), findsNWidgets(2));
+    expect(find.text('1 activity'), findsNWidgets(3));
 
     await tapText(tester, 'Exercises without the camera');
     expect(rows(tester), ['Heel raises']);
-    expect(find.text('Motion Coach results'), findsNothing);
+    expect(find.text('1 activity'), findsOneWidget);
 
     await tapText(tester, 'Exercises without the camera');
     await tapText(tester, 'Speech videos');
     expect(rows(tester), ['Voice warmup', 'Speaking with intent']);
 
     await tapText(tester, 'Speech videos');
-    await tapText(tester, 'All practice');
+    await tapText(tester, 'All activities');
     expect(rows(tester), hasLength(7));
+  });
+
+  testWidgets('a filtered history ends with the way back to all of it', (
+    tester,
+  ) async {
+    singleton.recoverySessions.addAll(oneOfEach());
+    await pumpHistory(tester, size: const Size(402, 1800));
+    expect(find.text('Show all activities'), findsNothing);
+    await tapText(tester, 'All activities');
+    await tapText(tester, 'Speech videos');
+    await tapText(tester, 'Show all activities');
+    expect(rows(tester), hasLength(7));
+    expect(find.text('All activities'), findsOneWidget);
+  });
+
+  testWidgets('the filter keeps its place when a kind is chosen', (
+    tester,
+  ) async {
+    singleton.recoverySessions.addAll(oneOfEach());
+    await pumpHistory(tester, size: const Size(402, 1800));
+    final before = tester.getRect(find.text('All activities'));
+    // It stands beside the first day.
+    expect(
+      tester.getRect(find.text('Yesterday')).center.dy,
+      moreOrLessEquals(before.center.dy, epsilon: 1),
+    );
+    for (final text in ['All activities', 'Speech videos']) {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      tester.getRect(find.text('Speech videos')).center.dy,
+      moreOrLessEquals(before.center.dy, epsilon: 1),
+    );
+  });
+
+  testWidgets('an empty history can log a session', (tester) async {
+    await pumpHistory(tester);
+    await tapText(tester, 'Log a session');
+    expect(find.text('What would you like to log?'), findsOneWidget);
   });
 
   testWidgets('a filter ends with the last session of its kind', (
@@ -196,14 +237,14 @@ void main() {
   ) async {
     singleton.recoverySessions.addAll(oneOfEach());
     await pumpHistory(tester);
-    await tapText(tester, 'All practice');
-    await tapText(tester, 'Other movement');
+    await tapText(tester, 'All activities');
+    await tapText(tester, 'Other physical activity');
     expect(rows(tester), ['Walk with Sam']);
 
     singleton.recoverySessions.removeLast();
     singleton.notifyListenersSafe();
     await tester.pumpAndSettle();
-    expect(find.text('All practice'), findsOneWidget);
+    expect(find.text('All activities'), findsOneWidget);
     expect(rows(tester), isNotEmpty);
     expect(rows(tester), isNot(contains('Walk with Sam')));
   });
@@ -213,10 +254,14 @@ void main() {
   ) async {
     singleton.recoverySessions.addAll(oneOfEach());
     await pumpHistory(tester);
-    await tapText(tester, 'All practice');
-    await tapText(tester, 'Motion Coach');
-    expect(rows(tester), ['Arm raises', 'Seated foundation']);
-
+    // They are the last row of the calendar card.
+    expect(
+      find.descendant(
+        of: find.byType(PracticeCalendar),
+        matching: find.text('Motion Coach results'),
+      ),
+      findsOneWidget,
+    );
     await tapText(tester, 'Motion Coach results');
     expect(find.byType(MotionProgressScreen), findsOneWidget);
   });
@@ -267,8 +312,8 @@ void main() {
 
     await pumpHistory(tester);
     expect(rows(tester).length, lessThan(20));
-    await tapText(tester, 'All practice');
-    expect(find.text('1100 entries'), findsOneWidget);
+    await tapText(tester, 'All activities');
+    expect(find.text('1100 activities'), findsOneWidget);
     await tapText(tester, 'Speech videos');
     expect(rows(tester).length, lessThan(20));
     expect(rows(tester).toSet(), {'Voice warmup', 'Speaking with intent'});
@@ -296,16 +341,16 @@ void main() {
   group('logging a completed session', () {
     Future<void> openLog(WidgetTester tester) async {
       await pumpPractice(tester);
-      await tapText(tester, 'Log a completed session');
+      await tapText(tester, 'Log a session');
     }
 
     testWidgets('offers every kind of practice', (tester) async {
       await openLog(tester);
       for (final kind in [
-        'Motion Coach exercise',
+        'Exercise without the camera',
         'Movement video',
         'Speech video',
-        'Other movement',
+        'Other physical activity',
       ]) {
         expect(find.text(kind), findsOneWidget);
       }
@@ -314,8 +359,8 @@ void main() {
     testWidgets('an exercise without the camera is saved for its day, with '
         'Undo', (tester) async {
       await openLog(tester);
-      await tapText(tester, 'Motion Coach exercise');
-      expect(find.text('Which exercise did you complete?'), findsOneWidget);
+      await tapText(tester, 'Exercise without the camera');
+      expect(find.text('Which exercise did you do?'), findsOneWidget);
       await tapText(tester, 'Arm raises');
       await tapText(tester, 'Yesterday');
       await tapAndSave(tester, 'Add to history');
@@ -338,14 +383,20 @@ void main() {
     testWidgets('a named movement needs a name and is saved with its time, '
         'with Undo', (tester) async {
       await openLog(tester);
-      await tapText(tester, 'Other movement');
+      await tapText(tester, 'Other physical activity');
       await tapText(tester, 'Add to history');
-      expect(find.text('Enter a name, such as Walk.'), findsOneWidget);
+      expect(
+        find.text('Enter a name for the activity, such as Walk.'),
+        findsOneWidget,
+      );
       expect(singleton.recoverySessions, isEmpty);
 
       await tester.enterText(find.byType(TextField), '  Walk with Sam ');
       await tester.pump();
-      expect(find.text('Enter a name, such as Walk.'), findsNothing);
+      expect(
+        find.text('Enter a name for the activity, such as Walk.'),
+        findsNothing,
+      );
       await tapAndSave(tester, 'Add to history');
 
       final saved = singleton.recoverySessions.single;
@@ -361,11 +412,48 @@ void main() {
       expect(singleton.recoverySessions, isEmpty);
     });
 
+    testWidgets('an activity can have a length, which is part of its name', (
+      tester,
+    ) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      await tapText(tester, '45 min');
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      final saved = singleton.recoverySessions.single;
+      expect(saved['title'], 'Walk, 30 minutes');
+      // Walks of every length are the same activity.
+      expect(saved['video_id'], motionVideoId(otherMovementId('Walk')));
+      expect(find.text('Walk added to your history'), findsOneWidget);
+    });
+
+    testWidgets('a second tap takes the length away', (tester) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      await tapText(tester, '30 min');
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      expect(singleton.recoverySessions.single['title'], 'Walk');
+    });
+
+    testWidgets('a long name is cut and its length is not', (tester) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tester.enterText(find.byType(TextField), '👨‍👩‍👧‍👦' * 90);
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      final title = '${singleton.recoverySessions.single['title']}';
+      expect(title.runes.length, 200);
+      expect(title, endsWith(', 30 minutes'));
+    });
+
     testWidgets('a name fits in the account, also with many emoji', (
       tester,
     ) async {
       await openLog(tester);
-      await tapText(tester, 'Other movement');
+      await tapText(tester, 'Other physical activity');
       await tester.enterText(find.byType(TextField), '👨‍👩‍👧‍👦' * 90);
       await tapAndSave(tester, 'Add to history');
       final title = '${singleton.recoverySessions.single['title']}';
@@ -376,7 +464,7 @@ void main() {
       tester,
     ) async {
       await openLog(tester);
-      await tapText(tester, 'Other movement');
+      await tapText(tester, 'Other physical activity');
       await tester.enterText(find.byType(TextField), 'Tai chi');
       await tester.pump();
       await tester.tapAt(const Offset(200, 30));
@@ -429,6 +517,32 @@ void main() {
         record('4wB43bbSdm8', 'Seated Workout', now),
       ]),
       ['walk', 'Swimming', 'Exercise class'],
+    );
+  });
+
+  test('a length can be read back from the name', () {
+    expect(activityTitle('Walk', null), 'Walk');
+    expect(activityTitle('Walk', 30), 'Walk, 30 minutes');
+    expect(readActivity('Walk, 30 minutes'), (name: 'Walk', minutes: 30));
+    expect(readActivity('Walk, 30 min'), (name: 'Walk', minutes: 30));
+    // A length that the person typed is not repeated.
+    expect(activityTitle('Walk, 20 minutes', 30), 'Walk, 30 minutes');
+    for (final name in ['Walk', 'Walk for 30 minutes', ', 30 minutes', '']) {
+      expect(readActivity(name), (name: name, minutes: null));
+    }
+  });
+
+  test('a name used before is offered without its length', () {
+    expect(
+      otherMovementNames([
+        record(
+          motionVideoId(otherMovementId('Walk')),
+          'Walk, 45 minutes',
+          daysAgo(2),
+        ),
+        record(motionVideoId(otherMovementId('Walk')), 'Walk', daysAgo(3)),
+      ]),
+      ['Walk', 'Exercise class'],
     );
   });
 

@@ -39,9 +39,9 @@ class MotionCoachSection extends StatelessWidget {
           const SectionHeading(
             title: 'Practice with Motion Coach',
             description:
-                'Get camera-based feedback on one exercise from this session. '
-                'The recording stays on your device and is deleted when you '
-                'close the report.',
+                'Try one exercise from this session with camera feedback. The '
+                'recording stays on your device and is deleted when you close '
+                'your report.',
           ),
           const SizedBox(height: AppSpace.s3),
           Text(
@@ -54,13 +54,13 @@ class MotionCoachSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.s4),
           ModernButton(
-            text: 'Start with Motion Coach',
+            text: 'Start with the camera',
             icon: AppIcons.motionCoach,
             isOutlined: true,
             isLoading: isOpening,
             onPressed: onTry,
           ),
-          const SizedBox(height: AppSpace.s1),
+          const SizedBox(height: AppSpace.s2),
           TextActionButton(
             text: isShowingDemo
                 ? 'Replay the $seconds-second demonstration'
@@ -145,9 +145,9 @@ class PracticeRecordingSection extends StatelessWidget {
         const SectionHeading(
           title: 'Record yourself (optional)',
           description:
-              'Record your own movements to review alongside the session. A '
-              'recording can be up to 3 minutes long. It stays on your device '
-              'and is deleted when you leave this page.',
+              'Record yourself so you can watch your movements alongside the '
+              'video. Record up to 3 minutes of video. Your recording stays on '
+              'your device and is deleted when you leave this screen.',
         ),
         const SizedBox(height: AppSpace.s4),
         if (recording != null && recording.value.isInitialized) ...[
@@ -185,7 +185,7 @@ class PracticeRecordingSection extends StatelessWidget {
           onPressed: onRecord,
         ),
         if (hasRecording) ...[
-          const SizedBox(height: AppSpace.s1),
+          const SizedBox(height: AppSpace.s2),
           TextActionButton(
             text: 'What to look for',
             onPressed: () => showRecordingReview(context),
@@ -216,7 +216,7 @@ Future<void> showRecordingReview(BuildContext context) => showAppDialog<void>(
         children: [
           for (final text in const [
             'Is your pace steady and comfortable?',
-            'Do you move within a comfortable range?',
+            'Are you staying within a comfortable range?',
             'If anything feels unsafe, stop and contact your care team.',
           ])
             Padding(

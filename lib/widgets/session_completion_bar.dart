@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/recovery_data.dart' show completionLabel;
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
 import 'modern_button.dart';
@@ -20,12 +21,16 @@ class SessionCompletionBar extends StatefulWidget {
   /// A button for what to do next, shown with the confirmation.
   final Widget? next;
 
+  /// False while the page has a more important action.
+  final bool isMain;
+
   const SessionCompletionBar({
     super.key,
     required this.title,
     required this.onLog,
     this.timesRecorded,
     this.next,
+    this.isMain = true,
   });
 
   @override
@@ -69,14 +74,15 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
               text: 'Mark as complete',
               icon: AppIcons.check,
               width: double.infinity,
+              isOutlined: !widget.isMain,
               onPressed: _handleLog,
             )
           : StatusCard(
               key: const ValueKey('logged'),
-              title: 'Added to history',
+              title: 'Added to your history',
               lines: [
                 completionLabel(count),
-                'You can review or remove it under History in Practice.',
+                'You can manage this session in your practice history.',
               ],
               tone: StatusTone.done,
               isLive: true,
@@ -86,6 +92,13 @@ class _SessionCompletionBarState extends State<SessionCompletionBar> {
                   text: 'Done',
                   isOutlined: true,
                   onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                TextActionButton(
+                  text: 'View history',
+                  onPressed: () {
+                    Singleton().openView(TabView.practiceHistory);
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  },
                 ),
               ],
             ),
