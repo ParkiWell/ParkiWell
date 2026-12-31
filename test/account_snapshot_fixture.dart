@@ -5,6 +5,7 @@ import 'package:parkiwell/settings/account_snapshot.dart';
 AccountSnapshot account({
   bool isGuest = false,
   bool accountsAvailable = true,
+  String? name = 'Janet Rivera',
   bool signedIn = true,
   bool storageAllowed = true,
   bool online = true,
@@ -24,7 +25,7 @@ AccountSnapshot account({
   accountsAvailable: accountsAvailable,
   signedIn: signedIn,
   storageAllowed: storageAllowed,
-  name: 'Janet Rivera',
+  name: name,
   email: isGuest ? null : 'janet@example.com',
   online: online,
   syncing: syncing,

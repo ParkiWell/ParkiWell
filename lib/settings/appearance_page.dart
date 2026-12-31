@@ -70,6 +70,7 @@ class _AppearancePageState extends State<AppearancePage> {
             ]
           else
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < tiles.length; i++) ...[
                   if (i > 0) const SizedBox(width: AppSpace.s3),
@@ -134,18 +135,35 @@ class _AppearanceTile extends StatelessWidget {
         color: selected ? colors.primary : colors.border,
       ),
     );
-    final label = WholeWordText(
-      choice.label,
-      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-      ),
+    final textTheme = Theme.of(context).textTheme;
+    final detail = choice.detail;
+    final words = Column(
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        WholeWordText(
+          choice.label,
+          style: textTheme.bodyLarge?.copyWith(
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+        if (detail != null)
+          wide
+              ? WholeWordText(detail, style: textTheme.bodyMedium)
+              : Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium,
+                ),
+      ],
     );
 
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: choice.label,
+      label: [choice.label, ?detail].join(', '),
       onTap: onTap,
       child: ExcludeSemantics(
         child: GestureDetector(
@@ -156,7 +174,7 @@ class _AppearanceTile extends StatelessWidget {
                   children: [
                     SizedBox(width: 84, height: 116, child: preview),
                     const SizedBox(width: 18),
-                    Expanded(child: label),
+                    Expanded(child: words),
                     const SizedBox(width: 12),
                     mark,
                   ],
@@ -165,9 +183,9 @@ class _AppearanceTile extends StatelessWidget {
                   children: [
                     AspectRatio(aspectRatio: 0.6, child: preview),
                     const SizedBox(height: 12),
-                    label,
-                    const SizedBox(height: 8),
                     mark,
+                    const SizedBox(height: AppSpace.s2),
+                    words,
                   ],
                 ),
         ),

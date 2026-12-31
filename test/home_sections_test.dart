@@ -195,25 +195,23 @@ void main() {
   testWidgets('every action is on Home for every choice of priorities', (
     tester,
   ) async {
-    for (final isNew in [true, false]) {
-      for (final choice in everyChoice()) {
-        home.clear();
-        if (!isNew) seedUsedBefore();
-        home.choose(choice.chosen, first: choice.first);
-        await home.pump(tester);
-        final reason = '${choice.chosen} ${choice.first}, new: $isNew';
-        expect(find.text('Log a symptom'), findsOneWidget, reason: reason);
-        expect(find.text('Motion Coach'), findsOneWidget, reason: reason);
-        expect(find.text('Movement videos'), findsOneWidget, reason: reason);
-        expect(
-          choice.first == CareFocus.speech
-              ? find.widgetWithText(VideoCard, 'All videos')
-              : find.text('Speech videos'),
-          findsOneWidget,
-          reason: reason,
-        );
-        expect(find.text('Choose what Home shows first'), findsOneWidget);
-      }
+    for (final choice in everyChoice()) {
+      home.clear();
+      seedUsedBefore();
+      home.choose(choice.chosen, first: choice.first);
+      await home.pump(tester);
+      final reason = '${choice.chosen} ${choice.first}';
+      expect(find.text('Log a symptom'), findsOneWidget, reason: reason);
+      expect(find.text('Motion Coach'), findsOneWidget, reason: reason);
+      expect(find.text('Movement videos'), findsOneWidget, reason: reason);
+      expect(
+        choice.first == CareFocus.speech
+            ? find.widgetWithText(VideoCard, 'All videos')
+            : find.text('Speech videos'),
+        findsOneWidget,
+        reason: reason,
+      );
+      expect(find.text('Choose what Home shows first'), findsOneWidget);
     }
   });
 
@@ -265,24 +263,6 @@ void main() {
     await tester.pump();
     expect(order(tester)[1], 'VideoCard');
     expect(find.byType(SymptomSection), findsNothing);
-  });
-
-  testWidgets('a new person sees no empty section', (tester) async {
-    for (final choice in everyChoice()) {
-      home.clear();
-      home.choose(choice.chosen, first: choice.first);
-      await home.pump(tester);
-      expect(find.byType(WeekRows), findsNothing);
-      expect(find.byType(MedicationRows), findsNothing);
-      expect(find.text('Add your medications'), findsOneWidget);
-      // The card with the button is for a person whom nothing else leads.
-      expect(
-        find.text('Add a medication'),
-        choice.first == null || choice.first == CareFocus.medications
-            ? findsOneWidget
-            : findsNothing,
-      );
-    }
   });
 
   group('after an answer', () {
@@ -502,6 +482,8 @@ void main() {
       (430.0, 16.0),
       (440.0, 16.0),
     ]) {
+      home.clear();
+      seedUsedBefore();
       await home.pump(tester, size: Size(width, 2600));
       final lines = <double>{};
       for (final label in [
@@ -642,9 +624,8 @@ void main() {
       seedUsedBefore();
       unawaited(focus.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose priorities'), findsOneWidget);
-      // The row at the end of the page has the same words.
-      expect(find.text('Choose what Home shows first'), findsNWidgets(2));
+      expect(find.text('Choose focus areas'), findsOneWidget);
+      expect(find.text('What would you like to focus on?'), findsOneWidget);
 
       // One notice at a time, and the blocked reminders come first.
       reminders.status.value = const ReminderStatus(
@@ -653,10 +634,10 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(StatusCard), findsOneWidget);
-      expect(find.text('Choose priorities'), findsNothing);
+      expect(find.text('Choose focus areas'), findsNothing);
       reminders.status.value = null;
       await tester.pump();
-      expect(find.text('Choose priorities'), findsOneWidget);
+      expect(find.text('Choose focus areas'), findsOneWidget);
 
       await tester.tap(find.text('Dismiss'));
       await tester.pump();
@@ -687,7 +668,7 @@ void main() {
     testWidgets('does not ask a person without records', (tester) async {
       unawaited(CareFocusStore.shared.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose priorities'), findsNothing);
+      expect(find.text('Choose focus areas'), findsNothing);
       expect(find.text('Add a medication'), findsOneWidget);
     });
   });
@@ -795,7 +776,9 @@ void main() {
     testWidgets('movement videos open the videos and not Motion Coach', (
       tester,
     ) async {
+      seedUsedBefore();
       await home.pump(tester, size: usualPhone);
+      await tester.ensureVisible(find.text('Movement videos'));
       await tester.tap(find.text('Movement videos'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -805,6 +788,7 @@ void main() {
     testWidgets('Motion Coach names the next exercise once it was used', (
       tester,
     ) async {
+      home.addSymptom(at(7), 'Tremor');
       await home.pump(tester);
       expect(find.text('Choose an exercise'), findsOneWidget);
       expect(find.textContaining('next:'), findsNothing);

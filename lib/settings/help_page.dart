@@ -39,15 +39,12 @@ class _HelpPageState extends State<HelpPage> {
     }
   }
 
-  Future<void> _replayTour() async {
-    final navigator = Navigator.of(context);
-    final tour = TutorialService();
-    await tour.resetTutorial();
+  void _replayTour() {
     Singleton().setPage(AppTab.home);
-    // The overlay around the shell restarts the tour in place, so only the
-    // routes above the shell need to go.
-    navigator.popUntil((route) => route.isFirst);
-    tour.requestRestart();
+    // The overlay around the tabs starts the tour in place, so only the pages
+    // above them need to go.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    TutorialService().request();
   }
 
   Future<void> _contact() async {
@@ -71,7 +68,7 @@ class _HelpPageState extends State<HelpPage> {
         children: [
           GroupedSection(
             children: [
-              ValueRow(title: 'Replay the tour', onTap: _replayTour),
+              ValueRow(title: 'Take a quick tour', onTap: _replayTour),
               ValueRow(
                 title: 'Contact us',
                 subtitle: 'Questions, reports, and privacy requests',

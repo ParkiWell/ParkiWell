@@ -65,7 +65,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
   void initState() {
     super.initState();
     _service.addListener(_onTutorialChanged);
-    _startIfNeeded();
+    _startIfRequested();
   }
 
   @override
@@ -73,7 +73,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.enabled != widget.enabled ||
         oldWidget.steps != widget.steps) {
-      _startIfNeeded();
+      _startIfRequested();
     }
   }
 
@@ -84,14 +84,11 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     super.dispose();
   }
 
-  Future<void> _startIfNeeded() async {
-    if (!_ownsTour || _service.isActive) return;
-
-    final shouldShow = await _service.shouldShowTutorial();
-    if (!mounted || !shouldShow || _service.isActive) return;
+  void _startIfRequested() {
+    if (!_ownsTour || !_service.isRequested || _service.isActive) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _service.isActive) return;
+      if (!mounted || !_service.isRequested || _service.isActive) return;
       _service.start(widget.steps, onEnd: widget.onEnd);
     });
     // A post-frame callback does not request a frame by itself.
@@ -100,10 +97,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
   void _onTutorialChanged() {
     if (!mounted || !_ownsTour) return;
-    if (_service.restartRequested && !_service.isActive) {
-      _service.consumeRestartRequest();
-      _startIfNeeded();
-    }
+    _startIfRequested();
     final index = _service.currentStepIndex;
     if (index != _lastStepIndex) {
       _lastStepIndex = index;
@@ -190,7 +184,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
     if (stale()) return;
     if (step.optional) {
-      await _service.next();
+      _service.next();
       return;
     }
     resolve(null);
@@ -285,7 +279,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
   void _next() {
     if (_guardActive) return;
-    unawaited(_service.next());
+    _service.next();
   }
 
   @override
@@ -387,7 +381,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
                         currentStep: index + 1,
                         totalSteps: _service.totalSteps,
                         onNext: _next,
-                        onSkip: () => unawaited(_service.skip()),
+                        onSkip: _service.complete,
                         onBack: _service.canGoBack ? _service.previous : null,
                       ),
                     ),
