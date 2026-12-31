@@ -50,12 +50,46 @@ class SeverityComparison {
   final SeverityGroup other;
 }
 
+/// What a page shows of a [SeverityComparison]: the average severity within
+/// [hours] after a dose and at other times, the same in [words], and how many
+/// entries it is based on.
+typedef DoseComparison = ({
+  String symptom,
+  double near,
+  double other,
+  int hours,
+  String words,
+  String sample,
+});
+
 class LongitudinalAnalyticsResult {
   const LongitudinalAnalyticsResult({
     this.comparison,
     this.summary,
     this.sample,
+    this.hours = 4,
   });
+
+  /// How long after a dose an entry counts as following it.
+  final int hours;
+
+  /// The comparison in the form that a page shows, or null when there is none.
+  DoseComparison? get shown => switch ((comparison, summary, sample)) {
+    (
+      final SeverityComparison comparison,
+      final String summary,
+      final String sample,
+    ) =>
+      (
+        symptom: comparison.symptom,
+        near: comparison.near.average,
+        other: comparison.other.average,
+        hours: hours,
+        words: summary,
+        sample: sample,
+      ),
+    _ => null,
+  };
 
   /// Null when no symptom has enough comparable days.
   final SeverityComparison? comparison;
@@ -113,6 +147,7 @@ class LongitudinalAnalytics {
           ? "There aren't enough entries yet to show a pattern."
           : _describe(comparison),
       sample: comparison == null ? null : _sampleOf(comparison),
+      hours: medicationWindow.inHours,
     );
   }
 
@@ -172,7 +207,8 @@ class LongitudinalAnalytics {
   }
 
   static String _sampleOf(SeverityComparison comparison) =>
-      'Based on ${comparison.near.entries + comparison.other.entries} entries.';
+      'All dates, based on '
+      '${comparison.near.entries + comparison.other.entries} entries';
 }
 
 /// An entry that can be compared.

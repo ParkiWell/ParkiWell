@@ -2,151 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+export '../widgets/figures.dart' show MeasureBar, MeasureBars;
+
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/adaptive_layout.dart';
-
-/// One bar of [MeasureBars].
-@immutable
-class MeasureBar {
-  const MeasureBar({
-    required this.label,
-    required this.value,
-    required this.text,
-    this.isReference = false,
-  });
-
-  final String label;
-  final double value;
-
-  /// The value with its unit, such as "45°".
-  final String text;
-
-  /// True for the demonstration. Its bar has an outline and no fill, so the two
-  /// differ without color.
-  final bool isReference;
-}
-
-/// Two or three values on one scale, below each other, with the number at the end
-/// of each bar.
-///
-/// The scale starts at zero, so the lengths compare as the numbers do.
-class MeasureBars extends StatelessWidget {
-  const MeasureBars(this.bars, {super.key});
-
-  final List<MeasureBar> bars;
-
-  static const double _thickness = 16;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    final bool large = usesLargeText(context);
-    final double most = bars.fold(
-      0,
-      (double most, MeasureBar bar) => math.max(most, bar.value),
-    );
-    final TextStyle? number = theme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-    );
-    double widthOf(String text, TextStyle? style) =>
-        TextPainter.computeMaxIntrinsicWidth(
-          text: TextSpan(
-            text: text,
-            style: DefaultTextStyle.of(context).style.merge(style),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        ).ceilToDouble();
-    final double labels = bars.fold(
-      0,
-      (double w, bar) => math.max(w, widthOf(bar.label, theme.bodyLarge)),
-    );
-    final double numbers = bars.fold(
-      0,
-      (double w, bar) => math.max(w, widthOf(bar.text, number)),
-    );
-    Widget track(MeasureBar bar) => SizedBox(
-      height: _thickness,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: FractionallySizedBox(
-          widthFactor: most <= 0
-              ? 0
-              : (bar.value / most).clamp(0.0, 1.0).toDouble(),
-          child: DecoratedBox(
-            decoration: _barDecoration(context, isReference: bar.isReference),
-            child: const SizedBox.expand(),
-          ),
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (final (int index, MeasureBar bar) in bars.indexed) ...<Widget>[
-          if (index > 0) SizedBox(height: large ? AppSpace.s3 : AppSpace.s2),
-          MergeSemantics(
-            child: large
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(bar.label, style: theme.bodyLarge),
-                          ),
-                          const SizedBox(width: AppSpace.s2),
-                          Text(bar.text, style: number),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpace.s1),
-                      track(bar),
-                    ],
-                  )
-                : Row(
-                    children: <Widget>[
-                      SizedBox(
-                        width: labels,
-                        child: Text(bar.label, style: theme.bodyLarge),
-                      ),
-                      const SizedBox(width: AppSpace.s3),
-                      Expanded(child: track(bar)),
-                      const SizedBox(width: AppSpace.s3),
-                      SizedBox(
-                        width: numbers,
-                        child: Text(
-                          bar.text,
-                          textAlign: TextAlign.end,
-                          style: number,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-BoxDecoration _barDecoration(
-  BuildContext context, {
-  required bool isReference,
-}) {
-  final AppColors colors = context.colors;
-  final BorderRadius corners = BorderRadius.circular(5);
-  return isReference
-      ? BoxDecoration(
-          borderRadius: corners,
-          color: colors.surfaceVariant,
-          border: Border.all(color: colors.border, width: AppEdge.strong),
-        )
-      : BoxDecoration(borderRadius: corners, color: colors.chartLine);
-}
+import '../widgets/figures.dart';
 
 /// One column of [MeasureColumns].
 @immutable
@@ -299,7 +161,7 @@ class MeasureColumns extends StatelessWidget {
                                 constraints: const BoxConstraints(
                                   maxWidth: _widest,
                                 ),
-                                decoration: _barDecoration(
+                                decoration: barDecoration(
                                   context,
                                   isReference: false,
                                 ),

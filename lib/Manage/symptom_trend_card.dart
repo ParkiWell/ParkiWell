@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/longitudinal_analytics.dart' show DoseComparison;
 import '../services/saved_symptom.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_icons.dart';
@@ -10,6 +11,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/figures.dart';
 import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart' show TextActionButton;
 import 'record_filter.dart';
@@ -24,17 +26,15 @@ class SymptomTrendCard extends StatefulWidget {
   final List<SavedSymptom> entries;
   final DateTime now;
 
-  /// What the records say about one symptom after a dose, and how many entries
-  /// that is based on. Leave them out when there are too few records to compare.
-  final String? comparison;
-  final String? sample;
+  /// The severity of one symptom after a dose and at other times. Leave it out
+  /// when there are too few records to compare.
+  final DoseComparison? comparison;
 
   const SymptomTrendCard({
     super.key,
     required this.entries,
     required this.now,
     this.comparison,
-    this.sample,
   });
 
   @override
@@ -244,54 +244,96 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The control above shows the period, which a screen reader hears
-        // again with the facts.
-        Semantics(
-          container: true,
-          label: _range.title,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (index, fact) in _trend.facts.indexed) ...[
-                if (index > 0) const SizedBox(height: AppSpace.hair),
-                WholeWordText(
-                  fact,
-                  style: index == 0
-                      ? textTheme.titleSmall
-                      : textTheme.bodyMedium,
-                ),
-              ],
-            ],
+        if (_trend.isEmpty)
+          WholeWordText(
+            'No symptom entries in this period',
+            style: textTheme.titleSmall,
+          )
+        else
+          // The control above shows the period, which a screen reader hears
+          // again with the figures.
+          Semantics(
+            container: true,
+            label: _range.title,
+            child: KeyFigures([
+              (_trend.total, _trend.total == 1 ? 'entry' : 'entries'),
+              (_trend.days, _trend.days == 1 ? 'day logged' : 'days logged'),
+            ]),
           ),
-        ),
+        if (_trend.previous case final previous?) ...[
+          const SizedBox(height: AppSpace.s2),
+          LabeledValue(label: _range.previousTitle, value: previous),
+        ],
+        if (_trend.symptoms.length > 1) ...[
+          const SizedBox(height: AppSpace.s6),
+          _heading('Entries by symptom', textTheme),
+          MeasureBars([
+            for (final (:name, :count) in _trend.symptoms.take(_mostBars))
+              MeasureBar(label: name, value: count.toDouble(), text: '$count'),
+          ]),
+        ],
         if (_trend.isEmpty)
           ..._buildEmpty(textTheme)
         else if (_trend.symptom case final symptom?)
           ..._buildChart(symptom, textTheme),
-        if (widget.comparison case final comparison?)
+        if (widget.comparison case final comparison?
+            when _symptom == null || _symptom == comparison.symptom)
           ..._buildComparison(comparison, textTheme),
       ],
     );
   }
 
-  List<Widget> _buildComparison(String comparison, TextTheme textTheme) => [
-    const SizedBox(height: AppSpace.s4),
-    MergeSemantics(
+  /// Symptoms with a bar. The filter below names the others.
+  static const int _mostBars = 6;
+
+  Widget _heading(String words, TextTheme textTheme) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpace.s2),
+    child: Semantics(
+      header: true,
+      child: WholeWordText(words, style: textTheme.titleSmall),
+    ),
+  );
+
+  List<Widget> _buildComparison(
+    DoseComparison comparison,
+    TextTheme textTheme,
+  ) => [
+    const SizedBox(height: AppSpace.s6),
+    _heading('${comparison.symptom} after a dose', textTheme),
+    // The period above does not limit the comparison.
+    WholeWordText(comparison.sample, style: textTheme.bodyMedium),
+    const SizedBox(height: AppSpace.s3),
+    Semantics(
+      container: true,
+      label: comparison.words,
+      excludeSemantics: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WholeWordText(comparison, style: textTheme.bodyLarge),
-          const SizedBox(height: AppSpace.s1),
+          MeasureBars(scale: SeverityLevel.values.length.toDouble(), [
+            for (final (label, average) in [
+              ('Within ${comparison.hours} hours', comparison.near),
+              ('Other times', comparison.other),
+            ])
+              MeasureBar(
+                label: label,
+                value: average,
+                text: average.toStringAsFixed(1),
+              ),
+          ]),
+          const SizedBox(height: AppSpace.s2),
           WholeWordText(
-            "This comparison doesn't show what causes a symptom.",
-            style: textTheme.bodyLarge,
+            'Average severity from 1 (very mild) to 5 (very severe), on days '
+            'with a dose recorded as taken.',
+            style: textTheme.bodyMedium,
           ),
-          if (widget.sample case final sample?) ...[
-            const SizedBox(height: AppSpace.s1),
-            WholeWordText(sample, style: textTheme.bodySmall),
-          ],
         ],
       ),
+    ),
+    const SizedBox(height: AppSpace.s2),
+    WholeWordText(
+      "This comparison doesn't show what causes a symptom.",
+      style: textTheme.bodyMedium,
     ),
   ];
 
@@ -322,17 +364,16 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     // A symptom that was selected in another period stays selected here.
     final hasChoice = _trend.symptoms.any((other) => other.name != symptom);
     return [
-      const SizedBox(height: AppSpace.card),
+      const SizedBox(height: AppSpace.s6),
       if (hasChoice)
         FilterField(label: 'Symptom', value: symptom, onTap: _chooseSymptom)
       else
-        WholeWordText('$symptom severity', style: textTheme.titleSmall),
+        WholeWordText(symptom, style: textTheme.titleSmall),
       const SizedBox(height: AppSpace.s2),
       if (_trend.symptomFacts.isEmpty)
         WholeWordText('No entries for this period', style: textTheme.bodyMedium)
       else
-        for (final fact in _trend.symptomFacts)
-          WholeWordText(fact, style: textTheme.bodyMedium),
+        LabeledValues(_trend.symptomFacts),
       if (_trend.hasSeverity) ...[
         const SizedBox(height: AppSpace.s4),
         Semantics(
@@ -522,9 +563,9 @@ class _PlotPainter extends CustomPainter {
       .map((level) => _label(level.label).width)
       .reduce(math.max);
 
-  /// Where the plot starts. The labels get at most two fifths of the width,
-  /// so a wide font cannot push the marks out.
-  double gutterFor(double width) => math.min(_labelWidth + 12, width * 0.4);
+  /// Where the plot starts. The labels get less than half of the width, so a wide
+  /// font cannot push the marks out.
+  double gutterFor(double width) => math.min(_labelWidth + 12, width * 0.46);
 
   @override
   void paint(Canvas canvas, Size size) {

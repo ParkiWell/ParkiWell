@@ -3,7 +3,6 @@ library;
 
 import 'dart:math' as math;
 
-import '../utils/log_timestamp.dart';
 import '../utils/words.dart';
 import 'saved_symptom.dart';
 
@@ -39,10 +38,10 @@ enum TrendRange {
     return DateTime(start.year, start.month, start.day - days);
   }
 
-  /// The period before, as in "In the 30 days before that: 3 entries".
-  String get before => switch (this) {
-    TrendRange.year => '12 months before that',
-    _ => '$label before that',
+  /// The period before, as the label of what was logged in it.
+  String get previousTitle => switch (this) {
+    TrendRange.year => 'Previous 12 months',
+    _ => 'Previous $label',
   };
 }
 
@@ -123,12 +122,16 @@ class SymptomTrend {
   final String? symptom;
   final List<TrendBucket> buckets;
 
-  /// Short lines about the entries of the period. They describe entries,
-  /// because the app does not know about symptoms that were not recorded.
-  final List<String> facts;
+  /// On how many days of the period something was logged.
+  final int days;
 
-  /// Short facts about [symptom]. Empty when it has no entries.
-  final List<String> symptomFacts;
+  /// What was logged in the period before, such as "3 entries". It describes
+  /// entries, because the app does not know about symptoms that were not logged.
+  /// Null where the period before cannot be compared.
+  final String? previous;
+
+  /// Labels with values about [symptom]. Empty when it has no entries.
+  final List<(String label, String value)> symptomFacts;
 
   const SymptomTrend._({
     required this.range,
@@ -136,7 +139,8 @@ class SymptomTrend {
     required this.symptoms,
     required this.symptom,
     required this.buckets,
-    required this.facts,
+    required this.days,
+    required this.previous,
     required this.symptomFacts,
   });
 
@@ -191,22 +195,24 @@ class SymptomTrend {
       symptoms: symptoms,
       symptom: charted,
       buckets: buckets,
-      facts: [
-        ..._describe(shown),
-        // With one symptom in both periods, its own facts have the same count.
-        if (previous != null &&
-            (symptoms.length != 1 ||
-                previousOfSymptom?.length != previous.length))
-          _describePrevious(range, previous),
-        ?_mostRecorded(symptoms),
-      ],
+      days: distinctDays(shown.map((entry) => entry.at!)),
+      // With one symptom in both periods, its own facts have the same count.
+      previous:
+          previous == null ||
+              shown.isNotEmpty &&
+                  symptoms.length == 1 &&
+                  previousOfSymptom?.length == previous.length
+          ? null
+          : _describePrevious(previous),
       symptomFacts: [
         ..._describeSymptom(ofSymptom),
         if (previousOfSymptom != null)
-          _describePrevious(
-            range,
-            previousOfSymptom,
-            rating: _mostOften(previousOfSymptom),
+          (
+            range.previousTitle,
+            _describePrevious(
+              previousOfSymptom,
+              rating: _mostOften(previousOfSymptom),
+            ),
           ),
       ],
     );
@@ -234,11 +240,10 @@ class SymptomTrend {
     ];
   }
 
-  /// "In the 30 days before that: 6 entries, most often moderate", or "10
-  /// entries, 3 rated, most often mild" when the others have no level. [rating] is
-  /// what [_mostOften] says about the entries.
+  /// "6 entries, most often moderate", or "10 entries, 3 rated, most often mild"
+  /// when the others have no level. [rating] is what [_mostOften] says about the
+  /// entries.
   static String _describePrevious(
-    TrendRange range,
     List<SavedSymptom> previous, {
     String? rating,
   }) {
@@ -246,8 +251,7 @@ class SymptomTrend {
         .where((entry) => entry.severity.level != null)
         .length;
     return [
-      'In the ${range.before}: '
-          '${previous.isEmpty ? 'no entries' : entryCount(previous.length)}',
+      previous.isEmpty ? 'No entries' : entryCount(previous.length),
       if (rating != null) ...[
         if (rated < previous.length) '$rated rated',
         'most often $rating',
@@ -352,43 +356,7 @@ class SymptomTrend {
     ];
   }
 
-  static List<String> _describe(List<SavedSymptom> entries) {
-    if (entries.isEmpty) return const ['No symptom entries in this period'];
-    final days = distinctDays(entries.map((entry) => entry.at!));
-    final first = entries.first.at!;
-    return [
-      if (entries.length == 1) ...[
-        '1 symptom entry',
-        'Recorded on ${logMonthNames[first.month - 1]} ${first.day}',
-      ] else ...[
-        '${entries.length} symptom entries',
-        'Symptoms recorded on ${dayCount(days)}',
-      ],
-    ];
-  }
-
-  /// Names the symptom recorded most often, or both when two share the first
-  /// place. Null when no symptom was recorded twice, when more than two share the
-  /// place, and when most entries are only notes.
-  static String? _mostRecorded(List<({String name, int count})> symptoms) {
-    final lead = symptoms.firstOrNull;
-    if (lead == null || lead.name == otherNotes) return null;
-    final most = lead.count;
-    if (symptoms.length == 1) return 'Symptom: ${lead.name}';
-    if (most < 2 || symptoms.last.count > most) return null;
-    final first = [
-      for (final symptom in symptoms)
-        if (symptom.count == most && symptom.name != otherNotes) symptom.name,
-    ];
-    return switch (first) {
-      [final only] => 'Most recorded symptom: $only, $most entries',
-      [final one, final other] =>
-        'Most recorded symptoms: $one and $other, $most entries each',
-      _ => null,
-    };
-  }
-
-  static List<String> _describeSymptom(List<SavedSymptom> entries) {
+  static List<(String, String)> _describeSymptom(List<SavedSymptom> entries) {
     if (entries.isEmpty) return const [];
     final days = distinctDays(entries.map((entry) => entry.at!));
     final rated = [for (final entry in entries) ?entry.severity.level?.rank]
@@ -398,22 +366,22 @@ class SymptomTrend {
         .length;
     final notRated = entries.length - rated.length - inOwnWords;
     return [
-      if (entries.length == 1)
-        '1 entry'
-      else
-        '${entries.length} entries ${days == 1 ? 'on' : 'across'} '
-            '${dayCount(days)}',
+      (
+        'Entries',
+        entries.length == 1 ? '1' : '${entries.length} on ${dayCount(days)}',
+      ),
       if (_severityRange(rated.firstOrNull, rated.lastOrNull) case final range?)
-        'Severity: ${sentence(range)}',
-      if (inOwnWords > 0) '${entryCount(inOwnWords)} in your own words',
+        ('Severity', sentence(range)),
+      if (inOwnWords > 0) ('In your own words', entryCount(inOwnWords)),
       if (notRated == entries.length)
-        'Severity: Not rated'
+        ('Severity', 'Not rated')
       else if (notRated > 0)
-        '${entryCount(notRated)} without a rating',
+        ('Not rated', entryCount(notRated)),
       // The line about the period before follows. With a single level, the
       // severity above says the same.
       if (rated.isNotEmpty && rated.first != rated.last)
-        if (_mostOften(entries) case final rating?) 'Most often rated $rating',
+        if (_mostOften(entries) case final rating?)
+          ('Most often', sentence(rating)),
     ];
   }
 }

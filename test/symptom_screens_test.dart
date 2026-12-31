@@ -307,7 +307,7 @@ void main() {
 
       await tester.tap(find.text('Symptom'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pain'));
+      await tester.tap(find.text('Pain').last);
       await tester.pumpAndSettle();
       expect(
         chart('Pain'),
@@ -363,6 +363,15 @@ void main() {
       handle.dispose();
     });
 
+    const comparison = (
+      symptom: 'Tremor',
+      near: 2.9,
+      other: 1.8,
+      hours: 4,
+      words: 'The average severity was 2.9 after a dose, and 1.8 otherwise.',
+      sample: 'All dates, based on 26 entries',
+    );
+
     testWidgets('a comparison comes with what it cannot say', (tester) async {
       await pumpScreen(
         tester,
@@ -374,29 +383,30 @@ void main() {
                 ['09:00, 21 December 2026', 'Tremor: at rest', 'Mild'],
               ]),
               now: now,
-              comparison: 'Tremor was rated the same.',
-              sample: 'Based on 2 entries.',
+              comparison: comparison,
             ),
           ),
         ),
         size: const Size(760, 1400),
       );
-      expect(find.text('Tremor was rated the same.'), findsOneWidget);
-      expect(find.text('Based on 2 entries.'), findsOneWidget);
-      expect(find.textContaining('what causes a symptom'), findsOneWidget);
+      expect(find.text('Tremor after a dose'), findsOneWidget);
+      expect(find.text('All dates, based on 26 entries'), findsOneWidget);
+      expect(find.text('2.9'), findsOneWidget);
+      expect(find.text('1.8'), findsOneWidget);
+      expect(
+        find.text("This comparison doesn't show what causes a symptom."),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(comparison.words), findsOneWidget);
       expect(find.text('View symptom history'), findsNothing);
       // The note is no part of the name.
-      expect(find.text('Tremor severity'), findsOneWidget);
+      expect(find.text('Tremor'), findsOneWidget);
     });
 
     testWidgets('the comparison and its caution have one size and fit a small '
         'phone', (tester) async {
-      const comparison =
-          'On days when you recorded a dose as taken, the average severity of '
-          'tremor was 2.9 in the 4 hours after a dose and 1.8 at other times. '
-          'The scale runs from 1 (very mild) to 5 (very severe).';
-      const caution = "This comparison doesn't show what causes a symptom.";
-      const sample = 'Based on 26 entries.';
+      final scale = find.textContaining('Average severity from 1');
+      final caution = find.textContaining('what causes a symptom');
       for (final textScale in [1.0, 3.12]) {
         await pumpScreen(
           tester,
@@ -409,7 +419,6 @@ void main() {
                 ]),
                 now: now,
                 comparison: comparison,
-                sample: sample,
               ),
             ),
           ),
@@ -417,14 +426,13 @@ void main() {
           textScale: textScale,
         );
         expect(tester.takeException(), isNull);
-        double top(String text) => tester.getTopLeft(find.text(text)).dy;
-        double? sizeOf(String text) =>
-            tester.widget<Text>(find.text(text)).style?.fontSize;
-        expect(top(comparison), lessThan(top(caution)));
-        expect(top(caution), lessThan(top(sample)));
-        expect(sizeOf(caution), sizeOf(comparison));
-        for (final text in [comparison, caution, sample]) {
-          final box = tester.getRect(find.text(text));
+        double top(Finder text) => tester.getTopLeft(text).dy;
+        double? sizeOf(Finder text) =>
+            tester.widget<Text>(text).style?.fontSize;
+        expect(top(scale), lessThan(top(caution)));
+        expect(sizeOf(caution), sizeOf(scale));
+        for (final text in [scale, caution, find.text('Other times')]) {
+          final box = tester.getRect(text);
           expect(box.left, greaterThanOrEqualTo(0));
           expect(box.right, lessThanOrEqualTo(320));
         }
@@ -504,7 +512,7 @@ void main() {
       );
       await tester.tap(find.text('View the last 90 days'));
       await tester.pumpAndSettle();
-      expect(find.text('1 symptom entry'), findsOneWidget);
+      expect(find.text('1 entry'), findsOneWidget);
     });
   });
 
