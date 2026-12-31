@@ -7,12 +7,14 @@ import '../settings/backup_file.dart';
 import '../settings/erase_page.dart';
 import '../settings/settings_widgets.dart';
 import '../settings/sign_out.dart';
+import '../settings/stop_online_storage.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import 'legal_acceptance.dart';
 import 'legal_consent.dart';
+import 'legal_document.dart' show withdrawHealthConsentLabel;
 
 /// Notes that a member agreed to storing health data in the account, and to the
 /// Terms if that was missing. The caller then starts the backup.
@@ -26,7 +28,7 @@ Future<void> agreeToAccountStorage() async {
 /// Asks someone who already uses ParkiWell to agree to new documents.
 ///
 /// Someone who does not agree can still take their records with them, sign
-/// out, and delete everything.
+/// out, go on without the account, and delete everything.
 class LegalUpdateScreen extends StatefulWidget {
   const LegalUpdateScreen({super.key, required this.onComplete});
 
@@ -45,7 +47,7 @@ class LegalUpdateScreen extends StatefulWidget {
 }
 
 class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
-  final bool _isGuest = Singleton().isGuest;
+  bool _isGuest = Singleton().isGuest;
   final AgreementKey _termsBox = GlobalKey();
   bool _terms = false;
 
@@ -60,6 +62,16 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
     // Backup waited for this answer.
     unawaited(Singleton().syncNow());
     if (mounted) widget.onComplete();
+  }
+
+  /// A guest needs no consent to an account, but the Terms can still be open.
+  void _continueAsGuest() {
+    if (!mounted) return;
+    if (LegalUpdateScreen.isNeeded) {
+      setState(() => _isGuest = Singleton().isGuest);
+    } else {
+      widget.onComplete();
+    }
   }
 
   @override
@@ -121,7 +133,7 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                   const SizedBox(height: AppSpace.s2),
                   Text(
                     'You can export your records first, and then '
-                    '${_isGuest ? 'erase them from this device.' : 'sign out or delete your account.'}',
+                    '${_isGuest ? 'erase them from this device.' : 'sign out, or delete your account with or without your records.'}',
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpace.s2),
@@ -137,6 +149,18 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                       text: 'Sign out',
                       onPressed: () =>
                           confirmSignOut(context, readAccountSnapshot()),
+                    ),
+                  if (!_isGuest)
+                    StopOnlineStorage(
+                      onDone: _continueAsGuest,
+                      builder: (context, onTap, {required isWorking}) =>
+                          TextActionButton(
+                            text: isWorking
+                                ? StopOnlineStorage.working
+                                : withdrawHealthConsentLabel,
+                            isDestructive: true,
+                            onPressed: isWorking ? null : onTap,
+                          ),
                     ),
                   TextActionButton(
                     text: _isGuest ? 'Erase all data' : 'Delete account',

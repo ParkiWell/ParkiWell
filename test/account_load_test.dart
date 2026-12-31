@@ -1,15 +1,22 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show MaterialApp, Size, SizedBox;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_document.dart'
+    show withdrawHealthConsentLabel;
+import 'package:parkiwell/legal/legal_update_screen.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/backup_format.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/restore_plan.dart';
 import 'package:parkiwell/services/record_rows.dart';
+import 'package:parkiwell/settings/backup_page.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -123,6 +130,163 @@ void main() {
     expect(await singleton.stopOnlineStorage(), isFalse);
     expect(server.deletions, 0);
     expect(singleton.accountCopyFailed, isTrue);
+  });
+
+  // Someone who does not agree to new documents still has the right to leave
+  // with their records.
+  test('records can be kept without a current consent', () async {
+    server.rows['medication_events'] = [_dose(1)];
+    server.rows['motion_sessions'] = [
+      {'id': 'online', 'record': _result('online').toJson()},
+    ];
+    await signIn();
+    final history = MotionSessionHistory.shared;
+    await history.clear();
+    await history.add(_result('here'));
+    await LegalAcceptance.shared.merge({
+      'health_consent_version': '2020-01-01',
+      'health_consent_at': DateTime.now()
+          .add(const Duration(minutes: 1))
+          .toIso8601String(),
+    });
+    expect(LegalAcceptance.shared.allowsAccountStorage, isFalse);
+    server.requests.clear();
+
+    expect(await singleton.stopOnlineStorage(), isTrue);
+
+    expect(server.deletions, 1);
+    expect(singleton.medicationEvents, hasLength(1));
+    expect(history.entries.map((entry) => entry.id), {'online', 'here'});
+    // Nothing went to the account on the way.
+    expect(
+      server.requests.where((r) => r.body.contains('"motionSession"')),
+      isEmpty,
+    );
+  });
+
+  group('older results that do not fit here', () {
+    const limit = MotionSessionHistory.maximumEntries;
+
+    setUp(() {
+      server.rows['motion_sessions'] = [
+        for (var i = 0; i < limit + 2; i++)
+          {
+            'id': 'result-$i',
+            'record': _result(
+              'result-$i',
+              at: DateTime.utc(2020).add(Duration(hours: i)),
+            ).toJson(),
+          },
+      ];
+    });
+    tearDown(MotionSessionHistory.shared.clear);
+
+    test('need an answer before the account is deleted', () async {
+      await signIn();
+
+      expect(await singleton.stopOnlineStorage(), isFalse);
+      expect(server.deletions, 0);
+      expect(singleton.resultsLeftOut, 2);
+      expect(singleton.hasFullAccount, isTrue);
+
+      // Anything else that is missing still stops the deletion.
+      server.failing.add('medication_events');
+      expect(await singleton.stopOnlineStorage(losesOldResults: true), isFalse);
+      expect(server.deletions, 0);
+      expect(singleton.resultsLeftOut, 0);
+      server.failing.clear();
+
+      expect(await singleton.stopOnlineStorage(losesOldResults: true), isTrue);
+      expect(server.deletions, 1);
+      final history = MotionSessionHistory.shared;
+      expect(history.entries, hasLength(limit));
+      expect(history.byId('result-1'), isNull);
+      expect(history.byId('result-2'), isNotNull);
+    });
+
+    test('count the ones of this device too', () async {
+      server.rows['motion_sessions']!.removeRange(0, 3);
+      await signIn();
+      // A result that was never backed up, and is older than all others.
+      await MotionSessionHistory.shared.add(
+        _result('here', at: DateTime.utc(2019)),
+      );
+      server.rows['motion_sessions']!.add({
+        'id': 'newest',
+        'record': _result('newest', at: DateTime.utc(2025)).toJson(),
+      });
+
+      expect(await singleton.stopOnlineStorage(), isFalse);
+      expect(server.deletions, 0);
+      expect(singleton.resultsLeftOut, 1);
+    });
+
+    testWidgets('are named in a question of their own', (tester) async {
+      await tester.runAsync(signIn);
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme(), home: const BackupPage()),
+      );
+
+      final question = find.text('Delete older Motion Coach results?');
+      Future<void> ask() async {
+        await tapAndWait(tester, find.text(withdrawHealthConsentLabel));
+        expect(question, findsNothing);
+        await tapAndWait(tester, find.text(withdrawHealthConsentLabel).last);
+        expect(question, findsOneWidget);
+        expect(
+          find.textContaining(
+            'your latest 1,000 Motion Coach results. The 2 older results will '
+            'be permanently deleted.',
+          ),
+          findsOneWidget,
+        );
+      }
+
+      await ask();
+      await tapAndWait(tester, find.text('Keep account'));
+      expect(question, findsNothing);
+      expect(server.deletions, 0);
+      expect(singleton.hasFullAccount, isTrue);
+
+      await ask();
+      await tapAndWait(tester, find.text(withdrawHealthConsentLabel).last);
+      expect(server.deletions, 1);
+      expect(singleton.isGuest, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+  });
+
+  testWidgets('someone who does not agree to new documents can go on without '
+      'the account', (tester) async {
+    server.rows['medication_events'] = [_dose(1)];
+    await tester.runAsync(() async {
+      await signIn();
+      await LegalAcceptance.shared.clear();
+    });
+    var isComplete = false;
+    // The font of the tests is wide, so the page is long.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 6000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: LegalUpdateScreen(onComplete: () => isComplete = true),
+      ),
+    );
+    await tapAndWait(tester, find.text(withdrawHealthConsentLabel));
+    await tapAndWait(tester, find.text(withdrawHealthConsentLabel).last);
+    expect(server.deletions, 1);
+    expect(singleton.isGuest, isTrue);
+    expect(singleton.medicationEvents, hasLength(1));
+    // A guest still has to agree to the Terms.
+    expect(isComplete, isFalse);
+    expect(find.text('Erase all data'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
   });
 
   test('records that this device cannot store stop the deletion', () async {
@@ -696,6 +860,32 @@ void main() {
     expect(singleton.medicationEvents.single['id'], 'dose-1');
   });
 }
+
+/// Taps [finder] and lets the answers of the server arrive.
+Future<void> tapAndWait(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.runAsync(() async {
+    await tester.tap(finder);
+    for (var i = 0; i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  });
+}
+
+MotionSessionRecord _result(String id, {DateTime? at}) =>
+    MotionSessionRecord.fromMotionCheck(
+      id: id,
+      exerciseId: 'seated_bilateral_forward_reach',
+      exerciseTitle: 'Forward reach',
+      completedAt: at ?? DateTime.utc(2024, 1, id.length),
+      assessed: true,
+      coverage: 1,
+      targetRepetitions: 3,
+      engineVersion: '0.6.0',
+      repetitions: const [],
+    );
 
 Map<String, Object?> _dose(int i) => {
   'id': 'dose-$i',

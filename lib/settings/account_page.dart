@@ -12,6 +12,7 @@ import 'account_snapshot.dart';
 import 'erase_page.dart';
 import 'settings_widgets.dart';
 import 'sign_out.dart';
+import 'stop_online_storage.dart';
 
 /// The account of a member, and the two ways to end its use on this device.
 class AccountPage extends StatefulWidget {
@@ -83,11 +84,6 @@ class _AccountPageState extends State<AccountPage> {
           ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
-            footer: account.signedIn && exists
-                ? 'To delete your account but keep your records on this '
-                      'device, open Backup and data and choose '
-                      '"$withdrawHealthConsentLabel".'
-                : null,
             children: [
               // An account that is gone cannot be deleted again.
               ValueRow(
@@ -102,6 +98,17 @@ class _AccountPageState extends State<AccountPage> {
                   ErasePage(isGuest: !exists),
                 ),
               ),
+              if (account.signedIn && exists)
+                StopOnlineStorage(
+                  builder: (context, onTap, {required isWorking}) => ValueRow(
+                    title: withdrawHealthConsentLabel,
+                    subtitle: isWorking
+                        ? StopOnlineStorage.working
+                        : 'Your records stay on this device.',
+                    isDestructive: true,
+                    onTap: onTap,
+                  ),
+                ),
             ],
           ),
         ],

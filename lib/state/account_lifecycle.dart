@@ -538,13 +538,22 @@ class AccountLifecycle {
 
   /// Withdraws the consent to store health data in an account.
   ///
+  /// How many old Motion Coach results made the last [stopOnlineStorage] stop,
+  /// because this device has no room for them. The person can then choose to go
+  /// on without them.
+  int resultsLeftOut = 0;
+
   /// The account and everything in it are deleted. The records on this device
   /// stay, and the person continues as a guest. Returns false when nothing was
   /// deleted, and [accountCopyFailed] then tells whether the reason was that
   /// not every record could be copied to this device. It also returns false
   /// while [isAccountDeletionUnconfirmed] is true.
-  Future<bool> stopOnlineStorage() async {
+  ///
+  /// [losesOldResults] is the answer of the person after [resultsLeftOut] was
+  /// more than 0.
+  Future<bool> stopOnlineStorage({bool losesOldResults = false}) async {
     accountCopyFailed = false;
+    resultsLeftOut = 0;
     if (_account.deletion case final deletion?) {
       try {
         if (!deletion.keepsRecords) {
@@ -566,10 +575,14 @@ class AccountLifecycle {
     // The account can hold records from another device, so they are copied
     // here before the only other copy is deleted.
     final uid = _account.loadOwner;
-    if (uid == null ||
-        !await _sync.loadUser() ||
-        !_sync.accountCopyIsComplete) {
+    final isLoaded = uid != null && await _sync.loadUser();
+    final leftOut = isLoaded ? _sync.resultsLeftOut : 0;
+    final isCopied =
+        isLoaded &&
+        (_sync.accountCopyIsComplete || (losesOldResults && leftOut > 0));
+    if (!isCopied) {
       accountCopyFailed = true;
+      resultsLeftOut = leftOut;
       return false;
     }
     try {

@@ -245,7 +245,8 @@ void main() {
     }
 
     final Finder note = find.textContaining(
-      'keeps your latest $limit sessions and removes older ones',
+      'keeps your latest ${MotionSessionHistory.maximumEntriesText} sessions '
+      'and removes older ones',
     );
     for (final (int count, Matcher shown) in <(int, Matcher)>[
       (limit - 100, findsNothing),

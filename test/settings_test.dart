@@ -127,7 +127,7 @@ void main() {
     test('tells a guest where their records are', () {
       final guest = status(account(isGuest: true));
       expect(guest.title, 'Stored only on this device');
-      expect(guest.detail, contains('export a backup file or create'));
+      expect(guest.detail, "ParkiWell doesn't receive your health records.");
       final alone = status(account(isGuest: true, accountsAvailable: false));
       expect(alone.detail, isNot(contains('account')));
     });
@@ -388,6 +388,15 @@ void main() {
         find.textContaining("ParkiWell doesn't receive your health records."),
         findsOneWidget,
       );
+      // A guest learns before the move that records do not move.
+      expect(find.text('If this device is lost or reset'), findsOneWidget);
+      expect(
+        find.text(
+          "Your records won't transfer automatically. Before you switch, "
+          'export a backup file or create an account.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows the way to keep them first at large text', (
@@ -400,7 +409,11 @@ void main() {
         textScale: 3.12,
       );
       expect(
-        tester.getTopLeft(find.textContaining('if this device is lost')).dy,
+        tester
+            .getTopLeft(
+              find.textContaining("doesn't receive", skipOffstage: false),
+            )
+            .dy,
         greaterThan(tester.getBottomLeft(main('Create an account')).dy),
       );
     });
@@ -416,6 +429,7 @@ void main() {
       );
       expect(find.text('Create an account'), findsNothing);
       expect(isFilled(tester, 'Export a backup file'), isTrue);
+      expect(find.textContaining('or create an account'), findsNothing);
     });
 
     testWidgets('leads with the file while nothing can be saved', (
@@ -515,8 +529,7 @@ void main() {
         );
         expect(
           find.text(
-            'Anyone who can unlock this device can open ParkiWell and see your '
-            'records.',
+            'They can open ParkiWell and see your records.',
             skipOffstage: false,
           ),
           findsOneWidget,

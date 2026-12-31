@@ -2,17 +2,14 @@ import 'dart:convert' show LineSplitter;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/confirm_delete.dart';
 import '../legal/legal_consent.dart' show AccountConsentForm;
-import '../legal/legal_document.dart'
-    show legalContactEmail, withdrawHealthConsentLabel;
+import '../legal/legal_document.dart' show withdrawHealthConsentLabel;
 import '../legal/legal_update_screen.dart' show agreeToAccountStorage;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
@@ -23,6 +20,7 @@ import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
 import 'sign_out.dart' show confirmLeaveAccount;
+import 'stop_online_storage.dart';
 
 /// Where the records are, the action that keeps them, and the backup files a
 /// person keeps on their own.
@@ -41,9 +39,6 @@ class _BackupPageState extends State<BackupPage> {
 
   /// True after a backup started here did not finish.
   bool _lastAttemptFailed = false;
-
-  /// True while the account is being deleted.
-  bool _stopping = false;
 
   @override
   void initState() {
@@ -106,60 +101,6 @@ class _BackupPageState extends State<BackupPage> {
     if (mounted) setState(() => _account = widget.readAccount());
   }
 
-  /// Ends the consent to store health data in an account.
-  Future<void> _stopOnlineStorage() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await confirmDelete(
-      context,
-      title: 'Delete your account and keep your records?',
-      message: 'This withdraws your consent to storing health data online.',
-      details: const [
-        DialogList('Permanently deleted:', [
-          'Your account',
-          'Your online records',
-          'Your community posts and comments',
-        ]),
-        DialogList('Kept on this device:', [
-          'Your records, including your Motion Coach results',
-        ]),
-        Text('You can keep using ParkiWell without an account.'),
-        Text(
-          'ParkiWell will copy your online records to this device before '
-          "deleting your account. If any of them can't be copied, your account "
-          "won't be deleted.",
-        ),
-      ],
-      keepLabel: 'Keep account',
-      deleteLabel: withdrawHealthConsentLabel,
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _stopping = true);
-    final done = await _singleton.stopOnlineStorage();
-    if (!mounted) return;
-    done ? HapticUtils.success() : HapticUtils.error();
-    setState(() {
-      _stopping = false;
-      _account = widget.readAccount();
-    });
-    showAppMessageOn(
-      messenger,
-      !done && _singleton.accountCopyFailed
-          ? "Some of your records couldn't be copied to this device, so nothing "
-                'was deleted. Check your connection and try again.'
-          : !done && _singleton.isAccountDeletionUnconfirmed
-          ? "ParkiWell couldn't confirm that your account was deleted. Your "
-                'records are still stored on this device. ParkiWell will check '
-                "again when you're online."
-          : !done
-          ? "Your account wasn't deleted. Check your connection and try "
-                'again.'
-          : _singleton.accountDeletionWasPartial
-          ? 'Your online records were deleted, but your sign-in details '
-                "weren't. Email us at $legalContactEmail to have them removed."
-          : 'Your account was deleted. Your records are stored on this device.',
-    );
-  }
-
   /// What the person can do about [status], the main answer first. When records
   /// exist only here, that is the way to keep them.
   List<Widget> _actions(BackupStatus status) {
@@ -171,6 +112,7 @@ class _BackupPageState extends State<BackupPage> {
       bool isLoading = false,
     }) => ModernButton(
       text: text,
+      prefersOneLine: true,
       onPressed: onPressed,
       isOutlined: isOutlined,
       isLoading: isLoading,
@@ -267,12 +209,30 @@ class _BackupPageState extends State<BackupPage> {
             },
             actions: _actions(status),
           ),
-          const SizedBox(height: AppSpace.s4),
-          // The app has no lock of its own.
-          Text(
-            'Anyone who can unlock this device can open ParkiWell and see your '
-            'records.',
-            style: Theme.of(context).textTheme.bodyMedium,
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Keeping your records safe',
+            children: [
+              if (account.isGuest) ...[
+                const GroupedRow(
+                  title: 'If this device is lost or reset',
+                  subtitle:
+                      "You'll lose your records unless you have a backup.",
+                ),
+                GroupedRow(
+                  title: 'If you switch to a new phone',
+                  subtitle:
+                      "Your records won't transfer automatically. Before you "
+                      'switch, export a backup file'
+                      '${account.accountsAvailable ? ' or create an account' : ''}.',
+                ),
+              ],
+              // The app has no lock of its own.
+              const GroupedRow(
+                title: 'If someone can unlock this device',
+                subtitle: 'They can open ParkiWell and see your records.',
+              ),
+            ],
           ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
@@ -303,14 +263,16 @@ class _BackupPageState extends State<BackupPage> {
             GroupedSection(
               header: 'Consent',
               children: [
-                ValueRow(
-                  title: withdrawHealthConsentLabel,
-                  subtitle: _stopping
-                      ? 'Deleting your account…'
-                      : 'Withdraws your consent to storing health data online. '
-                            'Your records stay on this device.',
-                  isDestructive: true,
-                  onTap: _stopping ? () {} : _stopOnlineStorage,
+                StopOnlineStorage(
+                  builder: (context, onTap, {required isWorking}) => ValueRow(
+                    title: withdrawHealthConsentLabel,
+                    subtitle: isWorking
+                        ? StopOnlineStorage.working
+                        : 'Withdraws your consent to storing health data '
+                              'online. Your records stay on this device.',
+                    isDestructive: true,
+                    onTap: onTap,
+                  ),
                 ),
               ],
             ),

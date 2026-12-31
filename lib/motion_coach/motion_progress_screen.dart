@@ -201,9 +201,9 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
 
   /// Says that old sessions are removed, early enough to keep a copy.
   static String? _limitNote(int count) {
-    const int limit = MotionSessionHistory.maximumEntries;
-    if (count < limit - 50) return null;
-    return 'This device keeps your latest $limit sessions and removes older '
+    if (count < MotionSessionHistory.maximumEntries - 50) return null;
+    return 'This device keeps your latest '
+        '${MotionSessionHistory.maximumEntriesText} sessions and removes older '
         'ones. To keep a copy, export a backup file in Profile, under Backup '
         'and data.';
   }
