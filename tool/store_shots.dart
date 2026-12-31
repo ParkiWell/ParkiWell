@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart'
     show Finder, LiveWidgetController, Plurality, find;
 import 'package:motion_engine/motion_engine.dart' show ExerciseCueKind;
-import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/symptom_shortcuts.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart' as app;
@@ -25,6 +24,7 @@ import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/profile/care_focus_view.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/summary/health_summary_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sample_records.dart';
@@ -205,12 +205,11 @@ MotionRoutineController get _controller =>
 
 Future<void> _profile() async {
   _store.setPage(AppTab.profile);
-  await _see(find.text('Edit profile'));
-  await _open(const RecordSummaryScreen());
-  await _tap(find.text(SummaryPart.symptoms.label));
-  await _tap(find.text(SummaryPart.doses.label));
+  await _see(find.text('Edit'));
+  await _open(const HealthSummaryScreen());
   await _shot('summary');
-  await _bring(find.text('Preview'), at: 0.07);
+  await _tap(find.text('Preview summary'));
+  await _see(find.text('Save PDF'));
   await _shot('summary-text');
   _close();
 
