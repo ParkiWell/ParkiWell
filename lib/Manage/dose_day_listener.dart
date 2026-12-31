@@ -54,6 +54,7 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
     final all = MedicationDay.of(singleton, now);
     day = MedicationDay(
       List.unmodifiable(selectDoses(all)),
+      date: all.date,
       week: all.week,
       unlisted: all.unlisted,
       anytime: all.anytime,

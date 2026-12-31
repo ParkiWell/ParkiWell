@@ -486,8 +486,8 @@ class _Words {
     yield const SummaryHeading('Dose records');
     yield const SummaryText(
       'Each scheduled time is followed by the time when the dose was taken, as '
-      'recorded in ParkiWell. An empty cell means that ParkiWell has no dose '
-      'scheduled or recorded for that time.',
+      'recorded in ParkiWell. An empty cell means that ParkiWell has no record '
+      'for that time and does not know of a scheduled dose.',
     );
     for (final month in months.keys.toList()..sort()) {
       if (!summary.period.isOneMonth) {

@@ -97,8 +97,15 @@ void main() {
       ('25-100 mg', '25-100 mg'),
       ('25-100 mg, 1 tablet', '25-100 mg'),
       ('ER 50-200 mg at night', 'ER 50-200 mg'),
+      ('50-200 mg ER at night', '50-200 mg ER'),
+      ('12.5-50 mg', '12.5-50 mg'),
+      ('100-25 mg', '100-25 mg'),
       ('25 mg/100 mg one tablet', '25 mg/100 mg'),
+      ('25 mg/50 mg', '25 mg/50 mg'),
+      ('25/100', '25/100'),
+      ('25-100', '25-100'),
       ('25/100, 2 tablets', '25/100'),
+      ('50/200/200 (one tablet)', '50/200/200'),
       ('0.5mg with breakfast', '0.5mg'),
       ('10 mg/24 h patch', '10 mg/24 h'),
       ('1,000 IU', '1,000 IU'),
@@ -106,15 +113,39 @@ void main() {
     ]) {
       expect(labelOf('Levodopa', details), 'Levodopa ($strength)');
     }
-    // Neither an amount, an instruction, nor a choice is a strength.
+    // An amount, an instruction, a range, and a choice are no strength. Neither
+    // is one that nobody can be sure of.
     for (final details in [
       '',
       '1 tablet with food',
       '1/2 tablet',
       '1 glass of water',
       '5 ml',
+      '1 tablet, 25-100',
+      '1-2 tablets',
+      '2 x 50 mg',
+      'Madopar 125, 1 capsule',
       'no more than 4000 mg a day',
+      'every 4-6 hours',
+      '30-60 minutes before meals',
+      '30-45 min before eating',
+      '10-12 hours apart',
+      '10-12',
+      '12/31',
+      '12/15/2026',
+      '10/12/2026, with food',
+      '25/100 tablets',
+      '5-10 mg as needed',
+      '1,5-3 mg',
+      '500-1,000 mg',
       '50 mg or 100 mg',
+      '50 or 100 mg',
+      '25-100 mg or 50-200 mg',
+      '25/100 mg and 50/200 mg at night',
+      '25 mg/100 mg or 50 mg/200 mg',
+      '25-100 mg or 50-200',
+      '100 mg in the morning, 200 mg at night',
+      '5 mg/kg',
     ]) {
       expect(labelOf('Levodopa', details), 'Levodopa', reason: details);
     }
@@ -239,7 +270,10 @@ void main() {
             '"Unknown" means that ParkiWell does not have the medication\'s '
             'full schedule for this period.',
           ),
-          contains('has no dose scheduled or recorded for that time.'),
+          contains(
+            'An empty cell means that ParkiWell has no record for that time and '
+            'does not know of a scheduled dose.',
+          ),
           isNot(contains("Days before a medication's schedule")),
         ),
       );
@@ -251,6 +285,29 @@ void main() {
         'record may be missing from this file.',
       );
       expect(csv.where((line) => line.startsWith('Dose,')), hasLength(7));
+    });
+
+    test('has an empty cell where nobody knows of a dose', () {
+      // The evening dose of the days before its first record is unknown.
+      final all = summary(
+        withoutDates([
+          for (var day = 17; day <= 23; day++)
+            event('m0', 'Levodopa', DateTime(2026, 12, day, 8)),
+          for (final day in [21, 22])
+            event('m0', 'Levodopa', DateTime(2026, 12, day, 20)),
+        ]),
+      );
+      expect(lastRow(all).last, 'Unknown');
+      expect(
+        [
+          for (final row in describeSummary(
+            all,
+          ).whereType<SummaryTable>().last.rows)
+            row.cells.last.text.replaceAll('\u00A0', ' '),
+        ],
+        ['', '', '', '', '8:00 PM', '8:00 PM', 'Scheduled'],
+      );
+      expect(wordsOf(all), isNot(contains('no dose scheduled')));
     });
 
     test('has one when its records prove the schedule', () {

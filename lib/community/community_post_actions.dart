@@ -37,13 +37,10 @@ Future<void> openPostComposer(
     ),
   );
   feed.noteDrafts();
-  // The support message of a post in crisis language is already showing, and
-  // this confirmation must not take its place.
   if (saved == true) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(editing == null ? 'Post published' : 'Post updated'),
-      ),
+    showAppMessageOn(
+      messenger,
+      editing == null ? 'Post published' : 'Post updated',
     );
   }
 }

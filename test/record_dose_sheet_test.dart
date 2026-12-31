@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/dose_days_chart.dart';
@@ -11,6 +12,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart' show AppSpace;
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -287,6 +289,41 @@ void main() {
       final event = store.medicationEvents.single;
       expect(moment(event, 'scheduled_at'), at(20, 20));
       expect(moment(event, 'taken_at'), at(21, 0, 30));
+    });
+
+    testWidgets('a dose of midnight can be taken on the evening before', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa');
+      await openAt(tester);
+      await tester.tap(choice('Another time'));
+      await tester.pumpAndSettle();
+      await tester.pump(kTouchSettle);
+      await tapAndSettle(tester, find.text('5 minutes earlier'));
+      await tapAndSettle(tester, find.text('5 minutes earlier'));
+      expect(find.text('Yesterday at 11:50\u00A0PM'), findsOneWidget);
+      await save(tester, 'Mark as taken');
+      final event = store.medicationEvents.single;
+      expect(moment(event, 'scheduled_at'), at(23, 0));
+      expect(moment(event, 'taken_at'), at(22, 23, 50));
+    });
+
+    testWidgets('one turn of the wheel from 11 AM is noon', (tester) async {
+      clock = at(23, 13);
+      addMedication('a', 'Levodopa', times: '11:00');
+      await openAt(tester);
+      await tester.tap(choice('Another time'));
+      await tester.pumpAndSettle();
+      await tester.pump(kTouchSettle);
+      await tester.drag(
+        find.byType(CupertinoPicker).first,
+        const Offset(0, -44),
+        touchSlopY: 0,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Today at 12:00\u00A0PM'), findsOneWidget);
+      await save(tester, 'Mark as taken');
+      expect(moment(store.medicationEvents.single, 'taken_at'), at(23, 12));
     });
 
     testWidgets('a time that is still to come names its day', (tester) async {

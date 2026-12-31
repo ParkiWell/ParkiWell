@@ -26,10 +26,11 @@ enum TrendRange {
   DateTime startAt(DateTime now) =>
       SymptomTrend._emptyBuckets(this, now).first.start;
 
-  /// Local midnight of the first day of the period before, which has as many days
-  /// as this one has until the day of [now].
+  /// Local midnight of the first day of the period before. It has as many days as
+  /// this one, and before the last 12 months it has 12 whole months.
   DateTime previousStartAt(DateTime now) {
     final start = startAt(now);
+    if (this == TrendRange.year) return DateTime(start.year, start.month - 12);
     final days = DateTime.utc(
       now.year,
       now.month,
@@ -233,17 +234,26 @@ class SymptomTrend {
     ];
   }
 
-  /// "In the 30 days before that: 6 entries, most often moderate". [rating] is
+  /// "In the 30 days before that: 6 entries, most often moderate", or "10
+  /// entries, 3 rated, most often mild" when the others have no level. [rating] is
   /// what [_mostOften] says about the entries.
   static String _describePrevious(
     TrendRange range,
     List<SavedSymptom> previous, {
     String? rating,
-  }) => [
-    'In the ${range.before}: '
-        '${previous.isEmpty ? 'no entries' : entryCount(previous.length)}',
-    if (rating != null) 'most often $rating',
-  ].join(', ');
+  }) {
+    final rated = previous
+        .where((entry) => entry.severity.level != null)
+        .length;
+    return [
+      'In the ${range.before}: '
+          '${previous.isEmpty ? 'no entries' : entryCount(previous.length)}',
+      if (rating != null) ...[
+        if (rated < previous.length) '$rated rated',
+        'most often $rating',
+      ],
+    ].join(', ');
+  }
 
   /// Rated entries that a period needs before the app names the most frequent
   /// rating. One or two would only repeat single entries.

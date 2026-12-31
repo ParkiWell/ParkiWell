@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editSchedule.dart';
@@ -9,6 +10,7 @@ import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -308,6 +310,23 @@ void main() {
     await tester.tap(find.text('Add time'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove 7:00\u00A0AM'), findsOneWidget);
+
+    // The next one opens at 11:00 AM, and one turn of the wheel is noon.
+    await tester.tap(find.text('Add a time'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.drag(
+      find.byType(CupertinoPicker).first,
+      const Offset(0, -44),
+      touchSlopY: 0,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add time'));
+    await tester.pumpAndSettle();
+    bool isChosen(String time) => tester
+        .widget<ChoiceTile>(find.widgetWithText(ChoiceTile, time))
+        .selected;
+    expect(isChosen('12:00\u00A0PM'), isTrue);
   });
 
   testWidgets('a new medication with a record offers no undo', (tester) async {

@@ -113,13 +113,22 @@ void main() {
       MedicationRow(store.schedule[store.scheduleIDs.indexOf(id)]).endsAt !=
       null;
 
-  testWidgets('a skipped dose in the list of medications has its day', (
+  testWidgets('the list of medications names the dose that was skipped', (
     tester,
   ) async {
-    addMedication('a', 'Levodopa');
-    addDose('a', 'Levodopa', ago(0), taken: false);
+    addMedication('a', 'Levodopa', times: '00:00,00:01');
+    addDose('a', 'Levodopa', ago(0));
+    addDose(
+      'a',
+      'Levodopa',
+      ago(0).add(const Duration(minutes: 1)),
+      taken: false,
+    );
+    addMedication('b', 'Vitamin D', times: '');
+    addDose('b', 'Vitamin D', ago(0, 0, 1), taken: false);
     await pump(tester, const ScheduleScreen());
-    expect(find.textContaining('Skipped today'), findsOneWidget);
+    expect(find.text("Today's 12:01\u00A0AM dose skipped"), findsOneWidget);
+    expect(find.text("Today's dose skipped"), findsOneWidget);
   });
 
   group('the medication pages lead to the reminders', () {

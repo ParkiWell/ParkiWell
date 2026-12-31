@@ -336,6 +336,7 @@ class DoseRecorder extends ChangeNotifier {
       takenAt: answer.takenAt,
       changes: [...answer.changes, ...changes],
     );
+    final DoseReceipt result;
     try {
       for (final dose in accepted) {
         final outcome = await _write(dose, all(), isConfirmed: isConfirmed);
@@ -350,8 +351,9 @@ class DoseRecorder extends ChangeNotifier {
       }
     } finally {
       _saving.removeAll(accepted.map((dose) => dose.key));
+      result = all();
       if (saved.isNotEmpty) {
-        _receipt = all();
+        _receipt = result;
       } else {
         // Nothing moved, so the person can answer again at once.
         _settling?.cancel();
@@ -359,7 +361,6 @@ class DoseRecorder extends ChangeNotifier {
       }
       if (!_disposed) notifyListeners();
     }
-    final result = all();
     return DoseReport(
       receipt: result.doses.isEmpty ? null : result,
       refused: refused,
@@ -410,7 +411,8 @@ class DoseRecorder extends ChangeNotifier {
   Future<DoseReport?> undo(DoseReceipt answer) async {
     final keys = {for (final dose in answer.doses) dose.key};
     if (_saving.any(keys.contains)) return null;
-    final isLast = identical(answer, _receipt);
+    // A message can have a copy of the receipt, see [DoseReceipt.withKept].
+    final isLast = identical(answer.changes, _receipt?.changes);
     if (isLast) {
       // Undo replies to the last answer, so it does not wait for its end.
       _settling?.cancel();

@@ -225,6 +225,38 @@ void main() {
     await tester.pump();
   });
 
+  test('a late dose of yesterday completes no day without a dose', () {
+    final now = at(0, 30, 24);
+    store.schedule.add(['Levodopa', '', 'Every Wednesday', '23:00']);
+    store.scheduleIDs.add('a');
+    addTaken('a', at(23), at(0, 20, 24));
+    final alone = MedicationDay.of(store, now);
+    expect(alone.doses, hasLength(1));
+    expect(alone.isRecorded, isTrue);
+    expect(alone.isComplete, isFalse);
+    expect((alone.takenCount, alone.recordedCount), (0, 1));
+
+    // With a dose of its own, the day counts that one only.
+    addMedication('b', '00:10', name: 'Rasagiline');
+    addTaken('b', at(0, 10, 24), at(0, 10, 24), name: 'Rasagiline');
+    final both = MedicationDay.of(store, now);
+    expect(both.doses, hasLength(2));
+    expect(both.isComplete, isTrue);
+    expect((both.takenCount, both.recordedCount), (1, 2));
+  });
+
+  test('an undo from the message forgets the answer', () async {
+    addMedication('a', '08:00');
+    final report = await recorder.save(
+      dosesAt(at(8, 5)),
+      DoseMark.taken,
+      now: at(8, 5),
+    );
+    expect(recorder.receipt, isNotNull);
+    expect((await recorder.undo(report!.receipt!))!.isComplete, isTrue);
+    expect(recorder.receipt, isNull);
+  });
+
   group('one of two doses that are recorded together', () {
     final now = at(8, 10);
 
@@ -294,6 +326,35 @@ void main() {
       expect(names(), isEmpty);
       await tapAndSettle(tester, find.text('Undo'));
       expect(names(), ['Levodopa', 'Rasagiline']);
+    });
+
+    testWidgets('leaves nothing to undo after the undo of the message', (
+      tester,
+    ) async {
+      DoseReport? report;
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => report = await saveDoses(
+                context,
+                recorder,
+                open(),
+                DoseMark.taken,
+                now: now,
+              ),
+              child: const Text('Record both'),
+            ),
+          ),
+        ),
+      );
+      await tapAndSettle(tester, find.text('Record both'));
+      await tapAndSettle(tester, find.text('Keep one record'));
+      expect(recorder.receipt!.kept, isNotNull);
+      await tester.runAsync(() => recorder.undo(report!.receipt!));
+      expect(names(), ['Levodopa', 'Rasagiline']);
+      expect(recorder.receipt, isNull);
     });
   });
 

@@ -193,7 +193,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     if (!_isEditing) unawaited(_offerDraft());
     // The message about the last entry would lie over the controls of this one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (mounted) hideAppMessage(ScaffoldMessenger.of(context));
     });
   }
 
