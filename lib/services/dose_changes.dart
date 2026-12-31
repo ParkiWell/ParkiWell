@@ -96,12 +96,24 @@ bool isScheduledTime(DateTime time) =>
 /// It is [time], or noon when the dose belongs to another [day]. The record then
 /// stays on that day.
 DateTime unscheduledDoseTime(DateTime time, {DateTime? day}) {
-  final isOnDay =
-      day == null ||
-      (day.year == time.year && day.month == time.month && day.day == time.day);
-  final at = isOnDay ? time : DateTime(day.year, day.month, day.day, 12);
+  final at = day == null || isSameDay(day, time)
+      ? time
+      : DateTime(day.year, day.month, day.day, 12);
   return isScheduledTime(at) ? at.add(const Duration(milliseconds: 1)) : at;
 }
+
+/// Whether both are on one day of the calendar.
+bool isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Whether a record without a scheduled time stays on the day of [scheduled]
+/// when it gets another time taken.
+///
+/// A dose that was skipped, or [taken] on another day than its own, was recorded
+/// for that day. The day would be open again without it. Any other record is on
+/// the day on which the dose was taken, and it moves with that time.
+bool keepsItsDay({required DateTime scheduled, required DateTime? taken}) =>
+    taken == null || !isSameDay(taken, scheduled);
 
 /// The field with the date and time on the clock of the person when the dose
 /// was scheduled, such as "2026-12-23T22:00:00.000". It has no time zone.

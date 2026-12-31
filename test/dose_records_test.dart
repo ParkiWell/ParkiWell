@@ -1306,6 +1306,51 @@ void main() {
 
     test('a record that was cleared elsewhere cannot be changed', () async {
       addMedication('Levodopa', '08:00');
+    test('a dose taken after its day stays on it with another time', () async {
+      addMedication('Vitamin D');
+      store.schedule[0] = MedicationRow.of(
+        name: 'Vitamin D',
+        details: '',
+        days: 'Everyday',
+        times: '',
+        startsAt: at(0, 0, 18),
+      );
+      List<bool> isOpen() => [
+        for (final day in doseDays(
+          schedule: store.schedule,
+          scheduleIds: store.scheduleIDs,
+          doses: store.doses,
+          first: at(0, 0, 22),
+          count: 2,
+          now: at(9),
+        ))
+          day.doses.single.isOpen,
+      ];
+      final saved = await store.recordDose(
+        'Vitamin D',
+        mark: DoseMark.taken,
+        now: at(0, 1),
+        day: at(0, 0, 22),
+      );
+      final id = saved.change!.eventId;
+      Future<DoseResult> change(DoseMark mark, [DateTime? takenAt]) async =>
+          (await store.changeDose(
+            id,
+            mark: mark,
+            now: at(9),
+            takenAt: takenAt,
+          )).result;
+
+      expect(await change(DoseMark.taken, at(0, 5)), DoseResult.saved);
+      expect(isOpen(), [false, true]);
+      expect(await change(DoseMark.skipped), DoseResult.saved);
+      expect(await change(DoseMark.taken), DoseResult.saved);
+      expect(isOpen(), [false, true]);
+      expect(stored().single.$3, at(9));
+      expect(await change(DoseMark.taken, at(21, 30, 22)), DoseResult.saved);
+      expect(isOpen(), [false, true]);
+    });
+
       await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
       final recorded = dosesAt(at(9));
       await recorder.save(recorded, DoseMark.open, now: at(9));

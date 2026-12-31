@@ -17,6 +17,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart' show weekdayNames;
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/when_field.dart' show DayField;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -615,10 +616,32 @@ void main() {
             .where((state) => state.position.axis == Axis.vertical)
             .first
             .position;
+      // The form asks for the time only.
+      expect(find.byType(DayField), findsNothing);
         for (var i = 0; ; i++) {
           expect(splitWords(tester), isEmpty, reason: '$place, view $i');
           expect(tester.takeException(), isNull, reason: place);
           if (position.extentAfter < 1 || i > 60) break;
+
+    testWidgets('that was taken after midnight stays between the two days', (
+      tester,
+    ) async {
+      await openHistory(tester);
+      await tester.runAsync(
+        () => store.recordDose(
+          'v',
+          mark: DoseMark.taken,
+          now: now,
+          day: ago(2),
+          takenAt: ago(1).add(const Duration(minutes: 5)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, find.textContaining('12:05\u00A0AM').last);
+      await tapAndSettle(tester, find.text('Edit time taken'));
+      final days = tester.widget<DayField>(find.byType(DayField));
+      expect((days.first, days.last!.day), (ago(2), ago(1).day));
+    });
           position.jumpTo(
             (position.pixels + 400).clamp(0, position.maxScrollExtent),
           );
