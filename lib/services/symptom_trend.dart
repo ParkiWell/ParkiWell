@@ -395,14 +395,15 @@ class SymptomTrend {
             '${dayCount(days)}',
       if (_severityRange(rated.firstOrNull, rated.lastOrNull) case final range?)
         'Severity: ${sentence(range)}',
-      // With a single level, the line above says the same.
-      if (rated.isNotEmpty && rated.first != rated.last)
-        if (_mostOften(entries) case final rating?) 'Most often rated $rating',
       if (inOwnWords > 0) '${entryCount(inOwnWords)} in your own words',
       if (notRated == entries.length)
         'Severity: Not rated'
       else if (notRated > 0)
         '${entryCount(notRated)} without a rating',
+      // The line about the period before follows. With a single level, the
+      // severity above says the same.
+      if (rated.isNotEmpty && rated.first != rated.last)
+        if (_mostOften(entries) case final rating?) 'Most often rated $rating',
     ];
   }
 }
