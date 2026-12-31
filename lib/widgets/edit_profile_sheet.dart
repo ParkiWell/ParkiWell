@@ -149,21 +149,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       discardLabel: 'Discard changes',
       child: SheetFrame(
         title: 'Edit profile',
-        showsClose: false,
-        action: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ModernButton(
-              text: 'Save changes',
-              isLoading: _saving,
-              onPressed: _save,
-            ),
-            const SizedBox(height: AppSpace.s2),
-            TextActionButton(
-              text: 'Cancel',
-              onPressed: _saving ? null : () => Navigator.pop(context),
-            ),
-          ],
+        action: ModernButton(
+          text: 'Save changes',
+          isLoading: _saving,
+          onPressed: _save,
         ),
         child: SingleChildScrollView(
           child: Column(

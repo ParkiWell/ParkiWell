@@ -103,8 +103,8 @@ class _CommunityScreenState extends State<CommunityScreen>
                         const FloatingTabsInset(),
                         SliverPadding(
                           padding: pagePadding(context).copyWith(top: 0),
-                          sliver: const SliverToBoxAdapter(
-                            child: CommunityResources(),
+                          sliver: WholePageSliver(
+                            child: const CommunityResources(),
                           ),
                         ),
                       ],

@@ -522,7 +522,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Delete this result'));
       await settle(tester);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Keep result'));
       await settle(tester);
       expect(history.entries, hasLength(1));
 

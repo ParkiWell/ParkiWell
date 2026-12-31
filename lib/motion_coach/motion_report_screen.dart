@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../services/app_logger.dart';
 import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
@@ -195,7 +196,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     if (_asking) return;
     if (_asksBeforeLeaving) {
       _asking = true;
-      final bool? leave = await showChoiceDialog<bool>(
+      final bool leave = await confirmDelete(
         context,
         title: 'Cancel movement analysis?',
         message: widget.request.countedRepetitions == 0
@@ -203,15 +204,11 @@ class _MotionReportScreenState extends State<MotionReportScreen>
                   'created.'
             : 'Your recording will be deleted, and the report will not be '
                   'created. The session stays in your practice history.',
-        primary: const DialogChoice<bool>(
-          'Cancel and delete',
-          true,
-          isDestructive: true,
-        ),
-        cancelLabel: 'Continue analysis',
+        keepLabel: 'Continue analysis',
+        deleteLabel: 'Cancel and delete',
       );
       _asking = false;
-      if (leave != true || !mounted) return;
+      if (!leave || !mounted) return;
     }
     Navigator.of(context).pop();
   }
