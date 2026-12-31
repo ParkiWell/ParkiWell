@@ -1353,12 +1353,13 @@ void main() {
 }
 
 /// A write that waits until the test lets it go on.
+/// Stores the count at once, and the report after it when [gate] opens.
 class _SlowHistory extends MotionSessionHistory {
   final Completer<void> gate = Completer<void>();
 
   @override
   Future<void> put(MotionSessionRecord entry) async {
-    await gate.future;
+    if (entry.report != null) await gate.future;
     return super.put(entry);
   }
 }

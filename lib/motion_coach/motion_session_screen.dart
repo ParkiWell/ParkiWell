@@ -634,7 +634,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         _keeper.hasKept(_controller.repSerial)) {
       return;
     }
-    await _keeper.keep(_recordSoFar());
+    try {
+      await _keeper.keep(_recordSoFar());
+    } on Object catch (error, stackTrace) {
+      // The page then says that the repetitions are only kept while the app
+      // stays open, and the end of the session saves them again.
+      _logger.warning('Session was not stored so far', error, stackTrace);
+    }
     if (mounted) setState(() {});
   }
 

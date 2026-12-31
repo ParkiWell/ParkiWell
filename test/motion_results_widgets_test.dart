@@ -267,9 +267,9 @@ class _FlakyHistory extends MotionSessionHistory {
   bool works = false;
 
   @override
-  Future<void> add(MotionSessionRecord entry) async {
+  Future<void> put(MotionSessionRecord entry) async {
     if (!works) throw StateError('disk full');
-    return super.add(entry);
+    return super.put(entry);
   }
 }
 
