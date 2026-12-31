@@ -232,8 +232,7 @@ void main() {
       );
       expect(find.textContaining('could compare'), findsNothing);
       final Finder remark = find.text(
-        "Counted. The camera couldn't see your left hand well enough to "
-        'compare this repetition.',
+        "Counted. The camera couldn't see your left hand clearly.",
       );
       expect(remark, findsOneWidget);
       // It stands at its place between the others.
@@ -275,15 +274,12 @@ void main() {
         part: 'both feet',
       );
       expect(
-        uncomparedText(const <UncomparedRepetition>[feet], counted: 1),
+        uncomparedText(hidden: 1, counted: 1, part: feet.part),
         "Your repetition counts, but the camera couldn't see both feet well "
         'enough to compare it with the guide.',
       );
       expect(
-        uncomparedText(const <UncomparedRepetition>[
-          feet,
-          UncomparedRepetition(index: 2, side: 'both', part: 'your left hand'),
-        ], counted: 5),
+        uncomparedText(hidden: 2, counted: 5),
         "All 5 repetitions count, but the camera couldn't see you well enough "
         'to compare 2 of them with the guide.',
       );

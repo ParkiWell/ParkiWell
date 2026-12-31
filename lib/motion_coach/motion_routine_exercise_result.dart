@@ -161,6 +161,17 @@ class _Measurements extends StatelessWidget {
                 MotionEvidenceChip(label: _repetition(rep)),
             ],
           ),
+          if (step.completedRepetitions - step.repetitions.length
+              case final int hidden && > 0) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(
+              uncomparedText(
+                hidden: hidden,
+                counted: step.completedRepetitions,
+              ),
+              style: text.bodyMedium,
+            ),
+          ],
         ],
         if (score != null) ...<Widget>[
           const SizedBox(height: AppSpace.s6),

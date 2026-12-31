@@ -210,11 +210,8 @@ final class UncomparedRepetition {
   /// not known.
   final String? part;
 
-  String get note => part == null
-      ? "Counted. The camera couldn't see this repetition well enough to "
-          'compare it.'
-      : "Counted. The camera couldn't see $part well enough to compare this "
-          'repetition.';
+  String get note =>
+      "Counted. The camera couldn't see ${part ?? 'you'} clearly.";
 
   Map<String, Object?> toJson() => <String, Object?>{
         'index': index,
@@ -576,6 +573,44 @@ String _provenanceLabel({required bool isMeasured}) => isMeasured
     : 'Motion Coach compared your movements with an estimated guide for the '
         'exercise';
 
+/// The body parts that a comparison can miss, with the joint that says most
+/// about a movement first: the ending of the landmark name, one side, and both.
+const List<(String, String, String)> _parts = <(String, String, String)>[
+  ('_wrist', 'hand', 'both hands'),
+  ('_ankle', 'foot', 'both feet'),
+  ('_foot_index', 'foot', 'both feet'),
+  ('_knee', 'knee', 'both knees'),
+  ('_elbow', 'elbow', 'both elbows'),
+  ('_hip', 'hips', 'your hips'),
+  ('_shoulder', 'shoulders', 'your shoulders'),
+];
+
+/// What the camera missed of [hidden], such as "your left hand". Null when it
+/// lost every landmark in [needed], which means the whole person.
+String? _missedPart(List<String> hidden, {required List<String> needed}) {
+  if (hidden.length >= needed.length) return null;
+  for (final (String ending, String one, String both) in _parts) {
+    final bool left = hidden.contains('left$ending');
+    final bool right = hidden.contains('right$ending');
+    if (left && right || (left || right) && one.endsWith('s')) return both;
+    if (left || right) return 'your ${left ? 'left' : 'right'} $one';
+  }
+  return null;
+}
+
+List<UncomparedRepetition> _uncompared(MovementComparison comparison) {
+  final List<String> needed =
+      exerciseSpecById(comparison.reference.exerciseId).requiredLandmarks;
+  return <UncomparedRepetition>[
+    for (final UnseenRepetition rep in comparison.unseen)
+      UncomparedRepetition(
+        index: rep.index,
+        side: rep.side,
+        part: _missedPart(rep.hiddenLandmarks, needed: needed),
+      ),
+  ];
+}
+
 /// Report for a session that supports no measurements. It explains what
 /// happened and how to fix it, and it contains no numbers.
 SessionReport _unmeasuredReport(MovementComparison comparison) {
@@ -588,7 +623,13 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
       'away, set it at about chest height, and have light in front of you.';
   final String headline;
   final String confidenceReason;
-  if (comparison.confidence == ConfidenceLevel.insufficient) {
+  if (comparison.unseen.isNotEmpty) {
+    headline = "Motion Coach couldn't compare your repetitions";
+    confidenceReason = "The camera couldn't see your repetitions well enough "
+        'to compare them with the guide.';
+    overview.add(confidenceReason);
+    limits.add(viewTip);
+  } else if (comparison.confidence == ConfidenceLevel.insufficient) {
     headline = "Motion Coach couldn't measure this exercise";
     confidenceReason = "The camera couldn't see your movements clearly.";
     overview.add("The camera couldn't see your ${wording.plural} clearly.");
@@ -676,6 +717,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     provenanceLabel:
         _provenanceLabel(isMeasured: comparison.reference.isMeasured),
     score: null,
+    uncompared: _uncompared(comparison),
   );
 }
 
@@ -802,6 +844,7 @@ final class _ReportBuilder {
         ],
         isMeasured: comparison.reference.isMeasured,
       ),
+      uncompared: _uncompared(comparison),
     );
   }
 
@@ -832,8 +875,9 @@ final class _ReportBuilder {
   }
 
   String _repCount(_Prose prose) {
-    final String count = prose.number('repetitions', reps.length);
-    return reps.length == 1 ? '$count repetition' : '$count ${wording.plural}';
+    final int counted = comparison.countedRepetitions;
+    final String count = prose.number('repetitions', counted);
+    return counted == 1 ? '$count repetition' : '$count ${wording.plural}';
   }
 
   ReportSection? _range() {
@@ -1132,17 +1176,38 @@ final class _ReportBuilder {
       }
     }
 
+    // Where the typical repetition started and turned, and where the guide does.
+    void limits(_Prose prose) {
+      double typical(double Function(RepetitionComparison) angle) => median(
+          <double>[for (final RepetitionComparison rep in reps) angle(rep)]);
+      prose
+        ..number('rest_deg', typical((RepetitionComparison rep) => rep.restDeg))
+        ..number(_topKey, typical((RepetitionComparison rep) => rep.topDeg))
+        ..number('guide_rest_deg', comparison.reference.restDeg)
+        ..number('guide_top_deg', comparison.reference.topDeg);
+    }
+
     void size() {
       if (range < _shortRange + 0.05 && !_isUsualRange && !_isOneSided) {
         if (comparison.reachesReferenceTop) {
+          final int lateStarts = reps
+              .where((RepetitionComparison rep) =>
+                  rep.rangeRatio < _shortRange + 0.05 &&
+                  comparison.reference.isReachedBy(rep.topDeg))
+              .length;
+          if (2 * lateStarts <= reps.length) return;
           add(
             'start_position',
             'Starting position',
-            (_Prose prose) => prose.add(
-              'You reached about the same point as the guide. The range is '
-              'smaller because you started each repetition partway through the '
-              'movement.',
-            ),
+            (_Prose prose) {
+              prose.add(
+                'You reached about the same point as the guide. The range is '
+                'smaller because you started '
+                '${lateStarts == reps.length ? 'each repetition' : 'most repetitions'} '
+                'partway through the movement.',
+              );
+              limits(prose);
+            },
             'If it feels comfortable, return all the way to the starting '
                 'position after each repetition.',
           );
@@ -1152,12 +1217,7 @@ final class _ReportBuilder {
             'Range of motion',
             (_Prose prose) {
               _describeRange(prose);
-              prose.number(
-                _topKey,
-                median(<double>[
-                  for (final RepetitionComparison rep in reps) rep.topDeg,
-                ]),
-              );
+              limits(prose);
             },
             wording.largerTip,
           );
