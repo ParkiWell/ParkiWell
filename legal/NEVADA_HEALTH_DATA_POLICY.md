@@ -13,7 +13,7 @@ We collect the following when you use ParkiWell with an account:
 - **Symptoms:** names, severity, times, and notes, to back up your symptom history and show it on your devices
 - **Medications:** names, dose details, schedules, and doses marked as taken or skipped with their times, including the scheduled time on your local clock, to back up your medication records and show them on your devices
 - **Exercise and speech practice:** completed sessions and times, to back up your practice history
-- **Motion Coach results:** movement match scores, repetition counts, joint angles, timing, and feedback, to back up your results and, if you ask for it, to write an AI summary
+- **Motion Coach results:** match scores, repetition counts, joint angles, timing, and feedback, to back up your results and, if you ask for it, to write an AI summary
 - **Health information in community posts and comments,** to show your posts to other members
 - **Use of an app for people with Parkinson's disease,** which can suggest a health condition, to provide the app
 
