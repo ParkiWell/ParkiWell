@@ -59,14 +59,18 @@ const Map<String, String> _poses = <String, String>{
               )
               as Map<String, Object?>,
     );
-    // The mean of the repetitions with a typical farthest point, all with the same
-    // side in motion. One of them alone would mark its own small differences as
-    // those of the person.
-    final top = median([for (final rep in comparison.repetitions) rep.topDeg]);
+    // The mean of the repetitions that go about as far as the reference, all with
+    // the same side in motion. One of them alone would mark its own small
+    // differences as those of the person.
+    final reference = comparison.reference;
     final reps = [
       for (final rep in comparison.repetitions)
-        if ((rep.topDeg - top).abs() <= 0.1 * comparison.reference.romDeg) rep,
+        if ((rep.topDeg - reference.topDeg).abs() <= 0.1 * reference.romDeg)
+          rep,
     ];
+    if (reps.isEmpty) {
+      throw StateError('no repetition of $id goes as far as its reference');
+    }
     final peaks = [
       for (final rep in reps)
         if (rep.side == reps.first.side)
@@ -116,6 +120,8 @@ List<Offset>? frontPoseOf(String exerciseId) => switch (_poses[exerciseId]) {
   Process.runSync('dart', ['format', path]);
 }
 
+/// Every landmark counts as seen. A moment that the pose model was unsure of
+/// would leave out the whole repetition, and only its farthest point is used.
 PoseFrame _frame(List<Object?> value) {
   final points = (value[1] as List<Object?>?)?.cast<int>();
   return PoseFrame(
@@ -130,7 +136,7 @@ PoseFrame _frame(List<Object?> value) {
                   points[i + 1] / 10000,
                   points[i + 2] / 10000,
                 ),
-                visibility: points[i + 3] / 1000,
+                visibility: 1,
               ),
           ],
   );
