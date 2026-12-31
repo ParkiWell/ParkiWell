@@ -18,6 +18,7 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -179,7 +180,12 @@ void main() {
   Future<void> submit(WidgetTester tester, String action) async {
     await tester.enterText(find.byType(TextField).first, 'ada@example.com');
     await tester.enterText(find.byType(TextField).last, 'long enough');
-    await tap(tester, action);
+    // The title of the page can have the same words.
+    final button = find.widgetWithText(ModernButton, action);
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await settle(tester);
   }
 
   /// What the app sees when a link from an email has signed someone in.
@@ -501,7 +507,7 @@ void main() {
         tester.view.viewInsets = const FakeViewPadding(bottom: 291);
         await settle(tester);
         final reason = '$size at $scale, sign in: $signIn';
-        final view = tester.getRect(find.byType(SingleChildScrollView).first);
+        final view = tester.getRect(find.byType(PageScroll));
         final label = tester.getRect(find.text('Password'));
         final field = tester.getRect(find.byType(EditableText).last);
         expect(label.top, greaterThanOrEqualTo(view.top), reason: reason);
