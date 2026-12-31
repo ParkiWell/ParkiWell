@@ -460,18 +460,25 @@ class FigureScene {
         : view.near.x < -0.4
         ? 1
         : 0;
+    // In a movement of one side, only that side is lit.
+    bool works(int outward) => !spec.isOneSided || (outward < 0) != otherSide;
     final List<_Part> parts = <_Part>[
       _trunk(view, body, tones),
       _head(view, body, tones),
       for (final int outward in const <int>[1, -1]) ...<_Part>[
-        _arm(view, body.side(outward), tones, isFar: outward == far),
+        _arm(
+          view,
+          body.side(outward),
+          tones,
+          isFar: outward == far,
+          works: works(outward),
+        ),
         _leg(
           view,
           body.side(outward),
           tones,
           isFar: outward == far,
-          // In a movement of one side, only that side is lit.
-          works: !spec.isOneSided || (outward < 0) != otherSide,
+          works: works(outward),
         ),
       ],
     ]..sort((_Part a, _Part b) => a.depth.compareTo(b.depth));
@@ -660,8 +667,9 @@ class FigureScene {
     FigureSide side,
     FigureTones tones, {
     required bool isFar,
+    required bool works,
   }) {
-    final bool lit = _isLit(FigurePart.arms);
+    final bool lit = works && _isLit(FigurePart.arms);
     final double depth =
         (view.depth(side.shoulder) +
             view.depth(side.elbow) +
