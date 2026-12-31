@@ -96,7 +96,10 @@ class _MotionManualPageState extends State<MotionManualPage> {
               borderRadius: BorderRadius.circular(AppRadius.hero),
               child: ColoredBox(
                 color: motionStageBlue,
-                child: MotionFigurePlayer(exercise: exercise, height: height),
+                child: MotionFigurePlayer(
+                  exercise: exercise,
+                  maxHeight: height,
+                ),
               ),
             ),
             if (exercise.viewNote case final String note) ...<Widget>[

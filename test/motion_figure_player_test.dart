@@ -18,7 +18,8 @@ void main() {
   Widget player({
     MotionExerciseDefinition exercise = seatedAlternatingMarchExercise,
     bool playing = true,
-  }) => MotionFigurePlayer(exercise: exercise, height: 200, playing: playing);
+  }) =>
+      MotionFigurePlayer(exercise: exercise, maxHeight: 200, playing: playing);
 
   /// The moment that the figure of the player shows.
   FigureMoment moment(WidgetTester tester) =>
