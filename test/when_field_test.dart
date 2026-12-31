@@ -80,12 +80,16 @@ void main() {
     expect(find.byType(TimeWheel), findsNothing);
   });
 
-  /// Turns the hours or the minutes to the next row.
-  Future<void> turn(WidgetTester tester, {required bool hours}) async {
+  /// Turns the hours or the minutes [by] one row.
+  Future<void> turn(
+    WidgetTester tester, {
+    required bool hours,
+    int by = 1,
+  }) async {
     final wheel = find.byType(CupertinoPicker).at(hours ? 0 : 1);
     await tester.ensureVisible(wheel);
     await tester.pump();
-    await tester.drag(wheel, const Offset(0, -44), touchSlopY: 0);
+    await tester.drag(wheel, Offset(0, -44.0 * by), touchSlopY: 0);
     await tester.pumpAndSettle();
   }
 
@@ -119,17 +123,73 @@ void main() {
     await turn(tester, hours: true);
     expect(chosen(), day(1, 7, 30));
 
-    // Midnight and noon are the twelfth hour of their half.
-    for (var i = 0; i < 5; i++) {
-      await turn(tester, hours: true);
-    }
-    expect(chosen(), day(1, 0, 30));
     await tap(tester, 'PM');
+    expect(chosen(), day(1, 19, 30));
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 20, 30));
+  });
+
+  testWidgets('the half changes between 11 and 12, in both directions', (
+    tester,
+  ) async {
+    final chosen = await pumpField(tester, startAt: day(1, 11, 30));
+    await openWheel(tester);
+    await turn(tester, hours: true);
     expect(chosen(), day(1, 12, 30));
-    // The buttons for a step go past the half.
-    await tap(tester, '1 hour earlier');
+    expect(half(tester, 'PM').selected, isTrue);
+    await turn(tester, hours: true, by: -1);
     expect(chosen(), day(1, 11, 30));
     expect(half(tester, 'AM').selected, isTrue);
+
+    // It is the same for midnight, and after a tap on the other half.
+    await tap(tester, 'PM');
+    expect(chosen(), day(1, 23, 30));
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 0, 30));
+    expect(half(tester, 'AM').selected, isTrue);
+    await turn(tester, hours: true, by: -1);
+    expect(chosen(), day(1, 23, 30));
+
+    // The minutes leave the half alone, and the step buttons agree with the
+    // wheel.
+    await tap(tester, 'AM');
+    for (var i = 0; i < 6; i++) {
+      await turn(tester, hours: false);
+    }
+    expect(chosen(), day(1, 11, 0));
+    await tap(tester, '1 hour later');
+    expect(chosen(), day(1, 12, 0));
+    await tap(tester, '5 minutes earlier');
+    expect(chosen(), day(1, 11, 55));
+    await tap(tester, '5 minutes later');
+    expect(chosen(), day(1, 12, 0));
+    await turn(tester, hours: true);
+    expect(chosen(), day(1, 13, 0));
+  });
+
+  testWidgets('a fling over many hours ends in the right half', (tester) async {
+    for (final (start, isPm) in [(9, false), (21, true), (9, true)]) {
+      final chosen = await pumpField(tester, startAt: day(1, start, 30));
+      await openWheel(tester);
+      if (isPm != start >= 12) await tap(tester, 'PM');
+      final from = chosen()!.hour;
+      final picker = find.byType(CupertinoPicker).first;
+      final controller = tester
+          .widget<CupertinoPicker>(picker)
+          .scrollController!;
+      for (final distance in [-300.0, -500.0, 400.0]) {
+        final row = controller.selectedItem;
+        final hour = chosen()!.hour;
+        await tester.fling(picker, Offset(0, distance), 2500);
+        await tester.pumpAndSettle();
+        final moved = controller.selectedItem - row;
+        expect(moved.abs(), greaterThan(12), reason: 'from $from');
+        expect(chosen(), day(1, (hour + moved) % 24, 30));
+        final isNowPm = chosen()!.hour >= 12;
+        expect(half(tester, isNowPm ? 'PM' : 'AM').selected, isTrue);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a clock with 24 hours has no halves', (tester) async {
