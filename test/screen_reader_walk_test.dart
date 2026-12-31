@@ -13,6 +13,7 @@ import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
+import 'package:parkiwell/Manage/record_dose_sheet.dart';
 import 'package:parkiwell/Manage/record_filter.dart';
 import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
@@ -25,6 +26,7 @@ import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/session_picker_sheet.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
+import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
@@ -287,6 +289,8 @@ void main() {
   final sheets = <String, Open>{
     'a dose': (context) =>
         showDoseSheet(context, [dose], now: DateTime(2026, 12, 30, 9)),
+    'a dose of any day': (context) =>
+        recordAnyDose(context, DoseRecorder(settle: Duration.zero)),
     'the time': (context) => showParkiWellTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 8, minute: 0),
@@ -414,8 +418,6 @@ void main() {
   }
 
   for (final MapEntry(key: name, value: open) in sheets.entries) {
-    // The dose sheet still scrolls as a whole.
-    if (name == 'a dose') continue;
     testWidgets('$name can be closed from its end', (tester) async {
       await openFrom(tester, open, size: smallPhone, scale: largestText);
       for (final state in tester.stateList<ScrollableState>(

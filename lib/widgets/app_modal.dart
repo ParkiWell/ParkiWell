@@ -10,13 +10,11 @@ import 'settle_touches.dart';
 /// appears without a slide under Reduce Motion, stays below the status bar, and
 /// is at most [AppSpace.sheetMaxWidth] wide.
 ///
-/// Use `SheetFrame` for its content. A sheet that lays out itself sets
-/// [showDragHandle]. A sheet with a text field wraps its content in a
-/// `LeaveGuard`, which keeps typed text from a stray tap.
+/// Use `SheetFrame` for its content. A sheet with a text field wraps its content
+/// in a `LeaveGuard`, which keeps typed text from a stray tap.
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
-  bool showDragHandle = false,
   Color? backgroundColor,
 }) {
   final navigator = Navigator.of(context);
@@ -32,7 +30,6 @@ Future<T?> showAppSheet<T>({
       ),
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: showDragHandle,
       backgroundColor: backgroundColor,
       clipBehavior: Clip.antiAlias,
       sheetAnimationStyle: _animationStyle(context),
@@ -106,7 +103,6 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
     required super.isScrollControlled,
     super.capturedThemes,
     super.useSafeArea,
-    super.showDragHandle,
     super.backgroundColor,
     super.clipBehavior,
     super.sheetAnimationStyle,

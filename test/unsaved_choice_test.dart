@@ -67,7 +67,7 @@ void main() {
     SharedPreferencesStorePlatform.instance = FullStore(store);
     await tester.tap(find.text('Add symptom'));
     await tester.pumpAndSettle();
-    expect(find.text("Couldn't save the symptom. Try again."), findsOneWidget);
+    expect(find.text("Couldn't add the symptom. Try again."), findsOneWidget);
     expect(CustomSymptomStore.shared.names, isEmpty);
 
     SharedPreferencesStorePlatform.instance = store;

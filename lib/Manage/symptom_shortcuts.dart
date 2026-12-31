@@ -5,10 +5,17 @@ import '../utils/haptic_utils.dart';
 import '../widgets/choice_tile.dart';
 import 'editLog.dart';
 
-/// Five symptoms and "Other". A tap opens the symptom form with that symptom
+/// Five symptoms and "More symptoms". A tap opens the symptom form with that symptom
 /// chosen. Home and Health share it.
 class SymptomShortcuts extends StatelessWidget {
-  const SymptomShortcuts({super.key});
+  const SymptomShortcuts({super.key, this.onSaved});
+
+  /// Runs after the form was closed with something new.
+  final VoidCallback? onSaved;
+
+  Future<void> _open(BuildContext context, [String? symptom]) async {
+    if (await openSymptomForm(context, symptom)) onSaved?.call();
+  }
 
   /// Up to two of the shortcuts are symptoms that the person added, the newest
   /// first.
@@ -29,26 +36,28 @@ class SymptomShortcuts extends StatelessWidget {
             label: symptom,
             semanticLabel: 'Log $symptom',
             exclusive: null,
-            onTap: () => openSymptomForm(context, symptom),
+            onTap: () => _open(context, symptom),
           ),
         ChoiceTile(
-          label: 'Other',
-          semanticLabel: 'Log another symptom',
+          label: 'More symptoms',
+          semanticLabel: 'Log more symptoms',
           exclusive: null,
-          onTap: () => openSymptomForm(context),
+          onTap: () => _open(context),
         ),
       ],
     ),
   );
 }
 
-/// Opens the form for a new symptom entry, with [symptom] chosen in it.
-void openSymptomForm(BuildContext context, [String? symptom]) {
+/// Opens the form for new symptoms, with [symptom] chosen in it. Completes with
+/// true when something was saved.
+Future<bool> openSymptomForm(BuildContext context, [String? symptom]) async {
   HapticUtils.lightImpact();
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
+  final isSaved = await Navigator.of(context).push(
+    MaterialPageRoute<bool>(
       settings: const RouteSettings(name: '/editLogScreen'),
       builder: (_) => EditLogScreen(initialSymptom: symptom),
     ),
   );
+  return isSaved ?? false;
 }

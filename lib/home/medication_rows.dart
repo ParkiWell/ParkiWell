@@ -21,12 +21,8 @@ class MedicationRows extends StatelessWidget {
     final times = {for (final dose in later) clockTime(context, dose.slot!)};
     return GroupedSection(
       children: [
-        GroupedRow(
-          title: 'Later today',
-          subtitle: times.isEmpty
-              ? 'No more doses scheduled'
-              : joinWords([...times]),
-        ),
+        if (times.isNotEmpty)
+          GroupedRow(title: 'Later today', subtitle: joinWords([...times])),
         GroupedRow(
           title: 'Dose history',
           onTap: () {

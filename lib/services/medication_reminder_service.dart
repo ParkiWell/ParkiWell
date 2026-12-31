@@ -382,11 +382,14 @@ class MedicationReminderService {
   /// and does not tell them to take anything: the reminder comes at its time
   /// also when the dose was recorded earlier.
   static String reminderText(Reminder reminder, {required bool hidesNames}) {
-    // Commas alone, because a name can contain "and" itself.
+    final isOne = reminder.names.length == 1;
     final what = hidesNames
-        ? 'Scheduled medication'
-        : 'Scheduled: ${reminder.names.join(', ')}';
-    return '$what. Open ParkiWell to check or record your doses.';
+        ? 'You have ${isOne ? 'a medication' : 'medications'} on your schedule'
+        : isOne
+        ? '${reminder.names.single} is on your schedule'
+        // Commas alone, because a name can contain "and" itself.
+        : 'On your schedule: ${reminder.names.join(', ')}';
+    return '$what. Open ParkiWell to see or record ${isOne ? 'it' : 'them'}.';
   }
 
   /// Sets the reminders again if something they depend on has changed since

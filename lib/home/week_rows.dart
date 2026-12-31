@@ -30,7 +30,7 @@ class WeekRows extends StatelessWidget {
   final ValueChanged<TabView> onOpen;
 
   static String _practice(int done, int goal) =>
-      done == 0 && goal == 0 ? 'No sessions completed' : goalStatus(done, goal);
+      done == 0 && goal == 0 ? 'No sessions yet' : goalStatus(done, goal);
 
   (String title, String facts, TabView view)? _wordsOf(CareFocus area) =>
       switch (area) {
@@ -46,7 +46,7 @@ class WeekRows extends StatelessWidget {
         CareFocus.symptoms => (
           'Symptoms',
           switch (symptoms.length) {
-            0 => 'No symptom entries',
+            0 => 'No entries yet',
             1 => '1 entry',
             final count =>
               '${entryCount(count)} on ${dayCount(distinctDays(symptoms))}',

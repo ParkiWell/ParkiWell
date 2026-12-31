@@ -40,12 +40,20 @@ class DoseReceipt {
 
   String get names => doseNames(doses);
 
+  /// " for yesterday" or " for Monday, December 28", when the doses do not belong
+  /// to the day of the answer.
+  String _skippedDay() {
+    final day = doses.first.day;
+    if (day == null || DateUtils.isSameDay(day, at)) return '';
+    return ' for ${daysFrom(at, day) == -1 ? 'yesterday' : dayLabel(day, at)}';
+  }
+
   /// "Levodopa marked as taken at 8:10 PM".
   String message(BuildContext context) {
     final time = takenAt;
     return switch (mark) {
-      DoseMark.open => 'Dose record cleared for $names',
-      DoseMark.skipped => '$names marked as skipped',
+      DoseMark.open => 'Dose record removed for $names',
+      DoseMark.skipped => '$names marked as skipped${_skippedDay()}',
       DoseMark.taken when time == null => '$names marked as taken',
       DoseMark.taken =>
         '$names marked as taken at ${clockTime(context, time!)}'
@@ -107,27 +115,32 @@ class DoseReport {
   String _refusal(DoseResult reason, List<PlannedDose> doses) {
     final names = doseNames(doses);
     final one = doses.length == 1;
-    final was = one ? "wasn't" : "weren't";
+    final notAdded = one
+        ? "so this one wasn't added"
+        : "so these weren't added";
+    final given = 'You already recorded ${one ? 'a dose' : 'doses'} of $names';
     return switch (reason) {
       DoseResult.alreadyRecorded =>
-        "$names $was changed because ${one ? 'this dose' : 'these doses'} "
-            'already ${one ? 'has a record' : 'have records'}.',
+        one
+            ? "This dose of $names already has a record, so it wasn't changed."
+            : "$names already have records for these doses, so they weren't "
+                  'changed.',
       DoseResult.recordedNearby =>
-        "$names $was recorded because another dose of "
-            '${one ? 'this medication' : 'these medications'} is recorded '
-            'within 10 minutes of that time.',
-      DoseResult.needsConfirmation =>
-        "$names $was recorded because another dose of "
-            '${one ? 'this medication' : 'these medications'} is recorded '
-            'near that time.',
+        '$given within 10 minutes of that time, $notAdded.',
+      DoseResult.needsConfirmation => '$given near that time, $notAdded.',
       DoseResult.futureTime =>
-        "$names $was recorded because the selected time is in the future.",
+        "$names ${one ? "wasn't" : "weren't"} recorded because that time "
+            "hasn't come yet. Choose an earlier time.",
       DoseResult.gone =>
-        "$names $was changed because the "
-            '${one ? 'record is' : 'records are'} no longer available.',
+        one
+            ? "The record for $names is no longer available, so it wasn't "
+                  'changed.'
+            : "The records for $names are no longer available, so they "
+                  "weren't changed.",
       DoseResult.changedSince =>
-        "The change to $names $was undone because "
-            '${one ? 'the record was' : 'the records were'} edited later.',
+        "Couldn't undo the change to $names, because "
+            '${one ? 'the record has' : 'the records have'} been edited since '
+            'then.',
       DoseResult.notSaved when undoing != null =>
         "Couldn't undo. ${_unchanged(undoing!, names, one: one)}",
       DoseResult.saved ||

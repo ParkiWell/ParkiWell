@@ -16,9 +16,11 @@ import '../widgets/canvas_rows.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/page_scroll.dart' show bringClearOfMessage;
 import '../widgets/updates_while_shown.dart';
 import 'dose_day_listener.dart';
 import 'dose_history_screen.dart';
+import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
@@ -26,9 +28,12 @@ import 'medication_name.dart';
 import 'record_doses.dart';
 
 /// Every saved medication with its schedule and its next dose, and below them the
-/// ones that the person stopped.
+/// inactive ones.
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key});
+  const ScheduleScreen({super.key, this.addedId});
+
+  /// The medication that was just added. The page opens with it in view.
+  final String? addedId;
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -44,6 +49,28 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   List<String> _repeated = const [];
 
   bool _hasRecords = false;
+
+  late String? _addedId = widget.addedId;
+  final GlobalKey _added = GlobalKey();
+
+  Key _keyOf(String id) => id == _addedId ? _added : ValueKey(id);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_addedId != null) bringClearOfMessage(() => _added.currentContext);
+  }
+
+  Future<void> _add() async {
+    final id = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => const EditScheduleScreen(isAboveList: true),
+      ),
+    );
+    if (id == null || !mounted) return;
+    setState(() => _addedId = id);
+    bringClearOfMessage(() => _added.currentContext);
+  }
 
   bool get _isEmpty => _due.isEmpty && _later.isEmpty && _stopped.isEmpty;
 
@@ -107,8 +134,8 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     showAppMessageOn(
       messenger,
       isDone
-          ? '${entry.name} started again'
-          : "Couldn't start the medication again. Try again.",
+          ? 'Tracking resumed for ${entry.name}'
+          : "Couldn't resume tracking. Try again.",
     );
   }
 
@@ -117,11 +144,12 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     return AppPage(
       title: 'Medications',
       dock: ModernButton(
-        text: 'Add a medication',
+        text: _due.isEmpty && _later.isEmpty
+            ? 'Add a medication'
+            : 'Add another medication',
         icon: AppIcons.add,
         prefersOneLine: true,
-        // The list stays under the form, so finishing returns here.
-        onPressed: () => Navigator.of(context).pushNamed('/editScheduleScreen'),
+        onPressed: _add,
       ),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
@@ -132,10 +160,10 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const EmptyState(
-                      title: 'No medications added',
+                      title: 'No medications yet',
                       body:
-                          'Your medications and their schedules will appear '
-                          'here.',
+                          'Add your medications to start tracking your daily '
+                          'doses.',
                     ),
                     // Records stay after the last medication was deleted.
                     if (_hasRecords) ...[
@@ -186,7 +214,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   itemBuilder: (context, index) {
                     final item = _due[index];
                     return _DueCard(
-                      key: ValueKey(item.entry.id),
+                      key: _keyOf(item.entry.id),
                       item: item,
                       onOpen: () => _openMedication(item.entry),
                       onTaken: () => recordDoses(context, recorder, [
@@ -215,7 +243,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                 separatorBuilder: (context, _) =>
                     Divider(height: 1, color: context.colors.divider),
                 itemBuilder: (context, index) => _LaterRow(
-                  key: ValueKey(_later[index].entry.id),
+                  key: _keyOf(_later[index].entry.id),
                   item: _later[index],
                   onOpen: () => _openMedication(_later[index].entry),
                 ),
@@ -228,7 +256,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                           ? 0
                           : AppSpace.section,
                     ),
-                    child: const SectionHeading(title: 'Stopped medications'),
+                    child: const SectionHeading(title: 'Inactive medications'),
                   ),
                 ),
                 SliverList.separated(
@@ -283,8 +311,8 @@ class _StoppedRow extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onRestart,
         child: Text(
-          'Start again',
-          semanticsLabel: 'Start ${entry.name} again',
+          'Resume tracking',
+          semanticsLabel: 'Resume tracking ${entry.name}',
           textScaler: buttonTextScaler(context),
         ),
       ),
@@ -333,7 +361,7 @@ class _Medication {
       return switch (moment.phase) {
         DosePhase.later => ['Next dose today at ${clockTime(context, slot!)}'],
         DosePhase.due => [doseTiming(context, slot, now)],
-        _ => [doseTiming(context, slot, now), 'Not recorded'],
+        _ => [doseTiming(context, slot, now), 'Not recorded yet'],
       };
     }
     if (entry.isAsNeeded) {

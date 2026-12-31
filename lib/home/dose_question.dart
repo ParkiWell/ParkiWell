@@ -72,16 +72,19 @@ String _keptMessage(
   }
 
   if (open.isNotEmpty) {
-    return 'No other dose was recorded. ${doseNames(open)} still '
-        '${open.length == 1 ? 'has' : 'have'} no record for '
+    return 'No new dose was added. ${doseNames(open)} still '
+        '${open.length == 1 ? 'needs' : 'need'} a record for '
         '${timeOf(open.first)}.';
   }
   if (kept == null || kept.doses.length > 1) {
-    return 'No other dose was recorded.';
+    return 'No new dose was added.';
   }
   final dose = kept.doses.single;
-  return 'Kept one record. The ${dose.name} dose for ${timeOf(dose)} is '
-      'the one taken at ${clockTime(context, question.takenNearby[dose]!.at)}.';
+  final taken = clockTime(context, question.takenNearby[dose]!.at);
+  return dose.slot == null
+      ? 'One record kept. It shows ${dose.name} as taken at $taken.'
+      : 'One record kept. The dose you took at $taken now counts as your '
+            '${timeOf(dose)} dose of ${dose.name}.';
 }
 
 /// Returns true for one more dose, false for the one that is recorded, and null
@@ -98,20 +101,26 @@ Future<bool?> _askIfAnother(
     final day = DateUtils.isSameDay(near.at, now)
         ? ''
         : ' on ${shortDate(near.at, now)}';
-    return '$name is already recorded as taken at '
+    return 'You already recorded $name as taken at '
         '${clockTime(context, near.at)}$day.';
   }
 
+  final isOne = question.takenNearby.length == 1;
   return showChoiceDialog<bool>(
     context,
-    title: 'Record another dose?',
+    title: isOne ? 'Is this a separate dose?' : 'Are these separate doses?',
     message: [
       for (final MapEntry(key: dose, value: near)
           in question.takenNearby.entries)
         describe(dose, near),
     ].join('\n'),
     primary: const DialogChoice('Keep one record', false),
-    others: const [DialogChoice('Record another dose', true)],
+    others: [
+      DialogChoice(
+        isOne ? 'Record a separate dose' : 'Record separate doses',
+        true,
+      ),
+    ],
     cancelLabel: null,
   );
 }

@@ -27,8 +27,8 @@ class DoseList extends StatelessWidget {
   /// and its button keeps its room, so nothing moves under the finger.
   final bool isSettling;
 
-  /// Stands under the last row, on the same surface.
-  final Widget? footer;
+  /// Rows under the last dose, on the same surface.
+  final List<Widget> footers;
   final ValueChanged<PlannedDose> onTaken;
   final ValueChanged<PlannedDose> onOpen;
 
@@ -39,7 +39,7 @@ class DoseList extends StatelessWidget {
     required this.onOpen,
     this.showName = true,
     this.isSettling = false,
-    this.footer,
+    this.footers = const [],
   });
 
   @override
@@ -54,7 +54,7 @@ class DoseList extends StatelessWidget {
           onTaken: () => onTaken(dose),
           onOpen: () => onOpen(dose),
         ),
-      ?footer,
+      ...footers,
     ],
   );
 }

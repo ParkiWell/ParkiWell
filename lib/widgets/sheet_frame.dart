@@ -16,6 +16,9 @@ import 'liquid_glass.dart' show DockGround, GlassIconButton;
 /// it had without the keyboard and scrolls as a whole.
 class SheetFrame extends StatelessWidget {
   final String title;
+
+  /// See [SheetTitle.detail].
+  final String? detail;
   final String? description;
   final Widget child;
   final Widget? action;
@@ -30,6 +33,7 @@ class SheetFrame extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
+    this.detail,
     this.description,
     this.action,
     this.showsClose = true,
@@ -46,6 +50,7 @@ class SheetFrame extends StatelessWidget {
     required this.child,
     this.action,
   }) : description = null,
+       detail = null,
        showsClose = true,
        _isLong = true;
 
@@ -61,7 +66,11 @@ class SheetFrame extends StatelessWidget {
     final titleScrolls = _isLong && usesLargeText(context);
     final heading = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 2,
-      child: SheetTitle(title, showsClose: showsClose && !titleScrolls),
+      child: SheetTitle(
+        title,
+        detail: detail,
+        showsClose: showsClose && !titleScrolls,
+      ),
     );
 
     final sheet = Column(
@@ -136,9 +145,18 @@ class SheetFrame extends StatelessWidget {
 /// A tall sheet leaves little space around it to tap, and a drag is hard with a
 /// tremor, so the way out is a button in view.
 class SheetTitle extends StatelessWidget {
-  const SheetTitle(this.title, {super.key, this.showsClose = true});
+  const SheetTitle(
+    this.title, {
+    super.key,
+    this.detail,
+    this.showsClose = true,
+  });
 
   final String title;
+
+  /// What belongs to the title, such as the strength of a medication. A screen
+  /// reader reads it before the button.
+  final String? detail;
 
   /// False on the second step of a sheet, which has a "Back" button.
   final bool showsClose;
@@ -146,7 +164,7 @@ class SheetTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.headlineSmall!;
-    final text = Semantics(
+    final heading = Semantics(
       header: true,
       // Beside the button, the name of a medication can be too long for the
       // line at an ordinary text size too.
@@ -163,6 +181,19 @@ class SheetTitle extends StatelessWidget {
         ),
       ),
     );
+    final text = detail == null
+        ? heading
+        : Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                Text(detail!, style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
+          );
     if (!showsClose) return text;
     final line =
         MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;

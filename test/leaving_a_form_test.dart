@@ -65,11 +65,11 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Left hand, all morning');
       await tester.pump();
       await goBack(tester);
-      expect(find.text('Save this symptom?'), findsOneWidget);
+      expect(find.text('Save this entry?'), findsOneWidget);
       expect(
         find.widgetWithText(FilledButton, 'Keep editing'),
         findsOneWidget,
-        reason: 'an entry without a severity cannot be saved',
+        reason: 'an entry without a symptom cannot be saved',
       );
       await tester.tap(find.text('Keep editing'));
       await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
 
   for (final (name, show, title) in [
     ('Edit profile', showEditProfileSheet, 'Save your changes?'),
-    ('Custom symptoms', showCustomSymptomSheet, 'Add this symptom?'),
+    ('Add your own symptom', showCustomSymptomSheet, 'Add this symptom?'),
   ]) {
     testWidgets('$name keeps typed text from a stray tap and a drag', (
       tester,
@@ -170,6 +170,7 @@ void main() {
   testWidgets('a symptom entry can be saved from the question', (tester) async {
     await open(tester, const EditLogScreen());
     await tester.tap(find.text('Tremor'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mild'));
     await tester.pump();
     await tapAndSettle(tester, find.byTooltip('Back'));
@@ -205,6 +206,7 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tremor'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mild'));
       await tester.pump();
       final store = await SlowStore.install();
@@ -268,7 +270,7 @@ void main() {
       final store = await SlowStore.install();
       await tester.runAsync(() => tester.tap(find.text('Add symptom')));
       await tester.pump();
-      await goBackAndFinish(tester, store, find.text('Custom symptoms'));
+      await goBackAndFinish(tester, store, find.text('Add your own symptom'));
       expect(added, 'Hand cramps');
     });
   });
