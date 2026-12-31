@@ -24,9 +24,8 @@ class SymptomTrendCard extends StatefulWidget {
   final List<SavedSymptom> entries;
   final DateTime now;
 
-  /// What the records say about one symptom beside doses or practice, and how
-  /// many entries that is based on. Leave them out when there are too few records
-  /// to compare.
+  /// What the records say about one symptom after a dose, and how many entries
+  /// that is based on. Leave them out when there are too few records to compare.
   final String? comparison;
   final String? sample;
 
@@ -512,13 +511,6 @@ class _PlotPainter extends CustomPainter {
     required this.scaler,
   }) : super(repaint: grow);
 
-  /// Severities with a label. The two between them have only a grid line.
-  static const Map<int, String> _axis = {
-    1: 'Very mild',
-    3: 'Moderate',
-    5: 'Very severe',
-  };
-
   TextPainter _label(String text, {double maxWidth = double.infinity}) =>
       TextPainter(
         text: TextSpan(text: text, style: labelStyle),
@@ -529,8 +521,8 @@ class _PlotPainter extends CustomPainter {
       )..layout(maxWidth: maxWidth);
 
   /// Width of the severity labels on the left.
-  late final double _labelWidth = _axis.values
-      .map((text) => _label(text).width)
+  late final double _labelWidth = SeverityLevel.values
+      .map((level) => _label(level.label).width)
       .reduce(math.max);
 
   /// Where the plot starts. The labels get at most two fifths of the width,
@@ -550,12 +542,10 @@ class _PlotPainter extends CustomPainter {
     final grid = Paint()
       ..color = colors.divider
       ..strokeWidth = 1;
-    for (var level = 1; level <= 5; level++) {
-      final y = yOf(level.toDouble());
+    for (final level in SeverityLevel.values) {
+      final y = yOf(level.rank.toDouble());
       canvas.drawLine(Offset(gutter, y), Offset(size.width, y), grid);
-      final text = _axis[level];
-      if (text == null) continue;
-      final label = _label(text, maxWidth: gutter - 12);
+      final label = _label(level.label, maxWidth: gutter - 12);
       label.paint(canvas, Offset(0, y - label.height / 2));
     }
 

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
@@ -16,6 +18,7 @@ import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart' show tapAndSettle;
+import 'real_font.dart';
 import 'symptoms.dart';
 
 void main() {
@@ -394,9 +397,7 @@ void main() {
           'you recorded as taken. On this scale, 1 is very mild and 5 is very '
           'severe.';
       const caution = "This comparison doesn't show what causes a symptom.";
-      const sample =
-          'Based on 12 entries on 9 days and 14 entries on 11 days, '
-          'November 24 to December 30, 2026.';
+      const sample = 'Based on 26 entries.';
       for (final textScale in [1.0, 3.12]) {
         await pumpScreen(
           tester,
@@ -428,6 +429,66 @@ void main() {
           expect(box.left, greaterThanOrEqualTo(0));
           expect(box.right, lessThanOrEqualTo(320));
         }
+      }
+    });
+
+    testWidgets('the chart names all five levels, and none touches another', (
+      tester,
+    ) async {
+      await loadAppFont();
+      for (final (size, textScale) in const [
+        (Size(402, 874), 1.0),
+        (Size(320, 568), 1.0),
+        (Size(320, 568), 3.12),
+      ]) {
+        await pumpScreen(
+          tester,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: SymptomTrendCard(
+                key: UniqueKey(),
+                entries: symptomsOf([
+                  ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+                ]),
+                now: now,
+              ),
+            ),
+          ),
+          size: size,
+          textScale: textScale,
+        );
+        // The names stand at the start of the plot, the mildest first.
+        final names = <Rect>[];
+        final plot = find.descendant(
+          of: find.byType(SymptomTrendCard),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                '${widget.painter.runtimeType}' == '_PlotPainter',
+          ),
+        );
+        expect(
+          tester.renderObject(plot),
+          paints..everything((method, arguments) {
+            if (method != #drawParagraph) return true;
+            final paragraph = arguments[0] as ui.Paragraph;
+            final at = arguments[1] as Offset;
+            if (at.dx == 0) {
+              names.add(at & Size(paragraph.longestLine, paragraph.height));
+            }
+            return true;
+          }),
+        );
+        final reason = '$size at $textScale';
+        expect(names, hasLength(5), reason: reason);
+        for (final (index, name) in names.indexed.skip(1)) {
+          expect(
+            names[index - 1].top - name.bottom,
+            greaterThan(4),
+            reason: reason,
+          );
+        }
+        expect(names.last.top, greaterThanOrEqualTo(0), reason: reason);
       }
     });
 
