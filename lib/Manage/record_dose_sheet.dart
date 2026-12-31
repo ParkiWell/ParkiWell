@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../home/dose_recorder.dart' show DoseMark, DoseRecorder;
 import '../home/dose_sheet.dart' show DoseAnswer, addsSeparateRecord;
 import '../home/dose_words.dart';
+import '../home/keeps_height.dart';
 import '../services/medication_schedule.dart' show MedicationSchedule;
 import '../services/record_rows.dart' show MedicationRow;
 import '../services/today_plan.dart';
@@ -354,87 +355,99 @@ class _RecordDoseState extends State<_RecordDose> {
     return SheetFrame(
       title: 'Record a dose',
       action: buttonScrolls ? null : save,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.medications.length > 1)
-              FilterField(
-                label: 'Medication',
-                value: _entry.name,
-                onTap: _chooseMedication,
-              )
-            else
-              WholeWordText(_entry.name, style: textTheme.titleMedium),
-            if (_entry.details.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpace.s1),
-                child: Text(_entry.details, style: textTheme.bodyMedium),
-              ),
-            const SizedBox(height: AppSpace.s4),
-            ChoiceGrid(
-              columns: 2,
-              minCellWidth: 110,
+      // A choice changes how much follows it. The sheet takes the whole height
+      // from the start and its content never gets shorter, so the choices stay
+      // under the finger.
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SingleChildScrollView(
+          child: KeepsHeight(
+            isOn: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (label, mark) in const [
-                  ('Taken', DoseMark.taken),
-                  ('Skipped', DoseMark.skipped),
-                ])
-                  ChoiceTile(
-                    label: label,
-                    selected: _mark == mark,
-                    onTap: () => _change(() {
-                      _mark = mark;
-                      // Only a scheduled dose can be skipped.
-                      if (!_isTaken && _dose == null) _suggestDose();
+                if (widget.medications.length > 1)
+                  FilterField(
+                    label: 'Medication',
+                    value: _entry.name,
+                    onTap: _chooseMedication,
+                  )
+                else
+                  WholeWordText(_entry.name, style: textTheme.titleMedium),
+                if (_entry.details.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s1),
+                    child: Text(_entry.details, style: textTheme.bodyMedium),
+                  ),
+                const SizedBox(height: AppSpace.s4),
+                ChoiceGrid(
+                  columns: 2,
+                  minCellWidth: 110,
+                  children: [
+                    for (final (label, mark) in const [
+                      ('Taken', DoseMark.taken),
+                      ('Skipped', DoseMark.skipped),
+                    ])
+                      ChoiceTile(
+                        label: label,
+                        selected: _mark == mark,
+                        onTap: () => _change(() {
+                          _mark = mark;
+                          // Only a scheduled dose can be skipped.
+                          if (!_isTaken && _dose == null) _suggestDose();
+                        }),
+                      ),
+                  ],
+                ),
+                gap,
+                LabeledField(
+                  label: 'Day',
+                  isGroup: true,
+                  child: DayField(
+                    value: _day,
+                    readClock: widget.readClock,
+                    onChanged: (day) => setState(() {
+                      _day = DateUtils.dateOnly(day);
+                      _suggestDose();
                     }),
                   ),
+                ),
+                if (recorded.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  _Recorded(recorded, now: _now),
+                ],
+                if (open.isNotEmpty) ...[
+                  gap,
+                  _buildDoses(context, open),
+                ] else if (!_isTaken) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  Semantics(
+                    key: _reasonKey,
+                    liveRegion: true,
+                    child: Text(
+                      _nothingToSkip(context),
+                      style: textTheme.bodyLarge,
+                    ),
+                  ),
+                ],
+                if (_isTaken) ...[
+                  if (_dose == null && !_entry.isAsNeeded) ...[
+                    const SizedBox(height: AppSpace.s4),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        addsSeparateRecord,
+                        style: textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                  gap,
+                  _buildTime(context),
+                ],
+                if (buttonScrolls) ...[gap, save],
               ],
             ),
-            gap,
-            LabeledField(
-              label: 'Day',
-              isGroup: true,
-              child: DayField(
-                value: _day,
-                readClock: widget.readClock,
-                onChanged: (day) => setState(() {
-                  _day = DateUtils.dateOnly(day);
-                  _suggestDose();
-                }),
-              ),
-            ),
-            if (recorded.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s4),
-              _Recorded(recorded, now: _now),
-            ],
-            if (open.isNotEmpty) ...[
-              gap,
-              _buildDoses(context, open),
-            ] else if (!_isTaken) ...[
-              const SizedBox(height: AppSpace.s4),
-              Semantics(
-                key: _reasonKey,
-                liveRegion: true,
-                child: Text(
-                  _nothingToSkip(context),
-                  style: textTheme.bodyLarge,
-                ),
-              ),
-            ],
-            if (_isTaken) ...[
-              if (_dose == null && !_entry.isAsNeeded) ...[
-                const SizedBox(height: AppSpace.s4),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(addsSeparateRecord, style: textTheme.bodyMedium),
-                ),
-              ],
-              gap,
-              _buildTime(context),
-            ],
-            if (buttonScrolls) ...[gap, save],
-          ],
+          ),
         ),
       ),
     );

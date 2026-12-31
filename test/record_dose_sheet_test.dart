@@ -286,6 +286,48 @@ void main() {
       expect(store.medicationEvents, isEmpty);
     });
 
+    for (final (size, scale) in [
+      (usualPhone, 1.0),
+      (smallPhone, 1.0),
+      (smallPhone, largestText),
+    ]) {
+      testWidgets('no choice moves the ones above it, $size at $scale', (
+        tester,
+      ) async {
+        addMedication('a', 'Levodopa', times: '02:00,05:00,08:00');
+        addRecord('a', 'Levodopa', at(23, 8));
+        final recorder = DoseRecorder(settle: Duration.zero);
+        addTearDown(recorder.dispose);
+        await pumpOnPhone(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    recordAnyDose(context, recorder, readClock: () => clock),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          size: size,
+          textScale: scale,
+        );
+        await tapAndSettle(tester, find.text('Open'));
+        await tester.ensureVisible(choice('Yesterday'));
+        await tester.pumpAndSettle();
+        const above = ['Taken', 'Skipped', 'Today', 'Yesterday'];
+        List<double> places() => [
+          for (final label in above) tester.getTopLeft(choice(label)).dy,
+        ];
+        final before = places();
+        for (final label in ['Skipped', 'Yesterday', 'Today', 'Taken']) {
+          tester.widget<ChoiceTile>(choice(label)).onTap();
+          await tester.pumpAndSettle();
+          expect(places(), before, reason: 'after "$label"');
+        }
+      });
+    }
+
     testWidgets('"Now" is the time of saving', (tester) async {
       addMedication('a', 'Vitamin D', times: '');
       await openAt(tester);
