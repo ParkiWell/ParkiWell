@@ -444,7 +444,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   padding: EdgeInsets.fromLTRB(side, AppSpace.s2, side, 0),
                   child: GlassIconButton(
                     icon: AppIcons.back,
-                    tooltip: 'Go back',
+                    tooltip: 'Back',
                     onPressed:
                         widget.onBack ?? () => Navigator.of(context).maybePop(),
                   ),
@@ -496,11 +496,10 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'Back up your health records and participate in the '
-                    'community. Any records already on this device will be '
-                    'transferred to your account.'
-              : 'Sign in to access your backed-up records. Any records already '
-                    'on this device will be added to your account.',
+              ? 'Back up your health records and join the community. Any '
+                    'records already on this device will be backed up too.'
+              : 'Sign in to see your backed-up records. Any records already on '
+                    'this device will be added to your account.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpace.s6),
@@ -515,9 +514,9 @@ class _AccountScreenState extends State<AccountScreen> {
             icon: AppIcons.cloudOff,
             title: "Accounts aren't available",
             lines: [
-              'This version of ParkiWell does not support accounts. You can '
-                  'use everything except online backup and community posts, '
-                  'and your records are stored on this device.',
+              "This version of ParkiWell doesn't support accounts. Your "
+                  'records are stored on this device, and you can use '
+                  'everything except online backup and community posts.',
             ],
           )
         else if (!_hasConsent) ...[
@@ -525,7 +524,9 @@ class _AccountScreenState extends State<AccountScreen> {
             const StatusCard(
               tone: StatusTone.done,
               title: 'One more step',
-              lines: ['Read this and agree to finish signing in.'],
+              lines: [
+                'Review the information below and agree to finish signing in.',
+              ],
               isLive: true,
             ),
             const SizedBox(height: AppSpace.s6),
@@ -793,7 +794,7 @@ class _AccountScreenState extends State<AccountScreen> {
           liveRegion: true,
           child: Text(
             _waitingForGoogle
-                ? 'Finish signing in with Google. You will return to ParkiWell '
+                ? "Finish signing in with Google. You'll come back to ParkiWell "
                       'automatically.'
                 : 'Signing in…',
             textAlign: TextAlign.center,

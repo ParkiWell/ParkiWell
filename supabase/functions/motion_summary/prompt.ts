@@ -6,12 +6,12 @@ import { VALIDATOR_VERSION } from "./validate.ts";
 
 /// Raise this when the instructions, the measurements, or the answer format
 /// change.
-const PROMPT_VERSION = 3;
+const PROMPT_VERSION = 4;
 
 const DESCRIPTIONS: Record<Metric["kind"], string> = {
-  match_score: "movement match score, 0 to 100",
+  match_score: "match score, 0 to 100",
   previous_match_score:
-    "movement match score of the previous session of this routine, 0 to 100",
+    "match score of the previous session of this routine, 0 to 100",
   range_score: "range of motion score, 0 to 100",
   pace_score: "pace score, 0 to 100",
   smoothness_score: "smoothness score, 0 to 100",
@@ -38,16 +38,16 @@ measurement it comes from. Software compares each sentence word for word with
 the forms below and discards the whole summary if one sentence differs, so
 change only the numbers and the names of the scores.
 
-- "Your movement match score was 80."
-- "Your movement match score was 80, which is higher than your previous
-  movement match score of 76." Use "higher than", "lower than", or "the same
-  as". The score of this session comes first.
+- "Your match score was 80."
+- "Your match score was 80, which is higher than your previous match score of
+  76." Use "higher than", "lower than", or "the same as". The score of this
+  session comes first.
 - "2 of 3 exercises could be measured."
 - "You completed 8 of 10 repetitions in exercise 1."
 - "In exercise 1, your range of motion score was 84 and your pace score was
   72." The other names are "smoothness score", "left and right symmetry
-  score", and "movement match score". One, two, or three scores can follow
-  each other in this form.
+  score", and "match score". One, two, or three scores can follow each other in
+  this form.
 
 Rules:
 - Begin with what the person completed. Then choose the measurements that say
@@ -57,8 +57,8 @@ Rules:
 - Keep the whole session and a single exercise in separate sentences, and name
   an exercise by its number, such as "exercise 2". The number in the name is
   not a measurement, so leave it out of "numbers".
-- Do not calculate anything, and do not compare anything except the two
-  movement match scores of the session and the previous session.
+- Do not calculate anything, and do not compare anything except the two match
+  scores of the session and the previous session.
 - Do not explain a result, praise, encourage, give advice, or say anything
   about health, treatment, or change over time.`;
 

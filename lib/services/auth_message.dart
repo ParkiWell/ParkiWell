@@ -29,14 +29,15 @@ class AuthMessage {
 
   static const otherAccount = AuthMessage(
     'This device has records from another account',
-    'Sign in to that account. If you sign out instead, its records are removed '
-        "from this device, and changes that weren't backed up are lost.",
+    'Sign in to that account. If you sign out instead, its records will be '
+        "removed from this device, and any changes that weren't backed up "
+        'will be lost.',
   );
 
   static const linkExpired = AuthMessage(
     'This link has expired',
-    'It may be too old, or it was already used. Request a new one, or sign in '
-        'if you have already confirmed your address.',
+    'It may be too old or already used. Request a new link, or sign in if '
+        "you've already confirmed your address.",
   );
 
   static const emailRefused = AuthMessage(

@@ -96,7 +96,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Export a backup file first'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('are not in the file'), findsOneWidget);
+    expect(find.textContaining("won't be in the file"), findsOneWidget);
   });
 
   test('a text counts as set aside only once the device has it', () async {
