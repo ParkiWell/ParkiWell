@@ -105,7 +105,8 @@ void main() {
     );
     expect(report.repetitions, hasLength(3));
     expect(report.confidence, ConfidenceLevel.partial);
-    expect(report.confidenceReason, contains('could not be tracked'));
+    expect(report.confidenceReason,
+        contains("couldn't follow all of your movements"));
   });
 
   test('a camera that is too slow still gives no result', () {
@@ -256,7 +257,7 @@ void main() {
           .singleWhere((ReportFocus focus) => focus.code == 'sides')
           .suggestion;
       expect(text, contains('In this session'));
-      expect(text, contains('try moving both arms through a similar range'));
+      expect(text, contains('try moving both arms about the same amount'));
       expect(text, isNot(contains('suits your')));
     });
 

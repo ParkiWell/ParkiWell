@@ -82,7 +82,7 @@ void main() {
       );
       expect(record.assessedSteps, 1);
       expect(record.completedRepetitions, greaterThanOrEqualTo(2));
-      expect(record.steps.single.evidenceStatements, isNotEmpty);
+      expect(record.steps.single.medianRomPctOfReference, greaterThan(0));
       final double percentage = record.steps.single.coverage! * 100;
       debugPrint(
         'Native replay counted ${record.completedRepetitions} movements '

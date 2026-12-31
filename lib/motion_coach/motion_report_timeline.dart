@@ -101,14 +101,10 @@ class MotionReportTimeline extends StatelessWidget {
             runSpacing: 6,
             children: <Widget>[
               if (_reps.any((rep) => rep.isBest))
-                _LegendEntry(
-                  label: 'Highest-scoring rep',
-                  best: true,
-                  style: legend,
-                ),
+                _LegendEntry(label: 'Closest match', best: true, style: legend),
               if (_reps.any((rep) => rep.needsAttention))
                 _LegendEntry(
-                  label: 'Rep to review',
+                  label: 'Worth reviewing',
                   best: false,
                   style: legend,
                 ),
@@ -160,8 +156,8 @@ class _SwatchPainter extends CustomPainter {
   bool shouldRepaint(_SwatchPainter oldDelegate) => oldDelegate.best != best;
 }
 
-/// The highest-scoring repetition carries a pointer above it, and the one to
-/// review is hollow, so neither depends on color.
+/// The closest match carries a pointer above it, and the one to review is
+/// hollow, so neither depends on color.
 void _paintMark(
   Canvas canvas,
   Rect rect, {

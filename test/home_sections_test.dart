@@ -20,6 +20,8 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/practice_suggestion.dart'
+    show suggestedExercises;
 import 'package:parkiwell/services/practice_week.dart'
     show motionVideoId, otherMovementId;
 import 'package:parkiwell/utils/app_tab.dart';
@@ -690,7 +692,7 @@ void main() {
       expect(
         [for (final entry in entries) entry.kind.label],
         [
-          'Other movement',
+          'Other physical activity',
           'Motion Coach exercise',
           'Speech video',
           'Movement video',
@@ -789,16 +791,16 @@ void main() {
       home.addSymptom(at(7), 'Tremor');
       await home.pump(tester);
       expect(find.text('Choose an exercise'), findsOneWidget);
-      expect(find.textContaining('Next:'), findsNothing);
+      expect(find.textContaining('next:'), findsNothing);
 
       home.addCoachSession(at(8));
       await home.pump(tester);
       expect(
-        find.text('Next: ${seatedAlternatingMarchExercise.shortTitle}'),
+        find.text('Suggested next: ${suggestedExercises[1].shortTitle}'),
         findsOneWidget,
       );
       expect(
-        find.text('Done today: ${seatedArmRaiseExercise.shortTitle}'),
+        find.text('Completed today: ${seatedArmRaiseExercise.shortTitle}'),
         findsOneWidget,
       );
       expect(find.text('All exercises'), findsOneWidget);

@@ -183,7 +183,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       message: [
         '"${entry.title}" will be removed from your history and will no longer '
             'count toward your weekly goals.',
-        if (hasResult) 'Its Motion Coach results will be kept.',
+        if (hasResult) "You'll keep its Motion Coach results.",
       ].join(' '),
       keepLabel: 'Keep session',
       deleteLabel: 'Remove session',
@@ -230,6 +230,7 @@ class _RecoveryScreenState extends State<RecoveryScreen>
                 data: _data,
                 motionHistory: _motionHistory,
                 onDelete: _deleteEntry,
+                onLog: _logSession,
                 onShowPlan: () => _showView(TabView.practicePlan),
               ),
       ),

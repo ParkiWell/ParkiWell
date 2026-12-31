@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Main/recovery.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/practice_week.dart'
@@ -46,9 +47,10 @@ void main() {
     ),
   );
 
-  for (final (name, screen) in [
-    ('Home', const HomeScreen()),
-    ('Practice', const RecoveryScreen()),
+  for (final (name, screen, opens) in [
+    ('Home', const HomeScreen(), MotionCoachHomeScreen),
+    // The card on Practice names an exercise from the first visit on.
+    ('Practice', const RecoveryScreen(), MotionExercisePage),
   ]) {
     testWidgets('$name opens Motion Coach directly', (tester) async {
       await showApp(tester, screen);
@@ -64,7 +66,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(MotionCoachHomeScreen), findsOneWidget);
+      expect(find.byType(opens), findsOneWidget);
     });
   }
 
@@ -97,7 +99,7 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      for (final text in ['Motion Coach', 'Log a completed session']) {
+      for (final text in ['Motion Coach', 'Log a session']) {
         await tester.scrollUntilVisible(
           find.text(text),
           160,

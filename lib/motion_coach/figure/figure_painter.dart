@@ -213,6 +213,26 @@ class FigureScene {
           radius: 0.52,
         );
 
+  /// The height at which the picture fills [width]. A taller box would only add
+  /// empty ground above and below it.
+  double heightFor(double width) {
+    final double steep = _bounds.height / _bounds.width;
+    if (_inset != null) {
+      // The body and the circle, with three gaps, take the whole width.
+      return width / (_lensShare * (1 + 3 * _gapShare) + _bodyShare / steep);
+    }
+    // The margin belongs to the shorter side of the box.
+    return steep < 1
+        ? width * steep / (1 - 2 * _margin * (1 - steep))
+        : width * (steep * (1 - 2 * _margin) + 2 * _margin);
+  }
+
+  static const double _margin = 0.05;
+
+  /// Beside an inset: the height of the circle and of the body as shares of the
+  /// height of the picture, and the gap as a share of the circle.
+  static const double _lensShare = 0.86, _bodyShare = 0.92, _gapShare = 0.08;
+
   /// Draws the body at [amount], from 0 at the start to 1 at the peak. [arrow]
   /// is how clearly the arrow shows, from 0 to 1.
   void paint(
@@ -235,12 +255,12 @@ class FigureScene {
       return;
     }
     // The body and the circle stand side by side in the middle of the picture.
-    final double lens = math.min(size.width * 0.5, size.height * 0.86);
-    final double gap = lens * 0.08;
+    final double lens = math.min(size.width * 0.5, size.height * _lensShare);
+    final double gap = lens * _gapShare;
     final double room = size.width - lens - gap * 3;
     final double beside = math.min(
       room,
-      size.height * 0.92 * _bounds.width / _bounds.height,
+      size.height * _bodyShare * _bounds.width / _bounds.height,
     );
     final double left = (size.width - beside - gap - lens) / 2;
     final Rect circle = Rect.fromCircle(
@@ -305,7 +325,7 @@ class FigureScene {
     Rect box,
     Rect content,
     VoidCallback draw, {
-    double margin = 0.05,
+    double margin = _margin,
   }) {
     final Rect room = box.deflate(box.shortestSide * margin);
     final double scale = math.min(

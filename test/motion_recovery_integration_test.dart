@@ -226,7 +226,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final log = find.text('Log a completed session');
+    final log = find.text('Log a session');
     await tester.ensureVisible(log);
     await tester.pumpAndSettle();
     await tester.tap(log);

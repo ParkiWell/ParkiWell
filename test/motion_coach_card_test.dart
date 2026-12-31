@@ -65,11 +65,8 @@ void main() {
 
   testWidgets('invites a new person to choose an exercise', (tester) async {
     await pumpCard(tester, card(isReturning: false));
-    expect(
-      find.text('Exercise with feedback from your camera.'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Next:'), findsNothing);
+    expect(find.text('Guided exercises with camera feedback.'), findsOneWidget);
+    expect(find.textContaining('next:'), findsNothing);
     expect(find.text('All exercises'), findsNothing);
 
     await tester.tap(find.text('Choose an exercise'));
@@ -81,7 +78,7 @@ void main() {
   ) async {
     await pumpCard(tester, card());
     expect(
-      find.text('Next: ${seatedForwardReachExercise.shortTitle}'),
+      find.text('Suggested next: ${seatedForwardReachExercise.shortTitle}'),
       findsOneWidget,
     );
     expect(find.textContaining('Seated'), findsOneWidget);
@@ -96,8 +93,8 @@ void main() {
     tester,
   ) async {
     await pumpCard(tester, card(doneToday: 'Arm raise'));
-    expect(find.text('Done today: Arm raise'), findsOneWidget);
-    expect(find.textContaining('Next:'), findsOneWidget);
+    expect(find.text('Completed today: Arm raise'), findsOneWidget);
+    expect(find.textContaining('next:'), findsOneWidget);
     expect(find.textContaining('Seated'), findsNothing);
   });
 

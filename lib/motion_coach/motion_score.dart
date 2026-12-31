@@ -23,14 +23,14 @@ class MotionScoreDetails extends StatelessWidget {
   /// Whether the camera could measure only part of the session.
   final bool isApproximate;
 
-  /// False when the reference comes from a movement model.
+  /// False when the guide is an estimate.
   final bool hasMeasuredReference;
 
   /// The score of the last session that can be compared with this one.
   final ({double score, DateTime completedAt})? previous;
 
-  /// Whether [score] covers several exercises. Those with an estimated
-  /// reference are not part of it.
+  /// Whether [score] covers several exercises. Those with an estimated guide are
+  /// not part of it.
   final bool isRoutine;
 
   @override
@@ -40,13 +40,10 @@ class MotionScoreDetails extends StatelessWidget {
     if (score == null) {
       return Text(
         hasMeasuredReference
-            ? 'A score needs at least $minimumScoredRepetitions measured '
-                  'repetitions.'
+            ? noScoreYet
             : isRoutine
-            ? 'The reference movements in this routine are estimates, so there '
-                  'is no score.'
-            : 'The reference movement for this exercise is an estimate, so '
-                  'there is no score.',
+            ? "This routine uses estimated guides, so there's no score."
+            : noScoreForEstimate,
         style: text.bodyLarge,
       );
     }
@@ -57,19 +54,18 @@ class MotionScoreDetails extends StatelessWidget {
           '${score.round()}/100${isApproximate ? ', approximate' : ''}',
           style: text.titleLarge,
         ),
+        const SizedBox(height: AppSpace.s1),
+        Text(movementScoreMeaning, style: text.bodyLarge),
         if (previous case final previous?) ...<Widget>[
-          const SizedBox(height: AppSpace.s1),
+          const SizedBox(height: AppSpace.s3),
           ScoreText(
             'Previous session: ${previous.score.round()}/100 '
             '(${sessionTimeLabel(context, previous.completedAt)})',
             style: text.bodyLarge,
           ),
         ],
-        const SizedBox(height: AppSpace.s2),
-        Text(
-          '$movementScoreMeaning $movementScoreBasis',
-          style: text.bodyMedium,
-        ),
+        const SizedBox(height: AppSpace.s3),
+        Text(movementScoreBasis, style: text.bodyMedium),
       ],
     );
   }
@@ -94,15 +90,24 @@ class ScoreText extends StatelessWidget {
       Text(text, semanticsLabel: spokenScores(text), style: style);
 }
 
-/// What a movement match score is.
+/// What the match score is and what it is not.
 const String movementScoreMeaning =
-    'This score describes how closely your movement matched the reference '
-    'movement. It is not a measure of health.';
+    'This score compares your movements with the exercise guide. It is not a '
+    'measure of your health.';
 
 /// What goes into the score, for the part of a page about the method.
 const String movementScoreBasis =
-    'The movement match score combines measures such as range of motion, pace, '
-    'and smoothness.';
+    'The score considers measures such as range of motion, pace, and '
+    'smoothness.';
+
+/// Why an exercise with a measured guide has no score.
+const String noScoreYet =
+    "You'll get a score when Motion Coach can measure at least "
+    '$minimumScoredRepetitions repetitions.';
+
+/// Why an exercise with an estimated guide never has one.
+const String noScoreForEstimate =
+    "This exercise uses an estimated guide, so there's no score.";
 
 /// The [sessionTimeLabel] of [record]. For a video of an unknown day it says
 /// when the video was added.
