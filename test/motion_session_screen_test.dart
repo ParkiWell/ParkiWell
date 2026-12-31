@@ -1188,6 +1188,17 @@ void main() {
             findsOneWidget,
             reason: reason,
           );
+          final RenderParagraph words = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(motionStopAdvice),
+              matching: find.byType(RichText),
+            ),
+          );
+          expect(
+            words.getMaxIntrinsicHeight(words.size.width),
+            lessThanOrEqualTo(words.size.height),
+            reason: reason,
+          );
           expect(tester.takeException(), isNull, reason: reason);
         }
       }
@@ -1532,7 +1543,9 @@ void main() {
       body.wait(2800);
       await tester.pump();
       expect(
-        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
+        speaker.spoken.where(
+          (String line) => line == SessionLines.endsUnlessMoving,
+        ),
         hasLength(1),
       );
       driver.stopGate = Completer<void>();
@@ -1552,13 +1565,15 @@ void main() {
       WidgetTester tester,
       List<int> lengths, {
       required int restS,
+      double degrees = 60,
     }) async {
       final int fromMs = body.timestampMs;
       bool isOver() => find.text('Preparing your report').evaluate().isNotEmpty;
       for (final int length in lengths) {
+        if (isOver()) break;
         for (final double phase in repPhase.take(9)) {
           for (int ms = 0; ms < length * 1000 / 9; ms += 60) {
-            body.hold(10 + 60 * phase, 60);
+            body.hold(10 + degrees * phase, 60);
           }
         }
         await tester.pump();
@@ -1582,6 +1597,7 @@ void main() {
       expect(seconds, greaterThan(185));
       expect(headline('Exercise completed'), findsOneWidget);
       expect(speaker.spoken, isNot(contains(SessionLines.endsSoon)));
+      expect(speaker.spoken, isNot(contains(SessionLines.endsUnlessMoving)));
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(seconds: 3));
       expect(reports.all.single.count!.completedRepetitions, 5);
@@ -1592,15 +1608,13 @@ void main() {
     ) async {
       await open(tester);
       await startByHand(tester, body);
-      // A movement of more than a minute does not count, and the last one ends
-      // after the time is over.
-      final int seconds = await moveSlowly(tester, const <int>[
-        30,
-        65,
-        65,
-        65,
-        40,
-      ], restS: 12);
+      // Movements that are too small to count keep the exercise going.
+      final int seconds = await moveSlowly(
+        tester,
+        List<int>.filled(64, 4),
+        restS: 1,
+        degrees: 10,
+      );
       expect(seconds, inInclusiveRange(300, 325));
       expect(
         speaker.spoken.where((String line) => line == SessionLines.endsSoon),
@@ -1618,16 +1632,16 @@ void main() {
     ) async {
       await open(tester);
       await startByHand(tester, body);
-      int announced() => speaker.spoken
-          .where((String line) => line == SessionLines.endsSoon)
-          .length;
+      int said(String notice) =>
+          speaker.spoken.where((String line) => line == notice).length;
       // A long rest nearly ends the exercise, and then the person moves on.
-      while (announced() == 0) {
+      while (said(SessionLines.endsUnlessMoving) == 0) {
         body.wait(10);
         await tester.pump();
       }
-      await moveSlowly(tester, const <int>[65, 65, 40], restS: 6);
-      expect(announced(), 2);
+      await moveSlowly(tester, List<int>.filled(32, 4), restS: 1, degrees: 10);
+      expect(said(SessionLines.endsUnlessMoving), greaterThanOrEqualTo(1));
+      expect(said(SessionLines.endsSoon), 1);
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(seconds: 3));
     });

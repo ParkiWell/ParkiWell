@@ -30,7 +30,10 @@ abstract final class SessionLines {
 
   /// Said before the suggestion that follows a movement without a number.
   static const String tooSmall = "That one wasn't counted.";
-  static const String endsSoon =
+  static const String endsSoon = 'This exercise will end soon.';
+
+  /// Said while a movement still gives more time.
+  static const String endsUnlessMoving =
       "This exercise will end soon. Move again if you'd like to continue.";
   static const String ended = 'Your session has ended.';
   static const String routineDone = 'That was the last exercise.';

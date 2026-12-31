@@ -308,14 +308,14 @@ void main() {
     );
     expect(
       tester.getSemantics(find.byType(TextField)),
-      isSemantics(label: 'Search exercises', isTextField: true),
+      isSemantics(label: 'Search movement videos', isTextField: true),
     );
     await tester.enterText(find.byType(TextField), 'workout');
     // The hint fades out.
     await tester.pumpAndSettle();
     expect(
       tester.getSemantics(find.byType(TextField)),
-      isSemantics(label: 'Search exercises', value: 'workout'),
+      isSemantics(label: 'Search movement videos', value: 'workout'),
     );
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();

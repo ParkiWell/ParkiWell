@@ -570,8 +570,10 @@ MotionMessage liveMessage(MotionRoutineController controller) {
     );
   }
   if (controller.isNearTimeLimit) {
-    return const MotionMessage(
-      SessionLines.endsSoon,
+    return MotionMessage(
+      controller.isAtLongestEnd
+          ? SessionLines.endsSoon
+          : SessionLines.endsUnlessMoving,
       tone: MotionMessageTone.notice,
     );
   }

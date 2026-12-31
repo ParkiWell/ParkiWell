@@ -38,7 +38,7 @@ class PracticeLog {
     ],
     "zO5KQb4mUFA": [
       "Speaking with INTENT",
-      "A talk about speaking with intent, swallowing, and communication with Parkinson's.",
+      "A talk about speaking with intent, swallowing, and communicating when you have Parkinson's.",
       "53:00",
       "Source: UT Southwestern Medical Center (YouTube)",
     ],
@@ -84,7 +84,7 @@ class PracticeLog {
   Map<String, List<String>> exercises = {
     "QbWyxn8XE-I": [
       "Exercise Essentials: Intro",
-      "An introduction to exercise with Parkinson's from the Davis Phinney Foundation.",
+      "An introduction to exercise for people with Parkinson's, from the Davis Phinney Foundation.",
       "10:00",
       "Source: Davis Phinney Foundation (YouTube)",
     ],

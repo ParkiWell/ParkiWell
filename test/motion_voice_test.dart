@@ -135,7 +135,7 @@ void main() {
         ],
         'SessionLines.countdown': <String>[SessionLines.countdown],
         'SessionLines.goOn': <String>[SessionLines.goOn],
-        'SessionLines.endsSoon': <String>[SessionLines.endsSoon],
+        'end': <String>[SessionLines.endsSoon, SessionLines.endsUnlessMoving],
         'SessionLines.ended': <String>[SessionLines.ended],
         'SessionLines.routineDone': <String>[SessionLines.routineDone],
         '_controller.seesHands ? SessionLines.readyForHand '

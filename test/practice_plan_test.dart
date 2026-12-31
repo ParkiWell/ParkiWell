@@ -216,7 +216,7 @@ void main() {
     for (final need in [
       'With or without camera feedback',
       'Several exercises with the camera',
-      'Follow along without a camera',
+      'Follow along at your own pace',
       'Voice and speech practice',
     ]) {
       expect(find.text(need), findsOneWidget);
