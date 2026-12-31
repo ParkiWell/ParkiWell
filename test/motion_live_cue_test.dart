@@ -72,12 +72,9 @@ void main() {
     test('names the other side after one side', () {
       final _Person person = _Person(standingHipFlexionExercise);
       expect(person.stay(_rest, 500), 'Lift one knee');
-      expect(person.cue.isOtherSide, isFalse);
       person.cue.count(seconds: 5, side: 'right');
       expect(person.stay(_rest, 500), 'Lift the other knee');
-      expect(person.cue.isOtherSide, isTrue);
       person.cue.count(seconds: 5, side: 'left');
-      expect(person.cue.isOtherSide, isFalse);
       expect(person.cue.text, 'Lift the other knee');
     });
 

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:motion_engine/motion_engine.dart';
 
+import 'figure/figure_specs.dart' show figureSpecs;
 import 'figure/motion_figure.dart' show FigurePhase;
 import 'motion_exercise_catalog.dart';
 import 'motion_session_words.dart';
@@ -48,8 +49,14 @@ class MotionLiveCue {
   /// The half of the movement that the words are about.
   FigurePhase get half => _isFast ? FigurePhase.goingOut : _half;
 
-  /// Whether the figure shows the left side at work.
-  bool get isOtherSide => _side == 'right';
+  /// Whether the figure works with its own left side.
+  ///
+  /// People copy a figure that faces them as they copy a mirror, and the camera
+  /// picture is a mirror as well. The left side of the figure then means their
+  /// right one. A figure that turns its back works with the side they use.
+  bool get isOtherSide =>
+      _side ==
+      (figureSpecs[exercise.exerciseId]!.isSeenFromBehind ? 'right' : 'left');
 
   /// Whether [text] is a suggestion or praise in place of the instruction.
   bool get isSuggestion => _suggestion != null && _half == _suggestedFor;
