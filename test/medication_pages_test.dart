@@ -769,7 +769,11 @@ void main() {
       ('the dose history', const DoseHistoryScreen(), const []),
       ('the symptom history', const LogScreen(), const []),
       ('the medication form', const EditScheduleScreen(), ['Dose times']),
-      ('the symptom form', const EditLogScreen(), ['Symptom', 'Severity']),
+      (
+        'the symptom form',
+        const EditLogScreen(initialSymptom: 'Tremor'),
+        ['What did you notice?', 'How severe was it?', 'When'],
+      ),
     ]) {
       await pump(tester, page);
       expect(tapsWithoutRole(tester), isEmpty, reason: place);

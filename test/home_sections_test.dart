@@ -79,7 +79,7 @@ void main() {
             '$type',
           ),
       for (final (type, labels) in [
-        (QuickActions, ['Log a symptom', 'Movement videos', 'Speech videos']),
+        (QuickActions, ['Log symptoms', 'Movement videos', 'Speech videos']),
         (
           WeekRows,
           ['Doses', 'Symptoms', 'Movement practice', 'Speech practice'],
@@ -200,7 +200,7 @@ void main() {
         home.choose(choice.chosen, first: choice.first);
         await home.pump(tester);
         final reason = '${choice.chosen} ${choice.first}, new: $isNew';
-        expect(find.text('Log a symptom'), findsOneWidget, reason: reason);
+        expect(find.text('Log symptoms'), findsOneWidget, reason: reason);
         expect(find.text('Motion Coach'), findsOneWidget, reason: reason);
         expect(find.text('Movement videos'), findsOneWidget, reason: reason);
         expect(
@@ -442,7 +442,7 @@ void main() {
     }
 
     for (final (first, title) in const [
-      (CareFocus.symptoms, 'Log a symptom'),
+      (CareFocus.symptoms, 'Log symptoms'),
       (CareFocus.speech, 'Speech practice'),
       (CareFocus.movement, 'Motion Coach'),
     ]) {
@@ -503,7 +503,7 @@ void main() {
       await home.pump(tester, size: Size(width, 2600));
       final lines = <double>{};
       for (final label in [
-        'Log a symptom',
+        'Log symptoms',
         'Movement videos',
         'Speech videos',
       ]) {

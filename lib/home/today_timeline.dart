@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../Recovery/recovery_data.dart' show HistoryEntry, historyTime;
+import '../services/saved_symptom.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart' show TextActionButton, buttonTextScaler;
@@ -32,7 +34,7 @@ class TodayTimeline extends StatefulWidget {
   final bool keepsHeight;
   final ValueChanged<PlannedDose> onTake;
   final ValueChanged<PlannedDose> onOpenDose;
-  final VoidCallback onOpenSymptoms;
+  final ValueChanged<SymptomMoment> onOpenSymptoms;
   final ValueChanged<PracticeMoment> onOpenSession;
 
   const TodayTimeline({
@@ -166,16 +168,21 @@ class _TodayTimelineState extends State<TodayTimeline> {
       );
     }
     final colors = context.colors;
-    if (item.symptom case final symptom?) {
+    if (item.symptoms case final moment?) {
+      final entries = moment.entries;
       return _Line(
         time: time,
         isFirst: isFirst,
         isLast: isLast,
         node: _GlyphNode(icon: AppIcons.symptom, color: colors.symptom),
         // The note stays in the symptom history.
-        title: symptom.title,
-        facts: ['Symptom', symptom.severity.label],
-        onTap: widget.onOpenSymptoms,
+        title: joinWords([for (final entry in entries) entry.title]),
+        facts: [
+          entries.length == 1
+              ? entries.single.severity.label
+              : '${entries.length} symptoms',
+        ],
+        onTap: () => widget.onOpenSymptoms(moment),
       );
     }
     final session = item.practice!;
@@ -587,7 +594,7 @@ class _EmptyDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    'Recorded doses, symptoms, and practice sessions will appear here.',
+    'Your daily activity will appear here as you use ParkiWell.',
     style: Theme.of(context).textTheme.bodyMedium,
   );
 }

@@ -11,10 +11,11 @@ import '../widgets/modern_button.dart';
 import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
 import 'record_filter.dart';
-import 'symptom_row.dart';
+import 'symptom_moment.dart';
+import 'symptom_shortcuts.dart' show openSymptomForm;
 
-/// Every saved symptom, newest first, grouped by day. The list can be limited
-/// to one symptom, to a period, or to both.
+/// Every saved symptom, newest first, grouped by day and time. The list can be
+/// limited to one symptom, to a period, or to both.
 class LogScreen extends StatefulWidget {
   const LogScreen({super.key});
 
@@ -29,8 +30,8 @@ class _LogScreenState extends State<LogScreen>
   /// How many entries pass the filters.
   int _count = 0;
 
-  /// Day headings and entries in one flat list, so the page builds only the
-  /// rows on screen however long the history is.
+  /// Day headings and times in one flat list, so the page builds only what is on
+  /// screen however long the history is.
   List<Object> _items = const [];
 
   /// Null shows every symptom.
@@ -64,7 +65,7 @@ class _LogScreenState extends State<LogScreen>
           group.day,
           isFirst: identical(group.entries.first, shown.first),
         ),
-        ...group.entries,
+        ...groupByTime(group.entries),
       ],
     ];
   }
@@ -82,7 +83,7 @@ class _LogScreenState extends State<LogScreen>
       });
     final chosen = await showFilterSheet<String?>(
       context,
-      title: 'Filter by symptom',
+      title: 'Symptom',
       selected: _symptom,
       options: [
         FilterOption(null, 'All symptoms', detail: entryCount(_entries.length)),
@@ -100,7 +101,7 @@ class _LogScreenState extends State<LogScreen>
   Future<void> _chooseRange() async {
     final chosen = await showFilterSheet<TrendRange?>(
       context,
-      title: 'Filter by period',
+      title: 'Time period',
       selected: _range,
       options: [
         const FilterOption(null, 'All time'),
@@ -125,10 +126,10 @@ class _LogScreenState extends State<LogScreen>
     return AppPage(
       title: 'Symptom history',
       dock: ModernButton(
-        text: 'Log a symptom',
+        text: 'Log symptoms',
         icon: AppIcons.add,
         // The history stays under the form, so saving returns here.
-        onPressed: () => Navigator.of(context).pushNamed('/editLogScreen'),
+        onPressed: () => openSymptomForm(context),
       ),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
@@ -137,7 +138,7 @@ class _LogScreenState extends State<LogScreen>
             ? PageScroll(
                 child: const EmptyState(
                   title: 'No symptom entries yet',
-                  body: 'Your recorded symptoms will appear here.',
+                  body: 'Log a symptom to start building your history.',
                 ),
               )
             : _buildList(context),
@@ -153,9 +154,10 @@ class _LogScreenState extends State<LogScreen>
           return _buildHeader(context);
         }
         return switch (_items[index - 1]) {
-          final SavedSymptom entry => SymptomRow(
-            key: ValueKey(entry.id),
-            entry: entry,
+          final SymptomMoment moment => Padding(
+            key: ValueKey(moment.entries.first.id),
+            padding: const EdgeInsets.only(top: AppSpace.s2),
+            child: SymptomMomentCard(moment),
           ),
           final heading => heading as Widget,
         };
@@ -171,7 +173,7 @@ class _LogScreenState extends State<LogScreen>
       onTap: _chooseSymptom,
     );
     final period = FilterField(
-      label: 'Period',
+      label: 'Time period',
       value: _range?.title ?? 'All time',
       isActive: _range != null,
       onTap: _chooseRange,
@@ -184,9 +186,7 @@ class _LogScreenState extends State<LogScreen>
         if (_count > 0)
           FilteredCount(
             _isFiltered
-                ? (_count == 1
-                      ? '1 matching entry'
-                      : '$_count matching entries')
+                ? entryCount(_count)
                 : _count == 1
                 ? '1 symptom entry'
                 : '$_count symptom entries',
@@ -196,7 +196,7 @@ class _LogScreenState extends State<LogScreen>
           const SizedBox(height: AppSpace.s2),
           EmptyState(
             title: 'No matching entries',
-            body: 'No symptom entries match the selected symptom and period.',
+            body: 'No entries for this symptom and time period.',
             actionLabel: 'Clear filters',
             onAction: _clearFilters,
             isPrimary: false,

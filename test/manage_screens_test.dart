@@ -8,7 +8,6 @@ import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/record_summary.dart';
 import 'package:parkiwell/Manage/schedule.dart';
-import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/record_rows.dart';
@@ -287,14 +286,16 @@ void main() {
     ) async {
       await openScreen(tester, const EditLogScreen());
       await tester.tap(find.text('Tremor'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Severe'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'left hand');
       await tapLive(tester, find.text('Save symptom'));
 
       expect(singleton.log.single.sublist(1), ['Tremor: left hand', 'Severe']);
       await tester.pumpAndSettle();
       expect(find.text('Start page'), findsOneWidget);
-      expect(find.text('Tremor logged'), findsOneWidget);
+      expect(find.text('Tremor saved'), findsOneWidget);
 
       await tapLive(tester, find.text('Undo'));
       expect(singleton.log, isEmpty);
@@ -307,12 +308,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       const missing = 'Choose a symptom or add your own.';
       expect(find.text(missing), findsOneWidget);
-      expect(find.text('Select a severity.'), findsOneWidget);
       expect(singleton.log, isEmpty);
 
       // A note alone does not say what the entry is about.
       await tester.enterText(find.byType(TextField), 'Fell on the stairs');
-      await tester.tap(find.text('Severe'));
       await tapLive(tester, find.text('Save symptom'));
       expect(find.text(missing), findsOneWidget);
       expect(singleton.log, isEmpty);
@@ -329,8 +328,8 @@ void main() {
       addSymptom('x', 'some other time', 'Shaky after lunch', '3');
       await openScreen(tester, const EditLogScreen(entryId: 'x'));
       expect(
-        tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-        isNull,
+        find.bySemanticsLabel('Other notes, “3”'),
+        findsOneWidget,
         reason: 'A number is no level.',
       );
       await tester.enterText(find.byType(TextField), 'Shaky after tea');

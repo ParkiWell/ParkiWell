@@ -119,7 +119,7 @@ void main() {
   testWidgets('text size and theme still reach the kept tabs', (tester) async {
     await openAllTabs(tester);
     RenderParagraph label() =>
-        tester.renderObject<RenderParagraph>(find.text('Log a symptom'));
+        tester.renderObject<RenderParagraph>(find.text('Log symptoms'));
     expect(label().textScaler.scale(10), 10);
     final ink = label().text.style?.color;
     await pumpOnPhone(tester, const Navbar(), textScale: 1.6, dark: true);

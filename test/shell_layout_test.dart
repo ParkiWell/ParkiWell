@@ -107,7 +107,7 @@ void main() {
     expect(hero.center.dx, closeTo(516, 1));
     expect(title.left, closeTo(156 + 20, 1));
     expect(hero.top, lessThan(900));
-    expect(find.text('Log a symptom').hitTestable(), findsOneWidget);
+    expect(find.text('Log symptoms').hitTestable(), findsOneWidget);
   });
 
   testWidgets('the dock spans the content column on a phone and an iPad', (

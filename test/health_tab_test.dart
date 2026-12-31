@@ -5,7 +5,7 @@ import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/dose_list.dart';
 import 'package:parkiwell/Manage/dose_mark.dart';
 import 'package:parkiwell/Manage/log.dart';
-import 'package:parkiwell/Manage/symptom_row.dart';
+import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/navbar.dart';
@@ -66,7 +66,7 @@ void main() {
     store.logIDs.add('s${store.logIDs.length}');
   }
 
-  final symptoms = find.text('Log a symptom');
+  final symptoms = find.text('Log symptoms');
   final take = find.widgetWithText(ModernButton, 'Mark as taken');
 
   Future<void> pumpHealth(
@@ -445,7 +445,7 @@ void main() {
     // The three doses are of one medication.
     expect(find.text('Levodopa'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 5),
     );
 
@@ -465,7 +465,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3300 symptom entries'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 30),
     );
     // Far more than it needs, and far less than a screen would take that reads

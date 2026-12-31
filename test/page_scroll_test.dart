@@ -224,13 +224,13 @@ void main() {
           find.widgetWithText(ModernButton, 'Save medication'),
         ),
         (
-          const EditLogScreen(),
-          ['Other', 'Very severe'],
+          const EditLogScreen(initialSymptom: 'Tremor'),
+          ['Another time', 'Very severe'],
           find.widgetWithText(ModernButton, 'Save symptom'),
         ),
         (
           const Navbar(),
-          ['Log a symptom', 'Speech videos'],
+          ['Log symptoms', 'Speech videos'],
           find.byType(LiquidTabBar),
         ),
       ]) {

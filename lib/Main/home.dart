@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../Manage/symptom_moment.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Recovery/open_guided_session.dart';
 import '../Recovery/recovery_data.dart';
@@ -116,10 +117,9 @@ class _HomeData {
     return done.isEmpty ? null : HistoryEntry.of(done.last.record).title;
   }
 
-  /// The entries of the plan have a time.
-  SavedSymptom? get latestSymptom => plan.symptoms.isEmpty
-      ? null
-      : plan.symptoms.reduce((a, b) => a.at!.isAfter(b.at!) ? a : b);
+  /// The symptoms that were logged last. The entries of the plan have a time,
+  /// and the newest is the first.
+  SymptomMoment? get latestSymptoms => groupByTime(plan.symptoms).firstOrNull;
 }
 
 class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
@@ -401,7 +401,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
                     unawaited(_answer([dose], DoseMark.taken, onCard: false)),
                 onOpenDose: (dose) =>
                     unawaited(_openDoses([dose], onCard: false)),
-                onOpenSymptoms: () => _open('/logScreen'),
+                onOpenSymptoms: (moment) => openSymptomMoment(context, moment),
                 onOpenSession: (session) => unawaited(_openSession(session)),
               ),
             ),
@@ -469,7 +469,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
       switch (layout.lead) {
         HomeLead.medications => null,
         HomeLead.symptoms => SymptomSection(
-          latestToday: _data.latestSymptom,
+          latestToday: _data.latestSymptoms,
           onOpenHistory: () => _open('/logScreen'),
         ),
         HomeLead.movement || HomeLead.speech => switch (_data.suggestion) {

@@ -24,15 +24,18 @@ class SymptomTrendCard extends StatefulWidget {
   final List<SavedSymptom> entries;
   final DateTime now;
 
-  /// What the records say about one symptom beside doses or practice. Leave it
-  /// out when there are too few records to compare.
+  /// What the records say about one symptom beside doses or practice, and how
+  /// many entries that is based on. Leave them out when there are too few records
+  /// to compare.
   final String? comparison;
+  final String? sample;
 
   const SymptomTrendCard({
     super.key,
     required this.entries,
     required this.now,
     this.comparison,
+    this.sample,
   });
 
   @override
@@ -96,6 +99,20 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     _replay();
   }
 
+  /// Four tabs with large text would stand below each other and push the facts off
+  /// the screen.
+  Future<void> _chooseRange() async {
+    final chosen = await showFilterSheet<TrendRange>(
+      context,
+      title: 'Time period',
+      selected: _range,
+      options: [
+        for (final range in TrendRange.values) FilterOption(range, range.title),
+      ],
+    );
+    if (chosen != null && mounted) _setRange(chosen.value);
+  }
+
   Future<void> _chooseSymptom() async {
     final chosen = await showFilterSheet<String>(
       context,
@@ -157,7 +174,8 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     final start = bucket.start;
     final date = '${logMonthNames[start.month - 1]} ${start.day}';
     return switch (_range) {
-      TrendRange.twoWeeks => '${weekdayNames[start.weekday - 1]}, $date',
+      TrendRange.twoWeeks ||
+      TrendRange.month => '${weekdayNames[start.weekday - 1]}, $date',
       TrendRange.threeMonths => 'Week of $date',
       TrendRange.year => '${logMonthNames[start.month - 1]} ${start.year}',
     };
@@ -175,51 +193,85 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return DecoratedBox(
       decoration: surfaceDecoration(context),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.card,
-          AppSpace.card,
-          AppSpace.card,
-          AppSpace.s2,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SegmentedTabs(
-              labels: [for (final range in TrendRange.values) range.label],
-              index: _range.index,
-              onChanged: (index) => _setRange(TrendRange.values[index]),
+            // Four tabs need nearly the whole width of the card.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
+              child: _buildRanges(context),
             ),
-            const SizedBox(height: AppSpace.s4),
-            // The control above shows the period, which a screen reader hears
-            // again with the facts.
-            Semantics(
-              container: true,
-              label: _range.title,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final (index, fact) in _trend.facts.indexed) ...[
-                    if (index > 0) const SizedBox(height: AppSpace.s1),
-                    WholeWordText(fact, style: textTheme.bodyLarge),
-                  ],
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.card,
+                AppSpace.s4,
+                AppSpace.card,
+                AppSpace.s3,
               ),
+              child: _buildFacts(context),
             ),
-            if (_trend.isEmpty)
-              ..._buildEmpty(textTheme)
-            else if (_trend.symptom case final symptom?)
-              ..._buildChart(symptom, textTheme),
-            if (widget.comparison case final comparison?)
-              ..._buildComparison(comparison, textTheme),
-            const SizedBox(height: AppSpace.s3),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRanges(BuildContext context) => usesLargeText(context)
+      ? Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s2,
+            AppSpace.s2,
+            AppSpace.s2,
+            0,
+          ),
+          child: FilterField(
+            label: 'Time period',
+            value: _range.title,
+            onTap: _chooseRange,
+          ),
+        )
+      : SegmentedTabs(
+          labels: [for (final range in TrendRange.values) range.label],
+          index: _range.index,
+          onChanged: (index) => _setRange(TrendRange.values[index]),
+        );
+
+  Widget _buildFacts(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The control above shows the period, which a screen reader hears
+        // again with the facts.
+        Semantics(
+          container: true,
+          label: _range.title,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, fact) in _trend.facts.indexed) ...[
+                if (index > 0) const SizedBox(height: AppSpace.hair),
+                WholeWordText(
+                  fact,
+                  style: index == 0
+                      ? textTheme.titleSmall
+                      : textTheme.bodyMedium,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (_trend.isEmpty)
+          ..._buildEmpty(textTheme)
+        else if (_trend.symptom case final symptom?)
+          ..._buildChart(symptom, textTheme),
+        if (widget.comparison case final comparison?)
+          ..._buildComparison(comparison, textTheme),
+      ],
     );
   }
 
@@ -231,8 +283,10 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         children: [
           WholeWordText(comparison, style: textTheme.bodyLarge),
           const SizedBox(height: AppSpace.s1),
+          if (widget.sample case final sample?)
+            WholeWordText(sample, style: textTheme.bodySmall),
           WholeWordText(
-            'A comparison does not show what causes a symptom.',
+            "This comparison doesn't show what causes a symptom.",
             style: textTheme.bodySmall,
           ),
         ],
@@ -279,7 +333,8 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
           style: textTheme.bodyMedium,
         )
       else
-        MetadataLine(_trend.symptomFacts),
+        for (final fact in _trend.symptomFacts)
+          WholeWordText(fact, style: textTheme.bodyMedium),
       if (_trend.hasSeverity) ...[
         const SizedBox(height: AppSpace.s4),
         Semantics(
@@ -297,8 +352,8 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         if (selected == null)
           ExcludeSemantics(
             child: WholeWordText(
-              'Dots show the average severity for each $unit, and bars show '
-              'the range. Tap the chart for details.',
+              'Each dot is the average for one $unit, and the bar shows the '
+              'range. Tap the chart for details.',
               style: textTheme.bodySmall,
             ),
           )
@@ -577,6 +632,9 @@ class _PlotPainter extends CustomPainter {
       case TrendRange.twoWeeks:
         if (fromEnd == 0) return 'Today';
         return fromEnd == 6 || fromEnd == 13 ? '$month ${start.day}' : null;
+      case TrendRange.month:
+        if (fromEnd == 0) return 'Today';
+        return fromEnd == 14 || fromEnd == 29 ? '$month ${start.day}' : null;
       case TrendRange.threeMonths:
         if (fromEnd == 0) return 'This week';
         return fromEnd == 6 || fromEnd == 12 ? '$month ${start.day}' : null;

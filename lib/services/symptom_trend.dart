@@ -7,6 +7,7 @@ import 'saved_symptom.dart';
 
 enum TrendRange {
   twoWeeks('14 days', 'Last 14 days', 'day'),
+  month('30 days', 'Last 30 days', 'day'),
   threeMonths('3 months', 'Last 3 months', 'week'),
   year('1 year', 'Last 12 months', 'month');
 
@@ -22,6 +23,24 @@ enum TrendRange {
   /// [now].
   DateTime startAt(DateTime now) =>
       SymptomTrend._emptyBuckets(this, now).first.start;
+
+  /// Local midnight of the first day of the period before, which has as many days
+  /// as this one has until the day of [now].
+  DateTime previousStartAt(DateTime now) {
+    final start = startAt(now);
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day + 1,
+    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
+    return DateTime(start.year, start.month, start.day - days);
+  }
+
+  /// The period before, as in "3 entries in the 30 days before".
+  String get before => switch (this) {
+    TrendRange.year => '12 months before',
+    _ => '$label before',
+  };
 }
 
 /// "1 entry", "3 entries".
@@ -68,24 +87,18 @@ class TrendBucket {
   /// have no standard level.
   String get description => [
     entryCount(count),
-    ?_severityRange(mildest, strongest, rated: _rated, count: count),
+    if (_severityRange(mildest, strongest) case final range?)
+      _rated == count ? range : '$_rated rated: $range',
   ].join(', ');
 }
 
-/// "mild to severe", or "2 rated: mild to severe" when only [rated] of [count]
-/// entries have a level. Null when none has one.
-String? _severityRange(
-  int? low,
-  int? high, {
-  required int rated,
-  required int count,
-}) {
+/// "mild to severe". Null when no entry has a level.
+String? _severityRange(int? low, int? high) {
   if (low == null || high == null) return null;
   final first = SeverityLevel.values[low - 1].phrase;
-  final range = low == high
+  return low == high
       ? first
       : '$first to ${SeverityLevel.values[high - 1].phrase}';
-  return rated == count ? range : '$rated rated: $range';
 }
 
 /// What was recorded in a period, and the severity of one symptom over time.
@@ -153,6 +166,7 @@ class SymptomTrend {
       for (final entry in shown)
         if (entry.countedAs == charted) entry,
     ];
+    final previous = _previous(entries, range, now);
     for (final entry in ofSymptom) {
       buckets
           .lastWhere((bucket) => !entry.at!.isBefore(bucket.start))
@@ -164,9 +178,52 @@ class SymptomTrend {
       symptoms: symptoms,
       symptom: charted,
       buckets: buckets,
-      facts: _describe(shown, symptoms),
-      symptomFacts: _describeSymptom(ofSymptom),
+      facts: [
+        ..._describe(shown),
+        ?_describePrevious(previous, range),
+        ?_mostRecorded(symptoms),
+      ],
+      symptomFacts: [
+        ..._describeSymptom(ofSymptom),
+        if (ofSymptom.isNotEmpty && symptoms.length > 1)
+          ?_describePrevious(previous, range, symptom: charted),
+      ],
     );
+  }
+
+  /// The entries of the period before. Null when the person had not logged
+  /// anything until then, because a count of zero would then say nothing about
+  /// the symptoms.
+  static List<SavedSymptom>? _previous(
+    List<SavedSymptom> entries,
+    TrendRange range,
+    DateTime now,
+  ) {
+    final end = range.startAt(now);
+    final start = range.previousStartAt(now);
+    final earlier = [
+      for (final entry in entries)
+        if (entry.at case final at? when at.isBefore(end)) entry,
+    ];
+    if (earlier.isEmpty) return null;
+    return [
+      for (final entry in earlier)
+        if (!entry.at!.isBefore(start)) entry,
+    ];
+  }
+
+  /// "3 entries in the 30 days before", of one [symptom] or of all.
+  static String? _describePrevious(
+    List<SavedSymptom>? previous,
+    TrendRange range, {
+    String? symptom,
+  }) {
+    if (previous == null) return null;
+    final count = symptom == null
+        ? previous.length
+        : previous.where((entry) => entry.countedAs == symptom).length;
+    return '${count == 0 ? 'No entries' : entryCount(count)} '
+        'in the ${range.before}';
   }
 
   /// The shortest range that holds an entry, so the chart does not open on
@@ -192,6 +249,8 @@ class SymptomTrend {
     switch (range) {
       case TrendRange.twoWeeks:
         return [for (var i = -13; i <= 0; i++) TrendBucket(day(i), day(i + 1))];
+      case TrendRange.month:
+        return [for (var i = -29; i <= 0; i++) TrendBucket(day(i), day(i + 1))];
       case TrendRange.threeMonths:
         // Whole weeks from Monday. The current week is the last one.
         final monday = DateTime.monday - now.weekday;
@@ -233,10 +292,7 @@ class SymptomTrend {
     ];
   }
 
-  static List<String> _describe(
-    List<SavedSymptom> entries,
-    List<({String name, int count})> symptoms,
-  ) {
+  static List<String> _describe(List<SavedSymptom> entries) {
     if (entries.isEmpty) return const ['No symptom entries in this period'];
     final days = distinctDays(entries.map((entry) => entry.at!));
     final first = entries.first.at!;
@@ -246,15 +302,14 @@ class SymptomTrend {
         'Recorded on ${logMonthNames[first.month - 1]} ${first.day}',
       ] else ...[
         '${entries.length} symptom entries',
-        'Recorded on ${dayCount(days)}',
+        'Symptoms recorded on ${dayCount(days)}',
       ],
-      ?_mostRecorded(symptoms),
     ];
   }
 
   /// Names the symptom recorded most often, or both when two share the first
-  /// place. Null when no symptom was recorded twice, and when most entries are
-  /// only notes.
+  /// place. Null when no symptom was recorded twice, when more than two share the
+  /// place, and when most entries are only notes.
   static String? _mostRecorded(List<({String name, int count})> symptoms) {
     final lead = symptoms.firstOrNull;
     if (lead == null || lead.name == otherNotes) return null;
@@ -265,12 +320,12 @@ class SymptomTrend {
       for (final symptom in symptoms)
         if (symptom.count == most && symptom.name != otherNotes) symptom.name,
     ];
-    final names = switch (first) {
-      [final only] => '$only ($most entries)',
-      [final one, final other] => '$one and $other ($most entries each)',
-      _ => '${first.length} symptoms ($most entries each)',
+    return switch (first) {
+      [final only] => 'Most recorded symptom: $only, $most entries',
+      [final one, final other] =>
+        'Most recorded symptoms: $one and $other, $most entries each',
+      _ => null,
     };
-    return 'Most frequently recorded: $names';
   }
 
   static List<String> _describeSymptom(List<SavedSymptom> entries) {
@@ -281,22 +336,20 @@ class SymptomTrend {
     final inOwnWords = entries
         .where((entry) => entry.severity is OwnWords)
         .length;
-    final severity = _severityRange(
-      rated.firstOrNull,
-      rated.lastOrNull,
-      rated: rated.length,
-      count: entries.length,
-    );
+    final notRated = entries.length - rated.length - inOwnWords;
     return [
-      entries.length == 1
-          ? '1 entry'
-          : '${entries.length} entries on ${dayCount(days)}',
-      if (severity != null)
-        sentence(severity)
-      else if (inOwnWords > 0)
-        '$inOwnWords in your own words'
+      if (entries.length == 1)
+        '1 entry'
       else
-        'No severity recorded',
+        '${entries.length} entries ${days == 1 ? 'on' : 'across'} '
+            '${dayCount(days)}',
+      if (_severityRange(rated.firstOrNull, rated.lastOrNull) case final range?)
+        'Severity: ${sentence(range)}',
+      if (inOwnWords > 0) '${entryCount(inOwnWords)} in your own words',
+      if (notRated == entries.length)
+        'Severity: Not rated'
+      else if (notRated > 0)
+        '${entryCount(notRated)} not rated',
     ];
   }
 }

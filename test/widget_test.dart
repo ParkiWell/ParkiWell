@@ -10,6 +10,7 @@ import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/choice_row.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/password_update_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -160,7 +161,7 @@ void main() {
     expect(find.text('Add a medication'), findsOneWidget);
     await tester.tap(find.text('Symptoms'));
     await tester.pumpAndSettle();
-    expect(find.text('Log a symptom'), findsOneWidget);
+    expect(find.text('Log symptoms'), findsOneWidget);
     expect(find.text('Recent symptoms'), findsNothing);
 
     await pumpTestApp(tester, home: const RecoveryScreen());
@@ -224,19 +225,20 @@ void main() {
 
     // The time is now unless the person changes it.
     expect(find.text('Now'), findsOneWidget);
-    expect(find.text('Date'), findsNothing);
-    await tester.ensureVisible(find.text('Date and time'));
+    expect(find.text('Another day'), findsNothing);
+    await tester.ensureVisible(find.text('Another time'));
     await tester.pump();
-    await tester.tap(find.text('Date and time'));
+    await tester.tap(find.text('Another time'));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Date'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.ensureVisible(find.text('Another day'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Date'));
+    await tester.tap(find.text('Another day'));
     await tester.pumpAndSettle();
     // The last seven days come first, and any earlier date after them.
-    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.byType(ChoiceRow), findsAtLeastNWidgets(6));
     await tester.ensureVisible(find.text('Choose another date'));
     await tester.tap(find.text('Choose another date'));
     await tester.pumpAndSettle();
@@ -247,13 +249,7 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Time'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Time'));
-    await tester.pumpAndSettle();
-
     expect(find.byType(CupertinoDatePicker), findsOneWidget);
-    expect(find.text('Set time'), findsOneWidget);
   });
 
   testWidgets('Navbar renders all primary tabs', (tester) async {
