@@ -245,6 +245,18 @@ void main() {
     expect((both.takenCount, both.recordedCount), (1, 2));
   });
 
+  test('an undo from the message forgets the answer', () async {
+    addMedication('a', '08:00');
+    final report = await recorder.save(
+      dosesAt(at(8, 5)),
+      DoseMark.taken,
+      now: at(8, 5),
+    );
+    expect(recorder.receipt, isNotNull);
+    expect((await recorder.undo(report!.receipt!))!.isComplete, isTrue);
+    expect(recorder.receipt, isNull);
+  });
+
   group('one of two doses that are recorded together', () {
     final now = at(8, 10);
 
@@ -316,6 +328,34 @@ void main() {
       expect(names(), ['Levodopa', 'Rasagiline']);
     });
 
+    testWidgets('leaves nothing to undo after the undo of the message', (
+      tester,
+    ) async {
+      DoseReport? report;
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => report = await saveDoses(
+                context,
+                recorder,
+                open(),
+                DoseMark.taken,
+                now: now,
+              ),
+              child: const Text('Record both'),
+            ),
+          ),
+        ),
+      );
+      await tapAndSettle(tester, find.text('Record both'));
+      await tapAndSettle(tester, find.text('Keep one record'));
+      expect(recorder.receipt!.kept, isNotNull);
+      await tester.runAsync(() => recorder.undo(report!.receipt!));
+      expect(names(), ['Levodopa', 'Rasagiline']);
+      expect(recorder.receipt, isNull);
+    });
   });
 
   testWidgets('a failed undo of "Keep one record" says so', (tester) async {
