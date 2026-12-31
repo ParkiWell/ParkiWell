@@ -804,6 +804,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
       ChoiceGrid(
         columns: _columns,
         minCellWidth: _minTileWidth,
+        widensLast: true,
         children: [
           for (final symptom in symptoms)
             ChoiceTile(

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/saved_symptom.dart' show otherNotes;
 import 'package:parkiwell/services/symptom_trend.dart';
@@ -67,8 +68,15 @@ void main() {
 
   test('weeks start on Monday and months on the first', () {
     final weeks = SymptomTrend.build([], TrendRange.threeMonths, now).buckets;
-    expect(weeks, hasLength(13));
-    expect(weeks.every((week) => week.start.weekday == 1), isTrue);
+    // The period has 90 days, so its first week can be shorter.
+    expect(
+      DateUtils.addDaysToDate(weeks.first.start, 89),
+      DateUtils.dateOnly(now),
+    );
+    expect(weeks.skip(1).every((week) => week.start.weekday == 1), isTrue);
+    for (final (index, week) in weeks.indexed.skip(1)) {
+      expect(week.start, weeks[index - 1].end);
+    }
     expect(weeks.last.start, DateTime(2026, 12, 21));
 
     final months = SymptomTrend.build([], TrendRange.year, now).buckets;

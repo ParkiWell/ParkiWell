@@ -352,8 +352,9 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
         if (selected == null)
           ExcludeSemantics(
             child: WholeWordText(
-              'Each dot is the average for one $unit, and the bar shows the '
-              'range. Tap the chart for details.',
+              'Each dot is the average for one $unit'
+              '${_trend.hasSeverityRange ? ', and the bar shows the range' : ''}. '
+              'Tap the chart for details.',
               style: textTheme.bodySmall,
             ),
           )

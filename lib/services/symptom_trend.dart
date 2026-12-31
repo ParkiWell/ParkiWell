@@ -1,6 +1,8 @@
 /// Groups symptom entries into days, weeks, or months for the trend chart.
 library;
 
+import 'dart:math' as math;
+
 import '../utils/log_timestamp.dart';
 import '../utils/words.dart';
 import 'saved_symptom.dart';
@@ -8,7 +10,7 @@ import 'saved_symptom.dart';
 enum TrendRange {
   twoWeeks('14 days', 'Last 14 days', 'day'),
   month('30 days', 'Last 30 days', 'day'),
-  threeMonths('3 months', 'Last 3 months', 'week'),
+  threeMonths('90 days', 'Last 90 days', 'week'),
   year('1 year', 'Last 12 months', 'month');
 
   const TrendRange(this.label, this.title, this.unit);
@@ -143,6 +145,10 @@ class SymptomTrend {
   /// True when [symptom] has a severity to draw.
   bool get hasSeverity => buckets.any((bucket) => bucket.average != null);
 
+  /// True when a day, week, or month has more than one level.
+  bool get hasSeverityRange =>
+      buckets.any((bucket) => bucket.mildest != bucket.strongest);
+
   /// Builds the trend for the period that ends on the day of [now]. Without
   /// a [symptom] the buckets hold the one recorded most often. An entry without a
   /// readable time is left out.
@@ -252,11 +258,14 @@ class SymptomTrend {
       case TrendRange.month:
         return [for (var i = -29; i <= 0; i++) TrendBucket(day(i), day(i + 1))];
       case TrendRange.threeMonths:
-        // Whole weeks from Monday. The current week is the last one.
+        // Weeks from Monday. The first one begins with the period, so it can be
+        // shorter.
+        const first = -89;
         final monday = DateTime.monday - now.weekday;
         return [
-          for (var i = -12; i <= 0; i++)
-            TrendBucket(day(monday + i * 7), day(monday + i * 7 + 7)),
+          for (var start = monday - 91; start <= monday; start += 7)
+            if (start + 7 > first)
+              TrendBucket(day(math.max(start, first)), day(start + 7)),
         ];
       case TrendRange.year:
         return [

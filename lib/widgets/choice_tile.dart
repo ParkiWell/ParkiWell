@@ -296,11 +296,17 @@ class ChoiceGrid extends StatelessWidget {
   final double minCellWidth;
   final List<Widget> children;
 
+  /// Gives the last child the rest of its row, or a row of its own when less than
+  /// two cells are left. An action such as "Add your own" then stays on one line
+  /// and looks different from the choices.
+  final bool widensLast;
+
   const ChoiceGrid({
     super.key,
     required this.columns,
     required this.minCellWidth,
     required this.children,
+    this.widensLast = false,
   });
 
   static const double gap = 12;
@@ -329,32 +335,47 @@ class ChoiceGrid extends StatelessWidget {
           columns: columns,
           minCellWidth: minCellWidth,
         );
+        final width = (box.maxWidth - gap * (count - 1)) / count;
+        final widens = widensLast && count > 1 && children.isNotEmpty;
+        final cells = widens ? children.length - 1 : children.length;
+        final left = (count - cells % count) % count;
+        final sharesRow = widens && left > 1;
+        final wide = !widens
+            ? null
+            : _CellWidth(
+                width: sharesRow
+                    ? width * left + gap * (left - 1)
+                    : box.maxWidth,
+                child: children.last,
+              );
         final rows = Column(
           children: [
-            for (var start = 0; start < children.length; start += count) ...[
+            for (var start = 0; start < cells; start += count) ...[
               if (start > 0) const SizedBox(height: gap),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = start; i < start + count; i++) ...[
-                      if (i > start) const SizedBox(width: gap),
-                      Expanded(
-                        child: i < children.length
-                            ? children[i]
-                            : const SizedBox.shrink(),
-                      ),
+                    for (var i = start; i < start + count; i++)
+                      if (i < cells) ...[
+                        if (i > start) const SizedBox(width: gap),
+                        SizedBox(width: width, child: children[i]),
+                      ],
+                    if (sharesRow && start + count > cells) ...[
+                      const SizedBox(width: gap),
+                      Expanded(child: wide!),
                     ],
                   ],
                 ),
               ),
             ],
+            if (wide != null && !sharesRow) ...[
+              if (cells > 0) const SizedBox(height: gap),
+              SizedBox(width: double.infinity, child: wide),
+            ],
           ],
         );
-        return _CellWidth(
-          width: (box.maxWidth - gap * (count - 1)) / count,
-          child: rows,
-        );
+        return _CellWidth(width: width, child: rows);
       },
     );
   }

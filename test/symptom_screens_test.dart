@@ -396,7 +396,7 @@ void main() {
         find.text('The latest entry is from November 20, 2026.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('View the last 3 months'));
+      await tester.tap(find.text('View the last 90 days'));
       await tester.pumpAndSettle();
       expect(find.text('1 symptom entry'), findsOneWidget);
     });

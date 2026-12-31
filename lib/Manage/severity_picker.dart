@@ -200,8 +200,13 @@ class SeverityPanel extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WholeWordText(title, style: textTheme.titleSmall),
-                      WholeWordText(severity.label, style: textTheme.bodyLarge),
+                      WholeWordText(title, style: textTheme.titleMedium),
+                      WholeWordText(
+                        severity.label,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: context.colors.textPrimary,
+                        ),
+                      ),
                       if (severity.level case final level? when !isOpen)
                         Text(level.feeling, style: textTheme.bodySmall),
                     ],
