@@ -144,7 +144,7 @@ void main() {
     await raiseHand(tester);
     expect(find.text('Step 2 of 4'), findsOneWidget);
     expect(find.byType(MotionCountdownNumber), findsOneWidget);
-    expect(find.text("That's how you start."), findsOneWidget);
+    expect(find.text("Good. You're ready to start."), findsOneWidget);
     await run(tester, 5000);
 
     expect(find.text('Step 3 of 4'), findsOneWidget);

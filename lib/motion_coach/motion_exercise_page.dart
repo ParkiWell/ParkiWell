@@ -317,15 +317,15 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
         const SizedBox(height: AppSpace.s3),
         Text(
           'Motion Coach processes the camera images on your device, then '
-          'discards them. It also records a temporary video for your report, '
-          'and deletes the video when you close the report.',
+          'discards them. It also records a temporary video for your report '
+          'and deletes it when you close the report.',
           style: text.bodyMedium,
         ),
         if (hasMeasuredReference(_exercise.exerciseId)) ...[
           const SizedBox(height: AppSpace.s3),
           Text(
-            'The match score shows how closely your movements matched the '
-            'guide, from 0 to 100. It is not a medical assessment.',
+            'The match score, from 0 to 100, shows how closely your movements '
+            "matched the demonstration. It isn't a medical assessment.",
             style: text.bodyMedium,
           ),
         ],
@@ -335,9 +335,9 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
             reference.isMeasured
                 ? 'Motion Coach compares your movements with a video '
                       'demonstration of the exercise.'
-                : 'Motion Coach compares your movements with an estimated '
-                      'guide for this exercise, so your results are '
-                      'approximate.',
+                : 'Motion Coach compares your movements with the '
+                      'demonstration. Its angles and timing are estimates, so '
+                      'your results are approximate.',
             style: text.bodyMedium,
           ),
         ],
@@ -347,7 +347,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
 
   /// What the engine measures in this exercise, in the order it matters.
   List<Fact> get _measures => [
-    (AppIcons.range, 'Range of motion compared with the guide'),
+    (AppIcons.range, 'How far you move compared with the demonstration'),
     (
       AppIcons.sides,
       switch (_exercise.engineSpec.laterality) {
@@ -359,7 +359,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           'Whether you return to the starting position each time',
       },
     ),
-    (AppIcons.pace, 'Pace and smoothness'),
+    (AppIcons.pace, 'How quickly and smoothly you move'),
   ];
 
   bool get _usesCamera => motionCoachAvailable && _exercise.isMeasurable;

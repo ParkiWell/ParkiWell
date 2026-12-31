@@ -42,7 +42,8 @@ class MotionScoreDetails extends StatelessWidget {
         hasMeasuredReference
             ? noScoreYet
             : isRoutine
-            ? "This routine uses estimated guides, so there's no score."
+            ? "This routine doesn't have a match score because the measurements "
+                  'in its demonstrations are estimates.'
             : noScoreForEstimate,
         style: text.bodyLarge,
       );
@@ -92,22 +93,23 @@ class ScoreText extends StatelessWidget {
 
 /// What the match score is and what it is not.
 const String movementScoreMeaning =
-    'This score compares your movements with the exercise guide. It is not a '
-    'measure of your health.';
+    'The match score shows how closely your movement followed the '
+    "demonstration, from 0 to 100. It doesn't measure your health, and you "
+    "don't need to aim for 100.";
 
 /// What goes into the score, for the part of a page about the method.
 const String movementScoreBasis =
-    'The score considers measures such as range of motion, pace, and '
-    'smoothness.';
+    'It takes your range of motion, pace, and smoothness into account.';
 
-/// Why an exercise with a measured guide has no score.
+/// Why an exercise with a measured demonstration has no score.
 const String noScoreYet =
     "You'll get a score when Motion Coach can measure at least "
     '$minimumScoredRepetitions repetitions.';
 
-/// Why an exercise with an estimated guide never has one.
+/// Why an exercise with an estimated demonstration never has one.
 const String noScoreForEstimate =
-    "This exercise uses an estimated guide, so there's no score.";
+    "This exercise doesn't have a match score because the measurements in its "
+    'demonstration are estimates.';
 
 /// The [sessionTimeLabel] of [record]. For a video of an unknown day it says
 /// when the video was added.

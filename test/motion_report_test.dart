@@ -19,6 +19,8 @@ import 'package:parkiwell/motion_coach/motion_report_controller.dart';
 import 'package:parkiwell/motion_coach/motion_report_evidence.dart';
 import 'package:parkiwell/motion_coach/motion_report_launcher.dart';
 import 'package:parkiwell/motion_coach/motion_report_measures.dart';
+import 'package:parkiwell/motion_coach/motion_report_page.dart';
+import 'package:parkiwell/motion_coach/motion_report_repetitions.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_timeline.dart';
 import 'package:parkiwell/motion_coach/motion_report_tools.dart';
@@ -160,6 +162,12 @@ _CallSession _answerPhone(MotionReferenceLibrary library) {
   return session;
 }
 
+/// The repetition that the two videos name as the one on screen.
+Finder _playing(int number) => find.descendant(
+  of: find.byType(MotionReportCompare),
+  matching: find.text('Repetition $number'),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final MotionReferenceLibrary library = MotionReferenceLibrary();
@@ -297,36 +305,35 @@ void main() {
       expect(report.focusPoints.first.code, 'range');
       expect(find.textContaining('Today, '), findsOneWidget);
       expect(
-        find.text('${report.repetitions.length} repetitions completed'),
+        find.text('${report.repetitions.length} repetitions'),
         findsOneWidget,
       );
       expect(
-        find.textContaining(
-          '${report.overview.evidence['duration_s']} seconds',
-        ),
+        find.text('${report.overview.evidence['duration_s']} seconds'),
         findsOneWidget,
       );
-      // A measurement is a label with a value and says what it means.
+      // The range is an angle beside the angle of the demonstration.
       final int range = report.focusPoints.first.evidence['range_percent']!
           .round();
       expect(range, lessThan(90));
-      // The percentage is among the details, because a camera is not that exact.
-      expect(find.text("$range% of the guide's"), findsNothing);
+      final ({int demonstration, int you}) degrees =
+          record.steps.single.rangeInDegrees!;
+      expect(degrees.you / degrees.demonstration, closeTo(range / 100, 0.02));
+      for (final int angle in <int>[degrees.you, degrees.demonstration]) {
+        expect(find.text('$angle°'), findsWidgets);
+      }
+      expect(find.textContaining('$range%'), findsNothing);
+      expect(find.textContaining(estimatedReference), findsNothing);
       expect(
-        find.text(
-          'The guide was measured from a video demonstration of this exercise.',
-        ),
+        find.textContaining("You don't need to match the demonstration."),
         findsOneWidget,
       );
-      expect(
-        find.text(rangeSentence(_armRaise, percent: range, repetitions: 4)),
-        findsOneWidget,
-      );
-      // The one suggestion is also drawn next to the guide.
+      // One paragraph interprets the figures.
+      expect(find.text(ReportFindings(report).result!), findsOneWidget);
+      // The one suggestion is also drawn next to the demonstration.
       expect(
         find.text(
-          '${report.focusPoints.first.tip} A small increase is enough. You '
-          "don't need to match the guide's full range.",
+          '${report.focusPoints.first.tip} A small increase is enough.',
         ),
         findsOneWidget,
       );
@@ -342,44 +349,36 @@ void main() {
       // its only chance to be kept, and by what happens otherwise.
       final List<double> tops = <double>[
         for (final String heading in const <String>[
-          'How it went',
           'Range of motion',
-          'Repetition duration',
-          'What Motion Coach noticed',
           'For next time',
-          'Compare with the guide',
+          'Left and right',
+          'Each repetition',
+          'Pace',
+          'Compare with the demonstration',
           'Save or share video',
           'The video will be deleted when you leave this page.',
           'Details',
-          'Repetitions',
-          'More measurements',
+          'Other measurements',
           'Match score',
-          'About these results',
+          'How this was measured',
           'Practice again',
         ])
           tester.getTopLeft(find.text(heading)).dy,
       ];
       expect(tops, <double>[...tops]..sort());
 
-      // The numbers wait in closed rows.
+      // The score waits in a closed row.
       expect(find.textContaining('/100'), findsNothing);
       expect(find.textContaining(report.provenanceLabel), findsNothing);
       for (final String row in const <String>[
-        'Repetitions',
-        'More measurements',
+        'Other measurements',
         'Match score',
-        'About these results',
+        'How this was measured',
       ]) {
         await openRow(tester, row);
       }
       expect(find.text('${report.score!.round()}/100'), findsOneWidget);
-      // Nothing that the engine measured is missing or said twice.
-      final ReportFindings findings = ReportFindings(report);
-      for (final MotionMeasure measure in <MotionMeasure>[
-        ...findings.main,
-        ...findings.noticed,
-        ...findings.others,
-      ]) {
+      for (final MotionMeasure measure in ReportFindings(report).others) {
         if (measure.text.isNotEmpty) {
           expect(find.text(measure.text), findsOneWidget);
         }
@@ -399,20 +398,92 @@ void main() {
       await settle(tester);
       final ReportRepetition rep =
           history.entries.single.report!.repetitions[1];
-      await openRow(tester, 'Repetitions');
-      final Finder numbers = find.textContaining(
-        "${(100 * rep.rangeRatio).round()}% of the guide's range",
+      Finder inChart(String text) => find.descendant(
+        of: find.byType(MotionReportRepetitions),
+        matching: find.text(text),
       );
-      expect(numbers, findsNothing);
-      await tester.tap(find.text('2').last);
+      expect(inChart('Repetition 2'), findsNothing);
+      await tester.tap(inChart('2'));
       await tester.pumpAndSettle();
-      expect(numbers, findsOneWidget);
+      expect(inChart('Repetition 2'), findsOneWidget);
+      expect(
+        inChart('${rep.durationS.toStringAsFixed(1)} seconds'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Watch this repetition'));
       await settle(tester);
       expect(
         platform.person.seeks.last,
         Duration(milliseconds: rep.startMs - 300),
       );
+    });
+
+    testWidgets('the page stays where it is while the video plays', (
+      tester,
+    ) async {
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      final List<ReportRepetition> reps =
+          history.entries.single.report!.repetitions;
+      final Finder play = find.bySemanticsLabel('Play both videos');
+      await tester.ensureVisible(play);
+      await tester.tap(play);
+      await tester.pump();
+      final Finder chart = find.byType(MotionReportRepetitions);
+      final double height = tester.getSize(chart).height;
+      for (final ReportRepetition rep in reps) {
+        // Also in the pause after it, the video names the repetition.
+        for (final int ms in <int>[rep.startMs, rep.endMs + 1]) {
+          platform.person.moveTo(Duration(milliseconds: ms));
+          await tester.pump(const Duration(milliseconds: 20));
+          expect(find.text('Repetition ${rep.index}'), findsOneWidget);
+          expect(tester.getSize(chart).height, height);
+        }
+      }
+      await tester.tap(find.bySemanticsLabel('Pause both videos'));
+      await settle(tester);
+    });
+
+    testWidgets('the demonstration starts again with every repetition', (
+      tester,
+    ) async {
+      await openReport(tester);
+      platform.complete(analysisOf(_smallArmRaises()));
+      await settle(tester);
+      final List<ReportRepetition> reps =
+          history.entries.single.report!.repetitions;
+      final FakeReportPlayer person = platform.person;
+      final FakeReportPlayer guide = platform.guide;
+      final Duration start = guide.seeks.last;
+      final Finder play = find.bySemanticsLabel('Play both videos');
+      await tester.ensureVisible(play);
+      await tester.tap(play);
+      await tester.pump();
+      for (final ReportRepetition rep in reps.skip(1)) {
+        // The instructor is back at rest and waits.
+        guide.moveTo(const Duration(seconds: 8));
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(guide.isPlaying, isFalse);
+        expect(person.isPlaying, isTrue);
+        final int seeks = guide.seeks.length;
+        person.moveTo(Duration(milliseconds: rep.startMs));
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(guide.seeks.skip(seeks), <Duration>[start]);
+        expect(guide.isPlaying, isTrue);
+      }
+      // A pause and the way on leave the demonstration where it is.
+      guide.moveTo(const Duration(seconds: 8));
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.tap(find.bySemanticsLabel('Pause both videos'));
+      await settle(tester);
+      await tester.tap(play);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(person.isPlaying, isTrue);
+      expect(guide.isPlaying, isFalse);
+      await tester.tap(find.bySemanticsLabel('Pause both videos'));
+      await settle(tester);
     });
 
     testWidgets('names the earlier score of the same exercise only', (
@@ -499,9 +570,16 @@ void main() {
       );
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
-      expect(find.text('Repetition $shown'), findsOneWidget);
+      final Finder videos = find.byType(MotionReportCompare);
+      expect(_playing(shown), findsOneWidget);
       // The values stand below it, without a judgment.
-      expect(find.textContaining("% of the guide's range, "), findsOneWidget);
+      expect(
+        find.descendant(
+          of: videos,
+          matching: find.textContaining(RegExp(r'^\d+°, \d\.\d seconds$')),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Half speed'));
       await tester.pump();
@@ -517,7 +595,7 @@ void main() {
       );
       await tester.tapAt(line.centerRight - const Offset(1, 0));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Repetition 4'), findsOneWidget);
+      expect(_playing(4), findsOneWidget);
 
       // Reaching the end stops both, and the button offers to play again.
       person.finish();
@@ -666,7 +744,7 @@ void main() {
       await settle(tester);
       expect(find.byType(MotionReportCompare), findsNothing);
       expect(find.textContaining("can't play the video"), findsOneWidget);
-      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.text('How this was measured'), findsOneWidget);
       expect(find.textContaining('Watch repetition'), findsNothing);
     });
 
@@ -716,7 +794,7 @@ void main() {
       );
       expect(platform.readPaths, isEmpty);
       expect(platform.players, isEmpty);
-      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.text('How this was measured'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
       expect(
         find.textContaining("There's no video for this session"),
@@ -732,7 +810,7 @@ void main() {
       await openReport(tester, exercise: _reach, live: replaySamples(_reach));
       platform.fail(MotionVideoFailure.unreadableFile);
       await settle(tester);
-      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.text('How this was measured'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
     });
 
@@ -804,7 +882,7 @@ void main() {
       expect(platform.reads, hasLength(2));
       platform.complete(analysisOf(replaySamples(_reach)));
       await settle(tester);
-      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.text('How this was measured'), findsOneWidget);
     });
   });
 
@@ -830,7 +908,7 @@ void main() {
 
       await tester.tap(find.text('Compare with elbow bends'));
       await settle(tester);
-      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.text('How this was measured'), findsOneWidget);
       expect(
         history.entries.single.report!.exerciseId,
         'seated_bilateral_elbow_flexion',
@@ -1021,12 +1099,9 @@ void main() {
       await settle(tester);
       final int measured = history.entries.single.report!.repetitions.length;
       expect(measured, lessThan(7));
-      expect(find.text('7 repetitions completed'), findsOneWidget);
+      expect(find.text('7 repetitions'), findsOneWidget);
       expect(
-        find.textContaining(
-          'All 7 repetitions count. Motion Coach could compare $measured of '
-          'them with the guide.',
-        ),
+        find.textContaining('$measured of 7 repetitions were measured. '),
         findsOneWidget,
       );
     });
@@ -1039,7 +1114,7 @@ void main() {
       await settle(tester);
       final int shown = history.entries.single.completedRepetitions;
       expect(shown, greaterThan(2));
-      expect(find.text('$shown repetitions completed'), findsOneWidget);
+      expect(find.text('$shown repetitions'), findsOneWidget);
       expect(
         find.text(
           'The video shows ${shown - 1} repetitions that weren\'t counted '
@@ -1082,7 +1157,7 @@ void main() {
             platform.complete(analysisOf(session.video));
             await settle(tester);
           }
-          expect(find.text('3 repetitions completed'), findsOneWidget);
+          expect(find.text('3 repetitions'), findsOneWidget);
           final MotionSessionRecord record = history.entries.single;
           expect(record.report!.repetitions, hasLength(3));
           expect(record.completedRepetitions, 3);
@@ -1125,18 +1200,18 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(find.text('${all.length} repetitions completed'), findsOneWidget);
+      expect(find.text('${all.length} repetitions'), findsOneWidget);
       expect(
         find.text(
-          "All ${all.length} repetitions count, but the camera couldn't see "
-          'your left hand well enough to compare 1 of them with the guide.',
+          "All ${all.length} repetitions were counted, but the camera couldn't see "
+          'your left hand well enough to measure 1 of them.',
         ),
         findsOneWidget,
       );
-      expect(find.text('Repetition 1'), findsOneWidget);
+      expect(_playing(1), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Next repetition'));
       await settle(tester);
-      expect(find.text('Repetition 3'), findsOneWidget);
+      expect(_playing(3), findsOneWidget);
       final MotionSessionStep step = history.entries.single.steps.single;
       expect(step.completedRepetitions, all.length);
       expect(step.repetitions, hasLength(all.length - 1));
@@ -1167,11 +1242,11 @@ void main() {
       // The words under the picture and the button name the same repetition.
       final Finder picture = find.textContaining('at its farthest point');
       final int number = int.parse(
-        tester.widget<Text>(picture).data!.split(' ')[3],
+        tester.widget<Text>(picture).data!.split(' ')[1],
       );
       await tester.tap(find.text('Watch repetition $number'));
       await settle(tester);
-      expect(find.text('Repetition $number'), findsOneWidget);
+      expect(_playing(number), findsOneWidget);
       expect(
         platform.person.seeks.last.inMilliseconds,
         compared.singleWhere((rep) => rep.index == number).startMs - 300,
@@ -1185,11 +1260,11 @@ void main() {
       final MotionSessionRecord record = history.entries.single;
       final int counted = record.completedRepetitions;
       expect(counted, greaterThanOrEqualTo(4));
-      expect(find.text('$counted repetitions completed'), findsOneWidget);
+      expect(find.text('$counted repetitions'), findsOneWidget);
       expect(
         find.text(
-          "All $counted repetitions count, but the camera couldn't see your "
-          'left hand well enough to compare them with the guide.',
+          "All $counted repetitions were counted, but the camera couldn't see your "
+          'left hand well enough to measure them.',
         ),
         findsOneWidget,
       );

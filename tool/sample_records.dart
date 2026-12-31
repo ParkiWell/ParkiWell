@@ -175,7 +175,7 @@ Future<void> _addRecords(Singleton singleton) async {
 }
 
 /// Reads two exercise videos with the pose model and compares versions of each
-/// movement, some smaller than the video, with the guide. The reports are the
+/// movement, some smaller than the video, with the demonstration. The reports are the
 /// app's own.
 Future<void> addSampleMotionReports() async {
   if (!motionCoachAvailable) return;

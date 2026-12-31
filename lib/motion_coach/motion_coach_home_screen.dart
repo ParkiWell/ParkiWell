@@ -280,11 +280,12 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             const SizedBox(height: AppSpace.tight),
             Text(
               _showsRoutines
-                  ? 'Several exercises with rest breaks in between. The camera '
-                        'follows your movements, but no video is recorded.'
-                  : 'With the camera, Motion Coach records a video of each '
-                        'exercise on your device to make your report, then '
-                        'deletes it when you close the report.',
+                  ? 'Each routine combines several exercises, with rest breaks '
+                        'in between. Motion Coach follows your movements with '
+                        "the camera but doesn't record a video."
+                  : 'When you exercise with the camera, Motion Coach records a '
+                        'video on your device to create your report. The video '
+                        'is deleted when you close the report.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.tight),
@@ -356,7 +357,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                   facts: const [
                     (
                       null,
-                      'Compare a video of yourself with the exercise guide',
+                      'Compare a video of yourself with the demonstration',
                     ),
                   ],
                   onTap: available ? () => unawaited(_analyzeVideo()) : null,
@@ -496,8 +497,8 @@ class _Introduction extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.s2),
         WholeWordText(
-          "Motion Coach follows your movements through your phone's camera, "
-          'counts repetitions, and offers feedback as you exercise.',
+          "Motion Coach uses your phone's camera to count repetitions and give "
+          'you feedback as you exercise.',
           style: text.bodyLarge,
         ),
         const SizedBox(height: AppSpace.s4),

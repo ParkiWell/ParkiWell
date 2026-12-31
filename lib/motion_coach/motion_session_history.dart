@@ -406,10 +406,10 @@ class MotionSessionHistory extends ChangeNotifier {
       (
         record: entry,
         repetitions: entry.repetitionsOf(exerciseId),
-        rangePercent: _measuresAlike(entry.engineVersion, record.engineVersion)
+        rangeDegrees: _measuresAlike(entry.engineVersion, record.engineVersion)
             ? entry.steps
                   .where((step) => step.exerciseId == exerciseId)
-                  .map((step) => step.medianRomPctOfReference)
+                  .map((step) => step.medianRomDeg)
                   .nonNulls
                   .firstOrNull
                   ?.round()
@@ -450,28 +450,36 @@ class MotionSessionHistory extends ChangeNotifier {
     return null;
   }
 
-  /// The scored results of [exerciseId] that can be compared with the newest
-  /// one, oldest first. Only scores of the same engine version are comparable.
-  List<({double score, DateTime completedAt})> resultsFor(String exerciseId) {
-    final List<(MotionSessionRecord, double)> scored = _scored(exerciseId);
-    return <({double score, DateTime completedAt})>[
-      for (final (MotionSessionRecord entry, double score) in scored.reversed)
-        if (_measuresAlike(entry.engineVersion, scored.first.$1.engineVersion))
-          (score: score, completedAt: entry.completedAt),
-    ];
+  /// The typical range of [exerciseId] in the latest sessions that measured it
+  /// like the newest one, oldest first.
+  List<MeasuredSession> rangesFor(String exerciseId, {int most = 6}) {
+    final List<MeasuredSession> ranges = <MeasuredSession>[];
+    String? version;
+    for (final MotionSessionRecord entry in _entries) {
+      if (ranges.length == most) break;
+      // A video of an unknown day has no place on a scale of days.
+      if (!entry.isDateKnown ||
+          version != null && !_measuresAlike(entry.engineVersion, version)) {
+        continue;
+      }
+      for (final MotionSessionStep step in entry.steps) {
+        if (step.exerciseId != exerciseId) continue;
+        if (step.rangeInDegrees case (
+          :final int you,
+          :final int demonstration,
+        )) {
+          version ??= entry.engineVersion;
+          ranges.add((
+            completedAt: entry.completedAt,
+            degrees: you,
+            demonstration: demonstration,
+          ));
+          break;
+        }
+      }
+    }
+    return ranges.reversed.toList(growable: false);
   }
-
-  /// How often [exerciseId] was scored, by any engine version.
-  int scoredCountFor(String exerciseId) => _scored(exerciseId).length;
-
-  /// Every score of [exerciseId] with its session, newest first.
-  List<(MotionSessionRecord, double)> _scored(String exerciseId) =>
-      <(MotionSessionRecord, double)>[
-        for (final MotionSessionRecord entry in _entries)
-          for (final MotionSessionStep step in entry.steps)
-            if (step.exerciseId == exerciseId && step.overallScore != null)
-              (entry, step.overallScore!),
-      ];
 
   List<MotionSessionRecord> _newestFirst(List<MotionSessionRecord> values) {
     final List<MotionSessionRecord> sorted = values.toList()
@@ -562,12 +570,20 @@ typedef ExercisePractice = ({
   DateTime? last,
 });
 
-/// What a report shows of an earlier session: the median range as a percentage
-/// of the guide's, when it is known.
+/// What a report shows of an earlier session: the typical range in degrees, when
+/// it was measured in the same way.
 typedef EarlierSession = ({
   MotionSessionRecord record,
   int repetitions,
-  int? rangePercent,
+  int? rangeDegrees,
+});
+
+/// The typical range of one exercise in one session, in degrees, and the range of
+/// the demonstration.
+typedef MeasuredSession = ({
+  DateTime completedAt,
+  int degrees,
+  int demonstration,
 });
 
 enum RangeChange { similar, larger, smaller }

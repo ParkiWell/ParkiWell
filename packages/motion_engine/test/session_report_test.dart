@@ -419,10 +419,10 @@ void main() {
       expect(angles['top_deg'], closeTo(angles['guide_top_deg']!, 8));
       expect(
         report.suggestion!.suggestion,
-        'You reached about the same point as the guide. The range is smaller '
-        'because you started each repetition partway through the movement. If '
-        'it feels comfortable, return all the way to the starting position '
-        'after each repetition.',
+        'You reached about the same point as in the demonstration. '
+        'Your range was smaller because you started each repetition partway '
+        'through the movement. If it feels comfortable, return all the way to '
+        'the starting position after each repetition.',
       );
       // The range itself is still described.
       expect(
@@ -467,15 +467,16 @@ void main() {
         measured,
         reason: id,
       );
-      expect(report.plainText.contains('an estimated guide'), !measured,
+      expect(report.plainText.contains('in this demonstration are estimates'),
+          !measured,
           reason: id);
       expect(
         report.provenanceLabel,
         measured
             ? 'Motion Coach compared your movements with a video demonstration '
                 'of the exercise'
-            : 'Motion Coach compared your movements with an estimated guide '
-                'for the exercise',
+            : 'Motion Coach compared your movements with the demonstration of '
+                'this exercise',
         reason: id,
       );
     }
@@ -531,39 +532,66 @@ void main() {
           percent: shareInWords(percent),
       },
       <int, String>{
-        39: "less than half of the guide's range",
-        40: "about half of the guide's range",
-        59: "about half of the guide's range",
-        60: "about two thirds of the guide's range",
-        69: "about two thirds of the guide's range",
-        70: "about three quarters of the guide's range",
-        79: "about three quarters of the guide's range",
-        80: "most of the guide's range",
-        89: "most of the guide's range",
-        90: 'about the same range as the guide',
-        109: 'about the same range as the guide',
-        110: "a little more than the guide's range",
-        149: "a little more than the guide's range",
-        150: "much more than the guide's range",
+        39: 'less than half as far as in the demonstration',
+        40: 'about half as far as in the demonstration',
+        59: 'about half as far as in the demonstration',
+        60: 'about two thirds as far as in the demonstration',
+        69: 'about two thirds as far as in the demonstration',
+        70: 'about three quarters as far as in the demonstration',
+        79: 'about three quarters as far as in the demonstration',
+        80: 'almost as far as in the demonstration',
+        89: 'almost as far as in the demonstration',
+        90: 'about as far as in the demonstration',
+        109: 'about as far as in the demonstration',
+        110: 'a little farther than in the demonstration',
+        149: 'a little farther than in the demonstration',
+        150: 'much farther than in the demonstration',
       },
     );
     expect(
-      rangeSentence(armRaise, percent: 51, repetitions: 1),
-      "Your repetition covered about half of the guide's range.",
+      rangeSentence(armRaise, percent: 51),
+      'You raised your arms about half as far as in the demonstration.',
+    );
+  });
+
+  test('range and pace fit into one sentence', () {
+    String result(int percent, double seconds, [String id = armRaise]) =>
+        resultSentence(id, percent: percent, seconds: seconds, guideSeconds: 5);
+    expect(
+      result(97, 5),
+      'You raised your arms about as far as in the demonstration, '
+      'and your pace was about the same.',
     );
     expect(
-      rangeSentence(armRaise, percent: 51, repetitions: 2),
-      "Your arm raises covered about half of the guide's range.",
+      result(51, 3, 'standing_hip_flexion'),
+      'You lifted your knees about half as far as in the demonstration, and '
+      'you moved faster.',
     );
+    expect(result(120, 8), endsWith(', and you moved more slowly.'));
+  });
+
+  test('both halves of a movement have names that stand alone', () {
+    for (final String id in exerciseRegistry.keys) {
+      final ExerciseWording wording = wordingFor(id);
+      for (final String label in <String>[
+        wording.outwardLabel,
+        wording.backLabel,
+      ]) {
+        expect(label, matches(r'^[A-Z][a-z]+ing '), reason: id);
+        expect(label, isNot(matches(r'\b(them|it)\b')), reason: id);
+      }
+    }
   });
 
   test('the pace is compared in one sentence', () {
     String pace(double seconds) =>
         paceSentence(seconds: seconds, guideSeconds: 5);
-    expect(pace(3.9), "Your pace was faster than the guide's.");
-    expect(pace(4), "Your pace was similar to the guide's.");
-    expect(pace(6.25), "Your pace was similar to the guide's.");
-    expect(pace(6.3), "Your pace was slower than the guide's.");
+    expect(pace(3.9), 'You moved faster than the demonstration.');
+    const String similar =
+        'You moved at about the same pace as the demonstration.';
+    expect(pace(4), similar);
+    expect(pace(6.25), similar);
+    expect(pace(6.3), 'You moved more slowly than the demonstration.');
   });
 
   test('one, two, and many repetitions have their own sentences', () {
@@ -577,24 +605,32 @@ void main() {
     expect(one.overview.text, matches(r'^You completed 1 repetition in \d+ '));
     expect(
       one.confidenceReason,
-      'This report is based on one repetition, so the comparison is limited.',
+      'Only 1 repetition was available for this comparison, so the results may '
+      'not reflect your usual movement.',
     );
-    expect(timing(one), contains('. Your repetition took about 4.6 seconds. '));
+    expect(
+      timing(one),
+      contains('. Your repetition took about 4.6 seconds, compared with '),
+    );
 
     final SessionReport two = of(2);
     expect(two.overview.text, matches(r'^You completed 2 arm raises in \d+ '));
     expect(
       two.confidenceReason,
-      'This report is based on 2 repetitions, so the comparison is limited.',
+      'Only 2 repetitions were available for this comparison, so the results '
+      'may not reflect your usual movement.',
     );
     expect(
       timing(two),
-      contains('. Your typical repetition took about 4.6 seconds. '),
+      contains('. A typical repetition took about 4.6 seconds, compared with '),
     );
     expect(two.plainText, isNot(contains('throughout')));
 
     final SessionReport many = of(5);
-    expect(many.confidenceReason, 'You were clearly in view.');
+    expect(
+      many.confidenceReason,
+      'The camera could see you clearly throughout.',
+    );
     expect(
       many.plainText,
       contains('Your range of motion stayed about the same throughout.'),
@@ -622,19 +658,16 @@ void main() {
     final Map<String, num> values = sequence.evidence;
     expect(
       sequence.text,
-      'Your range of motion got smaller toward the end. It went from an '
-      "average of ${values['first_percent']}% of the guide's range in the "
-      'first 2 repetitions to ${values['last_percent']}% in the last 2.',
+      'Your range of motion became smaller toward the end. It averaged '
+      '${values['first_percent']}% of the demonstrated range in the first 2 '
+      'repetitions and ${values['last_percent']}% in the last 2.',
     );
   });
 
   test('the sides are compared with each other in words', () {
     String of(num left, num right, [String id = armRaise]) =>
         sidesSentence(id, leftDeg: left, rightDeg: right);
-    expect(
-      of(80, 80),
-      'Your left and right arms moved about the same amount.',
-    );
+    expect(of(80, 80), 'Both arms moved through a similar range.');
     expect(
       of(60, 78),
       'There was no clear difference between your left and right arms.',
@@ -699,20 +732,26 @@ void main() {
       for (final (String stored, String shown) in const <(String, String)>[
         (
           'Smaller range than the reference.',
-          'Smaller range of motion than the guide.'
+          'Smaller range than the demonstration.'
         ),
         (
           'Slightly smaller range than the reference.',
-          'Slightly smaller range of motion than the guide.'
+          'Slightly smaller range than the demonstration.'
         ),
         (
           'Range and pace similar to the reference.',
-          'Range and pace similar to the guide.'
+          'Range and pace similar to the demonstration.'
         ),
-        ('Faster than the reference.', 'Faster than the guide.'),
+        ('Faster than the reference.', 'Faster than the demonstration.'),
+        ('Faster than the guide.', 'Faster than the demonstration.'),
+        (
+          'You raised your arms almost as far as the person in the '
+              'demonstration.',
+          'You raised your arms almost as far as in the demonstration.'
+        ),
         (
           'Elbows more bent than in the reference.',
-          "Elbows more bent than the guide's."
+          'Elbows more bent than in the demonstration.'
         ),
         (
           'The knee of the lifted leg was bent.',
@@ -752,12 +791,27 @@ void main() {
       expect(section.title, 'Consistency');
       expect(
         section.text,
-        "Your elbow position was similar to the guide's, and your upper body "
-        'did not lean noticeably to either side. Your left elbow was about 30 '
-        "degrees more bent than the guide's in every repetition. In this "
-        'session, your range of motion decreased from an average of 90% of '
-        "the guide's range in the first 2 repetitions to 60% in the last 2.",
+        'Your elbow position was similar to the demonstration, and your upper '
+        'body did not lean noticeably to either side. Your left elbow was about '
+        '30 degrees more bent than in the demonstration in every repetition. In '
+        'this session, your range of motion decreased from an average of 90% of '
+        'the demonstrated range in the first 2 repetitions to 60% in the last '
+        '2.',
       );
+    });
+
+    test('leaves the words of this one as they are', () {
+      for (final MapEntry<String, (List<PoseFrame>, String)> entry
+          in _sessions.entries) {
+        final SessionReport report = _report(entry.value.$1, entry.value.$2);
+        final SessionReport read = SessionReport.fromJson(report.toJson());
+        expect(read.plainText, report.plainText, reason: entry.key);
+        expect(
+          read.repetitions.map((ReportRepetition rep) => rep.note),
+          report.repetitions.map((ReportRepetition rep) => rep.note),
+          reason: entry.key,
+        );
+      }
     });
 
     test('says how to be seen as this one does', () {
@@ -847,7 +901,7 @@ void main() {
         'Try raising and lowering your arms at a slower, steadier pace.',
       );
       expect(pace.observation, startsWith('A typical repetition took'));
-      expect(pace.observation, endsWith('seconds in the guide.'));
+      expect(pace.observation, endsWith('seconds in the demonstration.'));
     });
 
     test('has its summary sentences in the words of this one', () {

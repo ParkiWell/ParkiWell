@@ -856,7 +856,7 @@ void main() {
       expect(find.textContaining('second'), findsNothing);
       expect(speaker.spoken.sublist(speaker.spoken.length - 2), <String>[
         'One.',
-        'Rest for as long as you like. Next, forward reaches.',
+        'Take a break if you need to. Forward reaches are next.',
       ]);
 
       // Being in view for minutes starts nothing.

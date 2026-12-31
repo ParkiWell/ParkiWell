@@ -137,7 +137,7 @@ void main() {
     await tester.tap(find.text('Routines'));
     await tester.pump();
     expect(find.text('Seated basics'), findsOneWidget);
-    expect(find.textContaining('no video is recorded'), findsOneWidget);
+    expect(find.textContaining("doesn't record a video"), findsOneWidget);
     expect(find.text('Toe lifts'), findsNothing);
     expect(find.text('Analyze a video'), findsOneWidget);
     expect(find.text('Exercise with Motion Coach'), findsOneWidget);
@@ -236,7 +236,7 @@ void main() {
         'How to do it',
         'Lift one knee toward hip height.',
         'Lower your foot to the floor, then lift the other knee.',
-        'Each knee lift is one repetition.',
+        'Each knee lift counts as one repetition.',
         'Listen to the instructions',
         'Stay safe',
         'Stop if you feel pain, dizziness, or shortness of breath.',
@@ -313,9 +313,9 @@ void main() {
     await tester.tap(find.text('Listen to the instructions'));
     await tester.pump();
     expect(speaker.spoken, <String>[
-      'Sit facing the phone with your arms by your sides. Raise both arms out '
-          'to your sides. Lower them back to your sides. One repetition is up '
-          'and back down.',
+      'Sit facing your phone with your arms relaxed by your sides. Raise both '
+          'arms out to your sides. Lower them back to your sides. Raising and '
+          'lowering your arms counts as one repetition.',
     ]);
     expect(find.text('Stop reading'), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));

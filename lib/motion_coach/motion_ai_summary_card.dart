@@ -149,8 +149,8 @@ class _MotionAiSummaryCardState extends State<MotionAiSummaryCard> {
 const int _maximumDescribed = 3;
 
 /// Sentences built from the measurements alone. They name what the results
-/// page shows only after opening an exercise: the measure that was closest to the
-/// guide. Only an exercise with a match score has one.
+/// page shows only after opening an exercise: the measure that came closest to
+/// the demonstration. Only an exercise with a match score has one.
 List<String> measuredSessionSummary(MotionSessionRecord record) {
   int total(int Function(MotionSessionStep step) count) => record.steps
       .fold<int>(0, (int sum, MotionSessionStep step) => sum + count(step));
@@ -187,11 +187,11 @@ List<String> measuredSessionSummary(MotionSessionRecord record) {
 String? _closest(MotionSessionStep step) {
   final List<(String, int)> scores =
       <(String, double?)>[
-            ('your range of motion was', step.rangeScore),
-            ('your pace was', step.tempoScore),
-            ('your smoothness was', step.smoothnessScore),
+            ('your range of motion', step.rangeScore),
+            ('your pace', step.tempoScore),
+            ('your smoothness', step.smoothnessScore),
             (
-              'the balance between your left and right sides was',
+              'the balance between your left and right sides',
               step.symmetryScore,
             ),
           ]
@@ -204,6 +204,6 @@ String? _closest(MotionSessionStep step) {
   final (String best, int high) = scores.first;
   // A tie leaves nothing to single out.
   if (high == scores[1].$2) return null;
-  return 'In ${exercisePlural(step.exerciseId)}, $best closest to the guide '
-      '($high/100).';
+  return 'In ${exercisePlural(step.exerciseId)}, $best came closest to the '
+      'demonstration ($high/100).';
 }

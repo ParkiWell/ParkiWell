@@ -266,6 +266,9 @@ class _FocusRing extends CustomPainter {
   bool shouldRepaint(_FocusRing old) => old.color != color;
 }
 
+/// Lines the words of a text button up with the text above it.
+const EdgeInsets inlineActionPadding = EdgeInsets.symmetric(vertical: 12);
+
 /// A secondary action shown as text, such as a link to more detail. It has the
 /// height and the text growth of [ModernButton], so the two match when they
 /// stack.
@@ -277,12 +280,17 @@ class TextActionButton extends StatelessWidget {
     this.icon,
     this.semanticLabel,
     this.isDestructive = false,
+    this.isInline = false,
     this.color,
   });
 
   final String text;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// Starts at the edge of the text around it, for an action inside content. The
+  /// other actions stand centered below a button.
+  final bool isInline;
 
   /// Read in place of [text], when it needs the thing that it acts on.
   final String? semanticLabel;
@@ -294,9 +302,10 @@ class TextActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return TextButton.icon(
+    final button = TextButton.icon(
       style: TextButton.styleFrom(
         foregroundColor: color ?? (isDestructive ? colors.error : null),
+        padding: isInline ? inlineActionPadding : null,
       ),
       onPressed: onPressed == null
           ? null
@@ -310,9 +319,12 @@ class TextActionButton extends StatelessWidget {
       label: Text(
         text,
         semanticsLabel: semanticLabel,
-        textAlign: TextAlign.center,
+        textAlign: isInline ? TextAlign.start : TextAlign.center,
         textScaler: buttonTextScaler(context),
       ),
     );
+    return isInline
+        ? Align(alignment: AlignmentDirectional.centerStart, child: button)
+        : button;
   }
 }

@@ -315,8 +315,8 @@ final class SessionReport {
           'Motion Coach compared your movements with a video demonstration of '
               'the exercise',
         ReferenceProvenance.draftModel =>
-          'Motion Coach compared your movements with an estimated guide for '
-              'the exercise',
+          'Motion Coach compared your movements with the demonstration of this '
+              'exercise',
       };
 
   /// The [movementMatchScore] of the repetitions.
@@ -430,6 +430,25 @@ const List<(String, String)> _earlierWords = <(String, String)>[
   ('the reference video', 'the guide'),
   ('the reference movement', 'the guide'),
   ('the reference', 'the guide'),
+  // Everything above ends in the words of the version that said "guide".
+  (
+    'This exercise uses an estimated guide, so the comparisons are',
+    'The angles and timing in this demonstration are estimates, so the '
+        'comparisons are',
+  ),
+  ('compare them with the guide.', 'measure them.'),
+  ("% of the guide's range in", '% of the demonstrated range in'),
+  ("the guide's range", 'the range in the demonstration'),
+  ("bent than the guide's", 'bent than in the demonstration'),
+  ("similar to the guide's", 'similar to the demonstration'),
+  ("faster than the guide's", 'faster than the demonstration'),
+  ("slower than the guide's", 'slower than the demonstration'),
+  ("position to the guide's", 'position to the demonstration'),
+  ("The guide's took", 'The demonstration took'),
+  ('range of motion than the guide', 'range than the demonstration'),
+  ('the guide', 'the demonstration'),
+  // The demonstration of some exercises was not measured from a person.
+  ('the person in the demonstration', 'in the demonstration'),
 ];
 
 /// A stored text in the words of this version, so one page never calls the same

@@ -64,7 +64,7 @@ void main() {
       expect(entry.completedAt.toUtc(), DateTime.utc(2026, 7, 30, 9, 15));
       // Stored by an earlier version, and shown in the words of this one.
       expect(entry.strengths, <String>[
-        'Your left and right sides moved about the same amount.',
+        'Both sides moved through a similar range.',
       ]);
       expect(entry.steps.first.rangeScore, 78);
       expect(entry.steps.last.assessed, isFalse);
@@ -465,8 +465,8 @@ void main() {
       final MotionSessionHistory history = MotionSessionHistory();
       expect(history.practiceByExercise, isEmpty);
       await history.add(_reported(day: 3, exerciseId: 'sit_to_stand'));
-      await history.add(_reported(day: 1, score: 60));
-      await history.add(_reported(day: 2, score: 70));
+      await history.add(_reported(day: 1, range: 60));
+      await history.add(_reported(day: 2, range: 70));
       final List<ExercisePractice> practice = history.practiceByExercise;
       expect(practice.map((entry) => entry.exerciseId), <String>[
         _exerciseId,
@@ -476,31 +476,38 @@ void main() {
       expect(practice.first.repetitions, 6);
       expect(practice.first.last, DateTime.utc(2026, 12, 2));
       expect(
-        history.resultsFor(_exerciseId).map((result) => result.score),
-        <double>[60, 70],
+        history.rangesFor(_exerciseId).map((session) => session.degrees),
+        <int>[42, 49],
       );
+      expect(history.rangesFor(_exerciseId).last.demonstration, 70);
     });
 
-    test('compares only scores of the newest engine version', () async {
+    test('compares only ranges that were measured in the same way', () async {
       final MotionSessionHistory history = MotionSessionHistory();
-      for (final (int day, double score, String version)
+      for (final (int day, double range, String version)
           in <(int, double, String)>[
             (1, 40, '0.3.0'),
             (2, 42, '0.3.0'),
-            // These two score a repetition in the same way.
+            // These two measure a repetition in the same way.
             (3, 80, '0.4.0'),
             (4, 90, '0.5.0'),
           ]) {
         await history.add(
-          _reported(day: day, score: score, engineVersion: version),
+          _reported(day: day, range: range, engineVersion: version),
         );
       }
-      expect(
-        history.resultsFor(_exerciseId).map((result) => result.score),
-        <double>[80, 90],
-      );
-      expect(history.scoredCountFor(_exerciseId), 4);
-      expect(history.resultsFor('sit_to_stand'), isEmpty);
+      // A video of an unknown day has no place among the days.
+      await history.add(_reported(day: 5, range: 50, isDateKnown: false));
+      List<int> ranges({int most = 6}) => <int>[
+        for (final MeasuredSession session in history.rangesFor(
+          _exerciseId,
+          most: most,
+        ))
+          session.degrees,
+      ];
+      expect(ranges(), <int>[56, 63]);
+      expect(ranges(most: 1), <int>[63]);
+      expect(history.rangesFor('sit_to_stand'), isEmpty);
     });
 
     test('merges cloud records by id with local winning collisions', () async {
@@ -956,6 +963,7 @@ MotionSessionRecord _reported({
   String exerciseId = _exerciseId,
   String engineVersion = '0.4.0',
   bool isDateKnown = true,
+  double range = 95,
 }) => MotionSessionRecord.fromMotionCheck(
   isDateKnown: isDateKnown,
   exerciseId: exerciseId,
@@ -965,7 +973,7 @@ MotionSessionRecord _reported({
   coverage: 1,
   targetRepetitions: 3,
   engineVersion: engineVersion,
-  repetitions: _reps(<double>[score, score, score]),
+  repetitions: _reps(<double>[score, score, score], range: range),
   report: SessionReport.fromJson(<String, Object?>{..._report, 'score': score}),
 );
 

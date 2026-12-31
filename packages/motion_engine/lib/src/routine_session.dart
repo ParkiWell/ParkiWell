@@ -28,15 +28,15 @@ const String reasonDifferentMovement = 'different_movement';
 /// The complete allowlist of summary sentences. The evaluation never
 /// contains user-visible text from any other source.
 const Map<String, String> strengthTexts = <String, String>{
-  'range': "Your range of motion was similar to the guide's.",
-  'tempo': "Your pace was similar to the guide's.",
+  'range': 'Your range of motion was similar to the demonstration.',
+  'tempo': 'You moved at about the same pace as the demonstration.',
   'smoothness': 'Your repetitions were generally smooth.',
-  'symmetry': 'Your left and right sides moved about the same amount.',
+  'symmetry': 'Both sides moved through a similar range.',
 };
 const Map<String, String> focusTexts = <String, String>{
   'range': 'If it feels comfortable, try making each movement a little larger.',
-  'tempo': 'Try to keep a steady, comfortable pace.',
-  'smoothness': 'Try to make each repetition one continuous movement.',
+  'tempo': 'Try keeping a steady, comfortable pace.',
+  'smoothness': 'Try making each repetition one continuous movement.',
   'symmetry':
       'If it feels comfortable, try moving both sides about the same amount.',
 };
@@ -49,22 +49,28 @@ const String focusVisibility =
 String presentSummaryText(String stored) => switch (stored) {
       'Movement size stayed close to the guide.' ||
       'Movement size stayed close to the reference.' ||
-      'Your range of motion was close to the reference movement.' =>
+      'Your range of motion was close to the reference movement.' ||
+      "Your range of motion was similar to the guide's." =>
         strengthTexts['range']!,
       'Pacing stayed close to the guide.' ||
       'Pacing stayed close to the reference tempo.' ||
-      'Your pace was close to the reference movement.' =>
+      'Your pace was close to the reference movement.' ||
+      "Your pace was similar to the guide's." =>
         strengthTexts['tempo']!,
       'Movements were smooth and controlled.' => strengthTexts['smoothness']!,
       'Both sides moved evenly.' ||
-      'Your movement was similar on both sides.' =>
+      'Your movement was similar on both sides.' ||
+      'Your left and right sides moved about the same amount.' =>
         strengthTexts['symmetry']!,
       'Focus on making each movement a little larger, within comfort.' ||
       'If comfortable, try a slightly larger range of motion.' ||
       'If it feels comfortable, try moving a little farther.' =>
         focusTexts['range']!,
-      'Focus on keeping a steady, comfortable pace.' => focusTexts['tempo']!,
-      'Focus on keeping each movement smooth and continuous.' =>
+      'Focus on keeping a steady, comfortable pace.' ||
+      'Try to keep a steady, comfortable pace.' =>
+        focusTexts['tempo']!,
+      'Focus on keeping each movement smooth and continuous.' ||
+      'Try to make each repetition one continuous movement.' =>
         focusTexts['smoothness']!,
       'Focus on moving both sides evenly.' ||
       'If comfortable, try to move both sides through a similar range.' =>

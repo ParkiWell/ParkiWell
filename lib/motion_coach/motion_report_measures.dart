@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_theme.dart';
-import '../utils/words.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_score.dart' show ScoreText;
 
@@ -33,7 +32,7 @@ bool usesBothSides(String exerciseId) =>
     findMotionExercise(exerciseId)?.engineSpec.laterality ==
     ExerciseLaterality.bilateralSync;
 
-/// Sorts the measurements of a report by the questions that they answer.
+/// The measurements of a report, sorted by the figure that shows them.
 ///
 /// The values come from the evidence behind the sentences. A sentence whose
 /// numbers all stand beside it as values is left out. Reports of every version
@@ -53,7 +52,13 @@ class ReportFindings {
   final ReportFocus? focus;
   final Map<String, num> _all;
 
-  static const Set<String> _rangeCodes = <String>{'range', 'smaller'};
+  /// What the page shows as a figure, so the text beside it names only the rest.
+  static const Set<String> _drawn = <String>{
+    'range',
+    'smaller',
+    'pace',
+    'sides',
+  };
 
   /// Null for an exercise that only a newer version of the app knows.
   late final ExerciseWording? _wording =
@@ -61,85 +66,57 @@ class ReportFindings {
       ? null
       : wordingFor(report.exerciseId);
 
-  /// Range of motion and the time for one repetition.
-  late final List<MotionMeasure> main = <MotionMeasure>[
-    if (_all['range_percent'] case final num percent)
-      MotionMeasure(
-        'Range of motion',
-        // Words lead, because a camera does not measure to a percent. The exact
-        // value is among the other measurements.
-        values: <MeasuredValue>[if (_wording == null) _exactRange(percent)],
-        text: <String>[
-          if (_wording != null)
-            rangeSentence(
-              report.exerciseId,
-              percent: percent.round(),
-              repetitions: report.repetitions.length,
-            ),
-          // A suggestion for more range says it itself.
-          if (percent < 90 && focus?.code != 'range')
-            "You don't need to match the guide's full range.",
-        ].join(' '),
-      ),
-    if ((_all['repetition_s'], _all['reference_s']) case (
-      final num seconds,
-      final num guideSeconds,
-    ) when guideSeconds > 0)
-      MotionMeasure(
-        'Repetition duration',
-        values: <MeasuredValue>[
-          (label: 'You', value: _seconds(seconds)),
-          (label: 'Guide', value: _seconds(guideSeconds)),
-        ],
-        text: paceSentence(seconds: seconds, guideSeconds: guideSeconds),
-      ),
-  ];
+  /// The typical range as a share of the demonstration.
+  int? get rangePercent => _all['range_percent']?.round();
 
-  /// What stood out besides range and pace: a difference with a suggestion, how
-  /// the two sides compared, and otherwise what went well.
-  late final List<MotionMeasure> noticed = () {
-    final ReportFocus? focus = this.focus;
-    final List<MotionMeasure> found = <MotionMeasure>[
-      if (focus != null &&
-          !_rangeCodes.contains(focus.code) &&
-          focus.code != 'pace' &&
-          focus.code != 'sides')
-        focus.code == 'return_pace'
-            ? _phases
-            : _measure(focus.title, focus.observation, focus.evidence),
-      ?_sides,
-    ];
-    for (final ReportSectionKind kind in const <ReportSectionKind>[
-      ReportSectionKind.sequence,
-      ReportSectionKind.steadiness,
-      ReportSectionKind.form,
-    ]) {
-      for (final ReportSection section in report.sections) {
-        if (section.kind == kind && found.length < 2) {
-          found.add(_measure(section.title, section.text, section.evidence));
-        }
-      }
-    }
-    return found;
-  }();
+  /// The seconds for one repetition, of the person and of the demonstration.
+  ({num you, num demonstration})? get pace =>
+      switch ((_all['repetition_s'], _all['reference_s'])) {
+        (final num you, final num demonstration) when demonstration > 0 => (
+          you: you,
+          demonstration: demonstration,
+        ),
+        _ => null,
+      };
+
+  /// The angle that each side moved through.
+  ({num left, num right})? get sides =>
+      switch ((_all['left_deg'], _all['right_deg'])) {
+        (final num left, final num right) => (left: left, right: right),
+        _ => null,
+      };
+
+  /// How range and pace compare with the demonstration, in one sentence. Null
+  /// without a measurement, and for an exercise that this version does not know.
+  late final String? result = _wording == null
+      ? null
+      : switch ((rangePercent, pace)) {
+          (final int percent, (:final num you, :final num demonstration)) =>
+            resultSentence(
+              report.exerciseId,
+              percent: percent,
+              seconds: you,
+              guideSeconds: demonstration,
+            ),
+          (final int percent, null) => rangeSentence(
+            report.exerciseId,
+            percent: percent,
+          ),
+          (null, (:final num you, :final num demonstration)) => paceSentence(
+            seconds: you,
+            guideSeconds: demonstration,
+          ),
+          (null, null) => null,
+        };
 
   /// How the left side compared with the right one, or null when the report says
   /// nothing about them.
-  MotionMeasure? get _sides {
-    const String title = 'Left and right sides';
-    if ((_all['left_deg'], _all['right_deg']) case (
-      final num left,
-      final num right,
-    ) when _wording != null) {
-      return MotionMeasure(
-        title,
-        text: sidesSentence(report.exerciseId, leftDeg: left, rightDeg: right),
-      );
+  late final String? sidesText = () {
+    if (sides case (:final num left, :final num right) when _wording != null) {
+      return sidesSentence(report.exerciseId, leftDeg: left, rightDeg: right);
     }
     for (final ReportSection section in report.sections) {
-      if (section.kind == ReportSectionKind.sides) {
-        return _measure(title, section.text, section.evidence);
-      }
+      if (section.kind == ReportSectionKind.sides) return section.text;
     }
     // One side did every repetition, and the camera did not see the other.
     final ReportRepetition? first = report.repetitions.firstOrNull;
@@ -147,63 +124,55 @@ class ReportFindings {
             usesBothSides(report.exerciseId) &&
             first.side != 'both' &&
             report.repetitions.every((rep) => rep.side == first.side)
-        ? MotionMeasure(title, text: first.note)
+        ? first.note
         : null;
-  }
+  }();
 
   /// The time for each part of a repetition.
-  MotionMeasure get _phases =>
-      _measure('Pace in each direction', '', _all, onlyPhases: true);
+  late final List<MeasuredValue> phases = _measure(
+    '',
+    '',
+    _all,
+    onlyPhases: true,
+  ).values;
 
-  /// Everything else that was measured.
+  /// What was seen before the advice of [focus], where no figure shows it. The
+  /// advice stands above the figures, so its numbers stay in the sentence.
+  late final String observation = switch (focus) {
+    final ReportFocus focus when !_drawn.contains(focus.code) =>
+      focus.observation,
+    _ => '',
+  };
+
+  /// What was measured besides the figures of the page, such as smoothness and
+  /// posture.
   late final List<MotionMeasure> others = <MotionMeasure>[
-    if (_all['range_percent'] case final num percent when _wording != null)
-      MotionMeasure(
-        'Range of motion',
-        values: <MeasuredValue>[_exactRange(percent)],
-      ),
     for (final ReportFocus focus in report.otherSuggestions)
-      if (focus.code != 'return_pace')
-        _measure(
-          focus.title,
-          // The page describes these above already.
-          _rangeCodes.contains(focus.code) ||
-                  focus.code == 'pace' ||
-                  focus.code == 'sides'
-              ? focus.tip
-              : focus.suggestion,
-          focus.evidence,
-        ),
-    if (focus?.code != 'return_pace') _phases,
-    if ((_all['left_deg'], _all['right_deg']) case (
-      final num left,
-      final num right,
-    ))
-      MotionMeasure(
-        'Angle of each side',
-        values: <MeasuredValue>[
-          (label: 'Left', value: '$left degrees'),
-          (label: 'Right', value: '$right degrees'),
-        ],
-        text: 'The angle that each side moved through.',
+      _measure(
+        focus.title,
+        _drawn.contains(focus.code) ? focus.tip : focus.suggestion,
+        focus.evidence,
+        withPhases: false,
       ),
     for (final ReportSection section in report.sections)
       if (section.kind != ReportSectionKind.range &&
           section.kind != ReportSectionKind.timing &&
           section.kind != ReportSectionKind.sides &&
-          section.kind != ReportSectionKind.limits &&
-          !noticed.any((MotionMeasure m) => m.title == section.title))
-        _measure(section.title, section.text, section.evidence),
+          section.kind != ReportSectionKind.limits)
+        _measure(
+          section.title,
+          section.text,
+          section.evidence,
+          withPhases: false,
+        ),
   ].where((MotionMeasure measure) => !measure.isEmpty).toList();
-
-  static MeasuredValue _exactRange(num percent) =>
-      (label: null, value: "${percent.round()}% of the guide's");
 
   MotionMeasure _measure(
     String title,
     String text,
     Map<String, num> evidence, {
     bool onlyPhases = false,
+    bool withPhases = true,
   }) {
     final Set<String> stated = <String>{};
     num? read(String key) {
@@ -216,17 +185,12 @@ class ReportFindings {
     final num? back = read('back_s');
     final num? hold = read('hold_s');
     final List<MeasuredValue> values = <MeasuredValue>[
-      if (out != null)
-        (
-          label: sentence(_wording?.outward ?? 'going out'),
-          value: _seconds(out),
-        ),
-      if (back != null)
-        (
-          label: sentence(_wording?.back ?? 'coming back'),
-          value: _seconds(back),
-        ),
-      if (hold != null) (label: 'Hold at the peak', value: _seconds(hold)),
+      if (withPhases && out != null)
+        (label: _wording?.outwardLabel ?? 'Going out', value: _seconds(out)),
+      if (withPhases && back != null)
+        (label: _wording?.backLabel ?? 'Coming back', value: _seconds(back)),
+      if (withPhases && hold != null)
+        (label: 'Hold at the peak', value: _seconds(hold)),
       if (!onlyPhases) ...<MeasuredValue>[
         if ((read('first_percent'), read('last_percent'), read('group_size'))
             case (
@@ -234,8 +198,14 @@ class ReportFindings {
               final num last,
               final num size,
             )) ...<MeasuredValue>[
-          (label: _group('First', size), value: "$first% of the guide's"),
-          (label: _group('Last', size), value: "$last% of the guide's"),
+          (
+            label: _group('First', size),
+            value: '$first% of the demonstrated range',
+          ),
+          (
+            label: _group('Last', size),
+            value: '$last% of the demonstrated range',
+          ),
         ],
       ],
     ];

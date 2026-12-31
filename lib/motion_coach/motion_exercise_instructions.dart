@@ -139,16 +139,10 @@ class _MotionListenButtonState extends State<MotionListenButton> {
   }
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: Transform.translate(
-      // The words line up with the text above, past the padding of the button.
-      offset: const Offset(-AppSpace.s4, 0),
-      child: TextActionButton(
-        text: _isSpeaking ? 'Stop reading' : 'Listen to the instructions',
-        icon: _isSpeaking ? AppIcons.soundOff : AppIcons.sound,
-        onPressed: _isSpeaking ? _stop : () => unawaited(_speak()),
-      ),
-    ),
+  Widget build(BuildContext context) => TextActionButton(
+    text: _isSpeaking ? 'Stop reading' : 'Listen to the instructions',
+    icon: _isSpeaking ? AppIcons.soundOff : AppIcons.sound,
+    isInline: true,
+    onPressed: _isSpeaking ? _stop : () => unawaited(_speak()),
   );
 }
