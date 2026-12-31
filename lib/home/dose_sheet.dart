@@ -13,7 +13,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
-import '../widgets/sheet_frame.dart' show SheetTitle;
+import '../widgets/sheet_frame.dart';
 import '../widgets/time_wheel.dart' show roundedTime;
 import '../widgets/when_field.dart' show MomentPicker;
 import 'dose_recorder.dart';
@@ -41,36 +41,15 @@ Future<DoseAnswer?> showDoseSheet(
   VoidCallback? onOpenMedications,
 }) {
   HapticUtils.lightImpact();
-  return showDoseModal(
-    context,
-    (context) => _DoseSheet(
+  return showAppSheet<DoseAnswer>(
+    context: context,
+    builder: (_) => _DoseSheet(
       doses: doses,
       now: now,
       onOpenMedications: onOpenMedications,
     ),
   );
 }
-
-/// The frame of every sheet that records a dose.
-Future<DoseAnswer?> showDoseModal(
-  BuildContext context,
-  WidgetBuilder builder,
-) => showAppSheet<DoseAnswer>(
-  context: context,
-  showDragHandle: true,
-  builder: (context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.gutter,
-        AppSpace.s1,
-        AppSpace.gutter,
-        AppSpace.card,
-      ),
-      child: builder(context),
-    ),
-  ),
-);
 
 /// Stands above the button when an answer does not belong to a scheduled dose.
 const String addsSeparateRecord =
@@ -216,58 +195,61 @@ class _DoseSheetState extends State<_DoseSheet> {
     // The form for the time takes the place of the answers.
     return SettleTouches(
       trigger: time == null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetTitle(
-            _isGroup ? '${widget.doses.length} medications' : _dose.name,
-            // The strength tells two medications with one name apart.
-            detail: _isGroup || _dose.details.isEmpty ? null : _dose.details,
-            // The form for the time has a "Back" button.
-            showsClose: time == null || _selected.isEmpty,
+      child: SheetFrame(
+        title: _isGroup ? '${widget.doses.length} medications' : _dose.name,
+        // The strength tells two medications with one name apart.
+        detail: _isGroup || _dose.details.isEmpty ? null : _dose.details,
+        // The form for the time has a "Back" button.
+        showsClose: time == null || _selected.isEmpty,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_dose.phaseAt(widget.now) == DosePhase.later)
+                Text(_aheadOfTime(context), style: textTheme.bodyLarge)
+              else
+                MetadataLine(_facts(context), style: textTheme.bodyLarge),
+              if (_isGroup) ...[
+                const SizedBox(height: AppSpace.s3),
+                for (final dose in widget.doses)
+                  _DoseCheck(
+                    dose: dose,
+                    isSelected: _selected.contains(dose),
+                    onChanged: (selected) => setState(
+                      () => selected
+                          ? _selected.add(dose)
+                          : _selected.remove(dose),
+                    ),
+                  ),
+              ],
+              SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
+              if (_selected.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s3),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Select at least one medication.',
+                      style: textTheme.bodyLarge,
+                    ),
+                  ),
+                )
+              else if (time != null)
+                ..._timeForm(context, time)
+              else
+                ..._answers(context),
+              if (time == null && openMedications != null)
+                TextActionButton(
+                  text: 'View all medications',
+                  onPressed: () {
+                    Navigator.pop(context);
+                    openMedications();
+                  },
+                ),
+            ],
           ),
-          const SizedBox(height: AppSpace.s2),
-          if (_dose.phaseAt(widget.now) == DosePhase.later)
-            Text(_aheadOfTime(context), style: textTheme.bodyLarge)
-          else
-            MetadataLine(_facts(context), style: textTheme.bodyLarge),
-          if (_isGroup) ...[
-            const SizedBox(height: AppSpace.s3),
-            for (final dose in widget.doses)
-              _DoseCheck(
-                dose: dose,
-                isSelected: _selected.contains(dose),
-                onChanged: (selected) => setState(
-                  () => selected ? _selected.add(dose) : _selected.remove(dose),
-                ),
-              ),
-          ],
-          SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
-          if (_selected.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.s3),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  'Select at least one medication.',
-                  style: textTheme.bodyLarge,
-                ),
-              ),
-            )
-          else if (time != null)
-            ..._timeForm(context, time)
-          else
-            ..._answers(context),
-          if (time == null && openMedications != null)
-            TextActionButton(
-              text: 'View all medications',
-              onPressed: () {
-                Navigator.pop(context);
-                openMedications();
-              },
-            ),
-        ],
+        ),
       ),
     );
   }

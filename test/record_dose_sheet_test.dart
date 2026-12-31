@@ -274,4 +274,26 @@ void main() {
     }
     handle.dispose();
   });
+
+  testWidgets('the name and the way out stay in view with the largest text', (
+    tester,
+  ) async {
+    addMedication('a', 'Carbidopa', details: '1 capsule');
+    await pumpOnPhone(
+      tester,
+      const MedicationDetailScreen(scheduleId: 'a'),
+      size: smallPhone,
+      textScale: largestText,
+    );
+    await tester.pumpAndSettle();
+    final options = find.text('Taken earlier or skipped');
+    await tester.ensureVisible(options);
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, options);
+    await tester.ensureVisible(find.text('Mark as skipped'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as skipped').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Close').hitTestable(), findsOneWidget);
+    expect(find.text('1 capsule').hitTestable(), findsOneWidget);
+  });
 }

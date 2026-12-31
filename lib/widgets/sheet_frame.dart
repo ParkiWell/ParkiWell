@@ -16,6 +16,9 @@ import 'liquid_glass.dart' show DockGround, GlassIconButton;
 /// it had without the keyboard and scrolls as a whole.
 class SheetFrame extends StatelessWidget {
   final String title;
+
+  /// See [SheetTitle.detail].
+  final String? detail;
   final String? description;
   final Widget child;
   final Widget? action;
@@ -27,6 +30,7 @@ class SheetFrame extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
+    this.detail,
     this.description,
     this.action,
     this.showsClose = true,
@@ -49,7 +53,7 @@ class SheetFrame extends StatelessWidget {
         SizedBox(height: showsClose ? AppSpace.s4 : AppSpace.s6),
         MediaQuery.withClampedTextScaling(
           maxScaleFactor: 2,
-          child: SheetTitle(title, showsClose: showsClose),
+          child: SheetTitle(title, detail: detail, showsClose: showsClose),
         ),
         if (description != null) ...[
           const SizedBox(height: AppSpace.s2),
