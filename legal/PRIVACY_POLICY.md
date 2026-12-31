@@ -4,7 +4,7 @@ Effective: December 29, 2026. Last updated: December 30, 2026.
 
 ## 1. About this policy
 
-This Privacy Policy explains what information the ParkiWell app and the parkiwell.com website handle, why, who receives it, and what you can do about it. ParkiWell, based in California, is responsible for this information ("ParkiWell," "we," "us," or "our"). For privacy questions and requests, write to jcscen@gmail.com.
+This Privacy Policy explains what information the ParkiWell app and the parkiwell.com website handle, why, who receives it, and what you can do about it. ParkiWell, based in California, is responsible for this information ("ParkiWell," "we," "us," or "our"). For privacy questions and requests, write to support@parkiwell.com.
 
 If you live in Washington or Nevada, or your health data is collected there, a separate policy describes your rights: the [Washington Consumer Health Data Privacy Policy](WASHINGTON_HEALTH_DATA_POLICY.md) and the [Nevada Consumer Health Data Privacy Policy](NEVADA_HEALTH_DATA_POLICY.md).
 
@@ -131,7 +131,7 @@ In the app, you can:
 - change or refuse camera, microphone, photo, and notification access in your device settings
 - delete your account in Profile, under "Account"
 
-Wherever you live in the United States, you can also write to jcscen@gmail.com to:
+Wherever you live in the United States, you can also write to support@parkiwell.com to:
 
 - ask whether we have personal information about you, and get a copy
 - correct or delete it
@@ -177,4 +177,4 @@ We will change the date at the top when we update this policy. If a change is ma
 ## 16. Contact
 
 ParkiWell, California, United States
-Email: jcscen@gmail.com
+Email: support@parkiwell.com
