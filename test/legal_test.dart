@@ -43,7 +43,10 @@ void main() {
 
       test('${type.title} is complete', () {
         expect(source, startsWith('# ${type.title}\n'));
-        expect(source, contains('December 29, 2026'));
+        expect(
+          source,
+          contains('Effective and last updated: December 31, 2026.'),
+        );
         expect(source, contains(legalContactEmail));
         expect(source, isNot(contains('Jesse')));
         // Text that still waits for a fact must not ship.
@@ -82,7 +85,7 @@ void main() {
     });
 
     test('the version matches the date of the documents', () {
-      expect(LegalAcceptance.version, '2026-12-29');
+      expect(LegalAcceptance.version, '2026-12-31');
     });
 
     test('a line becomes a block with its links and bold parts', () {
@@ -216,6 +219,17 @@ void main() {
         'ai_summary_consent_at': given.toIso8601String(),
       });
       expect(acceptance.has(LegalConsent.aiSummary), isFalse);
+    });
+
+    // An app that was not updated can only have an earlier consent.
+    test('the AI summary function asks for the version of the app', () {
+      final handler = File(
+        'supabase/functions/motion_summary/handler.ts',
+      ).readAsStringSync();
+      expect(
+        handler,
+        contains('consentVersion = "${LegalAcceptance.version}"'),
+      );
     });
 
     test('an older version or a damaged record asks again', () async {

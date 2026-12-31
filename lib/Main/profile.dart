@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/goal_editor_sheet.dart';
+import '../legal/legal_acceptance.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
 import '../motion_coach/motion_coach_preferences.dart';
+import '../motion_coach/motion_session_history.dart';
 import '../profile/care_focus_view.dart';
 import '../profile/profile_sections.dart';
 import '../services/auth_message.dart';
@@ -281,7 +283,11 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
                 value: _shown.appearance.label,
                 onTap: () => _open(const AppearancePage()),
               ),
-              if (motionCoachAvailable)
+              // The page also withdraws the consent and stops the backup of the
+              // results, which has to work while Motion Coach is switched off.
+              if (motionCoachAvailable ||
+                  LegalAcceptance.shared.has(LegalConsent.motionCoach) ||
+                  MotionSessionHistory.shared.entries.isNotEmpty)
                 ValueRow(
                   title: 'Motion Coach',
                   value: 'Spoken feedback ${_shown.speaks ? 'on' : 'off'}',

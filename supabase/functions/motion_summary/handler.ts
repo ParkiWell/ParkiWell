@@ -51,8 +51,14 @@ export type SummaryDependencies = {
   isConfigured: boolean;
 };
 
+/// The oldest version of the consent that still covers what is sent to the
+/// model. It is the date in `LegalAcceptance.version` of the app, and an app that
+/// was not updated can only give an earlier one.
+export const consentVersion = "2026-12-31";
+
 function hasConsent(caller: Caller): boolean {
-  return Boolean(caller.user_metadata?.consent?.ai_summary_consent_version);
+  const given = caller.user_metadata?.consent?.ai_summary_consent_version;
+  return typeof given === "string" && given >= consentVersion;
 }
 
 export async function handleSummaryRequest(

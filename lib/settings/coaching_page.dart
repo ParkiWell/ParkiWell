@@ -41,16 +41,23 @@ class _CoachingPageState extends State<CoachingPage> {
             'earlier result.',
         details: const [
           DialogList('Sent for each summary:', [
-            'Your scores for the session',
-            'The number of exercises and repetitions',
-            'Your previous score for the same routine',
+            'Your match scores, with the previous one for the same routine',
+            'Your scores for range of motion, pace, smoothness, and left and '
+                'right sides in each exercise',
+            'The number of exercises, how many were measured, and your '
+                'planned and completed repetitions',
             "The fact that ParkiWell is an app for people with Parkinson's "
                 'disease',
           ]),
-          DialogList('Not sent:', ['Your name, images, and video']),
+          DialogList('Not sent:', [
+            'Your name, email address, images, and video',
+          ]),
           Text(
-            'AI can make mistakes, and the summary is not medical advice. You '
-            'can turn this off here at any time.',
+            'Each summary is stored with its result in your account. Anthropic '
+            'can keep the data that it receives for a limited time.\n\n'
+            'You can turn this off here at any time. That does not delete '
+            'earlier summaries. AI can make mistakes, and a summary is not '
+            'medical advice.',
           ),
         ],
         primary: const DialogChoice('Allow', true),
@@ -134,8 +141,9 @@ class _CoachingPageState extends State<CoachingPage> {
                     SwitchRow(
                       title: 'Back up Motion Coach results',
                       subtitle:
-                          'Stores scores, repetition counts, joint angles, '
-                          'timing, and feedback in your account.',
+                          'Stores your scores, repetition counts, joint '
+                          'angles, timing, feedback, and other details of each '
+                          'exercise in your account.',
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),
@@ -166,8 +174,8 @@ class _CoachingPageState extends State<CoachingPage> {
                   GroupedRow(
                     title: 'Sent to Google',
                     subtitle:
-                        'Performance and usage data from Google MediaPipe, the '
-                        'software that estimates body position.',
+                        'Performance, usage, and device data from Google '
+                        'MediaPipe, the software that estimates body position.',
                   ),
                 ],
               ),

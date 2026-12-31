@@ -536,8 +536,6 @@ class AccountLifecycle {
   /// device did not receive a complete copy of the records.
   bool accountCopyFailed = false;
 
-  /// Withdraws the consent to store health data in an account.
-  ///
   /// How many old Motion Coach results made the last [stopOnlineStorage] stop,
   /// because this device has no room for them. The person can then choose to go
   /// on without them.

@@ -56,10 +56,9 @@ hide medication names on the lock screen.
 ### Symptoms
 
 Log one or several symptoms at once, including symptoms that you add yourself. You
-can rate the severity of each one and add a note. Trends show one symptom at a
-time, with the number of entries and the most frequent rating for the selected
-period and the period before it. The app does not draw medical conclusions from
-them.
+can rate the severity of each one and add a note. Trends show how often you logged
+each symptom and how its severity varied, for the selected period and the one
+before it. The app does not draw medical conclusions from them.
 
 ### Motion Coach
 
@@ -101,17 +100,18 @@ optional and needs an account. Resources are open to everyone.
   to it. Row-level security limits them to that account.
 - **Backup file and health summary:** you can export all records to a file and
   restore them later. Restoring a file adds missing records without replacing the
-  ones you already have. You can also save, share, or print a health summary as a PDF, or as a CSV file for a
-  spreadsheet, with the period and the records that you choose. None of these
-  files is encrypted.
+  ones you already have. You can also save, share, or print a health summary as a
+  PDF, or export it as a CSV file for a spreadsheet, with the period and the
+  records that you choose. None of these files is encrypted.
 - **Camera:** images and body positions are processed on the device and
   discarded. The recording of an exercise is deleted when its report closes.
 - **Other companies:** ParkiWell shows no ads, contains no advertising or
   analytics SDKs, and does not sell data. Practice videos play through YouTube.
-  Motion Coach's body position software sends usage data to Google, never images
-  or video. AI session summaries are off by default and send scores and counts
-  to Anthropic.
-- **Deletion:** you can delete your account and all records in the app.
+  Motion Coach's body position software sends performance, usage, and device data
+  to Google, never images or video. AI session summaries are off by default and
+  send scores and counts to Anthropic.
+- **Deletion:** you can delete your account and all records in the app, or delete
+  the account and keep the records on your device.
 
 Read the full [Privacy Policy](https://parkiwell.com/privacy) and
 [Terms of Service](https://parkiwell.com/terms), or visit

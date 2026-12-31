@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
@@ -84,8 +85,8 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                 'Scores, repetition counts, joint angles, timing, '
                 'and written feedback are stored on your device.',
             more:
-                "If you're signed in and result backup is on, "
-                "they're also backed up to your account.",
+                "If you're signed in, they're also backed up to your "
+                'account. This backup is on until you turn it off.',
           ),
           const _Fact(
             icon: AppIcons.settings,
@@ -100,7 +101,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
           ),
           // The agreement is about this fact, so it follows directly
           // and all of the text has the same weight.
-          const _Fact(
+          _Fact(
             icon: AppIcons.info,
             title: 'Technical data sent to Google',
             main:
@@ -108,10 +109,12 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                 'positions. Motion Coach estimates your body position '
                 'with Google MediaPipe, software that runs on your '
                 'device.\n\n'
-                'Google receives technical data about this software: '
-                'how often and how fast it runs, which app uses it, '
-                'and your system version. The software may also '
-                'contact Google for updates.\n\n'
+                'Google receives technical data about this software: how '
+                'often and how fast it runs, its errors, the type of media it '
+                'processes, the app that uses it, and the version of your '
+                'operating system. The software may also contact Google for '
+                'updates.\n\n'
+                '${defaultTargetPlatform == TargetPlatform.android ? _androidData : ''}'
                 'Google uses this data to measure performance and '
                 'usage, to fix, maintain, and improve its software, '
                 'and to detect misuse.',
@@ -135,6 +138,13 @@ class _ConsentSheetState extends State<_ConsentSheet> {
     );
   }
 }
+
+/// What the Android version of the software sends in addition. The privacy
+/// policy lists the same data, so change both together.
+const String _androidData =
+    "Google also receives your device's manufacturer, model, and hardware "
+    'details, the build of its system software, your language, country, and '
+    'time zone, and your mobile network and type of connection.\n\n';
 
 class _Fact extends StatelessWidget {
   const _Fact({

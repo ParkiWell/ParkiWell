@@ -303,7 +303,7 @@ before you change a sentence that depends on them.
 | Session player recording | Stays on the device and is deleted when the page closes. |
 | Motion Coach results | Scores, repetition counts, joint angles, timing, and feedback are stored on the device. They are backed up only when someone is signed in, has given consent, and result backup is on. |
 | Google MediaPipe | Runs on the device. Sends software performance and usage data to Google and can contact it for updates. Never sends images, video, or body positions. |
-| AI session summary | Off by default. Sends the scores, the number of exercises and repetitions, and the previous score of a backed-up routine to Anthropic, never a name, image, or video. Each sentence is checked against the measurements, and the app shows its own text when one does not match. |
+| AI session summary | Off by default. Sends the match score and the previous one for the same routine, the scores for range, pace, smoothness, and sides, and the number of exercises and repetitions of a backed-up routine to Anthropic, never a name, email address, image, or video. Each sentence is checked against the measurements, and the app shows its own text when one does not match. |
 | YouTube | Session videos are embedded from YouTube, which may collect data when a video loads. |
 | Ads, analytics, crash reporting | None. Because of MediaPipe and YouTube, do not write "no tracking" or "nothing leaves your device". |
 
