@@ -108,7 +108,7 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
             // view.
             const SizedBox(height: AppSpace.s6),
             Text(
-              '$exerciseCountRule For no goal, choose zero.',
+              exerciseCountRule,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],

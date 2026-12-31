@@ -48,11 +48,10 @@ void main() {
 
   testWidgets('the goals come before their explanation', (tester) async {
     await openEditor(tester);
-    final text = tester.getRect(find.textContaining(exerciseCountRule));
+    final text = tester.getRect(find.text(exerciseCountRule));
     for (final button in ['More movement sessions', 'More speech sessions']) {
       expect(tester.getRect(find.byTooltip(button)).bottom, lessThan(text.top));
     }
-    expect(find.textContaining('For no goal, choose zero.'), findsOneWidget);
   });
 
   testWidgets('zero is no goal', (tester) async {

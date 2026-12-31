@@ -20,7 +20,7 @@ class PracticeLog {
     ],
     "fJXCDDZJLDg": [
       "Introduction to LSVT LOUD",
-      "An overview of LSVT LOUD that introduces its daily voice exercises.",
+      "An overview of LSVT LOUD, a voice program for people with Parkinson's, and its daily exercises.",
       "",
       "Source: LSVT Global (YouTube)",
     ],
@@ -44,13 +44,13 @@ class PracticeLog {
     ],
     "RmWOwGvyVZI": [
       "LSVT BIG & LOUD Combined",
-      "Voice exercises from LSVT LOUD and movement exercises from LSVT BIG in one session.",
+      "One session with voice exercises from LSVT LOUD and movement exercises from LSVT BIG, two programs for people with Parkinson's.",
       "15:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
     "L8bkqvf6TRs": [
       "LSVT LOUD Vocal Therapy",
-      "A voice session that focuses on loudness, breath support, and clear speech.",
+      "A session of LSVT LOUD, a voice program for people with Parkinson's. It focuses on loudness, breath support, and clear speech.",
       "22:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -96,13 +96,13 @@ class PracticeLog {
     ],
     "HHtgtNmBivo": [
       "Chair Workout for Balance",
-      "A chair workout that focuses on balance and mobility.",
+      "A chair workout for balance and mobility.",
       "35:00",
       "Source: Power for Parkinson's (YouTube)",
     ],
     "4wB43bbSdm8": [
       "Seated Workout",
-      "A seated movement session that focuses on coordination.",
+      "A seated workout focused on coordination.",
       "12:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -126,7 +126,7 @@ class PracticeLog {
     ],
     "4qAbME5b7y0": [
       "PWR!Moves Flow",
-      "A flowing PWR!Moves session that focuses on posture and changes of position.",
+      "A flowing PWR!Moves session focused on posture and changing positions.",
       "20:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -138,7 +138,7 @@ class PracticeLog {
     ],
     "eFhjqxZ5UkY": [
       "PWR Moves Class",
-      "A movement class for all levels that focuses on range of motion, agility, and coordination.",
+      "A movement class for all levels, focused on range of motion, agility, and coordination.",
       "44:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -150,13 +150,13 @@ class PracticeLog {
     ],
     "zIFtb-R24Ec": [
       "Strong & Steady",
-      "A class that focuses on stability and controlled movement.",
+      "A class focused on stability and controlled movement.",
       "20:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
     "pgtGOgVIhqc": [
       "LSVT BIG Movements",
-      "An introduction to LSVT BIG, a program that practices larger movements.",
+      "An introduction to LSVT BIG, a program for practicing larger movements.",
       "24:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],

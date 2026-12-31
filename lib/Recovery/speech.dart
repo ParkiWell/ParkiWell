@@ -18,8 +18,7 @@ class SpeechScreen extends StatelessWidget {
       guideBody:
           'Guided sessions for voice strength, articulation, pace, and '
           'clarity. Use a comfortable voice, take breaks when you need them, '
-          'and replay any section. When you finish a session, mark it as '
-          'complete to add it to your history.',
+          'and replay any section.',
       catalog: singleton.speeches,
       sessionCountForVideo: singleton.speechSessionCountForVideo,
     );
