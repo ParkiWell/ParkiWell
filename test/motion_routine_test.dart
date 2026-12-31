@@ -883,6 +883,41 @@ void main() {
       expect(speaker.spoken.last, 'Reach forward');
     });
 
+    testWidgets('the count stays with the exercise that it belongs to', (
+      tester,
+    ) async {
+      await open(tester, _routine(<_Step>[(_armRaise, 2), (_forwardReach, 3)]));
+      final Finder count = find.textContaining('of 2 repetitions');
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+
+      // Someone who goes on with the same exercise sees how far they are.
+      await press(tester, 'Skip');
+      await press(tester, 'Continue exercise');
+      body.wait(5);
+      await tester.pump();
+      expect(find.text('1 of 2 repetitions'), findsOneWidget);
+      body.settle();
+      await tester.pump();
+      expect(find.textContaining('1 of 2 repetitions.'), findsOneWidget);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(find.text('Rest'), findsOneWidget);
+
+      // The next exercise begins with its own name.
+      await press(tester, "I'm ready");
+      body.wait(5);
+      await tester.pump();
+      expect(find.text('Forward reaches'), findsOneWidget);
+      expect(count, findsNothing);
+      body.settle();
+      await tester.pump();
+      expect(find.text('You can also tap Start.'), findsOneWidget);
+      expect(count, findsNothing);
+    });
+
     testWidgets('a rest goes on without the camera', (tester) async {
       await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
