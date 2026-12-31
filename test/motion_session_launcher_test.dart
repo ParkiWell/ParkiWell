@@ -83,7 +83,7 @@ void main() {
       'No video is recorded during routines',
       'and written feedback are stored on your device',
       "If you're signed in and result backup is on",
-      "the app's identifier, and your system version",
+      'which app uses it, and your system version',
       'may also contact Google for updates',
       'to measure performance and usage',
       'to detect misuse',

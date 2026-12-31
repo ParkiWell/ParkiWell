@@ -304,7 +304,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                 ),
               if (_exercise.isMeasurable) ...[
                 MotionDisclosure.titled(
-                  'What Motion Coach measures',
+                  'What Motion Coach measures and keeps',
                   child: _measured(context),
                 ),
                 GroupedRow(
@@ -335,6 +335,13 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _BulletList(_measures),
+        const SizedBox(height: AppSpace.s3),
+        Text(
+          'Motion Coach processes the camera images on your device, then '
+          'discards them. It also records a temporary video for your report, '
+          'and deletes the video when you close the report.',
+          style: text.bodyMedium,
+        ),
         if (hasMeasuredReference(_exercise.exerciseId)) ...[
           const SizedBox(height: AppSpace.s3),
           Text(

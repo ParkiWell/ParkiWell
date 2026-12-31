@@ -105,12 +105,13 @@ class _ConsentSheetState extends State<_ConsentSheet> {
             title: 'Technical data sent to Google',
             main:
                 'Google does not receive images, video, or body '
-                'positions. Its software, Google MediaPipe, '
-                'estimates your body position on your device.\n\n'
+                'positions. Motion Coach estimates your body position '
+                'with Google MediaPipe, software that runs on your '
+                'device.\n\n'
                 'Google receives technical data about this software: '
-                "how often and how fast it runs, the app's "
-                'identifier, and your system version. The software '
-                'may also contact Google for updates.\n\n'
+                'how often and how fast it runs, which app uses it, '
+                'and your system version. The software may also '
+                'contact Google for updates.\n\n'
                 'Google uses this data to measure performance and '
                 'usage, to fix, maintain, and improve its software, '
                 'and to detect misuse.',

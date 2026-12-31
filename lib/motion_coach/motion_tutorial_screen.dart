@@ -573,8 +573,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         'arm raise, and take a break.\n\n'
         'Sit in a stable chair with room to raise your arms. '
         '$motionStopAdvice\n\n'
-        "No video is recorded. The instructor uses weights. You don't need "
-        'them.',
+        "The tutorial doesn't record video. The instructor uses weights. You "
+        "don't need them.",
     actions: <Widget>[
       if (motionCoachAvailable)
         MotionCapsuleButton(

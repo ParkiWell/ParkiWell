@@ -72,7 +72,7 @@ class _SetupRecordsVaultState extends State<SetupRecordsVault>
     final records = [
       (AppIcons.medication, colors.primary, 'Levodopa', 'Taken'),
       (AppIcons.symptom, colors.speech, 'Tremor', 'Mild'),
-      (AppIcons.motionCoach, colors.movement, 'Arm raises', '8 reps'),
+      (AppIcons.motionCoach, colors.movement, 'Arm raises', 'Done'),
     ];
     final still = MediaQuery.disableAnimationsOf(context);
 

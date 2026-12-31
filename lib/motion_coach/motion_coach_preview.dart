@@ -178,7 +178,7 @@ class _CountBadge extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  count == 1 ? 'rep counted' : 'reps counted',
+                  count == 1 ? 'repetition' : 'repetitions',
                   textScaler: TextScaler.noScaling,
                   style: const TextStyle(
                     fontSize: 16,

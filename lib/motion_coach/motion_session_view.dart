@@ -4,6 +4,7 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
+import 'figure/figure_timing.dart';
 import 'figure/motion_figure.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
@@ -329,6 +330,11 @@ class MotionSessionView extends StatelessWidget {
 
   String get _startLabel => _continues ? 'Continue' : 'Start';
 
+  /// The repetitions from before a break, such as "2 of 5 repetitions".
+  String? get _progress => controller.completedRepetitions > 0
+      ? countOf(controller.completedRepetitions, controller.targetRepetitions)
+      : null;
+
   // The words.
 
   MotionMessage get _message {
@@ -409,7 +415,7 @@ class MotionSessionView extends StatelessWidget {
       );
     }
     return MotionStatus(
-      title: facts.isAway ? 'Paused' : exercise.shortTitle,
+      title: facts.isAway ? 'Paused' : _progress ?? exercise.shortTitle,
       body: facts.startsWhenPlaced
           ? SessionLines.startsWhenPlaced
           : framingHelp(controller) ??
@@ -446,9 +452,12 @@ class MotionSessionView extends StatelessWidget {
           ? motionStopAdvice
           : facts.secondsLeft != null
           ? 'Tap "Not yet" if you need more time.'
-          : controller.seesHands
-          ? 'You can also tap $_startLabel.'
-          : null,
+          : _progress == null && !controller.seesHands
+          ? null
+          : <String>[
+              if (_progress case final String done) '$done.',
+              if (controller.seesHands) 'You can also tap $_startLabel.',
+            ].join(' '),
     );
   }
 
@@ -456,8 +465,9 @@ class MotionSessionView extends StatelessWidget {
     MotionSessionStage.ready
         when facts.secondsLeft == null && controller.seesHands =>
       MotionFigure.handSign(exercise: exercise),
-    MotionSessionStage.placing ||
-    MotionSessionStage.ready => MotionFigure.still(exercise: exercise),
+    // Nobody has to move yet, so the figure waits in the starting position.
+    MotionSessionStage.placing || MotionSessionStage.ready =>
+      MotionFigure.still(exercise: exercise, at: FigureMoment.start),
     MotionSessionStage.countdown => MotionPhaseFigure(
       exercise: exercise,
       phase: FigurePhase.comingBack,
