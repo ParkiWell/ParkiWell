@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
+import 'canvas_rows.dart' show RowChevron;
 
 /// One guided video of a list: its picture, its title, and what helps a person
 /// choose it. The whole row opens the video.
@@ -42,7 +43,19 @@ class RecoveryLessonCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        WholeWordText(session.title, style: textTheme.titleSmall),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: WholeWordText(session.title, style: textTheme.titleSmall),
+            ),
+            // The picture of a video says the same at ordinary sizes.
+            if (large) ...[
+              const SizedBox(width: AppSpace.s2),
+              const RowChevron(),
+            ],
+          ],
+        ),
         const SizedBox(height: AppSpace.hair),
         // Without the picture, the glyph says that the row is a video.
         if (large)
@@ -93,7 +106,18 @@ class RecoveryLessonCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
               // Large text needs the width of the picture.
               child: large
-                  ? words
+                  ? DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: colors.divider),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpace.s4),
+                        child: words,
+                      ),
+                    )
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

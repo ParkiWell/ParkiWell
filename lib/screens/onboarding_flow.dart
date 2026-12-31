@@ -481,6 +481,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           child: ModernButton(
             text: 'I already have an account',
             isOutlined: true,
+            prefersOneLine: true,
             onPressed: () => _openAccount(signIn: true),
           ),
         ),

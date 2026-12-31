@@ -303,7 +303,7 @@ class _MedicationCardState extends State<MedicationCard> {
           : count > 0
           ? _SilkFooter(
               text: '${counted(count, 'more dose')} to record',
-              onUndo: null,
+              onOpen: widget.onOpen,
             )
           : null,
     );
@@ -386,10 +386,13 @@ class _QuestionAndFooter extends StatelessWidget {
 /// The last line of the silk: how many doses follow, or the answer before this
 /// one with the way back.
 class _SilkFooter extends StatelessWidget {
-  const _SilkFooter({required this.text, required this.onUndo});
+  const _SilkFooter({required this.text, this.onUndo, this.onOpen});
 
   final String text;
   final VoidCallback? onUndo;
+
+  /// Opens the doses that [text] counts.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -412,9 +415,24 @@ class _SilkFooter extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.only(top: AppSpace.s2),
             child: onUndo == null
-                ? Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: words,
+                ? MergeSemantics(
+                    child: Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: onOpen,
+                        child: Row(
+                          children: [
+                            Expanded(child: words),
+                            const SizedBox(width: AppSpace.s2),
+                            Icon(
+                              AppIcons.forward,
+                              size: scaledIconSize(context, 18),
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   )
                 : AdaptiveRow(
                     trailing: TextActionButton(

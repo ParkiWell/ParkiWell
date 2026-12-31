@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/theme/app_icons.dart';
@@ -54,8 +56,7 @@ void main() {
   }
 
   testWidgets(
-    'a selected choice has a tint, a strong edge, a check, and a bold '
-    'label in every form',
+    'a selected pill is filled, and a larger choice has a tint and a check',
     (tester) async {
       for (final MapEntry(key: name, value: form) in forms.entries) {
         for (final (dark, contrast, colors) in [
@@ -87,15 +88,65 @@ void main() {
           await show(tester, form(true), dark: dark, highContrast: contrast);
           final edge = (look().border! as Border).top;
           expect((edge.color, edge.width), (colors.primary, 2.0), reason: name);
-          expect(look().color, isNot(colors.surface));
-          expect(look().color, isNot(colors.primary), reason: 'not a button');
           expect(label()?.fontWeight, FontWeight.w700, reason: name);
-          expect(label()?.color, colors.onPrimaryTint, reason: name);
-          expect(hasCheck(), isTrue, reason: name);
+          final isPill = const ['tile', 'pill'].contains(name);
+          expect(hasCheck(), !isPill, reason: name);
+          if (isPill) {
+            expect(look().color, colors.primary);
+            expect(label()?.color, colors.textOnPrimary, reason: name);
+            // Without a check, the fill alone has to show in shades of gray.
+            final (a, b) = (
+              colors.primary.computeLuminance(),
+              colors.surface.computeLuminance(),
+            );
+            expect(
+              (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05),
+              greaterThan(4.5),
+            );
+          } else {
+            expect(look().color, isNot(colors.surface));
+            expect(look().color, isNot(colors.primary), reason: 'not a pill');
+            expect(label()?.color, colors.onPrimaryTint, reason: name);
+          }
         }
       }
     },
   );
+
+  testWidgets('short words keep two columns at the largest text size', (
+    tester,
+  ) async {
+    Future<double> columnsOf(List<String> words) async {
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: ChoiceGrid(
+              columns: 3,
+              minCellWidth: 100,
+              children: [
+                for (final word in words)
+                  ChoiceTile(label: word, selected: false, onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+        size: smallPhone,
+        textScale: 3.12,
+      );
+      expect(tester.takeException(), isNull);
+      final tops = {
+        for (final word in words) tester.getRect(find.text(word)).center.dy,
+      };
+      return words.length / tops.length;
+    }
+
+    expect(await columnsOf(['Tremor', 'Slowness']), 2);
+    expect(await columnsOf(['10 min', '20 min']), 2);
+    // A label of two words does not break to fit into half the width.
+    expect(await columnsOf(['Walk', 'Exercise class']), 1);
+  });
 
   testWidgets('a tile and a row keep their size when they are selected', (
     tester,

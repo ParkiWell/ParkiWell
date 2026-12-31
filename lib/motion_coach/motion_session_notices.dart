@@ -6,6 +6,7 @@ import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/step_list.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_session_panel.dart';
@@ -101,6 +102,9 @@ class _ChoiceSheet<T> extends StatelessWidget {
                         onPressed: () =>
                             Navigator.of(context).pop(choice.value),
                       ),
+                      // The pinned answer is right below this list, and a finger
+                      // that shakes must not reach this one by mistake.
+                      if (pinsFirst) const SizedBox(height: AppSpace.target),
                     ],
                 ],
               ),
@@ -119,16 +123,23 @@ class _ChoiceSheet<T> extends StatelessWidget {
   }
 }
 
-/// A title and one explanation on a dark ground.
+/// A title with an explanation, short points, or both on a dark ground.
 class MotionNotice extends StatelessWidget {
-  const MotionNotice({super.key, required this.title, required this.body});
+  const MotionNotice({
+    super.key,
+    required this.title,
+    this.body,
+    this.points = const <Fact>[],
+  });
 
   final String title;
-  final String body;
+  final String? body;
+  final List<Fact> points;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme theme = Theme.of(context).textTheme;
+    final Color words = Colors.white.withValues(alpha: 0.9);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,13 +152,14 @@ class MotionNotice extends StatelessWidget {
             style: theme.headlineMedium!.copyWith(color: Colors.white),
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          body,
-          style: theme.bodyLarge!.copyWith(
-            color: Colors.white.withValues(alpha: 0.9),
-          ),
-        ),
+        if (body case final String body) ...<Widget>[
+          const SizedBox(height: 12),
+          Text(body, style: theme.bodyLarge!.copyWith(color: words)),
+        ],
+        if (points.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 16),
+          IconLines(points, color: motionFollow, textColor: words),
+        ],
       ],
     );
   }
@@ -277,15 +289,16 @@ class MotionStillPage extends StatelessWidget {
   }
 }
 
-/// A picture, a title, and one explanation, such as a problem with the camera.
+/// A picture above a [MotionNotice], such as a problem with the camera.
 class MotionNoticePage extends StatelessWidget {
   const MotionNoticePage({
     super.key,
     required this.onClose,
     required this.picture,
     required this.title,
-    required this.body,
     required this.actions,
+    this.body,
+    this.points = const <Fact>[],
   });
 
   final VoidCallback onClose;
@@ -293,7 +306,8 @@ class MotionNoticePage extends StatelessWidget {
   /// Stands above the text and gives way to large text.
   final Widget picture;
   final String title;
-  final String body;
+  final String? body;
+  final List<Fact> points;
   final List<Widget> actions;
 
   @override
@@ -311,7 +325,7 @@ class MotionNoticePage extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
-        MotionNotice(title: title, body: body),
+        MotionNotice(title: title, body: body, points: points),
       ],
     );
   }
@@ -359,12 +373,11 @@ Future<MotionExit?> askHowToLeave(
   title: 'End this session?',
   body: switch ((repetitions > 0, isRecorded)) {
     (true, true) =>
-      "You've completed ${counted(repetitions, 'repetition')}. You can view your "
-          'results now. If you discard the session, its results and recording '
-          'will be deleted.',
+      "You've completed ${counted(repetitions, 'repetition')}. Discarding the "
+          'session deletes its results and recording.',
     (true, false) =>
-      "You've completed ${counted(repetitions, 'repetition')}. You can save your "
-          'results or discard the session.',
+      "You've completed ${counted(repetitions, 'repetition')}. Discarding the "
+          'session deletes its results.',
     (false, true) =>
       "Motion Coach hasn't counted any repetitions yet. If you end the "
           'session, the recording will be deleted.',

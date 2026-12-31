@@ -32,7 +32,6 @@ class SymptomShortcuts extends StatelessWidget {
     builder: (context, _) => ChoiceGrid(
       columns: 3,
       minCellWidth: 100,
-      pairedLabels: [..._names(), _more],
       children: [
         for (final symptom in _names())
           ChoiceTile(

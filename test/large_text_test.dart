@@ -216,12 +216,10 @@ void main() {
           reason: 'at $scale, $width points wide',
         );
         if (scale > 3) {
-          // The smallest phone has room for one and a half times the ordinary
-          // size, and the usual one for almost twice.
-          expect(
-            paragraph.textScaler.scale(10),
-            greaterThan(width < 400 ? 15 : 19),
-          );
+          // The smallest phone has room for the number alone, and the usual one
+          // for the word "Call" before it.
+          expect(paragraph.textScaler.scale(10), greaterThan(15));
+          expect(paragraph.text.toPlainText().contains('Call'), width > 400);
         }
       }
     }
@@ -341,8 +339,9 @@ void main() {
       expect(large.left, greaterThanOrEqualTo(0));
       expect(large.right, lessThanOrEqualTo(320));
       expect(
-        large.top,
-        greaterThanOrEqualTo(tester.getRect(find.byTooltip('Back')).bottom),
+        large.left,
+        greaterThanOrEqualTo(tester.getRect(find.byTooltip('Back')).right),
+        reason: 'a title of two lines stands beside the button',
       );
       expect(
         tester.getTopLeft(find.text('First line')).dy,

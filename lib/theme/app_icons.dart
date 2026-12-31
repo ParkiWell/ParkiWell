@@ -61,6 +61,8 @@ class AppIcons {
   static const seated = Icons.chair_alt_outlined;
   static const standing = Icons.accessibility_new_rounded;
   static const support = Icons.back_hand_outlined;
+  static const raiseHand = CupertinoIcons.hand_raised;
+  static const weights = Icons.fitness_center_rounded;
   static const comfort = CupertinoIcons.smiley;
   static const inView = CupertinoIcons.viewfinder;
   static const range = CupertinoIcons.arrow_up_down;
@@ -78,6 +80,7 @@ class AppIcons {
   // Media.
   static const camera = CupertinoIcons.camera;
   static const video = CupertinoIcons.videocam;
+  static const videoOff = Icons.videocam_off_outlined;
   static const photoLibrary = CupertinoIcons.photo_on_rectangle;
   static const sound = CupertinoIcons.speaker_2;
   static const soundOff = CupertinoIcons.speaker_slash;

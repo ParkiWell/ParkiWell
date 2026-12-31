@@ -278,17 +278,6 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
               onChanged: (index) => setState(() => _showsRoutines = index == 1),
             ),
             const SizedBox(height: AppSpace.tight),
-            Text(
-              _showsRoutines
-                  ? 'A routine has several exercises with rest breaks in '
-                        'between. Motion Coach follows your movements but '
-                        "doesn't record a video."
-                  : 'With the camera, Motion Coach records a video on your '
-                        'device for your report and deletes it when you close '
-                        'the report.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.tight),
             // The two lists have different rows in one place.
             SettleTouches(
               trigger: _showsRoutines,
@@ -348,6 +337,17 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                   ],
                 ],
               ),
+            ),
+            const SizedBox(height: AppSpace.tight),
+            Text(
+              _showsRoutines
+                  ? 'A routine has several exercises with rest breaks in '
+                        'between. Motion Coach follows your movements but '
+                        "doesn't record a video."
+                  : 'With the camera, Motion Coach records a video on your '
+                        'device for your report and deletes it when you close '
+                        'the report.',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.section),
             GroupedSection(
@@ -447,6 +447,7 @@ class _SuggestedExercise extends StatelessWidget {
                 const SizedBox(height: AppSpace.s4),
                 ModernButton(
                   text: available ? 'Start with the camera' : 'View exercise',
+                  prefersOneLine: true,
                   backgroundColor: Colors.white,
                   textColor: SilkPalette.card.deep,
                   onPressed: available ? onStart : onOpen,
@@ -624,9 +625,18 @@ class _HomeRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleSmall,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          // The facts below have the whole width.
+                          if (onTap != null && usesLargeText(context))
+                            const RowChevron(),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       FactsLine(facts),

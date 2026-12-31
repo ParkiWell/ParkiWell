@@ -78,12 +78,6 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
           : SettingsScroll(
               children: [
                 GroupedSection(
-                  footer:
-                      'This applies to new posts and comments. Existing ones '
-                      'will keep their original display name.\n\n'
-                      "Using an alias doesn't guarantee anonymity. Your posts "
-                      'remain linked to your account, and what you share may '
-                      'reveal your identity.',
                   children: [
                     SwitchRow(
                       title: 'Show my real name',
@@ -110,6 +104,23 @@ class _CommunityPrivacyPageState extends State<CommunityPrivacyPage> {
                   duration: still
                       ? Duration.zero
                       : const Duration(milliseconds: 240),
+                ),
+                const SizedBox(height: AppSpace.section),
+                const GroupedSection(
+                  header: 'Good to know',
+                  children: [
+                    GroupedRow(
+                      title: 'Changes apply only to new posts and comments',
+                      subtitle:
+                          'Earlier ones keep the name you posted them under.',
+                    ),
+                    GroupedRow(
+                      title: "An alias doesn't make you anonymous",
+                      subtitle:
+                          'Your posts stay linked to your account, and what '
+                          'you share may reveal your identity.',
+                    ),
+                  ],
                 ),
                 if (_blocked case final blocked?) ...[
                   const SizedBox(height: AppSpace.section),

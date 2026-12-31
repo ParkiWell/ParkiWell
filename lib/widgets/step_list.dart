@@ -61,12 +61,13 @@ class NumberedSteps extends StatelessWidget {
 
 /// Short points without an order, each with a picture of what it is about.
 class IconLines extends StatelessWidget {
-  const IconLines(this.lines, {super.key, this.color});
+  const IconLines(this.lines, {super.key, this.color, this.textColor});
 
   final List<Fact> lines;
 
   /// The color of the icons.
   final Color? color;
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +78,7 @@ class IconLines extends StatelessWidget {
           markSize: size,
           mark: Icon(icon, size: size, color: color ?? context.colors.primary),
           text: text,
+          color: textColor,
         ),
     ]);
   }
@@ -106,12 +108,14 @@ class _Line extends StatelessWidget {
     required this.markSize,
     required this.mark,
     required this.text,
+    this.color,
     this.semanticsLabel,
   });
 
   final double markSize;
   final Widget mark;
   final String text;
+  final Color? color;
   final String? semanticsLabel;
 
   @override
@@ -135,7 +139,7 @@ class _Line extends StatelessWidget {
             padding: EdgeInsets.only(top: above < 0 ? -above : 0),
             child: WholeWordText(
               text,
-              style: style,
+              style: style.copyWith(color: color),
               semanticsLabel: semanticsLabel,
             ),
           ),

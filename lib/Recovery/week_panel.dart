@@ -39,6 +39,7 @@ class WeekPanel extends StatelessWidget {
         // The button moves under the heading when the two do not fit.
         Wrap(
           alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpace.s3,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Semantics(

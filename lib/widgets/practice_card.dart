@@ -162,33 +162,40 @@ class _PracticeCardState extends State<PracticeCard> {
     final textTheme = Theme.of(context).textTheme;
     final next = widget.next;
     return [
-      Semantics(
-        header: true,
-        child: WholeWordText(
-          next ?? widget.title,
-          style: textTheme.titleLarge,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.17,
+      MergeSemantics(
+        child: Semantics(
+          header: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (next != null)
+                Text(
+                  widget.title,
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.5),
+                  style: textTheme.titleSmall?.copyWith(
+                    color: context.colors.primary,
+                  ),
+                ),
+              WholeWordText(
+                next ?? widget.title,
+                style: textTheme.titleLarge,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.17,
+              ),
+            ],
+          ),
         ),
       ),
       const SizedBox(height: AppSpace.s3),
       _mainButton(widget.main),
-      const SizedBox(height: AppSpace.s4),
-      MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (next != null)
-              WholeWordText(widget.title, style: textTheme.titleSmall),
-            if (widget.intro case final intro?)
-              WholeWordText(intro, style: textTheme.bodyMedium),
-            if (widget.doneToday case final done?)
-              WholeWordText(
-                'Completed today: $done',
-                style: textTheme.bodyMedium,
-              ),
-          ],
-        ),
-      ),
+      for (final text in [
+        ?widget.intro,
+        if (widget.doneToday case final done?) 'Completed today: $done',
+      ]) ...[
+        const SizedBox(height: AppSpace.s4),
+        WholeWordText(text, style: textTheme.bodyMedium),
+      ],
       if (widget.progress case final progress?) ...[
         const SizedBox(height: AppSpace.s4),
         progress,

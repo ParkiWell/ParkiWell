@@ -226,11 +226,13 @@ void main() {
       String? status,
       DateTime? takenAt,
       bool isUnscheduled = false,
+      String details = '',
     }) {
       final slot = after == null ? null : now.add(after);
       return PlannedDose(
         scheduleId: id,
         name: 'Levodopa',
+        details: details,
         slot: slot,
         isUnscheduled: isUnscheduled,
         record: status == null
@@ -248,6 +250,7 @@ void main() {
       List<PlannedDose> doses, {
       ValueChanged<PlannedDose>? onTaken,
       ValueChanged<PlannedDose>? onOpen,
+      double textScale = 1,
     }) => pumpOnPhone(
       tester,
       Scaffold(
@@ -260,7 +263,28 @@ void main() {
         ),
       ),
       size: const Size(402, 1400),
+      textScale: textScale,
     );
+
+    testWidgets('large text keeps a strength that tells two doses apart', (
+      tester,
+    ) async {
+      final small = dose(
+        id: 'a',
+        after: const Duration(hours: 6),
+        details: '25-100 mg',
+      );
+      final large = dose(
+        id: 'b',
+        after: const Duration(hours: 6),
+        details: '50-200 mg',
+      );
+      await pumpList(tester, [small], textScale: 2);
+      expect(find.text('25-100 mg'), findsNothing);
+      await pumpList(tester, [small, large], textScale: 2);
+      expect(find.text('25-100 mg'), findsOneWidget);
+      expect(find.text('50-200 mg'), findsOneWidget);
+    });
 
     testWidgets('one tap records a dose that is due, and not one of later', (
       tester,
@@ -537,7 +561,9 @@ void main() {
     await tester.tap(find.byTooltip('Earlier month'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining(RegExp(r'^(56|58|60|62) taken, (28|29|30|31) skip')),
+      find.bySemanticsLabel(
+        RegExp(r'^(56|58|60|62) taken, (28|29|30|31) skip'),
+      ),
       findsOne,
     );
     expect(

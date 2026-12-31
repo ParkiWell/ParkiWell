@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import '../theme/app_icons.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/modern_button.dart' show oneLineScaler;
 import 'motion_coach_layout.dart';
 import 'motion_session_message.dart';
 import 'motion_session_words.dart';
@@ -428,15 +429,23 @@ class MotionCapsuleButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.isPrimary = true,
+    this.prefersOneLine = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isPrimary;
 
-  /// Narrower sides where two controls share a narrow picture.
+  /// Keeps the label on one line at large text, see [oneLineScaler]. It is for
+  /// a button that has the whole width.
+  final bool prefersOneLine;
+
+  /// Narrower sides where two controls share a narrow picture, and where a large
+  /// label needs the width.
   static double _side(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < 390 ? 18 : 26;
+      MediaQuery.sizeOf(context).width < 390 || usesLargeText(context)
+      ? 18
+      : 26;
 
   @override
   Widget build(BuildContext context) => FilledButton(
@@ -451,7 +460,20 @@ class MotionCapsuleButton extends StatelessWidget {
       shape: const StadiumBorder(),
       textStyle: Theme.of(context).textTheme.titleLarge,
     ),
-    child: Text(label, textAlign: TextAlign.center),
+    child: prefersOneLine && usesLargeText(context)
+        ? LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints box) => Text(
+              label,
+              textAlign: TextAlign.center,
+              textScaler: oneLineScaler(
+                context,
+                text: label,
+                style: Theme.of(context).textTheme.titleLarge!,
+                width: box.maxWidth,
+              ),
+            ),
+          )
+        : Text(label, textAlign: TextAlign.center),
   );
 }
 

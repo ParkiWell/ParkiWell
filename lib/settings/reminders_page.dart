@@ -281,10 +281,6 @@ class _RemindersPageState extends State<RemindersPage> {
                 // A row that depends on the switch stays in its place without
                 // it, so nothing appears under a finger.
                 GroupedSection(
-                  footer:
-                      "You'll get a reminder even if you've already recorded the "
-                      "dose. If you're not sure whether you took a dose, check "
-                      'your records in ParkiWell first.',
                   children: [
                     SwitchRow(
                       title: 'Remind me about my medications',
@@ -347,6 +343,20 @@ class _RemindersPageState extends State<RemindersPage> {
                                 'may see them on your screen.',
                       value: _hidesNames,
                       onChanged: _changeHidesNames,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.section),
+                const GroupedSection(
+                  header: 'Good to know',
+                  children: [
+                    GroupedRow(
+                      title:
+                          "You'll get a reminder even if you've recorded the "
+                          'dose',
+                      subtitle:
+                          "If you're not sure whether you took a dose, check "
+                          'your records in ParkiWell first.',
                     ),
                   ],
                 ),

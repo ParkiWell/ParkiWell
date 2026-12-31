@@ -11,6 +11,7 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/choice_tile.dart';
@@ -460,10 +461,20 @@ class _RecordDoseState extends State<_RecordDose> {
   }) {
     DateTime momentOf(PlannedDose dose) =>
         dose.slot ?? dose.record?.takenAt ?? DateTime(9999);
-    final doses = [...recorded, ...open]
-      ..sort((a, b) => momentOf(a).compareTo(momentOf(b)));
     final canChoose = open.isNotEmpty || _isTaken;
-    return LabeledField(
+    // With large text, a page of recorded doses would stand before the first one
+    // to choose. They then take one or two sentences above the choices, unless
+    // one of them has no time that could stand there.
+    final namesRecorded =
+        usesLargeText(context) &&
+        recorded.length > 1 &&
+        canChoose &&
+        recorded.every(
+          (dose) => (dose.isTaken ? dose.record?.takenAt : dose.slot) != null,
+        );
+    final doses = [if (!namesRecorded) ...recorded, ...open]
+      ..sort((a, b) => momentOf(a).compareTo(momentOf(b)));
+    final field = LabeledField(
       label: canChoose ? 'Which dose is this?' : 'Already recorded',
       isGroup: true,
       child: DecoratedBox(
@@ -503,6 +514,42 @@ class _RecordDoseState extends State<_RecordDose> {
         ),
       ),
     );
+    if (!namesRecorded) return field;
+    final inOrder = [...recorded]
+      ..sort((a, b) => momentOf(a).compareTo(momentOf(b)));
+    final taken = [
+      for (final dose in inOrder)
+        if (dose.isTaken) _takenTime(context, dose),
+    ];
+    final skipped = [
+      for (final dose in inOrder)
+        if (!dose.isTaken) clockTime(context, dose.slot!),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final sentence in [
+          if (taken.isNotEmpty) 'Already taken at ${joinWords(taken)}',
+          if (skipped.isNotEmpty) 'Already skipped: ${joinWords(skipped)}',
+        ]) ...[
+          Text(sentence, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: AppSpace.s3),
+        ],
+        field,
+      ],
+    );
+  }
+
+  /// When [dose] was taken, with the day when it is another one than planned.
+  String _takenTime(BuildContext context, PlannedDose dose) {
+    final record = dose.record!;
+    final at = record.takenAt!;
+    return [
+      clockTime(context, at),
+      if (!DateUtils.isSameDay(at, record.scheduledAt))
+        'on ${shortDate(at, _now)}',
+      if (dose.isUnscheduled) '(unscheduled)',
+    ].join(' ');
   }
 
   void _chooseDose(PlannedDose? dose) => _change(() {

@@ -6,9 +6,10 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_modal.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
+import '../widgets/step_list.dart';
 
 /// Offers Motion Coach for the exercise of this session.
 class MotionCoachSection extends StatelessWidget {
@@ -204,35 +205,19 @@ class PracticeRecordingSection extends StatelessWidget {
 }
 
 /// Lists questions for a self-check of the recording.
-Future<void> showRecordingReview(BuildContext context) => showAppDialog<void>(
-  context: context,
-  builder: (dialogContext) {
-    final textTheme = Theme.of(dialogContext).textTheme;
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('What to look for'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final text in const [
-            'Is your pace steady and comfortable?',
-            'Are you staying within a comfortable range?',
-            'If anything feels unsafe, stop and contact your care team.',
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.tight),
-              child: Text(text, style: textTheme.bodyLarge),
-            ),
-          const Text("ParkiWell doesn't analyze or score this recording."),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Close'),
-        ),
+Future<void> showRecordingReview(BuildContext context) =>
+    showChoiceDialog<void>(
+      context,
+      title: 'What to look for',
+      message: 'Watch your recording and ask yourself:',
+      details: const [
+        IconLines([
+          (AppIcons.pace, 'Is your pace steady and comfortable?'),
+          (AppIcons.range, 'Are you staying within a comfortable range?'),
+        ]),
+        Text('If anything feels unsafe, stop and contact your care team.'),
+        Text("ParkiWell doesn't analyze or score this recording."),
       ],
+      primary: const DialogChoice('Close', null),
+      cancelLabel: null,
     );
-  },
-);

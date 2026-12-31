@@ -532,23 +532,23 @@ void main() {
         inMonth(1, 1).month,
       );
       expect(
-        find.text('2 taken, 1 skipped, ${days - 3} not recorded'),
+        find.bySemanticsLabel('2 taken, 1 skipped, ${days - 3} not recorded'),
         findsOneWidget,
       );
 
       Future<void> filter(String status) async {
-        await tester.tap(find.text('Dose status'));
+        await tester.tap(find.bySemanticsLabel(RegExp('^Dose status')));
         await tester.pumpAndSettle();
         await tester.tap(find.text(status).last);
         await tester.pumpAndSettle();
       }
 
       await filter('Taken');
-      expect(find.text('2 taken doses'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 taken doses'), findsOneWidget);
       await filter('Not recorded');
       expect(find.text('${days - 3} not recorded'), findsOneWidget);
       await filter('Skipped');
-      expect(find.text('1 skipped dose'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 skipped dose'), findsOneWidget);
       // The scheduled time tells which one was skipped.
       expect(find.text('Scheduled for 8:00\u00A0AM'), findsOneWidget);
       expect(find.text('Skipped'), findsWidgets);

@@ -153,6 +153,26 @@ class _PhoneSupport extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final large = usesLargeText(context);
+    const facts = FactsLine([
+      (AppIcons.calendar, _helplineDays),
+      (AppIcons.clock, _helplineHours),
+      (AppIcons.language, _helplineLanguages),
+      (AppIcons.checkMark, _helplineCost),
+    ]);
+    final call = ModernButton(
+      // Large text leaves out the icon, which says that this is a call. A small
+      // phone has no room for the word either.
+      text: large && MediaQuery.sizeOf(context).width >= 390
+          ? 'Call $_helplineNumber'
+          : _helplineNumber,
+      semanticLabel:
+          "Call the Parkinson's Foundation Helpline, $_helplineNumber",
+      icon: AppIcons.call,
+      isOutlined: true,
+      prefersOneLine: true,
+      onPressed: () => _callHelpline(context),
+    );
     return GroupedSection(
       header: 'Phone support',
       footer: 'In an emergency, call your local emergency number.',
@@ -166,24 +186,10 @@ class _PhoneSupport extends StatelessWidget {
                 "Parkinson's Foundation Helpline",
                 style: textTheme.titleSmall,
               ),
-              const SizedBox(height: AppSpace.s2),
-              const FactsLine([
-                (AppIcons.calendar, _helplineDays),
-                (AppIcons.clock, _helplineHours),
-                (AppIcons.language, _helplineLanguages),
-                (AppIcons.checkMark, _helplineCost),
-              ]),
+              SizedBox(height: large ? AppSpace.s3 : AppSpace.s2),
+              large ? call : facts,
               const SizedBox(height: AppSpace.s3),
-              ModernButton(
-                text: _helplineNumber,
-                semanticLabel:
-                    "Call the Parkinson's Foundation Helpline, "
-                    '$_helplineNumber',
-                icon: AppIcons.call,
-                isOutlined: true,
-                prefersOneLine: true,
-                onPressed: () => _callHelpline(context),
-              ),
+              large ? facts : call,
             ],
           ),
         ),

@@ -15,6 +15,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
 import '../widgets/updates_while_shown.dart';
+import 'dose_days_chart.dart' show DoseCounts;
 import 'dose_mark.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
@@ -105,6 +106,10 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
 
   static String _monthName(DateTime month) =>
       '${logMonthNames[month.month - 1]} ${month.year}';
+
+  /// The same in one line of large text.
+  static String _shortMonthName(DateTime month) =>
+      '${logMonthNames[month.month - 1].substring(0, 3)} ${month.year}';
 
   @override
   void dispose() {
@@ -269,7 +274,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
       title: 'Dose status',
       selected: _status,
       options: [
-        const FilterOption(null, 'All'),
+        const FilterOption(null, 'All doses'),
         for (final MapEntry(:key, :value) in _statuses.entries)
           FilterOption(key, value),
       ],
@@ -367,7 +372,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     );
     final status = FilterField(
       label: 'Dose status',
-      value: _statuses[_status] ?? 'All',
+      value: _statuses[_status] ?? 'All doses',
       isActive: _status != null,
       onTap: _chooseStatus,
     );
@@ -376,6 +381,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
       children: [
         _PeriodBar(
           name: day == null ? _monthName(_month) : dayLabel(day, now),
+          shortName: day == null ? _shortMonthName(_month) : null,
           unit: unit,
           onEarlier: _hasEarlier ? () => _step(-1) : null,
           onLater: _hasLater ? () => _step(1) : null,
@@ -384,11 +390,20 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
               : null,
         ),
         const SizedBox(height: AppSpace.s3),
-        FilterBar(first: medication, second: status, ratio: 1.5),
+        FilterBar(
+          first: medication,
+          second: status,
+          ratio: 1.5,
+          dropsLabels: true,
+        ),
         const SizedBox(height: AppSpace.s2),
         if (_items.isNotEmpty) ...[
           FilteredCount(
             _countText,
+            figures: DoseCounts([
+              for (final state in _statuses.keys)
+                if (_counts[state] case final count?) (state, count),
+            ]),
             onClear: _isFiltered ? _clearFilters : null,
           ),
           // It explains a low count in the first month.
@@ -445,6 +460,9 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
 class _PeriodBar extends StatelessWidget {
   final String name;
 
+  /// Takes the place of [name] with large text. A screen reader hears [name].
+  final String? shortName;
+
   /// "month" or "day".
   final String unit;
 
@@ -457,6 +475,7 @@ class _PeriodBar extends StatelessWidget {
 
   const _PeriodBar({
     required this.name,
+    required this.shortName,
     required this.unit,
     required this.onEarlier,
     required this.onLater,
@@ -494,7 +513,8 @@ class _PeriodBar extends StatelessWidget {
                   child: DefaultTextStyle.merge(
                     textAlign: TextAlign.center,
                     child: WholeWordText(
-                      name,
+                      usesLargeText(context) ? shortName ?? name : name,
+                      semanticsLabel: name,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -558,42 +578,75 @@ class DoseHistoryRow extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: AppSpace.row),
             padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-            child: Row(
-              children: [
-                // Large text needs the width, and the words give the state.
-                if (!usesLargeText(context)) ...[
-                  DosePhaseMark(dose.phaseAt(now)),
-                  const SizedBox(width: AppSpace.s3),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: usesLargeText(context)
+                ? _large(context, now, status)
+                : Row(
                     children: [
-                      if (showsName)
-                        MedicationName(dose.name, style: textTheme.titleSmall),
-                      if (scheduled != null)
-                        Text(
-                          scheduled,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: showsName ? null : colors.textPrimary,
-                          ),
-                        ),
-                      WholeWordText(
-                        status,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: dose.isTaken ? colors.medication : null,
+                      DosePhaseMark(dose.phaseAt(now)),
+                      const SizedBox(width: AppSpace.s3),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showsName)
+                              MedicationName(
+                                dose.name,
+                                style: textTheme.titleSmall,
+                              ),
+                            if (scheduled != null)
+                              Text(
+                                scheduled,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: showsName ? null : colors.textPrimary,
+                                ),
+                              ),
+                            _status(context, status),
+                          ],
                         ),
                       ),
+                      const SizedBox(width: AppSpace.s3),
+                      const RowChevron(),
                     ],
                   ),
-                ),
-                const SizedBox(width: AppSpace.s3),
-                const RowChevron(),
-              ],
-            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _status(BuildContext context, String status) => WholeWordText(
+    status,
+    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: dose.isTaken ? context.colors.medication : null,
+    ),
+  );
+
+  /// The time leads, as in the plan of today. The words below it have the whole
+  /// width.
+  Widget _large(BuildContext context, DateTime now, String status) {
+    final textTheme = Theme.of(context).textTheme;
+    final slot = dose.slot;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            DosePhaseMark(dose.phaseAt(now)),
+            const SizedBox(width: AppSpace.s2),
+            Expanded(
+              child: slot == null
+                  ? _status(context, status)
+                  : Text(clockTime(context, slot), style: textTheme.bodyLarge),
+            ),
+            const RowChevron(),
+          ],
+        ),
+        if (showsName) MedicationName(dose.name, style: textTheme.titleSmall),
+        if (slot != null)
+          _status(context, status)
+        else if (dose.isUnscheduled)
+          Text(unscheduledDose, style: textTheme.bodyMedium),
+      ],
     );
   }
 }

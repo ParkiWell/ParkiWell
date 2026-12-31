@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'adaptive_layout.dart';
-import 'app_page.dart' show scaledIconSize;
 import 'choice_tile.dart';
 
 /// One option in a row of short topics or filters.
@@ -24,6 +22,7 @@ class ChoicePill extends StatelessWidget {
     final foreground = ChoiceSurface.foregroundOf(
       context,
       isSelected: selected,
+      isPill: true,
     );
     return Semantics(
       button: true,
@@ -33,7 +32,7 @@ class ChoicePill extends StatelessWidget {
       onTap: onTap,
       child: ChoiceSurface(
         isSelected: selected,
-        radius: AppRadius.chip,
+        isPill: true,
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -44,27 +43,16 @@ class ChoicePill extends StatelessWidget {
               horizontal: AppSpace.s4,
               vertical: AppSpace.s2,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (selected) ...[
-                  Icon(
-                    AppIcons.check,
-                    size: scaledIconSize(context, 16),
-                    color: foreground,
-                  ),
-                  const SizedBox(width: AppSpace.s2),
-                ],
-                Flexible(
-                  child: WholeWordText(
-                    label,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: foreground,
-                      fontWeight: selected ? null : FontWeight.w500,
-                    ),
-                  ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: WholeWordText(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: foreground,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 ),
-              ],
+              ),
             ),
           ),
         ),
