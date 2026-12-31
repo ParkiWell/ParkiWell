@@ -46,7 +46,7 @@ class _CoachingPageState extends State<CoachingPage> {
             'earlier result.',
         details: const [
           DialogList('Sent for each summary:', [
-            'The scores of the session',
+            'Your scores for the session',
             'The number of exercises and repetitions',
             'Your previous score for the same routine',
             "The fact that ParkiWell is an app for people with Parkinson's "
@@ -131,9 +131,9 @@ class _CoachingPageState extends State<CoachingPage> {
                 GroupedSection(
                   header: 'Results',
                   footer:
-                      'The name and time of each exercise are backed up with '
-                      'your practice history either way. Turning off the backup '
-                      "of results doesn't delete results already in your "
+                      'Even when result backup is off, the name and time of '
+                      'each exercise are backed up with your practice history. '
+                      "Turning it off doesn't delete results already in your "
                       'account.',
                   children: [
                     SwitchRow(

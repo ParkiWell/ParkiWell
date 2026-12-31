@@ -881,7 +881,7 @@ void main() {
       expect(drivers.last.disposeCalls, 1);
       expect(find.text('Rest'), findsOneWidget);
       expect(
-        find.text('The camera is off. "I\'m ready" turns it on again.'),
+        find.text('The camera is off. Tap "I\'m ready" to turn it back on.'),
         findsOneWidget,
       );
 

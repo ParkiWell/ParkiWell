@@ -223,7 +223,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                 ),
               const SizedBox(height: AppSpace.section),
               GroupedSection(
-                header: 'An exercise to begin with',
+                header: 'Suggested exercise',
                 children: [
                   _ExerciseRow(
                     exercise: _suggested,

@@ -601,9 +601,9 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         title: 'Session paused',
         body:
             'Take a break for as long as you need.\n\n'
-            'This page also has a button to end a session early. Your '
-            'repetitions are kept.\n\n'
-            'Tap "Resume session" to go on.',
+            'During a real session, you can also end early from this page. '
+            'Your repetitions still count.\n\n'
+            'Tap "Resume session" to continue.',
       ),
     ],
   );
@@ -713,7 +713,9 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (_secondsLeft != null) return const MotionMessage('Get ready');
     if (_asksToGoOn) {
       return MotionMessage(
-        _usesCamera ? 'Raise one hand to continue' : 'Tap Continue to go on',
+        _usesCamera
+            ? 'Raise one hand to continue'
+            : 'Tap Continue for the next step',
       );
     }
     return switch (_step) {
@@ -751,8 +753,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         'You can also tap Continue.',
       _Step.position => framingHelp(_controller) ?? _exercise.framing,
       _Step.sign when _secondsLeft != null && !_isDone => _exercise.start,
-      _Step.sign => 'You have five seconds to put your hand down again.',
-      _ => 'Leaving the picture pauses the session, too.',
+      _Step.sign => 'The countdown gives you five seconds to lower your hand.',
+      _ => 'The session also pauses if you move out of view.',
     };
     return MotionStatus(
       isDone: _isDone,

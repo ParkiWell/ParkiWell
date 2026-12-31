@@ -41,8 +41,8 @@ Future<bool> offerMotionTutorial(
     context,
     title: 'Would you like to see how it works first?',
     body:
-        'It takes four short steps. The question mark on the Motion Coach page '
-        'opens it again later.',
+        'It takes four short steps. You can open it again later with the '
+        'question mark on the Motion Coach page.',
     choices: const <MotionChoice<bool>>[
       MotionChoice<bool>('Show me', true, isPrimary: true),
       MotionChoice<bool>('Start the exercise', false),
