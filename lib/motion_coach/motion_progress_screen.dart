@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -27,7 +27,7 @@ import 'motion_session_launcher.dart';
 /// Motion Coach results: how much the person practiced, each exercise, and
 /// every past session. The match score comes last, inside an exercise.
 ///
-/// The page also owns the export and delete controls for the stored results.
+/// The page also owns the control that deletes the stored results.
 class MotionProgressScreen extends StatefulWidget {
   const MotionProgressScreen({super.key, required this.history});
 
@@ -41,7 +41,6 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _clearing = false;
-  final GlobalKey _actionsKey = GlobalKey();
 
   @override
   void initState() {
@@ -65,51 +64,18 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
     }
   }
 
-  Future<void> _export() async {
-    final confirmed = await showChoiceDialog<bool>(
-      context,
-      title: 'Export Motion Coach results?',
-      message:
-          'This shares your scores and reports as text for use in other '
-          "software. ParkiWell can't restore from it. The text is not "
-          'encrypted, so anyone who receives it can read it.',
-      primary: const DialogChoice<bool>('Export results', true),
-    );
-    if (confirmed != true || !mounted) return;
-    HapticUtils.lightImpact();
-    try {
-      final anchor = _actionsKey.currentContext?.findRenderObject();
-      final origin = anchor is RenderBox && anchor.hasSize
-          ? anchor.localToGlobal(Offset.zero) & anchor.size
-          : null;
-      await SharePlus.instance.share(
-        ShareParams(
-          text: widget.history.exportJson(),
-          subject: 'ParkiWell Motion Coach results',
-          sharePositionOrigin: origin,
-        ),
-      );
-    } on Object {
-      if (!mounted) return;
-      showAppMessage(context, "Couldn't export your results. Try again.");
-    }
-  }
-
   Future<void> _confirmClear() async {
-    final bool? clear = await showChoiceDialog<bool>(
+    final bool clear = await confirmDelete(
       context,
       title: 'Delete all Motion Coach results?',
       message:
           'All Motion Coach scores and reports will be permanently deleted '
           'from this device, and from your account if they were backed up. '
           "Your practice history won't change.",
-      primary: const DialogChoice<bool>(
-        'Delete all results',
-        true,
-        isDestructive: true,
-      ),
+      keepLabel: 'Keep results',
+      deleteLabel: 'Delete all results',
     );
-    if (clear != true || !mounted) return;
+    if (!clear || !mounted) return;
     setState(() => _clearing = true);
     HapticUtils.mediumImpact();
     try {
@@ -145,28 +111,22 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
       title: 'Motion Coach results',
       actions: <Widget>[
         if (!_loading && !_loadFailed && hasEntries)
-          PopupMenuButton<bool>(
-            key: _actionsKey,
+          PopupMenuButton<VoidCallback>(
             tooltip: 'Results options',
             enabled: !_clearing,
             borderRadius: BorderRadius.circular(24),
-            onSelected: (bool export) =>
-                unawaited(export ? _export() : _confirmClear()),
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<bool>>[
-              const PopupMenuItem<bool>(
-                padding: AppSpace.menuItem,
-                value: true,
-                child: Text('Export results'),
-              ),
-              PopupMenuItem<bool>(
-                padding: AppSpace.menuItem,
-                value: false,
-                child: Text(
-                  'Delete all results',
-                  style: TextStyle(color: context.colors.error),
-                ),
-              ),
-            ],
+            onSelected: (VoidCallback action) => action(),
+            itemBuilder: (BuildContext context) =>
+                <PopupMenuEntry<VoidCallback>>[
+                  PopupMenuItem<VoidCallback>(
+                    padding: AppSpace.menuItem,
+                    value: () => unawaited(_confirmClear()),
+                    child: Text(
+                      'Delete all results',
+                      style: TextStyle(color: context.colors.error),
+                    ),
+                  ),
+                ],
             child: const _MenuGlyph(),
           ),
       ],
@@ -244,9 +204,9 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   static String? _limitNote(int count) {
     const int limit = MotionSessionHistory.maximumEntries;
     if (count < limit - 50) return null;
-    return 'This device keeps your latest $limit sessions and removes the '
-        'oldest ones after that. To keep a copy of them, export a backup file '
-        'in Profile, under Backup and data.';
+    return 'This device keeps your latest $limit sessions and removes older '
+        'ones. To keep a copy, export a backup file in Profile, under Backup '
+        'and data.';
   }
 }
 
@@ -332,9 +292,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => PageScroll(
     child: EmptyState(
       title: 'No results yet',
-      body:
-          'Complete an exercise with Motion Coach to see your score and '
-          'report here.',
+      body: 'Complete an exercise with Motion Coach to see your results here.',
       actionLabel: 'Choose an exercise',
       onAction: () => Navigator.of(context).maybePop(),
     ),

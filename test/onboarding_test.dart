@@ -3,8 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preview.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
-import 'package:parkiwell/screens/setup_coach_preview.dart';
 import 'package:parkiwell/screens/setup_records_vault.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
@@ -289,6 +290,37 @@ void main() {
     expect(find.text('Ada'), findsOneWidget);
   });
 
+  testWidgets('a screen reader hears the logo on the welcome only', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final logo = find.semantics.byLabel(RegExp(r'^ParkiWell( logo)?$'));
+    await pumpSetup(tester);
+    expect(logo, findsOneWidget);
+    await tapText(tester, 'Get started');
+    expect(find.byType(Logo3D), findsOneWidget);
+    expect(logo, findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('the account page of setup uses the height above the keyboard', (
+    tester,
+  ) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'I already have an account');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final page = tester.getRect(
+      find.descendant(
+        of: find.byType(AccountScreen),
+        matching: find.byType(PageScroll),
+      ),
+    );
+    expect(page.bottom, 874 - 300);
+  });
+
   testWidgets('an existing member can go straight to sign in', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'I already have an account');
@@ -411,7 +443,7 @@ void main() {
           await check(
             'Meet Motion Coach',
             'Motion Coach uses',
-            picture: SetupCoachPreview,
+            picture: MotionCoachPreview,
           );
           for (final action in ['Continue', 'Skip for now', 'Continue']) {
             await tapText(tester, action);

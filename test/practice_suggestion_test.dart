@@ -38,19 +38,19 @@ void main() {
       for (final exercise in measurableExercises)
         if (exercise.posture == MotionExercisePosture.seated) exercise,
     });
-    expect(suggestedExercises, hasLength(10));
   });
 
   test('each exercise has its turn before one comes again', () {
     final sessions = <Map<String, dynamic>>[];
     final order = <String>[];
-    for (var day = 1; day <= 21; day++) {
+    for (var day = 1; day <= suggestedExercises.length * 2 + 1; day++) {
       final id = suggestExercise(sessions).exercise.exerciseId;
       order.add(id);
       sessions.add(exercise(id, DateTime(2026, 12, day, 9)));
     }
-    expect(order.take(10).toSet(), hasLength(10));
-    expect(order.sublist(10, 20), order.sublist(0, 10));
+    final all = suggestedExercises.length;
+    expect(order.take(all).toSet(), hasLength(all));
+    expect(order.sublist(all, all * 2), order.sublist(0, all));
     expect(order.last, order.first);
   });
 

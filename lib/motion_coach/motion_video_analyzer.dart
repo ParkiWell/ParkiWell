@@ -135,8 +135,28 @@ class MotionVideoAnalysis {
     if (counts.isEmpty || ready >= samples.length * requiredCoverage) {
       return null;
     }
-    return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    return _mostCommon(counts);
   }
+
+  /// The part of the body that [spec] needs and that was out of view or unclear
+  /// most often, or null when none was.
+  MotionBodyPart? hiddenPartFor(ExerciseSpec spec) {
+    final List<int> landmarks = framingLandmarksFor(spec);
+    final Map<MotionBodyPart, int> counts = <MotionBodyPart, int>{};
+    for (final MotionPoseSample sample in samples) {
+      final MotionBodyPart? hidden = hiddenBodyPart(
+        sample.detection,
+        additionalLandmarks: landmarks,
+      );
+      if (hidden != null) {
+        counts.update(hidden, (int count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    return counts.isEmpty ? null : _mostCommon(counts);
+  }
+
+  static T _mostCommon<T extends Object>(Map<T, int> counts) =>
+      counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
 }
 
 /// Runs a video file through the pose model on this device.

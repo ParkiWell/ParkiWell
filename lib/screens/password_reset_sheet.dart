@@ -227,7 +227,6 @@ class _EmailLinkSheetState extends State<_EmailLinkSheet> {
 
   Widget _buildSent(BuildContext context, String email) => SheetFrame(
     title: 'Check your email',
-    showsClose: false,
     action: ModernButton(
       text: 'Back to sign-in',
       onPressed: () => Navigator.pop(context, email),

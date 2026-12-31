@@ -25,11 +25,16 @@ Two product modes, per the engine repo's design docs:
   validated. UI code never invents a measurement. The engine's sentence is
   spoken in full. On the screen, `cueWords` gives one or two words that can be
   read from 2 to 3 meters away, and `shortCueText` a line for someone nearby.
-- Templates and routines are generated assets. The original ten exercises
-  use `scripts/sync-motion-assets.py`. Seven additional exercises and two
-  routines use `scripts/build-expanded-motion-assets.dart`. Live thresholds
+- Templates are generated assets. The original ten exercises use
+  `scripts/sync-motion-assets.py`. Seven additional exercises and two routines
+  use `scripts/build-expanded-motion-assets.dart`. The two other routines in
+  `assets/motion/routines/` are edited by hand. Live thresholds
   come from the associated template. The added references are analytical
   demonstrations with draft review status.
+- One list decides what the camera coaches: `_withoutCamera` in
+  `motion_exercise_catalog.dart`. An exercise in it is offered without the
+  camera only. It leaves the routines, the suggestions, and the analysis of a
+  video by itself, and its earlier results stay.
 - One session path. `motion_session_launcher.dart` opens every live session,
   and `MotionSessionScreen` runs it. A single exercise is a one-step routine
   (`singleExerciseRoutine`), so exercises and routines share the
@@ -109,7 +114,9 @@ Two product modes, per the engine repo's design docs:
 | `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
 | `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
-| `motion_coach_home_screen.dart` | Entry point: exercises and routines, results, video analysis, tutorial, preferences |
+| `motion_coach_home_screen.dart` | Entry point: the introduction on a first visit, exercises and routines, results, video analysis, tutorial, preferences |
+| `motion_coach_preview.dart` | The moving figure with a count, for the introduction |
+| `motion_coach_consent.dart` | The agreement before the first use of the camera or a video |
 | `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |

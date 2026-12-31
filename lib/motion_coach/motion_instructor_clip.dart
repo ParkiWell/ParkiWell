@@ -149,7 +149,6 @@ class _MotionInstructorClipState extends State<MotionInstructorClip>
                 child: MotionRoundButton(
                   icon: _isPlaying ? AppIcons.pause : AppIcons.play,
                   label: _isPlaying ? 'Pause the video' : 'Play the video',
-                  color: motionAction,
                   dimension: AppSpace.control,
                   onPressed: () {
                     setState(() => _choice = !_isPlaying);

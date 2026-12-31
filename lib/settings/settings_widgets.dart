@@ -133,22 +133,26 @@ class SwitchRow extends StatelessWidget {
             horizontal: AppSpace.card,
             vertical: AppSpace.s3,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              WholeWordText(
-                title,
-                style: textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
+          // The section centers a row that is not as wide as itself.
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WholeWordText(
+                  title,
+                  style: textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpace.s1),
-              toggle,
-              if (subtitle case final subtitle?) ...[
                 const SizedBox(height: AppSpace.s1),
-                WholeWordText(subtitle, style: textTheme.bodyMedium),
+                toggle,
+                if (subtitle case final subtitle?) ...[
+                  const SizedBox(height: AppSpace.s1),
+                  WholeWordText(subtitle, style: textTheme.bodyMedium),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

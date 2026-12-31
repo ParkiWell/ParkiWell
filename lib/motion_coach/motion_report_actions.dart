@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -7,6 +8,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_controller.dart';
 import 'motion_session_history.dart';
@@ -43,7 +45,7 @@ class MotionReportActions extends StatelessWidget {
           StatusCard(
             title: 'Report not saved',
             lines: const <String>[
-              "This report couldn't be saved on this device. It will be lost "
+              "This report couldn't be saved on this device. You'll lose it "
                   'when you leave this page.',
             ],
             tone: StatusTone.attention,
@@ -121,26 +123,36 @@ void practiceAgain(
   );
 }
 
+/// Close the report, then open the exercise with the figure and the voice.
+void practiceWithoutCamera(
+  BuildContext context,
+  MotionExerciseDefinition exercise,
+) {
+  final NavigatorState navigator = Navigator.of(context)..pop();
+  navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => MotionManualPage(exercise: exercise),
+    ),
+  );
+}
+
 /// Ask, then remove [record]. Returns whether it is gone.
 Future<bool> confirmDeleteReport(
   BuildContext context,
   MotionSessionRecord record,
   MotionSessionHistory history,
 ) async {
-  final bool? delete = await showChoiceDialog<bool>(
+  final bool delete = await confirmDelete(
     context,
     title: 'Delete this result?',
     message:
         'The score, report, and repetition data will be permanently deleted '
         'from this device, and from your account if they were backed up. '
         "Your practice history won't change.",
-    primary: const DialogChoice<bool>(
-      'Delete result',
-      true,
-      isDestructive: true,
-    ),
+    keepLabel: 'Keep result',
+    deleteLabel: 'Delete result',
   );
-  if (delete != true) return false;
+  if (!delete) return false;
   try {
     await deleteStoredReport(record, history);
     return true;

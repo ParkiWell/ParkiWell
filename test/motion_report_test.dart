@@ -17,6 +17,7 @@ import 'package:parkiwell/motion_coach/motion_report_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_controller.dart';
 import 'package:parkiwell/motion_coach/motion_report_evidence.dart';
 import 'package:parkiwell/motion_coach/motion_report_launcher.dart';
+import 'package:parkiwell/motion_coach/motion_report_measures.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_timeline.dart';
 import 'package:parkiwell/motion_coach/motion_report_tools.dart';
@@ -177,16 +178,32 @@ void main() {
       expect(report.focusPoints.first.code, 'range');
       expect(find.textContaining('Today, '), findsOneWidget);
       expect(
-        find.text(
-          '${report.repetitions.length} repetitions · '
+        find.text('${report.repetitions.length} repetitions completed'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
           '${report.overview.evidence['duration_s']} seconds',
         ),
         findsOneWidget,
       );
-      // The first thing to work on is also drawn next to the guide.
-      final ReportFocus focus = report.focusPoints.first;
-      expect(find.text(focus.title), findsOneWidget);
-      expect(find.text(focus.suggestion), findsOneWidget);
+      // A measurement is a label with a value and says what it means.
+      final int range = report.focusPoints.first.evidence['range_percent']!
+          .round();
+      expect(range, lessThan(90));
+      expect(find.text("$range% of the guide's"), findsOneWidget);
+      expect(
+        find.text(rangeSentence(_armRaise, percent: range, repetitions: 4)),
+        findsOneWidget,
+      );
+      // The one suggestion is also drawn next to the guide.
+      expect(
+        find.text(
+          '${report.focusPoints.first.tip} A small increase is enough. You '
+          "don't need to match the guide's full range.",
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(MotionPoseCompare), findsOneWidget);
       expect(find.textContaining('not a diagnosis'), findsOneWidget);
       expect(
@@ -195,18 +212,22 @@ void main() {
       );
       expect(tester.takeException(), isNull);
 
-      // The suggestion comes before the video. The video is followed by its
-      // only chance to be kept, and by what happens otherwise.
+      // The page follows the questions of a person. The video is followed by
+      // its only chance to be kept, and by what happens otherwise.
       final List<double> tops = <double>[
         for (final String heading in const <String>[
-          'Suggested focus',
-          'Video comparison',
+          'How it went',
+          'Range of motion',
+          'Repetition duration',
+          'What Motion Coach noticed',
+          'For next time',
+          'Compare with the guide',
           'Save or share video',
           'The video will be deleted when you leave this page.',
           'Details',
           'Repetitions',
-          'Measurements',
-          'Movement match score',
+          'More measurements',
+          'Match score',
           'About these results',
           'Practice again',
         ])
@@ -219,19 +240,26 @@ void main() {
       expect(find.textContaining(report.provenanceLabel), findsNothing);
       for (final String row in const <String>[
         'Repetitions',
-        'Measurements',
-        'Movement match score',
+        'More measurements',
+        'Match score',
         'About these results',
       ]) {
         await openRow(tester, row);
       }
       expect(find.text('${report.score!.round()}/100'), findsOneWidget);
-      // Every sentence of the long report is on the page once.
-      for (final ReportSection section in report.sections) {
-        expect(find.text(section.text), findsOneWidget);
-      }
-      for (final ReportFocus focus in report.focusPoints) {
-        expect(find.text(focus.suggestion), findsOneWidget);
+      // Nothing that the engine measured is missing or said twice.
+      final ReportFindings findings = ReportFindings(report);
+      for (final MotionMeasure measure in <MotionMeasure>[
+        ...findings.main,
+        ...findings.noticed,
+        ...findings.others,
+      ]) {
+        if (measure.text.isNotEmpty) {
+          expect(find.text(measure.text), findsOneWidget);
+        }
+        for (final MeasuredValue value in measure.values) {
+          expect(find.text(value.value), findsWidgets);
+        }
       }
       expect(find.textContaining(report.confidenceReason), findsOneWidget);
       expect(find.textContaining(report.provenanceLabel), findsOneWidget);
@@ -247,7 +275,7 @@ void main() {
           history.entries.single.report!.repetitions[1];
       await openRow(tester, 'Repetitions');
       final Finder numbers = find.textContaining(
-        '${(100 * rep.rangeRatio).round()}% of the reference range',
+        "${(100 * rep.rangeRatio).round()}% of the guide's range",
       );
       expect(numbers, findsNothing);
       await tester.tap(find.text('2').last);
@@ -296,7 +324,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await openRow(tester, 'Movement match score');
+      await openRow(tester, 'Match score');
       expect(find.textContaining('Previous session: 64/100'), findsOneWidget);
       expect(find.textContaining('61/100'), findsNothing);
       expect(find.textContaining('90/100'), findsNothing);
@@ -331,12 +359,14 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('Review repetition 3'));
+      await tester.tap(find.textContaining('Watch repetition 1'));
       await settle(tester);
-      expect(person.seeks.last, Duration(milliseconds: reps[2].startMs - 300));
+      expect(person.seeks.last, Duration(milliseconds: reps[0].startMs - 300));
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
-      expect(find.text('Repetition 3 of 4'), findsOneWidget);
+      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      // The values stand below it, without a judgment.
+      expect(find.textContaining("% of the guide's range, "), findsOneWidget);
 
       await tester.tap(find.text('Half speed'));
       await tester.pump();
@@ -350,9 +380,9 @@ void main() {
           matching: find.byType(GestureDetector),
         ),
       );
-      await tester.tapAt(line.centerLeft + const Offset(1, 0));
+      await tester.tapAt(line.centerRight - const Offset(1, 0));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      expect(find.text('Repetition 4 of 4'), findsOneWidget);
 
       // Reaching the end stops both, and the button offers to play again.
       person.finish();
@@ -366,7 +396,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('Review repetition 3'));
+      await tester.tap(find.textContaining('Watch repetition 1'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -484,7 +514,7 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(find.textContaining('Another person appeared in'), findsOneWidget);
+      expect(find.textContaining('Someone else appeared in'), findsOneWidget);
       expect(find.textContaining('first 3 minutes'), findsOneWidget);
     });
 
@@ -497,8 +527,8 @@ void main() {
       await settle(tester);
       expect(find.byType(MotionReportCompare), findsNothing);
       expect(find.textContaining("can't play the video"), findsOneWidget);
-      expect(find.text('Measurements'), findsOneWidget);
-      expect(find.textContaining('Review repetition'), findsNothing);
+      expect(find.text('More measurements'), findsOneWidget);
+      expect(find.textContaining('Watch repetition'), findsNothing);
     });
 
     testWidgets('offers to save again after a failed write', (tester) async {
@@ -522,7 +552,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Delete this result'));
       await settle(tester);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Keep result'));
       await settle(tester);
       expect(history.entries, hasLength(1));
 
@@ -547,9 +577,12 @@ void main() {
       );
       expect(platform.readPaths, isEmpty);
       expect(platform.players, isEmpty);
-      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.text('More measurements'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
-      expect(find.textContaining('session has no video'), findsOneWidget);
+      expect(
+        find.textContaining("There's no video for this session"),
+        findsOneWidget,
+      );
       expect(find.text('Save or share video'), findsNothing);
       expect(logged, hasLength(1));
     });
@@ -560,7 +593,7 @@ void main() {
       await openReport(tester, exercise: _reach, live: replaySamples(_reach));
       platform.fail(MotionVideoFailure.unreadableFile);
       await settle(tester);
-      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.text('More measurements'), findsOneWidget);
       expect(find.byType(MotionReportCompare), findsNothing);
     });
 
@@ -573,13 +606,14 @@ void main() {
         await settle(tester);
         final copy = videoFailureCopy(
           failure,
+          exercise: motionExerciseById(_armRaise),
           recorded: false,
           deletesVideo: true,
         );
         expect(find.text(copy.title), findsOneWidget);
         expect(find.text(copy.body), findsOneWidget);
         expect(find.text('Choose another video'), findsOneWidget);
-        expect(find.text('Movement match score'), findsNothing);
+        expect(find.text('Match score'), findsNothing);
         expect(history.entries, isEmpty);
         expect(logged, isEmpty);
       });
@@ -592,7 +626,7 @@ void main() {
       await openReport(tester, path: path, source: MotionVideoSource.other);
       platform.fail(MotionVideoFailure.modelFailed);
       await settle(tester);
-      expect(find.textContaining('was not changed'), findsNothing);
+      expect(find.textContaining('original video is unchanged'), findsNothing);
       expect(
         find.text('The video will be deleted when you leave this page.'),
         findsOneWidget,
@@ -613,7 +647,10 @@ void main() {
       );
       platform.fail(MotionVideoFailure.modelFailed);
       await settle(tester);
-      expect(find.textContaining('was not changed'), findsOneWidget);
+      expect(
+        find.textContaining('original video is unchanged'),
+        findsOneWidget,
+      );
       expect(find.textContaining('will be deleted'), findsNothing);
       expect(find.text('Save or share video'), findsNothing);
     });
@@ -628,7 +665,7 @@ void main() {
       expect(platform.reads, hasLength(2));
       platform.complete(analysisOf(replaySamples(_reach)));
       await settle(tester);
-      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.text('More measurements'), findsOneWidget);
     });
   });
 
@@ -649,12 +686,12 @@ void main() {
         find.text('This looked like a different exercise'),
         findsOneWidget,
       );
-      expect(find.text('Movement match score'), findsNothing);
+      expect(find.text('Match score'), findsNothing);
       expect(history.entries, isEmpty);
 
       await tester.tap(find.text('Compare with elbow bends'));
       await settle(tester);
-      expect(find.text('Measurements'), findsOneWidget);
+      expect(find.text('More measurements'), findsOneWidget);
       expect(
         history.entries.single.report!.exerciseId,
         'seated_bilateral_elbow_flexion',
@@ -693,11 +730,16 @@ void main() {
       platform.complete(analysisOf(far));
       await settle(tester);
       expect(
-        find.text(framingAdvice(MotionFramingStatus.moveCloser)!),
+        find.text(
+          framingAdvice(
+            MotionFramingStatus.moveCloser,
+            motionExerciseById(_armRaise),
+          )!,
+        ),
         findsOneWidget,
       );
       expect(find.text('Practice again'), findsOneWidget);
-      expect(find.text('Movement match score'), findsNothing);
+      expect(find.text('Match score'), findsNothing);
       expect(history.entries, isEmpty);
     });
   });
@@ -790,7 +832,7 @@ void main() {
       await tester.tap(find.text('Cancel analysis'));
       await settle(tester);
       expect(
-        find.textContaining('The session stays in your practice history.'),
+        find.textContaining('The session will stay in your practice history.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Cancel and delete'));
@@ -830,9 +872,12 @@ void main() {
       await settle(tester);
       final int measured = history.entries.single.report!.repetitions.length;
       expect(measured, lessThan(7));
-      expect(find.textContaining('7 repetitions · '), findsOneWidget);
+      expect(find.text('7 repetitions completed'), findsOneWidget);
       expect(
-        find.textContaining('$measured of 7 repetitions could be measured.'),
+        find.textContaining(
+          'All 7 repetitions count. Motion Coach could compare $measured of '
+          'them with the guide.',
+        ),
         findsOneWidget,
       );
     });
@@ -869,8 +914,8 @@ void main() {
     expect((await focusWith(usual: 60))?.code, isNot('range'));
     expect(
       find.text(
-        'Your range of motion was similar to your last 3 sessions of this '
-        'exercise.',
+        'Your range of motion was similar to your last 3 sessions of arm '
+        'raises.',
       ),
       findsOneWidget,
     );
@@ -1113,7 +1158,8 @@ void main() {
       ReportFocus(
         code: code,
         title: '',
-        suggestion: '',
+        observation: '',
+        tip: '',
         evidence: const <String, num>{},
       ),
       comparison,
@@ -1122,10 +1168,48 @@ void main() {
       for (final RepetitionComparison rep in comparison.repetitions)
         rep.rangeRatio,
     ];
-    expect(sizes[shows('range')!], sizes.reduce((a, b) => a < b ? a : b));
-    expect(sizes[shows('smaller')!], sizes.reduce((a, b) => a > b ? a : b));
+    // The page states the typical range, so the picture shows it as well.
+    final double typical = comparison.rangeRatio!;
+    for (final String code in const <String>['range', 'smaller']) {
+      final double shown = (sizes[shows(code)!] - typical).abs();
+      expect(
+        sizes.every((double size) => (size - typical).abs() >= shown),
+        isTrue,
+      );
+    }
     expect(shows('sequence'), comparison.repetitions.length - 1);
     expect(shows('switch_sides'), isNull);
+  });
+
+  testWidgets('the picture shows the peak of a session on a running clock', (
+    tester,
+  ) async {
+    // The camera has run for a while before the first pose of a session.
+    const int late = 1700;
+    await openReport(
+      tester,
+      path: '',
+      live: <MotionPoseSample>[
+        for (final MotionPoseSample sample in _smallArmRaises())
+          MotionPoseSample(
+            detection: MotionPoseDetection(
+              timestampMs: sample.detection.timestampMs + late,
+              worldLandmarks: sample.detection.worldLandmarks,
+              normalizedLandmarks: sample.detection.normalizedLandmarks,
+              inferenceMs: 5,
+            ),
+            frameWidth: sample.frameWidth,
+            frameHeight: sample.frameHeight,
+          ),
+      ],
+    );
+    final List<Offset> you = tester
+        .widget<MotionPoseCompare>(find.byType(MotionPoseCompare))
+        .you;
+    double drop(List<Offset> pose) =>
+        (pose[15].dy - pose[11].dy) / (pose[23].dy - pose[11].dy);
+    // At the peak the hands are well above the hips. At rest they are not.
+    expect(drop(you), lessThan(0.7));
   });
 
   test('joints follow the video and hide where nobody was seen', () {

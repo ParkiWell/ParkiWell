@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
 import '../legal/legal_consent.dart';
+import '../motion_coach/motion_coach_preview.dart';
 import '../Recovery/recovery_data.dart' show exerciseCountRule;
 import '../profile/care_focus_view.dart' show PriorityChoices, careFocusWords;
 import '../services/care_focus.dart';
@@ -25,7 +26,6 @@ import '../widgets/reveal.dart';
 import '../widgets/silk.dart';
 import '../widgets/weekly_goal.dart';
 import 'account_screen.dart';
-import 'setup_coach_preview.dart';
 import 'setup_records_vault.dart';
 
 /// The stages of setup, in order. [account] is a side path from [welcome]
@@ -339,7 +339,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 opacity: _leaving ? 0 : 1,
                 duration: const Duration(milliseconds: 240),
                 child: Padding(
-                  padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+                  // The account page moves above the keyboard by itself.
+                  padding: EdgeInsets.only(
+                    bottom: _stage == SetupStage.account
+                        ? 0
+                        : media.viewInsets.bottom,
+                  ),
                   child: _buildStageSwitcher(),
                 ),
               ),
@@ -402,16 +407,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           opacity: shown ? 1 : 0,
           duration: _still ? Duration.zero : const Duration(milliseconds: 360),
           child: LayoutBuilder(
-            builder: (context, box) => Logo3D(
-              size: box.maxWidth,
-              grow: _markDraws,
-              pulse: (
-                _stage,
-                _name,
-                _priorities.first,
-                _priorities.chosen.length,
-                _speechGoal,
-                _movementGoal,
+            // The logo is on most stages, and a screen reader names it once.
+            builder: (context, box) => ExcludeSemantics(
+              excluding: _stage != SetupStage.welcome,
+              child: Logo3D(
+                size: box.maxWidth,
+                grow: _markDraws,
+                pulse: (
+                  _stage,
+                  _name,
+                  _priorities.first,
+                  _priorities.chosen.length,
+                  _speechGoal,
+                  _movementGoal,
+                ),
               ),
             ),
           ),
@@ -558,7 +567,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   Widget _buildCoach() {
     final height = _coachPicture;
     return _buildQuestion(
-      picture: height == 0 ? null : SetupCoachPreview(height: height),
+      picture: height == 0 ? null : MotionCoachPreview(height: height),
       title: 'Meet Motion Coach',
       detail:
           "Motion Coach uses your phone's camera to count repetitions and "
