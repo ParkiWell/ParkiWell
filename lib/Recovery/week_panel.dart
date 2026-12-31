@@ -52,6 +52,7 @@ class WeekPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
                 child: Semantics(
+                  container: true,
                   header: true,
                   child: WholeWordText(
                     "This week's practice",

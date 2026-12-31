@@ -142,7 +142,7 @@ class _DoseRowState extends State<_DoseRow> {
                 isLarge
                     ? AppSpace.s4
                     : AppSpace.s4 + DosePhaseMark.extentOf(context) + gap,
-                0,
+                AppSpace.s2,
                 AppSpace.s4,
                 AppSpace.s4,
               ),
@@ -168,7 +168,11 @@ class _DoseRowState extends State<_DoseRow> {
             onTap: widget.onOpen,
             child: Container(
               constraints: const BoxConstraints(minHeight: AppSpace.row),
-              padding: const EdgeInsets.all(AppSpace.s4),
+              // The row ends above its button. A finger that misses the button
+              // by a little then opens nothing.
+              padding: const EdgeInsets.all(
+                AppSpace.s4,
+              ).copyWith(bottom: _hasRoomForButton ? AppSpace.s2 : null),
               alignment: AlignmentDirectional.centerStart,
               // With large text the mark and the time stand above the words,
               // which then have the full width for a long name.

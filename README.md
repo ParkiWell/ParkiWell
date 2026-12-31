@@ -95,8 +95,9 @@ optional and needs an account. Resources are open to everyone.
   to it. Row-level security limits them to that account.
 - **Backup file and health summary:** you can export all records to a file and
   restore them later. A restore adds missing records and replaces none. You can
-  also share a health summary with the records that you choose. Neither file is
-  encrypted.
+  also save, share, or print a health summary as a PDF, or as a CSV file for a
+  spreadsheet, with the period and the records that you choose. None of these
+  files is encrypted.
 - **Camera:** images and body positions are processed on the device and
   discarded. The recording of an exercise is deleted when its report closes.
 - **Other companies:** ParkiWell shows no ads, contains no advertising or

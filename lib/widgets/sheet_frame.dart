@@ -20,8 +20,7 @@ class SheetFrame extends StatelessWidget {
   final Widget child;
   final Widget? action;
 
-  /// False when [action] or [child] has a "Cancel" or "Back" button, so that the
-  /// sheet has one way out and not two.
+  /// False on the second step of a sheet, whose "Back" button is the way out.
   final bool showsClose;
 
   const SheetFrame({
@@ -96,7 +95,7 @@ class SheetTitle extends StatelessWidget {
 
   final String title;
 
-  /// False while the sheet has a "Cancel" or "Back" button.
+  /// False on the second step of a sheet, which has a "Back" button.
   final bool showsClose;
 
   @override

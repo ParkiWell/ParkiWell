@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -141,20 +142,17 @@ Future<bool> confirmDeleteReport(
   MotionSessionRecord record,
   MotionSessionHistory history,
 ) async {
-  final bool? delete = await showChoiceDialog<bool>(
+  final bool delete = await confirmDelete(
     context,
     title: 'Delete this result?',
     message:
         'The score, report, and repetition data will be permanently deleted '
         'from this device, and from your account if they were backed up. '
         "Your practice history won't change.",
-    primary: const DialogChoice<bool>(
-      'Delete result',
-      true,
-      isDestructive: true,
-    ),
+    keepLabel: 'Keep result',
+    deleteLabel: 'Delete result',
   );
-  if (delete != true) return false;
+  if (!delete) return false;
   try {
     await deleteStoredReport(record, history);
     return true;
