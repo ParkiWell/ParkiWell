@@ -88,7 +88,6 @@ class HealthRecords {
     return _analyticsCache ??= _longitudinalAnalytics.analyze(
       symptoms: readSymptoms(),
       medicationEvents: _medicationAdherenceEvents(),
-      therapySessions: _therapyObservations(),
     );
   }
 
@@ -106,17 +105,6 @@ class HealthRecords {
         takenAt: dose.record.takenAt,
       ),
   ];
-
-  Iterable<TherapyObservation> _therapyObservations() sync* {
-    for (final session in _practice.recoverySessions) {
-      final completedAt = _practice.parseSessionDate(session['completed_at']);
-      if (completedAt == null) continue;
-      yield TherapyObservation(
-        completedAt: completedAt,
-        therapyType: session['type']?.toString() ?? 'therapy',
-      );
-    }
-  }
 
   /// Puts the symptom entries in order, the newest first and the ones without a
   /// readable time last. The caller tells the screens once the change is stored,
