@@ -45,11 +45,10 @@ Future<DoseReport?> saveDoses(
   }
   if (context.mounted) {
     final messenger = ScaffoldMessenger.of(context);
-    showAppMessageOn(
-      messenger,
-      _keptMessage(context, question, kept, open, now),
-      onUndo: kept == null ? null : () => undoFromMessage(messenger, kept),
-    );
+    final message = _keptMessage(context, question, kept, open, now);
+    kept == null
+        ? showAppMessageOn(messenger, message)
+        : showUndoMessage(messenger, message, kept);
   }
   return null;
 }

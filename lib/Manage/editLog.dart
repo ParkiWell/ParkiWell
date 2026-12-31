@@ -416,7 +416,8 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
           ? '$what saved'
           : '$what logged for ${weekdayNames[at.weekday - 1]}, '
                 '${calendarDay(at, now)}',
-      (messenger) => _undoNew(messenger, entries.keys.toSet()),
+      (messenger) => _undoNew(messenger, entries),
+      saved: entries,
     );
   }
 
@@ -445,7 +446,8 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
       if (!await _store({id: edited})) return;
       return _close(
         '${_titleOf(symptom)} saved',
-        (messenger) => _undoNew(messenger, {id}),
+        (messenger) => _undoNew(messenger, {id: edited}),
+        saved: {id: edited},
       );
     }
 
@@ -495,6 +497,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     _close(
       'Changes saved',
       (messenger) => _undoChange(messenger, before, after),
+      saved: after,
     );
   }
 
@@ -536,23 +539,40 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     return false;
   }
 
-  /// Leaves the form with [message]. The next page gets true, because there is
-  /// something new to show.
+  /// Whether no entry of [saved] was changed or deleted since. An undo would
+  /// otherwise take that later change back as well.
+  static bool _isUntouched(Map<String, SymptomRow> saved) =>
+      saved.entries.every((row) {
+        final entry = Singleton().findSymptom(row.key);
+        return entry != null && listEquals(_rowOf(entry), row.value);
+      });
+
+  /// Leaves the form with [message], which offers [undo] for as long as the
+  /// entries in [saved] stay as they are. The next page gets true, because there
+  /// is something new to show.
   void _close(
     String message,
-    Future<void> Function(ScaffoldMessengerState messenger) undo,
-  ) {
+    Future<void> Function(ScaffoldMessengerState messenger) undo, {
+    Map<String, SymptomRow> saved = const {},
+  }) {
     final messenger = ScaffoldMessenger.of(context);
-    showAppMessageOn(messenger, message, onUndo: () => undo(messenger));
+    showAppMessageOn(
+      messenger,
+      message,
+      onUndo: () => undo(messenger),
+      records: _singleton,
+      canUndo: () => _isUntouched(saved),
+    );
     final navigator = Navigator.of(context);
     if (navigator.canPop()) navigator.pop(true);
   }
 
   static Future<void> _undoNew(
     ScaffoldMessengerState messenger,
-    Set<String> ids,
+    Map<String, SymptomRow> saved,
   ) async {
-    if (await Singleton().deleteLogs(ids)) {
+    if (_isUntouched(saved) &&
+        await Singleton().deleteLogs(saved.keys.toSet())) {
       HapticUtils.mediumImpact();
       return;
     }
@@ -570,12 +590,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     Map<String, SymptomRow> before,
     Map<String, SymptomRow> after,
   ) async {
-    final store = Singleton();
-    final isUntouched = after.entries.every((saved) {
-      final entry = store.findSymptom(saved.key);
-      return entry != null && listEquals(_rowOf(entry), saved.value);
-    });
-    if (isUntouched && await store.saveLogs(before)) {
+    if (_isUntouched(after) && await Singleton().saveLogs(before)) {
       HapticUtils.mediumImpact();
       return;
     }

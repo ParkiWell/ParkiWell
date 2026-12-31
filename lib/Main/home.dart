@@ -35,7 +35,6 @@ import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
@@ -228,17 +227,20 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
       return;
     }
     mark == DoseMark.taken ? HapticUtils.success() : HapticUtils.mediumImpact();
-    if (!onCard) {
-      showAppMessage(
-        context,
+    if (!onCard && report.receipt != null) {
+      final receipt = report.receipt!;
+      showUndoMessage(
+        ScaffoldMessenger.of(context),
         '${report.message(context)}.',
-        onUndo: () => unawaited(_undo()),
+        receipt,
+        // The doses of one answer come back to Home together.
+        onUndo: () => unawaited(_undo(receipt)),
       );
     }
   }
 
-  Future<void> _undo() async {
-    final report = await _recorder.undoLast();
+  Future<void> _undo(DoseReceipt receipt) async {
+    final report = await _recorder.undo(receipt);
     if (report == null || !mounted) return;
     report.isComplete
         ? HapticUtils.mediumImpact()
@@ -445,28 +447,34 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     isOn: _keepsHeight,
     child: ListenableBuilder(
       listenable: _recorder,
-      builder: (context, _) => MedicationCard(
-        slot: slot,
-        clock: _clock,
-        receipt: _answeredOnCard ? _recorder.receipt : null,
-        waiting: plan.waitingMomentsAt(now),
-        // The room that an answer leaves holds the larger card.
-        isExpanded:
-            _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
-        isCompact: HomeLayout.of(plan.priorities).lead != HomeLead.medications,
-        isSaving: _recorder.isSaving,
-        visit: _visit,
-        roomLimit: cardLimit,
-        onTake: (doses) =>
-            unawaited(_answer(doses, DoseMark.taken, onCard: true)),
-        onMore: (doses) => unawaited(_openDoses(doses, onCard: true)),
-        onUndo: () => unawaited(_undo()),
-        onAddMedication: () => _open('/editScheduleScreen'),
-        onOpen: () {
-          HapticUtils.selectionClick();
-          _store.openView(TabView.medications);
-        },
-      ),
+      builder: (context, _) {
+        final receipt = _answeredOnCard ? _recorder.receipt : null;
+        return MedicationCard(
+          slot: slot,
+          clock: _clock,
+          receipt: receipt,
+          waiting: plan.waitingMomentsAt(now),
+          // The room that an answer leaves holds the larger card.
+          isExpanded:
+              _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
+          isCompact:
+              HomeLayout.of(plan.priorities).lead != HomeLead.medications,
+          isSaving: _recorder.isSaving,
+          visit: _visit,
+          roomLimit: cardLimit,
+          onTake: (doses) =>
+              unawaited(_answer(doses, DoseMark.taken, onCard: true)),
+          onMore: (doses) => unawaited(_openDoses(doses, onCard: true)),
+          onUndo: () {
+            if (receipt != null) unawaited(_undo(receipt));
+          },
+          onAddMedication: () => _open('/editScheduleScreen'),
+          onOpen: () {
+            HapticUtils.selectionClick();
+            _store.openView(TabView.medications);
+          },
+        );
+      },
     ),
   );
 

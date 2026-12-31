@@ -38,12 +38,11 @@ Future<bool> recordDoses(
 }
 
 void _show(ScaffoldMessengerState messenger, DoseReport report) {
+  final message = report.message(messenger.context);
   final receipt = report.receipt;
-  showAppMessageOn(
-    messenger,
-    report.message(messenger.context),
-    onUndo: receipt == null ? null : () => undoFromMessage(messenger, receipt),
-  );
+  receipt == null
+      ? showAppMessageOn(messenger, message)
+      : showUndoMessage(messenger, message, receipt);
 }
 
 /// Asks what happened with [doses], which share one time, and records the

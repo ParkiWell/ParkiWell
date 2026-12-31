@@ -326,10 +326,19 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
       if (navigator.canPop()) navigator.pop();
       return;
     }
+    final added = _rowOf(_newId);
+    // The history would keep a dose that was recorded since, without its
+    // medication.
+    bool canUndo() =>
+        added != null &&
+        listEquals(_rowOf(_newId), added) &&
+        Singleton().doses.of(_newId).isEmpty;
     showAppMessageOn(
       messenger,
       '$name added',
-      onUndo: () => _undo(messenger, _newId),
+      onUndo: () => _undo(messenger, _newId, isPossible: canUndo()),
+      records: _singleton,
+      canUndo: canUndo,
     );
     if (widget.isAboveList) {
       navigator.pop(_newId);
@@ -478,8 +487,19 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     others: const [DialogChoice('Today', NewTimesStart.today)],
   );
 
-  static Future<void> _undo(ScaffoldMessengerState messenger, String id) async {
-    if (await Singleton().deleteScheduleEntryById(id)) {
+  /// A copy of the stored fields of the medication [id].
+  static List<String>? _rowOf(String id) {
+    final store = Singleton();
+    final index = store.scheduleIDs.indexOf(id);
+    return index < 0 ? null : [...store.schedule[index]];
+  }
+
+  static Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    String id, {
+    required bool isPossible,
+  }) async {
+    if (isPossible && await Singleton().deleteScheduleEntryById(id)) {
       HapticUtils.mediumImpact();
       return;
     }

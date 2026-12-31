@@ -155,6 +155,18 @@ void main() {
       expect(isStopped('a'), isTrue);
     });
 
+    testWidgets('offers no undo once it is in use again', (tester) async {
+      addMedication('a', 'Levodopa');
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      await tapAndSettle(tester, find.text('Stop tracking'));
+      await tapAndSettle(tester, find.text('Stop tracking').last);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.runAsync(() => store.restartMedication('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Tracking stopped for Levodopa'), findsNothing);
+    });
+
     testWidgets('moves it to its own section, and one button resumes it', (
       tester,
     ) async {

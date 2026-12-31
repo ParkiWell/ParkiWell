@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
 import '../services/today_plan.dart';
+import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -160,16 +161,23 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     if (stops != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final id = widget.scheduleId;
+    final store = singleton;
+    // It can be in use again or deleted by the time of an undo.
+    bool isStopped() => MedicationEntry.find(store, id)?.isStopped ?? false;
     await _change(
       messenger,
-      singleton.stopMedication(id),
+      store.stopMedication(id),
       done: 'Tracking stopped for $name',
       failed: "Couldn't stop tracking. Try again.",
-      onUndo: () => _change(
-        messenger,
-        singleton.restartMedication(id),
-        failed: "Couldn't undo. $name is still inactive.",
-      ),
+      onUndo: () {
+        if (!isStopped()) return;
+        _change(
+          messenger,
+          store.restartMedication(id),
+          failed: "Couldn't undo. $name is still inactive.",
+        );
+      },
+      canUndo: isStopped,
     );
   }
 
@@ -191,6 +199,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     required String failed,
     String? done,
     VoidCallback? onUndo,
+    bool Function()? canUndo,
   }) async {
     final isDone = await change;
     if (!messenger.mounted) return;
@@ -200,6 +209,8 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       messenger,
       isDone ? done! : failed,
       onUndo: isDone ? onUndo : null,
+      records: canUndo == null ? null : Singleton(),
+      canUndo: canUndo,
     );
   }
 

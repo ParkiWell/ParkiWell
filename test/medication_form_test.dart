@@ -4,6 +4,7 @@ import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/Manage/schedule.dart';
+import 'package:parkiwell/services/dose_changes.dart' show DoseMark;
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
@@ -275,6 +276,24 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Start page'), findsOneWidget);
+  });
+
+  testWidgets('a new medication with a record offers no undo', (tester) async {
+    await open(tester, const EditScheduleScreen());
+    await tester.enterText(name, 'Levodopa');
+    await tester.tap(find.text('Morning'));
+    await tapAndSettle(tester, find.text('Save medication'));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.runAsync(
+      () => store.recordDose(
+        store.scheduleIDs.single,
+        mark: DoseMark.taken,
+        now: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    expect(store.schedule, hasLength(1));
   });
 
   group('a change on another device', () {

@@ -38,6 +38,10 @@ class DoseReceipt {
 
   static const Duration lifetime = Duration(minutes: 3);
 
+  /// Whether every record is still as this answer left it. An undo would keep a
+  /// later change, so it could not take back what the message of the answer says.
+  bool get canUndo => changes.every(Singleton().isLatestDoseChange);
+
   String get names => doseNames(doses);
 
   /// " for yesterday" or " for Monday, December 28", when the doses do not belong
@@ -372,22 +376,28 @@ class DoseRecorder extends ChangeNotifier {
     );
   }
 
-  /// Puts the doses of the last answer back to what they were before it.
-  /// Returns null when there is nothing to undo.
-  Future<DoseReport?> undoLast() async {
-    final last = _receipt;
-    if (last == null || isSaving) return null;
-    // Undo is an answer to the last one, so it does not wait for the end of it.
-    _settling?.cancel();
-    _settling = null;
-    _saving.addAll(last.doses.map((dose) => dose.key));
+  /// Puts the doses of [answer] back to what they were before it. Returns null
+  /// while one of them is being saved.
+  ///
+  /// A message can offer to undo an answer that is not the last one any more. The
+  /// answers after it stay as they are.
+  Future<DoseReport?> undo(DoseReceipt answer) async {
+    final keys = {for (final dose in answer.doses) dose.key};
+    if (_saving.any(keys.contains)) return null;
+    final isLast = identical(answer, _receipt);
+    if (isLast) {
+      // Undo replies to the last answer, so it does not wait for its end.
+      _settling?.cancel();
+      _settling = null;
+    }
+    _saving.addAll(keys);
     notifyListeners();
     try {
-      final (report, retry) = await undoDoses(last);
-      _receipt = retry;
+      final (report, retry) = await undoDoses(answer);
+      if (isLast) _receipt = retry;
       return report;
     } finally {
-      _saving.clear();
+      _saving.removeAll(keys);
       if (!_disposed) notifyListeners();
     }
   }
@@ -450,6 +460,21 @@ Future<(DoseReport, DoseReceipt?)> undoDoses(DoseReceipt receipt) async {
           ),
   );
 }
+
+/// Shows [message] with an "Undo" for [receipt] and for no other answer. Without
+/// [onUndo] it works after the screen of the answer has closed.
+void showUndoMessage(
+  ScaffoldMessengerState messenger,
+  String message,
+  DoseReceipt receipt, {
+  VoidCallback? onUndo,
+}) => showAppMessageOn(
+  messenger,
+  message,
+  onUndo: onUndo ?? () => undoFromMessage(messenger, receipt),
+  records: Singleton(),
+  canUndo: () => receipt.canUndo,
+);
 
 /// Undoes [receipt] from a message, which can outlive the screen of the answer.
 /// It says so when the records stay as they are.

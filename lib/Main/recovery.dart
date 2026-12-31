@@ -162,6 +162,9 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       context,
       '$title added to your history',
       onUndo: () => unawaited(_removeSession(id)),
+      records: singleton,
+      canUndo: () =>
+          singleton.recoverySessions.any((session) => session['id'] == id),
     );
   }
 

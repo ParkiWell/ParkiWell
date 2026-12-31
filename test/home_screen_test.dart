@@ -85,6 +85,62 @@ void main() {
     expect(home.statuses, ['taken']);
   });
 
+  group('the message after an answer in the day', () {
+    Finder inMessage(Finder finder) =>
+        find.descendant(of: find.byType(SnackBar), matching: finder);
+
+    Map<Object?, Object?> statuses() => {
+      for (final event in home.store.medicationEvents)
+        event['medication_name']: event['status'],
+    };
+
+    /// Records Levodopa in the day while the card asks for Rasagiline.
+    Future<void> takeLevodopa(WidgetTester tester) async {
+      home.now = DateTime(2026, 12, 23, 10);
+      home.addMedication('m1', 'Levodopa', '08:00');
+      home.addMedication('m2', 'Rasagiline', '09:00');
+      await home.pump(tester);
+      await home.tapAndSave(
+        tester,
+        home.inDay(find.widgetWithText(OutlinedButton, 'Mark as taken')),
+      );
+      final message = inMessage(
+        find.textContaining('Levodopa marked as taken'),
+      );
+      await waitUntil(tester, () => message.evaluate().isNotEmpty);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+    }
+
+    testWidgets('takes back the dose that it names, and no later one', (
+      tester,
+    ) async {
+      await takeLevodopa(tester);
+      await home.tapAndSave(tester, take());
+      await waitUntil(tester, () => home.store.medicationEvents.length == 2);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+
+      await home.tapAndSave(tester, inMessage(find.text('Undo')));
+      await waitUntil(tester, () => home.statuses.contains('scheduled'));
+      await home.wait(tester, DoseRecorder.defaultSettle);
+      expect(statuses(), {'Levodopa': 'scheduled', 'Rasagiline': 'taken'});
+    });
+
+    testWidgets('closes once the dose has a later change', (tester) async {
+      await takeLevodopa(tester);
+      await tester.runAsync(
+        () => home.store.changeDose(
+          home.store.medicationEvents.single['id'] as String,
+          mark: DoseMark.skipped,
+          now: home.now,
+        ),
+      );
+      await waitForSaves(tester);
+      await home.wait(tester, DoseRecorder.defaultSettle);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(statuses(), {'Levodopa': 'skipped'});
+    });
+  });
+
   testWidgets('the way back leaves after a few minutes', (tester) async {
     home.addMedication('m1', 'Levodopa', '08:00,12:00');
     await home.pump(tester);
