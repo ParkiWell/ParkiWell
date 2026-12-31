@@ -237,7 +237,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | Motion Coach results | All reports and scores | |
 | recording | Camera footage only | a health record |
 | video | A file from the library, or a video session | |
-| health summary | The report for the person or the care team | summary, text, export |
+| health summary | The report for the person and their doctor or care team | summary, text, export |
 | backup, back up | Records in the account | sync, copy, transfer |
 | backup file | The file that can be restored | export |
 | Stored only on this device | Records without a backup | Saved only on this device |
@@ -283,7 +283,7 @@ before you change a sentence that depends on them.
 | With an account | Records are also stored in the account. Records made as a guest are added to it, and they also stay on the device. |
 | Signing out | Removes all records from the device. Backed-up records return after sign-in. Changes that were not backed up are lost, and so are weekly goals, health priorities, the photo, community drafts, and custom symptoms that no entry uses. Reminders are turned off. |
 | Backup file | The person can export one and restore from it, with or without an account. It is not encrypted. It has no photo, health priorities, or app settings. |
-| Health summary | A text file, not encrypted, made on the device from the records the person selects, and shared only through the system share sheet. |
+| Health summary | A PDF, and a CSV file on request, made on the device from the period and the kinds of records that the person selects. At first, notes, schedules, Motion Coach results, and the name are off. A kind without records in the period is not in the report. Neither file is encrypted. The app opens the dialogs of the system to save, share, or print, and sends nothing itself. It says "saved" only after the system confirms it, and never says that a file was sent or printed. |
 | Reminders | Name a medication on the lock screen only if the person allows it. |
 | Drafts in Community | Encrypted on the device until they are sent, deleted, or the person signs out. |
 | An unfinished symptom entry | Encrypted on the device when the app goes to the background, and offered once when the form is opened again. Continuing, starting a new entry, and signing out remove it. |
