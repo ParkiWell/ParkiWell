@@ -11,7 +11,7 @@ import type { Metric } from "./summary_input.ts";
 
 /// Raise this when a rule changes. Stored summaries of another version are
 /// not shown.
-export const VALIDATOR_VERSION = 2;
+export const VALIDATOR_VERSION = 3;
 
 export type NumberReference = { metric_id: string; value: number };
 export type Claim = { text: string; numbers: NumberReference[] };
@@ -21,7 +21,7 @@ const MAX_WORDS = 80;
 
 /// The scores of an exercise by their name in a sentence.
 const SCORES: Record<string, string> = {
-  "movement match": "match_score",
+  "match": "match_score",
   "range of motion": "range_score",
   "pace": "pace_score",
   "smoothness": "smoothness_score",
@@ -66,16 +66,16 @@ function repetitions(
 
 const FORMS: Form[] = [
   {
-    pattern: /^Your movement match score (?:for this session )?was (\d+)\.$/,
+    pattern: /^Your match score (?:for this session )?was (\d+)\.$/,
     read: ([score]) => [{ id: "session.match_score", value: Number(score) }],
   },
   {
     // The score of this session always comes first, so the direction of the
     // comparison has one meaning.
     pattern: new RegExp(
-      "^Your movement match score (?:for this session )?was (\\d+), " +
+      "^Your match score (?:for this session )?was (\\d+), " +
         "(?:which (?:is|was) )?(higher than|lower than|the same as) " +
-        "your previous movement match score of (\\d+)\\.$",
+        "your previous match score of (\\d+)\\.$",
     ),
     read: ([score, direction, previous]) => {
       const sign = Math.sign(Number(score) - Number(previous));
