@@ -173,7 +173,7 @@ class _Ways extends StatelessWidget {
             context,
             icon: PracticeKind.movement.icon,
             title: 'Movement videos',
-            subtitle: 'Follow along without a camera',
+            subtitle: 'Follow along at your own pace',
             onTap: () => _open(context, const ExerciseScreen()),
           ),
           if (motionCoachAvailable) ...[

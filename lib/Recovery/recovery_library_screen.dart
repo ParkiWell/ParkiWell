@@ -224,7 +224,7 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
   Widget _header(BuildContext context, int count) {
     final large = usesLargeText(context);
     final hasFilters = widget.kind == PracticeKind.movement;
-    final name = hasFilters ? 'Search exercises' : 'Search speech videos';
+    final name = hasFilters ? 'Search movement videos' : 'Search speech videos';
     final choices = _filter.choices;
     final shown = Semantics(
       container: true,
