@@ -302,6 +302,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               upNext: _upNext,
               showName: false,
               isRecordedElsewhere: _isRecordedElsewhere,
+              isPartial: day.unlisted.contains(widget.scheduleId),
               onTaken: _markTaken,
               onMore: _askAbout,
             ),

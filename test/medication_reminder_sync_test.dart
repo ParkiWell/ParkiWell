@@ -12,8 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-String _text(String what) =>
-    '$what. Open ParkiWell to check or record your doses.';
+String _text(String what, {bool hasSeveral = false}) =>
+    '$what. Open ParkiWell to see or record ${hasSeveral ? 'them' : 'it'}.';
 
 /// Stands in for the notification service of the device.
 class _Device {
@@ -270,7 +270,7 @@ void main() {
 
     String? timeOf(String name) =>
         device.pending.values.singleWhere(
-              (item) => item['body'] == _text('Scheduled: $name'),
+              (item) => item['body'] == _text('$name is on your schedule'),
             )['scheduledDateTime']
             as String?;
 
@@ -324,7 +324,7 @@ void main() {
         ['Ropinirole', '', 'Everyday', '07:00'],
       ]),
     ]);
-    expect(device.texts, [_text('Scheduled: Ropinirole')]);
+    expect(device.texts, [_text('Ropinirole is on your schedule')]);
   });
 
   test('says when the device blocks notifications', () async {
@@ -348,10 +348,14 @@ void main() {
 
     test('are left out when the person hides them', () async {
       await service.syncFromSchedule(two);
-      expect(device.texts, [_text('Scheduled: Levodopa, Ropinirole')]);
+      expect(device.texts, [
+        _text('On your schedule: Levodopa, Ropinirole', hasSeveral: true),
+      ]);
       await service.setHidesNames(true);
       await service.syncFromSchedule(two);
-      expect(device.texts, [_text('Scheduled medication')]);
+      expect(device.texts, [
+        _text('You have medications on your schedule', hasSeveral: true),
+      ]);
     });
 
     test('are hidden on iOS until the person chooses', () async {
@@ -425,7 +429,10 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Hide medication names'));
       await settle(tester);
-      expect(device.texts, everyElement(_text('Scheduled medication')));
+      expect(
+        device.texts,
+        everyElement(_text('You have a medication on your schedule')),
+      );
     });
   });
 }

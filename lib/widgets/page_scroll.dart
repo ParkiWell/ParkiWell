@@ -317,3 +317,25 @@ void bringIntoView(BuildContext? Function() part) =>
         );
       }
     });
+
+/// Scrolls the page after the next frame when [part] is out of view, or so low
+/// that a message at the bottom would cover it.
+void bringClearOfMessage(BuildContext? Function() part) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = part();
+      if (context == null || !context.mounted) return;
+      final box = context.findRenderObject()! as RenderBox;
+      final area = box.localToGlobal(Offset.zero) & box.size;
+      if (area.top >= MediaQuery.paddingOf(context).top &&
+          area.bottom < MediaQuery.sizeOf(context).height * 0.6) {
+        return;
+      }
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.2,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        curve: Curves.easeOut,
+      );
+    });

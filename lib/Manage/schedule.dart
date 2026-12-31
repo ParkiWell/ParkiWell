@@ -16,6 +16,7 @@ import '../widgets/canvas_rows.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/page_scroll.dart' show bringClearOfMessage;
 import '../widgets/updates_while_shown.dart';
 import 'dose_day_listener.dart';
 import 'dose_history_screen.dart';
@@ -57,7 +58,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   @override
   void initState() {
     super.initState();
-    if (_addedId != null) _showAdded();
+    if (_addedId != null) bringClearOfMessage(() => _added.currentContext);
   }
 
   Future<void> _add() async {
@@ -68,22 +69,8 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     );
     if (id == null || !mounted) return;
     setState(() => _addedId = id);
-    _showAdded();
+    bringClearOfMessage(() => _added.currentContext);
   }
-
-  /// Brings the new medication into the upper part of the page, where the message
-  /// about it covers nothing.
-  void _showAdded() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final item = _added.currentContext;
-    if (item == null || !item.mounted) return;
-    Scrollable.ensureVisible(
-      item,
-      alignment: 0.2,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-    );
-  });
 
   bool get _isEmpty => _due.isEmpty && _later.isEmpty && _stopped.isEmpty;
 

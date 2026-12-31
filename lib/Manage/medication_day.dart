@@ -15,7 +15,14 @@ class MedicationDay {
   /// Monday to Sunday of this week, with all medications.
   final List<DoseDay> week;
 
-  const MedicationDay(this.doses, {this.week = const []});
+  /// See [TodayPlan.unlisted].
+  final Set<String> unlisted;
+
+  const MedicationDay(
+    this.doses, {
+    this.week = const [],
+    this.unlisted = const {},
+  });
 
   /// Reads the same plan that Home shows, so both agree on every dose.
   factory MedicationDay.of(Singleton singleton, DateTime now) {
@@ -29,9 +36,11 @@ class MedicationDay {
       speechGoal: 0,
       now: now,
     );
-    return MedicationDay([
-      for (final item in plan.timelineAt(now)) ?item.dose,
-    ], week: plan.doseWeek);
+    return MedicationDay(
+      [for (final item in plan.timelineAt(now)) ?item.dose],
+      week: plan.doseWeek,
+      unlisted: plan.unlisted,
+    );
   }
 
   int get takenCount => doses.where((dose) => dose.isTaken).length;

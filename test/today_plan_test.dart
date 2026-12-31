@@ -342,16 +342,39 @@ void main() {
       expect((untimed.at, untimed.hasTime), (at(0, 0, 24), false));
     });
 
-    test('a new person is asked for a first medication', () {
-      final today = plan(schedule: const [], focus: const {});
-      final slot = today.medicationSlotAt(at(9)) as NoMedications;
-      expect(slot.isCard, isTrue);
-    });
+    test('a day on which a schedule began late is never called complete', () {
+      final evening = [
+        MedicationRow.of(
+          name: 'Levodopa',
+          details: '',
+          days: 'Everyday',
+          times: '08:00,14:00,20:00',
+          startsAt: at(19),
+        ),
+      ];
+      final taken = event('m0', at(20), takenAt: at(20));
+      final listed = plan(schedule: evening, events: [taken], now: at(21));
+      expect([for (final dose in listed.doses) dose.slot], [at(20)]);
+      expect(listed.unlisted, {'m0'});
+      final slot = listed.medicationSlotAt(at(21)) as DosesComplete;
+      expect(slot.isPartial, isTrue);
 
-    test('a new person who tracks symptoms sees one row for medications', () {
-      final today = plan(schedule: const [], focus: {CareFocus.symptoms});
-      final slot = today.medicationSlotAt(at(9)) as NoMedications;
-      expect(slot.isCard, isFalse);
+      // The person has recorded the two earlier ones as well.
+      final whole = plan(
+        schedule: evening,
+        events: [
+          taken,
+          event('m0', at(8), takenAt: at(8)),
+          event('m0', at(14), takenAt: at(16)),
+        ],
+        now: at(21),
+      );
+      expect(whole.unlisted, isEmpty);
+      expect(
+        (whole.medicationSlotAt(at(21)) as DosesComplete).isPartial,
+        isFalse,
+      );
+      expect(plan(now: at(21)).unlisted, isEmpty);
     });
 
     test('a session today asks for no other one of its kind', () {

@@ -104,14 +104,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(symptoms, findsNothing);
-      expect(find.text('No medications added'), findsOneWidget);
+      expect(find.text('No medications yet'), findsOneWidget);
     });
 
     testWidgets('Health opens on the medications for everyone else', (
       tester,
     ) async {
       await pumpHealth(tester);
-      expect(find.text('No medications added'), findsOneWidget);
+      expect(find.text('No medications yet'), findsOneWidget);
       expect(symptoms, findsNothing);
     });
 
@@ -508,5 +508,47 @@ void main() {
     // Far more than it needs, and far less than a screen would take that reads
     // all records again for each row.
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
+  });
+
+  testWidgets('a day with times from before the medication is not complete', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    // Midnight is over at any time of a test run, and it was before the start.
+    store.schedule.add(
+      MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '00:00',
+        startsAt: now,
+      ),
+    );
+    store.scheduleIDs.add('a');
+    addMedication('b', 'Rasagiline', times: '00:00');
+    addDose('b', 'Rasagiline', DateTime(now.year, now.month, now.day), 'taken');
+    await pumpHealth(tester);
+    expect(find.text('Nothing more to record today'), findsOneWidget);
+    expect(find.textContaining("today's doses are recorded"), findsNothing);
+  });
+
+  testWidgets('a dose recorded from Health is in view afterwards', (
+    tester,
+  ) async {
+    addMedication('a', 'Levodopa', times: '00:00');
+    await pumpHealth(tester);
+    expect(find.text('0 of 1 dose recorded'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('Add a medication'), findsOneWidget);
+    handle.dispose();
+
+    await tapAndSettle(tester, find.text('Record a dose'));
+    expect(find.text('Which scheduled dose is this for?'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Mark as taken').last);
+    expect(store.medicationEvents.single['status'], 'taken');
+    // The card confirms the answer before the list has it.
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
+    await tester.pumpAndSettle();
+    expect(find.text('Taken at 12:00\u00A0AM').hitTestable(), findsOneWidget);
   });
 }

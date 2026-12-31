@@ -18,7 +18,9 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
+import 'package:parkiwell/profile/care_focus_view.dart' show focusQuestion;
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/practice_suggestion.dart'
     show suggestedExercises;
@@ -96,10 +98,6 @@ void main() {
               (element.renderObject! as RenderBox).localToGlobal(Offset.zero),
               '$type: $label',
             ),
-      (
-        tester.getTopLeft(find.text('Choose what Home shows first')),
-        'priorities',
-      ),
     ];
     parts.sort((a, b) {
       final byRow = a.$1.dy.compareTo(b.$1.dy);
@@ -141,7 +139,6 @@ void main() {
       }
       final before = orders['nothing']!;
       expect(before.first, 'MedicationCard');
-      expect(before.last, 'priorities');
       for (final MapEntry(key: event, value: after) in orders.entries) {
         expect(after, before, reason: '$event, ${choice.chosen}');
       }
@@ -211,7 +208,11 @@ void main() {
         findsOneWidget,
         reason: reason,
       );
-      expect(find.text('Choose what Home shows first'), findsOneWidget);
+      // The question is only for someone who has not answered it.
+      expect(
+        find.text(focusQuestion),
+        choice.first == null ? findsOneWidget : findsNothing,
+      );
     }
   });
 
@@ -288,7 +289,7 @@ void main() {
       ])
         if (home.inDay(find.text(name)).evaluate().isNotEmpty)
           name: tester.getTopLeft(home.inDay(find.text(name)).first).dy,
-      'end': tester.getTopLeft(find.text('Choose what Home shows first')).dy,
+      'end': tester.getBottomLeft(find.byType(WeekRows)).dy,
     };
 
     void seedThree() {
@@ -464,9 +465,7 @@ void main() {
 
     testWidgets('larger text leaves no empty area in the card', (tester) async {
       await pumpApp(tester, size: const Size(375, 667), textScale: 1.35);
-      final answers = tester.getRect(
-        home.inCard(find.text('Taken earlier or skipped')),
-      );
+      final answers = tester.getRect(home.inCard(find.text('Other options')));
       final footer = tester.getRect(
         home.inCard(find.text('2 more doses to record')),
       );
@@ -501,6 +500,75 @@ void main() {
       }
       expect(lines, hasLength(1), reason: 'The labels wrap alike at $width.');
     }
+  });
+
+  group('the small dose card', () {
+    testWidgets('leaves the page to what the person put first', (tester) async {
+      home.addMedication('m1', 'Levodopa', '08:00', '100 mg');
+      home.choose({CareFocus.medications}, first: CareFocus.medications);
+      await home.pump(tester);
+      double height() => tester.getSize(find.byType(MedicationCard)).height;
+      final large = height();
+      home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+      await home.pump(tester);
+      expect(height(), lessThan(190));
+      expect(height(), lessThan(large - 60));
+
+      double top(String text) =>
+          tester.getTopLeft(home.inCard(find.text(text))).dy;
+      expect(top('Levodopa'), lessThan(top('100 mg')));
+      expect(top('100 mg'), lessThan(top('Mark as taken')));
+
+      // The answer and its way back need no more room than the question.
+      final before = height();
+      await home.tapAndSave(tester, home.inCard(find.text('Mark as taken')));
+      await waitUntil(tester, () => home.shows('Undo'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(height(), before);
+      expect(home.statuses, ['taken']);
+    });
+
+    testWidgets('gives way to the large one for three medications', (
+      tester,
+    ) async {
+      for (final (id, name) in [
+        ('m1', 'Levodopa'),
+        ('m2', 'Rasagiline'),
+        ('m3', 'Amantadine'),
+      ]) {
+        home.addMedication(id, name, '08:00', '100 mg');
+      }
+      home.choose({CareFocus.symptoms}, first: CareFocus.symptoms);
+      await home.pump(tester);
+      expect(home.inCard(find.text('Mark all 3 as taken')), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(MedicationCard)).height,
+        greaterThan(300),
+      );
+    });
+  });
+
+  testWidgets('a day with times from before the medication is not complete', (
+    tester,
+  ) async {
+    home.now = DateTime(2026, 12, 23, 21);
+    home.store.schedule.add(
+      MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '08:00,14:00,20:00',
+        startsAt: DateTime(2026, 12, 23, 19),
+      ),
+    );
+    home.store.scheduleIDs.add('m1');
+    home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 20));
+    await home.pump(tester);
+    expect(
+      home.inCard(find.text('Nothing more to record today')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('are recorded'), findsNothing);
   });
 
   group('with large text', () {
@@ -583,7 +651,7 @@ void main() {
         for (final size in const [Size(320, 9000), Size(375, 9000)]) {
           await home.pump(tester, size: size, textScale: largestText);
           expect(tester.takeException(), isNull);
-          expect(order(tester).last, 'priorities');
+          expect(order(tester).last, startsWith('WeekRows'));
         }
       });
     }

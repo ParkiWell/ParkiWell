@@ -345,17 +345,10 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         FirstSteps(focus: plan.priorities.first),
       ];
     }
-    final slot = switch (plan.medicationSlotAt(now)) {
-      // The card for a new person would compete with the notice.
-      NoMedications() when notice != null => const NoMedications(isCard: false),
-      final slot => slot,
-    };
+    final slot = plan.medicationSlotAt(now);
     // One element at a time is prominent. The button of the practice section is
     // filled only while nothing above it asks for something.
-    final isCalm =
-        slot is! DosesWaiting &&
-        !(slot is NoMedications && slot.isCard) &&
-        notice == null;
+    final isCalm = slot is! DosesWaiting && notice == null;
     final lead = _lead(layout, isCalm: isCalm);
     const gap = SizedBox(height: AppSpace.s4);
     const section = SizedBox(height: AppSpace.section);
@@ -430,12 +423,16 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
           ),
         ),
       ],
-      const SizedBox(height: AppSpace.s4),
-      CanvasRow(
-        title: 'Choose what Home shows first',
-        subtitle: describePriorities(plan.priorities),
-        onTap: () => unawaited(openHealthPriorities(context)),
-      ),
+      // The notice asks the same question.
+      if (plan.priorities.first == null &&
+          notice != HomeNotice.chooseAgain) ...[
+        const SizedBox(height: AppSpace.s4),
+        CanvasRow(
+          title: focusQuestion,
+          subtitle: focusEffect,
+          onTap: () => unawaited(openHealthPriorities(context)),
+        ),
+      ],
     ];
   }
 
@@ -456,6 +453,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         // The room that an answer leaves holds the larger card.
         isExpanded:
             _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
+        isCompact: HomeLayout.of(plan.priorities).lead != HomeLead.medications,
         isSaving: _recorder.isSaving,
         visit: _visit,
         roomLimit: cardLimit,

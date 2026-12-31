@@ -281,14 +281,20 @@ class _RecordDoseState extends State<_RecordDose> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final (:open, :recorded) = _dosesOf(_entry, _day);
-    const gap = SizedBox(height: AppSpace.s6);
+    const gap = SizedBox(height: AppSpace.s4);
+    final save = ModernButton(
+      text: _isTaken ? 'Mark as taken' : 'Mark as skipped',
+      prefersOneLine: true,
+      onPressed: _save,
+    );
+    // A small phone and large text have no room for all choices at once. The
+    // button then follows the last one, so nobody saves a day or a time without
+    // having seen it.
+    final buttonScrolls =
+        usesLargeText(context) || MediaQuery.sizeOf(context).height < 700;
     return SheetFrame(
       title: 'Record a dose',
-      action: ModernButton(
-        text: _isTaken ? 'Mark as taken' : 'Mark as skipped',
-        prefersOneLine: true,
-        onPressed: _save,
-      ),
+      action: buttonScrolls ? null : save,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,20 +375,22 @@ class _RecordDoseState extends State<_RecordDose> {
               gap,
               _buildTime(context),
             ],
+            if (buttonScrolls) ...[gap, save],
           ],
         ),
       ),
     );
   }
 
-  // Two columns keep the time below them in view.
+  // Short rows keep the time below them in view.
   Widget _buildDoses(BuildContext context, List<PlannedDose> open) =>
       LabeledField(
         label: 'Which scheduled dose is this for?',
         isGroup: true,
         child: ChoiceGrid(
-          columns: 2,
-          minCellWidth: 130,
+          columns: 3,
+          minCellWidth: 100,
+          widensLast: _isTaken,
           children: [
             for (final dose in [...open, if (_isTaken) null])
               ChoiceTile(
