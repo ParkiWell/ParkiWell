@@ -1,9 +1,9 @@
 /// Coaches one exercise while it happens: counts, scores, and prompts.
 ///
 /// Everything is causal and deterministic. Frames go in with strictly
-/// increasing timestamps, a score comes out with every counted repetition, and
-/// every sentence is a reviewed constant. [RepetitionCounter] decides what
-/// counts, and [ExercisePrompter] decides what the coach says.
+/// increasing timestamps, and a score comes out with every counted repetition.
+/// [RepetitionCounter] decides what counts, and [ExercisePrompter] decides which
+/// prompt is due. The app has the words for it.
 library;
 
 import 'dart:math' as math;

@@ -112,8 +112,7 @@ class MotionLiveCue {
   List<String> take(LiveExerciseCue cue) {
     final ExerciseCueKind kind = cue.kind;
     if (kind == ExerciseCueKind.positive) {
-      final String? praise = praiseFor(cue.praise);
-      if (praise == null) return const <String>[];
+      final String praise = praiseFor(cue.praise!);
       _show(praise, isPraise: true);
       return <String>[praise];
     }

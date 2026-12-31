@@ -79,13 +79,13 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     landmarks: const ['hip', 'knee', 'ankle'],
     alternating: true,
     minimumExcursionDeg: 18,
-    amplitude: 'Straighten your leg a little more, if comfortable.',
+    amplitudeCue: 'Straighten your leg a little more, if comfortable.',
   ),
   'seated_heel_raise': _seatedAnkleLift(
     id: 'seated_heel_raise',
     title: 'Seated heel raises',
     instruction: 'Keep your toes down. Lift both heels, then lower them.',
-    amplitude: 'Lift your heels a little higher, if comfortable.',
+    amplitudeCue: 'Lift your heels a little higher, if comfortable.',
   ),
   'seated_toe_lift': _seatedAnkleLift(
     id: 'seated_toe_lift',
@@ -93,7 +93,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     instruction:
         'Keep your heels down. Lift the toes of both feet, then lower them.',
     toes: true,
-    amplitude: 'Lift your toes a little higher, if comfortable.',
+    amplitudeCue: 'Lift your toes a little higher, if comfortable.',
   ),
   'seated_upper_body_turn': ExerciseSpec(
     exerciseId: 'seated_upper_body_turn',
@@ -116,9 +116,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
       'right_hip',
     ],
     minimumExcursionDeg: 7,
-    cues: const ExerciseCueTexts(
-      amplitude: 'Turn a little farther, if comfortable.',
-    ),
+    amplitudeCue: 'Turn a little farther, if comfortable.',
   ),
   'seated_chest_press': _pairedAngle(
     id: 'seated_chest_press',
@@ -127,7 +125,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
         'Start with bent elbows. Reach both hands forward, then bring them back.',
     landmarks: const ['shoulder', 'elbow', 'wrist'],
     minimumExcursionDeg: 15,
-    amplitude: 'Push your hands a little farther out, if comfortable.',
+    amplitudeCue: 'Push your hands a little farther out, if comfortable.',
   ),
   'standing_back_leg_reach': ExerciseSpec(
     exerciseId: 'standing_back_leg_reach',
@@ -152,9 +150,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     ],
     minimumExcursionDeg: 8,
     restIsLowest: false,
-    cues: const ExerciseCueTexts(
-      amplitude: 'Reach your leg a little farther back, if comfortable.',
-    ),
+    amplitudeCue: 'Reach your leg a little farther back, if comfortable.',
   ),
   'supported_shallow_knee_bend': _pairedAngle(
     id: 'supported_shallow_knee_bend',
@@ -165,7 +161,7 @@ final Map<String, ExerciseSpec> _expandedExercises = {
     posture: ExercisePosture.standing,
     invert: true,
     minimumExcursionDeg: 13,
-    amplitude: 'Bend your knees a little more, if comfortable.',
+    amplitudeCue: 'Bend your knees a little more, if comfortable.',
   ),
 };
 
@@ -173,7 +169,7 @@ ExerciseSpec _seatedAnkleLift({
   required String id,
   required String title,
   required String instruction,
-  required String amplitude,
+  required String amplitudeCue,
   bool toes = false,
 }) =>
     ExerciseSpec(
@@ -199,7 +195,7 @@ ExerciseSpec _seatedAnkleLift({
       minimumExcursionDeg: 8,
       restIsLowest: false,
       comparesTop: false,
-      cues: ExerciseCueTexts(amplitude: amplitude),
+      amplitudeCue: amplitudeCue,
     );
 
 ExerciseSpec _pairedAngle({
@@ -208,7 +204,7 @@ ExerciseSpec _pairedAngle({
   required String instruction,
   required List<String> landmarks,
   required double minimumExcursionDeg,
-  required String amplitude,
+  required String amplitudeCue,
   ExercisePosture posture = ExercisePosture.seated,
   bool alternating = false,
   bool invert = false,
@@ -246,6 +242,6 @@ ExerciseSpec _pairedAngle({
       ],
     ],
     minimumExcursionDeg: minimumExcursionDeg,
-    cues: ExerciseCueTexts(amplitude: amplitude),
+    amplitudeCue: amplitudeCue,
   );
 }

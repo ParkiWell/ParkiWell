@@ -16,7 +16,7 @@ Set<String> coachVoiceLines() => <String>{
   ...FramingLines.all,
   ..._tutorialLines,
   for (int count = 1; count <= mostCounted; count += 1) countLine(count),
-  for (final ExercisePraise praise in ExercisePraise.values) ?praiseFor(praise),
+  for (final ExercisePraise praise in ExercisePraise.values) praiseFor(praise),
   for (final MotionExerciseDefinition exercise
       in measurableExercises) ...<String>[
     exercise.setupHint,

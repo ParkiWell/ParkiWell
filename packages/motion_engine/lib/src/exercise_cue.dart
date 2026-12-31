@@ -32,8 +32,8 @@ enum ExerciseCueKind {
   /// Nothing has happened for a while.
   readyToStart('ready_to_start'),
 
-  /// A counted repetition without a correction. [LiveExerciseCue.praise] says
-  /// what was measured.
+  /// A repetition that did better what the last correction asked for.
+  /// [LiveExerciseCue.praise] says what.
   positive('positive');
 
   const ExerciseCueKind(this.code);
@@ -42,41 +42,21 @@ enum ExerciseCueKind {
   final String code;
 }
 
-/// What a counted repetition did well. Each value was measured.
+/// What a repetition did better than the one that was corrected. Each value was
+/// measured.
 enum ExercisePraise {
-  /// Counted, and nothing else to say.
-  counted,
-
-  /// Counted after a correction that has not helped yet. It claims no
-  /// improvement.
-  ownPace,
   largerRange,
   slowerPace,
   smoother,
   upright,
   straighterArms,
-
-  /// The largest repetition so far in this exercise.
-  largestRange,
-
-  /// As far as the guide, for the first time in this exercise.
-  guideRange,
 }
 
 final class LiveExerciseCue {
-  const LiveExerciseCue({
-    required this.kind,
-    required this.text,
-    required this.isCorrective,
-    this.praise,
-  });
+  const LiveExerciseCue(this.kind, {this.praise});
 
   final ExerciseCueKind kind;
 
   /// Set only for [ExerciseCueKind.positive].
   final ExercisePraise? praise;
-
-  /// The reviewed sentence for this prompt.
-  final String text;
-  final bool isCorrective;
 }
