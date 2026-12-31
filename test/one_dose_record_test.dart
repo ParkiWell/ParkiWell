@@ -225,6 +225,26 @@ void main() {
     await tester.pump();
   });
 
+  test('a late dose of yesterday completes no day without a dose', () {
+    final now = at(0, 30, 24);
+    store.schedule.add(['Levodopa', '', 'Every Wednesday', '23:00']);
+    store.scheduleIDs.add('a');
+    addTaken('a', at(23), at(0, 20, 24));
+    final alone = MedicationDay.of(store, now);
+    expect(alone.doses, hasLength(1));
+    expect(alone.isRecorded, isTrue);
+    expect(alone.isComplete, isFalse);
+    expect((alone.takenCount, alone.recordedCount), (0, 1));
+
+    // With a dose of its own, the day counts that one only.
+    addMedication('b', '00:10', name: 'Rasagiline');
+    addTaken('b', at(0, 10, 24), at(0, 10, 24), name: 'Rasagiline');
+    final both = MedicationDay.of(store, now);
+    expect(both.doses, hasLength(2));
+    expect(both.isComplete, isTrue);
+    expect((both.takenCount, both.recordedCount), (1, 2));
+  });
+
   group('one of two doses that are recorded together', () {
     final now = at(8, 10);
 
@@ -295,6 +315,7 @@ void main() {
       await tapAndSettle(tester, find.text('Undo'));
       expect(names(), ['Levodopa', 'Rasagiline']);
     });
+
   });
 
   testWidgets('a failed undo of "Keep one record" says so', (tester) async {
