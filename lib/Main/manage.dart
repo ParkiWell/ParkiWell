@@ -457,8 +457,7 @@ class _ManageScreenState extends State<ManageScreen>
         SymptomTrendCard(
           entries: _entries ??= singleton.readSymptoms(),
           now: now,
-          comparison: insights.hasMeaningfulData ? insights.summary : null,
-          sample: insights.sample,
+          comparison: insights.shown,
         ),
       ],
     ];

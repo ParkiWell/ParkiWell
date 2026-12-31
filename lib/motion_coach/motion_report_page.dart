@@ -10,6 +10,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/figures.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
@@ -426,17 +427,10 @@ class _MotionReportPageState extends State<MotionReportPage> {
               const SizedBox(height: AppSpace.s4),
               Text('Your time in each direction', style: text.bodyMedium),
               const SizedBox(height: AppSpace.s1),
-              for (final MeasuredValue phase in _findings.phases)
-                Padding(
-                  // With large text the value stands below its label.
-                  padding: EdgeInsets.only(
-                    bottom: usesLargeText(context) ? AppSpace.s2 : 0,
-                  ),
-                  child: MeasuredValueRow(
-                    label: Text(phase.label!, style: text.bodyLarge),
-                    value: phase.value,
-                  ),
-                ),
+              LabeledValues(<(String, String)>[
+                for (final MeasuredValue phase in _findings.phases)
+                  (phase.label!, phase.value),
+              ]),
             ],
           ],
         ),
@@ -540,41 +534,11 @@ class _Summary extends StatelessWidget {
         const SizedBox(height: AppSpace.s3),
         count == 0
             ? WholeWordText('No repetitions counted', style: text.titleLarge)
-            : Wrap(
-                spacing: AppSpace.s6,
-                runSpacing: AppSpace.s1,
-                children: <Widget>[
-                  _Figure('$count', count == 1 ? 'repetition' : 'repetitions'),
-                  if (seconds != null)
-                    ..._duration(
-                      seconds.round(),
-                    ).map((part) => _Figure('${part.$1}', part.$2)),
-                ],
-              ),
+            : KeyFigures(<(int, String)>[
+                (count, count == 1 ? 'repetition' : 'repetitions'),
+                if (seconds != null) ..._duration(seconds.round()),
+              ]),
       ],
-    );
-  }
-}
-
-/// A number and what it counts, on one line.
-class _Figure extends StatelessWidget {
-  const _Figure(this.number, this.unit);
-
-  final String number;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return Text.rich(
-      TextSpan(
-        text: number,
-        style: text.headlineMedium?.copyWith(
-          color: context.colors.primary,
-          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-        ),
-        children: <InlineSpan>[TextSpan(text: ' $unit', style: text.bodyLarge)],
-      ),
     );
   }
 }

@@ -265,7 +265,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Recent symptoms'), findsOneWidget);
-      expect(find.text('Sleep'), findsOneWidget);
+      expect(find.text('Sleep'), findsWidgets);
     });
 
     testWidgets('a symptom tile opens the form with that symptom chosen', (

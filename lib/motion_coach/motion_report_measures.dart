@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/figures.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_score.dart' show ScoreText;
+import 'motion_score.dart' show spokenScores;
 
 /// One value of a measurement. The label is null when the title of the
 /// measurement already names it.
@@ -271,23 +272,25 @@ class MotionMeasureView extends StatelessWidget {
       _ => null,
     };
     final Widget title = Semantics(
-      header: only == null,
+      header: true,
       child: Text(measure.title, style: theme.titleMedium),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (only != null)
-          MeasuredValueRow(label: title, value: only.value)
+          LabeledValue(
+            label: measure.title,
+            labelStyle: theme.titleMedium,
+            value: only.value,
+            semanticValue: spokenScores(only.value),
+          )
         else ...<Widget>[
           if (showTitle) title,
           for (final MeasuredValue value in measure.values)
             Padding(
               padding: const EdgeInsets.only(top: AppSpace.s1),
-              child: MeasuredValueRow(
-                label: Text(value.label!, style: theme.bodyLarge),
-                value: value.value,
-              ),
+              child: LabeledValue(label: value.label!, value: value.value),
             ),
         ],
         if (measure.text.isNotEmpty) ...<Widget>[
@@ -298,30 +301,4 @@ class MotionMeasureView extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A label with its value, read as one.
-class MeasuredValueRow extends StatelessWidget {
-  const MeasuredValueRow({super.key, required this.label, required this.value});
-
-  final Widget label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    // The value goes below the label where both do not fit in one line.
-    child: Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      spacing: AppSpace.s3,
-      children: <Widget>[
-        label,
-        ScoreText(
-          value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    ),
-  );
 }

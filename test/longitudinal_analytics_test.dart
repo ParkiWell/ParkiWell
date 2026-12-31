@@ -54,7 +54,7 @@ void main() {
       'tremor was 2.0 in the 4 hours after a dose and 4.0 at other times. The '
       'scale runs from 1 (very mild) to 5 (very severe).',
     );
-    expect(result.sample, 'Based on 12 entries.');
+    expect(result.sample, 'All dates, based on 12 entries');
   });
 
   test('four days are too few, however many entries they hold', () {

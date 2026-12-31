@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/figures.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
@@ -151,14 +152,7 @@ class _Measurements extends StatelessWidget {
           ],
           if (_others.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpace.s6),
-            for (final (String label, String value) in _others)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpace.s2),
-                child: MeasuredValueRow(
-                  label: Text(label, style: text.bodyLarge),
-                  value: value,
-                ),
-              ),
+            LabeledValues(_others),
           ],
           if (step.completedRepetitions - step.repetitions.length
               case final int hidden && > 0) ...<Widget>[

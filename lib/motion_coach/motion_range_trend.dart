@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/figures.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_report_figures.dart';
-import 'motion_report_measures.dart' show MeasuredValueRow;
 import 'motion_session_history.dart';
 
 /// The range of motion in the latest sessions of one exercise.
@@ -49,8 +49,8 @@ class MotionRangeTrend extends StatelessWidget {
             style: text.bodyMedium,
           )
         else if (sessions.length == 1 && demonstration == null)
-          MeasuredValueRow(
-            label: Text('Latest session', style: text.bodyLarge),
+          LabeledValue(
+            label: 'Latest session',
             value: '${sessions.single.degrees}°',
           )
         else if (sessions.length == 1)
