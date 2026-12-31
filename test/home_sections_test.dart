@@ -163,6 +163,58 @@ void main() {
     }
   });
 
+  testWidgets('the offer of a first medication follows the first choice', (
+    tester,
+  ) async {
+    for (final (first, isOnTop) in const [
+      (CareFocus.movement, false),
+      (CareFocus.symptoms, false),
+      (CareFocus.speech, false),
+      (CareFocus.medications, true),
+    ]) {
+      home.clear();
+      home.addSymptom(at(8), 'Tremor');
+      home.choose({first}, first: first);
+      await home.pump(tester);
+      expect(find.text('No medications yet'), findsOneWidget);
+      expect(
+        order(tester).first == 'MedicationCard',
+        isOnTop,
+        reason: '$first',
+      );
+    }
+  });
+
+  testWidgets('the goal of the first choice stands on Home once', (
+    tester,
+  ) async {
+    for (final (first, label, row, other) in const [
+      (
+        CareFocus.movement,
+        'Movement this week',
+        'Movement practice',
+        'Speech practice',
+      ),
+      (
+        CareFocus.speech,
+        'Speech this week',
+        'Speech practice',
+        'Movement practice',
+      ),
+    ]) {
+      home.clear();
+      seedUsedBefore();
+      home.store
+        ..weeklySpeechExerciseGoal = 2
+        ..weeklyPhysicalExerciseGoal = 4;
+      home.choose({first}, first: first);
+      await home.pump(tester);
+      expect(find.text(label), findsOneWidget);
+      expect(order(tester), isNot(contains('WeekRows: $row')));
+      expect(order(tester), contains('WeekRows: $other'));
+    }
+  });
+
   testWidgets('the next dose is in the card for every choice of priorities', (
     tester,
   ) async {
@@ -688,7 +740,7 @@ void main() {
       seedUsedBefore();
       unawaited(focus.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose focus areas'), findsOneWidget);
+      expect(find.text('Choose your focus'), findsOneWidget);
       expect(find.text('What would you like to focus on?'), findsOneWidget);
 
       // One notice at a time, and the blocked reminders come first.
@@ -698,10 +750,10 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(StatusCard), findsOneWidget);
-      expect(find.text('Choose focus areas'), findsNothing);
+      expect(find.text('Choose your focus'), findsNothing);
       reminders.status.value = null;
       await tester.pump();
-      expect(find.text('Choose focus areas'), findsOneWidget);
+      expect(find.text('Choose your focus'), findsOneWidget);
 
       await tester.tap(find.text('Dismiss'));
       await tester.pump();
@@ -732,7 +784,7 @@ void main() {
     testWidgets('does not ask a person without records', (tester) async {
       unawaited(CareFocusStore.shared.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose focus areas'), findsNothing);
+      expect(find.text('Choose your focus'), findsNothing);
       expect(find.text('Add a medication'), findsOneWidget);
     });
   });

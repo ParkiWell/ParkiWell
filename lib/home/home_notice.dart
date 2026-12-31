@@ -75,14 +75,14 @@ class HomeNoticeCard extends StatelessWidget {
       title: focusQuestion,
       icon: AppIcons.adjust,
       lines: const [
-        'Your focus areas and weekly goals stay on the device where you set '
-            "them, so they weren't restored with your records. You can set "
-            'your goals again in Practice.',
+        'Your focus and weekly goals stay on the device where you set them, so '
+            "they weren't restored with your records. You can set your goals "
+            'again in Practice.',
       ],
       actions: [
         ModernButton(
           isOutlined: true,
-          text: 'Choose focus areas',
+          text: 'Choose your focus',
           onPressed: () => unawaited(openHealthPriorities(context)),
         ),
         TextActionButton(
