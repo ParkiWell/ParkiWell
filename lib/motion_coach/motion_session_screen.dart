@@ -418,9 +418,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       _tip = null;
       _tap(HapticUtils.mediumImpact);
       _voice.sayNext(
-        _controller.timeWarningSeconds == 30
-            ? 'Thirty seconds left. The exercise will end automatically.'
-            : 'Fifteen seconds left. The exercise will end automatically.',
+        'Fifteen seconds left. The exercise will end automatically.',
         patience: const Duration(seconds: 12),
       );
       return;

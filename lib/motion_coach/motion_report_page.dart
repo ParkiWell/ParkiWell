@@ -219,8 +219,11 @@ class _MotionReportPageState extends State<MotionReportPage> {
                 ],
               ),
             // Limited data cannot show that nothing needs to change, and the
-            // note above already gives the reason.
-            if (focus != null || report.confidence == ConfidenceLevel.high)
+            // note above already gives the reason. An earlier report can hold
+            // advice that is no longer supported.
+            if (focus != null ||
+                report.focusPoints.isEmpty &&
+                    report.confidence == ConfidenceLevel.high)
               _Block(
                 title: 'For next time',
                 children: <Widget>[

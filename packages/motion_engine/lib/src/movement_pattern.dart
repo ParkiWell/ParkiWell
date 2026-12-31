@@ -10,9 +10,7 @@ import 'dart:math' as math;
 
 import 'exercise_specs.dart';
 import 'features.dart';
-import 'filtering.dart';
 import 'models.dart';
-import 'reference_patterns.dart';
 
 /// How well a movement agrees with the exercise it was meant to be.
 enum ExerciseMatch { match, unsure, different }
@@ -37,7 +35,14 @@ const List<(String, String)> _segments = <(String, String)>[
 const int _shoulderLine = 0;
 const int _trunk = 1;
 
-/// Pairs of segments whose angle is a joint angle.
+/// Table index of the left thigh. Everything from here on belongs to the legs,
+/// and everything before it to the trunk and the arms.
+const int leftThighSegment = 6;
+const int rightThighSegment = 7;
+const int segmentCount = 12;
+
+/// Pairs of segments whose angle is a joint angle: shoulders, elbows, hips, and
+/// knees.
 const List<(int, int)> _joints = <(int, int)>[
   (_trunk, 2),
   (_trunk, 3),
@@ -71,14 +76,15 @@ SegmentPose? segmentPose(List<PoseLandmark>? points) {
   final Vector3 forward = Vector3(-axis.z * sign, 0, axis.x * sign);
   return <Vector3?>[
     for (final (String from, String to) in _segments)
-      _direction(_visible(points, from), _visible(points, to), axis, forward),
+      _direction(visiblePosition(points, from), visiblePosition(points, to),
+          axis, forward),
   ];
 }
 
 Vector3? _bodyAxis(List<PoseLandmark> points) {
   for (final String joint in const <String>['hip', 'shoulder']) {
-    final Vector3? left = _visible(points, 'left_$joint');
-    final Vector3? right = _visible(points, 'right_$joint');
+    final Vector3? left = visiblePosition(points, 'left_$joint');
+    final Vector3? right = visiblePosition(points, 'right_$joint');
     if (left == null || right == null) {
       continue;
     }
@@ -100,11 +106,12 @@ double? bodyTurnDeg(List<PoseLandmark>? points) {
       : math.atan2(axis.z.abs(), axis.x.abs()) * 180 / math.pi;
 }
 
-Vector3? _visible(List<PoseLandmark> points, String name) {
+/// The position of a landmark or a middle point, or null when it was hidden.
+Vector3? visiblePosition(List<PoseLandmark> points, String name) {
   if (name == midHipPoint || name == midShoulderPoint) {
     final String joint = name == midHipPoint ? 'hip' : 'shoulder';
-    final Vector3? left = _visible(points, 'left_$joint');
-    final Vector3? right = _visible(points, 'right_$joint');
+    final Vector3? left = visiblePosition(points, 'left_$joint');
+    final Vector3? right = visiblePosition(points, 'right_$joint');
     return left == null || right == null ? null : (left + right) / 2;
   }
   final PoseLandmark landmark = points[landmarkIndex[name]!];
@@ -150,12 +157,12 @@ final class MovementPattern {
   factory MovementPattern.fromTable(String row) {
     final List<int> values = row.split(' ').map(int.parse).toList();
     SegmentPose pose(int offset) => <Vector3?>[
-          for (int index = 0; index < _segments.length; index += 1)
+          for (int index = 0; index < segmentCount; index += 1)
             _tableDirection(values, offset + 3 * index),
         ];
     return MovementPattern(
       rest: pose(0),
-      peak: pose(3 * _segments.length),
+      peak: pose(3 * segmentCount),
     );
   }
 
@@ -223,10 +230,34 @@ final class MovementPattern {
 
   /// Bend added at one knee between rest and the top, in degrees.
   double? kneeBendChange(String side) {
-    final int thigh = side == 'left' ? 6 : 7;
-    final double? before = _angleBetween(rest[thigh], rest[thigh + 2]);
-    final double? after = _angleBetween(peak[thigh], peak[thigh + 2]);
-    return before == null || after == null ? null : after - before;
+    final int thigh = side == 'left' ? leftThighSegment : rightThighSegment;
+    return _jointChange(this, thigh, thigh + 2);
+  }
+
+  /// Change of the joint between two segments, summed over both shoulders or
+  /// both elbows, in degrees. It is NaN when one of them was not visible.
+  double get shoulderChange => _pairChange(0);
+  double get elbowChange => _pairChange(2);
+
+  double _pairChange(int first) {
+    double total = 0;
+    for (final (int, int) joint in _joints.getRange(first, first + 2)) {
+      total += (_jointChange(this, joint.$1, joint.$2) ?? double.nan).abs();
+    }
+    return total;
+  }
+
+  /// Turn of one segment between rest and the top, in degrees.
+  double? turnDeg(int segment) => _angleBetween(rest[segment], peak[segment]);
+
+  /// Angle of a resting segment from straight down, in degrees.
+  double? restFromDownDeg(int segment) =>
+      _angleBetween(rest[segment], const Vector3(0, -1, 0));
+
+  /// Squared turn of one segment, which shows its part of the movement.
+  double energyOf(int segment) {
+    final Vector3? turn = _difference(peak[segment], rest[segment]);
+    return turn == null ? 0 : _dot(turn, turn);
   }
 
   static double? _tilt(SegmentPose pose) {
@@ -235,7 +266,7 @@ final class MovementPattern {
   }
 
   static SegmentPose _mirror(SegmentPose pose) => <Vector3?>[
-        for (int index = 0; index < _segments.length; index += 1)
+        for (int index = 0; index < segmentCount; index += 1)
           _mirrorDirection(index, pose[_mirrorIndex(index)]),
       ];
 
@@ -262,7 +293,7 @@ Vector3? _tableDirection(List<int> values, int offset) {
 }
 
 SegmentPose averagePoses(List<SegmentPose> poses) => <Vector3?>[
-      for (int index = 0; index < _segments.length; index += 1)
+      for (int index = 0; index < segmentCount; index += 1)
         _averageDirection(<Vector3>[
           for (final SegmentPose pose in poses)
             if (pose[index] case final Vector3 direction) direction,
@@ -296,7 +327,7 @@ double? patternSimilarity(
   double observedEnergy = 0;
   double referenceEnergy = 0;
   double hiddenEnergy = 0;
-  for (int index = 0; index < _segments.length; index += 1) {
+  for (int index = 0; index < segmentCount; index += 1) {
     final Vector3? referenceTurn =
         _difference(reference.peak[index], reference.rest[index]);
     if (referenceTurn == null || !(compare?.call(index) ?? true)) {
@@ -386,244 +417,12 @@ final class PatternVerdict {
   /// The other registered exercise that agrees best with the movement.
   final String? nearestExerciseId;
   final double? nearestSimilarity;
-}
 
-/// Exercises led by the legs, where sitting and standing versions differ.
-const Map<String, bool> _legExerciseStartsStanding = <String, bool>{
-  'seated_alternating_march': false,
-  'seated_knee_extension': false,
-  'seated_heel_raise': false,
-  'seated_toe_lift': false,
-  'sit_to_stand': false,
-  'standing_hip_flexion': true,
-  'standing_knee_flexion': true,
-  'standing_side_leg_raise': true,
-  'standing_heel_raise': true,
-  'standing_back_leg_reach': true,
-  'supported_shallow_knee_bend': true,
-};
-
-/// Hip angle that separates sitting from standing. The straighter hip at rest
-/// measures at least 156 degrees in the standing footage. Seated people
-/// measure up to 122, or up to 148 when their legs are partly out of view.
-const double _standingHipDeg = 150;
-
-bool _startsInWrongPosture(MovementPattern observed, String exerciseId) {
-  final bool? standing = _legExerciseStartsStanding[exerciseId];
-  final double? left = _angleBetween(observed.rest[_trunk], observed.rest[6]);
-  final double? right = _angleBetween(observed.rest[_trunk], observed.rest[7]);
-  if (standing == null || left == null || right == null) {
-    return false;
-  }
-  // The trunk points up and the thigh points down, so the angle between the
-  // two directions is the hip angle itself.
-  return (math.max(left, right) > _standingHipDeg) != standing;
-}
-
-/// Similarity from which a repetition is reported as the coached exercise.
-const double matchThreshold = 0.72;
-
-/// Similarity below which a repetition counts as a different movement.
-///
-/// The limits follow how well real footage separates each exercise. Seated
-/// arm exercises and sit-to-stands score at least 0.76 against a reference
-/// from another body. Standing leg movements drop to 0.65 when the support
-/// chair hides part of a leg.
-const Map<String, double> _differentThresholds = <String, double>{
-  'seated_bilateral_lateral_arm_raise': 0.70,
-  'seated_bilateral_forward_reach': 0.70,
-  'seated_bilateral_elbow_flexion': 0.70,
-  'sit_to_stand': 0.70,
-  'standing_hip_flexion': 0.55,
-  'standing_side_leg_raise': 0.55,
-};
-
-/// Limit for references that come from an idealized body. No footage has
-/// verified them, so the evidence against a movement has to be stronger.
-const double draftDifferentThreshold = 0.45;
-
-/// Lead another exercise needs before the movement counts as that exercise.
-const double alternativeMargin = 0.06;
-const double draftAlternativeMargin = 0.20;
-
-/// Exercises that move only the feet. Their pose change is comparable to
-/// landmark noise, so similarity cannot rule them out. A large movement at
-/// any other joint still can.
-const Set<String> _footExercises = <String>{
-  'seated_heel_raise',
-  'seated_toe_lift',
-  'standing_heel_raise',
-};
-const double _largeJointChangeDeg = 25;
-
-bool _movesAnotherJoint(MovementPattern observed) => _joints.any(
-      ((int, int) joint) =>
-          (_jointChange(observed, joint.$1, joint.$2) ?? 0).abs() >
-          _largeJointChangeDeg,
-    );
-
-final Map<String, List<MovementPattern>> _references =
-    <String, List<MovementPattern>>{
-  for (final MapEntry<String, List<String>> entry
-      in referencePatternTable.entries)
-    entry.key: <MovementPattern>[
-      for (final String row in entry.value) ...<MovementPattern>[
-        MovementPattern.fromTable(row),
-        MovementPattern.fromTable(row).mirrored,
-      ],
-    ],
-};
-
-double? _similarityTo(
-  String exerciseId,
-  MovementPattern observed, [
-  bool Function(int segment)? compare,
-]) {
-  double? best;
-  for (final MovementPattern reference
-      in _references[exerciseId] ?? const <MovementPattern>[]) {
-    final double? similarity = patternSimilarity(
-      observed,
-      reference,
-      compare: compare,
-    );
-    if (similarity != null && (best == null || similarity > best)) {
-      best = similarity;
-    }
-  }
-  return best;
-}
-
-/// Whether the arms rose to the side in a forward reach, or forward in a side
-/// raise. At the top, the two differ by more than 0.4 in every reference.
-bool _raisesInWrongDirection(String exerciseId, MovementPattern observed) {
-  final bool? forward = switch (exerciseId) {
-    'seated_bilateral_forward_reach' => true,
-    'seated_bilateral_lateral_arm_raise' => false,
-    _ => null,
-  };
-  if (forward == null) {
-    return false;
-  }
-  double lead = 0;
-  int visible = 0;
-  for (final int arm in const <int>[2, 3]) {
-    if (observed.peak[arm] case final Vector3 direction) {
-      lead += direction.z - direction.x.abs();
-      visible += 1;
-    }
-  }
-  return visible > 0 && (forward ? -lead : lead) / visible > 0.15;
-}
-
-/// Whether the upper arms follow [exerciseId] while the elbows keep an
-/// unusual but constant bend. That is the coached exercise with a form
-/// difference.
-bool _isRaiseWithBentElbows(String exerciseId, MovementPattern observed) {
-  if (exerciseId != 'seated_bilateral_lateral_arm_raise' &&
-      exerciseId != 'seated_bilateral_forward_reach') {
-    return false;
-  }
-  final double? upperArms = _similarityTo(
-    exerciseId,
-    observed,
-    (int segment) => segment >= 1 && segment <= 3,
-  );
-  double change((int, int) joint) =>
-      (_jointChange(observed, joint.$1, joint.$2) ?? double.nan).abs();
-  final double shoulders = change(_joints[0]) + change(_joints[1]);
-  final double elbows = change(_joints[2]) + change(_joints[3]);
-  return (upperArms ?? 0) >= 0.9 && elbows < 0.35 * shoulders;
-}
-
-/// Compare one repetition with [exerciseId] and with every other exercise.
-///
-/// When [idleSide] names a side that stayed still in a two-sided exercise,
-/// only the moving side is compared. The caller reports the idle side.
-PatternVerdict classifyMovement(
-  MovementPattern? observed,
-  String exerciseId, {
-  List<PoseFrame> frames = const <PoseFrame>[],
-  String? idleSide,
-}) {
-  if (observed == null) {
-    return PatternVerdict.unseen;
-  }
-  final bool Function(int segment)? compare = idleSide == null
-      ? null
-      : (int segment) =>
-          segment <= _trunk || segment.isEven != (idleSide == 'left');
-  final double? similarity = _similarityTo(exerciseId, observed, compare);
-  if (similarity == null) {
-    return PatternVerdict.unseen;
-  }
-  String? nearest;
-  double nearestSimilarity = double.negativeInfinity;
-  for (final String other in _references.keys) {
-    if (other == exerciseId) {
-      continue;
-    }
-    final double? value = _similarityTo(other, observed, compare);
-    if (value != null && value > nearestSimilarity) {
-      nearest = other;
-      nearestSimilarity = value;
-    }
-  }
-
-  final double margin = measuredPatternIds.contains(exerciseId)
-      ? alternativeMargin
-      : draftAlternativeMargin;
-  final double floor =
-      _differentThresholds[exerciseId] ?? draftDifferentThreshold;
-  final bool different = _footExercises.contains(exerciseId)
-      ? _movesAnotherJoint(observed)
-      : ((similarity < floor ||
-                  (similarity < 0.85 &&
-                      nearestSimilarity - similarity >= margin)) &&
-              !_isRaiseWithBentElbows(exerciseId, observed)) ||
-          _startsInWrongPosture(observed, exerciseId) ||
-          _raisesInWrongDirection(exerciseId, observed) ||
-          (exerciseId == 'seated_bilateral_elbow_flexion' &&
-              _shoulderOutworksElbow(frames));
-  return PatternVerdict(
-    match: different
-        ? ExerciseMatch.different
-        : similarity >= matchThreshold
-            ? ExerciseMatch.match
-            : ExerciseMatch.unsure,
-    similarity: similarity,
-    nearestExerciseId: nearest,
-    nearestSimilarity: nearest == null ? null : nearestSimilarity,
-  );
-}
-
-/// Whether the upper arms travel further than the elbows bend.
-///
-/// Reaching forward bends the elbows along the way, so its pose change
-/// resembles a small elbow bend. The two differ in which joint does most of
-/// the work.
-bool _shoulderOutworksElbow(List<PoseFrame> frames) {
-  double travel(String first, String vertex, String last) {
-    double total = 0;
-    for (final String side in const <String>['left', 'right']) {
-      final List<double> angles = <double>[
-        for (final PoseFrame frame in frames)
-          if (frame.landmarks case final List<PoseLandmark> points)
-            jointAngle(
-              _visible(points, '${side}_$first'),
-              _visible(points, '${side}_$vertex'),
-              _visible(points, '${side}_$last'),
-            ),
-      ].where((double angle) => angle.isFinite).toList();
-      if (angles.length < 3) {
-        return double.nan;
-      }
-      total += percentile(angles, 95) - percentile(angles, 5);
-    }
-    return total / 2;
-  }
-
-  final double shoulder = travel('hip', 'shoulder', 'elbow');
-  final double elbow = travel('shoulder', 'elbow', 'wrist');
-  return shoulder.isFinite && elbow.isFinite && shoulder > elbow;
+  /// The same measurements for a movement that something else rules out.
+  PatternVerdict get asDifferent => PatternVerdict(
+        match: ExerciseMatch.different,
+        similarity: similarity,
+        nearestExerciseId: nearestExerciseId,
+        nearestSimilarity: nearestSimilarity,
+      );
 }

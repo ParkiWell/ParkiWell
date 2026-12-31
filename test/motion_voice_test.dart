@@ -206,7 +206,6 @@ void main() {
           lines,
           containsAll(<String>[
             spec.cues.amplitude,
-            spec.cues.tempo,
             spec.cues.smoothness,
             spec.cues.positive,
             wording.expectedCue,

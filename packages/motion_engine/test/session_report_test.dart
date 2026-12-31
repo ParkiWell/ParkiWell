@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:motion_engine/motion_engine.dart';
 import 'package:test/test.dart';
@@ -70,22 +71,22 @@ final Map<String, (List<PoseFrame>, String)> _sessions =
     armRaise
   ),
   'too quick': (
-    armRaises(List<ArmRep>.filled(4, const ArmRep(seconds: 1.4))),
+    armRaises(List<ArmRep>.filled(4, const ArmRep(seconds: 0.6))),
     armRaise
   ),
   'too small': (
-    armRaises(List<ArmRep>.filled(4, const ArmRep(left: 14, right: 14))),
+    armRaises(List<ArmRep>.filled(4, const ArmRep(left: 9, right: 9))),
     armRaise
   ),
   'dropouts': (
     armRaises(
       _good,
-      visibleAt: (int t) => !(t > 11000 && t < 12000),
+      visibleAt: (int t) => !(t > 11000 && t < 15000),
     ),
     armRaise
   ),
   'nobody there': (armRaises(_good, visibleAt: (_) => false), armRaise),
-  'slow camera': (armRaises(_good, framesPerSecond: 8), armRaise),
+  'slow camera': (armRaises(_good, framesPerSecond: 6), armRaise),
   'elbow bends instead of raises': (footage(elbowBend), armRaise),
   'one side only': (
     analytic('seated_lateral_trunk_lean').take(170).toList(),
@@ -149,7 +150,7 @@ void main() {
 
   final RegExp number = RegExp(r'\d+(?:\.\d+)?');
   final RegExp numberWord = RegExp(
-    r'\b(two(?! thirds)|three|four|five|six|seven|eight|nine|ten|half the|twice|double)\b',
+    r'\b(two(?! thirds)|three(?! quarters)|four|five|six|seven|eight|nine|ten|half the|twice|double)\b',
     caseSensitive: false,
   );
   // Phrases that would diagnose, promise, or describe a symptom.
@@ -241,8 +242,8 @@ void main() {
     expect(session('nobody there').plainText, contains('Keep your shoulders'));
     expect(session('slow camera').plainText,
         contains("couldn't process the video fast enough"));
-    expect(session('one arm').plainText, contains('was on one side'));
-    expect(session('too quick').plainText, contains('too fast to count'));
+    // Quick repetitions count, and only their pace is worth a suggestion.
+    expect(session('too quick').suggestion!.code, 'pace');
     final SessionReport wrong = session('elbow bends instead of raises');
     expect(wrong.match, ExerciseMatch.different);
     expect(wrong.likelyExerciseId, elbowBend);
@@ -289,6 +290,91 @@ void main() {
       expect(wording.slowerTip,
           matches('^(Try|Hold your support|Rest your hands)'));
     }
+  });
+
+  test('repetitions with one arm count, and the page says it once', () {
+    final SessionReport report =
+        _report(_sessions['one arm']!.$1, _sessions['one arm']!.$2);
+    expect(report.repetitions, hasLength(3));
+    expect(
+      sidesSentence(armRaise, leftDeg: 76, rightDeg: 3),
+      'In this session, your left arm did the movement, and your right arm '
+      'stayed close to its starting position.',
+    );
+    for (final ReportRepetition rep in report.repetitions) {
+      expect(rep.side, 'left');
+      expect(
+        rep.note,
+        'Counted with your left arm. Your right arm stayed close to its '
+        'starting position.',
+      );
+    }
+    expect(
+      oneSideNote('right', limb: 'leg', sawOther: false),
+      "Counted with your right leg. The camera couldn't see your left leg well "
+      'enough.',
+    );
+  });
+
+  group('advice about a small range', () {
+    // The arms move from [rest] to [top] degrees and back, four times.
+    SessionReport raising({required double rest, required double top}) {
+      final List<PoseFrame> frames = <PoseFrame>[];
+      for (int index = 0; index < 4 * 180 + 60; index += 1) {
+        final double phase = ((index - 60) % 180) / 120;
+        final double share = index < 60 || phase >= 1
+            ? 0
+            : (1 - math.cos(2 * math.pi * phase)) / 2;
+        final double angle = rest + (top - rest) * share;
+        frames.add(
+          PoseFrame(
+            timestampMs: (index * 1000 / 30).round(),
+            landmarks: seatedPose(leftArm: angle, rightArm: angle),
+          ),
+        );
+      }
+      return _report(frames, armRaise);
+    }
+
+    test('asks for more height when height is missing', () {
+      final SessionReport report = raising(rest: 12, top: 62);
+      expect(report.suggestion!.code, 'range');
+      expect(
+        report.suggestion!.tip,
+        'If it feels comfortable, raise your arms a little higher before '
+        'lowering them.',
+      );
+    });
+
+    test('names the start when the arms reach the height of the guide', () {
+      // The hands rest on the thighs, and the arms go up all the way.
+      final SessionReport report = raising(rest: 50, top: 98);
+      expect(report.repetitions, hasLength(4));
+      expect(report.repetitions.first.rangeRatio, lessThan(0.7));
+      expect(report.suggestion!.code, 'start_position');
+      expect(
+        report.suggestion!.suggestion,
+        'You reached about the same point as the guide. The range is smaller '
+        'because you started each repetition partway through the movement. If '
+        'it feels comfortable, return all the way to the starting position '
+        'after each repetition.',
+      );
+      // The range itself is still described.
+      expect(
+        report.sections.map((ReportSection section) => section.kind),
+        contains(ReportSectionKind.range),
+      );
+    });
+
+    test('is left out of a report that could not know the difference', () {
+      final Map<String, Object?> json = raising(rest: 12, top: 62).toJson();
+      expect(SessionReport.fromJson(json).suggestion!.code, 'range');
+      final Map<String, Object?> focus =
+          (json['focus_points']! as List<Object?>).first!
+              as Map<String, Object?>;
+      focus['evidence'] = <String, Object?>{'range_percent': 54};
+      expect(SessionReport.fromJson(json).suggestion?.code, isNot('range'));
+    });
   });
 
   test('left-out movements are counted with their reason', () {
@@ -428,7 +514,7 @@ void main() {
       one.confidenceReason,
       'This report is based on one repetition, so the comparison is limited.',
     );
-    expect(timing(one), contains('. Your repetition took about 4.8 seconds. '));
+    expect(timing(one), contains('. Your repetition took about 4.6 seconds. '));
 
     final SessionReport two = of(2);
     expect(two.overview.text, matches(r'^You completed 2 arm raises in \d+ '));
@@ -438,7 +524,7 @@ void main() {
     );
     expect(
       timing(two),
-      contains('. Your typical repetition took about 4.8 seconds. '),
+      contains('. Your typical repetition took about 4.6 seconds. '),
     );
     expect(two.plainText, isNot(contains('throughout')));
 

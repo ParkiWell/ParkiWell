@@ -12,13 +12,14 @@ import 'dart:math' as math;
 
 import 'comparison.dart';
 import 'confidence.dart';
+import 'discarded_movement.dart';
 import 'exercise_specs.dart';
 import 'exercise_wording.dart';
+import 'filtering.dart' show median;
 import 'movement_form.dart';
 import 'movement_pattern.dart';
 import 'reference_motion.dart';
 import 'scoring.dart';
-import 'segmentation.dart';
 
 enum ReportSectionKind {
   overview,
@@ -314,7 +315,7 @@ final class SessionReport {
       focusPoints.where(_isSupported).skip(1);
 
   static bool _isSupported(ReportFocus focus) =>
-      focus.code != 'range' || focus.evidence.containsKey(_farthestKey);
+      focus.code != 'range' || focus.evidence.containsKey(_topKey);
 
   /// Whether any repetition was counted.
   bool get hasMeasurements => repetitions.isNotEmpty || uncompared.isNotEmpty;
@@ -437,10 +438,17 @@ String paceSentence({required num seconds, required num guideSeconds}) {
 }
 
 /// The remark on a repetition with only one side, in an exercise for both.
-/// [side] is left or right, and [limb] is arm or leg.
-String oneSideNote(String side, {required String limb}) =>
-    'Counted with your $side $limb. Your ${side == 'left' ? 'right' : 'left'} '
-    '$limb stayed close to its starting position.';
+/// [side] is left or right, and [limb] is arm or leg. [sawOther] is false when
+/// the camera could not see the other side.
+String oneSideNote(
+  String side, {
+  required String limb,
+  bool sawOther = true,
+}) {
+  final String other = side == 'left' ? 'right' : 'left';
+  return 'Counted with your $side $limb. '
+      '${sawOther ? 'Your $other $limb stayed close to its starting position.' : "The camera couldn't see your $other $limb well enough."}';
+}
 
 /// How far the left side moved compared with the right one, such as "Your left
 /// and right arms moved about the same amount."
@@ -465,6 +473,11 @@ String sidesSentence(
     return 'There was no clear difference between your left and right '
         '${isDirection ? 'sides' : wording.limbs}.';
   }
+  if (ratio < idleSideRatio && !isDirection) {
+    return 'In this session, your $larger ${wording.limb} did the movement, '
+        'and your $smaller ${wording.limb} stayed close to its starting '
+        'position.';
+  }
   final String share = ratio < 0.4
       ? 'less than half as far'
       : ratio < 0.6
@@ -480,62 +493,16 @@ String _subject(String exerciseId, int repetitions) => repetitions == 1
     ? 'Your repetition'
     : 'Your ${wordingFor(exerciseId).plural}';
 
-/// The angles behind a range, in degrees: where the person typically rested and
-/// how far they typically got, and the same for the guide.
-typedef RangeAngles = ({
-  double rest,
-  double farthest,
-  double guideRest,
-  double guideFarthest,
-});
-
-/// What makes a range smaller than the guide's.
-enum ShortRange {
-  /// The person turned back earlier than the guide.
-  farthestPoint,
-
-  /// The person began partway through the movement, for example with their
-  /// hands on their thighs.
-  startingPosition,
-}
-
-/// What makes the range behind [angles] small. Null when the angles are unknown
-/// or explain too little, because advice would then be a guess.
-ShortRange? whatShortensRange(RangeAngles? angles) {
-  if (angles == null) return null;
-  final (double atStart, double atEnd) = _missingAtEnds(angles);
-  if (math.max(atStart, atEnd) < _clearGap) return null;
-  return atEnd >= atStart
-      ? ShortRange.farthestPoint
-      : ShortRange.startingPosition;
-}
-
-/// The parts of the guide's movement that are missing before the start and after
-/// the farthest point, as shares of it. An angle can grow or shrink on the way
-/// out.
-(double atStart, double atEnd) _missingAtEnds(RangeAngles angles) {
-  final double guide = angles.guideFarthest - angles.guideRest;
-  return guide == 0
-      ? (0, 0)
-      : (
-          (angles.rest - angles.guideRest) / guide,
-          (angles.guideFarthest - angles.farthest) / guide,
-        );
-}
-
 /// Build the report for one analyzed session.
 ///
 /// [usualRomDeg] is the range that this person usually reaches in the exercise.
 /// The report does not ask for more range when the session came close to it.
-///
-/// Without [angles], the report gives no advice about a small range.
 SessionReport buildSessionReport(
   MovementComparison comparison, {
   double? usualRomDeg,
-  RangeAngles? angles,
 }) =>
     comparison.isMeasurable
-        ? _ReportBuilder(comparison, usualRomDeg, angles).build()
+        ? _ReportBuilder(comparison, usualRomDeg).build()
         : _unmeasuredReport(comparison);
 
 // Limits that decide which observations are worth a sentence. They sit well
@@ -548,12 +515,9 @@ const double _farPastRange = 1.5;
 /// still earns full marks up to [_farPastRange].
 const double _largerRange = 1.15;
 
-/// The smallest missing part of the guide's movement that deserves advice.
-const double _clearGap = 0.1;
-
-/// Evidence of how far the farthest point got, which only advice about more
-/// range has.
-const String _farthestKey = 'farthest_percent';
+/// Evidence of the angle at the farthest point. Advice about more range has it
+/// only since the report knows whether the person stopped early or started late.
+const String _topKey = 'top_deg';
 const double _quickTempo = 0.75;
 const double _slowTempo = 1.5;
 const double _evenSides = 0.88;
@@ -664,12 +628,7 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
     headline = "Motion Coach couldn't count any completed repetitions";
     confidenceReason = "The camera could see you, but Motion Coach couldn't "
         'identify a completed repetition.';
-    if (seen.contains(DiscardReason.oneSideOnly)) {
-      overview.add(
-        'The camera could see you, but most of the movement was on one side.',
-      );
-      limits.add('This exercise uses both ${wording.limbs} together.');
-    } else if (seen.contains(DiscardReason.tooQuick)) {
+    if (seen.contains(DiscardReason.tooQuick)) {
       overview.add(
         'The camera could see you, but the movements were too fast to count '
         'reliably.',
@@ -725,13 +684,12 @@ const String comfortSentence = 'Move within a comfortable range, and stop if '
     'you feel pain, dizziness, or shortness of breath.';
 
 final class _ReportBuilder {
-  _ReportBuilder(this.comparison, this.usualRomDeg, this.angles)
+  _ReportBuilder(this.comparison, this.usualRomDeg)
       : wording = wordingFor(comparison.reference.exerciseId),
         reps = comparison.repetitions;
 
   final MovementComparison comparison;
   final double? usualRomDeg;
-  final RangeAngles? angles;
   final ExerciseWording wording;
   final List<RepetitionComparison> reps;
 
@@ -903,15 +861,6 @@ final class _ReportBuilder {
       ),
     );
   }
-
-  void _describeStart(_Prose prose) => prose.add(
-        _missingAtEnds(angles!).$2 < _clearGap
-            ? 'You reached about the same point as the guide. The range is '
-                'smaller because you started each repetition partway through '
-                'the movement.'
-            : 'Part of the difference in range comes from the start. You began '
-                'each repetition partway through the movement.',
-      );
 
   ReportSection? _timing() {
     final double? out = comparison.outS;
@@ -1175,26 +1124,33 @@ final class _ReportBuilder {
 
     void size() {
       if (range < _shortRange + 0.05 && !_isUsualRange) {
-        switch (whatShortensRange(angles)) {
-          case ShortRange.farthestPoint:
-            add(
-              'range',
-              'Range of motion',
-              (_Prose prose) {
-                _describeRange(prose);
-                prose.percent(_farthestKey, 1 - _missingAtEnds(angles!).$2);
-              },
-              wording.largerTip,
-            );
-          case ShortRange.startingPosition:
-            add(
-              'start_position',
-              'Starting position',
-              _describeStart,
-              'If it feels comfortable, return all the way to the starting '
-                  'position after each repetition.',
-            );
-          case null:
+        if (comparison.reachesReferenceTop) {
+          add(
+            'start_position',
+            'Starting position',
+            (_Prose prose) => prose.add(
+              'You reached about the same point as the guide. The range is '
+              'smaller because you started each repetition partway through the '
+              'movement.',
+            ),
+            'If it feels comfortable, return all the way to the starting '
+                'position after each repetition.',
+          );
+        } else {
+          add(
+            'range',
+            'Range of motion',
+            (_Prose prose) {
+              _describeRange(prose);
+              prose.number(
+                _topKey,
+                median(<double>[
+                  for (final RepetitionComparison rep in reps) rep.topDeg,
+                ]),
+              );
+            },
+            wording.largerTip,
+          );
         }
       } else if (range > _farPastRange) {
         add(
@@ -1311,7 +1267,6 @@ final class _ReportBuilder {
       DiscardReason.recordingEdge,
       'the camera started or stopped partway through',
     );
-    left(DiscardReason.oneSideOnly, 'most of the movement was on one side');
     left(
       DiscardReason.tooQuick,
       'it was too fast to measure',
@@ -1418,7 +1373,7 @@ final class _ReportBuilder {
       startMs: rep.startMs,
       peakMs: rep.peakMs,
       endMs: rep.endMs,
-      side: rep.side,
+      side: _onlySide(rep) ?? rep.side,
       rangeRatio: rep.rangeRatio,
       leftDeg: rep.leftDeg,
       rightDeg: rep.rightDeg,
@@ -1430,11 +1385,30 @@ final class _ReportBuilder {
     );
   }
 
+  /// The side that did the movement alone in an exercise for both, or null.
+  String? _onlySide(RepetitionComparison rep) {
+    if (comparison.laterality != ExerciseLaterality.bilateralSync) return null;
+    return switch ((rep.leftDeg, rep.rightDeg)) {
+      (null, null) => null,
+      (_, null) => 'left',
+      (null, _) => 'right',
+      (final double left, final double right) =>
+        math.min(left, right) >= idleSideRatio * math.max(left, right)
+            ? null
+            : left > right
+                ? 'left'
+                : 'right',
+    };
+  }
+
   /// The most useful short remark about one repetition.
   String _note(RepetitionComparison rep) {
-    if (comparison.laterality == ExerciseLaterality.bilateralSync &&
-        rep.side != 'both') {
-      return oneSideNote(rep.side, limb: wording.limb);
+    if (_onlySide(rep) case final String side) {
+      return oneSideNote(
+        side,
+        limb: wording.limb,
+        sawOther: rep.leftDeg != null && rep.rightDeg != null,
+      );
     }
     final Set<FormIssue> issues = <FormIssue>{
       for (final FormObservation observation in rep.form) observation.issue,

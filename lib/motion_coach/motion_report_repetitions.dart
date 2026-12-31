@@ -11,7 +11,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/smooth_size.dart';
-import 'motion_exercise_catalog.dart';
+import 'motion_report_measures.dart' show usesBothSides;
 
 /// The range of every repetition next to the guide's, one row each.
 ///
@@ -50,10 +50,11 @@ class MotionReportRepetitions extends StatelessWidget {
           1.1,
           (double most, ReportRepetition rep) => math.max(most, rep.rangeRatio),
         );
-    // In an exercise for both sides, one side is a remark and not the rule.
-    final bool usesBoth =
-        findMotionExercise(report.exerciseId)?.engineSpec.laterality ==
-        ExerciseLaterality.bilateralSync;
+    // In an exercise for both sides, a repetition with one side stands out only
+    // among others. The page says it once when all of them had one side.
+    final bool mixesSides =
+        usesBothSides(report.exerciseId) &&
+        report.repetitions.any((ReportRepetition rep) => rep.side == 'both');
     final List<(int, Widget)> rows = <(int, Widget)>[
       for (final (int index, ReportRepetition rep)
           in report.repetitions.indexed)
@@ -64,7 +65,7 @@ class MotionReportRepetitions extends StatelessWidget {
             sides: sides,
             scale: scale,
             index: index,
-            showsNote: usesBoth && rep.side != 'both',
+            showsNote: mixesSides && rep.side != 'both',
             current: current,
             onShow: onShow == null ? null : () => onShow!(index),
           ),

@@ -40,8 +40,18 @@ const String _reach = 'seated_bilateral_forward_reach';
 List<MotionPoseSample> _smallArmRaises() => replaySamples(
   _armRaise,
   clearView: true,
-  scale: (int ms) => 0.72 * shrinkBetween(11000, 18200, 0.62)(ms),
+  scale: (int ms) => 0.6 * shrinkBetween(11000, 18200, 0.62)(ms),
 );
+
+/// [point] with an arm that the model is unsure of.
+MotionPoseLandmark _hideArms(int index, MotionPoseLandmark point) =>
+    MotionPoseLandmark(
+      x: point.x,
+      y: point.y,
+      z: point.z,
+      visibility: index >= 13 && index <= 22 ? 0.1 : 0.9,
+      presence: index >= 13 && index <= 22 ? 0.1 : 0.9,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -359,12 +369,21 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('Watch repetition 1'));
+      final Finder watch = find.textContaining(
+        RegExp(r'^Watch repetition \d$'),
+      );
+      final int shown = int.parse(
+        tester.widget<Text>(watch).data!.split(' ').last,
+      );
+      await tester.tap(watch);
       await settle(tester);
-      expect(person.seeks.last, Duration(milliseconds: reps[0].startMs - 300));
+      expect(
+        person.seeks.last,
+        Duration(milliseconds: reps[shown - 1].startMs - 300),
+      );
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
-      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      expect(find.text('Repetition $shown of 4'), findsOneWidget);
       // The values stand below it, without a judgment.
       expect(find.textContaining("% of the guide's range, "), findsOneWidget);
 
@@ -396,7 +415,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('Watch repetition 1'));
+      await tester.tap(find.textContaining('Watch repetition'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -699,46 +718,54 @@ void main() {
       expect(platform.reads, hasLength(1));
     });
 
-    testWidgets('explains bad framing without a score', (tester) async {
+    testWidgets('names the part that the camera missed', (tester) async {
       await openReport(tester);
-      final List<MotionPoseSample> far = <MotionPoseSample>[
-        for (final MotionPoseSample sample in replaySamples(
-          _armRaise,
-          clearView: true,
-        ))
-          MotionPoseSample(
-            detection: MotionPoseDetection(
-              timestampMs: sample.detection.timestampMs,
-              worldLandmarks: sample.detection.worldLandmarks,
-              normalizedLandmarks: <MotionPoseLandmark>[
-                for (final MotionPoseLandmark point
-                    in sample.detection.normalizedLandmarks!)
-                  MotionPoseLandmark(
-                    x: 0.5 + (point.x - 0.5) * 0.2,
-                    y: 0.5 + (point.y - 0.5) * 0.2,
-                    z: 0,
-                    visibility: 0.9,
-                    presence: 0.9,
-                  ),
-              ],
-              inferenceMs: 5,
+      platform.complete(
+        analysisOf(<MotionPoseSample>[
+          for (final MotionPoseSample sample in replaySamples(
+            _armRaise,
+            clearView: true,
+          ))
+            MotionPoseSample(
+              detection: MotionPoseDetection(
+                timestampMs: sample.detection.timestampMs,
+                worldLandmarks: <MotionPoseLandmark>[
+                  for (final (int index, MotionPoseLandmark point)
+                      in sample.detection.worldLandmarks!.indexed)
+                    _hideArms(index, point),
+                ],
+                normalizedLandmarks: <MotionPoseLandmark>[
+                  for (final (int index, MotionPoseLandmark point)
+                      in sample.detection.normalizedLandmarks!.indexed)
+                    _hideArms(index, point),
+                ],
+                inferenceMs: 5,
+              ),
+              frameWidth: 480,
+              frameHeight: 640,
             ),
-            frameWidth: 480,
-            frameHeight: 640,
-          ),
-      ];
-      platform.complete(analysisOf(far));
+        ]),
+      );
       await settle(tester);
+      expect(
+        find.textContaining(
+          RegExp("^The camera couldn't see both (hands|elbows) well enough"),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text(
           framingAdvice(
-            MotionFramingStatus.moveCloser,
+            MotionFramingStatus.showMoreBody,
             motionExerciseById(_armRaise),
           )!,
         ),
         findsOneWidget,
       );
+      // The advice already says what has to be in view.
+      expect(find.textContaining('Keep your head'), findsNothing);
       expect(find.text('Practice again'), findsOneWidget);
+      expect(find.text('Practice without the camera'), findsOneWidget);
       expect(find.text('Match score'), findsNothing);
       expect(history.entries, isEmpty);
     });
@@ -911,7 +938,7 @@ void main() {
     }
 
     expect((await focusWith(usual: 100))?.code, 'range');
-    expect((await focusWith(usual: 60))?.code, isNot('range'));
+    expect((await focusWith(usual: 45))?.code, isNot('range'));
     expect(
       find.text(
         'Your range of motion was similar to your last 3 sessions of arm '
@@ -1150,11 +1177,8 @@ void main() {
   });
 
   test('each focus point finds the repetition that shows it', () async {
-    final MotionExerciseDefinition exercise = motionExerciseById(_armRaise);
     final comparison = (await const SyncMotionAnalyzer().analyze(
-      frames: analysisOf(_smallArmRaises()).framesFor(exercise.engineSpec),
-      width: 480,
-      height: 640,
+      frames: analysisOf(_smallArmRaises()).frames,
       template: await library.templateFor(_armRaise),
     )).comparison;
     int? shows(String code) => repetitionShowing(

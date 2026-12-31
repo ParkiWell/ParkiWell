@@ -1,10 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
-import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/services/practice_week.dart'
@@ -200,39 +198,24 @@ void main() {
       expect(uri.queryParameters['t'], '32s');
     });
 
-    test('every catalog exercise builds an analyzer template from its '
-        'vendored asset', () async {
+    test('every catalog exercise has a reference for its main angle', () async {
       final MotionReferenceLibrary library = MotionReferenceLibrary();
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         final Map<String, Object?> json = await library.templateFor(
           exercise.exerciseId,
         );
-        final ExerciseTemplate template = motionCoachTemplateFromJson(json);
-        expect(template.exerciseId, exercise.exerciseId);
-        // The template's measured signal must be the one the live engine
-        // watches, or live and offline feedback would describe different
-        // movements.
-        expect(template.primarySignal, exercise.engineSpec.primarySignal);
-        // The substitution swaps only the pose model identity, never the
-        // coordinate space the reference statistics were measured in.
-        expect(template.poseContract.coordinateSpace, 'mediapipe_world_3d');
-        expect(template.poseContract.model, motionPoseModelName);
-        expect(template.allowedOrientations, <String>{'portrait'});
-        expect(template.referenceRomDeg, greaterThan(0));
-        expect(template.referenceTempoS, greaterThan(0));
+        // Angles from another coordinate space are not comparable with what
+        // the device produces.
+        expect(
+          (json['pose_contract']! as Map<String, Object?>)['coordinate_space'],
+          'mediapipe_world_3d',
+        );
+        final ReferenceMotion reference = ReferenceMotion.fromTemplate(json);
+        expect(reference.exerciseId, exercise.exerciseId);
+        expect(reference.primarySignal, exercise.engineSpec.primarySignal);
+        expect(reference.romDeg, greaterThan(0));
+        expect(reference.tempoS, greaterThan(0));
       }
-    });
-
-    test('rejects a template measured in another coordinate space', () async {
-      final MotionReferenceLibrary library = MotionReferenceLibrary();
-      final Map<String, Object?> json = Map<String, Object?>.of(
-        await library.templateFor('seated_bilateral_lateral_arm_raise'),
-      );
-      json['pose_contract'] = <String, Object?>{
-        ...json['pose_contract']! as Map<String, Object?>,
-        'coordinate_space': 'normalized_2d',
-      };
-      expect(() => motionCoachTemplateFromJson(json), throwsFormatException);
     });
   });
 

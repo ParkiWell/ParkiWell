@@ -86,8 +86,8 @@ class MotionPoseCompare extends StatelessWidget {
 }
 
 /// A gap shorter than this share of the torso needs no arrow. The repetitions of
-/// one instructor, seen from different places, are up to 0.24 apart.
-const double _smallGap = 0.25;
+/// one instructor, seen from different places, are up to 0.28 apart.
+const double _smallGap = 0.3;
 
 /// The hands and feet that lead the exercise.
 const List<int> _arrowJoints = <int>[15, 16, 27, 28];
