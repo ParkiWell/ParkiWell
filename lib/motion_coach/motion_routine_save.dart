@@ -109,15 +109,24 @@ class MotionSessionKeeper {
   final String _id = const Uuid().v4();
   DateTime? _completedAt;
   int _kept = 0;
+
+  /// Whether a save was tried, which can store the session in one place and
+  /// fail in another.
+  bool _hasTried = false;
+  bool _isDiscarded = false;
   Future<void> _work = Future<void>.value();
 
   /// Whether the first [repetitions] are on this device.
   bool hasKept(int repetitions) => repetitions > 0 && _kept == repetitions;
 
-  /// Stores an unfinished session. Returns whether it is on this device.
+  /// Stores an unfinished session. Returns whether it is on this device. A
+  /// session that was discarded stays away, although its page can still pause
+  /// while it closes.
   Future<bool> keep(MotionRecordBuilder build) => _inOrder(() async {
+    if (_isDiscarded) return false;
     final MotionSessionRecord record = _build(build);
     if (hasKept(record.completedRepetitions)) return true;
+    _hasTried = true;
     final bool saved = await saveMotionRoutine(
       record,
       const <String, Object?>{},
@@ -152,20 +161,29 @@ class MotionSessionKeeper {
       build(id: _id, completedAt: _completedAt ??= DateTime.now());
 
   /// Removes what was stored, for a person who does not want the session.
-  Future<void> discard() => _inOrder(() async {
-    if (_kept == 0) return;
-    _kept = 0;
-    try {
-      await history.removeById(_id);
+  Future<void> discard() {
+    _isDiscarded = true;
+    return _inOrder(() async {
+      if (!_hasTried) return;
+      _kept = 0;
+      // The practice history can hold a session that Motion Coach's own history
+      // could not store, so each place is cleared whatever happens in another.
+      await _remove(() => history.removeById(_id));
       if (onLogged != null) return;
       // The account can have it already, because a load sends every result that
       // the account does not know.
-      await Singleton().deleteMotionSession(_id);
-      await Singleton().deleteRecoverySessionById(_id);
+      await _remove(() => Singleton().deleteMotionSession(_id));
+      await _remove(() => Singleton().deleteRecoverySessionById(_id));
+    });
+  }
+
+  Future<void> _remove(Future<Object?> Function() from) async {
+    try {
+      await from();
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Session was not discarded', error, stackTrace);
     }
-  });
+  }
 
   Future<T> _inOrder<T>(Future<T> Function() work) {
     final Future<T> result = _work.then((_) => work());
