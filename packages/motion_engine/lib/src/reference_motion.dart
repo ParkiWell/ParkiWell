@@ -5,7 +5,6 @@ import 'dart:math' as math;
 
 import 'detected_movement.dart';
 import 'exercise_specs.dart';
-import 'phase_timing.dart';
 
 /// Where the numbers in an exercise template come from.
 enum ReferenceProvenance {

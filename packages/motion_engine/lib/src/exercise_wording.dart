@@ -50,6 +50,20 @@ final class ExerciseWording {
 
 ExerciseWording wordingFor(String exerciseId) => _wording[exerciseId]!;
 
+/// How to let the camera see an exercise of [limbs]. For the feet, the phone is
+/// near the floor.
+String cameraTipFor(String limbs) => switch (limbs) {
+      'feet' =>
+        'Keep your knees and both feet in view the whole time. It may help to '
+            'keep the phone low, near the floor, and to have light in front of '
+            'you.',
+      _ =>
+        'Keep your ${limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
+            'in view the whole time. It may help to move the phone farther '
+            'away, set it at about chest height, and have light in front of '
+            'you.',
+    };
+
 const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
   'seated_bilateral_lateral_arm_raise': ExerciseWording(
     plural: 'arm raises',
