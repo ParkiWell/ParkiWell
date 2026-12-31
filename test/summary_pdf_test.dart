@@ -489,6 +489,40 @@ void main() {
     }
   });
 
+  /// One symptom with a note for each of [notes], an hour apart.
+  HealthSummary noted(List<String> notes) => HealthSummary(
+    period: december,
+    createdAt: now,
+    is24Hour: false,
+    includesNotes: true,
+    symptoms: [
+      for (final (index, note) in notes.indexed)
+        SummarySymptom(
+          at: DateTime(2026, 12, 1, index),
+          name: 'Tremor',
+          severity: const StandardSeverity(SeverityLevel.mild),
+          note: note,
+        ),
+    ],
+  );
+
+  testWidgets('a document can end in letters that its font lacks', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final note in ['左手在发抖', 'Better \u2764\uFE0F']) {
+        final summary = noted([note]);
+        final pdf = await createSummaryPdf(
+          summary,
+          blocks: describeSummary(summary),
+          paper: paperOf('US'),
+          fonts: fonts,
+        );
+        expect(PdfReader(pdf.bytes).text, contains(note));
+      }
+    });
+  });
+
   testWidgets('other scripts are drawn in every place of the document', (
     tester,
   ) async {

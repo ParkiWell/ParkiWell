@@ -30,6 +30,21 @@ class _NamedPdfFont extends PdfTtfFont {
 
   @override
   String get fontName => _source.name;
+
+  /// Adds a character that nobody draws to the end of the list.
+  ///
+  /// [PictureText] writes characters that the font lacks. The package puts the
+  /// next unused glyph in the place of each one and fails when none follows.
+  @override
+  void prepare() {
+    final characters = unicodeCMap.cmap;
+    final glyphs = font.charToGlyphIndexMap;
+    final used = {for (final rune in characters) glyphs[rune]};
+    characters.add(
+      glyphs.entries.firstWhere((entry) => !used.contains(entry.value)).key,
+    );
+    super.prepare();
+  }
 }
 
 class LineText extends pw.Widget {
