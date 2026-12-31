@@ -322,11 +322,9 @@ void main() {
 
     test('a file without times has no time and no date of a record', () async {
       final reader = await draw(
-        all.only(
-          {...SummaryPart.values}
-            ..removeAll([SummaryPart.entries, SummaryPart.results]),
-        ),
+        all.only({...SummaryPart.values}..remove(SummaryPart.entries)),
       );
+      expect(reader.text, contains('Match scores'));
       expect(reader.text, isNot(contains('9:17')));
       expect(reader.text, isNot(contains('Dec 20')));
     });
@@ -340,6 +338,56 @@ void main() {
         contains('Health summary, December 1 to December 30, 2026'),
       );
     });
+  });
+
+  test('totals count the results of each exercise', () {
+    SummaryResult result(
+      String title,
+      int repetitions,
+      int? score, {
+      bool isDateKnown = true,
+    }) => (
+      at: DateTime(2026, 12, 20, 9, 17),
+      isDateKnown: isDateKnown,
+      title: title,
+      repetitions: repetitions,
+      score: score,
+    );
+    List<SummaryBlock> totals(List<SummaryResult> results) => describeSummary(
+      HealthSummary(
+        period: december,
+        createdAt: now,
+        is24Hour: false,
+        results: results,
+        listsEntries: false,
+      ),
+    );
+    final blocks = totals([
+      result('Heel raises', 8, null),
+      result('Arm raises', 5, 94),
+      result('Arm raises', 7, 60),
+      result('Arm raises', 6, null, isDateKnown: false),
+      result('Finger taps', 10, 71),
+    ]);
+    expect(
+      [
+        for (final row in (blocks.last as SummaryTable).rows)
+          [for (final cell in row.cells) cell.text],
+      ],
+      [
+        ['Arm raises', '3', '18', '60 to 94, 1 without a score'],
+        ['Finger taps', '1', '10', '71'],
+        ['Heel raises', '1', '8', 'No score'],
+      ],
+    );
+    const added = 'counts on the day when the video was added.';
+    expect(wordsOf(blocks).where((text) => text.endsWith(added)), hasLength(1));
+    expect(
+      wordsOf(
+        totals([result('Arm raises', 5, 94)]),
+      ).where((text) => text.endsWith(added)),
+      isEmpty,
+    );
   });
 
   test('a restored record of any length fits the pages', () async {

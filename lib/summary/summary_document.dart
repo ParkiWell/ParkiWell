@@ -4,7 +4,7 @@
 /// what the file says.
 library;
 
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import '../services/severity.dart' show NotRated;
 import '../services/today_plan.dart' show DoseState;
@@ -282,6 +282,10 @@ class _Words {
       'The movement match score, from 0 to 100, describes how closely a '
       'movement matched a reference movement. It is not a measure of health.',
     );
+    if (!summary.listsEntries) {
+      yield* _resultTotals(items);
+      return;
+    }
     // This table has no heading for each month, so a longer period needs the
     // year in the row.
     String moment(DateTime at) => summary.period.isOneYear
@@ -307,6 +311,57 @@ class _Words {
                 : SummaryCell('${item.score}'),
           ]),
       ],
+    );
+  }
+
+  Iterable<SummaryBlock> _resultTotals(List<SummaryResult> items) sync* {
+    if (items.any((item) => !item.isDateKnown)) {
+      yield const SummaryText(
+        'A result from a video in the library counts on the day when the video '
+        'was added.',
+      );
+    }
+    final byTitle = <String, List<SummaryResult>>{};
+    for (final item in items) {
+      (byTitle[item.title] ??= []).add(item);
+    }
+    yield SummaryTable(
+      columns: const [
+        SummaryColumn('Exercise', share: 1.4),
+        SummaryColumn.fixed('Results', 58, isNumber: true),
+        SummaryColumn.fixed('Repetitions', 80, isNumber: true),
+        SummaryColumn('Match scores'),
+      ],
+      rows: [
+        for (final MapEntry(key: title, value: own)
+            in byTitle.entries.toList()..sort((a, b) {
+              final byCount = b.value.length.compareTo(a.value.length);
+              return byCount != 0 ? byCount : a.key.compareTo(b.key);
+            }))
+          ..._rows([
+            SummaryCell(title),
+            SummaryCell(_number(own.length)),
+            SummaryCell(
+              _number(own.fold(0, (sum, item) => sum + item.repetitions)),
+            ),
+            _scores([for (final item in own) ?item.score], of: own.length),
+          ]),
+      ],
+    );
+  }
+
+  /// The lowest and the highest of [scores], and how many [of] the results have
+  /// none.
+  SummaryCell _scores(List<int> scores, {required int of}) {
+    if (scores.isEmpty) return const SummaryCell('No score', isSoft: true);
+    final lowest = scores.reduce(min);
+    final highest = scores.reduce(max);
+    final without = of - scores.length;
+    return SummaryCell(
+      [
+        lowest == highest ? '$lowest' : '$lowest to $highest',
+        if (without > 0) '$without without a score',
+      ].join(', '),
     );
   }
 
