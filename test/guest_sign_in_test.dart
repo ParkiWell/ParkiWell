@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/config/backend_config.dart';
@@ -7,10 +8,12 @@ import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/widgets/edit_profile_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_fixture.dart';
+import 'phone.dart';
 
 /// What a sign-in does with the records and the profile that are already on
 /// this device or in the account.
@@ -255,6 +258,39 @@ void main() {
     expect(server.profile['profile_image'], 'images/avatar-2.png');
     expect(singleton.email, 'carer@example.com');
     expect(singleton.age, 71);
+  });
+
+  testWidgets('a cleared contact address leaves the account', (tester) async {
+    await tester.runAsync(() async {
+      expect(await signIn(), isTrue);
+      await singleton.updateUser(userEmail: 'carer@example.com');
+    });
+    expect(server.profile['email'], 'carer@example.com');
+    await pumpOnPhone(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showEditProfileSheet(context),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'carer@example.com'),
+      '',
+    );
+    await tester.runAsync(() => tester.tap(find.text('Save changes')));
+    await waitUntil(tester, () => singleton.email == '[Email]');
+    await tester.pumpAndSettle();
+    expect(find.text('Edit profile'), findsNothing);
+    expect(server.profile, containsPair('email', null));
+
+    await tester.runAsync(singleton.loadUser);
+    expect(singleton.email, '[Email]');
   });
 
   test('a photo on this device stays after a sign-in', () async {
