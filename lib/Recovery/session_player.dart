@@ -242,14 +242,21 @@ class _VideoFrame extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: WebViewWidget(controller: controller),
-              ),
-              if (isLoading) const Positioned.fill(child: _LoadingCover()),
-            ],
+          // The web view reads its own play button to a screen reader. The name
+          // says what that button belongs to.
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Video player',
+            child: Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: WebViewWidget(controller: controller),
+                ),
+                if (isLoading) const Positioned.fill(child: _LoadingCover()),
+              ],
+            ),
           ),
         ),
       ),

@@ -63,8 +63,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool _forward = true;
   bool _saving = false;
   bool _agreed = LegalAcceptance.shared.hasAcceptedTerms;
-  bool _showAgreementError = false;
-  final GlobalKey _agreementKey = GlobalKey();
+  final AgreementKey _agreement = GlobalKey();
 
   late final AnimationController _opening = AnimationController(
     vsync: this,
@@ -195,23 +194,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
 
   Future<void> _continueWithoutAccount() async {
     if (_saving) return;
-    if (!_agreed) {
-      HapticUtils.error();
-      setState(() => _showAgreementError = true);
-      // At large text the box can be scrolled out of view.
-      if (_agreementKey.currentContext case final box?) {
-        unawaited(
-          Scrollable.ensureVisible(
-            box,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-            duration: _still
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-          ),
-        );
-      }
-      return;
-    }
+    if (!AgreementBox.allChecked({_agreement: _agreed})) return;
     setState(() => _saving = true);
     await LegalAcceptance.shared.acceptTerms();
     final saved = await _singleton.createLocalOnlyUser(
@@ -650,10 +633,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 'keep a copy somewhere else, export a backup file from '
                 'Profile.',
       child: TermsAgreement(
-        key: _agreementKey,
+        boxKey: _agreement,
         isChecked: _agreed,
         onChanged: (value) => setState(() => _agreed = value),
-        showError: _showAgreementError,
       ),
       actions: [
         ModernButton(
