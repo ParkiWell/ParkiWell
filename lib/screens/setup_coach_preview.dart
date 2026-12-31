@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../motion_coach/figure/figure_timing.dart';
+import '../motion_coach/figure/motion_figure.dart';
+import '../motion_coach/motion_coach_layout.dart' show motionStageBlue;
 import '../motion_coach/motion_exercise_catalog.dart';
-import '../motion_coach/motion_reference_view.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 
-/// Motion Coach at work, for setup.
-///
-/// A person raises their arms, the joints are marked, and each full raise is
-/// counted from those joints. Nothing here is scripted: the joints
-/// were measured by the same pose model that runs on the phone.
+/// Motion Coach at work, for setup: the figure raises its arms, and each full
+/// raise is counted.
 class SetupCoachPreview extends StatefulWidget {
   final double height;
 
@@ -20,33 +19,44 @@ class SetupCoachPreview extends StatefulWidget {
 }
 
 class _SetupCoachPreviewState extends State<SetupCoachPreview> {
+  /// The count begins again after this many, as in a real exercise.
+  static final int _target = seatedArmRaiseExercise.maximumRecordingRepetitions;
+
+  final FigureClock _clock = FigureClock(alternates: false);
   int _count = 0;
   bool _raised = false;
-  Duration _last = Duration.zero;
 
-  void _follow(Duration position, Map<int, Offset> joints) {
-    final restarted = position < _last - const Duration(seconds: 1);
-    _last = position;
-    final shoulders = (joints[11]!.dy + joints[12]!.dy) / 2;
-    final hips = (joints[23]!.dy + joints[24]!.dy) / 2;
-    final wrists = (joints[15]!.dy + joints[16]!.dy) / 2;
-    // 0 with the hands at the hips and 1 with the hands at shoulder height.
-    final height = (hips - wrists) / (hips - shoulders);
+  @override
+  void initState() {
+    super.initState();
+    _clock.moment.addListener(_follow);
+  }
 
-    var count = restarted ? 0 : _count;
-    var raised = !restarted && _raised;
-    if (!raised && height > 0.85) {
-      raised = true;
-      count++;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _clock.run(
+      TickerMode.valuesOf(context).enabled &&
+          !MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  void _follow() {
+    final amount = _clock.moment.value.amount;
+    if (!_raised && amount > 0.85) {
       HapticUtils.lightImpact();
-    } else if (raised && height < 0.35) {
-      raised = false;
-    }
-    if (count != _count || raised != _raised) {
       setState(() {
-        _count = count;
-        _raised = raised;
+        _raised = true;
+        _count = _count % _target + 1;
       });
+    } else if (_raised && amount < 0.35) {
+      setState(() => _raised = false);
     }
   }
 
@@ -56,8 +66,7 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
     return Semantics(
       image: true,
       label:
-          'A person raises both arms. Motion Coach marks their joints and '
-          'counts each repetition. $motionClipCredit',
+          'A person raises both arms, and Motion Coach counts each repetition.',
       child: ExcludeSemantics(
         child: SizedBox(
           height: widget.height,
@@ -69,7 +78,7 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
                 bottom: 24,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D2A6B),
+                    color: motionStageBlue,
                     borderRadius: BorderRadius.circular(AppRadius.hero),
                     boxShadow: [
                       BoxShadow(
@@ -79,45 +88,17 @@ class _SetupCoachPreviewState extends State<SetupCoachPreview> {
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.hero),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        MotionReferenceView(
-                          exercise: seatedArmRaiseExercise,
-                          onPosition: _follow,
-                        ),
-                        Positioned(
-                          left: 12,
-                          top: 12,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFF0B1F4D,
-                              ).withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                motionClipCredit,
-                                // Setup leaves the picture out with large
-                                // text, so the credit keeps to one line.
-                                textScaler: TextScaler.noScaling,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: Colors.white),
-                              ),
-                            ),
+                  child: Padding(
+                    // The badge lies over the lower edge.
+                    padding: const EdgeInsets.only(bottom: 32),
+                    child: still
+                        ? const MotionFigure.still(
+                            exercise: seatedArmRaiseExercise,
+                          )
+                        : MotionFigure(
+                            exercise: seatedArmRaiseExercise,
+                            moment: _clock.moment,
                           ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),

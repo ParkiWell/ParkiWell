@@ -8,12 +8,13 @@ import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import 'figure/motion_figure.dart';
+import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_exercise_instructions.dart';
+import 'motion_feedback_copy.dart';
 import 'motion_routine_catalog.dart';
-import 'motion_session_stage.dart' show guideSource;
 import '../widgets/smooth_size.dart';
 
 /// Shows what a routine holds and what it needs before the camera opens.
@@ -21,29 +22,20 @@ Future<bool> showMotionSessionIntro(
   BuildContext context, {
   required MotionRoutineDescription description,
   required RoutineDefinition routine,
-  required MotionReferenceLibrary library,
 }) async {
   final bool? start = await showAppSheet<bool>(
     context: context,
-    builder: (_) => _RoutineIntroSheet(
-      description: description,
-      routine: routine,
-      library: library,
-    ),
+    builder: (_) =>
+        _RoutineIntroSheet(description: description, routine: routine),
   );
   return start ?? false;
 }
 
 class _RoutineIntroSheet extends StatefulWidget {
-  const _RoutineIntroSheet({
-    required this.description,
-    required this.routine,
-    required this.library,
-  });
+  const _RoutineIntroSheet({required this.description, required this.routine});
 
   final MotionRoutineDescription description;
   final RoutineDefinition routine;
-  final MotionReferenceLibrary library;
 
   @override
   State<_RoutineIntroSheet> createState() => _RoutineIntroSheetState();
@@ -103,16 +95,10 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                   const SectionHeading(title: 'Before you start'),
                   const SizedBox(height: AppSpace.heading),
                   Text(
-                    widget.description.requiresStanding
-                        ? 'This routine includes standing. Use a stable chair '
-                              'with space around it, and keep a hand near it '
-                              'when you stand. Place your phone far enough '
-                              'away that your head and feet are visible in '
-                              'the camera.'
-                        : 'You stay seated for this routine. Use a stable '
-                              'chair with room for your arms, and position '
-                              'your phone so the camera can see your whole '
-                              'body.',
+                    routineSetup(<MotionExerciseDefinition>[
+                      for (final RoutineStepDefinition step in steps)
+                        motionExerciseById(step.exerciseId),
+                    ]),
                     style: text.bodyLarge,
                   ),
                   const SizedBox(height: AppSpace.section),
@@ -123,7 +109,6 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
                     _ExerciseRow(
                       exercise: motionExerciseById(step.exerciseId),
                       repetitions: step.targetRepetitions,
-                      library: widget.library,
                       isOpen: _open == index,
                       onTap: () =>
                           setState(() => _open = _open == index ? null : index),
@@ -158,14 +143,12 @@ class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({
     required this.exercise,
     required this.repetitions,
-    required this.library,
     required this.isOpen,
     required this.onTap,
   });
 
   final MotionExerciseDefinition exercise;
   final int repetitions;
-  final MotionReferenceLibrary library;
   final bool isOpen;
   final VoidCallback onTap;
 
@@ -205,12 +188,9 @@ class _ExerciseRow extends StatelessWidget {
                         width: 72,
                         height: 72,
                         child: ExcludeSemantics(
-                          child: MotionReferenceView(
+                          child: MotionFigure.still(
                             exercise: exercise,
-                            library: library,
-                            preferFigure: true,
-                            playing: false,
-                            onDark: false,
+                            onStage: false,
                           ),
                         ),
                       ),
@@ -249,39 +229,24 @@ class _ExerciseRow extends StatelessWidget {
   }
 
   Widget _demonstration(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.card),
             child: ColoredBox(
               color: motionStageBlue,
-              child: SizedBox(
-                height: 220,
-                width: double.infinity,
-                child: Semantics(
-                  container: true,
-                  image: true,
-                  label: 'Demonstration of ${exercise.shortTitle}',
-                  child: MotionReferenceView(
-                    exercise: exercise,
-                    library: library,
-                  ),
-                ),
-              ),
+              child: MotionFigurePlayer(exercise: exercise, height: 210),
             ),
           ),
-          if (exercise.demoVideoAsset != null) ...<Widget>[
-            const SizedBox(height: 6),
-            const SourceCredit(motionClipSource),
+          if (exercise.viewNote case final String note) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(note, style: Theme.of(context).textTheme.bodyMedium),
           ],
-          const SizedBox(height: 12),
-          Text(exercise.instructions, style: text.bodyLarge),
-          const SizedBox(height: 6),
-          Text(guideSource(library, exercise), style: text.bodyMedium),
+          const SizedBox(height: AppSpace.s3),
+          MotionExerciseText(exercise: exercise),
         ],
       ),
     );

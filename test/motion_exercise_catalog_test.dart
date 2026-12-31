@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
 import 'package:parkiwell/motion_coach/motion_analysis.dart';
+import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
@@ -37,13 +39,88 @@ void main() {
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         expect(exercise.engineSpec.exerciseId, exercise.exerciseId);
         expect(exercise.title, isNotEmpty);
-        expect(exercise.instructions, isNotEmpty);
-        expect(exercise.setupHint, isNotEmpty);
+        for (final String sentence in <String>[
+          exercise.start,
+          exercise.movement,
+          exercise.finish,
+          exercise.counts,
+          exercise.setupHint,
+        ]) {
+          expect(sentence, endsWith('.'));
+        }
+        // A session shows these to someone who stands far from the phone.
+        for (final String words in <String>[
+          exercise.goingOut,
+          exercise.goingOutOther,
+          exercise.comingBack,
+        ]) {
+          expect(words.split(' ').length, lessThanOrEqualTo(7));
+          expect(words, isNot(endsWith('.')));
+        }
+        // The other side has words of its own where the sides take turns.
+        expect(
+          exercise.goingOutOther != exercise.goingOut,
+          figureSpecs[exercise.exerciseId]!.alternates,
+          reason: exercise.exerciseId,
+        );
         expect(
           exercise.maximumRecordingRepetitions,
           greaterThanOrEqualTo(exercise.minimumRecordingRepetitions),
         );
       }
+    });
+
+    test('asks the person to keep in view what the engine needs', () {
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+        final String? line = exercise.framing;
+        expect(line != null, exercise.isMeasurable);
+        if (line == null) continue;
+        final Set<MotionBodyPart> needed = <MotionBodyPart>{
+          for (final int index in framingLandmarksFor(exercise.engineSpec))
+            MotionBodyPart.ofLandmark(index),
+        };
+        expect(line, contains('head'));
+        // Whatever is between two named parts is in view as well.
+        if (needed.contains(MotionBodyPart.hands)) {
+          expect(line, contains('hands'));
+        }
+        final MotionBodyPart lowest = <MotionBodyPart>[
+          MotionBodyPart.feet,
+          MotionBodyPart.knees,
+          MotionBodyPart.hips,
+        ].firstWhere(needed.contains, orElse: () => MotionBodyPart.hips);
+        expect(line, contains(lowest.name), reason: exercise.exerciseId);
+        if (lowest == MotionBodyPart.hips) {
+          expect(line, isNot(anyOf(contains('knees'), contains('feet'))));
+        }
+      }
+    });
+
+    test('names the chair or the support that the figure shows', () {
+      for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
+        final bool sits =
+            figureSpecs[exercise.exerciseId]!.prop == FigureProp.seat;
+        expect(exercise.equipment == MotionEquipment.chair, sits);
+        expect(
+          exercise.instructions.contains('stable support'),
+          exercise.equipment == MotionEquipment.support,
+        );
+      }
+    });
+
+    test('offers a clip only where it shows the exercise well', () {
+      expect(
+        <String>[
+          for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+            if (exercise.demoVideoAsset != null) exercise.shortTitle,
+        ],
+        <String>[
+          'Arm raises',
+          'Forward reaches',
+          'Elbow bends',
+          'Sit to stand',
+        ],
+      );
     });
 
     test('posture agrees with the engine specification', () {
