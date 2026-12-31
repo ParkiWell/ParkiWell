@@ -94,7 +94,7 @@ void main() {
       <String>['See how it works'],
     );
 
-    await tester.tap(find.text('Not now'));
+    await tester.tap(find.text('Skip to exercises'));
     await tester.pump();
     expect(find.text('Exercise with Motion Coach'), findsNothing);
     expect(find.text('Suggested exercise'), findsOneWidget);

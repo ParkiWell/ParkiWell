@@ -810,7 +810,7 @@ void main() {
       expect(
         find.semantics.byLabel(
           RegExp(
-            r'^Stiffness\nEntries\n1\nDays recorded\n1\nSeverity\n1.severe$',
+            r'^Stiffness\nEntries\n1\nDays recorded\n1\nRatings\n1.severe$',
           ),
         ),
         findsOne,

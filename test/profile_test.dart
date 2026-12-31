@@ -94,7 +94,7 @@ void main() {
     expect(find.text('Mainly speech, also medications'), findsOneWidget);
     expect(find.text('Movement: 4 per week\nSpeech: 3 per week'), findsOne);
     expect(valueOf(tester, 'Medication reminders'), 'Off');
-    expect(valueOf(tester, 'Appearance'), 'System');
+    expect(valueOf(tester, 'Appearance'), 'Same as device');
     expect(valueOf(tester, 'Motion Coach'), 'Spoken feedback on');
     expect(valueOf(tester, 'Backup and data'), 'Only on this device');
     // Health and Practice hold the records.

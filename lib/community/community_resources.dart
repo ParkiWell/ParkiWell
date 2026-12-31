@@ -90,7 +90,7 @@ Future<void> _callHelpline(BuildContext context) async {
 }
 
 /// The label of every button that calls [callCrisisLine].
-const String callCrisisLineLabel = 'Call 988';
+const String callCrisisLineLabel = 'Call the 988 crisis line';
 
 /// What to say when [callCrisisLine] returns false.
 const String noPhoneForCrisisLine =

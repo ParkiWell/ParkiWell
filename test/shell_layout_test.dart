@@ -127,7 +127,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       final bar = tester.getRect(find.byType(LiquidTabBar));
-      final call = tester.getRect(find.text('Call 988'));
+      final call = tester.getRect(find.text('Call the 988 crisis line'));
       final helpline = find.textContaining('1-800-473-4636');
       expect(call.bottom, lessThan(bar.top));
       // The number is the first line under the name of the helpline.

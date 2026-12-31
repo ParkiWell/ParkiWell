@@ -347,7 +347,7 @@ void main() {
 
       for (final title in [
         'Urgent help',
-        'Call 988',
+        'Call the 988 crisis line',
         "Call the Parkinson's Foundation Helpline",
         'Find a specialist',
         'Events calendar',
@@ -854,14 +854,14 @@ void main() {
     expect(find.text('You are not alone.').hitTestable(), findsOneWidget);
 
     final phone = _FakePhone(tester)..canCall = false;
-    await tapVisible(tester, find.text('Call 988'));
+    await tapVisible(tester, find.text('Call the 988 crisis line'));
     expect(phone.calls, isEmpty);
     expect(
       find.text("This device can't make calls. Dial 988 from a phone."),
       findsOneWidget,
     );
     phone.canCall = true;
-    await tapVisible(tester, find.text('Call 988'));
+    await tapVisible(tester, find.text('Call the 988 crisis line'));
     expect(phone.calls, ['tel:988']);
     expect(find.textContaining("can't make calls"), findsNothing);
 
@@ -897,13 +897,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(support().hitTestable(), findsOneWidget);
 
-      await tester.tap(find.text('Call 988').hitTestable());
+      await tester.tap(find.text('Call the 988 crisis line').hitTestable());
       await tester.pumpAndSettle();
       expect(phone.calls, ['tel:988']);
       expect(support(), findsOneWidget);
 
       phone.canCall = false;
-      await tester.tap(find.text('Call 988').hitTestable());
+      await tester.tap(find.text('Call the 988 crisis line').hitTestable());
       await tester.pumpAndSettle();
       expect(find.textContaining('Dial 988 from a phone.'), findsOneWidget);
       expect(support(), findsOneWidget);
@@ -990,7 +990,7 @@ void main() {
         await pumpCommunity(tester);
         await post(tester);
         final screen = Offset.zero & const Size(320, 568);
-        for (final label in ['Call 988', 'Close']) {
+        for (final label in ['Call the 988 crisis line', 'Close']) {
           final button = find.text(label).hitTestable();
           expect(button, findsOneWidget, reason: '$label at $textScale');
           final box = tester.getRect(button);
@@ -1006,7 +1006,9 @@ void main() {
         expect(
           tester.getBottomLeft(support()).dy,
           lessThanOrEqualTo(
-            tester.getTopLeft(find.text('Call 988').hitTestable()).dy,
+            tester
+                .getTopLeft(find.text('Call the 988 crisis line').hitTestable())
+                .dy,
           ),
         );
         expect(tester.takeException(), isNull);
@@ -1208,7 +1210,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpCommunity(tester);
     for (final (view, first) in [
-      ('Resources', 'Call 988'),
+      ('Resources', 'Call the 988 crisis line'),
       ('Posts', 'Write a post'),
     ]) {
       await tester.tap(find.text(view));
