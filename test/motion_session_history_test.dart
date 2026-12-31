@@ -125,20 +125,21 @@ void main() {
 
     test('caps stored history', () async {
       final MotionSessionHistory history = MotionSessionHistory();
-      for (
-        int index = 0;
-        index < MotionSessionHistory.maximumEntries + 5;
-        index += 1
-      ) {
-        await history.record(
-          _evaluation(score: index.toDouble()),
-          completedAt: DateTime.utc(2026, 1, 1).add(Duration(days: index)),
-        );
-      }
+      // Each save writes the whole list, so all but the last arrive together.
+      await history.mergeFromCloud(<MotionSessionRecord>[
+        for (int day = 0; day < MotionSessionHistory.maximumEntries; day += 1)
+          _reported(day: day),
+      ]);
+      expect(history.entries, hasLength(MotionSessionHistory.maximumEntries));
+      final MotionSessionRecord newest = _reported(
+        day: MotionSessionHistory.maximumEntries,
+      );
+      await history.add(newest);
 
       expect(history.entries, hasLength(MotionSessionHistory.maximumEntries));
-      // The oldest entries are the ones dropped.
-      expect(history.entries.last.overallScore, 5);
+      expect(history.entries.first.id, newest.id);
+      // The oldest entry is the one that is dropped.
+      expect(history.entries.last.completedAt, DateTime.utc(2026, 12));
     });
 
     test('counts sessions since Monday, like the weekly goals', () async {
