@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/figure_body.dart';
+import 'package:parkiwell/motion_coach/figure/figure_painter.dart';
 import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
 import 'package:parkiwell/motion_coach/figure/figure_timing.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_live_cue.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 
 void main() {
@@ -151,6 +156,72 @@ void main() {
     });
   }
 
+  group('someone who copies the live figure', () {
+    String other(String side) => side == 'left' ? 'right' : 'left';
+
+    /// The sides that the coach sees when the figure of [id] does the exercise
+    /// with its right side first and then with its left side.
+    Future<(String, String)> sidesOf(String id) async {
+      final LiveExerciseCoach coach = LiveExerciseCoach(
+        motionExerciseById(id).engineSpec,
+        LiveExerciseCoachConfig.fromTemplateJson(await library.templateFor(id)),
+      );
+      for (int ms = 0; ms < 13000; ms += 50) {
+        final FigureMoment now = FigureMoment.at(
+          Duration(milliseconds: ms),
+          alternates: true,
+        );
+        coach.addFrame(
+          PoseFrame(
+            timestampMs: ms,
+            landmarks: _landmarks(
+              figureSpecs[id]!.bodyAt(now.amount, otherSide: now.otherSide),
+            ),
+          ),
+        );
+      }
+      final List<LiveExerciseRepetition> done = coach.completedRepetitions;
+      expect(done, hasLength(2));
+      return (done.first.side, done.last.side);
+    }
+
+    for (final MapEntry<String, FigureSpec>(key: id, value: spec)
+        in figureSpecs.entries) {
+      if (!spec.alternates) continue;
+      test('changes sides in $id', () async {
+        final (String first, String second) = await sidesOf(id);
+        for (final String done in const <String>['left', 'right']) {
+          final MotionLiveCue cue = MotionLiveCue(motionExerciseById(id))
+            ..count(seconds: 5, side: done);
+          final String shown = cue.isOtherSide ? second : first;
+          // A figure that faces the person is copied like a mirror.
+          final String copied = spec.isSeenFromBehind ? shown : other(shown);
+          expect(copied, other(done), reason: 'after the $done side');
+        }
+      });
+    }
+
+    testWidgets('leans to the side of the screen that they see themselves at', (
+      tester,
+    ) async {
+      // The camera picture is a mirror, so a lean to the own left goes to the
+      // left of the screen.
+      await tester.runAsync(() async {
+        for (final (String done, double next) in const <(String, double)>[
+          ('left', 1),
+          ('right', -1),
+        ]) {
+          final MotionLiveCue cue = MotionLiveCue(seatedTrunkLeanExercise)
+            ..count(seconds: 5, side: done);
+          final double from = await _headX(cue.isOtherSide, amount: 0);
+          final double to = await _headX(cue.isOtherSide, amount: 1);
+          expect((to - from).abs(), greaterThan(20));
+          expect((to - from).sign, next, reason: 'after the $done side');
+        }
+      });
+    });
+  });
+
   test('a repetition holds, moves, holds, and returns', () {
     FigureMoment at(double seconds, {bool alternates = false}) =>
         FigureMoment.at(
@@ -174,6 +245,35 @@ void main() {
 }
 
 double _distance(Vector3 a, Vector3 b) => (a - b).length;
+
+/// Where the head of the leaning figure is in a picture of 400 points, from
+/// its left edge.
+Future<double> _headX(bool otherSide, {required double amount}) async {
+  const int size = 400;
+  final ui.PictureRecorder recorder = ui.PictureRecorder();
+  FigureScene.of(figureSpecs[seatedTrunkLeanExercise.exerciseId]!).paint(
+    ui.Canvas(recorder),
+    const ui.Size.square(400),
+    FigureTones.onStage,
+    amount: amount,
+    otherSide: otherSide,
+    arrow: 0,
+  );
+  final ui.Image image = await recorder.endRecording().toImage(size, size);
+  final Uint8List pixels = (await image.toByteData())!.buffer.asUint8List();
+  int? top;
+  int sum = 0;
+  int count = 0;
+  for (int y = 0; y < size && y <= (top ?? size) + 40; y += 1) {
+    for (int x = 0; x < size; x += 1) {
+      if (pixels[4 * (y * size + x) + 3] < 128) continue;
+      top ??= y;
+      sum += x;
+      count += 1;
+    }
+  }
+  return sum / count;
+}
 
 /// The landmarks that the pose model would return for [body]. It measures from
 /// the pelvis, with y down and z away from the camera.

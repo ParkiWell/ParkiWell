@@ -22,6 +22,7 @@ import 'motion_coach_preferences.dart';
 import 'motion_coach_session.dart';
 import 'motion_cue_speaker.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_exercise_instructions.dart' show motionStopAdvice;
 import 'motion_reference_library.dart';
 import 'motion_routine_controller.dart';
 import 'motion_session_camera.dart';
@@ -82,7 +83,7 @@ class MotionTutorialScreen extends StatefulWidget {
 }
 
 class _MotionTutorialScreenState extends State<MotionTutorialScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, CameraPage {
   static const int _countdownFrom = 5;
 
   /// How long the result of a step stays before the headline says how to go on.
@@ -156,6 +157,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
   late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_showCameraOff);
 
   bool get _onlyPosition => widget.positionFor != null;
+
+  /// Whether the camera runs or is about to.
+  bool get _isFilming =>
+      _usesCamera && (_page == _Page.live || _page == _Page.opening);
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -209,14 +214,18 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      if (_usesCamera && (_page == _Page.live || _page == _Page.opening)) {
-        _showCameraOff();
-      }
+      if (_isFilming) _showCameraOff();
     } else if (state == AppLifecycleState.resumed &&
         _page == _Page.problem &&
+        isInFront &&
         (_problem?.offersSettings ?? false)) {
       unawaited(_openCamera());
     }
+  }
+
+  @override
+  void onCoverChanged({required bool isCovered}) {
+    if (isCovered && _isFilming) _showCameraOff();
   }
 
   // The camera.
@@ -396,9 +405,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (_step != _Step.pause) {
       _enter(_Step.pause);
     }
-    _voice.stop();
+    _stop();
     setState(() => _page = _Page.paused);
-    _syncCamera();
   }
 
   void _finish() {
@@ -427,6 +435,11 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       return;
     }
     if (!_isDone) {
+      // Someone who left the picture before the movement began goes on with it
+      // once they are back. This reports a change of its own.
+      if (_step == _Step.movement && _controller.isPaused) {
+        if (_controller.resume()) return;
+      }
       if (_step == _Step.position && _controller.isSettled) _finishStep();
       if (_step == _Step.movement) {
         final FigurePhase half = _controller.live.half;
@@ -558,8 +571,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     body:
         'Four short steps: get into position, raise one hand to start, do one '
         'arm raise, and take a break.\n\n'
-        'Sit in a stable chair with room to raise your arms. No video is '
-        "recorded. The instructor uses weights. You don't need them.",
+        'Sit in a stable chair with room to raise your arms. '
+        '$motionStopAdvice\n\n'
+        "No video is recorded. The instructor uses weights. You don't need "
+        'them.',
     actions: <Widget>[
       if (motionCoachAvailable)
         MotionCapsuleButton(
@@ -750,12 +765,14 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       _Step.position when _isDone && !_onlyPosition && _usesCamera =>
         'You can also tap Continue.',
       _Step.position => framingHelp(_controller) ?? _exercise.framing,
-      _Step.sign when _secondsLeft != null && !_isDone => _exercise.start,
+      // The movement follows.
+      _Step.sign when _secondsLeft != null => motionStopAdvice,
       _Step.sign => 'You have five seconds to put your hand down again.',
       _ => 'Leaving the picture pauses the session, too.',
     };
     return MotionStatus(
       isDone: _isDone,
+      needsBody: _secondsLeft != null,
       title: switch (_step) {
         _Step.sign when _isDone => TutorialLines.signSeen,
         _Step.sign when _secondsLeft != null => _exercise.shortTitle,

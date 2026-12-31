@@ -10,7 +10,7 @@ import 'motion_pose_bridge.dart';
 /// The person first keeps both hands down for a moment and stays in place.
 /// Then one hand goes above the shoulders and stays there, while the other one
 /// does not move up with it. Someone who walks in, sits down, lifts both arms,
-/// or drinks gives no sign.
+/// drinks, or touches the head gives no sign.
 ///
 /// Every length is a share of the trunk, so the distance to the phone makes no
 /// difference.
@@ -26,8 +26,15 @@ class RaisedHandSign {
   /// How far the wrist is above the shoulders, about 4 cm.
   static const double _above = 0.08;
 
-  /// A hand this close to the nose holds a cup or glasses, about 15 cm.
-  static const double _atFace = 0.3;
+  /// A hand this close to the nose is at the head, about 22 cm. It scratches,
+  /// supports the head, or holds a phone, a hearing aid, or a cup.
+  static const double _atHead = 0.55;
+
+  /// The same for a hand that is [_outside] of its shoulder, about 5 cm.
+  /// Someone who cannot lift the arm holds the forearm up beside the body, and
+  /// for a long trunk that hand is closer to the nose than [_atHead].
+  static const double _besideHead = 0.4;
+  static const double _outside = 0.12;
 
   /// How far the other hand may rise before both arms count as moving.
   static const double _otherRise = 0.3;
@@ -81,12 +88,11 @@ class RaisedHandSign {
       _anchor = body;
     }
 
-    if (body.leftHand.dy > body.shoulders &&
-        body.rightHand.dy > body.shoulders) {
+    if (body.left.at.dy > body.shoulders && body.right.at.dy > body.shoulders) {
       _downSinceMs ??= now;
       _lastDownMs = now;
       if (now - _downSinceMs! >= _downMs) {
-        _resting = (body.leftHand, body.rightHand);
+        _resting = (body.left.at, body.right.at);
       }
     } else if (now - _lastDownMs > _bridgedMs) {
       _downSinceMs = null;
@@ -94,14 +100,16 @@ class RaisedHandSign {
 
     final (Offset, Offset)? resting = _resting;
     if (resting == null) return false;
-    bool isUp(Offset hand, double visibility, Offset other, Offset atRest) =>
-        visibility >= _visible &&
-        body.shoulders - hand.dy > _above * body.trunk &&
-        (hand - body.nose).distance > _atFace * body.trunk &&
+    bool isUp(_Hand hand, Offset other, Offset atRest) =>
+        hand.visibility >= _visible &&
+        body.shoulders - hand.at.dy > _above * body.trunk &&
+        (hand.at - body.nose).distance >
+            (hand.outward > _outside * body.trunk ? _besideHead : _atHead) *
+                body.trunk &&
         other.dy > body.shoulders &&
         atRest.dy - other.dy < _otherRise * body.trunk;
-    if (isUp(body.leftHand, body.leftVisibility, body.rightHand, resting.$2) ||
-        isUp(body.rightHand, body.rightVisibility, body.leftHand, resting.$1)) {
+    if (isUp(body.left, body.right.at, resting.$2) ||
+        isUp(body.right, body.left.at, resting.$1)) {
       _upSinceMs ??= now;
       _lastUpMs = now;
       if (now - _upSinceMs! < _upMs) return false;
@@ -113,14 +121,16 @@ class RaisedHandSign {
   }
 }
 
+/// A wrist in the picture. [outward] is how far it is to the side of its own
+/// shoulder, away from the body.
+typedef _Hand = ({Offset at, double visibility, double outward});
+
 /// The points of a body that the sign needs, in pixels with y downward.
 class _Body {
   _Body._({
     required this.nose,
-    required this.leftHand,
-    required this.rightHand,
-    required this.leftVisibility,
-    required this.rightVisibility,
+    required this.left,
+    required this.right,
     required this.shoulders,
     required this.hips,
     required this.trunk,
@@ -149,12 +159,17 @@ class _Body {
     final Offset hips = (at(23) + at(24)) / 2;
     final double trunk = (hips - (at(11) + at(12)) / 2).distance;
     if (trunk < 1) return null;
+    _Hand hand(int wrist, {required int shoulder, required int other}) => (
+      at: at(wrist),
+      visibility: visibility(wrist),
+      outward:
+          (at(wrist).dx - at(shoulder).dx) *
+          (at(shoulder).dx - at(other).dx).sign,
+    );
     return _Body._(
       nose: at(0),
-      leftHand: at(15),
-      rightHand: at(16),
-      leftVisibility: visibility(15),
-      rightVisibility: visibility(16),
+      left: hand(15, shoulder: 11, other: 12),
+      right: hand(16, shoulder: 12, other: 11),
       // The higher shoulder, so that a lean to one side lifts no hand.
       shoulders: math.min(at(11).dy, at(12).dy),
       hips: hips,
@@ -162,8 +177,8 @@ class _Body {
     );
   }
 
-  final Offset nose, leftHand, rightHand, hips;
-  final double leftVisibility, rightVisibility;
+  final Offset nose, hips;
+  final _Hand left, right;
 
   /// Height of the shoulders.
   final double shoulders;

@@ -8,6 +8,17 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// A history that cannot be written, as on a full device.
+class _FullHistory extends MotionSessionHistory {
+  @override
+  Future<void> put(MotionSessionRecord entry) async =>
+      throw StateError('Motion history could not be saved');
+
+  @override
+  Future<bool> removeById(String id) async =>
+      throw StateError('Motion history could not be saved');
+}
+
 /// One session that is stored at its first pause and again at its end, in every
 /// store of this device. The account has its own tests in
 /// account_ownership_test.dart.
@@ -105,6 +116,26 @@ void main() {
     }
     expect(history.entries, hasLength(2));
     expect(practiceIds().toSet(), hasLength(2));
+  });
+
+  test('a discarded session does not count when it was half stored', () async {
+    final MotionSessionKeeper keeper = MotionSessionKeeper(
+      history: _FullHistory(),
+    );
+    expect(await keeper.keep(counted(2)), isFalse);
+    expect(practiceIds(), hasLength(1));
+    await keeper.discard();
+    expect(practiceIds(), isEmpty);
+  });
+
+  test('a discarded session is not stored again', () async {
+    final MotionSessionKeeper keeper = MotionSessionKeeper(history: history);
+    await keeper.keep(counted(2));
+    final Future<void> discarded = keeper.discard();
+    expect(await keeper.keep(counted(3)), isFalse);
+    await discarded;
+    expect(history.entries, isEmpty);
+    expect(practiceIds(), isEmpty);
   });
 
   test('a discarded session is nowhere', () async {

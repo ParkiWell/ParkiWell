@@ -5,6 +5,7 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' show ImageSource;
+import 'package:motion_engine/motion_engine.dart' show RecordingBreak;
 import 'package:path_provider/path_provider.dart';
 
 import '../services/app_logger.dart';
@@ -28,8 +29,8 @@ import 'motion_video_analyzer.dart';
 /// The call takes ownership of a recording made by the coach: the file is
 /// deleted when the report closes. An empty [videoPath] means that nothing
 /// was recorded, and the report then comes from [liveSamples].
-/// [count] is what the live session counted and saved, and the report takes its
-/// place.
+/// [breaks] says where the session stopped, on their clock. [count] is what the
+/// live session counted and saved, and the report takes its place.
 Future<void> openRecordingReport(
   BuildContext context, {
   required MotionExerciseDefinition exercise,
@@ -37,6 +38,7 @@ Future<void> openRecordingReport(
   required MotionVideoSource source,
   bool replaceRoute = false,
   List<MotionPoseSample>? liveSamples,
+  List<RecordingBreak> breaks = const <RecordingBreak>[],
   MotionSessionRecord? count,
   MotionReferenceLibrary? library,
   MotionSessionHistory? history,
@@ -48,6 +50,7 @@ Future<void> openRecordingReport(
     source: source,
     deleteWhenDone: source == MotionVideoSource.inAppFrontCamera,
     liveSamples: liveSamples,
+    breaks: breaks,
     count: count,
   ),
   replaceRoute: replaceRoute,

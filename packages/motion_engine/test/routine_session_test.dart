@@ -156,7 +156,8 @@ void main() {
     test('goes on for a person who keeps moving, up to the longest time', () {
       final (int endS, _, List<int> announced) = run(moving(200));
       expect(endS, inInclusiveRange(120, 126));
-      expect(announced, isEmpty);
+      // Nobody can go on from here, so the end is announced to them as well.
+      expect(announced.first, inInclusiveRange(105, 106));
     });
   });
 }

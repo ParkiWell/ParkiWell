@@ -23,14 +23,19 @@ import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_timeline.dart';
 import 'package:parkiwell/motion_coach/motion_report_tools.dart';
 import 'package:parkiwell/motion_coach/motion_report_track.dart';
+import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
 import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:parkiwell/services/open_work.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/summary/health_summary.dart';
+import 'package:parkiwell/summary/read_summary.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'motion_pose_fixtures.dart';
 import 'motion_report_fixtures.dart';
 
 const String _armRaise = 'seated_bilateral_lateral_arm_raise';
@@ -44,11 +49,12 @@ List<MotionPoseSample> _smallArmRaises() => replaySamples(
   scale: (int ms) => 0.6 * shrinkBetween(11000, 18200, 0.62)(ms),
 );
 
-/// The instructor's arm raises with [landmarks] that the model is unsure of
-/// while [during] holds.
+/// The instructor's arm raises, or [samples], with [landmarks] that the model
+/// is unsure of while [during] holds.
 List<MotionPoseSample> _hiding(
   Set<int> landmarks, {
   bool Function(int ms)? during,
+  List<MotionPoseSample>? samples,
 }) {
   List<MotionPoseLandmark> hide(List<MotionPoseLandmark> points) =>
       <MotionPoseLandmark>[
@@ -64,10 +70,8 @@ List<MotionPoseSample> _hiding(
               : point,
       ];
   return <MotionPoseSample>[
-    for (final MotionPoseSample sample in replaySamples(
-      _armRaise,
-      clearView: true,
-    ))
+    for (final MotionPoseSample sample
+        in samples ?? replaySamples(_armRaise, clearView: true))
       if (during?.call(sample.detection.timestampMs) ?? true)
         MotionPoseSample(
           detection: MotionPoseDetection(
@@ -82,6 +86,78 @@ List<MotionPoseSample> _hiding(
       else
         sample,
   ];
+}
+
+/// A session in which someone answers the phone with the arms up, twice, and
+/// what its recording holds.
+typedef _CallSession = ({
+  int counted,
+  List<MotionPoseSample> live,
+  List<RecordingBreak> breaks,
+  List<MotionPoseSample> video,
+});
+
+_CallSession _answerPhone(MotionReferenceLibrary library) {
+  final MotionRoutineController controller = MotionRoutineController(
+    routine: singleExerciseRoutine(motionExerciseById(_armRaise)),
+    library: library,
+    keepsSamples: true,
+  );
+  final List<MotionPoseSample> video = <MotionPoseSample>[];
+  int now = 0;
+  int videoMs = 0;
+  bool isRecording = false;
+  void emit(double angle, int stepMs) {
+    controller.handleSample(armRaiseSample(angle, now));
+    now += stepMs;
+    if (!isRecording) return;
+    video.add(armRaiseSample(angle, videoMs));
+    videoMs += stepMs;
+  }
+
+  void stay(double angle, int ms) {
+    for (int passed = 0; passed < ms; passed += 50) {
+      emit(angle, 50);
+    }
+  }
+
+  void raise() {
+    for (final double phase in repPhase) {
+      for (int frame = 0; frame < 5; frame += 1) {
+        emit(10 + 60 * phase, 60);
+      }
+    }
+  }
+
+  stay(10, 3600);
+  // The recording starts a moment before the session, and it is held a moment
+  // after the session stops.
+  isRecording = true;
+  stay(10, 100);
+  controller.start();
+  for (int call = 0; call < 2; call += 1) {
+    raise();
+    for (double angle = 10; angle <= 70; angle += 2) {
+      emit(angle, 60);
+    }
+    controller.pause();
+    stay(70, 200);
+    isRecording = false;
+    stay(10, 4000);
+    isRecording = true;
+    stay(10, 100);
+    expect(controller.resume(), isTrue);
+    stay(10, 1000);
+  }
+  raise();
+  final _CallSession session = (
+    counted: controller.completedRepetitions,
+    live: controller.takeSamples(),
+    breaks: controller.breaks,
+    video: video,
+  );
+  controller.dispose();
+  return session;
 }
 
 void main() {
@@ -158,6 +234,7 @@ void main() {
     MotionSessionHistory? into,
     int counted = 0,
     bool endedEarly = false,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
   }) async {
     useTallScreen(tester);
     final MotionSessionRecord? kept = source == MotionVideoSource.other
@@ -179,6 +256,7 @@ void main() {
                   deleteWhenDone: deleteWhenDone,
                   recordedNow: recordedNow,
                   liveSamples: live,
+                  breaks: breaks,
                   count: kept,
                 ),
                 tools: platform.tools,
@@ -555,7 +633,11 @@ void main() {
     testWidgets('tells the person about others and a cut video', (
       tester,
     ) async {
-      await openReport(tester, exercise: _reach);
+      await openReport(
+        tester,
+        exercise: _reach,
+        source: MotionVideoSource.other,
+      );
       platform.complete(
         analysisOf(
           replaySamples(_reach),
@@ -938,6 +1020,61 @@ void main() {
     });
   });
 
+  group('a phone call with the arms up', () {
+    /// The number that a health summary has for the stored session.
+    int summarized() => SummaryRecords.read(Singleton(), history.entries)
+        .summarize(
+          SummaryPeriod.lastDays(30, DateTime.now()),
+          now: DateTime.now(),
+          is24Hour: false,
+          describe: (String days, String times) => '',
+        )
+        .results!
+        .single
+        .repetitions;
+
+    for (final bool hasVideo in const <bool>[true, false]) {
+      testWidgets(
+        'gives one number everywhere, ${hasVideo ? 'with' : 'without'} a video',
+        (tester) async {
+          await tester.runAsync(() => library.templateFor(_armRaise));
+          final _CallSession session = _answerPhone(library);
+          expect(session.counted, 3);
+          expect(session.breaks, hasLength(2));
+          await openReport(
+            tester,
+            path: hasVideo ? null : '',
+            live: session.live,
+            breaks: session.breaks,
+            counted: session.counted,
+          );
+          if (hasVideo) {
+            platform.complete(analysisOf(session.video));
+            await settle(tester);
+          }
+          expect(find.text('3 repetitions completed'), findsOneWidget);
+          final MotionSessionRecord record = history.entries.single;
+          expect(record.report!.repetitions, hasLength(3));
+          expect(record.completedRepetitions, 3);
+          expect(summarized(), 3);
+          expect(find.textContaining('The video shows'), findsNothing);
+        },
+      );
+    }
+
+    testWidgets('no video is named when there was none', (tester) async {
+      await openReport(
+        tester,
+        exercise: _reach,
+        path: '',
+        live: replaySamples(_reach),
+        counted: 1,
+      );
+      expect(history.entries.single.report, isNotNull);
+      expect(find.textContaining('The video shows'), findsNothing);
+    });
+  });
+
   group('a hand that the camera hardly saw', () {
     testWidgets('leaves its repetition counted and out of the comparison', (
       tester,
@@ -973,6 +1110,42 @@ void main() {
       final MotionSessionStep step = history.entries.single.steps.single;
       expect(step.completedRepetitions, all.length);
       expect(step.repetitions, hasLength(all.length - 1));
+    });
+
+    testWidgets('keeps the number of every other repetition', (tester) async {
+      final List<MotionPoseSample> small = _smallArmRaises();
+      final RepetitionComparison first = analyzeMotion(
+        frames: analysisOf(small).frames,
+        template: (await tester.runAsync(
+          () => library.templateFor(_armRaise),
+        ))!,
+      ).comparison.repetitions.first;
+      await openReport(tester, counted: 4);
+      platform.complete(
+        analysisOf(
+          _hiding(
+            <int>{15},
+            during: (int ms) => ms >= first.startMs && ms <= first.endMs,
+            samples: small,
+          ),
+        ),
+      );
+      await settle(tester);
+      final List<ReportRepetition> compared =
+          history.entries.single.report!.repetitions;
+      expect(compared.first.index, 2);
+      // The words under the picture and the button name the same repetition.
+      final Finder picture = find.textContaining('at the peak of the movement');
+      final int number = int.parse(
+        tester.widget<Text>(picture).data!.split(' ')[1],
+      );
+      await tester.tap(find.text('Watch repetition $number'));
+      await settle(tester);
+      expect(find.text('Repetition $number'), findsOneWidget);
+      expect(
+        platform.person.seeks.last.inMilliseconds,
+        compared.singleWhere((rep) => rep.index == number).startMs - 300,
+      );
     });
 
     testWidgets('leaves a report without a comparison', (tester) async {

@@ -28,6 +28,7 @@ class MotionReportRequest {
     this.recordedNow = true,
     this.deleteWhenDone = false,
     this.liveSamples,
+    this.breaks = const <RecordingBreak>[],
     this.count,
   });
 
@@ -47,6 +48,9 @@ class MotionReportRequest {
 
   /// Poses measured while recording, for a file that cannot be analysed.
   final List<MotionPoseSample>? liveSamples;
+
+  /// Where the session stopped, on the clock of [liveSamples].
+  final List<RecordingBreak> breaks;
 
   /// What the live session counted, or null for a video. The session has saved
   /// it already, unless it is without a repetition. The report takes its place,
@@ -241,6 +245,7 @@ class MotionReportController extends ChangeNotifier {
         frames: measured.frames,
         template: await library.templateFor(exercise.exerciseId),
         usualRomDeg: await _usualRange(exercise.exerciseId),
+        breaks: _breaks,
       );
       await _save(exercise, result);
       if (_disposed) return;
@@ -279,6 +284,30 @@ class MotionReportController extends ChangeNotifier {
       AppLogger().warning('Earlier sessions did not load', error, stackTrace);
       return null;
     }
+  }
+
+  /// How far a place in the video can be from the same place in the live
+  /// samples. Holding a recording and going on with it takes the phone a
+  /// moment that the live session does not see.
+  static const int _driftMs = 400;
+
+  /// The breaks of the session on the clock of what was measured. Without them
+  /// a movement that a pause cut short would count here and not on the screen.
+  List<RecordingBreak> get _breaks {
+    final MotionVideoAnalysis? video = _video;
+    final List<MotionPoseSample>? live = request.liveSamples;
+    if (video == null || live == null || live.isEmpty) return request.breaks;
+    final int offsetMs =
+        (video.samples.firstOrNull?.detection.timestampMs ?? 0) -
+        live.first.detection.timestampMs;
+    return <RecordingBreak>[
+      for (final (int index, RecordingBreak stop) in request.breaks.indexed)
+        (
+          afterMs: stop.afterMs + offsetMs - _driftMs,
+          // Every earlier break has added its own moment.
+          untilMs: stop.untilMs + offsetMs + _driftMs * (index + 1),
+        ),
+    ];
   }
 
   MotionVideoAnalysis _liveAnalysis() {

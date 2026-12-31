@@ -129,7 +129,7 @@ class MotionPhaseFigure extends StatefulWidget {
   final MotionExerciseDefinition exercise;
   final FigurePhase? phase;
 
-  /// Shows the left side at work, after a repetition with the right one.
+  /// Shows the left side of the figure at work instead of the right one.
   final bool otherSide;
   final bool onStage;
 

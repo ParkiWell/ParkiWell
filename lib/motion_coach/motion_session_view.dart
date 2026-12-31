@@ -8,6 +8,7 @@ import 'figure/motion_figure.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_exercise_instructions.dart' show motionStopAdvice;
 import 'motion_routine_controller.dart';
 import 'motion_session_camera.dart';
 import 'motion_session_framing.dart';
@@ -61,6 +62,7 @@ class MotionSessionFacts {
     required this.isSaved,
     required this.lostVideo,
     required this.pausedTooLong,
+    required this.isCompleted,
     required this.problem,
     required this.isSpeechOn,
   });
@@ -102,6 +104,10 @@ class MotionSessionFacts {
   /// Whether a recording was deleted because the camera turned off.
   final bool lostVideo;
   final bool pausedTooLong;
+
+  /// Whether the session ended with the last repetition of its goal, and not
+  /// with a time limit or because the person ended it.
+  final bool isCompleted;
   final MotionProblem? problem;
   final bool isSpeechOn;
 }
@@ -344,12 +350,11 @@ class MotionSessionView extends StatelessWidget {
         return const MotionMessage('Get ready');
       case MotionSessionStage.finishing:
         return MotionMessage(
-          controller.phase == MotionRoutinePhase.complete &&
-                  !controller.endedEarly
-              ? facts.isExercise
-                    ? 'Exercise completed'
-                    : 'Routine completed'
-              : 'Session ended',
+          !facts.isCompleted
+              ? 'Session ended'
+              : facts.isExercise
+              ? 'Exercise completed'
+              : 'Routine completed',
         );
       case MotionSessionStage.moving:
         return liveMessage(controller);
@@ -364,8 +369,9 @@ class MotionSessionView extends StatelessWidget {
     MotionSessionStage.opening => MotionStatus(
       title: exercise.shortTitle,
       body: facts.isSlowToOpen
-          ? "This can take a few seconds. Nothing starts until you're ready."
-          : null,
+          ? "This can take a few seconds. Nothing starts until you're ready. "
+                '$motionStopAdvice'
+          : motionStopAdvice,
     ),
     MotionSessionStage.placing => _buildPlacing(),
     MotionSessionStage.ready => _buildReady(),
@@ -429,10 +435,16 @@ class MotionSessionView extends StatelessWidget {
         ],
       );
     }
+    // The advice comes before the first movement of a session, whichever way
+    // led here. The button beside it says by itself what it does.
+    final bool isFirst = !_continues && controller.repSerial == 0;
     return MotionStatus(
       title: SessionLines.inPosition,
       isDone: true,
-      body: facts.secondsLeft != null
+      needsBody: isFirst,
+      body: isFirst
+          ? motionStopAdvice
+          : facts.secondsLeft != null
           ? 'Tap Wait if you need more time.'
           : controller.seesHands
           ? 'You can also tap $_startLabel.'

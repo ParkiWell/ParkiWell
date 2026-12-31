@@ -106,9 +106,8 @@ class MotionRoutineController extends ChangeNotifier {
   /// repaints one layer.
   final ValueNotifier<double> fill = ValueNotifier<double>(0);
 
-  /// Gap put between the samples on either side of a pause. It is longer than
-  /// any dropout the engine bridges, so a changed pose reads as a new start.
-  static const int _pauseGapMs = 1500;
+  /// How long someone who keeps moving can go on with one exercise, in seconds.
+  static const double _longestExerciseS = 300;
 
   /// Time a person has to stay in place, in milliseconds, before they count as
   /// in position.
@@ -169,6 +168,11 @@ class MotionRoutineController extends ChangeNotifier {
   final List<PoseFrame> _waiting = <PoseFrame>[];
   final List<MotionPoseSample> _samples = <MotionPoseSample>[];
   int _sampleGapMs = 0;
+
+  /// The stops between the kept samples. [_stoppedAfterMs] is the time of the
+  /// last sample before a stop that has not ended.
+  final List<RecordingBreak> _breaks = <RecordingBreak>[];
+  int? _stoppedAfterMs;
 
   /// What the camera misses for the current or the next exercise.
   MotionFraming get framing => _framing.framing;
@@ -312,8 +316,7 @@ class MotionRoutineController extends ChangeNotifier {
       routine,
       engineVersion: engineVersion,
       templateLoader: _library.template,
-      // A recorded exercise keeps its limit, which also limits the recording.
-      longestStepS: keepsSamples ? null : 300,
+      longestStepS: _longestExerciseS,
       usualRomDeg: usualRange,
     );
     _session = session;
@@ -330,9 +333,7 @@ class MotionRoutineController extends ChangeNotifier {
   void pause() {
     if (_disposed || _phase == MotionRoutinePhase.complete) return;
     _paused = _session != null;
-    if (_phase == MotionRoutinePhase.active) {
-      _session?.currentCoach.interruptTracking();
-    }
+    if (_phase == MotionRoutinePhase.active) _interrupt();
     _startsAnyway = false;
     _live.interrupt();
     fill.value = 0;
@@ -353,7 +354,6 @@ class MotionRoutineController extends ChangeNotifier {
 
   void _goOn() {
     _isClockLoose = true;
-    _sampleGapMs += _pauseGapMs;
     _paused = false;
   }
 
@@ -395,6 +395,24 @@ class MotionRoutineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drops the movement under way. The kept samples continue as a held recording
+  /// does, so the report learns from [breaks] where this happened.
+  void _interrupt() {
+    _session?.currentCoach.interruptTracking();
+    _stoppedAfterMs ??= _samples.lastOrNull?.detection.timestampMs;
+  }
+
+  /// Where the session stopped, on the clock of the kept samples. A stop that
+  /// has not ended lasts until the end.
+  List<RecordingBreak> get breaks => <RecordingBreak>[
+    ..._breaks,
+    if (_stoppedAfterMs case final int afterMs)
+      (
+        afterMs: afterMs,
+        untilMs: afterMs + const Duration(days: 1).inMilliseconds,
+      ),
+  ];
+
   /// Hand over the measured samples, oldest first, and stop holding them.
   List<MotionPoseSample> takeSamples() {
     final List<MotionPoseSample> samples = List<MotionPoseSample>.of(_samples);
@@ -425,6 +443,10 @@ class MotionRoutineController extends ChangeNotifier {
               frameHeight: sample.frameHeight,
             ),
     );
+    if (_stoppedAfterMs case final int afterMs) {
+      _breaks.add((afterMs: afterMs, untilMs: timestampMs));
+      _stoppedAfterMs = null;
+    }
   }
 
   /// Feed one camera sample.
@@ -443,7 +465,7 @@ class MotionRoutineController extends ChangeNotifier {
     } else if (silentMs > _silenceMs &&
         !_paused &&
         _phase == MotionRoutinePhase.active) {
-      _session?.currentCoach.interruptTracking();
+      _interrupt();
       _holdClock(silentMs);
     }
     skeleton.value = MotionSkeletonFrame.fromDetection(sample.detection);
