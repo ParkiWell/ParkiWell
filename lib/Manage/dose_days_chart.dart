@@ -183,18 +183,21 @@ class _DayColumn extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpace.s2),
-                  Text(
-                    name.substring(0, 3),
-                    // Seven labels share the width of the chart.
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 1.3),
-                    maxLines: 1,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: isToday
-                          ? colors.textPrimary
-                          : colors.textSecondary,
-                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      name.substring(0, 3),
+                      // Seven labels share the width of the chart.
+                      textScaler: MediaQuery.textScalerOf(
+                        context,
+                      ).clamp(maxScaleFactor: 1.3),
+                      maxLines: 1,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: isToday
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],

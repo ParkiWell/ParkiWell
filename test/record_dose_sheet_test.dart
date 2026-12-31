@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
+import 'whole_words.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -295,5 +296,66 @@ void main() {
     expect(find.text('Mark as skipped').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Close').hitTestable(), findsOneWidget);
     expect(find.text('1 capsule').hitTestable(), findsOneWidget);
+  });
+
+  for (final scale in [1.0, largestText]) {
+    testWidgets(
+      'on a small phone the button follows every choice, text $scale',
+      (tester) async {
+        addMedication('a', 'Levodopa');
+        addRecord('a', 'Levodopa', ago(2));
+        await pumpOnPhone(
+          tester,
+          const DoseHistoryScreen(),
+          size: smallPhone,
+          textScale: scale,
+        );
+        await tester.pumpAndSettle();
+        await tapAndSettle(tester, find.text('Record a dose'));
+        final button = find.text('Mark as taken');
+        expect(button.hitTestable(), findsNothing);
+        expect(
+          tester.getTopLeft(button).dy,
+          greaterThan(tester.getBottomLeft(find.text('Another time')).dy),
+        );
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await save(tester, 'Mark as taken');
+        expect(store.medicationEvents, hasLength(2));
+      },
+    );
+  }
+
+  testWidgets('no word breaks in the choices of a dose', (tester) async {
+    for (final (index, times) in [
+      '00:00',
+      '00:00,00:10',
+      '00:00,00:10,00:20',
+      '00:00,00:10,00:20,00:30',
+    ].indexed) {
+      for (final (size, scale) in const [
+        (usualPhone, 1.0),
+        (Size(375, 667), 1.0),
+        (Size(375, 667), 1.35),
+        (smallPhone, 1.0),
+        (smallPhone, largestText),
+      ]) {
+        store.schedule.clear();
+        store.scheduleIDs.clear();
+        addMedication('a', 'Levodopa', times: times);
+        await pumpOnPhone(
+          tester,
+          const MedicationDetailScreen(scheduleId: 'a'),
+          size: size,
+          textScale: scale,
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Record a dose'));
+        await tester.pumpAndSettle();
+        await tapAndSettle(tester, find.text('Record a dose'));
+        expect(splitWords(tester), isEmpty, reason: '$index $size $scale');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 }
