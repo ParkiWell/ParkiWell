@@ -71,7 +71,7 @@ class MotionReportRepetitions extends StatelessWidget {
           ),
         ),
       for (final UncomparedRepetition rep in report.uncompared)
-        (rep.index, _UncomparedRow(rep)),
+        (rep.index, _UncomparedRow(rep, isInset: current != null)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     if (report.repetitions.isEmpty) {
       return Column(children: <Widget>[for (final row in rows) row.$2]);
@@ -108,15 +108,22 @@ class MotionReportRepetitions extends StatelessWidget {
 
 /// A counted repetition without a bar, because the camera saw too little of it.
 class _UncomparedRow extends StatelessWidget {
-  const _UncomparedRow(this.rep);
+  const _UncomparedRow(this.rep, {required this.isInset});
 
   final UncomparedRepetition rep;
+
+  /// Whether the rows around it leave room for the color of the repetition on
+  /// screen.
+  final bool isInset;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+      padding: EdgeInsets.symmetric(
+        vertical: AppSpace.s2,
+        horizontal: isInset ? AppSpace.s2 : 0,
+      ),
       child: Semantics(
         label: 'Repetition ${rep.index}. ${rep.note}',
         excludeSemantics: true,

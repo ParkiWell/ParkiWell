@@ -6,8 +6,7 @@
 /// so no free-form or generated text can ever appear in feedback.
 library;
 
-import 'package:motion_engine/motion_engine.dart'
-    show UncomparedRepetition, wordingFor;
+import 'package:motion_engine/motion_engine.dart' show wordingFor;
 
 import '../utils/words.dart';
 import 'motion_coach_session.dart';
@@ -128,21 +127,18 @@ String leftOutReason(Map<String, num> evidence, {required int count}) {
 }
 
 /// Why [hidden] repetitions out of [counted] have no comparison. They count all
-/// the same.
-String uncomparedText(
-  List<UncomparedRepetition> hidden, {
+/// the same. [part] is what the camera missed, such as "your left hand".
+String uncomparedText({
+  required int hidden,
   required int counted,
+  String? part,
 }) {
-  final Set<String?> parts = <String?>{
-    for (final UncomparedRepetition rep in hidden) rep.part,
-  };
   final String view =
-      "but the camera couldn't see ${parts.singleOrNull ?? 'you'} well enough "
-      'to compare';
+      "but the camera couldn't see ${part ?? 'you'} well enough to compare";
   return counted == 1
       ? 'Your repetition counts, $view it with the guide.'
       : 'All $counted repetitions count, $view '
-            '${hidden.length == counted ? 'them' : '${hidden.length} of them'} '
+            '${hidden == counted ? 'them' : '$hidden of them'} '
             'with the guide.';
 }
 
