@@ -30,7 +30,6 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.runAsync(library.loadGuidePoses);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme(),
@@ -60,7 +59,7 @@ void main() {
       ),
       size: const Size(402, 1400),
     );
-    await tester.tap(find.text('Do it without the camera'));
+    await tester.tap(find.text('Practice without the camera'));
     await tester.pumpAndSettle();
     // Opening the page records nothing.
     expect(singleton.recoverySessions, isEmpty);
@@ -102,7 +101,7 @@ void main() {
       ),
       size: const Size(402, 1400),
     );
-    await tester.tap(find.text('Do it without the camera'));
+    await tester.tap(find.text('Practice without the camera'));
     await tester.pumpAndSettle();
     await tapAndSettle(tester, find.text('Mark as complete'));
 
@@ -138,7 +137,7 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Do it without the camera'));
+    await tester.tap(find.text('Practice without the camera'));
     await tester.pumpAndSettle();
 
     final store = await SlowStore.install();

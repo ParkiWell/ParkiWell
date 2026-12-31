@@ -18,7 +18,6 @@ void main() {
     'seated_bilateral_forward_reach',
     'seated_bilateral_elbow_flexion',
     'sit_to_stand',
-    'standing_hip_flexion',
   ]) {
     testWidgets('$id matches its own video', (tester) async {
       final MotionExerciseDefinition exercise = motionExerciseById(id);

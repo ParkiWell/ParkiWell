@@ -12,7 +12,7 @@ import 'motion_body_painter.dart';
 import 'motion_demonstration_view.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_instructor_clip.dart' show motionClipSource;
 import 'motion_report_playback.dart';
 import 'motion_report_timeline.dart';
 import 'motion_coach_layout.dart' show motionAction;

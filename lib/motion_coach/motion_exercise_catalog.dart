@@ -28,13 +28,30 @@ enum MotionCameraFeedback {
   final String label;
 }
 
+/// What an exercise needs besides the phone.
+enum MotionEquipment {
+  /// The person sits on it.
+  chair('Chair', 'a stable chair'),
+
+  /// The person stands and holds it.
+  chairToHold('Chair to hold', 'a stable chair'),
+  support('Support to hold', 'a stable support');
+
+  const MotionEquipment(this.label, this.phrase);
+
+  /// A short fact.
+  final String label;
+
+  /// The words after "You need".
+  final String phrase;
+}
+
 enum MotionExerciseClinicalStatus { development, clinicianApproved }
 
 /// A licensed reference video segment shown as the demonstration.
 ///
-/// Only exercises that have a reviewed, linkable source carry one. The rest
-/// are demonstrated by the engine's own stick-figure reference loop, which
-/// avoids taking a content dependency on a third-party video per exercise.
+/// Only exercises that have a reviewed, linkable source carry one. A drawn
+/// figure shows every exercise, so none of them depends on a video.
 class MotionExerciseVideoSegment {
   const MotionExerciseVideoSegment({
     required this.segmentId,
@@ -90,22 +107,46 @@ class MotionExerciseDefinition {
   const MotionExerciseDefinition({
     required this.exerciseId,
     required this.title,
-    required this.instructions,
+    required this.start,
+    required this.movement,
+    required this.finish,
+    required this.counts,
+    required this.equipment,
+    required this.goingOut,
+    required this.comingBack,
+    String? goingOutOther,
+    this.viewNote,
+    this.framing,
     required this.setupHint,
     required this.minimumRecordingRepetitions,
     required this.maximumRecordingRepetitions,
     required this.posture,
     required this.clinicalStatus,
     this.videoSegment,
-  }) : assert(minimumRecordingRepetitions > 0),
+  }) : goingOutOther = goingOutOther ?? goingOut,
+       assert(minimumRecordingRepetitions > 0),
        assert(maximumRecordingRepetitions >= minimumRecordingRepetitions);
 
   /// Matches an `exerciseId` in the engine's [exerciseRegistry].
   final String exerciseId;
   final String title;
 
-  /// What the person should do, phrased for the capture screen.
-  final String instructions;
+  /// The instruction in four parts, each in full sentences: the starting
+  /// position, the movement, the way back, and what counts as one repetition.
+  final String start, movement, finish, counts;
+
+  final MotionEquipment equipment;
+
+  /// What to do now, in a few words: on the way out, on the way out with the
+  /// other side, and on the way back.
+  final String goingOut, goingOutOther, comingBack;
+
+  /// The caption of a figure that is not seen from the front, so that nobody
+  /// turns away from the phone to copy it.
+  final String? viewNote;
+
+  /// What the camera has to see. Null without camera feedback.
+  final String? framing;
 
   /// How to place the phone and body so the exercise is measurable at all.
   final String setupHint;
@@ -131,39 +172,28 @@ class MotionExerciseDefinition {
       exerciseId != 'standing_heel_raise' &&
       exerciseId != 'standing_side_leg_raise';
 
-  /// Bundled public-domain demonstration clip, or null for exercises whose
-  /// demonstration is the animated guide. The set is compile-time because
-  /// the clips ship as assets.
-  String? get demoVideoAsset => _bundledDemoVideoIds.contains(exerciseId)
+  /// A public-domain clip of an instructor, or null when there is none.
+  String? get demoVideoAsset => _instructorClips.containsKey(exerciseId)
       ? 'assets/motion/videos/$exerciseId.demo.mp4'
       : null;
+
+  /// Whether the instructor in the clip holds weights.
+  bool get instructorUsesWeights => _instructorClips[exerciseId] ?? false;
+
+  /// The whole instruction, as the voice reads it.
+  String get instructions => '$start $movement $finish $counts';
 
   String get recordingRepetitionLabel =>
       '$minimumRecordingRepetitions to $maximumRecordingRepetitions';
 
-  /// How much there is to do and in which position, as short facts.
-  List<String> get facts => <String>[
-    '$recordingRepetitionLabel repetitions',
-    postureLabel,
-  ];
+  /// The position, how much there is to do, and what it takes.
+  List<String> get facts => <String>[postureLabel, ...rowFacts];
 
   /// The facts for a list that already says the position.
   List<String> get rowFacts => <String>[
     '$recordingRepetitionLabel repetitions',
-    equipmentLabel,
+    equipment.label,
   ];
-
-  bool get _usesSupport => instructions.contains('stable support');
-
-  /// What the instructions ask the person to sit on or to hold.
-  String get equipment => _usesSupport ? 'a stable support' : 'a stable chair';
-
-  /// The same as a short fact.
-  String get equipmentLabel => _usesSupport
-      ? 'Support to hold'
-      : posture == MotionExercisePosture.seated || exerciseId == 'sit_to_stand'
-      ? 'Chair'
-      : 'Chair to hold';
 
   MotionCameraFeedback get cameraFeedback => !isMeasurable
       ? MotionCameraFeedback.none
@@ -284,9 +314,14 @@ const MotionExerciseDefinition seatedArmRaiseExercise =
     MotionExerciseDefinition(
       exerciseId: 'seated_bilateral_lateral_arm_raise',
       title: 'Seated bilateral arm raise',
-      instructions:
-          'Sit facing the phone. Raise both arms out to your sides within a '
-          'comfortable range of motion.',
+      start: 'Sit facing the phone with your arms by your sides.',
+      movement: 'Raise both arms out to your sides.',
+      finish: 'Lower them back to your sides.',
+      counts: 'One repetition is up and back down.',
+      equipment: MotionEquipment.chair,
+      goingOut: 'Raise your arms',
+      comingBack: 'Lower your arms',
+      framing: 'Keep your head, hips, and both hands in view.',
       setupHint:
           'Sit far enough from the phone that both hands stay in view when '
           'your arms are raised.',
@@ -301,9 +336,15 @@ const MotionExerciseDefinition seatedForwardReachExercise =
     MotionExerciseDefinition(
       exerciseId: 'seated_bilateral_forward_reach',
       title: 'Seated forward reach',
-      instructions:
-          'Sit facing the phone and reach both arms forward and up, then '
-          'lower them with control.',
+      start: 'Sit facing the phone with your arms by your sides.',
+      movement: 'Reach both arms forward and up, toward shoulder height.',
+      finish: 'Lower them back to your sides.',
+      counts: 'One repetition is up and back down.',
+      equipment: MotionEquipment.chair,
+      goingOut: 'Reach forward',
+      comingBack: 'Lower your arms',
+      viewNote: 'Shown from the side. Face your phone.',
+      framing: 'Keep your head, hips, and both hands in view.',
       setupHint:
           'Leave enough space in front of you to keep both hands in view as '
           'you reach.',
@@ -313,29 +354,43 @@ const MotionExerciseDefinition seatedForwardReachExercise =
       clinicalStatus: MotionExerciseClinicalStatus.development,
     );
 
-const MotionExerciseDefinition seatedElbowFlexionExercise =
-    MotionExerciseDefinition(
-      exerciseId: 'seated_bilateral_elbow_flexion',
-      title: 'Seated elbow bends',
-      instructions:
-          'With your arms at your sides, bend both elbows to bring your '
-          'hands up, then lower them.',
-      setupHint:
-          'Keep your upper arms close to your body so the camera can see '
-          'both elbows.',
-      minimumRecordingRepetitions: 3,
-      maximumRecordingRepetitions: 6,
-      posture: MotionExercisePosture.seated,
-      clinicalStatus: MotionExerciseClinicalStatus.development,
-    );
+const MotionExerciseDefinition
+seatedElbowFlexionExercise = MotionExerciseDefinition(
+  exerciseId: 'seated_bilateral_elbow_flexion',
+  title: 'Seated elbow bends',
+  start: 'Sit with your arms straight down by your sides.',
+  movement:
+      'Keep your upper arms still and bend both elbows to bring your hands up.',
+  finish: 'Slowly lower your hands again.',
+  counts: 'One repetition is up and back down.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Bend your elbows',
+  comingBack: 'Lower your hands',
+  viewNote: 'Shown from the side. Face your phone.',
+  framing: 'Keep your head, hips, elbows, and hands in view.',
+  setupHint:
+      'Keep your upper arms close to your body so the camera can see '
+      'both elbows.',
+  minimumRecordingRepetitions: 3,
+  maximumRecordingRepetitions: 6,
+  posture: MotionExercisePosture.seated,
+  clinicalStatus: MotionExerciseClinicalStatus.development,
+);
 
 const MotionExerciseDefinition seatedAlternatingMarchExercise =
     MotionExerciseDefinition(
       exerciseId: 'seated_alternating_march',
       title: 'Seated march',
-      instructions:
-          'Sitting tall, lift one knee at a time as if marching, '
-          'alternating sides.',
+      start: 'Sit tall with both feet flat on the floor.',
+      movement: 'Lift one knee, as if you were marching.',
+      finish: 'Lower your foot to the floor, then lift the other knee.',
+      counts: 'Each knee lift is one repetition.',
+      equipment: MotionEquipment.chair,
+      goingOut: 'Lift one knee',
+      goingOutOther: 'Lift the other knee',
+      comingBack: 'Lower your foot',
+      viewNote: 'Shown from the side.',
+      framing: 'Keep your head, hips, and both knees in view.',
       setupHint: 'Angle the phone so both knees stay in view while you march.',
       minimumRecordingRepetitions: 4,
       maximumRecordingRepetitions: 8,
@@ -346,9 +401,17 @@ const MotionExerciseDefinition seatedAlternatingMarchExercise =
 const MotionExerciseDefinition sitToStandExercise = MotionExerciseDefinition(
   exerciseId: 'sit_to_stand',
   title: 'Sit to stand',
-  instructions:
-      'From sitting, stand up fully, then lower yourself back down with '
-      'control.',
+  start:
+      'Sit near the front of a stable chair with your feet flat on the floor.',
+  movement:
+      'Lean forward slightly and stand up. Push off with your hands if you need to.',
+  finish: 'Slowly sit back down.',
+  counts: 'Standing up and sitting down is one repetition.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Stand up',
+  comingBack: 'Sit down slowly',
+  viewNote: 'Shown from the side. Face your phone.',
+  framing: 'Keep your head, knees, and both feet in view.',
   setupHint:
       'Use a stable chair, and place the phone far enough away that your '
       'head and feet stay in view when you stand.',
@@ -362,9 +425,16 @@ const MotionExerciseDefinition seatedTrunkLeanExercise =
     MotionExerciseDefinition(
       exerciseId: 'seated_lateral_trunk_lean',
       title: 'Seated side lean',
-      instructions:
-          'Sitting tall, lean gently to one side, return upright, then lean '
-          'to the other side.',
+      start:
+          'Sit tall with both feet on the floor and your arms by your sides.',
+      movement: 'Lean gently to one side.',
+      finish: 'Come back upright, then lean to the other side.',
+      counts: 'Each lean and return is one repetition.',
+      equipment: MotionEquipment.chair,
+      goingOut: 'Lean to one side',
+      goingOutOther: 'Lean to the other side',
+      comingBack: 'Come back upright',
+      framing: 'Keep your head, shoulders, and hips in view.',
       setupHint:
           'Sit facing the phone directly so the camera can see you lean to '
           'each side.',
@@ -378,9 +448,16 @@ const MotionExerciseDefinition standingHipFlexionExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_hip_flexion',
       title: 'Standing knee raise',
-      instructions:
-          'Holding a stable chair, lift one knee toward hip height, lower '
-          'it, then lift the other.',
+      start: 'Stand beside a stable chair and hold its back.',
+      movement: 'Lift one knee toward hip height.',
+      finish: 'Lower your foot to the floor, then lift the other knee.',
+      counts: 'Each knee lift is one repetition.',
+      equipment: MotionEquipment.chairToHold,
+      goingOut: 'Lift one knee',
+      goingOutOther: 'Lift the other knee',
+      comingBack: 'Lower your foot',
+      viewNote: 'Shown from the side. Face your phone.',
+      framing: 'Keep your head, hips, and both knees in view.',
       setupHint:
           'Stand beside a stable chair with the phone far enough back that '
           'your head and feet both stay in view.',
@@ -394,9 +471,16 @@ const MotionExerciseDefinition standingKneeFlexionExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_knee_flexion',
       title: 'Standing leg curl',
-      instructions:
-          'Holding a stable chair, bend one knee to bring your heel toward '
-          'your seat, lower it, then switch legs.',
+      start: 'Stand beside a stable chair and hold its back.',
+      movement: 'Bend one knee, bringing your heel back and up.',
+      finish: 'Lower your foot to the floor, then switch legs.',
+      counts: 'Each leg is one repetition.',
+      equipment: MotionEquipment.chairToHold,
+      goingOut: 'Bring one heel back',
+      goingOutOther: 'Bring the other heel back',
+      comingBack: 'Lower your foot',
+      viewNote: 'Shown from the side. Face your phone.',
+      framing: 'Keep your head, knees, and both feet in view.',
       setupHint:
           'Stand facing the phone, holding a chair, with your whole body in '
           'view.',
@@ -410,9 +494,15 @@ const MotionExerciseDefinition standingSideLegRaiseExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_side_leg_raise',
       title: 'Standing side leg raise',
-      instructions:
-          'Holding a stable chair, lift one leg out to the side with the '
-          'knee straight, lower it, then switch legs.',
+      start: 'Stand behind a stable chair and hold its back.',
+      movement: 'Lift one leg out to the side, keeping the knee straight.',
+      finish: 'Lower it beside the other leg, then switch legs.',
+      counts: 'Each leg is one repetition.',
+      equipment: MotionEquipment.chairToHold,
+      goingOut: 'Lift one leg to the side',
+      goingOutOther: 'Lift the other leg to the side',
+      comingBack: 'Lower your leg',
+      viewNote: 'Shown from behind.',
       setupHint:
           'Stand facing the phone, far enough back that your feet stay in '
           'view, with space on both sides for the raised leg.',
@@ -426,9 +516,14 @@ const MotionExerciseDefinition standingHeelRaiseExercise =
     MotionExerciseDefinition(
       exerciseId: 'standing_heel_raise',
       title: 'Standing heel raises',
-      instructions:
-          'Holding a stable chair, rise slowly onto the balls of both feet, '
-          'then lower your heels with control.',
+      start: 'Stand with both feet flat and hold the back of a stable chair.',
+      movement: 'Rise onto the balls of both feet.',
+      finish: 'Slowly lower your heels.',
+      counts: 'One repetition is up and back down.',
+      equipment: MotionEquipment.chairToHold,
+      goingOut: 'Lift your heels',
+      comingBack: 'Lower your heels',
+      viewNote: 'Shown from the side.',
       setupHint:
           'Stand facing the phone and make sure your feet are clearly '
           'visible in the frame.',
@@ -441,9 +536,17 @@ const MotionExerciseDefinition standingHeelRaiseExercise =
 const seatedKneeExtensionExercise = MotionExerciseDefinition(
   exerciseId: "seated_knee_extension",
   title: "Seated knee extensions",
-  instructions: "Straighten one leg comfortably, lower it, then switch legs.",
-  setupHint:
-      "Sit near the front of a stable chair. Angle the phone so both knees and feet stay visible.",
+  start: 'Sit with both feet flat on the floor.',
+  movement: 'Slowly straighten one knee, lifting your foot in front of you.',
+  finish: 'Lower your foot to the floor, then switch legs.',
+  counts: 'Each time you straighten a knee is one repetition.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Straighten one knee',
+  goingOutOther: 'Straighten the other knee',
+  comingBack: 'Lower your foot',
+  viewNote: 'Shown from the side.',
+  framing: 'Keep your head, knees, and both feet in view.',
+  setupHint: 'Angle the phone so both knees and feet stay visible.',
   minimumRecordingRepetitions: 4,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -453,7 +556,15 @@ const seatedKneeExtensionExercise = MotionExerciseDefinition(
 const seatedHeelRaiseExercise = MotionExerciseDefinition(
   exerciseId: "seated_heel_raise",
   title: "Seated heel raises",
-  instructions: "Keep your toes down. Lift both heels, then lower them.",
+  start: 'Sit with both feet flat on the floor.',
+  movement: 'Keep your toes down and lift both heels.',
+  finish: 'Lower your heels to the floor.',
+  counts: 'One repetition is up and back down.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Lift your heels',
+  comingBack: 'Lower your heels',
+  viewNote: 'Shown from the side.',
+  framing: 'Keep your head, knees, and both feet in view, including your toes.',
   setupHint:
       'Sit with both feet flat. Keep the phone level and place it slightly '
       'to one side so both heels stay in view.',
@@ -466,8 +577,15 @@ const seatedHeelRaiseExercise = MotionExerciseDefinition(
 const seatedToeLiftExercise = MotionExerciseDefinition(
   exerciseId: "seated_toe_lift",
   title: "Seated toe lifts",
-  instructions:
-      "Keep your heels down. Lift the toes of both feet, then lower them.",
+  start: 'Sit with both feet flat on the floor.',
+  movement: 'Keep your heels down and lift the front of both feet.',
+  finish: 'Lower your toes to the floor.',
+  counts: 'One repetition is up and back down.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Lift your toes',
+  comingBack: 'Lower your toes',
+  viewNote: 'Shown from the side. Face your phone.',
+  framing: 'Keep your head, knees, and both feet in view, including your toes.',
   setupHint:
       "Sit with both feet flat and place the phone so your toes and knees stay in view.",
   minimumRecordingRepetitions: 3,
@@ -479,8 +597,18 @@ const seatedToeLiftExercise = MotionExerciseDefinition(
 const seatedUpperBodyTurnExercise = MotionExerciseDefinition(
   exerciseId: "seated_upper_body_turn",
   title: "Seated upper-body turns",
-  instructions:
-      "Turn your shoulders gently, come back to center, then try the other side.",
+  start:
+      'Sit tall with both feet on the floor and your arms folded across your chest.',
+  movement:
+      'Turn your upper body gently to one side, keeping your hips facing forward.',
+  finish: 'Turn back to the center, then to the other side.',
+  counts: 'Each turn and return is one repetition.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Turn to one side',
+  goingOutOther: 'Turn to the other side',
+  comingBack: 'Turn back to center',
+  viewNote: 'The circle shows the turn from above.',
+  framing: 'Keep your head, shoulders, and hips in view.',
   setupHint:
       "Sit facing the phone with both hips and shoulders in view. Keep your feet supported.",
   minimumRecordingRepetitions: 4,
@@ -492,8 +620,16 @@ const seatedUpperBodyTurnExercise = MotionExerciseDefinition(
 const seatedChestPressExercise = MotionExerciseDefinition(
   exerciseId: "seated_chest_press",
   title: "Seated chest presses",
-  instructions:
-      "Start with bent elbows. Reach both hands forward, then bring them back.",
+  start:
+      'Sit tall with your elbows bent and your hands in front of your chest.',
+  movement: 'Push both hands straight forward.',
+  finish: 'Bend your elbows to bring your hands back to your chest.',
+  counts: 'One repetition is forward and back.',
+  equipment: MotionEquipment.chair,
+  goingOut: 'Push forward',
+  comingBack: 'Bring your hands back',
+  viewNote: 'Shown from the side.',
+  framing: 'Keep your head, hips, elbows, and hands in view.',
   setupHint:
       "Angle the phone slightly so both elbows and hands stay in view as you reach.",
   minimumRecordingRepetitions: 3,
@@ -505,8 +641,16 @@ const seatedChestPressExercise = MotionExerciseDefinition(
 const standingBackLegReachExercise = MotionExerciseDefinition(
   exerciseId: "standing_back_leg_reach",
   title: "Supported backward leg reaches",
-  instructions:
-      "Hold a stable support. Reach one leg slightly behind you, return, then switch.",
+  start: 'Stand tall and hold a stable support.',
+  movement: 'Reach one leg a little way behind you.',
+  finish: 'Bring it back beside the other leg, then switch legs.',
+  counts: 'Each leg is one repetition.',
+  equipment: MotionEquipment.support,
+  goingOut: 'Reach one leg back',
+  goingOutOther: 'Reach the other leg back',
+  comingBack: 'Bring your leg in',
+  viewNote: 'Shown from the side.',
+  framing: 'Keep your head, knees, and both feet in view.',
   setupHint:
       "Face the phone at a slight angle. Leave space behind you and keep your legs in view.",
   minimumRecordingRepetitions: 4,
@@ -518,8 +662,15 @@ const standingBackLegReachExercise = MotionExerciseDefinition(
 const supportedShallowKneeBendExercise = MotionExerciseDefinition(
   exerciseId: "supported_shallow_knee_bend",
   title: "Supported shallow knee bends",
-  instructions:
-      "Hold a stable support. Bend both knees a little, then straighten.",
+  start: 'Stand tall and hold a stable support.',
+  movement: 'Bend both knees a little.',
+  finish: 'Straighten your knees to stand tall again.',
+  counts: 'One repetition is down and back up.',
+  equipment: MotionEquipment.support,
+  goingOut: 'Bend your knees a little',
+  comingBack: 'Straighten up',
+  viewNote: 'Shown from the side. Face your phone.',
+  framing: 'Keep your head, knees, and both feet in view.',
   setupHint:
       "Keep both legs and feet in view. Place support where it will not block the camera.",
   minimumRecordingRepetitions: 3,
@@ -551,19 +702,14 @@ const List<MotionExerciseDefinition> motionExerciseCatalog =
       supportedShallowKneeBendExercise,
     ];
 
-/// Exercises with a bundled demonstration clip cut from the public-domain
-/// NIA exercise program (see assets/motion/videos/SOURCES.md). The seated
-/// march and side lean have no matching public-domain footage and keep the
-/// animated guide.
-const Set<String> _bundledDemoVideoIds = <String>{
-  'seated_bilateral_lateral_arm_raise',
-  'seated_bilateral_forward_reach',
-  'seated_bilateral_elbow_flexion',
-  'sit_to_stand',
-  'standing_hip_flexion',
-  'standing_knee_flexion',
-  'standing_side_leg_raise',
-  'standing_heel_raise',
+/// The exercises with a clip of an instructor, and whether the instructor holds
+/// weights in it. The clips are cut from the public-domain exercise program of
+/// the NIA (see assets/motion/videos/SOURCES.md).
+const Map<String, bool> _instructorClips = <String, bool>{
+  'seated_bilateral_lateral_arm_raise': true,
+  'seated_bilateral_forward_reach': true,
+  'seated_bilateral_elbow_flexion': true,
+  'sit_to_stand': false,
 };
 
 const String youTubeEmbeddedPlayerReferer = 'https://com.parkiwell.app';

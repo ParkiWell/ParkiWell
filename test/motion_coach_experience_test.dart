@@ -1,9 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:parkiwell/motion_coach/figure/motion_figure.dart';
+import 'package:parkiwell/motion_coach/figure/motion_figure_player.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
@@ -14,12 +15,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(_PreviewLibrary.templates.loadTemplates);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<void> openIntro(
-    WidgetTester tester,
-    _PreviewLibrary library, {
+    WidgetTester tester, {
     double scale = 1,
     void Function(bool begin)? onClosed,
   }) async {
@@ -32,8 +31,7 @@ void main() {
               final bool begin = await showMotionSessionIntro(
                 context,
                 description: seatedFoundationRoutine,
-                routine: _PreviewLibrary.routine,
-                library: library,
+                routine: _routine,
               );
               onClosed?.call(begin);
             },
@@ -47,17 +45,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows the demonstration of the tapped exercise only', (
+  testWidgets('shows every exercise, and plays the tapped one only', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
-    final library = _PreviewLibrary()
-      ..finishLoading(seatedAlternatingMarchExercise.exerciseId)
-      ..finishLoading(seatedTrunkLeanExercise.exerciseId);
-    await openIntro(tester, library);
+    await openIntro(tester);
+    // Each row has a still picture, a name, and the repetitions.
+    expect(find.byType(MotionFigure), findsNWidgets(2));
+    expect(find.text('3 repetitions'), findsNWidgets(2));
+    expect(find.byType(MotionFigurePlayer), findsNothing);
 
-    Finder demonstration(MotionExerciseDefinition exercise) =>
-        find.bySemanticsLabel('Demonstration of ${exercise.shortTitle}');
     Future<void> tap(MotionExerciseDefinition exercise) async {
       final row = find.text(exercise.shortTitle);
       await tester.scrollUntilVisible(
@@ -71,15 +67,50 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(demonstration(seatedAlternatingMarchExercise), findsNothing);
+    MotionExerciseDefinition played() => tester
+        .widget<MotionFigurePlayer>(find.byType(MotionFigurePlayer))
+        .exercise;
+
     await tap(seatedAlternatingMarchExercise);
-    expect(demonstration(seatedAlternatingMarchExercise), findsOneWidget);
-    expect(find.text(seatedAlternatingMarchExercise.instructions), findsOne);
+    expect(played(), seatedAlternatingMarchExercise);
+    expect(find.text(seatedAlternatingMarchExercise.start), findsOneWidget);
+    expect(find.text(seatedAlternatingMarchExercise.counts), findsOneWidget);
 
     await tap(seatedTrunkLeanExercise);
-    expect(demonstration(seatedAlternatingMarchExercise), findsNothing);
-    expect(find.text(seatedTrunkLeanExercise.instructions), findsOneWidget);
-    semantics.dispose();
+    expect(played(), seatedTrunkLeanExercise);
+    expect(find.text(seatedTrunkLeanExercise.start), findsOneWidget);
+    expect(find.text(seatedAlternatingMarchExercise.start), findsNothing);
+  });
+
+  test('asks for what the exercises of the routine need', () async {
+    final library = MotionReferenceLibrary();
+    Future<String> setup(MotionRoutineDescription routine) async =>
+        routineSetup([
+          for (final step in (await library.loadRoutine(
+            routine.routineAssetId,
+          )).steps)
+            motionExerciseById(step.exerciseId),
+        ]);
+    expect(
+      await setup(seatedFoundationRoutine),
+      'You stay seated for this routine. Use a stable chair with room for your '
+      'arms. Keep your head, both hands, and both knees in view.',
+    );
+    // Heel raises and toe lifts need the feet as well.
+    expect(
+      await setup(seatedMobilityRoutine),
+      endsWith('Keep your head, both hands, and both feet in view.'),
+    );
+    expect(
+      await setup(fullBodyRoutine),
+      startsWith('This routine includes standing. Use a stable chair with'),
+    );
+    expect(
+      await setup(supportedMovementRoutine),
+      'This routine includes standing. Use a stable support with space around '
+      'it, and keep a hand near it when you stand. Keep your head and both '
+      'feet in view.',
+    );
   });
 
   testWidgets('a compact, large-text preview keeps its button in reach', (
@@ -87,13 +118,9 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final library = _PreviewLibrary()
-      ..finishLoading(seatedAlternatingMarchExercise.exerciseId)
-      ..finishLoading(seatedTrunkLeanExercise.exerciseId);
     bool? begin;
     await openIntro(
       tester,
-      library,
       scale: 2,
       onClosed: (bool answer) => begin = answer,
     );
@@ -166,50 +193,20 @@ Future<void> _show(
   ),
 );
 
-class _PreviewLibrary extends MotionReferenceLibrary {
-  static final routine = RoutineDefinition(
-    routineId: seatedFoundationRoutine.routineAssetId,
-    routineVersion: 1,
-    displayName: seatedFoundationRoutine.title,
-    steps: [
-      for (final exercise in [
-        seatedAlternatingMarchExercise,
-        seatedTrunkLeanExercise,
-      ])
-        RoutineStepDefinition(
-          exerciseId: exercise.exerciseId,
-          targetRepetitions: 3,
-          maximumDurationS: 90,
-          restDurationS: 0,
-        ),
-    ],
-  );
-
-  static final templates = MotionReferenceLibrary();
-
-  @override
-  Map<String, Object?> template(String exerciseId) =>
-      templates.template(exerciseId);
-
-  final _loads = <String, Completer<MotionDemonstrationLoop>>{};
-
-  @override
-  Future<RoutineDefinition> loadRoutine(String routineId) async => routine;
-
-  @override
-  Future<MotionDemonstrationLoop> loadDemonstration(String exerciseId) =>
-      _loads.putIfAbsent(exerciseId, Completer.new).future;
-
-  void finishLoading(String exerciseId) {
-    _loads
-        .putIfAbsent(exerciseId, Completer.new)
-        .complete(
-          MotionDemonstrationLoop(
-            exerciseId: exerciseId,
-            frameCount: 1,
-            frameIntervalMs: 100,
-            pointsXy: List.generate(66, (index) => (index % 7) / 7),
-          ),
-        );
-  }
-}
+final RoutineDefinition _routine = RoutineDefinition(
+  routineId: seatedFoundationRoutine.routineAssetId,
+  routineVersion: 1,
+  displayName: seatedFoundationRoutine.title,
+  steps: [
+    for (final exercise in [
+      seatedAlternatingMarchExercise,
+      seatedTrunkLeanExercise,
+    ])
+      RoutineStepDefinition(
+        exerciseId: exercise.exerciseId,
+        targetRepetitions: 3,
+        maximumDurationS: 90,
+        restDurationS: 0,
+      ),
+  ],
+);

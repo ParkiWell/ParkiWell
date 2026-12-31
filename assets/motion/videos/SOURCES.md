@@ -11,8 +11,8 @@ Clips were transcoded to 480p/30fps H.264 with audio removed. Segment
 timestamps, hashes, and retrieval provenance are recorded in the engine
 repository under `data/external/public_domain_video/`.
 
-Exercises without a matching public-domain demonstration
-(seated march, seated side lean) use the animated guide instead.
+The app shows these clips behind "Watch an instructor". The animated figure in
+`lib/motion_coach/figure/` demonstrates every exercise, with or without a clip.
 
 The stills in `assets/motion/tutorial/` are cut from the arm raise clip and
 have the same source, status, and credit.

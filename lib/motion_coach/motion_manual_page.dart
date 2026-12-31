@@ -10,19 +10,18 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
+import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_exercise_instructions.dart';
 import 'motion_routine_save.dart';
 
 /// An exercise without the camera: the demonstration to follow, and a button
 /// that adds it to the practice history.
 class MotionManualPage extends StatefulWidget {
-  const MotionManualPage({super.key, required this.exercise, this.library});
+  const MotionManualPage({super.key, required this.exercise});
 
   final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary? library;
 
   @override
   State<MotionManualPage> createState() => _MotionManualPageState();
@@ -81,7 +80,7 @@ class _MotionManualPageState extends State<MotionManualPage> {
     final MotionExerciseDefinition exercise = widget.exercise;
     final double height =
         (MediaQuery.sizeOf(context).height *
-                (usesLargeText(context) ? 0.24 : 0.34))
+                (usesLargeText(context) ? 0.24 : 0.28))
             .clamp(150.0, 560.0);
     final Widget page = AppPage(
       title: exercise.shortTitle,
@@ -97,26 +96,18 @@ class _MotionManualPageState extends State<MotionManualPage> {
               borderRadius: BorderRadius.circular(AppRadius.hero),
               child: ColoredBox(
                 color: motionStageBlue,
-                child: SizedBox(
-                  height: height,
-                  child: Semantics(
-                    image: true,
-                    label: 'Demonstration of ${exercise.shortTitle}',
-                    child: MotionReferenceView(
-                      exercise: exercise,
-                      library: widget.library,
-                    ),
-                  ),
-                ),
+                child: MotionFigurePlayer(exercise: exercise, height: height),
               ),
             ),
-            const SizedBox(height: AppSpace.s6),
-            MetadataLine(<String>[
-              exercise.postureLabel,
-              ...exercise.rowFacts,
-            ], style: text.bodyLarge),
+            if (exercise.viewNote case final String note) ...<Widget>[
+              const SizedBox(height: AppSpace.s2),
+              Text(note, style: text.bodyMedium),
+            ],
             const SizedBox(height: AppSpace.s4),
-            Text(exercise.instructions, style: text.bodyLarge),
+            MetadataLine(exercise.facts, style: text.bodyLarge),
+            const SizedBox(height: AppSpace.s4),
+            MotionExerciseText(exercise: exercise),
+            MotionListenButton(exercise: exercise),
             const SizedBox(height: AppSpace.s3),
             Text(
               "Follow along at your own pace. Repetitions won't be counted. "
