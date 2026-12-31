@@ -1,19 +1,26 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 
 void main() {
   const analytics = LongitudinalAnalytics();
 
   DateTime at(int day, int hour, [int minute = 0]) =>
       DateTime(2026, 3, day, hour, minute);
-  SymptomObservation entry(
+
+  /// An entry with a level from 1 to 5, or with other words.
+  SavedSymptom entry(
     DateTime time,
-    double severity, [
+    Object severity, [
     String symptom = 'Tremor',
-  ]) => SymptomObservation(
-    occurredAt: time,
-    severity: severity,
-    symptom: symptom,
+  ]) => SavedSymptom(
+    id: '$time',
+    storedTime: '',
+    at: time,
+    text: symptom,
+    storedSeverity: severity is int
+        ? SeverityLevel.values[severity - 1].stored
+        : '$severity',
   );
   // The app stores the time of a dose in UTC.
   MedicationAdherenceEvent dose(DateTime time, {bool taken = true}) =>
@@ -25,7 +32,7 @@ void main() {
   TherapyObservation session(DateTime time) =>
       TherapyObservation(completedAt: time.toUtc(), therapyType: 'physical');
   LongitudinalAnalyticsResult analyze({
-    List<SymptomObservation> symptoms = const [],
+    List<SavedSymptom> symptoms = const [],
     List<MedicationAdherenceEvent> doses = const [],
     List<TherapyObservation> sessions = const [],
   }) => analytics.analyze(
@@ -123,13 +130,30 @@ void main() {
     expect(result.summary, contains('5 entries on 5 days'));
   });
 
-  test('an unknown severity is left out, and nothing to compare is silent', () {
+  test('only standard levels of a symptom count, and nothing to compare is '
+      'silent', () {
+    for (final severity in ['', 'Worse than usual', '4']) {
+      expect(
+        analyze(
+          symptoms: [
+            for (var day = 1; day <= 9; day++) entry(at(day, 9), severity),
+          ],
+          doses: [dose(at(1, 8))],
+        ).summary,
+        isNull,
+        reason: severity,
+      );
+    }
     expect(
       analyze(
-        symptoms: [for (var day = 1; day <= 9; day++) entry(at(day, 9), 0)],
+        symptoms: [
+          for (var day = 1; day <= 9; day++)
+            entry(at(day, 9), 3, 'Fell on the stairs'),
+        ],
         doses: [dose(at(1, 8))],
       ).summary,
       isNull,
+      reason: 'Notes are different from each other.',
     );
     expect(
       analyze(
@@ -163,11 +187,11 @@ void main() {
     const therapyCount = 2000;
     const eventCount = symptomCount + medicationCount + therapyCount;
     final start = DateTime.utc(2020, 1, 1);
-    final symptoms = List<SymptomObservation>.generate(symptomCount, (index) {
-      return SymptomObservation(
-        occurredAt: start.add(Duration(hours: index * 3)),
-        severity: 1 + (index % 5).toDouble(),
-        symptom: 'Symptom ${index % 12}',
+    final symptoms = List<SavedSymptom>.generate(symptomCount, (index) {
+      return entry(
+        start.add(Duration(hours: index * 3)),
+        1 + index % 5,
+        commonSymptoms[index % commonSymptoms.length],
       );
     });
     final medications = List<MedicationAdherenceEvent>.generate(

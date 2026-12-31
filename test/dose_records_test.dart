@@ -233,6 +233,157 @@ void main() {
     });
   });
 
+  group('a dose without a set time', () {
+    PlannedDose openOn(int day, DateTime now) => doseDays(
+      schedule: store.schedule,
+      scheduleIds: store.scheduleIDs,
+      doses: store.doses,
+      first: at(0, 0, day),
+      count: 1,
+      now: now,
+    ).single.doses.singleWhere((dose) => dose.isOpen);
+
+    setUp(() {
+      store.schedule.add(
+        MedicationRow.of(
+          name: 'Vitamin D',
+          details: '',
+          days: 'Everyday',
+          times: '',
+          startsAt: at(0, 0, 18),
+        ),
+      );
+      store.scheduleIDs.add('v');
+    });
+
+    test('has another key on each day', () {
+      final [first, second] = [openOn(20, at(9)), openOn(21, at(9))];
+      expect(first.day, at(0, 0, 20));
+      expect(first.key, isNot(second.key));
+      expect(openOn(20, at(10)).key, first.key);
+    });
+
+    test('is skipped on its own day', () async {
+      final open = openOn(20, at(17, 6));
+      await recorder.save([open], DoseMark.skipped, now: at(17, 6));
+      final record = store.doses.all.single.record;
+      expect(record.scheduledAt.day, 20);
+      // A time that is no whole minute is outside the schedule for every
+      // version of the app.
+      expect(record.slot, isNull);
+      expect(dosesAt(at(17, 6)).single.isOpen, isTrue);
+
+      final again = await recorder.save([open], DoseMark.skipped, now: at(18));
+      expect(again!.refused.keys, [DoseResult.alreadyRecorded]);
+    });
+
+    test('is taken on its own day, also shortly after midnight', () async {
+      await recorder.save(
+        [openOn(20, at(17))],
+        DoseMark.taken,
+        now: at(17),
+        takenAt: at(9, 0, 20),
+      );
+      await recorder.save([openOn(22, at(0))], DoseMark.taken, now: at(0));
+      expect(
+        [
+          for (final dose in store.doses.all)
+            (dose.record.scheduledAt.day, dose.record.takenAt),
+        ],
+        [(20, at(9, 0, 20)), (22, at(0))],
+      );
+      expect(dosesAt(at(1)).single.isOpen, isTrue);
+    });
+  });
+
+  group('an unscheduled dose', () {
+    List<(DateTime?, bool)> dayOf(String id) => [
+      for (final dose in dosesOfMedication(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        scheduleId: id,
+        day: at(0),
+        now: at(21),
+      ))
+        if (!dose.isOpen) (dose.at, dose.isUnscheduled),
+    ];
+    Future<DoseWrite> take(
+      String id,
+      DateTime taken, {
+      DateTime? slot,
+      bool isConfirmed = true,
+    }) => store.recordDose(
+      id,
+      mark: DoseMark.taken,
+      now: at(21),
+      takenAt: taken,
+      slot: slot,
+      isConfirmed: isConfirmed,
+    );
+
+    test('is one beside the scheduled doses of its day', () async {
+      addMedication('Levodopa', '08:00,17:00');
+      await take('Levodopa', at(17, 5), slot: at(17));
+      await take('Levodopa', at(11));
+      expect(dayOf('Levodopa'), [(at(11), true), (at(17), false)]);
+    });
+
+    test('is the second one of a day without set times', () async {
+      addMedication('Vitamin D');
+      await take('Vitamin D', at(17));
+      await take('Vitamin D', at(8));
+      expect(dayOf('Vitamin D'), [(at(8), false), (at(17), true)]);
+    });
+
+    test('is none of a medication that is taken as needed', () async {
+      store.schedule.add(['Rescue', '', MedicationRow.asNeeded]);
+      store.scheduleIDs.add('r');
+      await take('r', at(8));
+      await take('r', at(17));
+      expect(dayOf('r'), [(at(8), false), (at(17), false)]);
+    });
+
+    test('is not one that stands for a scheduled dose', () async {
+      addMedication('Levodopa', '08:00,17:00');
+      await take('Levodopa', at(7, 50));
+      final open = dosesAt(at(8, 5)).firstWhere((dose) => dose.slot == at(8));
+      final report = await recorder.save([open], DoseMark.taken, now: at(8, 5));
+      await recorder.keepOne(report!.question!);
+      expect(dayOf('Levodopa'), [(at(7, 50), false)]);
+    });
+
+    test('is asked about within the time of a scheduled one', () async {
+      addMedication('Levodopa', '08:00,14:00');
+      await take('Levodopa', at(8, 5), slot: at(8));
+      final near = await take('Levodopa', at(8, 20), isConfirmed: false);
+      expect(near.result, DoseResult.needsConfirmation);
+      expect(near.takenNearby!.at, at(8, 5));
+      final later = await take('Levodopa', at(9, 6), isConfirmed: false);
+      expect(later.result, DoseResult.saved);
+
+      // Without set times nobody knows how far apart the doses are.
+      addMedication('Vitamin D');
+      await take('Vitamin D', at(8, 5));
+      final second = await take('Vitamin D', at(8, 20), isConfirmed: false);
+      expect(second.result, DoseResult.saved);
+    });
+
+    test('that was a mistake leaves nothing open', () async {
+      addMedication('Levodopa', '08:00,14:00');
+      await take('Levodopa', at(8, 5), slot: at(8));
+      final report = await recorder.save(
+        const [PlannedDose(scheduleId: 'Levodopa', name: 'Levodopa')],
+        DoseMark.taken,
+        now: at(8, 20),
+      );
+      final (kept, open) = await recorder.keepOne(report!.question!);
+      expect(kept, isNull);
+      expect(open, isEmpty, reason: 'Nobody planned a second dose.');
+      expect(store.medicationEvents, hasLength(1));
+    });
+  });
+
   group('a second record of a medication', () {
     /// The doses of the day that have no record.
     List<PlannedDose> openAt(DateTime now) => [
@@ -553,6 +704,58 @@ void main() {
       }
     });
 
+    test('by one more time does not ask for it in the past', () async {
+      final id = await add('20:00', at(7, 0, 20));
+      expect(
+        store.asksWhenTimesStart(
+          id,
+          days: 'Everyday',
+          doseTimes: '08:00,20:00',
+          now: at(15),
+        ),
+        isFalse,
+      );
+      await change(id, '08:00,14:30,20:00', at(15));
+      expect(openSlots(at(15)), [at(14, 30), at(20)]);
+      expect(openSlots(at(9, 0, 24)), hasLength(3));
+      // The morning was never planned, so a later time for it is not asked for
+      // either.
+      await change(id, '08:15,14:30,20:00', at(15, 5));
+      expect(openSlots(at(15, 5)), [at(14, 30), at(20)]);
+    });
+
+    test('by one more day does not ask for a time that has passed', () async {
+      final id = (await store.saveSchedule(
+        'Levodopa',
+        '',
+        'Every Monday',
+        doseTimes: '08:00',
+        now: at(7, 0, 20),
+      ))!;
+      // December 23 is a Wednesday.
+      await store.updateScheduleEntryById(
+        id,
+        'Levodopa',
+        '',
+        'Every Monday, Wednesday',
+        doseTimes: '08:00',
+        now: at(15),
+      );
+      expect(openSlots(at(15)), isEmpty);
+    });
+
+    test('shortly after midnight leaves the day before as it was', () async {
+      final id = await add('08:00', at(7, 0, 20));
+      await change(id, '08:00,23:30', at(0, 20));
+      expect(openSlots(at(0, 20)), [at(8), at(23, 30)]);
+    });
+
+    test('by a time that moved leaves one open dose', () async {
+      final id = await add('08:00', at(7, 0, 20));
+      await change(id, '08:15', at(9, 5));
+      expect(openSlots(at(9, 5)), [at(8, 15)]);
+    });
+
     test('in the afternoon has no dose of this morning', () async {
       await add('08:00,12:00,14:30,18:00', at(15));
       expect(openSlots(at(15)), [at(14, 30), at(18)]);
@@ -849,7 +1052,11 @@ void main() {
       var [here, afar] = dosesAt(at(9));
       expect((here.slot, here.isOpen), (at(8), true));
       expect((afar.slot, afar.record!.takenAt), (null, at(8, 4)));
-      expect(isAdditionalDose(afar, [here, afar]), isTrue);
+      expect(
+        afar.isUnscheduled,
+        isFalse,
+        reason: 'It was scheduled, in another time zone.',
+      );
 
       final report = await recorder.save([here], DoseMark.taken, now: at(9));
       expect(report!.isComplete, isTrue);
@@ -1252,6 +1459,43 @@ void main() {
         at(11, 0, 20),
         at(20, 0, 20),
       ]);
+    });
+
+    test('can be from before the medication was added', () async {
+      await store.saveSchedule(
+        'Levodopa',
+        '',
+        'Everyday',
+        doseTimes: '07:00,17:00',
+        now: at(17, 10),
+      );
+      final id = store.scheduleIDs.single;
+      List<DateTime?> open(DateTime taken) => [
+        for (final dose in openDosesAround(store, id, taken, now: at(17, 10)))
+          dose.slot,
+      ];
+      expect(open(at(7, 30)), [at(7), at(17)]);
+      expect(open(at(17, 0, 22)), [at(7, 0, 22), at(17, 0, 22)]);
+      // The app itself asks for none of them.
+      expect([for (final dose in dosesAt(at(17, 10))) dose.slot], [at(17)]);
+
+      await store.recordDose(
+        id,
+        mark: DoseMark.skipped,
+        slot: at(17, 0, 22),
+        now: at(17, 10),
+      );
+      expect(open(at(17, 0, 22)), [at(7, 0, 22)]);
+      final yesterday = doseDays(
+        schedule: store.schedule,
+        scheduleIds: store.scheduleIDs,
+        doses: store.doses,
+        first: at(0, 0, 22),
+        count: 1,
+        now: at(17, 10),
+      ).single;
+      expect(yesterday.doses.single.slot, at(17, 0, 22));
+      expect(yesterday.doses.single.isUnscheduled, isFalse);
     });
 
     test('after midnight can be the dose of the evening before', () {

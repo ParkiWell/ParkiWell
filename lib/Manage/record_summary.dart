@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../Recovery/recovery_data.dart'
     show HistoryEntry, HistoryGroup, RecoverySnapshot;
+import '../services/saved_symptom.dart';
 import '../services/symptom_trend.dart';
 import '../services/today_plan.dart' show DoseRecord;
 import '../settings/settings_widgets.dart' show SwitchRow;
@@ -21,7 +22,6 @@ import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart';
 import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
-import 'saved_symptom.dart';
 
 /// One line of a [RecordSummary].
 typedef SummaryLine = ({String text, bool isHeading});
@@ -133,8 +133,10 @@ class RecordSummary {
           '${entries.length == 1 ? '1 symptom entry' : '${entries.length} symptom entries'} '
           'on ${dayCount(days)}',
         );
+        final hasOwnWords = entries.any((entry) => entry.severity is OwnWords);
         line(
-          "Severity is the person's own rating, from very mild to very severe.",
+          "Severity is the person's own rating, from very mild to very severe"
+          "${hasOwnWords ? ', or in their own words' : ''}.",
         );
         _countSymptoms(entries).forEach(line);
       }
@@ -191,11 +193,10 @@ class RecordSummary {
         line('');
         line('${weekdayNames[day.day!.weekday - 1]}, ${_date(day.day!)}');
         for (final entry in day.entries) {
-          final severity = entry.severityLabel;
-          final note = _isNote(entry) ? entry.text : entry.note;
+          final note = entry.symptom == null ? entry.text : entry.note;
           line(
-            '${formatTime(entry.at!)}: ${_name(entry)}'
-            '${severity.isEmpty ? '' : ', ${severity.toLowerCase()}'}',
+            '${formatTime(entry.at!)}: ${entry.countedAs}, '
+            '${entry.severity.phrase}',
           );
           if (parts.contains(SummaryPart.notes) && note != null) {
             line('Note: $note');
@@ -209,11 +210,12 @@ class RecordSummary {
     );
   }
 
-  /// "Tremor: 6 entries on 5 days (4 mild, 2 moderate)", most often first.
+  /// "Tremor: 6 entries on 5 days (4 mild, 1 in own words, 1 not rated)", most
+  /// often first.
   static Iterable<String> _countSymptoms(List<SavedSymptom> entries) {
     final byName = <String, List<SavedSymptom>>{};
     for (final entry in entries) {
-      byName.putIfAbsent(_name(entry), () => []).add(entry);
+      byName.putIfAbsent(entry.countedAs, () => []).add(entry);
     }
     final ranked = byName.entries.toList()
       ..sort((a, b) {
@@ -222,24 +224,22 @@ class RecordSummary {
       });
     return ranked.map((group) {
       final days = distinctDays(group.value.map((entry) => entry.at!));
-      final levels = [
-        for (final severity in Severity.values)
-          if (group.value.where((entry) => entry.severity == severity).length
-              case final count when count > 0)
-            '$count ${severity.label.toLowerCase()}',
+      int count(bool Function(Severity severity) test) =>
+          group.value.where((entry) => test(entry.severity)).length;
+      final ratings = [
+        for (final (number, name) in [
+          for (final level in SeverityLevel.values)
+            (count((severity) => severity.level == level), level.phrase),
+          (count((severity) => severity is OwnWords), 'in own words'),
+          (count((severity) => severity is NotRated), 'not rated'),
+        ])
+          if (number > 0) '$number $name',
       ];
       return '${group.key}: ${entryCount(group.value.length)} on '
           '${dayCount(days)}'
-          '${levels.isEmpty ? '' : ' (${levels.join(', ')})'}';
+          ' (${ratings.join(', ')})';
     });
   }
-
-  /// True for an entry without a symptom, whose whole text is a note.
-  static bool _isNote(SavedSymptom entry) =>
-      splitSymptom(entry.text).symptom == null;
-
-  static String _name(SavedSymptom entry) =>
-      _isNote(entry) ? 'Described in a note' : entry.title;
 
   static String _date(DateTime day) =>
       '${logMonthNames[day.month - 1]} ${day.day}, ${day.year}';
@@ -284,7 +284,7 @@ class _RecordSummaryScreenState extends State<RecordSummaryScreen>
 
   @override
   void readRecords() {
-    _symptoms = SavedSymptom.readAll(singleton);
+    _symptoms = singleton.readSymptoms();
     _medications = readMedicationRecords(singleton);
     _sessions = RecoverySnapshot.read(singleton).entries;
   }

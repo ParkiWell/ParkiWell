@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/dose_changes.dart' show readMoment;
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 
 import 'package:parkiwell/services/today_plan.dart';
+
+import 'symptoms.dart';
 
 void main() {
   // A Wednesday.
@@ -49,7 +52,7 @@ void main() {
     schedule: schedule,
     scheduleIds: ids ?? [for (var i = 0; i < schedule.length; i++) 'm$i'],
     doses: DoseLog.read(events),
-    log: log,
+    symptoms: symptomsOf(log),
     recoverySessions: sessions,
     movementGoal: movementGoal,
     speechGoal: speechGoal,
@@ -271,6 +274,32 @@ void main() {
       // December 23 is a Wednesday.
       final slot = today.medicationSlotAt(at(9)) as NoDosesToday;
       expect(slot.next!.at, at(8, 0, 25));
+    });
+
+    test('a schedule that began after its time names its first dose', () {
+      TodayPlan added(String days, String times) => plan(
+        schedule: [
+          MedicationRow.of(
+            name: 'Vitamin B12',
+            details: '',
+            days: days,
+            times: times,
+            startsAt: at(16),
+          ),
+        ],
+        now: at(17),
+      );
+      LaterDose next(TodayPlan plan) =>
+          (plan.medicationSlotAt(at(17)) as NoDosesToday).next!;
+
+      final first = next(added('Every Monday, Wednesday, Friday', '08:00'));
+      expect((first.at, first.isFirst), (at(8, 0, 25), true));
+      // Wednesday is no day of this one, so today has no dose.
+      expect(next(added('Every Friday', '08:00')).isFirst, isFalse);
+      // The evening dose is the first one.
+      final evening = added('Everyday', '08:00,20:00');
+      expect(evening.doses.single.slot, at(20));
+      expect(evening.nextLaterDose!.isFirst, isFalse);
     });
 
     test('a day whose only dose is a record of yesterday is complete', () {

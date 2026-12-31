@@ -1433,7 +1433,14 @@ class RecordSync {
       final isNew =
           preview.isComparedWithAccount || deleted.contains('${type.name}:$id');
       if (!isNew) exported = exported.add(const Duration(microseconds: 1));
-      return _queue.upsert(type, id, payload, at: isNew ? null : exported);
+      return _queue.upsert(
+        type,
+        id,
+        payload,
+        at: isNew ? null : exported,
+        // The entries are made before the names are stored.
+        symptomNames: plan.customSymptoms.followedBy(plan.formerSymptoms),
+      );
     }
 
     final records = plan.added;

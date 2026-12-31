@@ -144,7 +144,7 @@ void main() {
         schedule: const [],
         scheduleIds: const [],
         doses: DoseLog.empty,
-        log: const [],
+        symptoms: const [],
         recoverySessions: singleton.recoverySessions,
         movementGoal: 4,
         speechGoal: 4,

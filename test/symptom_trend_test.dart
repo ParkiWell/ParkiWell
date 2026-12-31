@@ -1,22 +1,37 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/saved_symptom.dart' show otherNotes;
 import 'package:parkiwell/services/symptom_trend.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/utils/date_words.dart';
 
+import 'symptoms.dart';
+
 void main() {
   final now = DateTime(2026, 12, 23, 12);
 
-  List<SymptomEntry> entries(List<List<String>> log) => SymptomEntry.parse(log);
+  const entries = symptomsOf;
 
-  test('entries keep the severity scale and drop unreadable times', () {
-    final parsed = entries([
-      ['09:00, 23 December 2026', 'Tremor', 'Very Severe'],
-      ['08:00, 23 December 2026', 'Tremor', 'very mild'],
-      ['07:00, 23 December 2026', 'Tremor', 'unknown'],
-      ['yesterday', 'Tremor', 'Mild'],
+  test('only standard levels are drawn, and unreadable times are left out', () {
+    final trend = SymptomTrend.build(
+      entries([
+        ['09:00, 23 December 2026', 'Tremor', 'Very Severe'],
+        ['08:00, 23 December 2026', 'Tremor', 'very mild'],
+        ['07:00, 23 December 2026', 'Tremor', 'unknown'],
+        ['06:00, 23 December 2026', 'Tremor', '4'],
+        ['yesterday', 'Tremor', 'Mild'],
+      ]),
+      TrendRange.twoWeeks,
+      now,
+    );
+    final day = trend.buckets.last;
+    expect((trend.total, day.count), (4, 4));
+    expect((day.mildest, day.average, day.strongest), (1, 3.0, 5));
+    expect(day.description, '4 entries, 2 rated: very mild to very severe');
+    expect(trend.symptomFacts, [
+      '4 entries on 1 day',
+      '2 rated: very mild to very severe',
     ]);
-    expect(parsed.map((entry) => entry.severity), [null, 1, 5]);
   });
 
   test('a day keeps its mildest, average, and strongest entry', () {
@@ -86,6 +101,36 @@ void main() {
       expect(result.symptom, 'Tremor');
       expect(result.symptomFacts, ['2 entries on 1 day', 'Moderate to severe']);
       expect(result.buckets.map((bucket) => bucket.count).toSet(), {0, 2});
+    });
+
+    test('notes without a symptom are no symptom', () {
+      final alone = trend([
+        ['09:00, 20 December 2026', 'Fell on the stairs', 'Severe'],
+        ['10:00, 20 December 2026', 'Fell on the stairs', 'Severe'],
+      ]);
+      expect(alone.symptoms, [(name: otherNotes, count: 2)]);
+      expect(alone.facts, ['2 symptom entries', 'Recorded on 1 day']);
+
+      final mixed = trend([
+        ['09:00, 20 December 2026', 'Fell on the stairs', 'Severe'],
+        ['10:00, 20 December 2026', 'Slept badly', 'Severe'],
+        ['11:00, 20 December 2026', 'Tired after lunch', 'Severe'],
+        ['12:00, 20 December 2026', 'Tremor: left', 'Mild'],
+        ['13:00, 20 December 2026', 'Tremor', 'Mild'],
+      ]);
+      expect(mixed.symptom, 'Tremor', reason: 'A symptom leads the chart.');
+      expect(mixed.symptoms.last, (name: otherNotes, count: 3));
+      expect(mixed.facts, ['5 symptom entries', 'Recorded on 1 day']);
+    });
+
+    test('a severity in own words is no missing one', () {
+      List<String> facts(List<String> severities) => trend([
+        for (final severity in severities)
+          ['09:00, 20 December 2026', 'Tremor', severity],
+      ]).symptomFacts;
+      expect(facts(['', '']).last, 'No severity recorded');
+      expect(facts(['', 'Worse']).last, '1 in your own words');
+      expect(facts(['', 'Mild']).last, '1 rated: mild');
     });
 
     test('a tie names both symptoms, or counts three or more', () {
@@ -196,7 +241,7 @@ void main() {
         schedule: const [],
         scheduleIds: const [],
         doses: DoseLog.empty,
-        log: log,
+        symptoms: entries(log),
         recoverySessions: const [],
         movementGoal: 0,
         speechGoal: 0,

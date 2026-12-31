@@ -22,8 +22,10 @@ import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/open_work.dart';
+import 'package:parkiwell/services/record_rows.dart' show SymptomRow;
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/services/set_aside.dart';
 import 'package:parkiwell/state/account_lifecycle.dart';
 import 'package:parkiwell/state/account_state.dart';
@@ -540,6 +542,13 @@ class Singleton extends ChangeNotifier {
   List<String> get logIDs => _records.logIDs;
   set logIDs(List<String> value) => _records.logIDs = value;
 
+  /// See [HealthRecords.readSymptoms].
+  List<SavedSymptom> readSymptoms({int? limit}) =>
+      _records.readSymptoms(limit: limit);
+
+  /// See [HealthRecords.findSymptom].
+  SavedSymptom? findSymptom(String id) => _records.findSymptom(id);
+
   /// See [HealthRecords.schedule].
   List<List<String>> get schedule => _records.schedule;
   set schedule(List<List<String>> value) => _records.schedule = value;
@@ -559,6 +568,13 @@ class Singleton extends ChangeNotifier {
 
   Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
+
+  /// See [RecordChanges.saveLogs].
+  Future<bool> saveLogs(Map<String, SymptomRow> entries) =>
+      _changes.saveLogs(entries);
+
+  /// See [RecordChanges.deleteLogs].
+  Future<bool> deleteLogs(Set<String> ids) => _changes.deleteLogs(ids);
 
   /// [opened] has the same fields as the form began with. The ones that did not
   /// change then keep what another device wrote: see [keepOtherChanges].
@@ -694,6 +710,7 @@ class Singleton extends ChangeNotifier {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
+    DateTime? day,
     DateTime? takenAt,
     bool isConfirmed = false,
     Set<String> savedTogether = const {},
@@ -702,6 +719,7 @@ class Singleton extends ChangeNotifier {
     mark: mark,
     now: now,
     slot: slot,
+    day: day,
     takenAt: takenAt,
     isConfirmed: isConfirmed,
     savedTogether: savedTogether,
@@ -728,12 +746,14 @@ class Singleton extends ChangeNotifier {
     required DateTime now,
     required DateTime time,
     DateTime? slot,
+    DateTime? day,
     Set<String> savedTogether = const {},
   }) => _changes.keepOneDose(
     scheduleId,
     now: now,
     time: time,
     slot: slot,
+    day: day,
     savedTogether: savedTogether,
   );
   Future<DoseWrite> undoDose(DoseChange change) => _changes.undoDose(change);
