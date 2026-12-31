@@ -293,7 +293,7 @@ void main() {
     await tapText(tester, 'I already have an account');
     expect(find.text('Welcome back'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Go back'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 1500));
     expect(find.text('Get started'), findsOneWidget);

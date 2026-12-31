@@ -4,6 +4,7 @@
 /// what the file says.
 library;
 
+import '../services/severity.dart' show NotRated;
 import '../services/today_plan.dart' show DoseState;
 import '../utils/date_words.dart';
 import 'health_summary.dart';
@@ -197,7 +198,9 @@ class _Words {
       [
         '"Not recorded" means that a scheduled dose has no record. It does not '
             'mean that the dose was missed.',
-        if (items.any((item) => !item.hasSchedule))
+        if (items.any((item) => item.isAsNeeded))
+          '"As needed" means that the medication has no scheduled doses.',
+        if (items.any((item) => item.isDeleted))
           '"Unknown" means that ParkiWell no longer has the schedule of the '
               'medication.',
         if (summary.hasLateSchedule)
@@ -220,9 +223,15 @@ class _Words {
             SummaryCell(item.label),
             cell(item.count(DoseState.taken)),
             cell(item.count(DoseState.skipped)),
-            item.hasSchedule
-                ? cell(item.count(DoseState.notRecorded))
-                : const SummaryCell('Unknown', isSoft: true),
+            // A zero would say that every scheduled dose has a record.
+            if (item.isDeleted)
+              const SummaryCell('Unknown', isSoft: true)
+            else if (item.isAsNeeded)
+              const SummaryCell('As needed', isSoft: true)
+            else if (item.hasScheduledDoses)
+              cell(item.count(DoseState.notRecorded))
+            else
+              const SummaryCell('None scheduled', isSoft: true),
           ]),
       ],
     );
@@ -379,8 +388,8 @@ class _Words {
                 ),
                 SummaryCell(entry.label),
                 SummaryCell(
-                  severityText(entry.severity),
-                  isSoft: entry.severity is UnratedSeverity,
+                  entry.severity.label,
+                  isSoft: entry.severity is NotRated,
                 ),
                 if (hasNotes) SummaryCell(entry.note ?? ''),
               ],
@@ -396,14 +405,15 @@ class _Words {
   Iterable<SummaryBlock> _doseRecords(List<MedicationDoses> items) sync* {
     final months = <DateTime, List<_DoseColumn>>{};
     for (final item in items) {
-      final hasTimes = item.doses.any((dose) => dose.minute != null);
       for (final (month, doses) in _byMonth(item.doses, (dose) => dose.day)) {
-        final columns = <int?, _DoseColumn>{};
+        final columns = <String, _DoseColumn>{};
         for (final dose in doses) {
-          (columns[dose.minute] ??= _DoseColumn(
+          final title = _columnTitle(dose);
+          (columns[title] ??= _DoseColumn(
             _shortened(item.label),
-            dose.minute,
-            isAdditional: hasTimes,
+            title,
+            // Doses without a set time come last.
+            order: dose.minute ?? 24 * 60 + dose.plan.index,
           )).add(dose);
         }
         (months[month] ??= []).addAll(
@@ -455,11 +465,7 @@ class _Words {
       columns: [
         const SummaryColumn.fixed('Date', 72),
         for (final column in columns)
-          SummaryColumn(switch (column.minute) {
-            final minute? => _minute(minute),
-            null when column.isAdditional => 'Unscheduled',
-            null => 'No set time',
-          }, group: column.name),
+          SummaryColumn(column.title, group: column.name),
       ],
       rows: [
         for (final day in days)
@@ -470,6 +476,17 @@ class _Words {
       ],
     );
   }
+
+  String _columnTitle(SummaryDose dose) => switch (dose.minute) {
+    final minute? => summary.clock(
+      DateTime(2000, 1, 1, minute ~/ 60, minute % 60),
+    ),
+    null => switch (dose.plan) {
+      DosePlan.unscheduled => 'Unscheduled',
+      DosePlan.asNeeded => 'As needed',
+      DosePlan.scheduled || DosePlan.unknown => 'No set time',
+    },
+  };
 
   /// "7:12 AM", with the date when it was another day, such as after midnight.
   String _takenText(SummaryDose dose) {
@@ -609,9 +626,6 @@ class _Words {
     (match) => '${match[1]},',
   );
 
-  String _minute(int minute) =>
-      summary.clock(DateTime(2000, 1, 1, minute ~/ 60, minute % 60));
-
   /// "Mon, Dec 28".
   static String _day(DateTime at) =>
       '${weekdayNames[at.weekday - 1].substring(0, 3)}, '
@@ -642,17 +656,12 @@ class _Words {
 
 /// The doses of one medication at one time of the day, in one month.
 class _DoseColumn {
-  _DoseColumn(this.name, this.minute, {required this.isAdditional});
+  _DoseColumn(this.name, this.title, {required this.order});
 
   final String name;
-  final int? minute;
-
-  /// Whether doses without a time are in addition to scheduled ones.
-  final bool isAdditional;
+  final String title;
+  final int order;
   final Map<DateTime, List<SummaryDose>> cells = {};
-
-  /// Doses without a set time come last.
-  int get order => minute ?? 24 * 60;
 
   void add(SummaryDose dose) => (cells[dose.day] ??= []).add(dose);
 }

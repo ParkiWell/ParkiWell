@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
-import 'package:parkiwell/Manage/saved_symptom.dart';
 import 'package:parkiwell/home/dose_words.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/utils/words.dart';
+
+import 'symptoms.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,12 +59,78 @@ void main() {
 
     test('the five stored severities keep their exact spelling', () {
       expect(
-        [for (final item in Severity.values) item.stored],
+        [for (final item in SeverityLevel.values) item.stored],
         ['Very Mild', 'Mild', 'Moderate', 'Severe', 'Very Severe'],
       );
-      expect(Severity.parse('very severe'), Severity.verySevere);
-      expect(Severity.parse('3'), Severity.moderate);
-      expect(Severity.parse('unbearable'), isNull);
+    });
+
+    test('a stored severity is a level, own words, or not rated', () {
+      Severity read(String text) => Severity.read(text);
+      expect(read(' very severe').level, SeverityLevel.verySevere);
+      expect(read('VERY MILD'), read('Very Mild'));
+      expect((read('mild').label, read('mild').phrase), ('Mild', 'mild'));
+
+      final own = read(' Worse than usual ');
+      expect(own, isA<OwnWords>());
+      expect((own.level, own.stored), (null, 'Worse than usual'));
+      expect(own.label, '“Worse than usual”');
+      expect(own.phrase, '“Worse than usual”');
+
+      for (final empty in ['', '  ']) {
+        final none = read(empty);
+        expect(none, isA<NotRated>());
+        expect((none.level, none.stored), (null, ''));
+        expect((none.label, none.phrase), ('Not rated', 'not rated'));
+      }
+    });
+
+    test('a number alone is no level', () {
+      // Nobody knows whether "4" was 4 of 5 or 4 of 10.
+      for (final number in ['1', '4', '9', '2.5']) {
+        expect(Severity.read(number), isA<OwnWords>(), reason: number);
+        expect(Severity.isOnlyNumber(number), isTrue, reason: number);
+      }
+      expect(Severity.isOnlyNumber('About 6 of 10'), isFalse);
+      expect(Severity.isOnlyNumber(''), isFalse);
+    });
+
+    test('an entry without a symptom is counted with the other notes', () {
+      SavedSymptom entry(String text) => SavedSymptom.read('a', ['', text, '']);
+      final note = entry('Fell on the stairs');
+      expect((note.symptom, note.title), (null, 'Fell on the stairs'));
+      expect((note.countedAs, note.note), (otherNotes, null));
+      final tremor = entry('Tremor: left hand');
+      expect((tremor.countedAs, tremor.title), ('Tremor', 'Tremor'));
+      expect(tremor.note, 'left hand');
+    });
+
+    test('entries with one time belong together, in the order of the form', () {
+      final groups = groupByTime(
+        symptomsOf([
+          ['09:15, 30 December 2026', 'Tiredness', 'Mild'],
+          ['09:15, 30 December 2026', 'Fell on the stairs', ''],
+          ['09:15, 30 December 2026', 'Tremor', ''],
+          ['09:14, 30 December 2026', 'Tremor', 'Mild'],
+          ['some time', 'Pain', 'Mild'],
+          ['some time', 'Mood', 'Mild'],
+        ]),
+      );
+      expect(
+        [
+          for (final group in groups)
+            (
+              group.at?.minute,
+              [for (final entry in group.entries) entry.title],
+            ),
+        ].toString(),
+        [
+          (15, ['Tremor', 'Tiredness', 'Fell on the stairs']),
+          (14, ['Tremor']),
+          // Two unreadable times say nothing about each other.
+          (null, ['Pain']),
+          (null, ['Mood']),
+        ].toString(),
+      );
     });
 
     test('entries group by day', () {

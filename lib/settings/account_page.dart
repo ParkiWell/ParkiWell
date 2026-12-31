@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../legal/legal_document.dart' show withdrawHealthConsentLabel;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -83,9 +84,9 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: AppSpace.section),
           GroupedSection(
             footer: account.signedIn && exists
-                ? 'To delete your account and keep your records on this '
-                      'device, open Backup and data and choose Stop storing '
-                      'health data online.'
+                ? 'To delete your account but keep your records on this '
+                      'device, open Backup and data and choose '
+                      '"$withdrawHealthConsentLabel".'
                 : null,
             children: [
               // An account that is gone cannot be deleted again.

@@ -192,10 +192,7 @@ class SettingsHeading extends StatelessWidget {
   const SettingsHeading(this.title, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: SectionHeading(title: title),
-  );
+  Widget build(BuildContext context) => SectionHeading(title: title);
 }
 
 /// An explanation set straight on the page, above the controls it is about.
@@ -205,14 +202,11 @@ class SettingsText extends StatelessWidget {
   const SettingsText(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
-    ),
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
   );
 }
 

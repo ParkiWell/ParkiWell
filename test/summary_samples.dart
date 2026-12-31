@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:parkiwell/services/record_rows.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 
@@ -37,8 +38,28 @@ class Samples {
         times: '08:00',
         startsAt: start,
       ),
+      MedicationRow.of(
+        name: 'Acetaminophen',
+        details: '500 mg for pain',
+        days: MedicationRow.asNeeded,
+        times: '',
+        startsAt: start,
+      ),
     ];
     var count = 0;
+    void takeNow(String id, String name, DateTime at) {
+      if (at.isAfter(now)) return;
+      final taken = at.add(const Duration(milliseconds: 1));
+      events.add({
+        'id': 'e${count++}',
+        'schedule_id': id,
+        'medication_name': name,
+        'scheduled_at': taken.toUtc().toIso8601String(),
+        'taken_at': taken.toUtc().toIso8601String(),
+        'status': 'taken',
+      });
+    }
+
     void dose(String id, String name, DateTime slot) {
       final chance = random.nextInt(24);
       if (slot.isAfter(now) || chance == 0) return;
@@ -86,17 +107,10 @@ class Samples {
       dose('b', 'Rasagiline', at(8));
       if (day.weekday.isOdd && day.weekday < 6) dose('c', 'Vitamin D', at(8));
       // A dose outside the schedule.
-      if (random.nextInt(18) == 0 && at(21, 40).isBefore(now)) {
-        final taken = at(21, 40).add(const Duration(milliseconds: 1));
-        events.add({
-          'id': 'e${count++}',
-          'schedule_id': 'a',
-          'medication_name': 'Carbidopa-Levodopa',
-          'scheduled_at': taken.toUtc().toIso8601String(),
-          'taken_at': taken.toUtc().toIso8601String(),
-          'status': 'taken',
-        });
+      if (random.nextInt(18) == 0) {
+        takeNow('a', 'Carbidopa-Levodopa', at(21, 40));
       }
+      if (offset % 6 == 2) takeNow('d', 'Acetaminophen', at(13, offset % 50));
       var occasions = entriesPerDay.floor();
       if (random.nextDouble() < entriesPerDay - occasions) occasions++;
       final hours = {
@@ -116,9 +130,11 @@ class Samples {
                   ? null
                   : names[(first + i * (1 + first % 3)) % names.length],
               severity: switch (kind) {
-                0 => const UnratedSeverity(),
-                1 => const DescribedSeverity('worse than last week'),
-                _ => RatedSeverity(1 + min(4, random.nextInt(3) + kind ~/ 10)),
+                0 => const NotRated(),
+                1 => const OwnWords('worse than last week'),
+                _ => StandardSeverity(
+                  SeverityLevel.values[min(4, random.nextInt(3) + kind ~/ 10)],
+                ),
               },
               note: random.nextInt(5) == 0
                   ? notes[random.nextInt(notes.length)]
@@ -175,7 +191,7 @@ class Samples {
         includesNotes: true,
         medications: readDoses(
           schedule: schedule,
-          scheduleIds: const ['a', 'b', 'c'],
+          scheduleIds: const ['a', 'b', 'c', 'd'],
           log: DoseLog.read(events),
           period: period,
           now: now,
@@ -195,6 +211,11 @@ class Samples {
             name: 'Vitamin D',
             details: '1000 IU',
             schedules: ['Monday, Wednesday, and Friday at 8:00 AM'],
+          ),
+          (
+            name: 'Acetaminophen',
+            details: '500 mg for pain',
+            schedules: ['As needed'],
           ),
         ],
         sessions: [

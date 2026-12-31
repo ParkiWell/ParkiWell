@@ -175,6 +175,10 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             ),
             const SizedBox(height: 8),
           ],
+          if (_displayName case final name? when !usesLargeText(context)) ...[
+            MemberName(name, prefix: 'Commenting as'),
+            const SizedBox(height: AppSpace.s2),
+          ],
           TextField(
             controller: _controller,
             minLines: 1,
@@ -191,11 +195,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             maxLengthEnforcement: MaxLengthEnforcement.none,
             buildCounter: _buildCounter,
             decoration: InputDecoration(
-              // Large text has no room for the name inside the field.
-              labelText: switch (_displayName) {
-                final name? when !usesLargeText(context) => 'Comment as $name',
-                _ => 'Comment',
-              },
+              // The label has one line, and large text cuts a longer one off.
+              labelText: usesLargeText(context) ? 'Comment' : 'Write a comment',
             ),
           ),
           const SizedBox(height: 12),

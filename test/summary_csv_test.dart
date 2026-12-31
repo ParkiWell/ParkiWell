@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/services/today_plan.dart' show DoseState;
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/summary_csv.dart';
@@ -19,7 +20,7 @@ void main() {
           SummarySymptom(
             at: DateTime(2026, 12, 29, 9, 5),
             name: name,
-            severity: const RatedSeverity(2),
+            severity: const StandardSeverity(SeverityLevel.mild),
             note: note,
           ),
         ],
@@ -62,12 +63,12 @@ void main() {
         SummarySymptom(
           at: DateTime(2026, 12, 29, 9, 5),
           name: 'Tremor',
-          severity: const DescribedSeverity('worse, than "ever"'),
+          severity: const OwnWords('worse, than "ever"'),
         ),
         SummarySymptom(
           at: DateTime(2026, 12, 29, 9, 5),
           name: null,
-          severity: const UnratedSeverity(),
+          severity: const NotRated(),
         ),
       ],
       medications: [

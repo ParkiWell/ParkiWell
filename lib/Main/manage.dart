@@ -10,7 +10,6 @@ import '../Manage/dose_list.dart';
 import '../Manage/health_records.dart';
 import '../Manage/medication_day.dart';
 import '../Manage/record_doses.dart';
-import '../Manage/saved_symptom.dart';
 import '../Manage/symptom_row.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Manage/symptom_trend_card.dart';
@@ -18,7 +17,7 @@ import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_words.dart';
 import '../services/care_focus.dart';
 import '../services/home_layout.dart';
-import '../services/symptom_trend.dart';
+import '../services/saved_symptom.dart';
 import '../services/today_plan.dart';
 import '../settings/reminder_state.dart';
 import '../settings/reminders_page.dart';
@@ -66,7 +65,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   /// The entries for the chart. They are read when the chart is first built,
   /// because a long history takes time and the other view does not need it.
-  List<SymptomEntry>? _entries;
+  List<SavedSymptom>? _entries;
   LaterDose? _upNext;
 
   /// The first dose in view. It is set when the plan of the day changes and
@@ -107,7 +106,7 @@ class _ManageScreenState extends State<ManageScreen>
     readDoses();
     _medications = MedicationEntry.readAll(singleton);
     _hasDoseRecords = singleton.doses.all.isNotEmpty;
-    _recent = SavedSymptom.readAll(singleton, limit: _recentShown);
+    _recent = singleton.readSymptoms(limit: _recentShown);
     _entries = null;
 
     final now = DateTime.now();
@@ -394,7 +393,7 @@ class _ManageScreenState extends State<ManageScreen>
         const SectionHeading(title: 'Symptom trends'),
         const SizedBox(height: AppSpace.heading),
         SymptomTrendCard(
-          entries: _entries ??= readSymptomEntries(singleton.log),
+          entries: _entries ??= singleton.readSymptoms(),
           now: now,
           comparison: insights.hasMeaningfulData ? insights.summary : null,
         ),

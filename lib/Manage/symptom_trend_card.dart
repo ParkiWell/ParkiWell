@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../services/record_rows.dart';
+import '../services/saved_symptom.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -13,23 +13,6 @@ import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart' show TextActionButton;
 import 'record_filter.dart';
-import 'saved_symptom.dart' show splitSymptom;
-
-/// The entries of the stored symptom [log], for the chart.
-///
-/// The note after the name of a symptom is left out. With it, each entry would
-/// be a symptom of its own in the counts.
-List<SymptomEntry> readSymptomEntries(List<List<String>> log) =>
-    SymptomEntry.parse([
-      for (final SymptomRow row in log.map(SymptomRow.new))
-        row.length < 2
-            ? row
-            : SymptomRow.of(
-                time: row.time,
-                symptom: splitSymptom(row.symptom).symptom ?? row.symptom,
-                severity: row.severity,
-              ),
-    ]);
 
 /// What was recorded in a period, and how severe one symptom was over time.
 ///
@@ -38,8 +21,7 @@ List<SymptomEntry> readSymptomEntries(List<List<String>> log) =>
 /// entry. A time without entries stays empty, because no entry does not mean
 /// no symptoms.
 class SymptomTrendCard extends StatefulWidget {
-  /// See [readSymptomEntries].
-  final List<SymptomEntry> entries;
+  final List<SavedSymptom> entries;
   final DateTime now;
 
   /// What the records say about one symptom beside doses or practice. Leave it
@@ -261,8 +243,8 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
   /// Says when the latest entry was made, and offers the shortest period
   /// that includes it.
   List<Widget> _buildEmpty(TextTheme textTheme) {
-    if (widget.entries.isEmpty) return const [];
-    final latest = widget.entries.last.at;
+    final latest = SymptomTrend.latest(widget.entries);
+    if (latest == null) return const [];
     final best = SymptomTrend.bestRange(widget.entries, widget.now);
     return [
       const SizedBox(height: AppSpace.s1),

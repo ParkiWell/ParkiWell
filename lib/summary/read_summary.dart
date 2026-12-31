@@ -1,22 +1,28 @@
 /// Reads the records of the app into a [HealthSummary].
 library;
 
-import '../Manage/saved_symptom.dart';
 import '../Recovery/recovery_data.dart' show HistoryEntry, RecoverySnapshot;
 import '../motion_coach/motion_exercise_catalog.dart' show exerciseName;
 import '../motion_coach/motion_session_record.dart';
 import '../services/medication_schedule.dart';
 import '../services/record_rows.dart';
+import '../services/saved_symptom.dart';
 import '../singleton.dart';
 import 'health_summary.dart';
 
 /// Everything that the app has recorded, before a period is chosen.
 class SummaryRecords {
   SummaryRecords.read(this._singleton, this._results)
-    : _symptoms = SavedSymptom.readAll(_singleton),
+    : _symptoms = [
+        // The app stores the newest entry first.
+        for (final moment in groupByTime(_singleton.readSymptoms()).reversed)
+          ...moment.entries,
+      ],
       _sessions = RecoverySnapshot.read(_singleton).entries;
 
   final Singleton _singleton;
+
+  /// Oldest first. Symptoms of one moment are in the order of the form.
   final List<SavedSymptom> _symptoms;
   final List<HistoryEntry> _sessions;
   final List<MotionSessionRecord> _results;
@@ -58,8 +64,7 @@ class SummaryRecords {
       is24Hour: is24Hour,
       name: _singleton.hasPersonalName ? _clean(_singleton.name) : null,
       symptoms: _inOrder([
-        // The app stores the newest entry first.
-        for (final entry in _symptoms.reversed)
+        for (final entry in _symptoms)
           if (entry.at case final at? when period.contains(at))
             _symptomOf(entry, at),
       ], (entry) => entry.at),
@@ -69,7 +74,10 @@ class SummaryRecords {
       hasLateSchedule: rows.any(
         (row) =>
             medications.any(
-              (item) => item.hasSchedule && item.name == row.name.trim(),
+              (item) =>
+                  !item.isDeleted &&
+                  !item.isAsNeeded &&
+                  item.name == row.name.trim(),
             ) &&
             (MedicationSchedule.read(row).knownSince?.isAfter(
                   DateTime(
@@ -114,25 +122,14 @@ class SummaryRecords {
   }
 
   static SummarySymptom _symptomOf(SavedSymptom entry, DateTime at) {
-    final parts = splitSymptom(entry.text);
-    final note = _clean(parts.note);
+    final symptom = entry.symptom;
+    final note = _clean(symptom == null ? entry.text : entry.note ?? '');
     return SummarySymptom(
       at: at,
-      name: switch (parts.symptom) {
-        final name? => _clean(name),
-        null => null,
-      },
-      severity: _severityOf(entry),
+      name: symptom == null ? null : _clean(symptom),
+      severity: Severity.read(_clean(entry.storedSeverity)),
       note: note.isEmpty ? null : note,
     );
-  }
-
-  static SummarySeverity _severityOf(SavedSymptom entry) {
-    if (entry.severity case final severity?) {
-      return RatedSeverity(severity.level);
-    }
-    final words = _clean(entry.storedSeverity);
-    return words.isEmpty ? const UnratedSeverity() : DescribedSeverity(words);
   }
 
   /// The schedules that [row] had in [period], oldest first. The day of a change

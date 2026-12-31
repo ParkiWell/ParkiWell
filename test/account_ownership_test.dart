@@ -441,7 +441,7 @@ void main() {
       await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild');
       expect(await singleton.syncNow(includeCommunity: false), isFalse);
       expect(server.hasProfile, isFalse, reason: 'No new row was made.');
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
 
       expect(await singleton.continueWithoutAccount(), isTrue);
       expect(singleton.isGuest, isTrue);
@@ -492,7 +492,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(home: ErasePage(isGuest: true, restart: () async {})),
       );
-      final inAccount = find.textContaining('the records in it are not erased');
+      final inAccount = find.textContaining("online records won't be erased");
       expect(inAccount, findsOneWidget);
 
       await tester.runAsync(() async {
@@ -522,14 +522,14 @@ void main() {
       await saveLogs(2);
       deleteElsewhere();
       expect(await singleton.loadUser(), isFalse);
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
 
       server.failing.add('users');
       await singleton.loadUser();
       await singleton.previewRestore(
         parseBackup(await singleton.exportBackupJson()),
       );
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
       expect(prefs.getString('parkiwell_account_gone_v1'), adaId);
       await singleton.signOut();
       expect(prefs.containsKey('parkiwell_account_gone_v1'), isFalse);
@@ -553,7 +553,7 @@ void main() {
       deleteElsewhere();
       expect(await singleton.updateUser(userName: 'Ada B'), isFalse);
       expect(server.hasProfile, isFalse);
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
       await singleton.loadUser();
       expect(singleton.log, hasLength(2));
     });

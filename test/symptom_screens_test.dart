@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/log.dart';
+import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/Manage/symptom_row.dart';
 import 'package:parkiwell/Manage/symptom_trend_card.dart';
-import 'package:parkiwell/services/symptom_trend.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_icons.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -12,6 +13,8 @@ import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'symptoms.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -171,6 +174,40 @@ void main() {
       expect(find.text('Clear filters'), findsNothing);
     });
 
+    testWidgets('says a severity only where there is one', (tester) async {
+      addSymptom('a', daysAgo(0), 'Tremor', 'Mild');
+      addSymptom('b', daysAgo(1), 'Pain', 'Worse than usual');
+      addSymptom('c', daysAgo(2), 'Mood', '');
+      addSymptom('d', daysAgo(3), 'Sleep', '4');
+      await pumpScreen(tester, const LogScreen());
+      for (final words in ['Mild', '“Worse than usual”', 'Not rated', '“4”']) {
+        expect(find.textContaining('$words · '), findsOneWidget);
+      }
+      // Empty bars would look like a severity of zero.
+      expect(
+        tester.widget<SeverityMeter>(find.byType(SeverityMeter)).level,
+        SeverityLevel.mild,
+      );
+      final titles = [
+        for (final name in ['Tremor', 'Pain', 'Mood', 'Sleep'])
+          tester.getTopLeft(find.text(name)).dx,
+      ];
+      expect(titles.toSet(), hasLength(1));
+    });
+
+    testWidgets('puts notes without a symptom together', (tester) async {
+      addSymptom('a', daysAgo(0), 'Fell on the stairs', 'Mild');
+      addSymptom('b', daysAgo(1), 'Slept badly', 'Severe');
+      addSymptom('c', daysAgo(2), 'Tremor', 'Severe');
+      await pumpScreen(tester, const LogScreen());
+      expect(find.text('Fell on the stairs'), findsOneWidget);
+      await choose(tester, 'Symptom', 'Other notes');
+      expect(find.text('2 matching entries'), findsOneWidget);
+      expect(find.text('Fell on the stairs'), findsOneWidget);
+      expect(find.text('Slept badly'), findsOneWidget);
+      expect(find.text('Tremor'), findsNothing);
+    });
+
     testWidgets('no match and no entry at all are different', (tester) async {
       addSymptom('a', '09:00, 1 February 2020', 'Tremor', 'Mild');
       await pumpScreen(tester, const LogScreen());
@@ -198,10 +235,7 @@ void main() {
           tester,
           Scaffold(
             body: SingleChildScrollView(
-              child: SymptomTrendCard(
-                entries: SymptomEntry.parse(log),
-                now: now,
-              ),
+              child: SymptomTrendCard(entries: symptomsOf(log), now: now),
             ),
           ),
         );
@@ -238,6 +272,26 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('says how many entries of a day have a level', (tester) async {
+      await pumpCard(tester, [
+        ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+        ['10:00, 20 December 2026', 'Tremor', ''],
+        ['11:00, 20 December 2026', 'Tremor', 'Worse than usual'],
+        ['11:00, 21 December 2026', 'Tremor', '4'],
+      ]);
+      final handle = tester.ensureSemantics();
+      expect(
+        tester
+            .getSemantics(
+              find.bySemanticsLabel('Tremor severity, last 14 days'),
+            )
+            .value,
+        'Sunday, December 20: 3 entries, 1 rated: mild. '
+        'Monday, December 21: 1 entry. No entries in 12 other days.',
+      );
+      handle.dispose();
+    });
+
     testWidgets('buttons step through the days with entries', (tester) async {
       await pumpCard(tester, [
         ['09:00, 12 December 2026', 'Tremor', 'Mild'],
@@ -270,7 +324,7 @@ void main() {
         Scaffold(
           body: SingleChildScrollView(
             child: SymptomTrendCard(
-              entries: readSymptomEntries([
+              entries: symptomsOf([
                 ['09:00, 20 December 2026', 'Tremor: left hand', 'Mild'],
                 ['09:00, 21 December 2026', 'Tremor: at rest', 'Mild'],
               ]),

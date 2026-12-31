@@ -109,15 +109,24 @@ class _DoseSheetState extends State<_DoseSheet> {
   PlannedDose get _dose => widget.doses.first;
   bool get _isGroup => widget.doses.length > 1;
 
-  /// Whether "just now" can still be meant for this dose.
+  /// Whether "just now" can still be meant for this dose. Only one with a set
+  /// time can reach into the next day.
   bool get _isRecent {
-    final at = _dose.at;
-    return at == null ||
-        DateUtils.isSameDay(at, widget.now) ||
-        widget.now.difference(at) <= TodayPlan.carryOver;
+    final day = _dose.day;
+    final slot = _dose.slot;
+    return day == null ||
+        DateUtils.isSameDay(day, widget.now) ||
+        (slot != null && widget.now.difference(slot) <= TodayPlan.carryOver);
   }
 
   void _answer(DoseMark mark, {DateTime? takenAt}) {
+    // Without a set time, a dose that was taken on another day is not the one of
+    // this day, which stays open.
+    final isOfAnotherDay =
+        takenAt != null &&
+        _dose.isOpen &&
+        _dose.slot == null &&
+        !DateUtils.isSameDay(takenAt, _dose.day);
     // The order of the group is the order on screen.
     final doses = [
       for (final dose in widget.doses)
@@ -126,7 +135,7 @@ class _DoseSheetState extends State<_DoseSheet> {
     Navigator.pop(
       context,
       DoseAnswer(
-        !_addsAnother
+        !_addsAnother && !isOfAnotherDay
             ? doses
             : [
                 PlannedDose(
@@ -142,9 +151,13 @@ class _DoseSheetState extends State<_DoseSheet> {
   }
 
   void _chooseTime({bool another = false}) {
-    final slot = _dose.slot;
     final now = widget.now;
-    final known = another ? now : _dose.record?.takenAt ?? slot ?? now;
+    final day = _dose.day ?? now;
+    // Without a known time, the form starts at the present time on the day of the
+    // dose.
+    final known =
+        (another ? null : _dose.record?.takenAt ?? _dose.slot) ??
+        DateTime(day.year, day.month, day.day, now.hour, now.minute);
     setState(() {
       _addsAnother = another;
       _time = known.isAfter(now) ? now : known;
@@ -165,7 +178,7 @@ class _DoseSheetState extends State<_DoseSheet> {
     final now = widget.now;
     return [
       if (slot != null || record == null)
-        doseTiming(context, slot, now)
+        doseTiming(context, slot, now, day: _dose.day)
       else if (!DateUtils.isSameDay(record.scheduledAt, now))
         shortDayLabel(record.scheduledAt, now),
       // A tap on a dose of tonight can be a mistake, and this shows it.
@@ -252,6 +265,10 @@ class _DoseSheetState extends State<_DoseSheet> {
   List<Widget> _timeForm(BuildContext context, DateTime time) {
     final slot = _addsAnother ? null : _dose.slot;
     final record = _addsAnother ? null : _dose.record;
+    // An open dose of an earlier day without a set time belongs to that day.
+    final only = !_addsAnother && _dose.isOpen && slot == null && !_isRecent
+        ? _dose.day
+        : null;
     return [
       if (_addsAnother) ...[
         Text(addsSeparateRecord, style: Theme.of(context).textTheme.bodyMedium),
@@ -261,10 +278,10 @@ class _DoseSheetState extends State<_DoseSheet> {
         value: time,
         // A scheduled dose belongs to its own day or the one beside it.
         first: slot == null
-            ? DateTime(2000)
+            ? only ?? DateTime(2000)
             : DateTime(slot.year, slot.month, slot.day - 1),
         last: slot == null
-            ? null
+            ? only
             : DateTime(slot.year, slot.month, slot.day + 1),
         onChanged: (value) => setState(() => _time = value),
       ),
@@ -303,13 +320,15 @@ class _DoseSheetState extends State<_DoseSheet> {
                 ? 'Taken just now'
                 : markAsTakenLabel(_selected.length, widget.doses.length),
             () => _answer(DoseMark.taken),
-          ),
+          )
+        else if (slot == null)
+          (markAsTakenLabel(1, 1), _chooseTime),
         if (late)
           (
             'Taken at ${clockTime(context, slot!)}',
             () => _answer(DoseMark.taken, takenAt: slot),
           ),
-        ('Taken at another time', _chooseTime),
+        if (_isRecent || slot != null) ('Taken at another time', _chooseTime),
         ('Mark as skipped', () => _answer(DoseMark.skipped)),
       ] else ...[
         if (record.taken) ...[

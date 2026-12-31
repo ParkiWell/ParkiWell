@@ -74,22 +74,25 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
       now: now,
     );
     final history = doseHistory(singleton, widget.scheduleId);
-    // Of two doses with one local time, which a trip can lead to, the second is
-    // in addition to the dose of that time.
-    final slots = <DateTime?>{};
+    final earlierDays = {
+      for (final record
+          in history
+              .where((record) => record.scheduledAt.isBefore(today))
+              .take(_earlierShown))
+        DateUtils.dateOnly(record.scheduledAt),
+    };
     _earlier = [
       if (entry != null)
-        for (final record
-            in history
-                .where((record) => record.scheduledAt.isBefore(today))
-                .take(_earlierShown))
-          PlannedDose(
+        for (final day in earlierDays)
+          ...dosesOfMedication(
+            schedule: singleton.schedule,
+            scheduleIds: singleton.scheduleIDs,
+            doses: singleton.doses,
             scheduleId: entry.id,
-            name: record.name ?? entry.name,
-            slot: slots.add(record.slot) ? record.slot : null,
-            record: record,
-          ),
-    ];
+            day: day,
+            now: now,
+          ).reversed.where((dose) => !dose.isOpen),
+    ].take(_earlierShown).toList();
     final week = doseDays(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
@@ -366,17 +369,13 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           if (_earlier.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s2),
             for (final (index, dose) in _earlier.indexed) ...[
-              if (index == 0 ||
-                  !DateUtils.isSameDay(
-                    _earlier[index - 1].record!.scheduledAt,
-                    dose.record!.scheduledAt,
-                  ))
+              if (index == 0 || _earlier[index - 1].day != dose.day)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.s4),
                   // Each row reads its day aloud.
                   child: ExcludeSemantics(
                     child: Text(
-                      shortDayLabel(dose.record!.scheduledAt, DateTime.now()),
+                      shortDayLabel(dose.day, DateTime.now()),
                       style: textTheme.titleSmall,
                     ),
                   ),
@@ -384,15 +383,6 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               DoseHistoryRow(
                 dose,
                 showsName: false,
-                isAdditional: isAdditionalDose(
-                  dose,
-                  _earlier.where(
-                    (other) => DateUtils.isSameDay(
-                      other.record!.scheduledAt,
-                      dose.record!.scheduledAt,
-                    ),
-                  ),
-                ),
                 onOpen: () => askAboutDoses(context, recorder, [dose]),
               ),
             ],

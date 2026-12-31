@@ -89,12 +89,11 @@ class AccountInvitation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StatusCard(
-    title: 'Saved only on this device',
+    title: 'Stored only on this device',
     icon: AppIcons.phone,
     leadsWithActions: true,
     lines: const [
-      'Create an account to back up your records and participate in the '
-          'community.',
+      'Create an account to back up your records and join the community.',
     ],
     actions: [
       ModernButton(

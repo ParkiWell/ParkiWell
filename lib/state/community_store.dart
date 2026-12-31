@@ -502,7 +502,8 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This post does not follow the community rules.';
+            "This post can't be published because it doesn't follow the "
+                'community rules.';
         return false;
       }
 
@@ -593,7 +594,8 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This post does not follow the community rules.';
+            "These changes can't be saved because they don't follow the "
+                'community rules.';
         return false;
       }
 
@@ -1118,7 +1120,8 @@ class CommunityStore {
       if (!moderation.isApproved) {
         _lastCommunityError =
             moderation.rejectionReason ??
-            'This comment does not follow the community rules.';
+            "This comment can't be posted because it doesn't follow the "
+                'community rules.';
         return false;
       }
 

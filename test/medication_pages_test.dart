@@ -14,6 +14,7 @@ import 'package:parkiwell/services/dose_changes.dart' show localDoseTime;
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/utils/date_words.dart' show weekdayNames;
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,15 +54,18 @@ void main() {
     String id,
     String name, {
     String details = '',
+    String days = 'Everyday',
     String times = '00:00',
+    DateTime? startsAt,
     DateTime? endsAt,
   }) {
     store.schedule.add(
       MedicationRow.of(
         name: name,
         details: details,
-        days: 'Everyday',
+        days: days,
         times: times,
+        startsAt: startsAt,
         endsAt: endsAt,
       ),
     );
@@ -334,7 +338,7 @@ void main() {
       expect(find.text('Rasagiline'), findsWidgets);
     });
 
-    testWidgets('names an additional dose', (tester) async {
+    testWidgets('names an unscheduled dose', (tester) async {
       addMedication('a', 'Levodopa');
       addDose('a', 'Levodopa', inMonth(1, 6));
       final extra = inMonth(
@@ -345,8 +349,71 @@ void main() {
       await pump(tester, const DoseHistoryScreen());
       await tester.tap(find.byTooltip('Earlier month'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Additional dose'), 400);
-      expect(find.text('Additional dose'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Unscheduled dose'), 400);
+      expect(find.text('Unscheduled dose'), findsOneWidget);
+    });
+
+    testWidgets('lists a day in the order of the doses', (tester) async {
+      addMedication('a', 'Levodopa', times: '17:00');
+      addMedication('v', 'Vitamin D', times: '');
+      final day = inMonth(1, 6);
+      addDose('a', 'Levodopa', day.add(const Duration(hours: 17)));
+      addDose(
+        'v',
+        'Vitamin D',
+        day.add(const Duration(hours: 8, milliseconds: 1)),
+      );
+      await pump(tester, const DoseHistoryScreen());
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      final row = find.text('Taken at 8:00\u00A0AM');
+      await tester.scrollUntilVisible(row, 400);
+      expect(
+        tester.getTopLeft(row).dy,
+        lessThan(tester.getTopLeft(find.text('Taken at 5:00\u00A0PM')).dy),
+      );
+    });
+
+    testWidgets('counts by state, and an unrecorded dose is no dose', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa', times: '08:00', startsAt: inMonth(1, 1));
+      for (final day in [3, 4]) {
+        addDose('a', 'Levodopa', inMonth(1, day).add(const Duration(hours: 8)));
+      }
+      addDose(
+        'a',
+        'Levodopa',
+        inMonth(1, 5).add(const Duration(hours: 8)),
+        taken: false,
+      );
+      await pump(tester, const DoseHistoryScreen());
+      await tester.tap(find.byTooltip('Earlier month'));
+      await tester.pumpAndSettle();
+      final days = DateUtils.getDaysInMonth(
+        inMonth(1, 1).year,
+        inMonth(1, 1).month,
+      );
+      expect(
+        find.text('2 taken, 1 skipped, ${days - 3} not recorded'),
+        findsOneWidget,
+      );
+
+      Future<void> filter(String status) async {
+        await tester.tap(find.text('Status'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(status).last);
+        await tester.pumpAndSettle();
+      }
+
+      await filter('Taken');
+      expect(find.text('2 taken doses'), findsOneWidget);
+      await filter('Not recorded');
+      expect(find.text('${days - 3} not recorded'), findsOneWidget);
+      await filter('Skipped');
+      expect(find.text('1 skipped dose'), findsOneWidget);
+      // The scheduled time tells which one was skipped.
+      expect(find.text('8:00\u00A0AM dose · Skipped'), findsOneWidget);
     });
 
     testWidgets('names the second dose of one local time after a flight', (
@@ -358,14 +425,167 @@ void main() {
       addDose('a', 'Levodopa', noon.subtract(const Duration(hours: 17)));
       store.medicationEvents.last['scheduled_local'] = localDoseTime(noon);
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      await tester.scrollUntilVisible(find.text('Additional dose'), 400);
+      await tester.scrollUntilVisible(find.byType(DoseHistoryRow).last, 400);
       // The dose of today is above the earlier ones.
       Finder earlier(String text) => find.descendant(
         of: find.byType(DoseHistoryRow),
         matching: find.text(text),
       );
-      expect(earlier('Additional dose'), findsOneWidget);
+      expect(earlier('Taken at 12:00\u00A0PM'), findsNWidgets(2));
       expect(earlier('Scheduled for 12:00\u00A0PM'), findsOneWidget);
+      // Both were scheduled, each in its own time zone.
+      expect(earlier('Unscheduled dose'), findsNothing);
+    });
+  });
+
+  group('a medication that was added after its time of today', () {
+    // Midnight is over at any time of a test run.
+    void add({String days = 'Everyday'}) =>
+        addMedication('v', 'Vitamin D', days: days, startsAt: now);
+
+    testWidgets('names its first dose and denies none', (tester) async {
+      add();
+      for (final page in [
+        const MedicationDetailScreen(scheduleId: 'v'),
+        const ManageScreen(),
+        const ScheduleScreen(),
+      ]) {
+        await pump(tester, page);
+        expect(
+          find.text('First dose: tomorrow at 12:00\u00A0AM'),
+          findsOneWidget,
+          reason: '$page',
+        );
+        expect(find.textContaining('No doses scheduled'), findsNothing);
+        expect(find.textContaining('Next dose'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('names the weekday of its first dose', (tester) async {
+      final next = DateTime(now.year, now.month, now.day + 2);
+      add(
+        days:
+            'Every ${weekdayNames[now.weekday - 1]}, '
+            '${weekdayNames[next.weekday - 1]}',
+      );
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'v'));
+      expect(
+        find.text(
+          'First dose: ${weekdayNames[next.weekday - 1]} at 12:00\u00A0AM',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('has no dose today on another day of the week', (tester) async {
+      final next = DateTime(now.year, now.month, now.day + 2);
+      add(days: 'Every ${weekdayNames[next.weekday - 1]}');
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'v'));
+      expect(find.text('No doses scheduled today'), findsOneWidget);
+      expect(find.textContaining('Next dose on'), findsOneWidget);
+    });
+
+    testWidgets('can have a scheduled dose of yesterday', (tester) async {
+      add();
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'v'));
+      await tester.runAsync(
+        () => store.recordDose(
+          'v',
+          mark: DoseMark.taken,
+          slot: ago(1),
+          takenAt: ago(1),
+          now: now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Scheduled for 12:00\u00A0AM'), findsOneWidget);
+      expect(find.textContaining('Unscheduled'), findsNothing);
+    });
+  });
+
+  testWidgets('a medication that is taken as needed says when it was taken', (
+    tester,
+  ) async {
+    addMedication('r', 'Rescue', days: MedicationRow.asNeeded, times: '');
+    addMedication('n', 'Never', days: MedicationRow.asNeeded, times: '');
+    addDose(
+      'r',
+      'Rescue',
+      ago(1).add(const Duration(hours: 21, milliseconds: 1)),
+    );
+    addDose(
+      'r',
+      'Rescue',
+      ago(1).add(const Duration(hours: 9, milliseconds: 1)),
+    );
+    await pump(tester, const ScheduleScreen());
+    expect(find.text('As needed'), findsNWidgets(2));
+    expect(find.text('Last taken yesterday at 9:00\u00A0PM'), findsOneWidget);
+    expect(find.textContaining('Last taken'), findsOneWidget);
+    expect(find.textContaining('upcoming'), findsNothing);
+    expect(find.text('Mark as taken'), findsNothing);
+  });
+
+  group('a dose without a set time of an earlier day', () {
+    /// The day that the newest record belongs to.
+    DateTime recordedDay() => DateUtils.dateOnly(
+      DateTime.parse(
+        store.medicationEvents.last['scheduled_at'] as String,
+      ).toLocal(),
+    );
+
+    /// Opens the history of a medication that has one record, three days ago,
+    /// at the month of the day [back] days ago.
+    Future<void> openHistory(
+      WidgetTester tester, {
+      int back = 2,
+      bool taken = true,
+    }) async {
+      addMedication('v', 'Vitamin D', times: '', startsAt: ago(3));
+      final nine = ago(3).add(const Duration(hours: 9, milliseconds: 1));
+      addDose('v', 'Vitamin D', nine, taken: taken);
+      await pump(tester, const DoseHistoryScreen(scheduleId: 'v'));
+      if (ago(back).month != now.month) {
+        await tester.tap(find.byTooltip('Earlier month'));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    testWidgets('is marked as taken on that day', (tester) async {
+      await openHistory(tester);
+      await tapAndSettle(tester, find.text('Not recorded').last);
+      expect(find.textContaining('Any time today'), findsNothing);
+      expect(
+        find.textContaining(RegExp('^Any time (yesterday|on )')),
+        findsOneWidget,
+      );
+      // The first button leads to the time, because it was not taken just now.
+      await tapAndSettle(tester, find.text('Mark as taken'));
+      expect(store.medicationEvents, hasLength(1));
+      await tapAndSettle(tester, find.text('Mark as taken'));
+      expect(store.medicationEvents.last['status'], 'taken');
+      expect(recordedDay(), ago(2));
+      expect(store.doses.all.last.record.takenAt!.day, ago(2).day);
+    });
+
+    testWidgets('is marked as skipped on that day', (tester) async {
+      await openHistory(tester);
+      await tapAndSettle(tester, find.text('Not recorded').last);
+      await tapAndSettle(tester, find.text('Mark as skipped'));
+      expect(store.medicationEvents.last['status'], 'skipped');
+      expect(recordedDay(), ago(2));
+    });
+
+    testWidgets('stays on that day when a skipped one becomes taken', (
+      tester,
+    ) async {
+      await openHistory(tester, back: 3, taken: false);
+      await tapAndSettle(tester, find.text('Skipped').last);
+      await tapAndSettle(tester, find.text('Change to taken'));
+      await tapAndSettle(tester, find.text('Mark as taken'));
+      expect(store.medicationEvents.single['status'], 'taken');
+      expect(recordedDay(), ago(3));
     });
   });
 

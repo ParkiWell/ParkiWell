@@ -5,7 +5,10 @@
 library;
 
 import '../services/dose_changes.dart' show isSameMedicationName;
+import '../services/medication_schedule.dart' show MedicationSchedule;
 import '../services/record_rows.dart' show MedicationRow;
+import '../services/saved_symptom.dart' show otherNotes;
+import '../services/severity.dart';
 import '../services/today_plan.dart';
 import '../utils/date_words.dart';
 
@@ -76,41 +79,6 @@ String longDate(DateTime day) => '${monthAndDay(day)}, ${day.year}';
 String shortDateWithYear(DateTime day) =>
     '${logMonthNames[day.month - 1].substring(0, 3)} ${day.day}, ${day.year}';
 
-/// How severe a symptom was. The three kinds never mix in a count.
-sealed class SummarySeverity {
-  const SummarySeverity();
-}
-
-/// One of the five levels, 1 to 5.
-class RatedSeverity extends SummarySeverity {
-  const RatedSeverity(this.level);
-  final int level;
-}
-
-class DescribedSeverity extends SummarySeverity {
-  const DescribedSeverity(this.words);
-  final String words;
-}
-
-class UnratedSeverity extends SummarySeverity {
-  const UnratedSeverity();
-}
-
-/// The labels of the levels 1 to 5.
-const List<String> severityLabels = [
-  'Very mild',
-  'Mild',
-  'Moderate',
-  'Severe',
-  'Very severe',
-];
-
-String severityText(SummarySeverity severity) => switch (severity) {
-  RatedSeverity(:final level) => severityLabels[level - 1],
-  DescribedSeverity(:final words) => '"$words"',
-  UnratedSeverity() => 'Not rated',
-};
-
 class SummarySymptom {
   const SummarySymptom({
     required this.at,
@@ -123,10 +91,10 @@ class SummarySymptom {
 
   /// Null for an entry of an earlier version that is only a note.
   final String? name;
-  final SummarySeverity severity;
+  final Severity severity;
   final String? note;
 
-  String get label => name ?? 'Other notes';
+  String get label => name ?? otherNotes;
 
   /// Symptoms with the same time were recorded together.
   bool isTogetherWith(SummarySymptom other) => at == other.at;
@@ -146,17 +114,16 @@ class SymptomCount {
   final Set<DateTime> _days = {};
   int get days => _days.length;
 
-  /// Entries for each of the five levels.
-  final List<int> levels = List.filled(5, 0);
-  int described = 0;
-  int unrated = 0;
+  final Map<SeverityLevel, int> _levels = {};
+  int _inOwnWords = 0;
+  int _unrated = 0;
 
   /// "2 mild, 3 moderate, 1 in own words, 1 not rated", the mildest first.
   String get severities => [
-    for (final (index, count) in levels.indexed)
-      if (count > 0) '$count ${severityLabels[index].toLowerCase()}',
-    if (described > 0) '$described in own words',
-    if (unrated > 0) '$unrated not rated',
+    for (final level in SeverityLevel.values)
+      if (_levels[level] case final count?) '$count ${level.phrase}',
+    if (_inOwnWords > 0) '$_inOwnWords in own words',
+    if (_unrated > 0) '$_unrated not rated',
     // A count and its words stay on one line.
   ].map((part) => part.replaceAll(' ', '\u00A0')).join(', ');
 
@@ -164,21 +131,42 @@ class SymptomCount {
     entries += 1;
     _days.add(dayOf(entry.at));
     switch (entry.severity) {
-      case RatedSeverity(:final level):
-        levels[level - 1] += 1;
-      case DescribedSeverity():
-        described += 1;
-      case UnratedSeverity():
-        unrated += 1;
+      case StandardSeverity(:final level):
+        _levels[level] = (_levels[level] ?? 0) + 1;
+      case OwnWords():
+        _inOwnWords += 1;
+      case NotRated():
+        _unrated += 1;
     }
   }
 }
 
 DateTime dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
 
+/// How a dose relates to the schedule of its day.
+enum DosePlan {
+  /// It has a set time, or it is for any time of the day.
+  scheduled,
+
+  /// It was taken beside the scheduled ones.
+  unscheduled,
+
+  /// The medication is taken when it is needed.
+  asNeeded,
+
+  /// ParkiWell had no schedule for the day.
+  unknown,
+}
+
 /// One dose that is recorded, or that was scheduled and has no record.
 class SummaryDose {
-  const SummaryDose(this.day, this.minute, this.state, this.takenAt);
+  const SummaryDose(
+    this.day,
+    this.minute,
+    this.state,
+    this.takenAt, {
+    this.plan = DosePlan.scheduled,
+  });
 
   final DateTime day;
 
@@ -186,6 +174,7 @@ class SummaryDose {
   final int? minute;
   final DoseState state;
   final DateTime? takenAt;
+  final DosePlan plan;
 }
 
 class MedicationDoses {
@@ -213,7 +202,14 @@ class MedicationDoses {
 
   /// The schedule of a deleted medication is gone, so nobody can say how many of
   /// its doses have no record.
-  bool get hasSchedule => details != null;
+  bool get isDeleted => details == null;
+
+  /// Without a scheduled dose in the period, there is none that could be without
+  /// a record.
+  bool get hasScheduledDoses =>
+      doses.any((dose) => dose.plan == DosePlan.scheduled);
+
+  bool get isAsNeeded => doses.every((dose) => dose.plan == DosePlan.asNeeded);
 }
 
 typedef ScheduleLine = ({String name, String details, List<String> schedules});
@@ -345,11 +341,25 @@ List<MedicationDoses> readDoses({
   required SummaryPeriod period,
   required DateTime now,
 }) {
-  final details = {
+  final rows = {
     for (final (index, id) in scheduleIds.indexed)
-      if (index < schedule.length)
-        id: MedicationRow(schedule[index]).details.trim(),
+      if (index < schedule.length) id: MedicationRow(schedule[index]),
   };
+  final schedules = {
+    for (final MapEntry(:key, :value) in rows.entries)
+      key: MedicationSchedule.read(value),
+  };
+  DosePlan planOf(PlannedDose dose, DateTime day) {
+    if (dose.slot != null) return DosePlan.scheduled;
+    if (dose.isUnscheduled) return DosePlan.unscheduled;
+    if (schedules[dose.scheduleId]?.hasAnytimeOn(day) ?? false) {
+      return DosePlan.scheduled;
+    }
+    return rows[dose.scheduleId]?.isAsNeeded ?? false
+        ? DosePlan.asNeeded
+        : DosePlan.unknown;
+  }
+
   final days = doseDays(
     schedule: schedule,
     scheduleIds: scheduleIds,
@@ -376,15 +386,17 @@ List<MedicationDoses> readDoses({
       final name = dose.record?.name ?? names[id] ?? dose.name;
       names[id] = name;
       final slot = dose.slot;
-      (found[(name.trim().toLowerCase(), details[id])] ??= MedicationDoses(
+      final details = rows[id]?.details.trim();
+      (found[(name.trim().toLowerCase(), details)] ??= MedicationDoses(
         name.trim(),
-        details: details[id],
+        details: details,
       )).doses.add(
         SummaryDose(
           day.day,
           slot == null ? null : slot.hour * 60 + slot.minute,
           day.stateOf(dose, now),
           dose.record?.takenAt,
+          plan: planOf(dose, day.day),
         ),
       );
     }

@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/summary/foreign_text.dart';
 import 'package:parkiwell/summary/health_summary.dart';
@@ -215,13 +216,13 @@ void main() {
         SummarySymptom(
           at: day,
           name: 'Dizziness',
-          severity: const DescribedSeverity('like spinning'),
+          severity: const OwnWords('like spinning'),
           note: 'Fell in the bathroom',
         ),
         SummarySymptom(
           at: day,
           name: null,
-          severity: const UnratedSeverity(),
+          severity: const NotRated(),
           note: 'Zebrafish dream',
         ),
       ],
@@ -327,7 +328,7 @@ void main() {
         SummarySymptom(
           at: DateTime(2026, 12, 20, 9),
           name: text,
-          severity: DescribedSeverity(text),
+          severity: OwnWords(text),
           note: text,
         ),
       ],
@@ -482,7 +483,7 @@ void main() {
             SummarySymptom(
               at: DateTime(2026, 12, 20, 9),
               name: 'Дрожь',
-              severity: const DescribedSeverity('хуже'),
+              severity: const OwnWords('хуже'),
               note: note,
             ),
         ],
@@ -525,7 +526,7 @@ void main() {
         isTrue,
       );
       final reader = await draw(summary, pictures: pictures);
-      for (final text in [russian, chinese, arabic, 'Дрожь', '"хуже"']) {
+      for (final text in [russian, chinese, arabic, 'Дрожь', '“хуже”']) {
         expect(reader.text, contains(text));
       }
       // No sign stands in for a character.

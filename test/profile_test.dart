@@ -112,7 +112,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, profile(account(isGuest: true, signedIn: false)));
-    expect(find.text('Saved only on this device'), findsOneWidget);
+    expect(find.text('Stored only on this device'), findsOneWidget);
     expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Erase all data'), findsOneWidget);
@@ -157,7 +157,7 @@ void main() {
     tester,
   ) async {
     for (final (snapshot, title, value) in [
-      (account(refused: 2), "Some changes couldn't be backed up", 'Incomplete'),
+      (account(refused: 2), 'Backup incomplete', 'Incomplete'),
       (account(signedIn: false), "You're signed out", 'Signed out'),
       (
         account(isGuest: true, saveFailed: true),

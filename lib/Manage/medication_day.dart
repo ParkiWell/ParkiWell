@@ -23,7 +23,7 @@ class MedicationDay {
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
       doses: singleton.doses,
-      log: const [],
+      symptoms: const [],
       recoverySessions: const [],
       movementGoal: 0,
       speechGoal: 0,
@@ -74,19 +74,14 @@ extension DoseOutcome on PlannedDose {
   bool get isSkipped => !(record?.taken ?? true);
 }
 
-/// Whether [dose] was taken in addition to the other doses of its day, [doses].
-/// It has no scheduled time, and the day has one that is scheduled or an earlier
-/// one without a time.
-bool isAdditionalDose(PlannedDose dose, Iterable<PlannedDose> doses) {
-  final record = dose.record;
-  if (record == null || !record.taken || dose.slot != null) return false;
-  return doses.any(
-    (other) =>
-        !identical(other, dose) &&
-        other.scheduleId == dose.scheduleId &&
-        (other.slot != null ||
-            (other.record?.scheduledAt.isBefore(record.scheduledAt) ?? false)),
-  );
+/// When the last dose of a medication was taken, or null without any.
+DateTime? lastTaken(Singleton singleton, String scheduleId) {
+  DateTime? last;
+  for (final record in singleton.doses.of(scheduleId)) {
+    final at = record.takenAt;
+    if (at != null && (last?.isBefore(at) ?? true)) last = at;
+  }
+  return last;
 }
 
 /// Recorded doses of one medication, newest first.
@@ -107,6 +102,9 @@ class MedicationEntry {
   final Set<int> weekdays;
   final List<TimeOfDay> times;
 
+  /// See [MedicationRow.isAsNeeded].
+  final bool isAsNeeded;
+
   /// When the person stopped the medication. Null while it is in use.
   final DateTime? endsAt;
 
@@ -119,6 +117,7 @@ class MedicationEntry {
       weekdays = MedicationReminderService.weekdaysFromScheduleText(row.days),
       times = MedicationReminderService.doseTimesFromText(row.times)
         ..sort(compareTimes),
+      isAsNeeded = row.isAsNeeded,
       endsAt = row.endsAt;
 
   bool get isStopped => endsAt != null;

@@ -80,9 +80,8 @@ Future<void> reportPost(
     context,
     title: 'Report this post?',
     message:
-        'Your report is recorded for review. A post reported by three members '
-        'is hidden automatically. To stop seeing this member, choose Block '
-        'member in the same menu.',
+        'Your report will be sent to us for review. You can also block this '
+        'member to hide their posts and comments.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -100,9 +99,8 @@ Future<void> reportComment(
     context,
     title: 'Report this comment?',
     message:
-        'Your report is recorded for review. A comment reported by three '
-        'members is hidden automatically. To stop seeing this member, choose '
-        'Block member in the same menu.',
+        'Your report will be sent to us for review. You can also block this '
+        'member to hide their posts and comments.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -122,7 +120,7 @@ Future<bool> blockMember(
     context,
     title: 'Block $name?',
     message:
-        'You will no longer see posts or comments from this member. You can '
+        "You won't see posts or comments from this member anymore. You can "
         'unblock them in Profile, under Community privacy.',
     confirmLabel: 'Block member',
   );
@@ -144,7 +142,7 @@ Future<bool> deleteComment(
     context,
     title: 'Delete this comment?',
     message:
-        'The comment will be permanently deleted for everyone. This cannot be '
+        "The comment will be permanently deleted for everyone. This can't be "
         'undone.',
     confirmLabel: 'Delete comment',
     destructive: true,
@@ -166,7 +164,7 @@ Future<void> deletePost(
     context,
     title: 'Delete this post?',
     message:
-        'The post will be permanently deleted for everyone. This cannot be '
+        "The post will be permanently deleted for everyone. This can't be "
         'undone.',
     confirmLabel: 'Delete post',
     destructive: true,

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../legal/legal_acceptance.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../motion_coach/motion_session_history.dart';
+import '../services/custom_symptoms.dart';
 import '../services/medication_reminder_service.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart' show WholeWordText;
 import '../widgets/app_feedback.dart';
 import 'account_snapshot.dart';
 import 'backup_file.dart';
@@ -34,9 +36,9 @@ Future<void> confirmSignOut(
   final hasReminders = await MedicationReminderService().remindersEnabled();
   final hasUnsentBlocks = await singleton.hasUnsentBlocks();
   if (!context.mounted) return;
-  final losesResults =
-      (!coaching.syncResultsEnabled && history.entries.isNotEmpty) ||
-      account.resultsKeptHere > 0;
+  final hasUnsavedResults =
+      !coaching.syncResultsEnabled && history.entries.isNotEmpty;
+  final losesResults = hasUnsavedResults || account.resultsKeptHere > 0;
   final isGone = account.deletion == DeletionState.gone;
   final mayBeDeleted = account.deletion == DeletionState.unconfirmed;
   // Nothing is uploaded for someone who has not agreed to new documents.
@@ -48,50 +50,63 @@ Future<void> confirmSignOut(
 
   final message = [
     if (account.unopened)
-      'Some earlier records or changes on this device cannot be opened right '
+      "Some earlier records or changes on this device can't be opened right "
           'now, and they may not be in your account. Signing out permanently '
           'deletes them. To keep them, restart your device and open ParkiWell '
           'again before you sign out.',
     if (isGone)
-      'Your account no longer exists, so this device has the only copy of your '
-          'records. Signing out permanently deletes them. To keep them, '
-          'continue without an account.'
+      'Your account is no longer available, so this device has the only copy '
+          'of your records. Signing out permanently deletes them. To keep '
+          'them, continue without an account.'
     else if (mayBeDeleted)
       'Your account may already be deleted. If it is, signing out permanently '
           'deletes the only copy of your records. To keep them, export a '
           'backup file first.'
     else if (unsaved > 0)
       'Signing out removes all records from this device. '
-          '${one ? 'This change is' : 'These changes are'} not in your account '
-          'and will be permanently lost.'
+          "${one ? "This change isn't" : "These changes aren't"} in your "
+          'account and will be permanently lost.'
           '${canBackUp ? '' : ' To keep '
                     '${one ? 'it' : 'them'}, export a backup file first.'}'
     else
-      'Signing out removes all records from this device. Records in your '
-          'account will be available when you sign in again.',
-    if (hasReminders)
-      'Medication reminders will be turned off. Turn them on again after you '
-          'sign in.',
-    if (!coaching.syncResultsEnabled && history.entries.isNotEmpty)
-      'Backup of Motion Coach results is off. Results that are not in your '
-          'account will be permanently lost. To keep them, export a backup '
-          'file first.'
+      "Signing out removes all records from this device. You'll see the "
+          'records in your account again when you sign back in.',
+  ].join('\n\n');
+
+  final hasCustomSymptoms = CustomSymptomStore.shared.names.isNotEmpty;
+  final lost = [
+    if (hasUnsavedResults)
+      "Motion Coach results that aren't in your account, because their backup "
+          'is off'
     else if (account.resultsKeptHere > 0)
       '${counted(account.resultsKeptHere, 'Motion Coach result')} from before '
-          'you signed in ${account.resultsKeptHere == 1 ? 'is' : 'are'} only '
-          'on this device and will be permanently lost. To keep '
-          '${account.resultsKeptHere == 1 ? 'it' : 'them'}, export a backup '
-          'file first.',
+          'you signed in',
     if (singleton.hasCommunityDrafts)
-      'Your unfinished community posts and comments will be deleted.',
+      'Your unfinished community posts and comments',
     if (hasUnsentBlocks)
-      'Some members you blocked or unblocked are not updated in your account '
-          'yet. If you sign out while offline, those changes will be lost.',
-    'Your weekly goals, health priorities, and photo are stored only on this '
-        'device, so you will need to set them up again. Custom symptoms that '
-        'are not in an entry will be lost too. A backup file can restore your '
-        'goals and custom symptoms.',
-  ].join('\n\n');
+      "Recent changes to your blocked members, if you're offline when you sign "
+          'out',
+    if (hasCustomSymptoms) "Custom symptoms you haven't used in an entry",
+  ];
+  final restorable = [
+    if (losesResults) 'Motion Coach results',
+    'weekly goals',
+    if (hasCustomSymptoms) 'custom symptoms',
+  ];
+  final details = [
+    if (lost.isNotEmpty) DialogList("You'll permanently lose:", lost),
+    DialogList("You'll need to set up again:", [
+      if (hasReminders) 'Medication reminders, which will be turned off',
+      'Weekly goals',
+      'Health priorities',
+      'Profile photo',
+    ]),
+    WholeWordText(
+      losesResults
+          ? 'To keep your ${joinWords(restorable)}, export a backup file first.'
+          : 'A backup file can restore your ${joinWords(restorable)}.',
+    ),
+  ];
 
   const export = DialogChoice('Export a backup file', _SignOutChoice.export);
   final keep = isGone
@@ -111,10 +126,11 @@ Future<void> confirmSignOut(
   final choice = await showChoiceDialog<_SignOutChoice>(
     context,
     title: unsaved > 0 && !isGone
-        ? '${counted(unsaved, 'change')} ${one ? 'has' : 'have'} not been '
+        ? "${counted(unsaved, 'change')} ${one ? "hasn't" : "haven't"} been "
               'backed up'
         : 'Sign out?',
     message: message,
+    details: details,
     primary: keep ?? const DialogChoice('Sign out', _SignOutChoice.signOut),
     others: [
       if (keep != null)
@@ -167,13 +183,13 @@ Future<void> confirmLeaveAccount(BuildContext context) async {
     context,
     title: 'Continue without an account?',
     message:
-        'Your records stay on this device, and nothing more is backed up '
-        'online.\n\n'
-        'This does not delete an account that still exists. Its online '
-        'records and community posts stay there, and you can delete them '
-        'after you sign in again.\n\n'
-        'If you sign in to an account later, the records on this device are '
-        'added to that account.',
+        'Your records will stay on this device, and nothing more will be '
+        'backed up online.\n\n'
+        "This doesn't delete an account that still exists. Its online records "
+        'and community posts will stay there, and you can delete them after '
+        'you sign in again.\n\n'
+        'If you sign in to an account later, the records on this device will '
+        'be added to it.',
     primary: const DialogChoice('Continue without an account', true),
   );
   if (confirmed == true) await leaveAccount(messenger);
@@ -187,7 +203,7 @@ Future<void> leaveAccount(ScaffoldMessengerState messenger) async {
   showAppMessageOn(
     messenger,
     done
-        ? 'You are using ParkiWell without an account. Your records are stored '
+        ? "You're using ParkiWell without an account. Your records are stored "
               'on this device.'
         : "Couldn't save your choice. Your records are unchanged. Try again.",
   );

@@ -10,6 +10,7 @@ import '../widgets/app_page.dart'
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'legal_acceptance.dart';
+import 'legal_document.dart' show withdrawHealthConsentLabel;
 import 'legal_document_screen.dart';
 
 /// A box that a person checks to agree to [text].
@@ -220,7 +221,7 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         Semantics(
           header: true,
           child: WholeWordText(
-            'Health data in your account',
+            'How your health records are stored',
             style: textTheme.titleLarge,
           ),
         ),
@@ -232,9 +233,10 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'Why',
-          'To back up your records and show them on your devices. '
-              '${widget.isMember ? 'Records already in your account stay '
-                        'there. New records are not uploaded until you agree.' : 'Nothing is stored online until you create an account '
+          'To back up your records and make them available across your '
+              'devices. '
+              '${widget.isMember ? "Records already in your account stay "
+                        "there. New records aren't uploaded until you agree." : 'Nothing is stored online until you create an account '
                         'or sign in.'}',
         ),
         fact(
@@ -244,9 +246,10 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'In Profile, open Backup and data and choose Stop storing health '
-              'data online. This deletes your account and its online records. '
-              'Your records on this device are kept.',
+          'In Profile, open Backup and data and choose '
+              '"$withdrawHealthConsentLabel". This deletes your account, its '
+              'online records, and your community posts and comments. '
+              "You'll keep the records stored on this device.",
         ),
         AgreementBox(
           text:

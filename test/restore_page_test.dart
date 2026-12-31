@@ -105,15 +105,14 @@ void main() {
       ),
     );
     await choose(tester);
-    expect(find.text('3 symptom entries'), findsOneWidget);
+    expect(find.text('Symptom entries'), findsOneWidget);
+    expect(find.text('2 new'), findsOneWidget);
     expect(
-      find.text(
-        'February 1 to February 3\n2 will be added. 1 is already on this '
-        'device.',
-      ),
+      find.text('February 1 to February 3\n1 already on this device'),
       findsOneWidget,
     );
-    expect(find.text('1 medication'), findsOneWidget);
+    expect(find.text('Medications'), findsOneWidget);
+    expect(find.text('1 new'), findsOneWidget);
     expect(find.text('Levodopa'), findsOneWidget);
     expect(find.text('Every day'), findsOneWidget);
     expect(find.text('Before you restore'), findsOneWidget);
@@ -174,7 +173,7 @@ void main() {
       find.textContaining('You already have a medication with this name.'),
       findsOneWidget,
     );
-    expect(find.text('1 will be added. 1 will be left out.'), findsOneWidget);
+    expect(find.text('Left out: 1 turned off below'), findsOneWidget);
 
     for (final name in ['Levodopa', 'Amantadine']) {
       await tester.tap(find.text(name));
@@ -254,7 +253,7 @@ void main() {
     await pump(tester, null);
     await tester.tap(find.text('Paste backup text instead'));
     await tester.pumpAndSettle();
-    expect(find.text('1 symptom entry'), findsOneWidget);
+    expect(find.text('Symptom entries'), findsOneWidget);
     expect(find.text('Restore records'), findsOneWidget);
   });
 
@@ -269,32 +268,59 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('what happens to each kind is a whole sentence', () {
-    expect(describeRestore(const RestoreCount(added: 1)), 'It will be added.');
-    expect(describeRestore(const RestoreCount(added: 4)), 'All will be added.');
+  test('each kind says how many are new and what happens to the others', () {
+    List<String> lines(RestoreCount count) {
+      final restore = describeRestore(count);
+      return [restore.added, ...restore.others];
+    }
+
+    expect(lines(const RestoreCount(added: 1)), ['1 new']);
+    expect(lines(const RestoreCount(added: 0, alreadyHere: 9)), [
+      'None new',
+      '9 already on this device',
+    ]);
     expect(
-      describeRestore(const RestoreCount(added: 0, alreadyHere: 1)),
-      'It is already on this device.',
+      lines(const RestoreCount(added: 900, alreadyHere: 100, tooMany: 40)),
+      [
+        '900 new',
+        '100 already on this device',
+        "Left out: 40 older results won't fit on this device",
+      ],
     );
     expect(
-      describeRestore(const RestoreCount(added: 0, alreadyHere: 9)),
-      'All are already on this device.',
-    );
-    expect(
-      describeRestore(
-        const RestoreCount(added: 900, alreadyHere: 100, tooMany: 40),
+      lines(
+        const RestoreCount(added: 2, unreadable: 1, deleted: 3, tooMany: 1),
       ),
-      '900 will be added. 100 are already on this device. 40 older results '
-      'will be left out, because this device has no room for more.',
+      [
+        '2 new',
+        "Left out: 1 can't be read, 3 deleted from your account, 1 older "
+            "result won't fit on this device",
+      ],
     );
-    expect(
-      describeRestore(const RestoreCount(added: 0, unreadable: 1)),
-      "None will be added. 1 can't be read and will be left out.",
+  });
+
+  testWidgets('a file that cannot be read whole is not called complete here', (
+    tester,
+  ) async {
+    singleton.name = 'Ada';
+    await pump(tester, file(logs: [log('here')]));
+    await choose(tester);
+    expect(find.textContaining('are already on your device'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    await pump(
+      tester,
+      file(
+        logs: [
+          log('here'),
+          {'id': 'broken'},
+        ],
+      ),
     );
-    expect(
-      describeRestore(const RestoreCount(added: 2, deleted: 1)),
-      '2 will be added. 1 was deleted from your account and will be left out.',
-    );
+    await choose(tester);
+    expect(find.text('Nothing to restore'), findsOneWidget);
+    expect(find.textContaining('are already on your device'), findsNothing);
+    expect(find.textContaining("Left out: 1 can't be read"), findsOneWidget);
   });
 
   test('an export file has a dated name that the sweep knows', () {

@@ -1,6 +1,7 @@
 /// Writes a [HealthSummary] as one CSV file, a line for each record.
 library;
 
+import '../services/severity.dart' show OwnWords;
 import '../services/today_plan.dart' show DoseState;
 import 'health_summary.dart';
 
@@ -36,12 +37,12 @@ String buildSummaryCsv(HealthSummary summary) {
           'Time': _time(entry.at),
           'Name': _text(entry.label),
           'Severity': switch (entry.severity) {
-            RatedSeverity(:final level) => severityLabels[level - 1],
-            DescribedSeverity(:final words) => _text(words),
-            UnratedSeverity() => 'Not rated',
+            // The quotes of the label would only be in the way in a cell.
+            OwnWords(:final words) => _text(words),
+            final severity => severity.label,
           },
-          if (entry.severity case RatedSeverity(:final level))
-            'Severity level (1 to 5)': '$level',
+          if (entry.severity.level case final level?)
+            'Severity level (1 to 5)': '${level.rank}',
           if (summary.includesNotes) 'Note': _text(entry.note ?? ''),
         },
       ),
@@ -64,7 +65,8 @@ String buildSummaryCsv(HealthSummary summary) {
                 // A dose of the late evening can be taken after midnight.
                 'Date': _date(at),
                 if (dose.takenAt case final taken?) 'Time': _time(taken),
-                'Scheduled date': _date(dose.day),
+                if (dose.plan == DosePlan.scheduled)
+                  'Scheduled date': _date(dose.day),
                 'Name': _text(item.label),
                 'Dose record': switch (dose.state) {
                   DoseState.taken => 'Taken',

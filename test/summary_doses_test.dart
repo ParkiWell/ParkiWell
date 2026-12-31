@@ -78,10 +78,10 @@ void main() {
       ],
     );
     expect(
-      [for (final item in items) (item.label, item.hasSchedule)],
+      [for (final item in items) (item.label, item.isDeleted)],
       [
-        ('Levodopa (25-100 mg)', true),
-        ('Levodopa (deleted from ParkiWell)', false),
+        ('Levodopa (25-100 mg)', false),
+        ('Levodopa (deleted from ParkiWell)', true),
       ],
     );
   });
