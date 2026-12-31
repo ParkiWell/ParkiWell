@@ -1708,6 +1708,41 @@ void main() {
       expect(reports.all.single.count!.completedRepetitions, lessThan(5));
     });
 
+    testWidgets('offers no more time once five minutes are nearly over', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      final controller = tester
+          .widget<MotionSessionView>(find.byType(MotionSessionView))
+          .controller;
+      final int fromMs = body.timestampMs;
+      Future<void> waitFor(bool Function() isReached) async {
+        while (!isReached()) {
+          expect(body.timestampMs - fromMs, lessThan(300000));
+          body.wait(1);
+          await tester.pump();
+        }
+      }
+
+      // Small movements keep the exercise going, and then the person is still.
+      while (body.timestampMs - fromMs < 255000) {
+        for (final double phase in repPhase.take(9)) {
+          for (int ms = 0; ms < 450; ms += 60) {
+            body.hold(10 + 10 * phase, 60);
+          }
+        }
+        body.wait(10);
+        await tester.pump();
+      }
+      await waitFor(() => controller.isNearTimeLimit);
+      expect(controller.isAtLongestEnd, isFalse);
+      expect(speaker.spoken.last, SessionLines.endsUnlessMoving);
+      await waitFor(() => controller.isAtLongestEnd);
+      expect(headline('This exercise will end soon'), findsOneWidget);
+      expect(speaker.spoken.last, SessionLines.endsSoon);
+    });
+
     testWidgets('announces the end again when a rest had announced it', (
       tester,
     ) async {

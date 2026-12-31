@@ -510,6 +510,7 @@ class MotionRoutineController extends ChangeNotifier {
     needsPositioningHelp,
     seesHands,
     isNearTimeLimit,
+    isAtLongestEnd,
     isAway,
   );
 
