@@ -168,7 +168,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           : showChoiceDialog<bool?>(
               context,
               title: 'Discard changes?',
-              message: 'Your text will not be saved.',
+              message: "What you've written will be lost.",
               primary: const DialogChoice<bool?>('Keep writing', null),
               others: const [
                 DialogChoice<bool?>('Discard', false, isDestructive: true),
@@ -230,7 +230,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             MemberName(name, prefix: 'Posting as'),
             const SizedBox(height: AppSpace.s1),
             Text(
-              'Other members will see this name with your post. You can change '
+              'Other members will see this as your display name. You can change '
               'it in Profile, under Community privacy.',
               style: textTheme.bodyMedium,
             ),
@@ -238,12 +238,12 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           ],
           if (_isRestoredEdit) ...[
             Text(
-              'These are your changes from before. The published post still has '
-              'the earlier text.',
+              'These are your unpublished changes. Other members still see the '
+              'earlier version.',
               style: textTheme.bodyMedium,
             ),
             TextActionButton(
-              text: 'Use the published text',
+              text: 'Go back to the published version',
               onPressed: _usePublished,
             ),
             const SizedBox(height: AppSpace.s4),
@@ -294,8 +294,11 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           ],
           TextActionButton(
             text: 'Community rules',
-            onPressed: () =>
-                openLegalDocument(context, LegalDocumentType.termsOfService),
+            onPressed: () => openLegalDocument(
+              context,
+              LegalDocumentType.termsOfService,
+              section: 'Community rules',
+            ),
           ),
           const SizedBox(height: AppSpace.s4),
           ChoiceGroup<String>(

@@ -7,6 +7,7 @@ import 'package:parkiwell/community/community_feed_controller.dart';
 import 'package:parkiwell/community/community_feed_view.dart';
 import 'package:parkiwell/community/community_models.dart';
 import 'package:parkiwell/community/community_widgets.dart';
+import 'package:parkiwell/legal/legal_document_screen.dart';
 import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/settings/community_privacy_page.dart';
 import 'package:parkiwell/singleton.dart';
@@ -297,12 +298,11 @@ void main() {
       );
     });
 
-    testWidgets('a guest reads why posts need an account', (tester) async {
+    testWidgets('a guest reads what an account gives and stores', (
+      tester,
+    ) async {
       await pumpCommunity(tester);
-      expect(
-        find.text('Create an account to read and write posts'),
-        findsOneWidget,
-      );
+      expect(find.text('Join the community'), findsOneWidget);
       // An account cannot be had without this, so it is said before the sign-up.
       expect(
         find.textContaining('also stores your health records online'),
@@ -313,7 +313,7 @@ void main() {
         ..isGuest = false
         ..notifyListeners();
       await pumpCommunity(tester);
-      expect(find.text('Sign in to read and write posts'), findsOneWidget);
+      expect(find.text('Join the community'), findsOneWidget);
       expect(find.textContaining('health records'), findsNothing);
     });
 
@@ -344,7 +344,7 @@ void main() {
       singleton.isCloudConfigured = false;
       await pumpCommunity(tester);
 
-      expect(find.textContaining('not available in this version'), findsOne);
+      expect(find.textContaining("aren't available in this version"), findsOne);
       expect(find.text('Create an account'), findsNothing);
       expect(
         find.text("Call the Parkinson's Foundation Helpline"),
@@ -416,7 +416,7 @@ void main() {
     await tapVisible(tester, find.text('Unblock'));
     expect(singleton.blocked, isEmpty);
     expect(find.text('Member other unblocked'), findsOneWidget);
-    expect(find.textContaining("You haven't blocked anyone"), findsOneWidget);
+    expect(find.text('No blocked members'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -432,7 +432,7 @@ void main() {
     await tapVisible(tester, find.byTooltip('Post options').last);
     await tapVisible(tester, find.text('Report post'));
     expect(
-      find.textContaining('choose Block member in the same menu'),
+      find.textContaining('You can also block this member'),
       findsOneWidget,
     );
     await tapVisible(tester, find.text('Cancel'));
@@ -508,7 +508,7 @@ void main() {
     expect(find.text('Comment · Draft'), findsOneWidget);
     await tapVisible(tester, find.text('Continue editing'));
     expect(find.text('Better words'), findsOneWidget);
-    await tapVisible(tester, find.text('Use the published text'));
+    await tapVisible(tester, find.text('Go back to the published version'));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Continue editing'), findsNothing);
@@ -523,6 +523,19 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Comment · Draft'), findsNothing);
+  });
+
+  testWidgets('the composer opens the rules and not the start of the Terms', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Write a post'));
+    await tapVisible(tester, find.text('Community rules'));
+    final document = tester.widget<LegalDocumentScreen>(
+      find.byType(LegalDocumentScreen),
+    );
+    expect(document.type, LegalDocumentType.termsOfService);
+    expect(document.section, 'Community rules');
   });
 
   testWidgets('deleting an own post asks first', (tester) async {
@@ -605,7 +618,8 @@ void main() {
   ) async {
     await pumpCommunity(tester);
     await tapVisible(tester, find.text('Comment').first);
-    expect(find.text('Comment as Member-123456'), findsOneWidget);
+    expect(find.text('Commenting as Member-123456'), findsOneWidget);
+    expect(find.text('Write a comment'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Half a thought');
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
@@ -708,7 +722,7 @@ void main() {
 
     await pumpCommunity(tester);
     await openEdit();
-    expect(find.text('Use the published text'), findsNothing);
+    expect(find.text('Go back to the published version'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Better words');
     await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -720,10 +734,10 @@ void main() {
     await pumpCommunity(tester);
     await openEdit();
     expect(text(), 'Better words');
-    expect(find.textContaining('your changes from before'), findsOneWidget);
-    await tapVisible(tester, find.text('Use the published text'));
+    expect(find.textContaining('your unpublished changes'), findsOneWidget);
+    await tapVisible(tester, find.text('Go back to the published version'));
     expect(text(), 'Words of mine');
-    expect(find.text('Use the published text'), findsNothing);
+    expect(find.text('Go back to the published version'), findsNothing);
     expect(singleton.drafts, isEmpty);
   });
 

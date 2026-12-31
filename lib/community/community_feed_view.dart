@@ -186,12 +186,12 @@ class _FeedHeader extends StatelessWidget {
         : feed.searchedLoadedOnly && feed.visiblePosts.isNotEmpty
         ? feed.isOnline
               ? "Couldn't search all posts. Showing matches from the posts "
-                    'that are already loaded.'
+                    'that have already loaded.'
               : "You're offline. Showing matches from saved posts only."
         : feed.hasMore &&
               (feed.sort == FeedSort.mostLiked ||
                   feed.sort == FeedSort.mostDiscussed)
-        ? 'This order covers the posts loaded so far.'
+        ? 'Only the posts loaded so far are sorted.'
         : null;
 
     return Column(
