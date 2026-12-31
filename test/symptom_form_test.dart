@@ -327,6 +327,101 @@ void main() {
     expect(at.minute % 5, 0);
   });
 
+  testWidgets('another entry for the same morning starts with its time', (
+    tester,
+  ) async {
+    Future<DateTime> openOtherTime(EditLogScreen form) async {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, form);
+      if (form.entryId == null) {
+        await tester.tap(find.text('Mild'));
+        await tester.pumpAndSettle();
+        await tester.pump(kTouchSettle);
+      }
+      await tester.ensureVisible(find.text('Another time'));
+      await tester.pump();
+      await tester.tap(find.text('Another time'));
+      await tester.pumpAndSettle();
+      await tester.pump(kTouchSettle);
+      return tester.widget<MomentPicker>(find.byType(MomentPicker)).value;
+    }
+
+    final now = DateTime.now();
+    final opened = await openOtherTime(
+      const EditLogScreen(initialSymptom: 'Tremor'),
+    );
+    expect(now.difference(opened).inMinutes, lessThan(6));
+    final morning = DateTime(now.year, now.month, now.day - 1, 7, 35);
+    tester.widget<MomentPicker>(find.byType(MomentPicker)).onChanged(morning);
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, save);
+    expect(parseLogTimestamp(store.log.single.first), morning);
+
+    expect(
+      await openOtherTime(const EditLogScreen(initialSymptom: 'Stiffness')),
+      morning,
+    );
+    // An entry that is changed starts with its own time.
+    final own = DateTime(now.year, now.month, now.day - 3, 18, 20);
+    store.log.add([formatLogTimestamp(own), 'Sleep', 'Mild']);
+    store.logIDs.add('own');
+    expect(await openOtherTime(const EditLogScreen(entryId: 'own')), own);
+
+    // Half an hour later it is a new occasion.
+    DateTime later(int minutes) =>
+        DateTime.now().add(Duration(minutes: minutes));
+    expect(
+      await openOtherTime(
+        EditLogScreen(initialSymptom: 'Pain', readClock: () => later(29)),
+      ),
+      morning,
+    );
+    final fresh = await openOtherTime(
+      EditLogScreen(initialSymptom: 'Pain', readClock: () => later(31)),
+    );
+    expect(later(31).difference(fresh).inMinutes, lessThan(6));
+
+    // Nothing is left of the morning once its entry is gone.
+    store.log.clear();
+    store.logIDs.clear();
+    final alone = await openOtherTime(
+      const EditLogScreen(initialSymptom: 'Pain'),
+    );
+    expect(DateTime.now().difference(alone).inMinutes, lessThan(6));
+  });
+
+  testWidgets('an entry for now leaves the start of another time alone', (
+    tester,
+  ) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+    await tester.tap(find.text('Mild'));
+    await tester.pump();
+    await tapAndSettle(tester, save);
+    expect(store.log, hasLength(1));
+
+    await tester.pumpWidget(const SizedBox());
+    DateTime muchLater() => DateTime.now().add(const Duration(hours: 2));
+    await open(
+      tester,
+      EditLogScreen(initialSymptom: 'Stiffness', readClock: muchLater),
+    );
+    await tester.tap(find.text('Mild'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.ensureVisible(find.text('Another time'));
+    await tester.pump();
+    await tester.tap(find.text('Another time'));
+    await tester.pumpAndSettle();
+    expect(
+      muchLater()
+          .difference(
+            tester.widget<MomentPicker>(find.byType(MomentPicker)).value,
+          )
+          .inMinutes,
+      lessThan(6),
+    );
+  });
+
   testWidgets('large text starts with the symptoms that are logged most', (
     tester,
   ) async {

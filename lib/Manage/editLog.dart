@@ -45,7 +45,14 @@ class EditLogScreen extends StatefulWidget {
   /// Selected when the form opens, for a shortcut that names a symptom.
   final String? initialSymptom;
 
-  const EditLogScreen({super.key, this.entryId, this.initialSymptom});
+  final DateTime Function() readClock;
+
+  const EditLogScreen({
+    super.key,
+    this.entryId,
+    this.initialSymptom,
+    this.readClock = DateTime.now,
+  });
 
   @override
   State<EditLogScreen> createState() => _EditLogScreenState();
@@ -57,6 +64,11 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
 
   /// With one tile in a row, a longer list hides the rest of the form.
   static const int _usualTiles = 6;
+
+  /// The last new entry that got another time than now, and when it was saved.
+  /// Someone who logs a morning later in the day often logs several things of it.
+  static ({String id, DateTime savedAt})? _lastOfOtherTime;
+  static const Duration _sameSitting = Duration(minutes: 30);
 
   final _singleton = Singleton();
   final _note = TextEditingController();
@@ -131,6 +143,17 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
   bool get _hasSymptom =>
       _chosen.isNotEmpty &&
       (!_chosen.containsKey(_noSymptom) || _note.text.trim().isNotEmpty);
+
+  /// Where "Another time" starts.
+  DateTime _startOfOtherTime() {
+    if (_original?.at case final at?) return at;
+    final now = widget.readClock();
+    final last = _lastOfOtherTime;
+    final isRecent =
+        last != null && now.difference(last.savedAt) <= _sameSitting;
+    return (isRecent ? _singleton.findSymptom(last.id)?.at : null) ??
+        roundedTime(now);
+  }
 
   bool get _hasValidTime =>
       _chosenTime == null || MomentPicker.isValid(_chosenTime!);
@@ -407,6 +430,9 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
         ),
     };
     if (!await _store(entries)) return;
+    if (_chosenTime != null) {
+      _lastOfOtherTime = (id: entries.keys.first, savedAt: widget.readClock());
+    }
     final now = DateTime.now();
     final what = _chosen.length == 1
         ? _titleOf(_chosen.keys.single)
@@ -700,7 +726,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
             child: WhenField(
               suggestion: _original == null ? 'Now' : _storedTimeLabel(context),
               value: _chosenTime,
-              startAt: () => _original?.at ?? roundedTime(DateTime.now()),
+              startAt: _startOfOtherTime,
               onChanged: (time) => setState(() => _chosenTime = time),
             ),
           ),
