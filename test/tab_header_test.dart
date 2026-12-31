@@ -40,7 +40,6 @@ void main() {
               title: 'Health',
               labels: labels,
               index: index,
-              semanticLabel: 'Health view',
               onChanged: (next) => setState(() => index = next),
               child: PageScroll.slivers(
                 key: PageStorageKey(index),
