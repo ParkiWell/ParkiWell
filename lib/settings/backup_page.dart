@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../legal/legal_consent.dart' show AccountConsentForm;
 import '../legal/legal_document.dart' show legalContactEmail;
 import '../legal/legal_update_screen.dart' show agreeToAccountStorage;
@@ -105,7 +106,7 @@ class _BackupPageState extends State<BackupPage> {
   /// Ends the consent to store health data in an account.
   Future<void> _stopOnlineStorage() async {
     final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showChoiceDialog<bool>(
+    final confirmed = await confirmDelete(
       context,
       title: 'Stop storing health data online?',
       message:
@@ -115,13 +116,10 @@ class _BackupPageState extends State<BackupPage> {
           'results, and you can keep using ParkiWell without an account. '
           'ParkiWell first copies the records in your account to this device, '
           'and deletes nothing if that fails.',
-      primary: const DialogChoice(
-        'Delete account and keep records',
-        true,
-        isDestructive: true,
-      ),
+      keepLabel: 'Keep account',
+      deleteLabel: 'Delete account and keep records',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _stopping = true);
     final done = await _singleton.stopOnlineStorage();
     if (!mounted) return;

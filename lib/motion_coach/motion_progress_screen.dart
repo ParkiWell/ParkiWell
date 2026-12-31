@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -96,20 +97,17 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   }
 
   Future<void> _confirmClear() async {
-    final bool? clear = await showChoiceDialog<bool>(
+    final bool clear = await confirmDelete(
       context,
       title: 'Delete all Motion Coach results?',
       message:
           'All Motion Coach scores and reports will be permanently deleted '
           'from this device, and from your account if they were backed up. '
           "Your practice history won't change.",
-      primary: const DialogChoice<bool>(
-        'Delete all results',
-        true,
-        isDestructive: true,
-      ),
+      keepLabel: 'Keep results',
+      deleteLabel: 'Delete all results',
     );
-    if (clear != true || !mounted) return;
+    if (!clear || !mounted) return;
     setState(() => _clearing = true);
     HapticUtils.mediumImpact();
     try {

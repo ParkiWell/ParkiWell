@@ -342,7 +342,7 @@ void main() {
     }
 
     await openDialog();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Keep session'));
     await tester.pumpAndSettle();
     expect(singleton.recoverySessions, hasLength(1));
 

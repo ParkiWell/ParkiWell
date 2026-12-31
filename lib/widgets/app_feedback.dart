@@ -161,10 +161,9 @@ EdgeInsets dialogTextInset(BuildContext context) => usesLargeText(context)
 /// Asks a question and returns the answer, or null when it is dismissed.
 ///
 /// The buttons are stacked at full width, so they are easy to hit and never
-/// wrap into a ragged row. [primary] comes first and is filled. Make it the
-/// safe answer when another one loses data: a destructive answer in [others]
-/// then sits last, apart from the rest. Pass a null [cancelLabel] when an
-/// answer already leaves everything as it is.
+/// wrap into a ragged row. [primary] comes first and is filled, so it never
+/// loses data. A destructive answer in [others] sits last, apart from the rest.
+/// Pass a null [cancelLabel] when an answer already leaves everything as it is.
 ///
 /// With large text the question fills the screen and scrolls as one page. The
 /// answers follow the message, so nobody meets them before the warning.
@@ -176,6 +175,7 @@ Future<T?> showChoiceDialog<T>(
   List<DialogChoice<T>> others = const [],
   String? cancelLabel = 'Cancel',
 }) {
+  assert(!primary.isDestructive, 'The filled answer has to be the safe one.');
   final fillsScreen = usesLargeText(context);
   final answers = _ChoiceButtons<T>(
     primary: primary,
@@ -300,12 +300,6 @@ class _ChoiceButtons<T> extends StatelessWidget {
         children: [
           const SizedBox(width: double.maxFinite),
           FilledButton(
-            style: primary.isDestructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
-                  )
-                : null,
             onPressed: () => answer(primary.value),
             child: Text(primary.label, textAlign: TextAlign.center),
           ),

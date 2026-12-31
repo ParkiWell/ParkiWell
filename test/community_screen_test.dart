@@ -532,7 +532,7 @@ void main() {
     await tapVisible(tester, find.text('Delete post'));
     expect(singleton.calls, ['load']);
 
-    await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete post'));
+    await tapVisible(tester, find.widgetWithText(TextButton, 'Delete post'));
     expect(singleton.calls.last, 'delete mine');
     expect(find.text('Words of mine'), findsNothing);
   });

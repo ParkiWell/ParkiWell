@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import 'community_feed_controller.dart';
@@ -13,13 +14,12 @@ Future<bool> _confirm(
   required String title,
   required String message,
   required String confirmLabel,
-  bool destructive = false,
 }) async =>
     await showChoiceDialog<bool>(
       context,
       title: title,
       message: message,
-      primary: DialogChoice(confirmLabel, true, isDestructive: destructive),
+      primary: DialogChoice(confirmLabel, true),
     ) ??
     false;
 
@@ -140,14 +140,14 @@ Future<bool> deleteComment(
   PostComment comment,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final confirmed = await _confirm(
+  final confirmed = await confirmDelete(
     context,
     title: 'Delete this comment?',
     message:
         'The comment will be permanently deleted for everyone. This cannot be '
         'undone.',
-    confirmLabel: 'Delete comment',
-    destructive: true,
+    keepLabel: 'Keep comment',
+    deleteLabel: 'Delete comment',
   );
   if (!confirmed) return false;
   final error = await feed.deleteComment(post, comment);
@@ -162,14 +162,14 @@ Future<void> deletePost(
   CommunityPost post,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final confirmed = await _confirm(
+  final confirmed = await confirmDelete(
     context,
     title: 'Delete this post?',
     message:
         'The post will be permanently deleted for everyone. This cannot be '
         'undone.',
-    confirmLabel: 'Delete post',
-    destructive: true,
+    keepLabel: 'Keep post',
+    deleteLabel: 'Delete post',
   );
   if (!confirmed) return;
   final error = await feed.delete(post);
