@@ -158,7 +158,8 @@ void main() {
       expect(find.textContaining('adds a separate record'), findsOneWidget);
       await tester.tap(choice('Skipped'));
       await tester.pumpAndSettle();
-      const reason = 'Every dose scheduled for this day is already recorded.';
+      const reason =
+          "You've already recorded all scheduled doses for this day.";
       expect(find.text(reason), findsOneWidget);
       await save(tester, 'Mark as skipped');
       expect(find.text(reason), findsOneWidget);
@@ -261,7 +262,7 @@ void main() {
 
       await openAt(tester, mark: 'Skipped');
       expect(
-        find.text('Every dose scheduled for this day is already recorded.'),
+        find.text("You've already recorded all scheduled doses for this day."),
         findsOneWidget,
       );
     });

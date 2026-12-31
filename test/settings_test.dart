@@ -756,7 +756,11 @@ void main() {
         find.text("Custom symptoms you haven't used in an entry"),
         findsOneWidget,
       );
-      for (final setting in ['Weekly goals', 'Focus areas', 'Profile photo']) {
+      for (final setting in [
+        'Weekly goals',
+        'Home screen order',
+        'Profile photo',
+      ]) {
         expect(find.text(setting), findsOneWidget);
       }
       expect(

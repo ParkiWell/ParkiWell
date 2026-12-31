@@ -88,7 +88,10 @@ void main() {
     await pumpSetup(tester);
 
     await tapText(tester, 'Get started');
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    expect(
+      find.text('What would you like to see first on Home?'),
+      findsOneWidget,
+    );
     await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
     await tapText(tester, TermsAgreement.text);
@@ -181,7 +184,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    expect(
+      find.text('What would you like to see first on Home?'),
+      findsOneWidget,
+    );
     ChoiceTile tile(String label) =>
         tester.widget(find.widgetWithText(ChoiceTile, label));
     expect(tile('Medications').selected, isTrue);
@@ -265,7 +271,7 @@ void main() {
       await pumpSetup(tester, size: size, textScale: scale, reduceMotion: true);
       expect(tester.takeException(), isNull, reason: 'welcome');
       for (final (action, next) in <(String, String)>[
-        ('Get started', 'What would you like to focus on?'),
+        ('Get started', 'What would you like to see first on Home?'),
         ('Continue', 'Your records stay on this device'),
       ]) {
         if (action == 'Continue') await tapText(tester, 'Movement');
@@ -326,9 +332,12 @@ void main() {
             textScale: scale,
             statusBar: size.width > 400 ? 59 : 20,
           );
-          await check('Welcome to ParkiWell', 'A little more support');
+          await check('Welcome to ParkiWell', 'Keep track of your medications');
           await tapText(tester, 'Get started');
-          await check('What would you like to focus on?', "We'll put it near");
+          await check(
+            'What would you like to see first on Home?',
+            'You can change this later',
+          );
           await tapText(tester, 'Skip for now');
           await check(
             'Your records stay on this device',

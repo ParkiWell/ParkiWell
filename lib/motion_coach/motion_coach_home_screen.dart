@@ -280,12 +280,12 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             const SizedBox(height: AppSpace.tight),
             Text(
               _showsRoutines
-                  ? 'Each routine combines several exercises, with rest breaks '
-                        'in between. Motion Coach follows your movements with '
-                        "the camera but doesn't record a video."
-                  : 'When you exercise with the camera, Motion Coach records a '
-                        'video on your device to create your report. The video '
-                        'is deleted when you close the report.',
+                  ? 'A routine has several exercises with rest breaks in '
+                        'between. Motion Coach follows your movements but '
+                        "doesn't record a video."
+                  : 'With the camera, Motion Coach records a video on your '
+                        'device for your report and deletes it when you close '
+                        'the report.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.tight),

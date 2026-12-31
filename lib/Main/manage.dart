@@ -466,7 +466,7 @@ class _ManageScreenState extends State<ManageScreen>
 
   Widget _summaryRow() => GroupedRow(
     title: 'Health summary',
-    subtitle: 'A report for you or your doctor',
+    subtitle: 'To share with your doctor or keep for yourself',
     onTap: () => _openPage(const HealthSummaryScreen()),
   );
 

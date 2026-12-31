@@ -353,8 +353,8 @@ void main() {
           before: ['Very Severe', 'Moderate', 'Very Severe', 'Moderate'],
         ).symptomFacts,
         containsAllInOrder([
-          'Most often rated mild and severe',
-          'In the 30 days before that: 4 entries, most often moderate and very '
+          'Most often rated mild or severe',
+          'In the 30 days before that: 4 entries, most often moderate or very '
               'severe',
         ]),
       );

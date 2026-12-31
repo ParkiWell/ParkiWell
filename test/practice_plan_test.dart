@@ -14,6 +14,7 @@ import 'package:parkiwell/services/practice_week.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/motion_coach_entry.dart';
 import 'package:parkiwell/widgets/practice_card.dart';
 import 'package:parkiwell/widgets/weekly_goal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,11 +107,8 @@ void main() {
   testWidgets('a new person starts with a named exercise', (tester) async {
     await pumpPlan(tester);
     expect(find.byType(SuggestedVideoCard), findsNothing);
-    expect(find.text('Start with: Arm raises'), findsOneWidget);
-    expect(
-      find.text('Guided exercises, with or without the camera.'),
-      findsOneWidget,
-    );
+    expect(find.text('Suggested exercise: Arm raises'), findsOneWidget);
+    expect(find.text(motionCoachIntro), findsOneWidget);
     expect(filled(tester), ['View exercise']);
 
     await tester.tap(coachButton());
@@ -214,10 +212,10 @@ void main() {
   ) async {
     await pumpPlan(tester);
     for (final need in [
-      'With or without camera feedback',
-      'Several exercises with the camera',
-      'Follow along at your own pace',
-      'Voice and speech practice',
+      'Practice with or without the camera',
+      'Follow several exercises with camera feedback',
+      'Seated and standing workouts',
+      'Voice exercises and speech lessons',
     ]) {
       expect(find.text(need), findsOneWidget);
     }

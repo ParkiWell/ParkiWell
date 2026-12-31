@@ -89,7 +89,7 @@ class RecoveryPlanView extends StatelessWidget {
                 delay: const Duration(milliseconds: 90),
               ),
               const SizedBox(height: AppSpace.s6),
-              const SectionHeading(title: 'Ways to practice'),
+              const SectionHeading(title: 'Exercises and videos'),
               const SizedBox(height: AppSpace.s1),
               _Ways(kinds: data.kinds),
             ],
@@ -153,7 +153,7 @@ class _Ways extends StatelessWidget {
             icon: PracticeKind.speech.icon,
             color: context.colors.speech,
             title: 'Speech videos',
-            subtitle: 'Voice and speech practice',
+            subtitle: 'Voice exercises and speech lessons',
             onTap: () => _open(context, const SpeechScreen()),
           )
         else ...[
@@ -163,7 +163,7 @@ class _Ways extends StatelessWidget {
             context,
             icon: PracticeKind.movement.icon,
             title: 'Movement videos',
-            subtitle: 'Follow along at your own pace',
+            subtitle: 'Seated and standing workouts',
             onTap: () => _open(context, const ExerciseScreen()),
           ),
           if (motionCoachAvailable) ...[
@@ -171,14 +171,14 @@ class _Ways extends StatelessWidget {
               context,
               icon: AppIcons.motionCoach,
               title: 'Motion Coach exercises',
-              subtitle: 'With or without camera feedback',
+              subtitle: 'Practice with or without the camera',
               onTap: () => openMotionCoach(context),
             ),
             _row(
               context,
               icon: AppIcons.routine,
               title: 'Motion Coach routines',
-              subtitle: 'Several exercises with the camera',
+              subtitle: 'Follow several exercises with camera feedback',
               onTap: () => openMotionCoach(context, showsRoutines: true),
             ),
           ],

@@ -74,8 +74,7 @@ class FirstSteps extends StatelessWidget {
               size: scaledIconSize(context, 24),
               color: context.colors.textSecondary,
             ),
-            title: focusQuestion,
-            subtitle: focusEffect,
+            title: chooseHomeOrder,
             onTap: () => unawaited(openHealthPriorities(context)),
           ),
         ],
@@ -129,32 +128,37 @@ enum _Step {
   };
 
   String get title => switch (this) {
-    medications => 'Start with your medications',
-    symptoms => 'Start with a symptom',
-    movement => 'Start with an exercise',
-    speech => 'Start with a speech video',
+    medications => 'Keep track of your doses',
+    symptoms => 'Keep track of your symptoms',
+    movement =>
+      motionCoachAvailable
+          ? 'Exercise with Motion Coach'
+          : 'Exercise with a video',
+    speech => 'Practice your speech',
   };
 
   /// What the card says about [action].
   String get intro => switch (this) {
-    medications => 'Add them to start tracking your daily doses.',
+    medications => 'Add your medications and the times you take them.',
     symptoms =>
-      "Note what you feel and when. Over time, you'll see how it changes.",
+      'Record your symptoms and how severe they are, then look back at how '
+          'they change.',
     movement =>
       motionCoachAvailable
-          ? 'Motion Coach counts your repetitions and gives you feedback.'
-          : 'Follow along with a video at your own pace.',
-    speech => 'Follow along with a guided session for your voice and speech.',
+          ? 'Motion Coach uses your camera to count repetitions and give you '
+                'feedback.'
+          : 'Choose from guided videos for strength, balance, and mobility.',
+    speech => 'Follow guided videos with voice and speech exercises.',
   };
 
   /// What the row says about [action].
   String get detail => switch (this) {
     medications => 'Track your daily doses',
-    symptoms => 'Keep a history of how you feel',
+    symptoms => 'See how your symptoms change over time',
     movement =>
       motionCoachAvailable
           ? 'Get feedback from Motion Coach'
-          : 'Follow along at your own pace',
+          : 'Strength, balance, and mobility',
     speech => 'Practice your voice and speech',
   };
 

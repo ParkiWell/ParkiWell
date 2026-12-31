@@ -206,7 +206,10 @@ void main() {
     final take = find.widgetWithText(ModernButton, 'Mark as taken');
     await tapAndRead(take);
     await tapAndRead(find.text('Keep one record'));
-    expect(find.textContaining('One record kept.'), findsOneWidget);
+    expect(
+      find.textContaining('is now linked to the scheduled'),
+      findsOneWidget,
+    );
     await waitInRealTime(tester, DoseRecorder.defaultSettle);
     await tester.pump(const Duration(seconds: 1));
     expect(take, findsNothing);

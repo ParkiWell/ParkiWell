@@ -124,8 +124,9 @@ class _BackupPageState extends State<BackupPage> {
         ]),
         Text('You can keep using ParkiWell without an account.'),
         Text(
-          'Before deleting your account, ParkiWell copies your online records '
-          'to this device. If that step fails, nothing is deleted.',
+          'ParkiWell will copy your online records to this device before '
+          "deleting your account. If any of them can't be copied, your account "
+          "won't be deleted.",
         ),
       ],
       keepLabel: 'Keep account',

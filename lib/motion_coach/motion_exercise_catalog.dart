@@ -19,13 +19,14 @@ enum MotionBodyArea {
 
 /// How much the camera can say about an exercise.
 enum MotionCameraFeedback {
-  compares('Counts repetitions and gives feedback'),
-  approximate('Counts repetitions, with limited feedback'),
+  compares(null),
+  approximate('Approximate results'),
   none('Practice without the camera');
 
   const MotionCameraFeedback(this.label);
 
-  final String label;
+  /// What is different from the usual feedback, for a list of exercises.
+  final String? label;
 }
 
 /// What an exercise needs besides the phone.
@@ -535,7 +536,8 @@ const seatedKneeExtensionExercise = MotionExerciseDefinition(
   comingBack: 'Lower your foot',
   viewNote: 'Shown from the side.',
   framing: 'Keep your head, knees, and both feet in view.',
-  setupHint: 'Angle the phone so both knees and feet stay visible.',
+  setupHint:
+      'Angle the phone so your feet stay in view when you straighten each knee.',
   minimumRecordingRepetitions: 4,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -576,7 +578,7 @@ const seatedToeLiftExercise = MotionExerciseDefinition(
   viewNote: 'Shown from the side. Face your phone.',
   framing: 'Keep your head, knees, and both feet in view, including your toes.',
   setupHint:
-      "Sit with both feet flat and place the phone so your toes and knees stay in view.",
+      'Sit with both feet flat, and place the phone so your toes stay in view when you lift them.',
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -598,8 +600,7 @@ const seatedUpperBodyTurnExercise = MotionExerciseDefinition(
   comingBack: 'Turn back to center',
   viewNote: 'The circle shows the turn from above.',
   framing: 'Keep your head, shoulders, and hips in view.',
-  setupHint:
-      "Sit facing the phone with both hips and shoulders in view. Keep your feet supported.",
+  setupHint: 'Sit facing the phone, and keep both feet flat on the floor.',
   minimumRecordingRepetitions: 4,
   maximumRecordingRepetitions: 6,
   posture: MotionExercisePosture.seated,
@@ -621,7 +622,7 @@ const seatedChestPressExercise = MotionExerciseDefinition(
   viewNote: 'Shown from the side.',
   framing: 'Keep your head, upper body, and both hands in view.',
   setupHint:
-      "Angle the phone slightly so both elbows and hands stay in view as you reach.",
+      'Angle the phone slightly so both elbows and hands stay in view as you push forward.',
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.seated,
@@ -662,7 +663,7 @@ const supportedShallowKneeBendExercise = MotionExerciseDefinition(
   viewNote: 'Shown from the side. Face your phone.',
   framing: 'Keep your head, knees, and both feet in view.',
   setupHint:
-      "Keep both legs and feet in view. Position your support so it doesn't block the camera's view.",
+      "Place your support where it doesn't block the camera's view of your legs.",
   minimumRecordingRepetitions: 3,
   maximumRecordingRepetitions: 5,
   posture: MotionExercisePosture.standing,

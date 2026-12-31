@@ -80,7 +80,7 @@ void main() {
   List<String> rowOf(int index) => store.log[index].sublist(1);
 
   testWidgets('the form says that a rating follows the choice', (tester) async {
-    final help = find.text('Choose one or more. You can rate each one next.');
+    final help = find.text('Select one or more symptoms.');
     await open(tester, const EditLogScreen());
     expect(help, findsOneWidget);
     final top = tester.getTopLeft(find.text('Tremor')).dy;
@@ -115,7 +115,7 @@ void main() {
       await tester.tap(tile(symptom));
       await tester.pumpAndSettle();
     }
-    expect(find.text('How severe was each symptom?'), findsOneWidget);
+    expect(find.text('How severe were your symptoms?'), findsOneWidget);
     await tester.ensureVisible(find.text('Mild'));
     await tester.pump(kTouchSettle);
     await tester.tap(find.text('Mild'));
@@ -297,9 +297,9 @@ void main() {
     await tester.tap(find.text('Severe'));
     await tester.pumpAndSettle();
     await tester.pump(kTouchSettle);
-    await tester.ensureVisible(find.text('Another time'));
+    await tester.ensureVisible(find.text('Earlier'));
     await tester.pump();
-    await tester.tap(find.text('Another time'));
+    await tester.tap(find.text('Earlier'));
     await tester.pumpAndSettle();
     final later = DateTime.now().add(const Duration(minutes: 20));
     tester
@@ -317,9 +317,9 @@ void main() {
     await tester.tap(find.text('Mild'));
     await tester.pumpAndSettle();
     await tester.pump(kTouchSettle);
-    await tester.ensureVisible(find.text('Another time'));
+    await tester.ensureVisible(find.text('Earlier'));
     await tester.pump();
-    await tester.tap(find.text('Another time'));
+    await tester.tap(find.text('Earlier'));
     await tester.pumpAndSettle();
     await tester.pump(kTouchSettle);
     await tester.ensureVisible(find.text('Yesterday'));
@@ -352,9 +352,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pump(kTouchSettle);
       }
-      await tester.ensureVisible(find.text('Another time'));
+      final otherTime = find.text(
+        form.entryId == null ? 'Earlier' : 'Another time',
+      );
+      await tester.ensureVisible(otherTime);
       await tester.pump();
-      await tester.tap(find.text('Another time'));
+      await tester.tap(otherTime);
       await tester.pumpAndSettle();
       await tester.pump(kTouchSettle);
       return tester.widget<MomentPicker>(find.byType(MomentPicker)).value;
@@ -422,9 +425,9 @@ void main() {
     await tester.tap(find.text('Mild'));
     await tester.pumpAndSettle();
     await tester.pump(kTouchSettle);
-    await tester.ensureVisible(find.text('Another time'));
+    await tester.ensureVisible(find.text('Earlier'));
     await tester.pump();
-    await tester.tap(find.text('Another time'));
+    await tester.tap(find.text('Earlier'));
     await tester.pumpAndSettle();
     expect(
       muchLater()
@@ -640,7 +643,7 @@ void main() {
         isButton: true,
         isChecked: true,
         isInMutuallyExclusiveGroup: true,
-        hint: 'Noticeable, with little effect on daily activities',
+        hint: 'Noticeable, but has little effect on daily activities',
       ),
     );
     expect(

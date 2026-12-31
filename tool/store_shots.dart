@@ -128,7 +128,7 @@ Future<void> _health() async {
 
 Future<void> _practice() async {
   _store.openView(TabView.practicePlan);
-  await _see(find.text('Ways to practice'));
+  await _see(find.text('Exercises and videos'));
   await _shot('practice');
 }
 

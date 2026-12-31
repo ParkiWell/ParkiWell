@@ -260,7 +260,7 @@ class SymptomTrend {
   static const int _fewestRated = 3;
 
   /// The most frequent level of [entries], which are all of one symptom. Two
-  /// levels with the same count are both named, as in "mild and moderate".
+  /// levels with the same count are both named, as in "mild or moderate".
   ///
   /// Null with fewer than [_fewestRated] levels, when more than two share the
   /// first place, and for notes, which are about different things.
@@ -280,7 +280,7 @@ class SymptomTrend {
       for (final level in SeverityLevel.values)
         if (counts[level] == most) level.phrase,
     ];
-    return leading.length > 2 ? null : leading.join(' and ');
+    return leading.length > 2 ? null : leading.join(' or ');
   }
 
   /// The shortest range that holds an entry, so the chart does not open on

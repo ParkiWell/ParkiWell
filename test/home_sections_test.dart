@@ -18,7 +18,7 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/navbar.dart';
-import 'package:parkiwell/profile/care_focus_view.dart' show focusQuestion;
+import 'package:parkiwell/profile/care_focus_view.dart' show chooseHomeOrder;
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/medication_reminder_service.dart';
@@ -260,9 +260,9 @@ void main() {
         findsOneWidget,
         reason: reason,
       );
-      // The question is only for someone who has not answered it.
+      // The row is only for someone who has not chosen yet.
       expect(
-        find.text(focusQuestion),
+        find.text(chooseHomeOrder),
         choice.first == null ? findsOneWidget : findsNothing,
       );
     }
@@ -767,8 +767,11 @@ void main() {
       seedUsedBefore();
       unawaited(focus.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose your focus'), findsOneWidget);
-      expect(find.text('What would you like to focus on?'), findsOneWidget);
+      expect(find.text('Set up Home'), findsOneWidget);
+      expect(
+        find.text('What would you like to see first on Home?'),
+        findsOneWidget,
+      );
 
       // One notice at a time, and the blocked reminders come first.
       reminders.status.value = const ReminderStatus(
@@ -777,10 +780,10 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(StatusCard), findsOneWidget);
-      expect(find.text('Choose your focus'), findsNothing);
+      expect(find.text('Set up Home'), findsNothing);
       reminders.status.value = null;
       await tester.pump();
-      expect(find.text('Choose your focus'), findsOneWidget);
+      expect(find.text('Set up Home'), findsOneWidget);
 
       await tester.tap(find.text('Dismiss'));
       await tester.pump();
@@ -811,7 +814,7 @@ void main() {
     testWidgets('does not ask a person without records', (tester) async {
       unawaited(CareFocusStore.shared.setAsksAgain(true));
       await home.pump(tester);
-      expect(find.text('Choose your focus'), findsNothing);
+      expect(find.text('Set up Home'), findsNothing);
       expect(find.text('Add a medication'), findsOneWidget);
     });
   });

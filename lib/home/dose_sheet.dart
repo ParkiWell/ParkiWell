@@ -323,11 +323,8 @@ class _DoseSheetState extends State<_DoseSheet> {
         MedicationSchedule.read(
           MedicationRow(store.schedule[index]),
         ).planned(at, _dose.slot);
-    if (!staysInList) return 'Removes this dose from your history.';
-    final state = DateUtils.isSameDay(at, widget.now)
-        ? 'Not recorded yet'
-        : 'Not recorded';
-    return 'This dose will show as "$state" again.';
+    if (!staysInList) return 'This will remove the dose from your history.';
+    return 'This will mark the scheduled dose as unrecorded.';
   }
 
   List<Widget> _answers(BuildContext context) {

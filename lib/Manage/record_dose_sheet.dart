@@ -334,7 +334,7 @@ class _RecordDoseState extends State<_RecordDose> {
           'scheduled for ${clockTime(context, slot)}.';
     }
     if (doses.isPlanned) {
-      return 'Every dose scheduled for this day is already recorded.';
+      return "You've already recorded all scheduled doses for this day.";
     }
     if (!_isToday) return 'No dose was scheduled on this day.';
     final later = laterDose(
@@ -530,7 +530,9 @@ class _RecordDoseState extends State<_RecordDose> {
               onChanged: set,
             )
           : WhenField(
-              suggestion: planned == null ? 'Now' : clockTime(context, planned),
+              suggestion: planned == null
+                  ? WhenField.now
+                  : clockTime(context, planned),
               value: _time,
               startAt: () => planned ?? roundedTime(widget.readClock()),
               showsDay: false,

@@ -624,7 +624,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
             children: [
               GroupedRow(
                 title: 'Reminder settings',
-                subtitle: 'For all your medications',
+                subtitle: 'Applies to all your medications',
                 onTap: () {
                   HapticUtils.lightImpact();
                   openSettingsPage<void>(context, const RemindersPage());
@@ -712,7 +712,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         if (_kind == _Kind.asNeeded) ...[
           const SizedBox(height: AppSpace.s2),
           Text(
-            'No set time. Record a dose whenever you take it.',
+            'This medication has no set times. Record a dose whenever you take '
+            'it.',
             style: textTheme.bodyMedium,
           ),
         ],

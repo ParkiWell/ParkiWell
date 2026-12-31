@@ -20,6 +20,11 @@ const List<String> commonSymptoms = [
   'Pain',
 ];
 
+/// The [name] of a symptom inside a sentence. A name that the person wrote keeps
+/// their spelling.
+String symptomInSentence(String name) =>
+    commonSymptoms.contains(name) ? name.toLowerCase() : name;
+
 /// Splits saved text back into a symptom and a note. Text that does not
 /// start with a common symptom or one the person added is all note.
 ///

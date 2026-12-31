@@ -46,7 +46,7 @@ void main() {
 
     await see(find.text('Get started'), seconds: 20);
     await tap('Get started');
-    await see(find.text('What would you like to focus on?'));
+    await see(find.text('What would you like to see first on Home?'));
     await tap('Movement');
     await tap('Continue');
     // A build with an account service offers both ways to finish.

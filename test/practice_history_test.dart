@@ -445,7 +445,7 @@ void main() {
       await openLog(tester);
       await tapText(tester, 'Other physical activity');
       await tapText(tester, 'Walk');
-      await tapText(tester, 'Another time');
+      await tapText(tester, 'Earlier');
       await tester.pump(kTouchSettle);
       await tapText(tester, 'Yesterday');
       await tapText(tester, '1 hour earlier');
@@ -506,7 +506,7 @@ void main() {
           tester.getSemantics(find.text('When')),
           isSemantics(label: 'When', isHeader: true),
         );
-        await tapText(tester, 'Another time');
+        await tapText(tester, 'Earlier');
         for (final label in ['Yesterday', '5 minutes earlier']) {
           await tester.ensureVisible(find.bySemanticsLabel(label).first);
           await tester.pumpAndSettle();

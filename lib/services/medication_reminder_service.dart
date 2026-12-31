@@ -390,8 +390,8 @@ class MedicationReminderService {
         ? '${reminder.names.single} is on your schedule'
         // Commas alone, because a name can contain "and" itself.
         : 'On your schedule: ${reminder.names.join(', ')}';
-    return '$what. Open ParkiWell to record ${isOne ? 'it' : 'them'} or to '
-        'check if you already did.';
+    return '$what. Open ParkiWell to record your ${isOne ? 'dose' : 'doses'} or '
+        "check whether ${isOne ? "it's" : "they're"} already recorded.";
   }
 
   /// Sets the reminders again if something they depend on has changed since

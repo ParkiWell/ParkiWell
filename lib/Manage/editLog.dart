@@ -144,7 +144,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
       _chosen.isNotEmpty &&
       (!_chosen.containsKey(_noSymptom) || _note.text.trim().isNotEmpty);
 
-  /// Where "Another time" starts.
+  /// Where the wheel for another time starts.
   DateTime _startOfOtherTime() {
     if (_original?.at case final at?) return at;
     final now = widget.readClock();
@@ -487,8 +487,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
         context,
         title: 'Change $all symptoms?',
         message:
-            '$name was logged together with '
-            '${joinWords([for (final entry in together) entry.title])}.',
+            'You recorded ${joinWords([symptomInSentence(name), for (final entry in together) symptomInSentence(entry.title)])} in the same entry.',
         primary: DialogChoice('Change $all', true),
         others: [DialogChoice('Only $name', false)],
         cancelLabel: 'Keep editing',
@@ -739,7 +738,9 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
             label: 'When',
             isGroup: true,
             child: WhenField(
-              suggestion: _original == null ? 'Now' : _storedTimeLabel(context),
+              suggestion: _original == null
+                  ? WhenField.now
+                  : _storedTimeLabel(context),
               value: _chosenTime,
               startAt: _startOfOtherTime,
               onChanged: (time) => setState(() => _chosenTime = time),
@@ -781,11 +782,11 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     final error = _symptomError;
     return LabeledField(
       key: _symptomKey,
-      label: _isEditing ? 'Symptom' : 'What did you notice?',
+      label: _isEditing ? 'Symptom' : 'Which symptoms did you experience?',
       // With large text it would push the symptoms down.
       help: _isEditing || _isFolded || usesLargeText(context)
           ? null
-          : 'Choose one or more. You can rate each one next.',
+          : 'Select one or more symptoms.',
       isGroup: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -876,13 +877,14 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     return LabeledField(
       key: _severityKey,
       label: hasSeveral
-          ? 'How severe was each symptom?'
+          ? 'How severe were your symptoms?'
           : _questionFor(_chosen.keys.single) ?? 'How severe was it?',
       // With large text it would push the levels off the screen.
       help: usesLargeText(context)
           ? null
-          : 'Choose the rating that best describes your experience, or leave '
-                'it unrated.',
+          : hasSeveral
+          ? 'You can rate each symptom or leave it unrated.'
+          : 'You can also leave it unrated.',
       isGroup: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

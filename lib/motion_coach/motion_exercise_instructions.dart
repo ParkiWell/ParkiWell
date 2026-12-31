@@ -140,7 +140,7 @@ class _MotionListenButtonState extends State<MotionListenButton> {
 
   @override
   Widget build(BuildContext context) => TextActionButton(
-    text: _isSpeaking ? 'Stop reading' : 'Listen to the instructions',
+    text: _isSpeaking ? 'Stop reading' : 'Read aloud',
     icon: _isSpeaking ? AppIcons.soundOff : AppIcons.sound,
     isInline: true,
     onPressed: _isSpeaking ? _stop : () => unawaited(_speak()),

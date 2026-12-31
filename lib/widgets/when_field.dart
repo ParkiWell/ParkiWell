@@ -17,7 +17,7 @@ const String futureTimeError =
 
 /// When something happened: the likely time with one tap, or another one.
 ///
-/// "Another time" opens the wheel at once, in its place on the page, and what it
+/// The other choice opens the wheel at once, in its place on the page, and what it
 /// shows is the answer. The button that saves the record is therefore the only
 /// confirmation.
 class WhenField extends StatefulWidget {
@@ -31,7 +31,9 @@ class WhenField extends StatefulWidget {
     this.readClock = DateTime.now,
   });
 
-  /// The likely time in words, such as "Now" or "8:00 AM".
+  static const String now = 'Now';
+
+  /// The likely time in words, such as [now] or "8:00 AM".
   final String suggestion;
 
   /// The other time that the person set. Null while [suggestion] is chosen.
@@ -62,7 +64,12 @@ class _WhenFieldState extends State<WhenField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SegmentedTabs(
-          labels: [widget.suggestion, 'Another time'],
+          // A dose can also be taken after its scheduled time, so only the
+          // present moment has nothing but earlier times beside it.
+          labels: [
+            widget.suggestion,
+            widget.suggestion == WhenField.now ? 'Earlier' : 'Another time',
+          ],
           index: value == null ? 0 : 1,
           isAnswer: true,
           onChanged: (index) {

@@ -51,26 +51,29 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
-    expect(find.text('Other areas of interest (optional)'), findsNothing);
+    expect(
+      find.text('What would you like to see first on Home?'),
+      findsOneWidget,
+    );
+    expect(find.text('Other priorities'), findsNothing);
 
     await choose(tester, 'Speech');
     expect(store.first, CareFocus.speech);
     expect(store.selected, {CareFocus.speech});
 
     // The three other areas follow, without an order.
-    expect(find.text('Other areas of interest (optional)'), findsOneWidget);
+    expect(find.text('Other priorities'), findsOneWidget);
     await tester.tap(find.text('Medications').last);
     await tester.pumpAndSettle();
     expect(store.first, CareFocus.speech);
     expect(store.selected, {CareFocus.speech, CareFocus.medications});
     expect(
       describePriorities(store.priorities),
-      'Mainly speech, also medications',
+      'Speech first, then medications',
     );
   });
 
-  test('the message names every tab that is different', () {
+  test('the message says what comes first on Home', () {
     const none = Priorities.none;
     Priorities of(CareFocus first, [Set<CareFocus> others = const {}]) =>
         Priorities(chosen: {first, ...others}, first: first);
@@ -81,43 +84,13 @@ void main() {
       CareFocus.speech,
     );
     for (final (before, now, message) in [
-      (
-        none,
-        of(speech),
-        'Your focus is now speech. Home and Practice have changed to match.',
-      ),
-      (
-        none,
-        of(symptoms),
-        'Your focus is now symptoms. Home and Health have changed to match.',
-      ),
-      (
-        none,
-        of(medications),
-        'Your focus is now medications. Home has changed to match.',
-      ),
-      // Health and Practice go back to their usual start.
-      (
-        of(speech),
-        of(symptoms),
-        'Your focus is now symptoms. Home, Health, and Practice have changed '
-            'to match.',
-      ),
-      (
-        of(speech),
-        none,
-        'Your focus is cleared. Home and Practice have changed to match.',
-      ),
-      (
-        of(movement),
-        of(movement, {symptoms}),
-        'Your focus is saved. Home has changed to match.',
-      ),
-      (
-        of(medications),
-        of(medications, {speech}),
-        'Your focus is saved. Home and Practice have changed to match.',
-      ),
+      (none, of(speech), 'Speech will appear near the top of Home.'),
+      (none, of(symptoms), 'Symptoms will appear near the top of Home.'),
+      (none, of(medications), 'Medications will appear near the top of Home.'),
+      (of(speech), of(symptoms), 'Symptoms will appear near the top of Home.'),
+      (of(speech), none, 'Home is back in its standard order.'),
+      (of(movement), of(movement, {symptoms}), 'Preferences saved.'),
+      (of(medications), of(medications, {speech}), 'Preferences saved.'),
       (of(speech), of(speech), null),
       (none, none, null),
     ]) {
@@ -174,19 +147,19 @@ void main() {
     expect(store.first, CareFocus.movement);
     expect(store.selected, {CareFocus.movement, CareFocus.symptoms});
 
-    await choose(tester, 'Clear my choices');
+    await choose(tester, 'Use the standard order');
     expect(store.first, isNull);
     expect(store.selected, isEmpty);
-    expect(find.text('Clear my choices'), findsNothing);
+    expect(find.text('Use the standard order'), findsNothing);
     await choose(tester, 'Done');
-    expect(find.textContaining('Your focus is cleared.'), findsOneWidget);
+    expect(find.text('Home is back in its standard order.'), findsOneWidget);
   });
 
   testWidgets('several stored areas without a first one stay chosen', (
     tester,
   ) async {
     await store.save({CareFocus.speech, CareFocus.symptoms});
-    expect(describePriorities(store.priorities), 'Choose what to focus on');
+    expect(describePriorities(store.priorities), 'Choose what to see first');
     await open(tester);
     await tester.tap(find.text('Symptoms').first);
     await tester.pumpAndSettle();

@@ -223,7 +223,7 @@ void main() {
         ),
         (
           const EditLogScreen(initialSymptom: 'Tremor'),
-          ['Another time', 'Very severe'],
+          ['Earlier', 'Very severe'],
           find.widgetWithText(ModernButton, 'Save symptom'),
         ),
         (

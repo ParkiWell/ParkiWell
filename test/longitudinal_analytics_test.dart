@@ -50,9 +50,9 @@ void main() {
     expect(result.comparison!.symptom, 'Tremor');
     expect(
       result.summary,
-      'Tremor had an average severity of 2.0 in the 4 hours after a dose you '
-      'recorded as taken and 4.0 at other times on days with a dose you '
-      'recorded as taken. On this scale, 1 is very mild and 5 is very severe.',
+      'On days when you recorded a dose as taken, the average severity of '
+      'tremor was 2.0 in the 4 hours after a dose and 4.0 at other times. The '
+      'scale runs from 1 (very mild) to 5 (very severe).',
     );
     expect(result.sample, 'Based on 12 entries.');
   });

@@ -314,6 +314,8 @@ String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
 
 /// What the chosen file has, and what restoring it does.
 class _Contents extends StatelessWidget {
+  static const String _goals = 'Weekly goals';
+
   const _Contents(this.preview, {required this.onChoose});
 
   final RestorePreview preview;
@@ -388,9 +390,7 @@ class _Contents extends StatelessWidget {
         weeklyPhysicalGoal: final movement?,
         weeklySpeechGoal: final speech?,
       ) when plan.usesGoals)
-        'Weekly goals':
-            '${describeGoals(movement: movement, speech: speech)}\n'
-            'These will replace the goals on this device.',
+        _goals: describeGoals(movement: movement, speech: speech),
       if (plan.customSymptoms.isNotEmpty)
         'Custom symptoms': plan.customSymptoms.join(', '),
     };
@@ -443,9 +443,10 @@ class _Contents extends StatelessWidget {
                   'from the file.',
                 ),
               if (plan.changesAnything)
-                const SettingsText(
-                  'Records from this backup will be added to this device. '
-                  "Existing records won't change.",
+                SettingsText(
+                  'Restoring this backup adds its records without replacing '
+                  'the ones already on your device.'
+                  '${preferences.containsKey(_goals) ? ' Your weekly goals will be replaced with the goals in the backup.' : ''}',
                 ),
             ],
           ),
@@ -486,9 +487,10 @@ class _Contents extends StatelessWidget {
                     'doses, and in your reminders if those are on. Turn off '
                     'any that are out of date.',
               if (plan.addedRecords > 0)
-                "Records you've deleted since the export will be added again"
+                "If you've deleted records since this file was exported, "
+                    "they'll be added again"
                     '${plan.counts[RecordKind.motion]!.deleted > 0 ? ', except Motion Coach results you deleted from your account' : ''}. '
-                    'You can delete them one at a time, but not all at once.',
+                    "You'd need to delete them again one at a time.",
               "Your app settings won't change.",
               if (!isGuest)
                 preview.isComparedWithAccount
@@ -529,11 +531,14 @@ class _Result extends StatelessWidget {
       tone: StatusTone.done,
       isLive: true,
       lines: [
-        added.isEmpty
-            ? 'The other details from the file were restored.'
-            : '${sentence(joinWords(added))} '
-                  '${plan.addedRecords == 1 ? 'was' : 'were'} added to this '
-                  'device.',
+        if (added.isEmpty)
+          'The other details from the file were restored.'
+        else if (added.length > 2) ...[
+          'Added to this device:',
+          ...added,
+        ] else
+          '${sentence(joinWords(added))} '
+              '${plan.addedRecords == 1 ? 'was' : 'were'} added to this device.',
         if (leftOut > 0)
           '${counted(leftOut, 'medication')} '
               '${leftOut == 1 ? 'was' : 'were'} left out.',

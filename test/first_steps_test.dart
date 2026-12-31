@@ -63,7 +63,7 @@ void main() {
       for (final other in actions.values.take(3)) {
         expect(find.text(other), findsOneWidget, reason: '$focus: $other');
       }
-      expect(find.text('What would you like to focus on?'), findsNothing);
+      expect(find.text('Choose what to see first on Home'), findsNothing);
       await open(tester, action);
     }
   });
@@ -85,7 +85,7 @@ void main() {
 
   testWidgets('a focus that is chosen later leads at once', (tester) async {
     await home.pump(tester, size: usualPhone);
-    await tester.tap(find.text('What would you like to focus on?'));
+    await tester.tap(find.text('Choose what to see first on Home'));
     await tester.pumpAndSettle();
     expect(find.byType(HealthPrioritiesPage), findsOneWidget);
     await tester.tap(find.text('Speech'));

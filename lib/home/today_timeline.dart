@@ -585,7 +585,7 @@ class _EmptyDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    'Your daily activity will appear here as you use ParkiWell.',
+    'Nothing recorded yet today.',
     style: Theme.of(context).textTheme.bodyMedium,
   );
 }

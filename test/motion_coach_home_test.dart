@@ -193,12 +193,10 @@ void main() {
     expect(top('Marching'), lessThan(top('Feet')));
     expect(top('Feet'), lessThan(top('Toe lifts')));
     expect(find.text('Leg curls'), findsNothing);
-    // One row says how much there is to do and what the camera can do.
+    // One row says how much there is to do, and what is different from the usual
+    // feedback of the camera.
     expect(findFacts(['3 to 5 repetitions']), findsNWidgets(3));
-    expect(
-      find.text('Counts repetitions and gives feedback'),
-      findsNWidgets(3),
-    );
+    expect(find.text('Approximate results'), findsWidgets);
     expect(find.text('Practice without the camera'), findsOneWidget);
 
     // A list ignores touches for a moment after it appears.
@@ -237,7 +235,7 @@ void main() {
         'Lift one knee toward hip height.',
         'Lower your foot to the floor, then lift the other knee.',
         'Each knee lift counts as one repetition.',
-        'Listen to the instructions',
+        'Read aloud',
         'Stay safe',
         'Stop if you feel pain, dizziness, or shortness of breath.',
         'Set up',
@@ -310,7 +308,7 @@ void main() {
       size: const Size(402, 1400),
     );
     expect(speaker.spoken, isEmpty);
-    await tester.tap(find.text('Listen to the instructions'));
+    await tester.tap(find.text('Read aloud'));
     await tester.pump();
     expect(speaker.spoken, <String>[
       'Sit facing your phone with your arms relaxed by your sides. Raise both '
@@ -319,7 +317,7 @@ void main() {
     ]);
     expect(find.text('Stop reading'), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
-    expect(find.text('Listen to the instructions'), findsOneWidget);
+    expect(find.text('Read aloud'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     expect(speaker.disposed, isTrue);
   });
