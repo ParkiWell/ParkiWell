@@ -619,6 +619,33 @@ void main() {
     expect(find.textContaining('are recorded'), findsNothing);
   });
 
+  testWidgets('the first day of a medication gives no total', (tester) async {
+    home.now = DateTime(2026, 12, 23, 17);
+    home.store.schedule.add(
+      MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '08:00,14:00,20:00',
+        startsAt: DateTime(2026, 12, 23, 14),
+      ),
+    );
+    home.store.scheduleIDs.add('m1');
+    home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 14));
+    home.choose({CareFocus.medications}, first: CareFocus.medications);
+    await home.pump(tester);
+    expect(home.inCard(find.text('1 dose recorded today')), findsOneWidget);
+    expect(find.textContaining('1 of 2'), findsNothing);
+
+    home.now = DateTime(2026, 12, 24, 10);
+    home.addDose('m1', 'Levodopa', DateTime(2026, 12, 24, 8));
+    await home.pump(tester);
+    expect(
+      home.inCard(find.text('1 of 3 doses recorded today')),
+      findsOneWidget,
+    );
+  });
+
   group('with large text', () {
     for (final size in const [smallPhone, Size(375, 667)]) {
       testWidgets('both answers are in the first view on $size', (

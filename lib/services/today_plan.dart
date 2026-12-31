@@ -286,7 +286,15 @@ class NextDoseToday extends MedicationSlot {
   final int recorded;
   final int total;
 
-  const NextDoseToday(this.next, {required this.recorded, required this.total});
+  /// See [TodayPlan.unlisted].
+  final bool isPartial;
+
+  const NextDoseToday(
+    this.next, {
+    required this.recorded,
+    required this.total,
+    required this.isPartial,
+  });
 }
 
 /// Today has a scheduled dose, and every dose that the app lists has a record.
@@ -545,6 +553,7 @@ class TodayPlan {
               moment,
               recorded: recorded.length,
               total: doses.length,
+              isPartial: unlisted.isNotEmpty,
             );
     }
     if (!hasMedications) return NoMedications(hasInactive: hasInactive);

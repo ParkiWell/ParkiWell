@@ -96,6 +96,15 @@ String laterDoseTime(BuildContext context, LaterDose dose, DateTime now) {
   return dose.hasTime ? '$day at ${clockTime(context, dose.at)}' : day;
 }
 
+/// "1 of 2 doses recorded". On the day that a medication was added, the app does
+/// not ask for the times that had passed, so a total would look too small there.
+String? recordedOfDay(int recorded, int total, {required bool isPartial}) =>
+    !isPartial
+    ? '$recorded of ${counted(total, 'dose')} recorded'
+    : recorded == 0
+    ? null
+    : '${counted(recorded, 'dose')} recorded';
+
 /// Stands where every listed dose has a record. [isPartial] is for a day with a
 /// dose that the app does not list, see `TodayPlan.unlisted`.
 String completeDayLabel({required bool isPartial}) => isPartial
