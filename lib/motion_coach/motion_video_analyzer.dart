@@ -24,8 +24,8 @@ enum MotionVideoFailure {
   noVideoTrack('This file has no video. Choose another file.'),
   tooShort('This video is too short. Choose one that is at least 3 seconds.'),
   noPersonFound(
-    'No person was found in the video. Choose one that shows your whole body '
-    'in good light.',
+    "Motion Coach couldn't detect anyone in this video. Choose one that shows "
+    'your whole body in good light.',
   ),
   cancelled('The video analysis was canceled.'),
   modelFailed('The video analysis did not finish. Try again.');

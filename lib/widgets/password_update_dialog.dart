@@ -68,7 +68,7 @@ class _PasswordUpdateDialogState extends State<_PasswordUpdateDialog> {
       setState(() {
         _passwordError = tooShort ? 'Use at least 8 characters.' : null;
         _confirmationError = different
-            ? 'The passwords do not match. Type the new password again.'
+            ? "The passwords don't match. Type the new password again."
             : null;
       });
       return;
