@@ -353,13 +353,26 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     // filled only while nothing above it asks for something.
     final isCalm = slot is! DosesWaiting && notice == null;
     final lead = _lead(layout, isCalm: isCalm);
+    // The card of the first choice already has the goal of this week.
+    final goalAbove = switch (plan.priorities.first) {
+      CareFocus.movement when lead != null && plan.week.movementGoal > 0 =>
+        CareFocus.movement,
+      CareFocus.speech when lead != null && plan.week.speechGoal > 0 =>
+        CareFocus.speech,
+      _ => null,
+    };
     const gap = SizedBox(height: AppSpace.s4);
     const section = SizedBox(height: AppSpace.section);
+    final medications = Reveal(child: _medications(plan, slot, now, cardLimit));
+    // Doses come first for everyone who has any. Without a medication, the
+    // offer to add one follows what the person chose to see first.
+    final onlyOffers =
+        !plan.hasMedications && layout.lead != HomeLead.medications;
 
     return [
       const TabTitle('Today'),
       const SizedBox(height: AppSpace.s2),
-      Reveal(child: _medications(plan, slot, now, cardLimit)),
+      if (!onlyOffers) medications,
       if (layout.lead == HomeLead.medications && plan.hasMedications) ...[
         gap,
         KeepsHeight(
@@ -367,11 +380,12 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
           child: MedicationRows(later: [...plan.laterDosesAt(now)]),
         ),
       ],
-      if (notice != null) ...[gap, HomeNoticeCard(notice)],
+      if (notice != null) ...[if (!onlyOffers) gap, HomeNoticeCard(notice)],
       if (lead != null) ...[
-        layout.lead == HomeLead.symptoms
-            ? const SizedBox(height: AppSpace.s6)
-            : gap,
+        if (!onlyOffers || notice != null)
+          layout.lead == HomeLead.symptoms
+              ? const SizedBox(height: AppSpace.s6)
+              : gap,
         lead,
       ],
       gap,
@@ -380,6 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         gap,
         _motionCoach(isFilled: false),
       ],
+      if (onlyOffers) ...[gap, medications],
       section,
       Reveal(
         delay: const Duration(milliseconds: 90),
@@ -418,7 +433,10 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         KeepsHeight(
           isOn: _keepsHeight,
           child: WeekRows(
-            areas: layout.weekRows,
+            areas: [
+              for (final area in layout.weekRows)
+                if (area != goalAbove) area,
+            ],
             plan: plan,
             symptoms: _data.symptomsThisWeek,
             now: now,
@@ -534,7 +552,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     final goal = isSpeech ? week.speechGoal : week.movementGoal;
     if (goal == 0) return null;
     return WeeklyGoalProgress(
-      label: 'Weekly goal',
+      label: '${isSpeech ? 'Speech' : 'Movement'} this week',
       done: isSpeech ? week.speechDone : week.movementDone,
       goal: goal,
       color: isSpeech ? context.colors.speech : context.colors.movement,
