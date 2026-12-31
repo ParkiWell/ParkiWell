@@ -221,8 +221,8 @@ String? suggestionOf(MotionSessionRecord record) =>
   ),
 };
 
-/// What the camera has to see for [exercise], such as "your head, hips, and
-/// both hands". It fits "Keep ... in view."
+/// What the camera has to see for [exercise], such as "your head, upper body,
+/// and both hands". It fits "Keep ... in view."
 String partsInView(MotionExerciseDefinition exercise) {
   final Set<MotionBodyPart> parts = _neededParts(exercise);
   return parts.contains(MotionBodyPart.feet)
@@ -230,7 +230,7 @@ String partsInView(MotionExerciseDefinition exercise) {
       : parts.contains(MotionBodyPart.knees)
       ? 'your head, hips, and both knees'
       : parts.contains(MotionBodyPart.hands)
-      ? 'your head, hips, and both hands'
+      ? 'your head, upper body, and both hands'
       : 'your head, shoulders, and hips';
 }
 
@@ -249,6 +249,21 @@ Set<MotionBodyPart> _neededParts(MotionExerciseDefinition exercise) =>
     <MotionBodyPart>{
       for (final int index in framingLandmarksFor(exercise.engineSpec))
         MotionBodyPart.ofLandmark(index),
+    };
+
+/// Calculated for the front cameras of common phones: raised arms fit into the
+/// picture from about 2.1 meters, and beyond about 2.7 meters the coach asks to
+/// come closer.
+const String _phoneDistance = 'about 8 feet (2.5 meters) away';
+
+/// Where to put the phone for [exercise]. The parts that have to be in view
+/// follow in a sentence of their own.
+String phonePlace(MotionExerciseDefinition exercise) =>
+    switch (exercise.bodyArea) {
+      MotionBodyArea.arms || MotionBodyArea.upperBody =>
+        'Place your phone $_phoneDistance, at about chest height.',
+      MotionBodyArea.legs => 'Place your phone $_phoneDistance.',
+      MotionBodyArea.feet => 'Place your phone low, near the floor.',
     };
 
 /// What to prepare for a routine of [exercises]: what it takes, and what the
@@ -281,10 +296,11 @@ String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
       : 'head and $lowest';
   return includesStanding
       ? 'This routine includes standing. Use $equipment with space around it, '
-            'and keep a hand near it when you stand. Keep your $view in view.'
-      : 'You stay seated for this routine. Use $equipment'
-            '${movesArms ? ' with room for your arms' : ''}. Keep your $view '
-            'in view.';
+            'and keep a hand near it when you stand. Place your phone '
+            '$_phoneDistance, where the camera can see your $view.'
+      : "You'll stay seated for this routine. Use $equipment"
+            '${movesArms ? ' with room to move your arms' : ''}. Place your '
+            'phone $_phoneDistance, where the camera can see your $view.';
 }
 
 /// How to fix the most common framing problem of a video, or null when the

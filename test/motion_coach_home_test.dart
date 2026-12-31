@@ -1,16 +1,23 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure_player.dart';
 import 'package:parkiwell/motion_coach/motion_clip_track.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
+import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart'
+    show suggestionOf;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/practice_week.dart' show motionVideoId;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_report_fixtures.dart';
@@ -48,6 +55,17 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// The page for someone who has answered the introduction.
+  Future<Widget> introducedHome() async {
+    final preferences = MotionCoachPreferences();
+    await preferences.setIntroduced();
+    return MotionCoachHomeScreen(
+      library: library,
+      history: MotionSessionHistory(),
+      preferences: preferences,
+    );
   }
 
   group('reference pictures', () {
@@ -93,14 +111,48 @@ void main() {
     });
   });
 
+  testWidgets('a first visit says what Motion Coach does and names one '
+      'exercise', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    Future<void> visit() => pump(
+      tester,
+      MotionCoachHomeScreen(
+        key: UniqueKey(),
+        library: library,
+        history: MotionSessionHistory(),
+        preferences: MotionCoachPreferences(),
+      ),
+    );
+    await visit();
+    expect(find.text('Exercise with Motion Coach'), findsOneWidget);
+    expect(find.text('An exercise to begin with'), findsOneWidget);
+    expect(find.text('Arm raises').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Learn how it works'), findsOneWidget);
+    expect(find.text('See how it works').hitTestable(), findsOneWidget);
+    // One filled button and no start of the camera before the introduction.
+    expect(
+      tester
+          .widgetList<ModernButton>(find.byType(ModernButton))
+          .where((button) => !button.isOutlined)
+          .map((button) => button.text),
+      <String>['See how it works'],
+    );
+
+    await tester.tap(find.text('Not now'));
+    await tester.pump();
+    expect(find.text('Exercise with Motion Coach'), findsNothing);
+    expect(find.text('Suggested exercise'), findsOneWidget);
+    await visit();
+    expect(find.text('Exercise with Motion Coach'), findsNothing);
+    expect(find.byTooltip('Learn how it works'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('the home leads with one seated exercise and its button', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await pump(
-      tester,
-      MotionCoachHomeScreen(library: library, history: MotionSessionHistory()),
-    );
+    await pump(tester, await introducedHome());
     expect(find.text('Suggested exercise'), findsOneWidget);
     expect(find.text('Start with the camera'), findsOneWidget);
     expect(find.text('Seated · 3 to 5 repetitions · Chair'), findsOneWidget);
@@ -117,19 +169,21 @@ void main() {
     final MotionSessionHistory history = MotionSessionHistory();
     await pump(
       tester,
-      MotionCoachHomeScreen(library: library, history: history),
+      MotionCoachHomeScreen(
+        library: library,
+        history: history,
+        preferences: MotionCoachPreferences(),
+      ),
       size: const Size(402, 3200),
     );
-    expect(find.text('Seated foundation'), findsNothing);
+    expect(find.text('Seated basics'), findsNothing);
     await tester.tap(find.text('Routines'));
     await tester.pump();
-    expect(find.text('Seated foundation'), findsOneWidget);
-    expect(find.textContaining('Routines are not recorded.'), findsOneWidget);
+    expect(find.text('Seated basics'), findsOneWidget);
+    expect(find.textContaining('no video is recorded'), findsOneWidget);
     expect(find.text('Toe lifts'), findsNothing);
     expect(find.text('Analyze a video'), findsOneWidget);
-    // One way into the tutorial before the first session and after it.
-    expect(find.text('How it works'), findsOneWidget);
-    expect(find.text('View the tutorial'), findsOneWidget);
+    expect(find.text('Exercise with Motion Coach'), findsOneWidget);
 
     await history.add(
       MotionSessionRecord.fromMotionCheck(
@@ -162,19 +216,16 @@ void main() {
     await tester.pump();
     expect(find.text('Motion Coach results'), findsOneWidget);
     expect(find.text('1 session · Last session: Today'), findsOneWidget);
-    // The exercise that was just done is no longer the suggested one.
+    // The exercise that was just done is no longer the suggested one, and
+    // nobody needs an introduction after a session.
     expect(find.text('Seated · 4 to 8 repetitions · Chair'), findsOneWidget);
-    expect(find.text('How it works'), findsNothing);
-    expect(find.text('View the tutorial'), findsOneWidget);
+    expect(find.text('Exercise with Motion Coach'), findsNothing);
+    expect(find.byTooltip('Learn how it works'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('groups exercises by position and body area', (tester) async {
-    await pump(
-      tester,
-      MotionCoachHomeScreen(library: library, history: MotionSessionHistory()),
-      size: const Size(402, 3200),
-    );
+    await pump(tester, await introducedHome(), size: const Size(402, 3200));
     double top(String text) => tester.getTopLeft(find.text(text).last).dy;
     expect(top('Arms'), lessThan(top('Chest presses')));
     expect(top('Chest presses'), lessThan(top('Upper body')));
@@ -190,8 +241,8 @@ void main() {
       find.text('3\u00A0to\u00A05\u00A0repetitions · Chair'),
       findsNWidgets(3),
     );
-    expect(find.text('Counts and compares'), findsNWidgets(3));
-    expect(find.text('Without the camera'), findsNothing);
+    expect(find.text('Counts reps and gives feedback'), findsNWidgets(3));
+    expect(find.text('Practice without the camera'), findsNWidgets(2));
 
     // A list ignores touches for a moment after it appears.
     await tester.pump(const Duration(seconds: 1));
@@ -201,7 +252,7 @@ void main() {
     expect(find.text('Arms'), findsNothing);
     expect(find.text('Leg curls'), findsOneWidget);
     expect(find.text('Side leg raises'), findsOneWidget);
-    expect(find.text('Without the camera'), findsNWidgets(2));
+    expect(find.text('Practice without the camera'), findsNWidgets(2));
   });
 
   testWidgets(
@@ -222,13 +273,19 @@ void main() {
       final List<String> order = <String>[
         'Shown from the side. Face your phone.',
         'Knee raises',
-        'Standing · 4 to 8 repetitions · Chair to hold',
+        'Standing · 4 to 8 repetitions',
         'Stand beside a stable chair and hold its back.',
         'Lift one knee toward hip height. Lower your foot to the floor, then '
             'lift the other knee.',
         'Each knee lift is one repetition.',
+        'Stop if you feel pain, dizziness, or shortness of breath.',
         'Listen to the instructions',
-        'Set up',
+        "What you'll need",
+        'A stable chair',
+        'A safe place to set up your phone',
+        'With the camera',
+        'Place your phone about 8 feet (2.5 meters) away.',
+        'Keep your head, hips, and both knees in view.',
         'What Motion Coach measures',
         'Start with the camera',
         'Practice without the camera',
@@ -240,17 +297,44 @@ void main() {
         tester.getBottomLeft(find.byType(MotionFigurePlayer)).dy,
         lessThan(top(order.first)),
       );
-      expect(find.textContaining('You need a stable chair'), findsOneWidget);
       expect(find.textContaining('something stable'), findsOneWidget);
-      expect(
-        find.text('Keep your head, hips, and both knees in view.'),
-        findsOneWidget,
-      );
       // Its clip showed another person and is gone.
       expect(find.text('Watch an instructor'), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('says what the last report suggested', (tester) async {
+    final List<Object?> stored =
+        jsonDecode(
+              File(
+                'test/fixtures/stored-motion-results.v1.json',
+              ).readAsStringSync(),
+            )
+            as List<Object?>;
+    final MotionSessionRecord last = stored
+        .map(
+          (entry) =>
+              MotionSessionRecord.fromJson(entry! as Map<String, Object?>),
+        )
+        .firstWhere((record) => record.id == 'one-reach');
+    final MotionSessionHistory history = MotionSessionHistory();
+    await history.add(last);
+    await pump(
+      tester,
+      MotionExercisePage(
+        exercise: seatedForwardReachExercise,
+        library: library,
+        history: history,
+      ),
+      size: const Size(402, 2000),
+    );
+    expect(find.text('Last time'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('^1 repetition, .*\n${suggestionOf(last)!}')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('reads the instructions after a tap, and stops with the page', (
     tester,
@@ -299,7 +383,7 @@ void main() {
     expect(find.text('Analyze a video'), findsNothing);
     expect(find.text('What Motion Coach measures'), findsNothing);
     expect(
-      find.textContaining('The camera cannot measure this exercise.'),
+      find.textContaining("so it won't count repetitions"),
       findsOneWidget,
     );
     expect(find.text('Practice without the camera'), findsOneWidget);
@@ -318,6 +402,7 @@ void main() {
         MotionCoachHomeScreen(
           library: library,
           history: MotionSessionHistory(),
+          preferences: MotionCoachPreferences(),
         ),
         size: size,
         textScale: scale,
