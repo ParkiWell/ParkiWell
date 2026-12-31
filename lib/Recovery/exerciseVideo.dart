@@ -192,8 +192,8 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       showAppMessage(
         context,
         isDenied
-            ? 'Camera access is turned off. To record a video, allow it for '
-                  'ParkiWell in your device settings.'
+            ? 'Camera access is turned off. To record a video, allow camera '
+                  'access for ParkiWell in your device settings.'
             : "Couldn't record the video. Try again.",
       );
     } finally {
@@ -207,7 +207,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
     final confirmed = await confirmDelete(
       context,
       title: 'Delete this recording?',
-      message: 'This cannot be undone.',
+      message: "This can't be undone.",
       keepLabel: 'Keep recording',
       deleteLabel: 'Delete recording',
     );

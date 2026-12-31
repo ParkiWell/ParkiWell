@@ -711,7 +711,7 @@ void main() {
       expect(
         [for (final entry in entries) entry.kind.label],
         [
-          'Other movement',
+          'Other physical activity',
           'Motion Coach exercise',
           'Speech video',
           'Movement video',
@@ -807,16 +807,16 @@ void main() {
     ) async {
       await home.pump(tester);
       expect(find.text('Choose an exercise'), findsOneWidget);
-      expect(find.textContaining('Next:'), findsNothing);
+      expect(find.textContaining('next:'), findsNothing);
 
       home.addCoachSession(at(8));
       await home.pump(tester);
       expect(
-        find.text('Next: ${suggestedExercises[1].shortTitle}'),
+        find.text('Suggested next: ${suggestedExercises[1].shortTitle}'),
         findsOneWidget,
       );
       expect(
-        find.text('Done today: ${seatedArmRaiseExercise.shortTitle}'),
+        find.text('Completed today: ${seatedArmRaiseExercise.shortTitle}'),
         findsOneWidget,
       );
       expect(find.text('All exercises'), findsOneWidget);
