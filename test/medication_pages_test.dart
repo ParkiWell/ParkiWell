@@ -11,8 +11,11 @@ import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/services/dose_changes.dart' show localDoseTime;
+import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/settings/reminders_page.dart';
+import 'package:parkiwell/settings/settings_widgets.dart' show ValueRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart' show weekdayNames;
 import 'package:parkiwell/utils/log_timestamp.dart';
@@ -109,6 +112,41 @@ void main() {
   bool isStopped(String id) =>
       MedicationRow(store.schedule[store.scheduleIDs.indexOf(id)]).endsAt !=
       null;
+
+  group('the medication pages lead to the reminders', () {
+    final service = MedicationReminderService();
+    tearDown(() => service.status.value = null);
+
+    for (final (name, page) in [
+      ('all of them', const ScheduleScreen() as Widget),
+      ('one', const MedicationDetailScreen(scheduleId: 'a')),
+    ]) {
+      testWidgets('from the page of $name', (tester) async {
+        addMedication('a', 'Levodopa');
+        await pump(tester, page);
+        final row = find.widgetWithText(ValueRow, 'Medication reminders');
+        expect(tester.widget<ValueRow>(row).value, 'Off');
+        await tester.runAsync(() => service.setRemindersEnabled(true));
+        service.status.value = const ReminderStatus(planned: 1);
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ValueRow>(row).value, 'On');
+        await tapAndSettle(tester, row);
+        expect(find.byType(RemindersPage), findsOneWidget);
+      });
+    }
+
+    testWidgets('but not from one that has none', (tester) async {
+      addMedication('a', 'Levodopa', endsAt: ago(1));
+      addMedication('b', 'Rescue', days: MedicationRow.asNeeded, times: '');
+      for (final id in ['a', 'b']) {
+        await pump(tester, MedicationDetailScreen(scheduleId: id));
+        expect(find.text('Schedule'), findsOneWidget);
+        expect(find.text('Medication reminders'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
 
   group('stopping a medication', () {
     testWidgets('ends its doses and keeps its records', (tester) async {

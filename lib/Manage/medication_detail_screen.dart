@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../home/dose_recorder.dart' show DoseMark;
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart' show RemindersRow;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -342,6 +343,11 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           const SectionHeading(title: 'Schedule'),
           const SizedBox(height: AppSpace.s2),
           Text(describeSchedule(context, entry), style: textTheme.bodyLarge),
+          // Nothing reminds of the other medications.
+          if (!entry.isStopped && !entry.isAsNeeded) ...[
+            const SizedBox(height: AppSpace.s4),
+            const GroupedSection(children: [RemindersRow()]),
+          ],
           if (_week.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: 'Last 7 days'),

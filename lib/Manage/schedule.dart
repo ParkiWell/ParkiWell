@@ -4,6 +4,7 @@ import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_words.dart';
 import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart' show RemindersRow;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -249,6 +250,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   onOpen: () => _openMedication(_later[index].entry),
                 ),
               ),
+              if (_due.isNotEmpty || _later.isNotEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: AppSpace.s6),
+                    child: GroupedSection(children: [RemindersRow()]),
+                  ),
+                ),
               if (_stopped.isNotEmpty) ...[
                 SliverToBoxAdapter(
                   child: Padding(
