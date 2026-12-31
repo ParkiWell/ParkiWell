@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/summary/health_summary.dart';
+import 'package:parkiwell/summary/summary_csv.dart';
+import 'package:parkiwell/summary/summary_document.dart';
 
 void main() {
   final now = DateTime(2026, 12, 23, 12);
@@ -115,6 +117,117 @@ void main() {
       ),
       [('Levodopa', 1, 0, 1), ('Levodopa XR', 1, 0, 1)],
     );
+  });
+
+  group('without a scheduled dose', () {
+    final since = DateTime(2026, 12);
+    MedicationRow taken(
+      String days, {
+      String times = '',
+      List<EarlierSchedule> earlier = const [],
+    }) => MedicationRow.of(
+      name: 'Acetaminophen',
+      details: '500 mg',
+      days: days,
+      times: times,
+      startsAt: since,
+      earlier: earlier,
+    );
+    // A dose without a scheduled time has a part of a second.
+    Map<String, dynamic> dose(int day, {String id = 'm0'}) =>
+        event(id, 'Acetaminophen', DateTime(2026, 12, day, 14, 0, 0, 1));
+
+    HealthSummary summary(
+      List<MedicationRow> rows,
+      List<Map<String, dynamic>> events,
+    ) => HealthSummary(
+      period: period,
+      createdAt: now,
+      is24Hour: false,
+      medications: read(rows, events),
+    );
+    List<SummaryTable> tables(HealthSummary summary) =>
+        describeSummary(summary).whereType<SummaryTable>().toList();
+    List<String> firstRow(HealthSummary summary) => [
+      for (final cell in tables(summary).first.rows.first.cells) cell.text,
+    ];
+    List<String> columns(HealthSummary summary) => [
+      for (final column in tables(summary)[1].columns)
+        column.title.replaceAll('\u00A0', ' '),
+    ];
+    String words(HealthSummary summary) => [
+      for (final block in describeSummary(summary))
+        if (block is SummaryText) block.text,
+    ].join('\n');
+    const explanation =
+        '"As needed" means that the medication has no scheduled doses.';
+
+    test('a medication for when it is needed says so', () {
+      final asNeeded = summary(
+        [taken(MedicationRow.asNeeded)],
+        [dose(18), dose(21), dose(21)],
+      );
+      expect(firstRow(asNeeded), ['Acetaminophen', '2', '0', 'As needed']);
+      expect(words(asNeeded), contains(explanation));
+      expect(columns(asNeeded), ['Date', 'As needed']);
+      // The spreadsheet names no date for which it was scheduled.
+      expect(
+        buildSummaryCsv(asNeeded),
+        contains('Dose,2026-12-18,14:00,Acetaminophen,,,Taken,,,,,,'),
+      );
+    });
+
+    test('a change to as needed keeps the count of the days before it', () {
+      final changed = summary(
+        [
+          taken(
+            MedicationRow.asNeeded,
+            earlier: [
+              (until: DateTime(2026, 12, 20), days: 'Everyday', times: '08:00'),
+            ],
+          ),
+        ],
+        [event('m0', 'Acetaminophen', DateTime(2026, 12, 18, 8)), dose(21)],
+      );
+      // December 17 and 19 have no record.
+      expect(firstRow(changed), ['Acetaminophen', '2', '0', '2']);
+      expect(words(changed), isNot(contains(explanation)));
+      expect(columns(changed), ['Date', '8:00 AM', 'As needed']);
+    });
+
+    test('days in words that name no weekday are no schedule', () {
+      final inWords = summary([taken('when my hands are stiff')], [dose(18)]);
+      expect(firstRow(inWords), ['Acetaminophen', '1', '0', 'None scheduled']);
+      expect(columns(inWords), ['Date', 'No set time']);
+    });
+
+    test('a zero stands for scheduled doses that all have a record', () {
+      final anyTime = summary(
+        [taken('Every Friday')],
+        // December 18 is the only Friday of the period.
+        [dose(18)],
+      );
+      expect(firstRow(anyTime), ['Acetaminophen', '1', '0', '0']);
+      expect(columns(anyTime), ['Date', 'No set time']);
+    });
+
+    test('a dose beside the scheduled ones has its own column', () {
+      final beside = summary(
+        [taken('Everyday', times: '08:00')],
+        [event('m0', 'Acetaminophen', DateTime(2026, 12, 18, 8)), dose(18)],
+      );
+      expect(columns(beside), ['Date', '8:00 AM', 'Unscheduled']);
+      expect(
+        buildSummaryCsv(beside),
+        contains('Dose,2026-12-18,14:00,Acetaminophen,,,Taken,,,,,,'),
+      );
+    });
+
+    test('nobody knows it for a deleted medication', () {
+      final deleted = summary(const [], [dose(18, id: 'gone')]);
+      expect(firstRow(deleted), ['Acetaminophen', '1', '0', 'Unknown']);
+      expect(words(deleted), contains('"Unknown" means'));
+    });
   });
 
   test('periods have the length that they name', () {
