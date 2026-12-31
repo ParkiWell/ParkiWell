@@ -6,7 +6,7 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
-import '../widgets/sheet_frame.dart' show SheetTitle;
+import '../widgets/sheet_frame.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_report_framing.dart';
 
@@ -19,44 +19,32 @@ Future<ImageSource?> showVideoSourceSheet(
   HapticUtils.lightImpact();
   return showAppSheet<ImageSource>(
     context: context,
-    showDragHandle: true,
-    builder: (BuildContext context) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.gutter,
-          4,
-          AppSpace.gutter,
-          AppSpace.gutter,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const SheetTitle('Analyze a video'),
-            const SizedBox(height: AppSpace.s4),
-            MotionReportFraming(
-              exercise: exercise,
-              lines: const <String>[
-                'Record your whole body from the front, with the phone on a '
-                    'stable surface.',
-              ],
-            ),
-            const SizedBox(height: AppSpace.s6),
-            ModernButton(
-              text: 'Choose a video',
-              icon: AppIcons.photoLibrary,
-              onPressed: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-            const SizedBox(height: AppSpace.s3),
-            ModernButton(
-              text: 'Record a video',
-              icon: AppIcons.video,
-              isOutlined: true,
-              onPressed: () => Navigator.pop(context, ImageSource.camera),
-            ),
-          ],
-        ),
+    builder: (BuildContext context) => SheetFrame.long(
+      title: 'Analyze a video',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          MotionReportFraming(
+            exercise: exercise,
+            lines: const <String>[
+              'Record your whole body from the front, with the phone on a '
+                  'stable surface.',
+            ],
+          ),
+          const SizedBox(height: AppSpace.s6),
+          ModernButton(
+            text: 'Choose a video',
+            icon: AppIcons.photoLibrary,
+            onPressed: () => Navigator.pop(context, ImageSource.gallery),
+          ),
+          const SizedBox(height: AppSpace.s3),
+          ModernButton(
+            text: 'Record a video',
+            icon: AppIcons.video,
+            isOutlined: true,
+            onPressed: () => Navigator.pop(context, ImageSource.camera),
+          ),
+        ],
       ),
     ),
   );
