@@ -5,6 +5,7 @@ import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/dose_list.dart';
 import 'package:parkiwell/Manage/dose_mark.dart';
 import 'package:parkiwell/Manage/log.dart';
+import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
@@ -508,6 +509,50 @@ void main() {
     // Far more than it needs, and far less than a screen would take that reads
     // all records again for each row.
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
+  });
+
+  testWidgets('the list has every dose that its count names', (tester) async {
+    final now = DateTime.now();
+    addMedication('a', 'Levodopa', times: '00:00');
+    addMedication('b', 'Rasagiline', times: '00:00');
+    addMedication('c', 'Amantadine');
+    addDose('b', 'Rasagiline', DateTime(now.year, now.month, now.day), 'taken');
+    await pumpHealth(tester);
+    expect(find.text('1 of 3 doses recorded'), findsOneWidget);
+    Finder inList(Finder finder) =>
+        find.descendant(of: find.byType(DoseList), matching: finder);
+    for (final name in ['Levodopa', 'Rasagiline', 'Amantadine']) {
+      expect(inList(find.text(name)), findsOneWidget);
+    }
+    // The card has the button for the dose that it asks for.
+    expect(inList(find.text('Not recorded yet')), findsNWidgets(2));
+    expect(inList(find.text('Mark as taken')), findsOneWidget);
+    expect(find.text('Mark as taken'), findsNWidgets(2));
+  });
+
+  testWidgets('the name in the card opens its medication', (tester) async {
+    addMedication('a', 'Levodopa', times: '00:00');
+    await pumpHealth(tester);
+    await tester.tap(find.text('Levodopa').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(MedicationDetailScreen), findsOneWidget);
+    expect(store.medicationEvents, isEmpty);
+  });
+
+  testWidgets('a dose as needed does not complete the day', (tester) async {
+    final now = DateTime.now();
+    store.schedule.add(['Rescue', '', MedicationRow.asNeeded]);
+    store.scheduleIDs.add('r');
+    addDose(
+      'r',
+      'Rescue',
+      DateTime(now.year, now.month, now.day, 0, 0, 0, 1),
+      'taken',
+    );
+    await pumpHealth(tester);
+    expect(find.text('No doses scheduled today'), findsOneWidget);
+    expect(find.textContaining('dose recorded'), findsNothing);
+    expect(find.textContaining('are recorded'), findsNothing);
   });
 
   testWidgets('a day with times from before the medication is not complete', (

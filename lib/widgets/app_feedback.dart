@@ -12,18 +12,32 @@ import 'modern_button.dart' show buttonTextScaler;
 /// Shows a short confirmation at the bottom of the screen, in place of any
 /// message still there. With [onUndo] it stays longer and offers to take the
 /// action back.
+///
+/// The records can change while the message is there. It then closes as soon as
+/// [records] report a change after which [canUndo] is false.
 void showAppMessage(
   BuildContext context,
   String message, {
   VoidCallback? onUndo,
-}) => showAppMessageOn(ScaffoldMessenger.of(context), message, onUndo: onUndo);
+  Listenable? records,
+  bool Function()? canUndo,
+}) => showAppMessageOn(
+  ScaffoldMessenger.of(context),
+  message,
+  onUndo: onUndo,
+  records: records,
+  canUndo: canUndo,
+);
 
 /// Like [showAppMessage], for a caller whose screen closes first.
 void showAppMessageOn(
   ScaffoldMessengerState messenger,
   String message, {
   VoidCallback? onUndo,
+  Listenable? records,
+  bool Function()? canUndo,
 }) {
+  assert((records == null) == (canUndo == null), 'One needs the other.');
   // Slower reading and movement need more time, and so does a person who has
   // to find the button with a screen reader. A long message stays longer.
   final words = message.split(' ').length;
@@ -33,13 +47,16 @@ void showAppMessageOn(
       ? 20
       : 10;
   final stacksUndo = onUndo != null && usesLargeText(messenger.context);
+  final content = stacksUndo
+      ? _StackedMessage(message, onUndo: onUndo)
+      : Text(message);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: stacksUndo
-            ? _StackedMessage(message, onUndo: onUndo)
-            : Text(message),
+        content: records == null || canUndo == null
+            ? content
+            : _WhileUndoable(records, canUndo, child: content),
         duration: Duration(seconds: seconds),
         persist: false,
         action: onUndo == null || stacksUndo
@@ -47,6 +64,39 @@ void showAppMessageOn(
             : SnackBarAction(label: 'Undo', onPressed: onUndo),
       ),
     );
+}
+
+/// Closes the message around it once its action cannot be taken back any more.
+class _WhileUndoable extends StatefulWidget {
+  const _WhileUndoable(this.records, this.canUndo, {required this.child});
+
+  final Listenable records;
+  final bool Function() canUndo;
+  final Widget child;
+
+  @override
+  State<_WhileUndoable> createState() => _WhileUndoableState();
+}
+
+class _WhileUndoableState extends State<_WhileUndoable> {
+  @override
+  void initState() {
+    super.initState();
+    widget.records.addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    widget.records.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    if (!widget.canUndo()) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// A message with its Undo button below it, for large text. A [SnackBar] that

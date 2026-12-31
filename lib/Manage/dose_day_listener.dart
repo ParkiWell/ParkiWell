@@ -21,6 +21,12 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
   DoseMoment? moment;
   DoseMark? settled;
 
+  /// The keys of the doses that the main card asks for with its own button.
+  Set<String> get dosesOnCard => {
+    if (moment case final shown? when shown.isWaiting)
+      for (final dose in shown.doses) dose.key,
+  };
+
   /// The doses this screen shows out of the whole day.
   Iterable<PlannedDose> selectDoses(MedicationDay all) => all.doses;
 
@@ -50,6 +56,7 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
       List.unmodifiable(selectDoses(all)),
       week: all.week,
       unlisted: all.unlisted,
+      anytime: all.anytime,
     );
     _clock?.cancel();
     _clock = Timer(day.nextChange(now).difference(now), _refresh);

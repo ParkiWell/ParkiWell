@@ -4,11 +4,13 @@ import 'package:parkiwell/Manage/editSchedule.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/Manage/schedule.dart';
+import 'package:parkiwell/services/dose_changes.dart' show DoseMark;
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -275,6 +277,55 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Start page'), findsOneWidget);
+  });
+
+  test('the control for one more time opens near the likely time', () {
+    TimeOfDay time(int hour, [int minute = 0]) =>
+        TimeOfDay(hour: hour, minute: minute);
+    for (final (chosen, opensAt) in [
+      (<TimeOfDay>{}, time(7)),
+      ({time(18), time(22)}, time(7)),
+      ({time(7)}, time(11)),
+      ({time(7), time(11, 30)}, time(15, 30)),
+      ({time(8), time(19)}, time(22)),
+      ({time(8), time(18)}, time(22)),
+      // A time that is already there is left out.
+      ({time(8), time(12), time(18), time(22)}, time(21)),
+      ({time(8), time(21), time(22), time(23, 30)}, time(20)),
+    ]) {
+      expect(suggestedDoseTime(chosen), opensAt, reason: '$chosen');
+    }
+  });
+
+  testWidgets('one more time opens in the morning', (tester) async {
+    await open(tester, const EditScheduleScreen());
+    await tester.tap(find.text('Add a time'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TimeWheel>(find.byType(TimeWheel)).value,
+      const TimeOfDay(hour: 7, minute: 0),
+    );
+    await tester.tap(find.text('Add time'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove 7:00\u00A0AM'), findsOneWidget);
+  });
+
+  testWidgets('a new medication with a record offers no undo', (tester) async {
+    await open(tester, const EditScheduleScreen());
+    await tester.enterText(name, 'Levodopa');
+    await tester.tap(find.text('Morning'));
+    await tapAndSettle(tester, find.text('Save medication'));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.runAsync(
+      () => store.recordDose(
+        store.scheduleIDs.single,
+        mark: DoseMark.taken,
+        now: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    expect(store.schedule, hasLength(1));
   });
 
   group('a change on another device', () {

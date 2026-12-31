@@ -82,31 +82,22 @@ String receiptTitle(BuildContext context, DoseReceipt receipt) {
 }
 
 /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
-String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
-  final when = switch (daysFrom(now, dose.at)) {
+String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) =>
+    'Next dose ${laterDoseTime(context, dose, now)}';
+
+/// "tomorrow at 8:00 AM", or "on Friday" for a dose without a set time.
+String laterDoseTime(BuildContext context, LaterDose dose, DateTime now) {
+  final day = switch (daysFrom(now, dose.at)) {
     1 => 'tomorrow',
     // A week ahead, the name of the day alone could also mean today.
     7 => 'on ${dayLabel(dose.at, now)}',
     _ => 'on ${weekdayNames[dose.at.weekday - 1]}',
   };
-  return dose.hasTime
-      ? 'Next dose $when at ${clockTime(context, dose.at)}'
-      : 'Next dose $when';
+  return dose.hasTime ? '$day at ${clockTime(context, dose.at)}' : day;
 }
 
-/// "First dose: Friday at 8:00 AM", for a [LaterDose.isFirst].
-String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
-  final day = switch (daysFrom(now, dose.at)) {
-    1 => 'tomorrow',
-    // A week ahead, the name of the day alone could also mean today.
-    7 => dayLabel(dose.at, now),
-    _ => weekdayNames[dose.at.weekday - 1],
-  };
-  return 'First dose: $day at ${clockTime(context, dose.at)}';
-}
-
-/// Stands where every listed dose has a record. [isPartial] is for a day on which
-/// a schedule began after some of its times, see `TodayPlan.unlisted`.
+/// Stands where every listed dose has a record. [isPartial] is for a day with a
+/// dose that the app does not list, see `TodayPlan.unlisted`.
 String completeDayLabel({required bool isPartial}) => isPartial
     ? 'Nothing more to record today'
     : "All of today's doses are recorded";

@@ -34,6 +34,10 @@ class DoseToRecord extends StatelessWidget {
   /// Opens the other answers, such as skipped.
   final VoidCallback onMore;
 
+  /// Opens the page of the medication from its name, its strength, and its time.
+  /// With several names, nothing would tell which one a finger meant.
+  final ValueChanged<PlannedDose>? onOpenMedication;
+
   const DoseToRecord({
     super.key,
     required this.doses,
@@ -41,6 +45,7 @@ class DoseToRecord extends StatelessWidget {
     required this.status,
     required this.onTaken,
     required this.onMore,
+    this.onOpenMedication,
     this.isCompact = false,
     this.showName = true,
     this.isSaving = false,
@@ -78,6 +83,7 @@ class DoseToRecord extends StatelessWidget {
     );
     final strong = line?.copyWith(fontWeight: FontWeight.w600);
     final status = this.status;
+    final open = onOpenMedication;
 
     // With large text the time and the status have a line each.
     final when = large
@@ -129,7 +135,24 @@ class DoseToRecord extends StatelessWidget {
         // the first view.
         MediaQuery.withClampedTextScaling(
           maxScaleFactor: MediaQuery.sizeOf(context).height < 700 ? 1.8 : 2.4,
-          child: facts,
+          child: open == null || !showName || doses.length > 1
+              ? facts
+              // The name alone would be too low for a finger, and more room
+              // around it would move the page after an answer.
+              : MergeSemantics(
+                  child: Semantics(
+                    button: true,
+                    hint: 'Opens this medication',
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () => open(doses.single),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
+                        child: facts,
+                      ),
+                    ),
+                  ),
+                ),
         ),
         SizedBox(
           height: large

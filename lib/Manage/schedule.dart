@@ -4,6 +4,7 @@ import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_words.dart';
 import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
+import '../settings/reminder_state.dart' show RemindersRow;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
@@ -94,7 +95,6 @@ class _ScheduleScreenState extends State<ScheduleScreen>
           later: laterDose(
             schedule: singleton.schedule,
             scheduleIds: singleton.scheduleIDs,
-            doses: singleton.doses,
             scheduleId: entry.id,
             now: now,
           ),
@@ -249,6 +249,13 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   onOpen: () => _openMedication(_later[index].entry),
                 ),
               ),
+              if (_due.isNotEmpty || _later.isNotEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: AppSpace.s6),
+                    child: GroupedSection(children: [RemindersRow()]),
+                  ),
+                ),
               if (_stopped.isNotEmpty) ...[
                 SliverToBoxAdapter(
                   child: Padding(
@@ -347,9 +354,9 @@ class _Medication {
     required this.lastTaken,
   }) : next = doseMomentOf(today.doses, now);
 
-  /// Whether today is complete and its last dose was taken.
+  /// Whether every dose of today has a record and the last one was taken.
   bool get endedTaken =>
-      next == null && today.isComplete && today.doses.last.isTaken;
+      next == null && today.isRecorded && today.doses.last.isTaken;
 
   bool get isDue => next?.isWaiting ?? false;
 
@@ -374,11 +381,12 @@ class _Medication {
     }
     final following = later;
     return [
-      if (today.isComplete) doseStatus(context, today.doses.last, now),
+      if (today.isRecorded)
+        today.doses.last.isSkipped
+            ? 'Skipped today'
+            : doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
-          : following.isFirst && !today.isComplete
-          ? firstDoseLabel(context, following, now)
           : laterDoseLabel(context, following, now),
     ];
   }

@@ -33,7 +33,14 @@ class DoseHistoryScreen extends StatefulWidget {
   /// The day to start with. Null shows the present month.
   final DateTime? day;
 
-  const DoseHistoryScreen({super.key, this.scheduleId, this.day});
+  final DateTime Function() readClock;
+
+  const DoseHistoryScreen({
+    super.key,
+    this.scheduleId,
+    this.day,
+    @visibleForTesting this.readClock = DateTime.now,
+  });
 
   @override
   State<DoseHistoryScreen> createState() => _DoseHistoryScreenState();
@@ -53,7 +60,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
   DoseState? _status;
 
   /// The first day of the month in view.
-  late DateTime _month = _monthOf(widget.day ?? DateTime.now());
+  late DateTime _month = _monthOf(widget.day ?? widget.readClock());
 
   /// The day in view. Null shows the whole [_month].
   late DateTime? _day = switch (widget.day) {
@@ -78,11 +85,21 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
   /// How many doses in view have each state.
   Map<DoseState, int> _counts = const {};
 
+  /// Whether the period has a dose that needs no record yet. The list leaves it
+  /// out, and nothing may say that the period has no doses.
+  bool _hasScheduled = false;
+
+  /// A deleted medication gets no new records, and the sheet would offer another
+  /// one in its place.
+  bool get _canRecord => _medication == null
+      ? singleton.scheduleIDs.isNotEmpty
+      : singleton.scheduleIDs.contains(_medication);
+
   bool get _isFiltered => _medication != null || _status != null;
   bool get _hasEarlier => _firstDay?.isBefore(_day ?? _month) ?? false;
   bool get _hasLater => _day != null
-      ? _day!.isBefore(DateUtils.dateOnly(DateTime.now()))
-      : _month.isBefore(_monthOf(DateTime.now()));
+      ? _day!.isBefore(DateUtils.dateOnly(widget.readClock()))
+      : _month.isBefore(_monthOf(widget.readClock()));
 
   static DateTime _monthOf(DateTime day) => DateTime(day.year, day.month);
 
@@ -119,7 +136,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
       .fold(null, (a, b) => a == null || b.isBefore(a) ? b : a);
 
   void _applyFilters() {
-    final now = DateTime.now();
+    final now = widget.readClock();
     final onlyDay = _day;
     _firstDayShown = _firstDayOf(_medication);
     final days = doseDays(
@@ -137,14 +154,16 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     );
     _counts = {};
     _items = [];
+    _hasScheduled = false;
     for (final day in days.reversed) {
       final doses = <PlannedDose>[];
       for (final dose in day.doses) {
         final state = day.stateOf(dose, now);
-        if (state == DoseState.scheduled ||
-            (_status != null && state != _status)) {
+        if (state == DoseState.scheduled) {
+          _hasScheduled = true;
           continue;
         }
+        if (_status != null && state != _status) continue;
         doses.add(dose);
         _counts[state] = (_counts[state] ?? 0) + 1;
       }
@@ -195,7 +214,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
 
   Future<void> _chooseMonth() async {
     final first = _monthOf(_firstDay!);
-    final latest = _monthOf(DateTime.now());
+    final latest = _monthOf(widget.readClock());
     final chosen = await showFilterSheet<DateTime>(
       context,
       title: 'Choose a month',
@@ -265,7 +284,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
   @override
   Widget build(BuildContext context) => AppPage(
     title: 'Dose history',
-    dock: singleton.scheduleIDs.isEmpty
+    dock: !_canRecord
         ? null
         : ModernButton(
             text: 'Record a dose',
@@ -275,6 +294,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
               _recorder,
               scheduleId: _medication,
               day: _day,
+              readClock: widget.readClock,
             ),
           ),
     // AppPage reports the extent of its bars through MediaQuery, so the
@@ -310,7 +330,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
             child: Semantics(
               header: true,
               child: WholeWordText(
-                dayLabel(item, DateTime.now()),
+                dayLabel(item, widget.readClock()),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -327,7 +347,7 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
   );
 
   Widget _buildHeader(BuildContext context) {
-    final now = DateTime.now();
+    final now = widget.readClock();
     final day = _day;
     final period = day == null
         ? 'in ${_monthName(_month)}'
@@ -360,8 +380,22 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
         const SizedBox(height: AppSpace.s3),
         FilterBar(first: medication, second: status, ratio: 1.5),
         const SizedBox(height: AppSpace.s2),
-        if (_items.isNotEmpty)
-          FilteredCount(_countText, onClear: _isFiltered ? _clearFilters : null)
+        if (_items.isNotEmpty) ...[
+          FilteredCount(
+            _countText,
+            onClear: _isFiltered ? _clearFilters : null,
+          ),
+          // It explains a low count in the first month.
+          if (_firstDayShown case final first? when day == null && !_hasEarlier)
+            Text(
+              'Your dose records begin on ${calendarDay(first, now)}.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+        ] else if (_hasScheduled && _status == null)
+          FilteredCount(
+            'No doses recorded yet',
+            onClear: _isFiltered ? _clearFilters : null,
+          )
         else if (_isFiltered) ...[
           const SizedBox(height: AppSpace.s2),
           EmptyState(
@@ -377,30 +411,21 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     );
   }
 
-  /// The way on for someone who has read the list to its end, or where the
-  /// records begin.
+  /// The way on for someone who has read the list to its end.
   Widget _buildEnd() {
-    final first = _firstDayShown;
     final Widget? end = _day != null
         ? ModernButton(
             text: 'View all of ${logMonthNames[_month.month - 1]}',
             isOutlined: true,
             onPressed: () => _show(_month),
           )
-        : _items.isEmpty
-        ? null
-        : _hasEarlier
+        : _items.isNotEmpty && _hasEarlier
         ? ModernButton(
             text: 'Earlier month',
             isOutlined: true,
             onPressed: () => _step(-1),
           )
-        : first == null
-        ? null
-        : Text(
-            'Your dose records begin on ${calendarDay(first, DateTime.now())}.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          );
+        : null;
     return end == null
         ? const SizedBox.shrink()
         : Padding(

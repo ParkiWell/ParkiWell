@@ -14,13 +14,18 @@ class DoseDaysChart extends StatelessWidget {
   final DateTime now;
 
   /// Opens the doses of one day. A day that is still to come opens nothing.
-  final ValueChanged<DateTime>? onOpenDay;
+  final ValueChanged<DateTime> onOpenDay;
+
+  /// Opens the list of days. Where a day is too narrow for a finger, a touch
+  /// anywhere on the days does this.
+  final VoidCallback onOpenDays;
 
   const DoseDaysChart({
     super.key,
     required this.days,
     required this.now,
-    this.onOpenDay,
+    required this.onOpenDay,
+    required this.onOpenDays,
   });
 
   static String _label(DoseState state) => switch (state) {
@@ -61,21 +66,36 @@ class DoseDaysChart extends StatelessWidget {
       children: [
         MetadataLine(totals(days, now), style: textTheme.bodyLarge),
         const SizedBox(height: AppSpace.s4),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (final (index, day) in days.indexed)
-              Expanded(
-                child: _DayColumn(
-                  day: day.day,
-                  states: states[index],
-                  isToday: DateUtils.isSameDay(day.day, now),
-                  onOpen: onOpenDay == null || day.day.isAfter(now)
-                      ? null
-                      : () => onOpenDay!(day.day),
-                ),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (context, box) {
+            final fitsFinger = box.maxWidth / days.length >= AppSpace.target;
+            final row = Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (index, day) in days.indexed)
+                  Expanded(
+                    child: _DayColumn(
+                      day: day.day,
+                      states: states[index],
+                      isToday: DateUtils.isSameDay(day.day, now),
+                      takesTouch: fitsFinger,
+                      onOpen: day.day.isAfter(now)
+                          ? null
+                          : () => onOpenDay(day.day),
+                    ),
+                  ),
+              ],
+            );
+            return fitsFinger
+                ? row
+                // A screen reader still finds each day and opens it.
+                : InkWell(
+                    onTap: onOpenDays,
+                    excludeFromSemantics: true,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: row,
+                  );
+          },
         ),
         if (shown.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s4),
@@ -128,12 +148,17 @@ class _DayColumn extends StatelessWidget {
   final DateTime day;
   final List<DoseState> states;
   final bool isToday;
+
+  /// False where the whole chart takes the touch. [onOpen] is then only for a
+  /// screen reader.
+  final bool takesTouch;
   final VoidCallback? onOpen;
 
   const _DayColumn({
     required this.day,
     required this.states,
     required this.isToday,
+    required this.takesTouch,
     required this.onOpen,
   });
 
@@ -151,6 +176,7 @@ class _DayColumn extends StatelessWidget {
 
     final radius = BorderRadius.circular(AppRadius.control);
     return Semantics(
+      container: true,
       label:
           '${isToday ? 'Today' : name}: '
           '${counts.isEmpty ? 'no doses' : counts.join(', ')}.',
@@ -159,10 +185,12 @@ class _DayColumn extends StatelessWidget {
       onTap: onOpen,
       child: ExcludeSemantics(
         child: InkWell(
-          onTap: onOpen,
+          onTap: takesTouch ? onOpen : null,
           borderRadius: radius,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: onOpen == null ? 0 : 48),
+            constraints: BoxConstraints(
+              minHeight: onOpen == null ? 0 : AppSpace.target,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpace.s1),
               child: Column(

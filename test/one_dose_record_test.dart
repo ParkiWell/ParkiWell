@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/manage.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
+import 'package:parkiwell/home/dose_question.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/medication_schedule.dart' show NewTimesStart;
 import 'package:parkiwell/services/today_plan.dart';
@@ -222,6 +223,78 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pump();
+  });
+
+  group('one of two doses that are recorded together', () {
+    final now = at(8, 10);
+
+    List<String> names() => [
+      for (final dose in dosesAt(now))
+        if (dose.isOpen) dose.name,
+    ];
+
+    setUp(() {
+      addMedication('b', '08:00');
+      addMedication('c', '08:00', name: 'Rasagiline');
+      addTaken('gone', at(8), at(8, 5));
+      expect(names(), ['Levodopa', 'Rasagiline']);
+    });
+
+    List<PlannedDose> open() => [
+      for (final dose in dosesAt(now))
+        if (dose.isOpen) dose,
+    ];
+
+    test('opens again with the other one', () async {
+      final report = await recorder.save(open(), DoseMark.taken, now: now);
+      await recorder.keepOne(report!.question!);
+      expect(names(), isEmpty);
+      expect(
+        [for (final dose in recorder.receipt!.doses) dose.name],
+        ['Rasagiline'],
+      );
+      expect((await recorder.undo(recorder.receipt!))!.isComplete, isTrue);
+      expect(names(), ['Levodopa', 'Rasagiline']);
+      expect(recorder.receipt, isNull);
+    });
+
+    testWidgets('is part of the undo in the message', (tester) async {
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final report = await saveDoses(
+                  context,
+                  recorder,
+                  open(),
+                  DoseMark.taken,
+                  now: now,
+                );
+                final receipt = report!.receipt!;
+                showUndoMessage(
+                  messenger,
+                  receipt.message(messenger.context),
+                  receipt,
+                );
+              },
+              child: const Text('Record both'),
+            ),
+          ),
+        ),
+      );
+      await tapAndSettle(tester, find.text('Record both'));
+      await tapAndSettle(tester, find.text('Keep one record'));
+      expect(
+        find.text('Rasagiline marked as taken at 8:10\u00A0AM'),
+        findsOneWidget,
+      );
+      expect(names(), isEmpty);
+      await tapAndSettle(tester, find.text('Undo'));
+      expect(names(), ['Levodopa', 'Rasagiline']);
+    });
   });
 
   testWidgets('a failed undo of "Keep one record" says so', (tester) async {

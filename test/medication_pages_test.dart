@@ -11,8 +11,11 @@ import 'package:parkiwell/Manage/schedule.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/services/dose_changes.dart' show localDoseTime;
+import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/services/today_plan.dart';
+import 'package:parkiwell/settings/reminders_page.dart';
+import 'package:parkiwell/settings/settings_widgets.dart' show ValueRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart' show weekdayNames;
 import 'package:parkiwell/utils/log_timestamp.dart';
@@ -110,6 +113,50 @@ void main() {
       MedicationRow(store.schedule[store.scheduleIDs.indexOf(id)]).endsAt !=
       null;
 
+  testWidgets('a skipped dose in the list of medications has its day', (
+    tester,
+  ) async {
+    addMedication('a', 'Levodopa');
+    addDose('a', 'Levodopa', ago(0), taken: false);
+    await pump(tester, const ScheduleScreen());
+    expect(find.textContaining('Skipped today'), findsOneWidget);
+  });
+
+  group('the medication pages lead to the reminders', () {
+    final service = MedicationReminderService();
+    tearDown(() => service.status.value = null);
+
+    for (final (name, page) in [
+      ('all of them', const ScheduleScreen() as Widget),
+      ('one', const MedicationDetailScreen(scheduleId: 'a')),
+    ]) {
+      testWidgets('from the page of $name', (tester) async {
+        addMedication('a', 'Levodopa');
+        await pump(tester, page);
+        final row = find.widgetWithText(ValueRow, 'Medication reminders');
+        expect(tester.widget<ValueRow>(row).value, 'Off');
+        await tester.runAsync(() => service.setRemindersEnabled(true));
+        service.status.value = const ReminderStatus(planned: 1);
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ValueRow>(row).value, 'On');
+        await tapAndSettle(tester, row);
+        expect(find.byType(RemindersPage), findsOneWidget);
+      });
+    }
+
+    testWidgets('but not from one that has none', (tester) async {
+      addMedication('a', 'Levodopa', endsAt: ago(1));
+      addMedication('b', 'Rescue', days: MedicationRow.asNeeded, times: '');
+      for (final id in ['a', 'b']) {
+        await pump(tester, MedicationDetailScreen(scheduleId: id));
+        expect(find.text('Schedule'), findsOneWidget);
+        expect(find.text('Medication reminders'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   group('stopping a medication', () {
     testWidgets('ends its doses and keeps its records', (tester) async {
       addMedication('a', 'Levodopa');
@@ -155,6 +202,18 @@ void main() {
         findsOneWidget,
       );
       expect(isStopped('a'), isTrue);
+    });
+
+    testWidgets('offers no undo once it is in use again', (tester) async {
+      addMedication('a', 'Levodopa');
+      await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
+      await tapAndSettle(tester, find.text('Stop tracking'));
+      await tapAndSettle(tester, find.text('Stop tracking').last);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.runAsync(() => store.restartMedication('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Tracking stopped for Levodopa'), findsNothing);
     });
 
     testWidgets('moves it to its own section, and one button resumes it', (
@@ -267,6 +326,69 @@ void main() {
             )
             .onPressed !=
         null;
+
+    group('of a day whose doses are still to come', () {
+      final today = DateTime(2026, 12, 23, 10);
+
+      Future<void> openDay(WidgetTester tester, {String? scheduleId}) => pump(
+        tester,
+        DoseHistoryScreen(
+          scheduleId: scheduleId,
+          day: today,
+          readClock: () => today,
+        ),
+      );
+
+      setUp(() => addDose('a', 'Levodopa', DateTime(2026, 12, 22, 20)));
+
+      for (final (name, times) in [('a set time', '20:00'), ('no time', '')]) {
+        for (final medication in [null, 'a']) {
+          testWidgets('denies no dose with $name, medication: $medication', (
+            tester,
+          ) async {
+            addMedication('a', 'Levodopa', times: times);
+            await openDay(tester, scheduleId: medication);
+            expect(find.text('No doses recorded yet'), findsOneWidget);
+            expect(find.textContaining('No doses on'), findsNothing);
+            expect(find.text('No matching doses'), findsNothing);
+          });
+        }
+      }
+
+      testWidgets('says so when there is none', (tester) async {
+        addMedication('a', 'Levodopa', times: '20:00', days: 'Every Tuesday');
+        await openDay(tester);
+        expect(find.text('No doses on December 23'), findsOneWidget);
+      });
+    });
+
+    testWidgets('says under the count where the records begin', (tester) async {
+      addMedication('a', 'Levodopa', times: '08:00');
+      for (final day in [20, 21]) {
+        addDose('a', 'Levodopa', DateTime(2026, 12, day, 8));
+      }
+      await pump(
+        tester,
+        DoseHistoryScreen(readClock: () => DateTime(2026, 12, 21, 10)),
+      );
+      final begin = tester.getRect(
+        find.text('Your dose records begin on December 20.'),
+      );
+      expect(tester.getRect(find.text('2 taken')).bottom, lessThan(begin.top));
+      expect(begin.bottom, lessThan(tester.getRect(find.text('Today')).top));
+    });
+
+    testWidgets('of a deleted medication offers no other one to record', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa');
+      addDose('gone', 'Amantadine', ago(1));
+      await pump(tester, const DoseHistoryScreen(scheduleId: 'gone'));
+      expect(find.text('Record a dose'), findsNothing);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Record a dose'), findsOneWidget);
+    });
 
     testWidgets('goes back month by month to the first record', (tester) async {
       addMedication('a', 'Levodopa', times: '');
@@ -449,7 +571,7 @@ void main() {
     void add({String days = 'Everyday'}) =>
         addMedication('v', 'Vitamin D', days: days, startsAt: now);
 
-    testWidgets('names its first dose and denies none', (tester) async {
+    testWidgets('names its next dose and denies none', (tester) async {
       add();
       for (final page in [
         const MedicationDetailScreen(scheduleId: 'v'),
@@ -458,12 +580,11 @@ void main() {
       ]) {
         await pump(tester, page);
         expect(
-          find.text('First dose: tomorrow at 12:00\u00A0AM'),
+          find.text('Next dose tomorrow at 12:00\u00A0AM'),
           findsOneWidget,
           reason: '$page',
         );
         expect(find.textContaining('No doses scheduled'), findsNothing);
-        expect(find.textContaining('Next dose'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -490,14 +611,13 @@ void main() {
         const ScheduleScreen(),
       ]) {
         await pump(tester, page);
-        expect(find.textContaining('First dose'), findsNothing);
         expect(find.textContaining('Next dose tomorrow'), findsOneWidget);
         expect(find.textContaining('No doses scheduled'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
     });
 
-    testWidgets('names the weekday of its first dose', (tester) async {
+    testWidgets('names the weekday of its next dose', (tester) async {
       final next = DateTime(now.year, now.month, now.day + 2);
       add(
         days:
@@ -507,7 +627,7 @@ void main() {
       await pump(tester, const MedicationDetailScreen(scheduleId: 'v'));
       expect(
         find.text(
-          'First dose: ${weekdayNames[next.weekday - 1]} at 12:00\u00A0AM',
+          'Next dose on ${weekdayNames[next.weekday - 1]} at 12:00\u00A0AM',
         ),
         findsOneWidget,
       );

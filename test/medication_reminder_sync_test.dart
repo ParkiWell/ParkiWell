@@ -13,7 +13,8 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 String _text(String what, {bool hasSeveral = false}) =>
-    '$what. Open ParkiWell to see or record ${hasSeveral ? 'them' : 'it'}.';
+    '$what. Open ParkiWell to record ${hasSeveral ? 'them' : 'it'} or to check '
+    'if you already did.';
 
 /// Stands in for the notification service of the device.
 class _Device {

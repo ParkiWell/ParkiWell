@@ -16,6 +16,7 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_snapshot_fixture.dart';
+import 'phone.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -377,6 +378,26 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(singleton.name, 'Jan');
+    expect(find.text('Edit profile'), findsNothing);
+  });
+
+  testWidgets('a guest can remove an address that is still stored', (
+    tester,
+  ) async {
+    singleton.email = 'jan@example.com';
+    await pump(tester, sheetHost());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contact email'), findsOneWidget);
+    expect(find.textContaining('you sign in with'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'jan@example.com'),
+      '',
+    );
+    await tapAndSettle(tester, find.text('Save changes'));
+    await waitUntil(tester, () => singleton.email == '[Email]');
+    await tester.pumpAndSettle();
     expect(find.text('Edit profile'), findsNothing);
   });
 

@@ -130,7 +130,7 @@ void main() {
       final slow = DoseRecorder();
       addTearDown(slow.dispose);
       await slow.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
-      expect((await slow.undoLast())!.isComplete, isTrue);
+      expect((await slow.undo(slow.receipt!))!.isComplete, isTrue);
       expect(slow.isSettling, isFalse);
 
       final refused = await slow.save(
@@ -170,7 +170,7 @@ void main() {
       );
       expect(again!.refused.keys, [DoseResult.recordedNearby]);
       expect(again.refusal, contains('within 10 minutes'));
-      await recorder.undoLast();
+      await recorder.undo(recorder.receipt!);
       expect(store.medicationEvents, hasLength(2));
 
       final later = await recorder.save(
@@ -563,7 +563,7 @@ void main() {
       await recorder.confirm(report.question!);
       expect(recorder.receipt!.doses, hasLength(2));
       expect(store.medicationEvents, hasLength(3));
-      await recorder.undoLast();
+      await recorder.undo(recorder.receipt!);
       expect(
         [for (final item in stored()) item.$1],
         ['taken', 'scheduled', 'scheduled'],
@@ -927,7 +927,7 @@ void main() {
 
         await recorder.save([dose], DoseMark.skipped, now: at(10));
         expect(stored(), [('skipped', at(8), null)]);
-        expect((await recorder.undoLast())!.isComplete, isTrue);
+        expect((await recorder.undo(recorder.receipt!))!.isComplete, isTrue);
         expect(stored(), [('taken', at(8), at(8, 5))]);
       });
     }
@@ -1005,7 +1005,7 @@ void main() {
       expect(store.localPersistenceFailed, isTrue);
 
       SharedPreferences.setMockInitialValues(<String, Object>{});
-      await recorder.undoLast();
+      await recorder.undo(recorder.receipt!);
       expect(store.localPersistenceFailed, isFalse);
     });
   });
@@ -1054,7 +1054,7 @@ void main() {
         final dose = dosesAt(at(12)).single;
         expect(dose.slot, at(8));
         expect(dose.record!.takenAt, at(8, 20));
-        await recorder.undoLast();
+        await recorder.undo(recorder.receipt!);
         expect(dosesAt(at(12)).single.record!.takenAt, at(8, 4));
       });
     }
@@ -1149,7 +1149,7 @@ void main() {
       final [here, afar] = dosesAt(at(9));
       await recorder.save([afar], DoseMark.taken, now: at(9));
       expect(dosesAt(at(9)).single.record!.takenAt, at(9));
-      await recorder.undoLast();
+      await recorder.undo(recorder.receipt!);
 
       // It cannot take the place of a dose that is recorded here.
       await recorder.save([here], DoseMark.taken, now: at(9));
@@ -1420,7 +1420,7 @@ void main() {
         takenAt: second.$2,
       );
       expect(stored(), isNot(before));
-      expect((await recorder.undoLast())!.isComplete, isTrue);
+      expect((await recorder.undo(recorder.receipt!))!.isComplete, isTrue);
       expect(stored(), before);
       expect(recorder.receipt, isNull);
     }
@@ -1441,7 +1441,7 @@ void main() {
     test('a new record is cleared, and the dose can be recorded', () async {
       addMedication('Levodopa', '08:00');
       await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
-      await recorder.undoLast();
+      await recorder.undo(recorder.receipt!);
       expect(dosesAt(at(9)).single.isOpen, isTrue);
       await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
       expect(stored(), [('taken', at(8), at(9))]);
@@ -1597,6 +1597,12 @@ void main() {
         at(22, 40, 22),
       );
       expect(takenMoment(at(0, 0, 22), late), at(0, 30, 22));
+      // The nearer day counts, also many hours after the dose.
+      expect(takenMoment(at(0, 0, 22), late, slot: at(17, 0, 22)), at(0, 30));
+      expect(
+        takenMoment(at(0, 0, 22), late, slot: at(8, 0, 22)),
+        at(0, 30, 22),
+      );
     });
   });
 }

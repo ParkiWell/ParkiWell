@@ -380,7 +380,8 @@ class MedicationReminderService {
 
   /// The text of a notification. It repeats what the person put in the schedule
   /// and does not tell them to take anything: the reminder comes at its time
-  /// also when the dose was recorded earlier.
+  /// also when the dose was recorded earlier. It therefore says where to check
+  /// that.
   static String reminderText(Reminder reminder, {required bool hidesNames}) {
     final isOne = reminder.names.length == 1;
     final what = hidesNames
@@ -389,7 +390,8 @@ class MedicationReminderService {
         ? '${reminder.names.single} is on your schedule'
         // Commas alone, because a name can contain "and" itself.
         : 'On your schedule: ${reminder.names.join(', ')}';
-    return '$what. Open ParkiWell to see or record ${isOne ? 'it' : 'them'}.';
+    return '$what. Open ParkiWell to record ${isOne ? 'it' : 'them'} or to '
+        'check if you already did.';
   }
 
   /// Sets the reminders again if something they depend on has changed since
