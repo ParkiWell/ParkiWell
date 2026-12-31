@@ -104,7 +104,7 @@ void main() {
     testWidgets('records a dose with one tap', (tester) async {
       addMedication('a', 'Levodopa');
       await pumpScreen(tester, const ManageScreen());
-      expect(find.text('Levodopa'), findsOneWidget);
+      expect(find.text('Levodopa'), findsWidgets);
 
       await tapLive(tester, find.widgetWithText(ModernButton, 'Mark as taken'));
 

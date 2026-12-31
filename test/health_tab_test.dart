@@ -511,6 +511,25 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
   });
 
+  testWidgets('the list has every dose that its count names', (tester) async {
+    final now = DateTime.now();
+    addMedication('a', 'Levodopa', times: '00:00');
+    addMedication('b', 'Rasagiline', times: '00:00');
+    addMedication('c', 'Amantadine');
+    addDose('b', 'Rasagiline', DateTime(now.year, now.month, now.day), 'taken');
+    await pumpHealth(tester);
+    expect(find.text('1 of 3 doses recorded'), findsOneWidget);
+    Finder inList(Finder finder) =>
+        find.descendant(of: find.byType(DoseList), matching: finder);
+    for (final name in ['Levodopa', 'Rasagiline', 'Amantadine']) {
+      expect(inList(find.text(name)), findsOneWidget);
+    }
+    // The card has the button for the dose that it asks for.
+    expect(inList(find.text('Not recorded yet')), findsNWidgets(2));
+    expect(inList(find.text('Mark as taken')), findsOneWidget);
+    expect(find.text('Mark as taken'), findsNWidgets(2));
+  });
+
   testWidgets('the name in the card opens its medication', (tester) async {
     addMedication('a', 'Levodopa', times: '00:00');
     await pumpHealth(tester);

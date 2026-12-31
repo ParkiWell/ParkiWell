@@ -262,16 +262,9 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
 
   Widget _buildEntry(BuildContext context, MedicationEntry entry) {
     final textTheme = Theme.of(context).textTheme;
-    // The card already shows a dose that needs a record now.
-    final onCard = moment?.isWaiting ?? false
-        ? moment!.doses
-        : const <PlannedDose>[];
+    final onCard = dosesOnCard;
     final endsAt = entry.endsAt;
     final large = usesLargeText(context);
-    final others = [
-      for (final dose in day.doses)
-        if (!onCard.any((shown) => shown.key == dose.key)) dose,
-    ];
 
     return PageScroll(
       child: Column(
@@ -327,12 +320,14 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
             onPressed: () =>
                 recordAnyDose(context, recorder, scheduleId: entry.id),
           ),
-          if (others.isNotEmpty) ...[
+          // The card says everything about a single dose.
+          if (day.doses.any((dose) => !onCard.contains(dose.key))) ...[
             const SizedBox(height: AppSpace.section),
             const SectionHeading(title: "Today's doses"),
             const SizedBox(height: AppSpace.heading),
             DoseList(
-              doses: others,
+              doses: day.doses,
+              onCard: onCard,
               showName: false,
               isSettling: recorder.isSettling,
               onTaken: (dose) => _markTaken([dose]),
