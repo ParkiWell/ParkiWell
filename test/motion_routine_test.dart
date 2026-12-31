@@ -9,6 +9,8 @@ import 'package:parkiwell/motion_coach/motion_analysis.dart'
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_instructions.dart'
+    show motionStopAdvice;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
@@ -1035,6 +1037,27 @@ void main() {
       body.wait(140, wellFramed: false);
       await tester.pump();
       expect(drivers.single.keepsPerson, isFalse);
+    });
+
+    testWidgets('says when to stop before the first exercise only', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      body.settle();
+      await tester.pump();
+      expect(find.text(motionStopAdvice), findsOneWidget);
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.text("I'm ready"));
+      await tester.pump();
+      body.settle();
+      await tester.pump();
+      expect(find.text("You're in position"), findsOneWidget);
+      expect(find.text(motionStopAdvice), findsNothing);
     });
 
     testWidgets('an exercise that does not fit the room can be left out', (

@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_instructions.dart'
+    show motionStopAdvice;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_message.dart';
 import 'package:parkiwell/motion_coach/motion_session_outline.dart';
@@ -456,6 +458,36 @@ void main() {
           if (step == 2) await run(tester, 5000);
         }
         expect(find.text('Done').hitTestable(), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await run(tester, 6000);
+      }
+    }
+  });
+
+  testWidgets('says when to stop before the arm raise', (tester) async {
+    for (final (double scale, Size size) in const <(double, Size)>[
+      (1, Size(320, 568)),
+      (3.1, Size(320, 568)),
+      (3.1, Size(402, 874)),
+      (1, Size(568, 320)),
+    ]) {
+      for (final String way in const <String>[
+        'Try it with the camera',
+        'Show me without the camera',
+      ]) {
+        driver = FakeCaptureDriver();
+        body = ArmRaises(driver);
+        await open(tester, textScale: scale, size: size, still: true);
+        // The first page can be longer than the screen.
+        expect(find.textContaining(motionStopAdvice), findsOneWidget);
+        await tester.ensureVisible(find.text(way));
+        await run(tester, 300);
+        await press(tester, way);
+        await press(tester, 'Continue');
+        await press(tester, 'Continue');
+        expect(headline('Get ready'), findsOneWidget);
+        expectWhole(tester, motionStopAdvice, reason: '$way at $size, $scale');
+        expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await run(tester, 6000);
       }

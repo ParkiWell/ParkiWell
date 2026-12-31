@@ -22,6 +22,7 @@ import 'motion_coach_preferences.dart';
 import 'motion_coach_session.dart';
 import 'motion_cue_speaker.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_exercise_instructions.dart' show motionStopAdvice;
 import 'motion_reference_library.dart';
 import 'motion_routine_controller.dart';
 import 'motion_session_camera.dart';
@@ -570,8 +571,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     body:
         'Four short steps: get into position, raise one hand to start, do one '
         'arm raise, and take a break.\n\n'
-        'Sit in a stable chair with room to raise your arms. No video is '
-        "recorded. The instructor uses weights. You don't need them.",
+        'Sit in a stable chair with room to raise your arms. '
+        '$motionStopAdvice\n\n'
+        "No video is recorded. The instructor uses weights. You don't need "
+        'them.',
     actions: <Widget>[
       if (motionCoachAvailable)
         MotionCapsuleButton(
@@ -762,12 +765,14 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       _Step.position when _isDone && !_onlyPosition && _usesCamera =>
         'You can also tap Continue.',
       _Step.position => framingHelp(_controller) ?? _exercise.framing,
-      _Step.sign when _secondsLeft != null && !_isDone => _exercise.start,
+      // The movement follows.
+      _Step.sign when _secondsLeft != null => motionStopAdvice,
       _Step.sign => 'You have five seconds to put your hand down again.',
       _ => 'Leaving the picture pauses the session, too.',
     };
     return MotionStatus(
       isDone: _isDone,
+      needsBody: _secondsLeft != null,
       title: switch (_step) {
         _Step.sign when _isDone => TutorialLines.signSeen,
         _Step.sign when _secondsLeft != null => _exercise.shortTitle,

@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_instructions.dart'
+    show motionStopAdvice;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -20,6 +22,7 @@ import 'package:parkiwell/motion_coach/motion_session_view.dart';
 import 'package:parkiwell/motion_coach/motion_session_words.dart';
 import 'package:parkiwell/motion_coach/motion_skeleton_overlay.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
+import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_pose_fixtures.dart';
@@ -376,7 +379,7 @@ void main() {
       expect(find.textContaining('This can take'), findsNothing);
       await tester.pump(const Duration(seconds: 5));
       expect(
-        find.text(
+        find.textContaining(
           "This can take a few seconds. Nothing starts until you're ready.",
         ),
         findsOneWidget,
@@ -1639,6 +1642,106 @@ void main() {
         expect(find.text('Finish').hitTestable(), findsOneWidget);
       }
       await tester.binding.setSurfaceSize(null);
+    });
+  });
+
+  group('the advice when to stop', () {
+    setUpAll(loadAppFont);
+
+    const List<(Size, double)> pages = <(Size, double)>[
+      (Size(320, 568), 1),
+      (Size(320, 568), 3.1),
+      (Size(360, 640), 1),
+      (Size(402, 874), 1),
+      (Size(402, 874), 3.1),
+      (Size(568, 320), 1),
+      (Size(874, 402), 3.1),
+      (Size(820, 1180), 2),
+    ];
+
+    Future<void> openOn(
+      WidgetTester tester,
+      (Size, double) page, {
+      FakeCaptureDriver? camera,
+      MotionCoachPreferences? preferences,
+    }) async {
+      final (Size size, double scale) = page;
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: session(camera: camera, preferences: preferences),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('is there while the camera starts', (tester) async {
+      for (final (Size, double) page in pages) {
+        final Completer<void> gate = Completer<void>();
+        await openOn(
+          tester,
+          page,
+          camera: FakeCaptureDriver()..initializeGate = gate,
+        );
+        expect(headline('Starting the camera'), findsOneWidget);
+        expectWhole(tester, motionStopAdvice, reason: '$page');
+        await tester.pump(const Duration(seconds: 6));
+        expect(find.textContaining('This can take a few seconds'), findsOne);
+        expectWhole(tester, motionStopAdvice, reason: '$page, slow camera');
+        expect(tester.takeException(), isNull);
+        gate.complete();
+        await tester.pump();
+      }
+    });
+
+    testWidgets('is there before the first movement', (tester) async {
+      final MotionCoachPreferences automatic = MotionCoachPreferences();
+      await automatic.setStartsAutomatically(true);
+      for (final (Size, double) page in pages) {
+        for (final bool isAutomatic in const <bool>[false, true]) {
+          await openOn(
+            tester,
+            page,
+            preferences: isAutomatic ? automatic : null,
+          );
+          body.settle();
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 2));
+          expectWhole(
+            tester,
+            motionStopAdvice,
+            reason: '$page, automatic start: $isAutomatic',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('does not come again after a pause', (tester) async {
+      await openOn(tester, (const Size(402, 874), 1));
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Pause session'));
+      await tester.pump();
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      body.settle();
+      await tester.pump();
+      expect(find.text("You're in position"), findsOneWidget);
+      expect(find.textContaining(motionStopAdvice), findsNothing);
+      expect(find.text('You can also tap Continue.'), findsOneWidget);
     });
   });
 
