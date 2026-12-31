@@ -8,6 +8,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
+import '../widgets/edge_text_button.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/motion_coach_entry.dart' show openMotionCoach;
@@ -28,6 +29,8 @@ class RecoveryPlanView extends StatelessWidget {
   final RecoverySnapshot data;
   final ValueChanged<GuidedSession> onOpen;
   final VoidCallback onEditGoal;
+
+  /// Records a session that was done away from the app.
   final VoidCallback onLog;
 
   /// True on the first visit, when the page brings its content in once.
@@ -80,7 +83,6 @@ class RecoveryPlanView extends StatelessWidget {
                   week: data.week,
                   kinds: data.kinds,
                   onEditGoal: onEditGoal,
-                  onLog: onLog,
                 ),
                 delay: const Duration(milliseconds: 90),
               ),
@@ -88,6 +90,15 @@ class RecoveryPlanView extends StatelessWidget {
               const SectionHeading(title: 'Ways to practice'),
               const SizedBox(height: AppSpace.s1),
               _Ways(kinds: data.kinds),
+              const SizedBox(height: AppSpace.s2),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: EdgeTextButton(
+                  text: 'Log a session',
+                  icon: AppIcons.add,
+                  onPressed: onLog,
+                ),
+              ),
             ],
           ),
         ),
@@ -161,14 +172,14 @@ class _Ways extends StatelessWidget {
               context,
               icon: AppIcons.motionCoach,
               title: 'Motion Coach exercises',
-              subtitle: 'Guided exercises, with or without camera feedback',
+              subtitle: 'With or without camera feedback',
               onTap: () => openMotionCoach(context),
             ),
             _row(
               context,
               icon: AppIcons.routine,
               title: 'Motion Coach routines',
-              subtitle: 'Several exercises in a row, with camera feedback',
+              subtitle: 'Several exercises with the camera',
               onTap: () => openMotionCoach(context, showsRoutines: true),
             ),
           ],

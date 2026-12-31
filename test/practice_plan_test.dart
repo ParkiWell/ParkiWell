@@ -211,8 +211,8 @@ void main() {
   ) async {
     await pumpPlan(tester);
     for (final need in [
-      'Guided exercises, with or without camera feedback',
-      'Several exercises in a row, with camera feedback',
+      'With or without camera feedback',
+      'Several exercises with the camera',
       'Strength, balance, and mobility',
       'Voice and speech practice',
     ]) {
