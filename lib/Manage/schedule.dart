@@ -360,6 +360,18 @@ class _Medication {
 
   bool get isDue => next?.isWaiting ?? false;
 
+  /// "Today's 8:00 PM dose skipped". The other doses of the day can have been
+  /// taken, so the words name this one.
+  static String _skipped(BuildContext context, PlannedDose dose, DateTime now) {
+    final slot = dose.slot;
+    return [
+      // The late doses of the evening before are listed shortly after midnight.
+      DateUtils.isSameDay(dose.day, now) ? "Today's" : "Yesterday's",
+      if (slot != null) clockTime(context, slot),
+      'dose skipped',
+    ].join(' ');
+  }
+
   /// The dose to act on, or what happened last and what follows.
   List<String> describeNext(BuildContext context) {
     final now = DateTime.now();
@@ -383,7 +395,7 @@ class _Medication {
     return [
       if (today.isRecorded)
         today.doses.last.isSkipped
-            ? 'Skipped today'
+            ? _skipped(context, today.doses.last, now)
             : doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
