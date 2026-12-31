@@ -334,14 +334,14 @@ void main() {
           ),
         )
         .any((w) => w.properties.selected == true);
-    expect(chosen('System'), isTrue);
+    expect(chosen('System, Same as your phone'), isTrue);
 
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(singleton.hasExplicitTheme, isTrue);
     expect(singleton.colorMode, 1);
     expect(chosen('Dark'), isTrue);
-    expect(chosen('System'), isFalse);
+    expect(chosen('System, Same as your phone'), isFalse);
 
     await tester.tap(find.text('System'));
     await tester.pumpAndSettle();
@@ -374,11 +374,20 @@ void main() {
     bool isFilled(WidgetTester tester, String text) =>
         !tester.widget<ModernButton>(main(text)).isOutlined;
 
-    testWidgets('offers a guest both ways to keep the records', (tester) async {
+    testWidgets('offers a guest the file first and an account second', (
+      tester,
+    ) async {
       await pump(tester, BackupPage(readAccount: () => account(isGuest: true)));
-      expect(isFilled(tester, 'Create an account'), isTrue);
-      expect(isFilled(tester, 'Export a backup file'), isFalse);
-      expect(find.text('Export a backup file'), findsOneWidget);
+      expect(isFilled(tester, 'Export a backup file'), isTrue);
+      expect(isFilled(tester, 'Create an account'), isFalse);
+      expect(
+        tester.getTopLeft(main('Create an account')).dy,
+        greaterThan(tester.getBottomLeft(main('Export a backup file')).dy),
+      );
+      expect(
+        find.textContaining("ParkiWell doesn't receive your health records."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows the way to keep them first at large text', (
@@ -709,11 +718,7 @@ void main() {
         find.text("Custom symptoms you haven't used in an entry"),
         findsOneWidget,
       );
-      for (final setting in [
-        'Weekly goals',
-        'Health priorities',
-        'Profile photo',
-      ]) {
+      for (final setting in ['Weekly goals', 'Focus areas', 'Profile photo']) {
         expect(find.text(setting), findsOneWidget);
       }
       expect(
