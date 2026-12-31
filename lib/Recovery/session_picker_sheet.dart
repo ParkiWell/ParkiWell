@@ -15,10 +15,13 @@ import 'recovery_library_screen.dart' show SessionGroup;
 
 /// The kinds of practice that a person can add to the history by hand.
 enum LogKind {
-  exercise('Motion Coach exercise', 'Done without the camera'),
+  exercise('Exercise without the camera', 'Any of the Motion Coach exercises'),
   movementVideo('Movement video'),
   speechVideo('Speech video'),
-  otherMovement('Other movement', 'Such as a walk or a class');
+  otherMovement(
+    'Other physical activity',
+    'For example, a walk or exercise class',
+  );
 
   const LogKind(this.label, [this.detail]);
 
@@ -63,12 +66,12 @@ class PracticeToLog {
   final Future<String?> Function(DateTime completedAt) save;
 }
 
-/// Asks what kind of practice was completed.
+/// Asks what kind of practice to add to the history.
 Future<LogKind?> showLogKindSheet(BuildContext context) =>
     showAppSheet<LogKind>(
       context: context,
       builder: (context) => SheetFrame(
-        title: 'What did you complete?',
+        title: 'What would you like to log?',
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,7 +88,7 @@ Future<LogKind?> showLogKindSheet(BuildContext context) =>
       ),
     );
 
-/// Asks which exercise or video of [kind] was completed. A talk has nothing to
+/// Asks which exercise or video of [kind] it was. A talk has nothing to
 /// complete, so the speech videos leave the talks out.
 Future<PracticeToLog?> showSessionPickerSheet(
   BuildContext context, {
@@ -132,7 +135,7 @@ Future<PracticeToLog?> showSessionPickerSheet(
     context: context,
     builder: (_) => _SessionPickerSheet(
       title: isExercise
-          ? 'Which exercise did you complete?'
+          ? 'Which exercise did you do?'
           : 'Which video did you complete?',
       groups: groups,
     ),

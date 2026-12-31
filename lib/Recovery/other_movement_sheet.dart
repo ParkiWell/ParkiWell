@@ -96,7 +96,9 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
     final name = String.fromCharCodes(
       _name.text.trim().runes.take(_maximumStored),
     );
-    if (name.isEmpty) return _fail('Enter a name, such as Walk.');
+    if (name.isEmpty) {
+      return _fail('Enter a name for the activity, such as Walk.');
+    }
     setState(() {
       _isSaving = true;
       _error = null;
@@ -123,12 +125,12 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
     isChanged: () => _name.text.trim().isNotEmpty,
     isSaving: _isSaving,
     title: 'Add this session?',
-    message: "This session hasn't been added to your history.",
+    message: "If you leave now, this session won't be added to your history.",
     saveLabel: 'Add to history',
     onSave: _save,
     discardLabel: 'Discard session',
     child: SheetFrame(
-      title: 'Other movement',
+      title: 'Other physical activity',
       action: ModernButton(
         text: 'Add to history',
         isLoading: _isSaving,
@@ -139,7 +141,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LabeledField(
-              label: 'Name',
+              label: 'Activity',
               child: TextField(
                 controller: _name,
                 style: Theme.of(context).textTheme.bodyLarge,
@@ -152,7 +154,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
                 decoration: InputDecoration(
                   hintText: usesLargeText(context)
                       ? null
-                      : 'For example, a walk or a class',
+                      : 'For example, a walk or exercise class',
                 ),
               ),
             ),
