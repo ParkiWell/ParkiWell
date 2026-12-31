@@ -47,7 +47,7 @@ void main() {
 
   testWidgets('a weekly goal states the count in words', (tester) async {
     for (final (int done, int target, String text) in [
-      (0, 0, 'No goal'),
+      (0, 0, 'No sessions yet'),
       (1, 0, '1 session'),
       (0, 1, '0 of 1 session'),
       (2, 4, '2 of 4 sessions'),
@@ -64,7 +64,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     for (final (int done, int target, String label) in [
-      (0, 0, 'Movement, No goal'),
+      (0, 0, 'Movement, No sessions yet'),
       (2, 4, 'Movement, 2 of 4 sessions this week'),
       (6, 4, 'Movement, 6 sessions this week, goal reached'),
     ]) {
