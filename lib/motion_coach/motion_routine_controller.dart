@@ -611,15 +611,17 @@ class MotionRoutineController extends ChangeNotifier {
   }
 
   /// Notice when the person stops moving to their place. The hips barely move
-  /// while someone waits, even with a tremor in the hands. An exercise of the
-  /// feet may show nothing above the ankles.
+  /// while someone waits, even with a tremor in the hands. The picture may lack
+  /// them in an exercise that needs only the arms or only the feet.
   void _trackPlace(MotionPoseDetection detection, ExerciseSpec spec) {
     final List<MotionPoseLandmark>? points = detection.normalizedLandmarks;
     if (points == null) return;
     final int left =
-        landmarkIndex[spec.requiredLandmarks.contains('left_hip')
-            ? 'left_hip'
-            : 'left_ankle']!;
+        landmarkIndex[const <String>[
+          'left_hip',
+          'left_shoulder',
+          'left_ankle',
+        ].firstWhere(spec.requiredLandmarks.contains)]!;
     final Offset place = Offset(
       (points[left].x + points[left + 1].x) / 2,
       (points[left].y + points[left + 1].y) / 2,

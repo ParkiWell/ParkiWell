@@ -30,9 +30,9 @@ MotionMessage framingMessage(
       MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
         controller.isHiddenPartUnclear
             ? FramingLines.unclear(part)
-            : exercise.engineSpec.requiredLandmarks.contains('left_hip')
-            ? FramingLines.farther(part)
-            : FramingLines.tilt(part),
+            : FramingLines.needsOnlyFeet(exercise)
+            ? FramingLines.tilt(part)
+            : FramingLines.farther(part),
       MotionFramingStatus.moveCloser => FramingLines.closer,
       MotionFramingStatus.ready => SessionLines.inPosition,
     },

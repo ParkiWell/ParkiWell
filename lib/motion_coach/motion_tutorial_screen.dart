@@ -85,6 +85,9 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     with WidgetsBindingObserver {
   static const int _countdownFrom = 5;
 
+  /// How long the result of a step stays before the headline says how to go on.
+  static const Duration _resultTime = Duration(seconds: 3);
+
   /// How long the instructor takes for one way of a movement.
   static const Duration _oneWay = Duration(seconds: 2);
 
@@ -138,6 +141,10 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
 
   /// Whether the person has done what this step asks for.
   bool _isDone = false;
+
+  /// Whether the headline says how to go on.
+  bool _asksToGoOn = false;
+  Timer? _result;
   bool _usesCamera = false;
   int? _secondsLeft;
   Timer? _seconds;
@@ -183,8 +190,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     unawaited(releaseSessionWakelock());
     unawaited(SystemChrome.setPreferredOrientations(appPreferredOrientations));
     WidgetsBinding.instance.removeObserver(this);
-    _seconds?.cancel();
-    _demonstration?.cancel();
+    _cancelTimers();
     _absence.isAlone = false;
     _preferences.removeListener(_refresh);
     _controller
@@ -284,6 +290,8 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     _seconds?.cancel();
     _secondsLeft = null;
     _demonstration?.cancel();
+    _result?.cancel();
+    _asksToGoOn = false;
   }
 
   void _syncCamera() {
@@ -339,6 +347,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     }
     if (!_onlyPosition) {
       _voice.sayNext(TutorialLines.goOn, patience: const Duration(seconds: 8));
+      _result = Timer(_resultTime, () => setState(() => _asksToGoOn = true));
     }
     _syncCamera();
   }
@@ -646,7 +655,12 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
               showsJoints: _step == _Step.position,
             )
           else
-            TutorialInstructorView(instructor: widget.instructor, lift: _lift),
+            TutorialInstructorView(
+              instructor: widget.instructor,
+              lift: _lift,
+              // The first and the last page name the source.
+              showCredit: false,
+            ),
           if (showsOutline)
             Padding(
               padding: EdgeInsets.only(top: MotionRing.topInset(context)),
@@ -666,7 +680,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
             MotionPictureControls(
               start: isMoving || _step == _Step.pause
                   ? MotionPauseButton(onPressed: _pause)
-                  : null,
+                  : _voiceButton,
               end: _secondsLeft != null
                   ? null
                   : MotionCapsuleButton(
@@ -685,7 +699,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
                   part: 'Step',
                 ),
             ],
-            end: _voiceButton,
           ),
         ],
       ),
@@ -698,6 +711,11 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     }
     if (_guidance case final MotionMessage guidance) return guidance;
     if (_secondsLeft != null) return const MotionMessage('Get ready');
+    if (_asksToGoOn) {
+      return MotionMessage(
+        _usesCamera ? 'Raise one hand to continue' : 'Tap Continue to go on',
+      );
+    }
     return switch (_step) {
       _Step.position when _isDone => const MotionMessage(
         SessionLines.inPosition,
@@ -726,14 +744,11 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       return MotionStatus(title: _exercise.shortTitle);
     }
     if (_step == _Step.movement) {
-      return MotionBigNumber(
-        value: _isDone ? 1 : 0,
-        target: 1,
-        note: _isDone ? _goOnText : null,
-      );
+      return MotionBigNumber(value: _isDone ? 1 : 0, target: 1);
     }
     final String? body = switch (_step) {
-      _Step.position when _isDone && !_onlyPosition => _goOnText,
+      _Step.position when _isDone && !_onlyPosition && _usesCamera =>
+        'You can also tap Continue.',
       _Step.position => framingHelp(_controller) ?? _exercise.framing,
       _Step.sign when _secondsLeft != null && !_isDone => _exercise.start,
       _Step.sign => 'You have five seconds to put your hand down again.',
@@ -752,9 +767,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       body: body,
     );
   }
-
-  String get _goOnText =>
-      _usesCamera ? TutorialLines.goOn : 'Tap Continue to go on.';
 
   Widget? _buildFigure() => switch (_step) {
     _Step.sign => MotionFigure.handSign(exercise: _exercise),

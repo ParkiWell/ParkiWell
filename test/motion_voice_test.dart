@@ -9,30 +9,34 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_cue_speaker.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_session_cue.dart';
+import 'package:parkiwell/motion_coach/motion_session_words.dart';
 import 'package:parkiwell/motion_coach/motion_voice_clips.dart';
 import 'package:parkiwell/motion_coach/motion_voice_lines.dart';
 import 'package:video_player/video_player.dart';
 
-/// A Dart string literal, with the literals that directly follow it.
-final RegExp _literals = RegExp(
-  r"""(?:'(?:[^'\\\n]|\\.)*'\s*)+|(?:"(?:[^"\\\n]|\\.)*"\s*)+""",
-);
-
-Iterable<String> _stringsIn(String source) => _literals
-    .allMatches(source.replaceAll(RegExp(r'^\s*//.*$', multiLine: true), ''))
-    .map(
-      (Match match) => match[0]!
-          .replaceAll(RegExp(r"""['"]\s*['"]"""), '')
-          .trim()
-          .replaceAll(RegExp(r"""^['"]|['"]$"""), ''),
-    );
-
-/// The source between [start] and the first [end] after it.
-String _between(String source, String start, String end) {
-  final int from = source.indexOf(start);
-  expect(from, isNonNegative, reason: 'could not find $start');
-  return source.substring(from, source.indexOf(end, from));
+/// What `voice.say(` and `voice.sayNext(` get in [file], without the patience of
+/// a sentence.
+Iterable<String> _saidIn(String file) sync* {
+  final String source = File('lib/motion_coach/$file').readAsStringSync();
+  for (final Match call in RegExp(r'\.say(?:Next)?\(').allMatches(source)) {
+    int depth = 1;
+    int end = call.end;
+    while (depth > 0) {
+      depth += switch (source[end]) {
+        '(' => 1,
+        ')' => -1,
+        _ => 0,
+      };
+      end += 1;
+    }
+    yield source
+        .substring(call.end, end - 1)
+        .split(RegExp(r',\s*(?://.*\s*)?patience:'))
+        .first
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r', ?$'), '')
+        .trim();
+  }
 }
 
 class _FakeClip extends VideoPlayerController {
@@ -91,13 +95,9 @@ void main() {
       const String hint =
           'Run scripts/build-coach-voice.py to record what changed.';
       // The phone's own voice reads these until they are recorded.
-      final Set<String> unrecorded = <String>{
-        for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
-          exercise.instructions,
-        seatedKneeExtensionExercise.setupHint,
-        standingHeelRaiseExercise.setupHint,
-        supportedShallowKneeBendExercise.setupHint,
-      };
+      final Set<String> unrecorded = File(
+        'test/fixtures/voice-lines-without-recording.txt',
+      ).readAsLinesSync().where((String line) => line.isNotEmpty).toSet();
       expect(lines.difference(clips.keys.toSet()), unrecorded, reason: hint);
       expect(clips.keys.toSet().difference(lines), isEmpty, reason: hint);
       final Set<String> files = Directory('assets/motion/voice')
@@ -119,102 +119,89 @@ void main() {
       expect(bytes, lessThan(4 * 1000 * 1000));
     });
 
-    // The next tests read the source of the places that speak, so a new or a
-    // reworded sentence cannot ship without a recording.
-
-    test('covers what the session screen says', () {
-      final Map<String, Iterable<String>> composed = <String, Iterable<String>>{
-        '_exercise.instructions': motionExerciseCatalog.map(
-          (MotionExerciseDefinition exercise) => exercise.instructions,
-        ),
-        '_exercise.setupHint': motionExerciseCatalog.map(
-          (MotionExerciseDefinition exercise) => exercise.setupHint,
-        ),
-        'restLine(_exercise)': motionExerciseCatalog.map(restLine),
+    // This reads the source of the places that speak, so a new sentence cannot
+    // ship without a recording. Every sentence has a name, and a name that is
+    // not here fails the test.
+    test('has a place in the list', () {
+      final List<MotionExerciseDefinition> coached = measurableExercises;
+      Iterable<String> ofEach(
+        Iterable<String> Function(MotionExerciseDefinition exercise) read,
+      ) => coached.expand(read);
+      final Map<String, Iterable<String>> named = <String, Iterable<String>>{
+        'SessionLines.inPosition': <String>[SessionLines.inPosition],
+        'SessionLines.startsByItself': <String>[SessionLines.startsByItself],
+        'SessionLines.startsWhenPlaced': <String>[
+          SessionLines.startsWhenPlaced,
+        ],
+        'SessionLines.countdown': <String>[SessionLines.countdown],
+        'SessionLines.goOn': <String>[SessionLines.goOn],
+        'SessionLines.endsSoon': <String>[SessionLines.endsSoon],
+        'SessionLines.ended': <String>[SessionLines.ended],
+        'SessionLines.routineDone': <String>[SessionLines.routineDone],
+        '_controller.seesHands ? SessionLines.readyForHand '
+            ': SessionLines.readyForTap': <String>[
+          SessionLines.readyForHand,
+          SessionLines.readyForTap,
+        ],
+        'TutorialLines.sign': <String>[TutorialLines.sign],
+        'TutorialLines.goOn': <String>[TutorialLines.goOn],
+        'TutorialLines.pause': <String>[TutorialLines.pause],
+        'TutorialLines.done': <String>[TutorialLines.done],
         'countLine(_controller.completedRepetitions)': <String>[
           for (int count = 1; count <= _mostRepetitions; count += 1)
             countLine(count),
         ],
-        'tip.sentence': <String>[
-          for (final MotionMessage tip in <MotionMessage>[
-            ...motionPictureTips,
-            motionMayStop,
-          ])
-            tip.sentence,
-        ],
-      };
-      final String source = File(
-        'lib/motion_coach/motion_session_screen.dart',
-      ).readAsStringSync();
-      final Iterable<String> said =
-          RegExp(
-            r'\.say(?:Next)?\(((?:[^()]|\([^()]*\))*)\)',
-          ).allMatches(source).expand((Match call) {
-            for (final String expression in composed.keys) {
-              if (call[1]!.contains(expression)) return composed[expression]!;
-            }
-            final Iterable<String> strings = _stringsIn(call[1]!);
-            expect(
-              strings.isNotEmpty || call[1]!.trim() == 'cue.text',
-              isTrue,
-              reason: 'This test cannot tell what ${call[0]} says.',
-            );
-            return strings;
-          });
-      expect(said, isNotEmpty);
-      expect(lines, containsAll(said.toSet()));
-    });
-
-    test('covers the framing guidance', () {
-      final String source = File(
-        'lib/motion_coach/motion_session_framing.dart',
-      ).readAsStringSync();
-      final Iterable<String> parts = _stringsIn(
-        _between(source, 'String _name(', '};'),
-      );
-      final Iterable<String> guidance = _stringsIn(
-        _between(source, 'final String text = switch', '};'),
-      );
-      expect(parts, isNotEmpty);
-      expect(guidance, isNotEmpty);
-      expect(
-        lines,
-        containsAll(
-          RegExp(r"spoken: '([^']+)'").allMatches(source).map((m) => m[1]),
+        'countLine(last)': <String>[countLine(_mostRepetitions)],
+        'completedLine(1)': <String>[completedLine(1)],
+        'completedLine(last)': ofEach(
+          (exercise) => <String>[
+            completedLine(exercise.maximumRecordingRepetitions),
+          ],
         ),
-      );
-      for (final String text in guidance) {
-        if (text.contains(r'${_name(hidden)}')) {
-          for (final String part in parts) {
-            expect(lines, contains(text.replaceAll(r'${_name(hidden)}', part)));
-          }
-        } else {
-          expect(lines, contains(text));
-        }
+        'restLine(_exercise)': ofEach(
+          (exercise) => <String>[restLine(exercise)],
+        ),
+        '_exercise.setupHint': ofEach(
+          (exercise) => <String>[exercise.setupHint],
+        ),
+        '_controller.live.instructionFor(half)': ofEach(
+          (exercise) => <String>[
+            exercise.goingOut,
+            exercise.goingOutOther,
+            exercise.comingBack,
+          ],
+        ),
+        // The tutorial has one exercise.
+        '_exercise.framing ?? _exercise.setupHint': <String>[
+          seatedArmRaiseExercise.framing!,
+        ],
+        '_exercise.goingOut': <String>[seatedArmRaiseExercise.goingOut],
+        '_exercise.comingBack': <String>[seatedArmRaiseExercise.comingBack],
+      };
+      final Set<String> said = <String>{
+        ..._saidIn('motion_session_screen.dart'),
+        ..._saidIn('motion_tutorial_screen.dart'),
+      };
+      expect(said, named.keys.toSet());
+      for (final Iterable<String> sentences in named.values) {
+        expect(lines, containsAll(sentences.toSet()));
       }
     });
 
-    test('covers the engine cues', () {
-      final Iterable<String> sentences = _stringsIn(
-        File(
-          'packages/motion_engine/lib/src/live_exercise_coach.dart',
-        ).readAsStringSync(),
-      ).where((String text) => RegExp(r'^[A-Z].*\s.*[.?!]$').hasMatch(text));
-      expect(sentences.length, greaterThan(15));
-      expect(lines, containsAll(sentences));
-      for (final ExerciseSpec spec in exerciseRegistry.values) {
-        final ExerciseWording wording = wordingFor(spec.exerciseId);
-        expect(
-          lines,
-          containsAll(<String>[
-            spec.cues.amplitude,
-            spec.cues.smoothness,
-            spec.cues.positive,
-            wording.expectedCue,
-            wording.bothSidesCue,
-          ]),
-        );
-      }
+    test('has a line for every prompt of the engine', () {
+      final Set<ExerciseCueKind> covered = <ExerciseCueKind>{
+        ExerciseCueKind.positive,
+        for (final MotionExerciseDefinition exercise in measurableExercises)
+          ...promptsOf(exercise),
+      };
+      expect(
+        ExerciseCueKind.values.toSet().difference(covered),
+        // It uses the line of the amplitude.
+        <ExerciseCueKind>{ExerciseCueKind.tooSmall},
+      );
+      expect(lines, containsAll(FramingLines.all));
+      expect(lines, contains(SessionLines.away));
+      expect(lines, contains(SessionLines.tooSmall));
     });
   });
 
@@ -269,13 +256,10 @@ void main() {
     test('says only the newest of two sentences', () async {
       await Future.wait(<Future<void>>[
         speaker.speak('Your session has ended.'),
-        speaker.speak('Repetition counted.'),
+        speaker.speak('One.'),
       ]);
       expect(player.played, hasLength(1));
-      expect(
-        player.played.single,
-        (await loadVoiceClips())['Repetition counted.'],
-      );
+      expect(player.played.single, (await loadVoiceClips())['One.']);
     });
 
     test('says nothing after a stop or once it is disposed', () async {
@@ -283,7 +267,7 @@ void main() {
       await speaker.stop();
       await pending;
       await speaker.dispose();
-      await speaker.speak('Repetition counted.');
+      await speaker.speak('One.');
       expect(player.played, isEmpty);
       expect(calls(), isNot(contains('speak')));
       expect(player.stops, greaterThanOrEqualTo(2));
