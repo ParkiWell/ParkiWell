@@ -19,6 +19,9 @@ void openMotionCoach(BuildContext context, {bool showsRoutines = false}) {
   );
 }
 
+/// What Motion Coach is, for someone who has not used it.
+const String motionCoachIntro = 'Guided exercises, with or without the camera.';
+
 /// The way into Motion Coach from Home. It loads nothing itself.
 ///
 /// For someone who has not used Motion Coach, the card says what the feature
@@ -52,7 +55,7 @@ class MotionCoachCard extends StatelessWidget {
         onStage: false,
       ),
       title: 'Motion Coach',
-      intro: next == null ? 'Guided exercises with camera feedback.' : null,
+      intro: next == null ? motionCoachIntro : null,
       next: next?.shortTitle,
       facts: next?.facts ?? const [],
       doneToday: practice.doneToday,

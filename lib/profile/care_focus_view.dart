@@ -86,9 +86,9 @@ String? focusChangeMessage(Priorities before, Priorities now) {
   final first = now.first;
   return [
     if (first == null)
-      'Your focus areas are cleared.'
+      'Your focus is cleared.'
     else if (first == before.first)
-      'Your focus areas are saved.'
+      'Your focus is saved.'
     else
       'Your focus is now ${careFocusWords(first).label.toLowerCase()}.',
     '${joinWords(tabs)} ${tabs.length == 1 ? 'has' : 'have'} changed to match.',
