@@ -171,6 +171,9 @@ class MotionPictureControls extends StatelessWidget {
 
   static const double _gap = 24;
 
+  /// Room that [end] gets at least.
+  static const double _end = 84;
+
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.bottomCenter,
@@ -180,19 +183,25 @@ class MotionPictureControls extends StatelessWidget {
         padding: const EdgeInsets.all(inset),
         child: SizedBox(
           height: height,
-          child: Row(
-            children: <Widget>[
-              ?start,
-              const SizedBox(width: _gap),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  // A long label shrinks before it comes near the other
-                  // control.
-                  child: FittedBox(fit: BoxFit.scaleDown, child: end),
+          child: LayoutBuilder(
+            // A long label shrinks before it comes near the other control.
+            builder: (BuildContext context, BoxConstraints box) => Row(
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(height, box.maxWidth - _gap - _end),
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: start),
                 ),
-              ),
-            ],
+                const SizedBox(width: _gap),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: end),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

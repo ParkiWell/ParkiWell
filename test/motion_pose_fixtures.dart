@@ -107,6 +107,27 @@ MotionPoseSample armRaiseSample(
   );
 }
 
+/// The person of [armRaiseSample] at rest, with one hand above the shoulder.
+MotionPoseSample raisedHandSample(int timestampMs) {
+  final MotionPoseSample rest = armRaiseSample(10, timestampMs);
+  MotionPoseLandmark at(double x, double y) =>
+      MotionPoseLandmark(x: x, y: y, z: 0, visibility: 1, presence: 1);
+  return MotionPoseSample(
+    detection: MotionPoseDetection(
+      timestampMs: timestampMs,
+      normalizedLandmarks: <MotionPoseLandmark>[
+        ...rest.detection.normalizedLandmarks!,
+      ]..[16] = at(0.76, 0.14),
+      worldLandmarks: <MotionPoseLandmark>[...rest.detection.worldLandmarks!]
+        ..[16] = at(0.35, -0.95),
+      inferenceMs: 8,
+      poseCount: 1,
+    ),
+    frameWidth: rest.frameWidth,
+    frameHeight: rest.frameHeight,
+  );
+}
+
 /// A camera frame with nobody in it.
 MotionPoseSample emptySample(int timestampMs) => MotionPoseSample(
   detection: MotionPoseDetection.empty(timestampMs: timestampMs),

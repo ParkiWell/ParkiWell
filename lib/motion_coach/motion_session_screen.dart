@@ -502,7 +502,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   }
 
   /// Freezes the session: no countdown, no speech, and no engine time.
-  void _stopForNow() {
+  ///
+  /// The repetitions are stored, except behind a question that can still discard
+  /// them.
+  void _stopForNow({bool saves = true}) {
     _forgetStart();
     _isAway = false;
     _controller.pause();
@@ -510,7 +513,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     _voice
       ..forgetGuidance()
       ..stop();
-    unawaited(_save());
+    if (saves) unawaited(_save());
   }
 
   void _turnCameraOff() {
@@ -1000,7 +1003,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
         _stage != MotionSessionStage.error &&
         _stage != MotionSessionStage.resting &&
         _stage != MotionSessionStage.opening) {
-      _stopForNow();
+      _stopForNow(saves: false);
       unawaited(_camera.hold());
       setState(() => _stage = MotionSessionStage.placing);
     }

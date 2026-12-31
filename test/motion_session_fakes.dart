@@ -219,6 +219,19 @@ class ArmRaises {
     }
   }
 
+  /// Stay in place until the coach counts the person as in position.
+  void settle() => wait(50);
+
+  /// Raises one hand for a second and lowers it again.
+  void raiseHand() {
+    wait(12);
+    for (int index = 0; index < 17; index += 1) {
+      driver.emit(raisedHandSample(timestampMs));
+      timestampMs += 60;
+    }
+    wait(6);
+  }
+
   /// One movement up to [size] degrees above rest and back. The engine asks
   /// for a slower movement when a small one takes under 400 ms per sample.
   void raise({double size = 60, int stepMs = 300}) {
@@ -241,11 +254,20 @@ class ArmRaises {
 Future<void> pumpSession(WidgetTester tester, Widget session) =>
     tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme(), home: session));
 
-/// Gets into view and presses the visible start button.
+/// Gets into position, raises one hand, and waits for the end of the countdown.
 Future<void> startByHand(WidgetTester tester, ArmRaises body) async {
-  body.wait(8);
+  body.settle();
   await tester.pump();
-  await tester.tap(find.text('Start now'));
+  body.raiseHand();
+  await tester.pump();
+  await countDown(tester);
+}
+
+/// Lets the five seconds before an exercise pass.
+Future<void> countDown(WidgetTester tester) async {
+  for (int second = 0; second < 5; second += 1) {
+    await tester.pump(const Duration(seconds: 1));
+  }
   await tester.pump();
   await tester.pump();
 }

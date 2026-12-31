@@ -12,10 +12,12 @@ import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_routine_controller.dart';
-import 'package:parkiwell/motion_coach/motion_session_panel.dart';
+import 'package:parkiwell/motion_coach/motion_session_message.dart';
+import 'package:parkiwell/motion_coach/motion_session_pages.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_launcher.dart';
+import 'package:parkiwell/motion_coach/motion_session_words.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_pose_fixtures.dart';
@@ -72,8 +74,8 @@ void main() {
 
       // The exercise video as the model on the phone measures it, at the
       // 4.3-second threshold-crossing tempo of the template.
-      expect(config.referenceRomDeg, closeTo(89.1, 0.5));
-      expect(config.referenceTempoS, closeTo(4.34, 0.05));
+      expect(config.reference.romDeg, closeTo(89.1, 0.5));
+      expect(config.reference.durationS, closeTo(4.34, 0.05));
     });
 
     test('loads every routine and preloads the templates it names', () async {
@@ -118,11 +120,62 @@ void main() {
       addTearDown(controller.dispose);
 
       expect(controller.isFramingReady, isFalse);
-      for (int index = 0; index < 6; index += 1) {
+      for (int index = 0; index < 13; index += 1) {
         controller.handleSample(armRaiseSample(10, index * 60));
       }
       expect(controller.isFramingReady, isTrue);
       expect(controller.framingStatus, MotionFramingStatus.ready);
+      expect(controller.isSettled, isFalse);
+      for (int index = 13; index < 40; index += 1) {
+        controller.handleSample(armRaiseSample(10, index * 60));
+      }
+      expect(controller.isSettled, isTrue, reason: 'in place for two seconds');
+    });
+
+    test('notices a raised hand only while it is asked for', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 2,
+      );
+      addTearDown(controller.dispose);
+      int time = 0;
+      void feed(int frames, MotionPoseSample Function(int) sample) {
+        for (int index = 0; index < frames; index += 1) {
+          controller.handleSample(sample(time));
+          time += 60;
+        }
+      }
+
+      void raise() {
+        feed(14, (int at) => armRaiseSample(10, at));
+        feed(17, raisedHandSample);
+      }
+
+      expect(controller.seesHands, isFalse);
+      raise();
+      expect(controller.seesHands, isTrue);
+      expect(controller.handSerial, 0);
+      controller.awaitHand(isOn: true);
+      feed(17, raisedHandSample);
+      expect(controller.handSerial, 0, reason: 'the hand was up before');
+      raise();
+      expect(controller.handSerial, 1);
+      controller.awaitHand(isOn: false);
+      raise();
+      expect(controller.handSerial, 1);
+      feed(30, emptySample);
+      expect(controller.seesHands, isFalse);
+    });
+
+    test('nobody in the first picture is no reason to fail', () async {
+      final MotionRoutineController controller = await _controller(
+        targetRepetitions: 2,
+      );
+      addTearDown(controller.dispose);
+      for (int index = 0; index < 40; index += 1) {
+        controller.handleSample(armRaiseSample(10, index * 60));
+      }
+      controller.handleSample(emptySample(2400));
+      expect(controller.isFramingReady, isTrue);
     });
 
     test('scores repetitions, then completes with an evaluation', () async {
@@ -138,7 +191,6 @@ void main() {
       _driveRepetitions(controller, count: 2, startMs: 200);
 
       expect(controller.completedRepetitions, 2);
-      expect(controller.lastRepScore, isNotNull);
       expect(controller.phase, MotionRoutinePhase.complete);
 
       final Map<String, Object?> evaluation = controller.evaluation!;
@@ -162,18 +214,6 @@ void main() {
       expect(overall['score'], inInclusiveRange(1, 100));
     });
 
-    test('reports progress across the whole routine', () async {
-      final MotionRoutineController controller = await _controller(
-        targetRepetitions: 4,
-      );
-      addTearDown(controller.dispose);
-
-      controller.start();
-      expect(controller.progress, 0);
-      _driveRepetitions(controller, count: 2, startMs: 200);
-      expect(controller.progress, closeTo(0.5, 1e-9));
-    });
-
     test('does not charge camera setup time against the step', () async {
       final MotionRoutineController controller = await _controller(
         targetRepetitions: 2,
@@ -194,32 +234,6 @@ void main() {
       final Map<String, Object?> overall =
           controller.evaluation!['overall']! as Map<String, Object?>;
       expect(overall['assessed_steps'], 1);
-    });
-
-    test('debounces the published framing status', () async {
-      final MotionRoutineController controller = await _controller(
-        targetRepetitions: 2,
-      );
-      addTearDown(controller.dispose);
-
-      for (int index = 0; index < 6; index += 1) {
-        controller.handleSample(armRaiseSample(10, index * 60));
-      }
-      expect(controller.framingStatus, MotionFramingStatus.ready);
-
-      // A single marginal frame must not change the published status.
-      controller.handleSample(armRaiseSample(10, 400, wellFramed: false));
-      expect(controller.framingStatus, MotionFramingStatus.ready);
-      controller.handleSample(armRaiseSample(10, 460));
-      expect(controller.framingStatus, MotionFramingStatus.ready);
-
-      // Three consecutive identical readings do.
-      for (int index = 0; index < 3; index += 1) {
-        controller.handleSample(
-          armRaiseSample(10, 520 + index * 60, wellFramed: false),
-        );
-      }
-      expect(controller.framingStatus, MotionFramingStatus.showMoreBody);
     });
 
     test('exposes the upcoming exercise during rest', () async {
@@ -259,26 +273,68 @@ void main() {
         controller.upcomingExercise?.exerciseId,
         'seated_bilateral_forward_reach',
       );
-      expect(controller.restRemainingSeconds, greaterThan(0));
-
-      for (int index = 0; index < 8; index += 1) {
-        controller.handleSample(
-          armRaiseSample(10, 30_000 + index * 60, wellFramed: false),
-        );
-      }
-      expect(controller.phase, MotionRoutinePhase.rest);
-      expect(controller.restRemainingSeconds, 0);
-      expect(controller.isRestOver, isTrue);
-
-      // Being in view does not start the exercise. The countdown does.
+      // Neither the time nor being in view starts the exercise.
       for (int index = 0; index < 60; index += 1) {
-        controller.handleSample(armRaiseSample(10, 31_000 + index * 60));
+        controller.handleSample(armRaiseSample(10, 90_000 + index * 60));
       }
       expect(controller.phase, MotionRoutinePhase.rest);
       expect(controller.isSettled, isTrue);
       controller.startNextStep();
       expect(controller.phase, MotionRoutinePhase.active);
       expect(controller.stepIndex, 1);
+    });
+
+    test('names the right exercise after two that were left out', () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      await library.loadTemplates();
+      final MotionRoutineController controller = MotionRoutineController(
+        routine: _routine(<_Step>[
+          (_armRaise, 1, 5),
+          (_forwardReach, 1, 5),
+          ('standing_hip_flexion', 1, 5),
+          ('standing_knee_flexion', 1, 0),
+        ]),
+        library: library,
+      );
+      addTearDown(controller.dispose);
+      controller.start();
+      _driveRepetitions(controller, count: 1, startMs: 200);
+      expect(controller.upcomingExercise, seatedForwardReachExercise);
+      controller.skipUpcomingStep();
+      expect(controller.upcomingExercise, standingHipFlexionExercise);
+      expect(controller.stepIndex, 1);
+      expect(controller.completedRepetitions, 0);
+      // The person has not moved from the chair.
+      expect(controller.placedExercise, seatedArmRaiseExercise);
+      controller.skipUpcomingStep();
+      expect(controller.upcomingExercise, standingKneeFlexionExercise);
+      controller.skipUpcomingStep();
+      expect(controller.phase, MotionRoutinePhase.complete);
+    });
+
+    test('an evaluation in between leaves the session as it is', () async {
+      Future<Map<String, Object?>> run({required bool looks}) async {
+        final MotionRoutineController controller = await _controller(
+          targetRepetitions: 3,
+        );
+        addTearDown(controller.dispose);
+        controller.start();
+        for (int count = 0; count < 3; count += 1) {
+          _driveRepetitions(controller, count: 1, startMs: 200 + count * 3600);
+          if (looks && count < 2) {
+            final MotionSessionRecord record =
+                MotionSessionRecord.fromEvaluation(
+                  controller.evaluationSoFar(),
+                  completedAt: DateTime(2026, 12, 30),
+                  endedEarly: true,
+                );
+            expect(record.completedRepetitions, count + 1);
+          }
+        }
+        return controller.evaluation!;
+      }
+
+      expect(await run(looks: true), await run(looks: false));
     });
 
     test('ignores rep geometry when the user moves out of view', () async {
@@ -296,7 +352,7 @@ void main() {
         timestamp += 300;
       }
       expect(controller.completedRepetitions, 0);
-      expect(controller.cue, isNull);
+      expect(controller.live.isSuggestion, isFalse);
       _driveRepetitions(controller, count: 1, startMs: timestamp);
       expect(controller.completedRepetitions, 1);
     });
@@ -384,11 +440,11 @@ void main() {
       expect(controller.isPaused, isTrue);
       expect(controller.isFramingReady, isFalse);
       expect(controller.resume(), isFalse);
-      for (int index = 0; index < 6; index += 1) {
+      for (int index = 0; index < 15; index += 1) {
         controller.handleSample(armRaiseSample(10, index * 60));
       }
       expect(controller.resume(), isTrue);
-      _driveRepetitions(controller, count: 1, startMs: 600);
+      _driveRepetitions(controller, count: 1, startMs: 960);
       expect(controller.phase, MotionRoutinePhase.active);
       expect(controller.completedRepetitions, 2);
 
@@ -500,7 +556,8 @@ void main() {
       expect(usual(3), isNull);
       expect(usual(4), 40);
 
-      ExerciseCueKind? firstCue({double? usual}) {
+      // The coach asks for more from the third repetition on.
+      List<String> suggestions({double? usual}) {
         final MotionRoutineController controller = MotionRoutineController(
           routine: singleExerciseRoutine(seatedArmRaiseExercise),
           library: library,
@@ -511,18 +568,27 @@ void main() {
         for (; time < 1200; time += 60) {
           controller.handleSample(armRaiseSample(10, time));
         }
+        final List<String> said = <String>[];
+        int serial = 0;
         controller.start();
-        for (int frame = 0; frame < 90; frame += 1, time += 60) {
-          final double lift =
-              (1 - math.cos(math.min(frame, 80) / 80 * 2 * math.pi)) / 2;
-          controller.handleSample(armRaiseSample(10 + 45 * lift, time));
+        for (int count = 1; count <= 4; count += 1) {
+          for (int frame = 0; frame < 110; frame += 1, time += 60) {
+            final double lift =
+                (1 - math.cos(math.min(frame, 80) / 80 * 2 * math.pi)) / 2;
+            controller.handleSample(armRaiseSample(10 + 45 * lift, time));
+            if (controller.promptSerial != serial) {
+              serial = controller.promptSerial;
+              said.addAll(controller.prompt);
+            }
+          }
+          expect(controller.completedRepetitions, count);
         }
-        expect(controller.completedRepetitions, 1);
-        return controller.cue?.kind;
+        return said;
       }
 
-      expect(firstCue(), ExerciseCueKind.amplitude);
-      expect(firstCue(usual: 45), isNot(ExerciseCueKind.amplitude));
+      final String more = seatedArmRaiseExercise.engineSpec.cues.amplitude;
+      expect(suggestions(), contains(more));
+      expect(suggestions(usual: 45), isNot(contains(more)));
     });
 
     test('does not notify after it is disposed', () async {
@@ -573,9 +639,7 @@ void main() {
     late ArmRaises body;
 
     Future<void> open(WidgetTester tester, RoutineDefinition routine) async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        motionTipsGivenKey: true,
-      });
+      SharedPreferences.setMockInitialValues(<String, Object>{});
       drivers = <FakeCaptureDriver>[];
       speaker = FakeCueSpeaker();
       history = MotionSessionHistory();
@@ -616,10 +680,8 @@ void main() {
         body.hold(70, 60);
       }
       await tester.pump();
-      const String adjustment =
-          "When you're ready, return to the starting position.";
-      expect(find.text('Return'), findsOneWidget);
-      expect(find.text('Return to the starting position'), findsOneWidget);
+      const String adjustment = "Lower your arms when you're ready.";
+      expect(find.text("Lower your arms when you're ready"), findsOneWidget);
       expect(speaker.spoken, contains(adjustment));
       expect(find.text('0'), findsOneWidget);
 
@@ -664,11 +726,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(drivers, hasLength(2));
-      body = ArmRaises(drivers.last)..wait(8);
-      await tester.pump();
-      await tester.tap(find.text('Resume now'));
-      await tester.pump();
-      await tester.pump();
+      body = ArmRaises(drivers.last);
+      await startByHand(tester, body);
 
       // Movements made behind the question do not count.
       await tester.tap(find.byTooltip('Close session'));
@@ -679,7 +738,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(history.entries.single.endedEarly, isTrue);
       expect(history.entries.single.completedRepetitions, 1);
-      expect(logged.single.id, history.entries.single.id);
+      expect(
+        logged.map((MotionSessionRecord record) => record.id).toSet(),
+        <String>{history.entries.single.id},
+      );
       expect(drivers.last.isInitialized, isFalse);
     });
 
@@ -746,7 +808,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(history.entries.single.completedRepetitions, 2);
-      expect(logged, hasLength(1));
+      expect(logged.last.id, history.entries.single.id);
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(seconds: 1));
@@ -767,10 +829,6 @@ void main() {
       expect(drivers.single.disposeCalls, 1);
     });
 
-    /// The seconds that the page shows during a rest.
-    int restLeft(WidgetTester tester) =>
-        tester.widget<MotionBigNumber>(find.byType(MotionBigNumber)).value;
-
     /// Taps [label] and lets a sheet open or close.
     Future<void> press(WidgetTester tester, String label) async {
       await tester.tap(find.text(label).last);
@@ -778,9 +836,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
     }
 
-    testWidgets('rests, then gets into place before the next exercise', (
-      tester,
-    ) async {
+    testWidgets('a rest lasts until the person is ready', (tester) async {
       await open(
         tester,
         _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
@@ -788,33 +844,40 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
+      expect(find.text('Rest'), findsOneWidget);
       expect(find.text('Next: Forward reaches'), findsOneWidget);
-      // The routine asks for 5 seconds, which is too short to recover.
-      expect(find.text('20'), findsOneWidget);
+      expect(find.text('Exercise 2 of 2'), findsOneWidget);
+      expect(find.textContaining('second'), findsNothing);
       expect(speaker.spoken.sublist(speaker.spoken.length - 2), <String>[
         'One.',
-        'Rest. Next: forward reaches.',
+        'Rest for as long as you like. Next, forward reaches.',
       ]);
 
-      // Being in view for the whole rest starts nothing.
-      for (int index = 0; index < 20; index += 1) {
+      // Being in view for minutes starts nothing.
+      final int said = speaker.spoken.length;
+      for (int index = 0; index < 180; index += 1) {
         body.wait(17);
         await tester.pump(const Duration(seconds: 1));
       }
-      expect(find.text('Next: Forward reaches'), findsNothing);
-      expect(speaker.spoken, contains(seatedForwardReachExercise.setupHint));
-      expect(speaker.spoken.last, 'Three. Two. One.');
-      for (int second = 0; second < 4; second += 1) {
-        body.wait(17);
-        await tester.pump(const Duration(seconds: 1));
-      }
+      expect(find.text('Rest'), findsOneWidget);
+      expect(speaker.spoken, hasLength(said));
+      expect(find.text('Raise one hand or tap "I\'m ready".'), findsOneWidget);
+
+      // One hand ends the rest, and a second one starts the exercise.
+      body.raiseHand();
+      await tester.pump();
+      expect(find.text('Rest'), findsNothing);
+      expect(speaker.spoken.last, seatedForwardReachExercise.setupHint);
+      body.settle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 8));
+      expect(find.text('Raise one hand to start'), findsOneWidget);
+      await startByHand(tester, body);
       expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
-      expect(speaker.spoken.last, seatedForwardReachExercise.instructions);
+      expect(speaker.spoken.last, 'Reach forward');
     });
 
-    testWidgets('the camera waits two minutes for someone after a rest', (
-      tester,
-    ) async {
+    testWidgets('a rest goes on without the camera', (tester) async {
       await open(
         tester,
         _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
@@ -822,6 +885,8 @@ void main() {
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
+      await tester.pump();
+      expect(history.entries.single.completedRepetitions, 1);
       Future<void> nobody({required int seconds}) async {
         for (int second = 0; second < seconds; second += 1) {
           drivers.last.emit(emptySample(body.timestampMs));
@@ -830,29 +895,93 @@ void main() {
         }
       }
 
-      // The rest takes 20 seconds, and the wait starts after it.
-      await nobody(seconds: 130);
+      await nobody(seconds: 110);
       expect(drivers.last.disposeCalls, 0);
       // Someone in the picture starts the wait again.
-      body.wait(4, wellFramed: false);
+      body.wait(20, wellFramed: false);
       await tester.pump();
       await nobody(seconds: 110);
       expect(drivers.last.disposeCalls, 0);
       await nobody(seconds: 15);
       expect(drivers.last.disposeCalls, 1);
+      expect(find.text('Rest'), findsOneWidget);
       expect(
-        find.textContaining('The camera turned off after 2 minutes.'),
+        find.text('The camera is off. "I\'m ready" turns it on again.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Your repetition is kept'), findsOneWidget);
 
-      await tester.tap(find.text('Resume session'));
+      await tester.tap(find.text("I'm ready"));
       await tester.pump();
       await tester.pump();
       expect(drivers, hasLength(2));
-      body.driver = drivers.last;
+      body = ArmRaises(drivers.last);
       await startByHand(tester, body);
       expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
+    });
+
+    testWidgets('leaving the app during a rest keeps the rest', (tester) async {
+      await open(
+        tester,
+        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 1),
+      );
+      expect(drivers.single.isInitialized, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.byType(MotionRestPage), findsOneWidget);
+      expect(drivers, hasLength(1));
+    });
+
+    testWidgets('says how to change the position before it is needed', (
+      tester,
+    ) async {
+      await tester.runAsync(library.loadTemplates);
+      await open(
+        tester,
+        _routine(<_Step>[
+          (_armRaise, 1, 5),
+          ('standing_hip_flexion', 1, 5),
+          ('standing_knee_flexion', 1, 5),
+          (_forwardReach, 1, 0),
+        ]),
+      );
+      await startByHand(tester, body);
+      body.raise();
+      await tester.pump();
+      expect(
+        find.text(
+          'The next exercises are standing. Move your phone back and place a '
+          'stable chair beside you.',
+        ),
+        findsOneWidget,
+      );
+      // Two exercises in the same position need no change between them.
+      await press(tester, 'Skip this exercise');
+      expect(find.text("You'll move on to leg curls."), findsOneWidget);
+      await press(tester, 'Skip exercise');
+      expect(
+        find.textContaining('The next exercise is standing'),
+        findsOneWidget,
+      );
+      await press(tester, 'Skip this exercise');
+      await press(tester, 'Skip exercise');
+      expect(find.text('Next: Forward reaches'), findsOneWidget);
+      expect(find.textContaining('The next exercise'), findsNothing);
+      await press(tester, 'Skip this exercise');
+      expect(
+        find.text(
+          'This is the last exercise, so skipping it ends the routine.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the camera waits two minutes for someone before the start', (
@@ -862,16 +991,13 @@ void main() {
       await tester.pump(const Duration(seconds: 121));
       await tester.pump();
       expect(drivers.single.disposeCalls, 1);
-      expect(
-        find.textContaining('The camera turned off after 2 minutes.'),
-        findsOneWidget,
-      );
+      expect(find.text('The camera turned off'), findsOneWidget);
       await tester.tap(find.text('Open the camera'));
       await tester.pump();
       await tester.pump();
       body.driver = drivers.last;
       await startByHand(tester, body);
-      expect(find.bySemanticsLabel('0 of 1 repetitions'), findsOneWidget);
+      expect(find.bySemanticsLabel('0 of 1 repetition'), findsOneWidget);
     });
 
     testWidgets('an exercise belongs to one person, and a rest does not', (
@@ -889,7 +1015,7 @@ void main() {
       expect(find.text('Rest'), findsOneWidget);
       expect(drivers.single.keepsPerson, isFalse);
 
-      await tester.tap(find.text('Skip rest'));
+      await tester.tap(find.text("I'm ready"));
       await tester.pump();
       await startByHand(tester, body);
       expect(drivers.single.keepsPerson, isTrue);
@@ -897,24 +1023,6 @@ void main() {
       body.wait(140, wellFramed: false);
       await tester.pump();
       expect(drivers.single.keepsPerson, isFalse);
-    });
-
-    testWidgets('a rest and a countdown can both be cut short', (tester) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
-      );
-      await startByHand(tester, body);
-      body.raise();
-      await tester.pump();
-      expect(find.text('Next: Forward reaches'), findsOneWidget);
-      expect(find.text('40'), findsOneWidget);
-      await press(tester, 'Skip rest');
-      expect(find.text('Skip rest'), findsNothing);
-      body.wait(8);
-      await tester.pump();
-      await press(tester, 'Start now');
-      expect(find.bySemanticsLabel('0 of 3 repetitions'), findsOneWidget);
     });
 
     testWidgets('an exercise that does not fit the room can be left out', (
@@ -934,15 +1042,13 @@ void main() {
       await press(tester, 'Skip exercise');
       await press(tester, 'Skip exercise');
 
-      // Nobody needs a rest after an exercise that was left out.
-      expect(find.text('Forward reaches'), findsOneWidget);
-      expect(speaker.spoken.last, seatedForwardReachExercise.setupHint);
+      // The page of the rest introduces the exercise after it.
+      expect(find.text('Next: Forward reaches'), findsOneWidget);
+      await press(tester, 'Skip this exercise');
       await press(tester, 'Skip exercise');
-      await press(tester, 'Skip exercise');
-
-      body.wait(8);
-      await tester.pump();
-      await press(tester, 'Start now');
+      expect(find.text('Next: Arm raises'), findsOneWidget);
+      await press(tester, "I'm ready");
+      await startByHand(tester, body);
       body
         ..raise()
         ..raise();
@@ -956,30 +1062,22 @@ void main() {
       ]);
     });
 
-    testWidgets('a pause during a rest goes on with the rest', (tester) async {
+    testWidgets('Pause before the next exercise goes back to the rest', (
+      tester,
+    ) async {
       await open(
         tester,
         _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
       );
       await startByHand(tester, body);
-      body
-        ..raise()
-        ..wait(40);
+      body.raise();
       await tester.pump();
-      final int left = restLeft(tester);
-      expect(left, lessThan(39));
+      await press(tester, "I'm ready");
+      expect(find.text('Rest'), findsNothing);
       await tester.tap(find.byTooltip('Pause session'));
       await tester.pump();
-      await tester.pump();
-      expect(find.text('Session paused'), findsOneWidget);
-      expect(drivers.single.isInitialized, isFalse);
-
-      await press(tester, 'Resume session');
-      // Nobody has to be in view to rest, and the new camera has a new clock.
-      body = ArmRaises(drivers.last)..wait(20, wellFramed: false);
-      await tester.pump();
-      expect(restLeft(tester), left - 1);
-      expect(find.text('Next: Forward reaches'), findsOneWidget);
+      expect(find.text('Rest'), findsOneWidget);
+      expect(drivers.single.isInitialized, isTrue);
     });
 
     testWidgets('nothing counts behind the question whether to skip', (
@@ -997,17 +1095,12 @@ void main() {
       await tester.pump();
 
       await press(tester, 'Continue exercise');
-      body.wait(8);
-      await tester.pump();
-      await press(tester, 'Resume now');
+      await startByHand(tester, body);
       expect(find.bySemanticsLabel('0 of 2 repetitions'), findsOneWidget);
 
       await press(tester, 'Skip');
       await press(tester, 'Skip exercise');
       expect(find.text('Next: Forward reaches'), findsOneWidget);
-      body.wait(20);
-      await tester.pump();
-      expect(find.text('19'), findsOneWidget);
     });
 
     testWidgets('warns before an exercise ends, and lets a movement finish', (
@@ -1023,40 +1116,48 @@ void main() {
       await startByHand(tester, body);
       body.wait(760);
       await tester.pump();
-      const String warning =
-          'Fifteen seconds left. The exercise will end automatically.';
       expect(
-        speaker.spoken.where((String line) => line == warning),
+        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
         hasLength(1),
       );
-      // A movement begins 58 seconds in and ends after the minute is over.
+      // Someone who moves again gets the time to do so.
       body
         ..wait(200)
         ..raise(stepMs: 400);
       await tester.pump();
-      expect(find.text('Next: Forward reaches'), findsOneWidget);
       expect(speaker.spoken, contains('One.'));
+      expect(find.byType(MotionHeadline), findsOneWidget);
+      body.wait(640);
+      await tester.pump();
+      expect(find.text('Next: Forward reaches'), findsOneWidget);
     });
   });
 
   group('MotionCoachPreferences', () {
     test('persists toggles and defaults to everything on', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        motionTipsGivenKey: true,
-      });
+      SharedPreferences.setMockInitialValues(<String, Object>{});
       final MotionCoachPreferences preferences = MotionCoachPreferences();
       await preferences.load();
 
       expect(preferences.speechEnabled, isTrue);
       expect(preferences.hapticsEnabled, isTrue);
+      expect(preferences.startsAutomatically, isFalse);
+      expect(preferences.wasAutoStartOffered, isFalse);
+      expect(preferences.knowsSessions, isFalse);
 
       await preferences.setSpeechEnabled(false);
       await preferences.setHapticsEnabled(false);
+      await preferences.setStartsAutomatically(true);
+      await preferences.setAutoStartOffered();
+      await preferences.setKnowsSessions();
 
       final MotionCoachPreferences reloaded = MotionCoachPreferences();
       await reloaded.load();
       expect(reloaded.speechEnabled, isFalse);
       expect(reloaded.hapticsEnabled, isFalse);
+      expect(reloaded.startsAutomatically, isTrue);
+      expect(reloaded.wasAutoStartOffered, isTrue);
+      expect(reloaded.knowsSessions, isTrue);
     });
   });
 

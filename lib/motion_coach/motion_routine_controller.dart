@@ -583,7 +583,8 @@ class MotionRoutineController extends ChangeNotifier {
   /// while someone waits, even with a tremor in the hands. An exercise of the
   /// feet may show nothing above the ankles.
   void _trackPlace(MotionPoseDetection detection, ExerciseSpec spec) {
-    final List<MotionPoseLandmark> points = detection.normalizedLandmarks!;
+    final List<MotionPoseLandmark>? points = detection.normalizedLandmarks;
+    if (points == null) return;
     final int left =
         landmarkIndex[spec.requiredLandmarks.contains('left_hip')
             ? 'left_hip'

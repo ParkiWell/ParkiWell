@@ -18,6 +18,9 @@ class MotionSessionVoice {
   final void Function()? onQuiet;
   Timer? _guidance;
   String? _saidGuidance;
+
+  /// The problem that has to last before it is said.
+  String? _candidate;
   int _sentence = 0;
   bool _isSpeaking = false;
 
@@ -88,20 +91,21 @@ class MotionSessionVoice {
     String? Function() read, {
     Duration after = const Duration(milliseconds: 700),
   }) {
-    if (read() == null) {
+    final String? text = read();
+    if (text == null) {
       forgetGuidance();
       return;
     }
-    if (_guidance?.isActive ?? false) return;
-    final String? first = read();
+    if (_guidance?.isActive ?? false) {
+      // The time to act on the last one runs on. A new problem begins anew.
+      if (_candidate == null || _candidate == text) return;
+      _guidance!.cancel();
+    }
+    _candidate = text;
     _guidance = Timer(after, () {
-      final String? text = read();
-      if (text == null || text == _saidGuidance) return;
-      if (text != first) {
-        guide(read, after: after);
-        return;
-      }
-      if (_isSpeaking) {
+      _candidate = null;
+      if (text == _saidGuidance) return;
+      if (_isSpeaking || text != read()) {
         // Counting waits until the problem is solved, so the person has to
         // hear about it, however long the sentence in progress is.
         guide(read, after: after);
@@ -121,6 +125,7 @@ class MotionSessionVoice {
     _guidance?.cancel();
     _guidance = null;
     _saidGuidance = null;
+    _candidate = null;
   }
 
   void dispose() {
