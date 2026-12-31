@@ -1,0 +1,177 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../Manage/symptom_shortcuts.dart' show openSymptomForm;
+import '../motion_coach/figure/motion_figure.dart';
+import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
+import '../motion_coach/motion_exercise_catalog.dart'
+    show seatedArmRaiseExercise;
+import '../profile/care_focus_view.dart';
+import '../services/care_focus.dart';
+import '../services/tutorial_service.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/app_page.dart';
+import '../widgets/canvas_rows.dart';
+import '../widgets/motion_coach_entry.dart' show openMotionCoach;
+import '../widgets/practice_card.dart';
+import '../widgets/reveal.dart';
+
+/// Home before the first record: one thing to start with, which follows the
+/// focus, and the ways to the others. Without a focus they are equal rows.
+class FirstSteps extends StatelessWidget {
+  const FirstSteps({super.key, required this.focus});
+
+  final CareFocus? focus;
+
+  @override
+  Widget build(BuildContext context) {
+    final focus = this.focus;
+    final rows = [
+      for (final step in _Step.values)
+        if (step.focus != focus && step != _Step.speech) step,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (focus != null) ...[
+          Reveal(child: _lead(context, _Step.of(focus))),
+          const SizedBox(height: AppSpace.section),
+        ],
+        GroupedSection(
+          header: focus == null ? 'Choose where to start' : 'You can also',
+          children: [
+            for (final step in rows)
+              Semantics(
+                button: true,
+                child: GroupedRow(
+                  icon: step.icon,
+                  iconColor: step.color(context.colors),
+                  title: step.action,
+                  subtitle: step.detail,
+                  onTap: () => step.open(context),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s6),
+        CanvasRow(
+          leading: Icon(
+            AppIcons.tour,
+            size: scaledIconSize(context, 24),
+            color: context.colors.textSecondary,
+          ),
+          title: 'Take a quick tour',
+          onTap: TutorialService().request,
+        ),
+        if (focus == null) ...[
+          Divider(height: 1, color: context.colors.divider),
+          CanvasRow(
+            leading: Icon(
+              AppIcons.adjust,
+              size: scaledIconSize(context, 24),
+              color: context.colors.textSecondary,
+            ),
+            title: focusQuestion,
+            subtitle: focusEffect,
+            onTap: () => unawaited(openHealthPriorities(context)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _lead(BuildContext context, _Step step) => PracticeCard(
+    picture: step == _Step.movement && motionCoachAvailable
+        ? const MotionFigure.still(
+            exercise: seatedArmRaiseExercise,
+            onStage: false,
+          )
+        : Icon(step.icon, size: 36, color: step.color(context.colors)),
+    title: step.title,
+    intro: step.intro,
+    isFilled: true,
+    main: PracticeAction(step.action, () => step.open(context)),
+  );
+}
+
+/// A first thing to do, one for each area.
+enum _Step {
+  medications(CareFocus.medications, AppIcons.medication),
+  symptoms(CareFocus.symptoms, AppIcons.symptom),
+  movement(CareFocus.movement, AppIcons.movement),
+  speech(CareFocus.speech, AppIcons.speech);
+
+  const _Step(this.focus, this.icon);
+
+  factory _Step.of(CareFocus focus) =>
+      values.firstWhere((step) => step.focus == focus);
+
+  final CareFocus focus;
+  final IconData icon;
+
+  Color color(AppColors colors) => switch (this) {
+    medications => colors.medication,
+    symptoms => colors.symptom,
+    movement => colors.movement,
+    speech => colors.speech,
+  };
+
+  /// The button of the card, and the title of the row.
+  String get action => switch (this) {
+    medications => 'Add a medication',
+    symptoms => 'Log a symptom',
+    movement =>
+      motionCoachAvailable ? 'Try an exercise' : 'Browse movement videos',
+    speech => 'Browse speech videos',
+  };
+
+  String get title => switch (this) {
+    medications => 'Start with your medications',
+    symptoms => 'Start with a symptom',
+    movement => 'Start with an exercise',
+    speech => 'Start with a speech video',
+  };
+
+  /// What the card says about [action].
+  String get intro => switch (this) {
+    medications => 'Add them to start tracking your daily doses.',
+    symptoms =>
+      "Note what you feel and when. Over time, you'll see how it changes.",
+    movement =>
+      motionCoachAvailable
+          ? 'Motion Coach counts your repetitions and gives you feedback.'
+          : 'Follow along with a video at your own pace.',
+    speech => 'Follow along with a guided session for your voice and speech.',
+  };
+
+  /// What the row says about [action].
+  String get detail => switch (this) {
+    medications => 'Track your daily doses',
+    symptoms => 'Keep a history of how you feel',
+    movement =>
+      motionCoachAvailable
+          ? 'With or without your camera'
+          : 'Follow along at your own pace',
+    speech => 'Practice your voice and speech',
+  };
+
+  void open(BuildContext context) {
+    switch (this) {
+      case symptoms:
+        openSymptomForm(context);
+      case movement when motionCoachAvailable:
+        HapticUtils.lightImpact();
+        openMotionCoach(context);
+      case medications || movement || speech:
+        HapticUtils.lightImpact();
+        Navigator.pushNamed(context, switch (this) {
+          medications => '/editScheduleScreen',
+          speech => '/speechScreen',
+          _ => '/exerciseScreen',
+        });
+    }
+  }
+}
