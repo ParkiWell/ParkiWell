@@ -4,7 +4,6 @@ import 'package:parkiwell/services/dose_changes.dart' show readMoment;
 import 'package:parkiwell/services/medication_schedule.dart'
     show restartedMedication;
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
-
 import 'package:parkiwell/services/today_plan.dart';
 
 import 'symptoms.dart';
@@ -738,18 +737,14 @@ void main() {
       final slots = [for (final dose in open) dose.slot!];
       expect(slots.toSet(), hasLength(slots.length), reason: '$date');
       expect(slots.every((slot) => slot.day == date.day), isTrue);
-      // The hour that does not exist joins the next one. Where the clocks move
-      // by half an hour, all four times exist.
-      final length = DateTime(
-        date.year,
-        date.month,
-        date.day + 1,
-      ).difference(date);
-      expect(
-        slots,
-        hasLength(length == const Duration(hours: 23) ? 3 : 4),
-        reason: '$date',
-      );
+      // An hour that the clocks skip joins the next one, so two times can be one
+      // moment. Which hour that is depends on the place. In Cairo and Santiago
+      // it is the one after midnight, and all four times exist on every day.
+      final moments = {
+        for (final (hour, minute) in const [(1, 30), (2, 30), (3, 30), (23, 0)])
+          DateTime(date.year, date.month, date.day, hour, minute),
+      };
+      expect(slots, moments.toList(), reason: '$date');
 
       events.add(event('m0', slots.last));
       expect(doses().where((dose) => !dose.isOpen).single.slot, slots.last);
