@@ -119,7 +119,7 @@ class _LegalUpdateScreenState extends State<LegalUpdateScreen> {
                   Semantics(
                     header: true,
                     child: Text(
-                      'If you do not agree',
+                      "If you don't agree",
                       style: textTheme.titleLarge,
                     ),
                   ),

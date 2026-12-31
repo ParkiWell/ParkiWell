@@ -55,7 +55,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
   bool _retrying = false;
 
   static const String _failure =
-      "Couldn't save your choice. The changes are still stored on this "
+      "Couldn't save your choice. The changes are still saved on this "
       'device. Try again.';
 
   Future<void> _retry() async {
@@ -85,7 +85,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
       message:
           '${counted(_changes.length, 'change')} will never be saved to your '
           'account, and ${one ? 'it' : 'they'} may be removed from this device '
-          'the next time it updates from your account. This cannot be undone.',
+          "the next time it updates from your account. This can't be undone.",
       primary: const DialogChoice('Try again', false),
       others: const [
         DialogChoice('Stop backing up', true, isDestructive: true),
@@ -125,8 +125,8 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
             if (index == 0) {
               return SettingsText(
                 "${counted(_changes.length, 'change')} couldn't be backed up. "
-                '${_changes.length == 1 ? 'It is' : 'They are'} still stored '
-                'on this device.',
+                "${_changes.length == 1 ? "It's" : "They're"} still saved on "
+                'this device.',
               );
             }
             if (index == _changes.length + 1) {

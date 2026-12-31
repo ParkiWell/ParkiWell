@@ -124,6 +124,7 @@ typedef BackupStatus = ({
   String title,
 
   /// Where the records are now, and what to do about it, in one or two lines.
+  /// Empty when [title] already says it.
   String detail,
 
   /// When this device last read the account, for a state in which that says how
@@ -145,7 +146,7 @@ BackupStatus describeBackup(
   String when(DateTime moment) =>
       relativeMoment(moment, now, is24Hour: is24Hour);
   final checked = switch (account.checkedAt) {
-    final at? when account.signedIn => 'Checked with your account ${when(at)}.',
+    final at? when account.signedIn => 'Last checked ${when(at)}.',
     _ => null,
   };
   BackupStatus status(
@@ -169,18 +170,18 @@ BackupStatus describeBackup(
       'Not saved',
       "Changes can't be saved",
       "ParkiWell can't save your latest changes on this device right now. "
-          'Export a backup file to keep them, and then restart the app. If the '
-          'problem continues, contact support.',
+          'Export a backup file to keep them, and then restart the app. If '
+          "that doesn't help, contact support.",
     );
   }
   if (account.unopened) {
     return status(
       BackupState.attention,
-      'Not readable',
+      "Can't be opened",
       "Some records can't be opened",
-      'Your device is not letting ParkiWell open some earlier records or '
-          'changes right now. They are still saved on this device'
-          '${account.isGuest ? '' : ', and they may not be backed up'}. '
+      "Your device isn't letting ParkiWell open some earlier records or "
+          "changes right now. They're still saved on this device"
+          '${account.isGuest ? '' : ', but they may not be backed up'}. '
           'Restart your device, unlock it, and open ParkiWell again.',
     );
   }
@@ -188,11 +189,11 @@ BackupStatus describeBackup(
     return status(
       BackupState.onThisDevice,
       'Only on this device',
-      'Saved only on this device',
-      'If this device is lost or reset, you lose your records unless you have '
-          'a backup file.\nMoving to a new phone does not move your records. '
-          'Export a backup file first'
-          "${account.accountsAvailable ? ', or create an account' : ''}.",
+      'Stored only on this device',
+      "You'll lose your records if this device is lost or reset, unless you "
+          "have a backup.\nYour records won't automatically transfer to a new "
+          'phone. Before you switch, export a backup file'
+          '${account.accountsAvailable ? ' or create an account' : ''}.',
     );
   }
 
@@ -204,7 +205,7 @@ BackupStatus describeBackup(
       "ParkiWell couldn't confirm that your account was deleted. Your records "
           'are still saved on this device. '
           '${account.signedIn ? 'ParkiWell will check again when '
-                    "you're connected to the internet." : 'Sign in again so '
+                    "you're online." : 'Sign in again so '
                     'that ParkiWell can check, or continue without an '
                     'account.'}',
     );
@@ -213,18 +214,20 @@ BackupStatus describeBackup(
     return status(
       BackupState.attention,
       'No account',
-      'Your account no longer exists',
-      'It was deleted, for example on another device. Your records are now '
-          'saved only on this device. Continue without an account to keep '
-          'using them.',
+      'Your account is no longer available',
+      'It may have been deleted on another device. Your records are still '
+          'stored on this device, and you can keep using ParkiWell without an '
+          'account.',
     );
   }
 
   // Refused changes count too, because neither kind is in the account.
   final missing = account.waiting + account.refused;
   final changes = counted(missing, 'change');
+  final (theyAre, them) = missing == 1 ? ("It's", 'it') : ("They're", 'them');
   final areOnlyHere =
-      '$changes ${missing == 1 ? 'is' : 'are'} saved only on this device.';
+      "$changes ${missing == 1 ? "hasn't" : "haven't"} been backed up. "
+      '$theyAre still saved on this device.';
 
   if (!account.signedIn) {
     return status(
@@ -232,7 +235,7 @@ BackupStatus describeBackup(
       'Signed out',
       "You're signed out",
       missing > 0
-          ? '$areOnlyHere Sign in again to back up.'
+          ? '$areOnlyHere Sign in again to back $them up.'
           : 'New records are saved only on this device. Sign in again to back '
                 'them up. If you deleted your account, you can continue '
                 'without one.',
@@ -243,23 +246,24 @@ BackupStatus describeBackup(
       BackupState.attention,
       'Off',
       'Online backup is off',
-      "You haven't agreed to storing health data online. New records are saved "
-          'only on this device. Records already in your account stay there.',
+      "New records are saved only on this device, because you haven't agreed "
+          'to store health data online. Records already in your account will '
+          'stay there.',
     );
   }
   if (account.syncing) {
     return status(
       BackupState.working,
       'In progress',
-      'Backup in progress',
-      'Your records are being copied to your account.',
+      'Backing up your records…',
+      '',
     );
   }
   if (account.refused > 0) {
     return status(
       BackupState.attention,
       'Incomplete',
-      "Some changes couldn't be backed up",
+      'Backup incomplete',
       '$areOnlyHere Try again, or view the details.',
     );
   }
@@ -272,8 +276,8 @@ BackupStatus describeBackup(
       'Offline',
       "You're offline",
       missing > 0
-          ? '$areOnlyHere ParkiWell backs up when you reconnect to the '
-                'internet.'
+          ? "$areOnlyHere ParkiWell will back $them up when you're online "
+                'again.'
           : lastLine ?? 'Connect to the internet to back up your records.',
       isCurrent: true,
     );
@@ -282,19 +286,19 @@ BackupStatus describeBackup(
     return status(
       BackupState.attention,
       'Failed',
-      'Backup failed',
-      '${missing > 0 ? areOnlyHere : 'Your records are still saved on this '
-                'device.'} Try again in a few minutes.',
+      "Couldn't back up your records",
+      '${missing > 0 ? areOnlyHere : "They're still saved on this device."} '
+          'Try again in a few minutes.',
       isCurrent: true,
     );
   }
   if (missing > 0) {
     return status(
       BackupState.waiting,
-      '$missing waiting',
-      '$changes waiting to be backed up',
-      '${missing == 1 ? 'It is' : 'They are'} saved on this device. Back up '
-          'now to add ${missing == 1 ? 'it' : 'them'} to your account.',
+      '$missing not backed up',
+      '$changes not backed up yet',
+      '$theyAre saved on this device. Back up now to save $them to your '
+          'account.',
       isCurrent: true,
     );
   }
@@ -302,9 +306,9 @@ BackupStatus describeBackup(
     return status(
       BackupState.attention,
       'Account active',
-      'Your account was not deleted',
-      'Your account is still active, and your records are backed up to it. If '
-          'you still want to delete it, try again.',
+      "Your account wasn't deleted",
+      "It's still active, and your records are backed up to it. If you still "
+          'want to delete it, try again.',
     );
   }
   if (last == null) {
@@ -312,8 +316,8 @@ BackupStatus describeBackup(
       BackupState.waiting,
       'Not backed up',
       'Not backed up yet',
-      'Your records are saved on this device. Back up now to copy them to your '
-          'account.',
+      'Your records are saved on this device. Back up now to save them to '
+          'your account, too.',
     );
   }
   final kept = account.resultsKeptHere;
@@ -322,9 +326,9 @@ BackupStatus describeBackup(
             'on this device.'
       : kept > 0
       ? ' ${counted(kept, 'result')} from before you signed in '
-            '${kept == 1 ? 'is' : 'are'} saved only on this device, because '
-            'the Motion Coach results in your account were deleted after '
-            '${kept == 1 ? 'it was' : 'they were'} made.'
+            '${kept == 1 ? 'is' : 'are'} saved only on this device. '
+            "${kept == 1 ? "It wasn't" : "They weren't"} added to your account "
+            'because the results there were deleted later.'
       : '';
   return status(
     BackupState.upToDate,

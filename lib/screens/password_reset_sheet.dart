@@ -24,13 +24,13 @@ enum _EmailLink {
     title: 'Reset your password',
     action: 'Send reset link',
     condition: 'has an account',
-    result: 'you will receive a link to reset your password',
+    result: "you'll receive a link to reset your password",
   ),
   verification(
     title: 'Confirm your email address',
     action: 'Send a new link',
     condition: 'still needs to be confirmed',
-    result: 'you will receive a new link',
+    result: "you'll receive a new link",
   );
 
   const _EmailLink({

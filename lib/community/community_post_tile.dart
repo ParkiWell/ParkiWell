@@ -70,7 +70,7 @@ class CommunityPostTile extends StatelessWidget {
                 onPressed: () => openPostComposer(context, feed, editing: post),
               ),
               child: Text(
-                'Your last changes are not published.',
+                "Your latest changes haven't been published.",
                 style: textTheme.bodyMedium,
               ),
             ),

@@ -15,7 +15,7 @@ const withdrawn: Caller = {
 };
 const goodAnswer = {
   claims: [{
-    text: "Your movement match score was 80.",
+    text: "Your match score was 80.",
     numbers: [{ metric_id: "session.match_score", value: 80 }],
   }],
 };
@@ -93,7 +93,7 @@ async function ask(fake: Fake, body: unknown = { session_id: "session" }) {
 Deno.test("writes, stores, and reuses a summary", async () => {
   const fake = new Fake();
   const first = await ask(fake);
-  assertEquals(first.body.summary, "Your movement match score was 80.");
+  assertEquals(first.body.summary, "Your match score was 80.");
   assertEquals(first.body.cached, false);
   const second = await ask(fake);
   assertEquals(second.body, { ...first.body, cached: true });
