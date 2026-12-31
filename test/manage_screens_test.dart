@@ -664,7 +664,7 @@ void main() {
       final month = '${logMonthNames[day(1).month - 1]} ${day(1).year}';
       expect(find.text(month), findsOneWidget);
       expect(find.text('Amantadine'), findsOneWidget);
-      expect(find.text('Skipped'), findsOneWidget);
+      expect(find.text('12:00\u00A0AM dose · Skipped'), findsOneWidget);
       expect(find.text('Not recorded'), findsWidgets);
 
       Future<void> filter(String field, String choice) async {
@@ -675,7 +675,7 @@ void main() {
       }
 
       await filter('Status', 'Skipped');
-      expect(find.text('1 matching dose in $month'), findsOneWidget);
+      expect(find.text('1 skipped dose'), findsOneWidget);
       expect(find.text('Amantadine'), findsNothing);
       await filter('Medication', 'Amantadine');
       expect(find.text('No matching doses'), findsOneWidget);

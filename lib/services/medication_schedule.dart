@@ -56,12 +56,37 @@ class MedicationSchedule {
   /// to two doses, so the set holds it once.
   Set<DateTime> slotsOn(DateTime day) => {
     for (final period in _periods)
-      if (period.weekdays.contains(day.weekday))
-        for (final minute in period.times)
-          if (DateTime(day.year, day.month, day.day, minute ~/ 60, minute % 60)
-              case final slot when period.includes(slot))
-            slot,
+      ...period.slotsOn(day).where(period.includes),
   };
+
+  /// The times on [day] for which a person can record a dose.
+  ///
+  /// These are the ones of [slotsOn], and all times of the schedule at the end of
+  /// the day. For a day before the first schedule, that one counts. The app never
+  /// asked for a dose from before it knew the medication, and the person may have
+  /// taken it.
+  Set<DateTime> slotsToRecordOn(DateTime day) {
+    final end = DateTime(day.year, day.month, day.day + 1);
+    return {
+      ...slotsOn(day),
+      ...?_periods
+          .where((period) => !(period.until?.isBefore(end) ?? false))
+          .firstOrNull
+          ?.slotsOn(day),
+    };
+  }
+
+  /// Whether [day] is a day of the present schedule and has no dose, because its
+  /// times had passed when the schedule began.
+  bool beganAfterTimesOn(DateTime day) {
+    final present = _periods.lastOrNull;
+    final from = present?.from;
+    if (from == null) return false;
+    final times = present!.slotsOn(day);
+    return times.isNotEmpty &&
+        times.every(from.isAfter) &&
+        slotsOn(day).isEmpty;
+  }
 
   /// Whether [day] has a dose without a set time. The schedule at the end of
   /// the day decides, so a change adds no second dose to the day it is made.
@@ -107,6 +132,13 @@ class _Period {
 
   bool includes(DateTime slot) =>
       !(from?.isAfter(slot) ?? false) && (until?.isAfter(slot) ?? true);
+
+  /// The times on [day], whether or not the schedule applies then.
+  Iterable<DateTime> slotsOn(DateTime day) => [
+    if (weekdays.contains(day.weekday))
+      for (final minute in times)
+        DateTime(day.year, day.month, day.day, minute ~/ 60, minute % 60),
+  ];
 }
 
 List<int> _minutesOf(String times) => {
@@ -133,6 +165,9 @@ bool hasTimeInSchedule(({String days, String times}) schedule, DateTime slot) =>
       schedule.days,
     ).contains(slot.weekday) &&
     _minutesOf(schedule.times).contains(slot.hour * 60 + slot.minute);
+
+/// Whether [times] has a time of day.
+bool hasSetTimes(String times) => _minutesOf(times).isNotEmpty;
 
 /// How close two "taken" records of one medication can be before the app asks
 /// whether both are meant: half of the shortest time between its doses, and an
@@ -170,6 +205,30 @@ DateTime scheduleStart(
       : hourAgo;
   final after = lastRecorded?.add(const Duration(minutes: 1));
   return after != null && after.isAfter(lead) ? after : lead;
+}
+
+/// When new [days] and [times] of [row] start to apply, for a person who has
+/// recorded no dose on the day of [now].
+///
+/// They apply to the whole day, so that a time that was moved leaves one open
+/// dose. A change that only adds doses to the day applies from an hour before
+/// [now], because nobody planned the earlier ones.
+DateTime unrecordedChangeStart(
+  MedicationRow row,
+  DateTime now, {
+  required String days,
+  required String times,
+}) {
+  final midnight = DateTime(now.year, now.month, now.day);
+  final before = MedicationSchedule.read(row);
+  final planned = before.slotsOn(midnight);
+  final next = _Period(null, null, days, times).slotsOn(midnight).toSet();
+  final onlyAdds =
+      !before.hasAnytimeOn(midnight) &&
+      next.length > planned.length &&
+      next.containsAll(planned);
+  final hourAgo = now.subtract(scheduleLead);
+  return onlyAdds && hourAgo.isAfter(midnight) ? hourAgo : midnight;
 }
 
 /// The account stores at most 10,000 characters for a medication and refuses a

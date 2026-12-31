@@ -245,13 +245,14 @@ class _RemindersPageState extends State<RemindersPage> {
     'Sundays',
   ];
 
-  int get _usingDefaultTime => _singleton.schedule
-      .where(
-        (entry) => MedicationReminderService.doseTimesFromText(
-          MedicationRow(entry).times,
-        ).isEmpty,
-      )
-      .length;
+  /// How many medications have scheduled days without a time. One that is
+  /// stopped or taken as needed has no reminder.
+  int get _usingDefaultTime =>
+      _singleton.schedule.map(MedicationRow.new).where((row) {
+        return !row.isStopped &&
+            !row.isAsNeeded &&
+            MedicationReminderService.doseTimesFromText(row.times).isEmpty;
+      }).length;
 
   @override
   Widget build(BuildContext context) {
@@ -357,7 +358,8 @@ class _RemindersPageState extends State<RemindersPage> {
     final count = _usingDefaultTime;
     if (!hasMedications) return 'For medications without a dose time.';
     if (count == 0) {
-      return 'Not in use, because every medication has its own dose times.';
+      return 'Not in use, because every scheduled medication has its own '
+          'times.';
     }
     return 'Used for ${counted(count, 'medication')} without a dose time.';
   }

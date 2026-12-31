@@ -236,10 +236,12 @@ class DoseRecorder extends ChangeNotifier {
     // The page moves on to the next dose, as after an answer.
     _settle();
     for (final dose in question.takenNearby.keys) {
-      if (!dose.isOpen) continue;
+      // Nobody planned one more dose, so nothing asks for it.
+      if (!dose.isOpen || dose.day == null) continue;
       final outcome = await _store.keepOneDose(
         dose.scheduleId,
         slot: dose.slot,
+        day: dose.day,
         now: answer.at,
         time: answer.takenAt ?? answer.at,
         savedTogether: {for (final change in answer.changes) change.eventId},
@@ -335,6 +337,7 @@ class DoseRecorder extends ChangeNotifier {
       return _store.recordDose(
         dose.scheduleId,
         slot: dose.slot,
+        day: dose.day,
         mark: answer.mark,
         takenAt: answer.takenAt,
         now: answer.at,

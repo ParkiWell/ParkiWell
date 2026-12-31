@@ -263,8 +263,9 @@ class RecordChanges {
   /// Changes a medication. It is found by its stable ID, see
   /// [updateLogEntryById].
   ///
-  /// New days and times apply to the whole day when none of its doses is
-  /// recorded. Otherwise [start] decides, and see [asksWhenTimesStart].
+  /// When a dose of today is recorded, [start] decides from when new days and
+  /// times apply, and see [asksWhenTimesStart]. For the other case, see
+  /// [unrecordedChangeStart].
   Future<bool> updateScheduleEntryById(
     String scheduleId,
     String medName,
@@ -285,7 +286,7 @@ class RecordChanges {
         days: days,
         times: doseTimes,
         from: last == null
-            ? DateTime(at.year, at.month, at.day)
+            ? unrecordedChangeStart(row, at, days: days, times: doseTimes)
             : start == NewTimesStart.tomorrow
             ? DateTime(at.year, at.month, at.day + 1)
             : scheduleStart(at, times: doseTimes, lastRecorded: last),
@@ -505,13 +506,14 @@ class RecordChanges {
   }
 
   Duration _repeatWindow(String scheduleId, DateTime? slot) {
-    if (slot == null) {
-      return doseRepeatWindow - const Duration(microseconds: 1);
-    }
     final index = _records.scheduleIDs.indexOf(scheduleId);
-    return repeatWindowOf(
-      index < 0 ? '' : MedicationRow(_records.schedule[index]).times,
-    );
+    final times = index < 0
+        ? ''
+        : MedicationRow(_records.schedule[index]).times;
+    // Without set times, nothing says how far apart the doses are.
+    return slot == null && !hasSetTimes(times)
+        ? doseRepeatWindow - const Duration(microseconds: 1)
+        : repeatWindowOf(times);
   }
 
   /// Notes that the dose of [slot] is the one that is already recorded near it,
@@ -523,13 +525,14 @@ class RecordChanges {
   ///
   /// Returns null when the other record cannot be this dose: it belongs to
   /// another dose of the schedule, or this one is due long after it. The dose
-  /// then stays without a record. [now], [time], and [savedTogether] are the
-  /// ones that [recordDose] was asked with.
+  /// then stays without a record. [now], [time], [day], and [savedTogether] are
+  /// the ones that [recordDose] was asked with.
   Future<DoseWrite?> keepOneDose(
     String scheduleId, {
     required DateTime now,
     required DateTime time,
     DateTime? slot,
+    DateTime? day,
     Set<String> savedTogether = const {},
   }) async {
     final index = _records.scheduleIDs.indexOf(scheduleId);
@@ -564,7 +567,7 @@ class RecordChanges {
     );
     if (isUsed) return null;
 
-    final scheduledAt = slot ?? unscheduledDoseTime(time);
+    final scheduledAt = slot ?? unscheduledDoseTime(time, day: day);
     return _guardDose('$scheduleId@$slot', () {
       final cleared = _clearedEventAt(scheduleId, scheduledAt);
       return _writeDoseEvent({
@@ -616,10 +619,10 @@ class RecordChanges {
 
   /// Records a dose that has no record yet.
   ///
-  /// [slot] is its scheduled time. Without one, the dose is outside the
-  /// schedule and becomes a record of its own. [takenAt] is [now] unless the
-  /// person gave another time. An existing record is never changed: see
-  /// [changeDose].
+  /// [slot] is its scheduled time. Without one, the dose becomes a record of its
+  /// own, which belongs to [day]. Without a [day] either, it is one more dose and
+  /// belongs to the day it was taken on. [takenAt] is [now] unless the person
+  /// gave another time. An existing record is never changed: see [changeDose].
   ///
   /// A dose near one that is already recorded as taken needs [isConfirmed].
   /// [savedTogether] has the events of the same answer, which do not count as
@@ -629,6 +632,7 @@ class RecordChanges {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
+    DateTime? day,
     DateTime? takenAt,
     bool isConfirmed = false,
     Set<String> savedTogether = const {},
@@ -640,15 +644,15 @@ class RecordChanges {
       return _refused(DoseResult.futureTime);
     }
     final name = MedicationRow(_records.schedule[index]).name;
-    if (slot == null &&
-        mark == DoseMark.skipped &&
-        _isSkippedNear(scheduleId, time)) {
-      return _refused(DoseResult.recordedNearby);
-    }
-    final scheduledAt = slot ?? unscheduledDoseTime(time);
+    final scheduledAt = slot ?? unscheduledDoseTime(time, day: day);
     final records = _records.doses.of(scheduleId);
     if (recordOfSlot(scheduledAt, records, now: now) != null) {
       return _refused(DoseResult.alreadyRecorded);
+    }
+    if (slot == null &&
+        mark == DoseMark.skipped &&
+        _isSkippedNear(scheduleId, scheduledAt)) {
+      return _refused(DoseResult.recordedNearby);
     }
     final cleared = _clearedEventAt(scheduleId, scheduledAt);
     if (mark == DoseMark.taken && !isConfirmed) {

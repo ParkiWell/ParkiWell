@@ -694,6 +694,7 @@ class Singleton extends ChangeNotifier {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
+    DateTime? day,
     DateTime? takenAt,
     bool isConfirmed = false,
     Set<String> savedTogether = const {},
@@ -702,6 +703,7 @@ class Singleton extends ChangeNotifier {
     mark: mark,
     now: now,
     slot: slot,
+    day: day,
     takenAt: takenAt,
     isConfirmed: isConfirmed,
     savedTogether: savedTogether,
@@ -728,12 +730,14 @@ class Singleton extends ChangeNotifier {
     required DateTime now,
     required DateTime time,
     DateTime? slot,
+    DateTime? day,
     Set<String> savedTogether = const {},
   }) => _changes.keepOneDose(
     scheduleId,
     now: now,
     time: time,
     slot: slot,
+    day: day,
     savedTogether: savedTogether,
   );
   Future<DoseWrite> undoDose(DoseChange change) => _changes.undoDose(change);

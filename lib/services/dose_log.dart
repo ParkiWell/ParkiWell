@@ -79,9 +79,15 @@ typedef RecordedDose = ({
 
 /// Every dose that is recorded as taken or skipped.
 class DoseLog {
-  const DoseLog._(this.all, this._sameDose, this._events, this._read);
+  const DoseLog._(
+    this.all,
+    this._sameDose,
+    this._scheduledElsewhere,
+    this._events,
+    this._read,
+  );
 
-  static const DoseLog empty = DoseLog._([], [], [], {});
+  static const DoseLog empty = DoseLog._([], [], {}, [], {});
 
   /// In the order of the stored events.
   final List<RecordedDose> all;
@@ -89,6 +95,9 @@ class DoseLog {
   /// The notes that a dose is one in [all] with another time or another id. See
   /// `RecordChanges.keepOneDose`.
   final List<_ReadEvent> _sameDose;
+
+  /// The records that the notes in [_sameDose] are about.
+  final Set<DoseRecord> _scheduledElsewhere;
   final List<Map<String, dynamic>> _events;
 
   /// What each event says. A change puts a new event in the place of the old
@@ -128,25 +137,26 @@ class DoseLog {
             item,
     ];
     final all = [for (final item in answers) ?item.dose];
-    return DoseLog._(
-      all,
-      [
-        for (final item in answers)
-          // Once the record it points to is gone or has another time, nobody has
-          // said anything about this dose.
-          if (item.sameAs case final taken?)
-            if (all.any(
-              (dose) =>
-                  dose.record.taken &&
-                  (dose.moment?.isAtSameMomentAs(taken) ?? false) &&
-                  (dose.scheduleId == item.scheduleId ||
-                      isSameMedicationName(dose.name, item.name)),
-            ))
-              item,
-      ],
-      [...events],
-      read,
-    );
+    final sameDose = <_ReadEvent>[];
+    final scheduledElsewhere = <DoseRecord>{};
+    for (final item in answers) {
+      final taken = item.sameAs;
+      if (taken == null) continue;
+      final records = [
+        for (final dose in all)
+          if (dose.record.taken &&
+              (dose.moment?.isAtSameMomentAs(taken) ?? false) &&
+              (dose.scheduleId == item.scheduleId ||
+                  isSameMedicationName(dose.name, item.name)))
+            dose.record,
+      ];
+      // Once the record it points to is gone or has another time, nobody has
+      // said anything about this dose.
+      if (records.isEmpty) continue;
+      sameDose.add(item);
+      scheduledElsewhere.addAll(records);
+    }
+    return DoseLog._(all, sameDose, scheduledElsewhere, [...events], read);
   }
 
   /// Whether the person said that the dose of [scheduleId] at [slot] is one that
@@ -164,6 +174,11 @@ class DoseLog {
                   isDoseOfSlot(item.moment, slot, now: now)
             : !isScheduledTime(item.scheduled) && _isOn(item.scheduled, day)),
   );
+
+  /// Whether the person said that [record] is a scheduled dose with another time
+  /// or another id. It is the other side of [isRecordedElsewhere].
+  bool isScheduledElsewhere(DoseRecord record) =>
+      _scheduledElsewhere.contains(record);
 
   /// Whether [scheduleId] has a dose on [day] that is recorded elsewhere.
   bool hasRecordElsewhere(String scheduleId, DateTime day) => _sameDose.any(

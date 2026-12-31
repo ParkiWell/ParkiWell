@@ -9,6 +9,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mergeSort;
+
 import 'care_focus.dart';
 import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
@@ -34,6 +36,12 @@ class PlannedDose {
   /// medication without set times and for a dose outside the schedule.
   final DateTime? slot;
   final DoseRecord? record;
+  final DateTime? _day;
+
+  /// True for a dose that was taken beside the scheduled ones of its day. It is
+  /// false where the app cannot tell, for example on a day before the medication
+  /// was added.
+  final bool isUnscheduled;
 
   /// True when the medication was deleted after the dose was recorded. The
   /// record can still be changed, and no other dose can be recorded beside it.
@@ -45,14 +53,25 @@ class PlannedDose {
     this.details = '',
     this.slot,
     this.record,
+    this.isUnscheduled = false,
     this.isDeleted = false,
-  });
+    DateTime? day,
+  }) : _day = day;
 
   bool get isOpen => record == null;
 
+  /// Midnight of the day that the dose belongs to. A dose without a [slot] and
+  /// without a record has it only from the constructor. Null then means one more
+  /// dose, which nobody planned and which belongs to the day it is taken on.
+  DateTime? get day {
+    final at = slot ?? record?.scheduledAt ?? _day;
+    return at == null ? null : DateTime(at.year, at.month, at.day);
+  }
+
   /// Identifies the dose across two plans.
   String get key =>
-      '$scheduleId@${slot ?? record?.scheduledAt.toIso8601String() ?? 'any'}';
+      '$scheduleId@'
+      '${slot ?? record?.scheduledAt.toIso8601String() ?? 'any $day'}';
 
   /// How long before its time a dose counts as due.
   static const Duration leadTime = Duration(hours: 1);
@@ -174,7 +193,11 @@ class LaterDose {
   /// False when none of the doses of that day has a set time.
   final bool hasTime;
 
-  const LaterDose(this.at, {required this.hasTime});
+  /// True for the first dose of a schedule that began today, after its times of
+  /// today had passed. Today is then a day of the schedule without a dose.
+  final bool isFirst;
+
+  const LaterDose(this.at, {required this.hasTime, this.isFirst = false});
 }
 
 /// The first dose that is planned for a day after [now], or null when the next
@@ -301,7 +324,7 @@ class TodayPlan {
   /// Local midnight at the start of the day.
   final DateTime day;
 
-  /// Doses of [day]. Doses with a time come first, in time order.
+  /// Doses of [day] in time order. Open doses without a set time come last.
   final List<PlannedDose> doses;
 
   /// Doses of the previous evening. They matter only shortly after
@@ -539,7 +562,8 @@ class TodayPlan {
       !(isSpeech ? week.reachedSpeech : week.reachedMovement);
 }
 
-/// The doses of one medication on [day], recorded or not.
+/// The doses of one medication on [day], recorded or not, in the order of
+/// [PlannedDose.at]. An open dose without a set time comes last.
 List<PlannedDose> dosesOfMedication({
   required List<List<String>> schedule,
   required List<String> scheduleIds,
@@ -556,6 +580,27 @@ List<PlannedDose> dosesOfMedication({
   now: now,
   only: scheduleId,
 ).dosesOn(day);
+
+/// The doses with a set time on [day] that a person can still record.
+///
+/// They include times before the medication was added, or its schedule changed,
+/// for which the app never asked. The person may have taken it before that.
+List<PlannedDose> dosesToRecord({
+  required List<List<String>> schedule,
+  required List<String> scheduleIds,
+  required DoseLog doses,
+  required String scheduleId,
+  required DateTime day,
+  required DateTime now,
+}) => _DoseBook(
+  schedule: schedule,
+  scheduleIds: scheduleIds,
+  log: doses,
+  from: day,
+  to: _addDays(day, 1),
+  now: now,
+  only: scheduleId,
+).openWithTimeOn(day);
 
 /// Reads doses for any day out of the schedule and the recorded events.
 class _DoseBook {
@@ -637,8 +682,35 @@ class _DoseBook {
   static (int, int)? _clock(DateTime? slot) =>
       slot == null ? null : (slot.hour, slot.minute);
 
-  /// The doses planned on [day] by the schedule of that time, then doses
-  /// recorded on it outside the plan, such as one of a deleted medication.
+  /// After a flight to the west, the local time of a stop can be ahead. A
+  /// stopped medication has no dose to come all the same.
+  bool _isOver(_Medication medication, DateTime due) =>
+      medication.isStopped && due.isAfter(_now);
+
+  /// See [dosesToRecord].
+  List<PlannedDose> openWithTimeOn(DateTime day) => [
+    for (final medication in _medications.values)
+      for (final slot in medication.schedule.slotsToRecordOn(day))
+        if (!_isOver(medication, slot) &&
+            recordOfSlot(
+                  slot,
+                  _records[medication.id] ?? const [],
+                  now: _now,
+                ) ==
+                null &&
+            !_log.isRecordedElsewhere(
+              medication.id,
+              slot: slot,
+              day: day,
+              now: _now,
+            ))
+          medication.dose(slot: slot),
+  ]..sort((a, b) => a.slot!.compareTo(b.slot!));
+
+  /// The doses planned on [day] by the schedule of that time, and the ones
+  /// recorded on it outside the plan, such as one of a deleted medication. They
+  /// are in the order of [PlannedDose.at], and open doses without a set time
+  /// come last.
   List<PlannedDose> dosesOn(DateTime day, {bool includeUnplanned = true}) {
     final timed = <PlannedDose>[];
     final untimed = <PlannedDose>[];
@@ -646,14 +718,11 @@ class _DoseBook {
 
     for (final medication in _medications.values) {
       final records = _records[medication.id] ?? const <DoseRecord>[];
-      // After a flight to the west, the local time of a stop can be ahead. A
-      // stopped medication has no dose to come all the same.
-      bool isOver(DateTime due) => medication.isStopped && due.isAfter(_now);
       for (final slot in medication.schedule.slotsOn(day)) {
         final record = recordOfSlot(slot, records, now: _now);
         if (record != null) {
           matched.add(record);
-        } else if (isOver(slot) ||
+        } else if (_isOver(medication, slot) ||
             _log.isRecordedElsewhere(
               medication.id,
               slot: slot,
@@ -665,16 +734,38 @@ class _DoseBook {
         timed.add(medication.dose(slot: slot, record: record));
       }
       if (medication.schedule.hasAnytimeOn(day) &&
-          !isOver(_addDays(day, 1)) &&
+          !_isOver(medication, _addDays(day, 1)) &&
           !records.any((record) => _sameDay(record.scheduledAt, day)) &&
           !_log.isRecordedElsewhere(medication.id, day: day, now: _now)) {
-        untimed.add(medication.dose());
+        untimed.add(medication.dose(day: day));
       }
     }
 
     if (includeUnplanned) {
+      final withSlots = {for (final dose in timed) dose.scheduleId};
       for (final MapEntry(key: id, value: records) in _records.entries) {
         final medication = _medications[id];
+        bool isUnscheduled(DoseRecord record) {
+          if (!record.taken ||
+              record.slot != null ||
+              _log.isScheduledElsewhere(record)) {
+            return false;
+          }
+          final others = records.where(
+            (other) =>
+                !identical(other, record) && _sameDay(other.scheduledAt, day),
+          );
+          // The schedule of a deleted medication is known from its records only.
+          return medication == null
+              ? others.any((other) => other.slot != null)
+              : withSlots.contains(id) ||
+                    (medication.schedule.hasAnytimeOn(day) &&
+                        others.any(
+                          (other) =>
+                              other.scheduledAt.isBefore(record.scheduledAt),
+                        ));
+        }
+
         for (final record in records) {
           if (matched.contains(record) || !_sameDay(record.scheduledAt, day)) {
             continue;
@@ -688,20 +779,27 @@ class _DoseBook {
               ? null
               : record.slot;
           final dose = medication != null
-              ? medication.dose(slot: slot, record: record)
+              ? medication.dose(
+                  slot: slot,
+                  record: record,
+                  isUnscheduled: isUnscheduled(record),
+                )
               : PlannedDose(
                   scheduleId: id,
                   name: _recordedNames[id] ?? 'Medication',
                   slot: slot,
                   record: record,
+                  isUnscheduled: isUnscheduled(record),
                   isDeleted: true,
                 );
           (slot == null ? untimed : timed).add(dose);
         }
       }
     }
-    timed.sort((a, b) => a.slot!.compareTo(b.slot!));
-    return [...timed, ...untimed];
+    final withTime = [...timed, ...untimed.where((dose) => !dose.isOpen)];
+    // This sort keeps the order of two doses with one time.
+    mergeSort(withTime, compare: (a, b) => a.at!.compareTo(b.at!));
+    return [...withTime, ...untimed.where((dose) => dose.isOpen)];
   }
 
   /// The first planned dose on one of the seven days after [now].
@@ -712,7 +810,12 @@ class _DoseBook {
       if (doses.isEmpty) continue;
       // Doses with a time come first.
       final slot = doses.first.slot;
-      return LaterDose(slot ?? day, hasTime: slot != null);
+      return LaterDose(
+        slot ?? day,
+        hasTime: slot != null,
+        isFirst: _medications[doses.first.scheduleId]!.schedule
+            .beganAfterTimesOn(now),
+      );
     }
     return null;
   }
@@ -767,12 +870,19 @@ class _Medication {
 
   /// A dose of this medication. A recorded one has the name it was recorded
   /// with and no details, because they may have changed since.
-  PlannedDose dose({DateTime? slot, DoseRecord? record}) => PlannedDose(
+  PlannedDose dose({
+    DateTime? slot,
+    DoseRecord? record,
+    DateTime? day,
+    bool isUnscheduled = false,
+  }) => PlannedDose(
     scheduleId: id,
     name: record?.name ?? name,
     details: record == null ? details : '',
     slot: slot,
     record: record,
+    day: day,
+    isUnscheduled: isUnscheduled,
   );
 }
 

@@ -90,8 +90,16 @@ extension type const MedicationRow(List<String> _row) implements List<String> {
   String get name => _cell(_row, 0);
   String get details => _cell(_row, 1);
 
-  /// The days in words, such as "Everyday" or "Every Monday, Friday".
+  /// The days in words: "Everyday", "Every Monday, Friday", or [asNeeded].
   String get days => _cell(_row, 2);
+
+  /// The [days] of a medication that is taken when it is needed. It has no
+  /// times. The text names no weekday, so no version of the app plans a dose or a
+  /// reminder for it.
+  static const String asNeeded = 'As needed';
+
+  /// Whether the medication is taken when it is needed and has no schedule.
+  bool get isAsNeeded => days.trim().toLowerCase() == asNeeded.toLowerCase();
 
   /// The dose times, such as "08:00,13:30". Empty without set times.
   String get times => _cell(_row, 3);

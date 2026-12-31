@@ -224,12 +224,14 @@ void main() {
       Duration? after,
       String? status,
       DateTime? takenAt,
+      bool isUnscheduled = false,
     }) {
       final slot = after == null ? null : now.add(after);
       return PlannedDose(
         scheduleId: id,
         name: 'Levodopa',
         slot: slot,
+        isUnscheduled: isUnscheduled,
         record: status == null
             ? null
             : DoseRecord(
@@ -289,14 +291,14 @@ void main() {
         dose(id: 'a', after: const Duration(hours: -5)),
         dose(id: 'b', after: const Duration(hours: 6)),
         dose(id: 'c', after: const Duration(hours: -5), status: 'taken'),
-        dose(id: 'c', status: 'taken', takenAt: noon),
+        dose(id: 'c', status: 'taken', takenAt: noon, isUnscheduled: true),
         dose(id: 'd', after: const Duration(hours: -5), status: 'skipped'),
       ]);
       expect(find.textContaining('Not recorded'), findsOneWidget);
       expect(find.textContaining('Scheduled'), findsOneWidget);
       expect(find.textContaining('Skipped'), findsOneWidget);
       expect(find.textContaining('Taken at'), findsNWidgets(2));
-      expect(find.textContaining('Additional dose'), findsOneWidget);
+      expect(find.textContaining('Unscheduled dose'), findsOneWidget);
       expect(find.textContaining(RegExp('missed|not taken')), findsNothing);
       expect(
         [
@@ -451,7 +453,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Earlier month'));
     await tester.pumpAndSettle();
-    expect(find.textContaining(RegExp(r'^(84|87|90|93) doses in ')), findsOne);
+    expect(
+      find.textContaining(RegExp(r'^(56|58|60|62) taken, (28|29|30|31) skip')),
+      findsOne,
+    );
     expect(
       find.byType(DoseHistoryRow, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 30),
