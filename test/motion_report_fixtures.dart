@@ -207,18 +207,12 @@ class SyncMotionAnalyzer extends MotionCoachAnalyzer {
   @override
   Future<MotionAnalysisResult> analyze({
     required List<PoseFrame> frames,
-    required int width,
-    required int height,
     required Map<String, Object?> template,
     double? usualRomDeg,
-    String? runtime,
   }) async => analyzeMotion(
     frames: frames,
-    width: width,
-    height: height,
     template: template,
     usualRomDeg: usualRomDeg,
-    runtime: 'mediapipe_tasks_test',
   );
 }
 

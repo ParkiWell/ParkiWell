@@ -1,14 +1,13 @@
 /// Multi-step routine sessions: step loop, rest, and the final evaluation.
 ///
-/// Dart port of `motion_coach_cv.routine`. The state machine is driven
-/// entirely by frame timestamps — it never reads a wall clock — and the
-/// emitted evaluation follows the `session-evaluation.v1` contract. It adds a
-/// `status` to every step, lists the planned steps that were not reached, and
-/// uses [movementMatchScore] for its scores, which the Python version does not.
+/// The timestamps of the frames drive everything, and no clock is read. The
+/// evaluation follows the `session-evaluation.v1` contract, with a `status` for
+/// every planned step. Its scores come from [movementMatchScore].
 library;
 
 import 'dart:math' as math;
 
+import 'exercise_cue.dart';
 import 'exercise_specs.dart';
 import 'live_exercise_coach.dart';
 import 'models.dart';
@@ -168,6 +167,11 @@ final class RoutineDefinition {
   final List<RoutineStepDefinition> steps;
 }
 
+/// Time without a movement, in milliseconds, before the end of a step is
+/// announced, and between the announcement and the end.
+const int _quietMs = 20000;
+const int _noticeMs = 15000;
+
 enum RoutineSessionPhase { ready, active, rest, complete }
 
 sealed class RoutineSessionEvent {
@@ -239,7 +243,7 @@ final class RoutineSession {
     this.routine, {
     required String engineVersion,
     required Map<String, Object?> Function(String exerciseId) templateLoader,
-    this.finishesRepetitions = false,
+    this.longestStepS,
     double? Function(String exerciseId)? usualRomDeg,
   }) : _engineVersion = engineVersion {
     for (final RoutineStepDefinition step in routine.steps) {
@@ -262,11 +266,9 @@ final class RoutineSession {
 
   final RoutineDefinition routine;
 
-  /// Whether a repetition that is under way when the time of a step runs out
-  /// may still end. The coach abandons a repetition that takes far too long,
-  /// so the step always ends. The Python engine cuts it off, which is the
-  /// default here.
-  final bool finishesRepetitions;
+  /// How long a step goes on for someone who keeps moving after its time is
+  /// over, in seconds. Null ends every step at its own limit.
+  final double? longestStepS;
   final String _engineVersion;
   final List<ExerciseSpec> _specs = <ExerciseSpec>[];
   final List<Map<String, Object?>> _templates = <Map<String, Object?>>[];
@@ -277,6 +279,7 @@ final class RoutineSession {
   RoutineSessionPhase _phase = RoutineSessionPhase.ready;
   int _stepIndex = 0;
   int? _stepStartedMs;
+  int _lastMovedMs = 0;
   int? _restUntilMs;
   Map<String, Object?>? _evaluation;
 
@@ -295,13 +298,34 @@ final class RoutineSession {
     return math.max(0.0, (restUntil - timestampMs) / 1000);
   }
 
-  /// Begin the first step at [timestampMs].
-  List<RoutineSessionEvent> start(int timestampMs) {
+  /// Whether the step ends within 15 seconds unless the person moves again.
+  /// Someone who is moving is never rushed by an announcement.
+  bool isEndingAt(int timestampMs) =>
+      _phase == RoutineSessionPhase.active &&
+      timestampMs - _lastMovedMs >= _quietMs &&
+      timestampMs - _stepStartedMs! >=
+          1000 * currentStep.maximumDurationS - _noticeMs;
+
+  /// Begin the first step at [timestampMs]. [waiting] holds the frames just
+  /// before it, in which the person was in place and still.
+  List<RoutineSessionEvent> start(
+    int timestampMs, {
+    Iterable<PoseFrame> waiting = const <PoseFrame>[],
+  }) {
     if (_phase != RoutineSessionPhase.ready) {
       throw StateError('session already started');
     }
+    return _beginStep(timestampMs, waiting);
+  }
+
+  List<RoutineSessionEvent> _beginStep(
+    int timestampMs,
+    Iterable<PoseFrame> waiting,
+  ) {
     _phase = RoutineSessionPhase.active;
-    _stepStartedMs = timestampMs;
+    _stepStartedMs = _lastMovedMs = timestampMs;
+    _restUntilMs = null;
+    currentCoach.watchRest(waiting);
     return <RoutineSessionEvent>[_stepStartedEvent()];
   }
 
@@ -345,27 +369,33 @@ final class RoutineSession {
     }
 
     final RoutineStepDefinition step = routine.steps[_stepIndex];
-    final double elapsedS = (frame.timestampMs - _stepStartedMs!) / 1000;
-    final bool repsDone =
-        coach.completedRepetitions.length >= step.targetRepetitions;
-    final bool isMoving =
-        finishesRepetitions && coach.phase != LiveExercisePhase.idle;
-    if (repsDone || (elapsedS >= step.maximumDurationS && !isMoving)) {
+    if (coach.isMoving) _lastMovedMs = frame.timestampMs;
+    if (coach.completedRepetitions.length >= step.targetRepetitions ||
+        _isOver(frame.timestampMs)) {
       events.addAll(_finishStep(frame.timestampMs));
     }
     return events;
   }
 
+  /// Whether the time of the step is over. A movement under way may always end.
+  bool _isOver(int timestampMs) {
+    if (currentCoach.isMoving) return false;
+    final double elapsedS = (timestampMs - _stepStartedMs!) / 1000;
+    if (elapsedS < currentStep.maximumDurationS) return false;
+    return elapsedS >= (longestStepS ?? 0) ||
+        timestampMs - _lastMovedMs >= _quietMs + _noticeMs;
+  }
+
   /// End the rest and start the next step at [timestampMs].
-  List<RoutineSessionEvent> startNextStep(int timestampMs) {
+  List<RoutineSessionEvent> startNextStep(
+    int timestampMs, {
+    Iterable<PoseFrame> waiting = const <PoseFrame>[],
+  }) {
     if (_phase != RoutineSessionPhase.rest) {
       throw StateError('startNextStep() requires a rest');
     }
     _stepIndex += 1;
-    _phase = RoutineSessionPhase.active;
-    _stepStartedMs = timestampMs;
-    _restUntilMs = null;
-    return <RoutineSessionEvent>[_stepStartedEvent()];
+    return _beginStep(timestampMs, waiting);
   }
 
   /// Leave out the step after the current rest. Its result has no repetitions.
@@ -380,12 +410,27 @@ final class RoutineSession {
   /// the whole routine or wait out the step's maximum duration. The step
   /// result is built by the exact rules a timeout uses: completed
   /// repetitions still count, and a step with none is simply not assessed.
-  /// Mirrors the Python engine's `skip_step`.
   List<RoutineSessionEvent> skipStep(int timestampMs) {
     if (_phase != RoutineSessionPhase.active) {
       throw StateError('skipStep() requires an active step');
     }
-    return _finishStep(timestampMs, ifShort: stepSkipped);
+    return <RoutineSessionEvent>[
+      ..._finishMovement(),
+      ..._finishStep(timestampMs, ifShort: stepSkipped),
+    ];
+  }
+
+  /// Count a repetition of the active step that was nearly back.
+  List<RoutineSessionEvent> _finishMovement() {
+    final LiveExerciseDecision? decision = currentCoach.finish();
+    return <RoutineSessionEvent>[
+      if (decision != null)
+        RoutineRepetitionScored(
+          stepIndex: _stepIndex,
+          repetition: decision.repetition,
+          cue: null,
+        ),
+    ];
   }
 
   /// Evaluate the exercises reached so far, including the active exercise.
@@ -397,6 +442,7 @@ final class RoutineSession {
     }
     final List<RoutineSessionEvent> events = <RoutineSessionEvent>[];
     if (_phase == RoutineSessionPhase.active) {
+      events.addAll(_finishMovement());
       final Map<String, Object?> result =
           _buildStepResult(ifShort: stepEndedEarly);
       _stepResults.add(result);
@@ -406,10 +452,20 @@ final class RoutineSession {
     return events;
   }
 
+  /// The evaluation that the session would have if it ended here. The session
+  /// goes on unchanged, and a movement under way is not part of it.
+  Map<String, Object?> evaluationSoFar() =>
+      _evaluation ??
+      _buildEvaluation(<Map<String, Object?>>[
+        ..._stepResults,
+        if (_phase == RoutineSessionPhase.active)
+          _buildStepResult(ifShort: stepEndedEarly),
+      ]);
+
   RoutineSessionCompleted _complete() {
     _phase = RoutineSessionPhase.complete;
     _restUntilMs = null;
-    _evaluation = _buildEvaluation();
+    _evaluation = _buildEvaluation(_stepResults);
     return RoutineSessionCompleted(evaluation: _evaluation!);
   }
 
@@ -456,8 +512,7 @@ final class RoutineSession {
       );
     } else {
       _stepIndex += 1;
-      _stepStartedMs = timestampMs;
-      events.add(_stepStartedEvent());
+      events.addAll(_beginStep(timestampMs, const <PoseFrame>[]));
     }
     return events;
   }
@@ -469,20 +524,21 @@ final class RoutineSession {
     final ExerciseSpec spec = _specs[_stepIndex];
     final Map<String, Object?> template = _templates[_stepIndex];
     final LiveExerciseCoach coach = _coaches[_stepIndex];
-    final List<LiveExerciseRepetition> repetitions = coach.completedRepetitions;
+    final int completed = coach.completedRepetitions.length;
+    final List<LiveExerciseRepetition> repetitions = coach.measuredRepetitions;
     final double coverage = coach.coverage;
     final double minimumCoverage = ((template['confidence_policy']!
             as Map<String, Object?>)['minimum_session_coverage']! as num)
         .toDouble();
-    final String status = repetitions.length >= step.targetRepetitions
+    final String status = completed >= step.targetRepetitions
         ? stepCompleted
         // Someone who skips an exercise after a few repetitions did part of it.
-        : ifShort == stepSkipped && repetitions.isNotEmpty
+        : ifShort == stepSkipped && completed > 0
             ? stepEndedEarly
             : ifShort;
 
     final List<String> reasonCodes = <String>[];
-    if (repetitions.isEmpty) {
+    if (completed == 0) {
       reasonCodes.add(reasonNoCompleteReps);
       if (coach.withheldRepetitions > 0) {
         reasonCodes.add(reasonDifferentMovement);
@@ -491,8 +547,8 @@ final class RoutineSession {
     if (coach.totalFrames > 0 && coverage < minimumCoverage) {
       reasonCodes.add(reasonLowCoverage);
     }
-    // The coach counts a repetition only when it could see all of it, so low
-    // coverage around the repetitions does not remove their measurements.
+    // Low coverage around the repetitions does not remove their measurements. One
+    // that was hidden itself counts without them.
     final bool assessed = repetitions.isNotEmpty;
 
     Map<String, Object?>? score;
@@ -521,7 +577,7 @@ final class RoutineSession {
       'exercise_id': spec.exerciseId,
       'template_version': template['template_version']! as int,
       'target_repetitions': step.targetRepetitions,
-      'completed_repetitions': repetitions.length,
+      'completed_repetitions': completed,
       'status': status,
       'assessed': assessed,
       'coverage': coverage,
@@ -535,7 +591,6 @@ final class RoutineSession {
               'rom_deg': rep.romDeg,
               'rom_pct_of_reference': rep.romPctOfReference,
               'tempo_s': rep.tempoS,
-              'extra_reversals': rep.extraReversals,
               'left_rom_deg': rep.leftRomDeg,
               'right_rom_deg': rep.rightRomDeg,
               'score': <String, Object?>{
@@ -578,15 +633,13 @@ final class RoutineSession {
         'cues': const <Object?>[],
       };
 
-  Map<String, Object?> _buildEvaluation() {
+  Map<String, Object?> _buildEvaluation(List<Map<String, Object?>> results) {
     final List<Map<String, Object?>> planned = <Map<String, Object?>>[
-      ..._stepResults,
-      for (int index = _stepResults.length;
-          index < routine.steps.length;
-          index += 1)
+      ...results,
+      for (int index = results.length; index < routine.steps.length; index += 1)
         _notStarted(index),
     ];
-    final List<Map<String, Object?>> assessed = _stepResults
+    final List<Map<String, Object?>> assessed = results
         .where((Map<String, Object?> result) => result['assessed']! as bool)
         .toList(growable: false);
     final double? overallScore = movementMatchScore(
@@ -594,7 +647,7 @@ final class RoutineSession {
         for (final Map<String, Object?> result in assessed)
           if (_isMeasured(_templates[result['step_index']! as int]))
             for (final LiveExerciseRepetition rep
-                in _coaches[result['step_index']! as int].completedRepetitions)
+                in _coaches[result['step_index']! as int].measuredRepetitions)
               rep.score.overall,
       ],
       isMeasured: true,
@@ -626,7 +679,7 @@ final class RoutineSession {
         focusAreas.add(focusTexts[component]!);
       }
     }
-    final bool wasOutOfView = _stepResults.any(
+    final bool wasOutOfView = results.any(
       (Map<String, Object?> result) =>
           result['status'] != stepSkipped &&
           (result['reason_codes']! as List<String>).contains(reasonLowCoverage),

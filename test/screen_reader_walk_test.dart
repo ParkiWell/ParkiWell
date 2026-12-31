@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,21 +26,33 @@ import 'package:parkiwell/Recovery/session_picker_sheet.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
+import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
 import 'package:parkiwell/legal/legal_document_screen.dart';
 import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_consent.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/motion_coach/motion_disclosure.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_manual_page.dart';
+import 'package:parkiwell/motion_coach/motion_coach_session.dart';
+import 'package:parkiwell/motion_coach/motion_progress_screen.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_report_controller.dart';
+import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_source_sheet.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_intro_sheet.dart';
 import 'package:parkiwell/motion_coach/motion_session_notices.dart';
+import 'package:parkiwell/motion_coach/motion_session_screen.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_instructor.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_launcher.dart';
+import 'package:parkiwell/motion_coach/motion_tutorial_screen.dart';
+import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/profile/care_focus_view.dart';
 import 'package:parkiwell/screens/account_screen.dart';
@@ -67,6 +81,8 @@ import 'package:parkiwell/theme/app_icons.dart';
 import 'account_snapshot_fixture.dart';
 import 'fake_web_view.dart';
 import 'home_bench.dart';
+import 'motion_report_fixtures.dart';
+import 'motion_session_fakes.dart';
 import 'phone.dart';
 import 'real_font.dart';
 import 'semantics_roles.dart';
@@ -86,17 +102,16 @@ void main() {
   final library = MotionReferenceLibrary();
   const exercise = seatedArmRaiseExercise;
   late final RoutineDefinition routine;
+  late MotionSessionHistory results;
 
   setUpAll(() async {
     FakeWebViews.install();
     await loadAppFont();
     await library.templateFor(exercise.exerciseId);
-    await library.loadGuidePoses();
     routine = await library.loadRoutine(seatedFoundationRoutine.routineAssetId);
-    await library.loadDemonstration(exercise.exerciseId);
   });
 
-  setUp(() {
+  setUp(() async {
     bench = HomeBench();
     final now = DateTime.now();
     DateTime daysAgo(int days, int hour) =>
@@ -114,6 +129,18 @@ void main() {
       ..addVideo(daysAgo(1, 10), isSpeech: true)
       ..addVideo(daysAgo(2, 10), isSpeech: false)
       ..addCoachSession(daysAgo(3, 10));
+    results = MotionSessionHistory();
+    for (final stored
+        in jsonDecode(
+              File(
+                'test/fixtures/stored-motion-results.v1.json',
+              ).readAsStringSync(),
+            )
+            as List) {
+      await results.add(
+        MotionSessionRecord.fromJson(stored as Map<String, Object?>),
+      );
+    }
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -208,6 +235,23 @@ void main() {
     ),
     'an exercise without the camera': push(
       () => const MotionManualPage(exercise: exercise),
+    ),
+    'the Motion Coach results': push(
+      () => MotionProgressScreen(history: results),
+    ),
+    'an earlier report': push(
+      () => StoredMotionReportScreen(
+        record: results.entries.firstWhere((record) => record.report != null),
+        history: results,
+      ),
+    ),
+    'an earlier routine': push(
+      () => MotionRoutineResultsScreen(
+        title: seatedFoundationRoutine.title,
+        record: results.entries.firstWhere((record) => record.report == null),
+        history: results,
+        isEarlier: true,
+      ),
     ),
     'the focus': push(() => const HealthPrioritiesPage()),
     'the reminders': push(() => const RemindersPage()),
@@ -329,10 +373,23 @@ void main() {
     'a changed password': showPasswordUpdateDialog,
     'leaving a session': (context) => askHowToLeave(
       context,
-      canFinish: true,
+      repetitions: 2,
       isRecorded: true,
       wasPaused: false,
     ),
+    'leaving out an exercise': (context) => askToSkip(
+      context,
+      exercise: exercise,
+      next: motionExerciseById('seated_bilateral_elbow_flexion'),
+      repetitions: 2,
+    ),
+    'the offer to see how it works': (context) async {
+      await offerMotionTutorial(
+        context,
+        library: library,
+        preferences: MotionCoachPreferences(),
+      );
+    },
   };
 
   for (final MapEntry(key: name, value: open) in {
@@ -398,6 +455,189 @@ void main() {
     }
     handle.dispose();
   });
+
+  /// Checks what is on the screen now, at the size of a real phone.
+  void readsWell(WidgetTester tester, String stage) =>
+      expect(badlyRead(tester), isEmpty, reason: stage);
+
+  for (final scale in [1.0, largestText]) {
+    testWidgets('every stage of a live routine reads well, at $scale', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final camera = FakeCaptureDriver()..initializeGate = Completer<void>();
+      final body = ArmRaises(camera);
+      await pumpOnPhone(
+        tester,
+        MotionSessionScreen.routine(
+          title: seatedFoundationRoutine.title,
+          routine: routine,
+          library: library,
+          history: MotionSessionHistory(),
+          driverFactory: () => camera,
+          cueSpeaker: FakeCueSpeaker(),
+          onSessionLogged: (_) async {},
+        ),
+        textScale: scale,
+        reduceMotion: true,
+      );
+      readsWell(tester, 'while the camera starts');
+      camera.initializeGate!.complete();
+      await settle(tester);
+      readsWell(tester, 'with nobody in view');
+      body.wait(60, wellFramed: false);
+      await tester.pump();
+      readsWell(tester, 'on the way into position');
+      body.settle();
+      await tester.pump();
+      readsWell(tester, 'in position');
+      body.raiseHand();
+      await tester.pump();
+      readsWell(tester, 'in the countdown');
+      await countDown(tester);
+      readsWell(tester, 'at the start of the exercise');
+      body.raise();
+      await tester.pump(const Duration(seconds: 1));
+      readsWell(tester, 'after a repetition');
+      body.wait(30, wellFramed: false);
+      await tester.pump(const Duration(seconds: 1));
+      readsWell(tester, 'out of view');
+      await tester.tap(find.byTooltip('Pause session'));
+      await settle(tester);
+      expect(find.text('Session paused'), findsOneWidget);
+      readsWell(tester, 'in a pause');
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      await startByHand(tester, body);
+      for (var i = 0; i < routine.steps.first.targetRepetitions; i++) {
+        body.raise();
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text("I'm ready"), findsOneWidget);
+      readsWell(tester, 'in a rest');
+      handle.dispose();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('every step of the tutorial reads well, at $scale', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await LegalAcceptance.shared.give(LegalConsent.motionCoach);
+      addTearDown(
+        () => LegalAcceptance.shared.withdraw(LegalConsent.motionCoach),
+      );
+      final camera = FakeCaptureDriver();
+      final body = ArmRaises(camera);
+      final instructor = (await tester.runAsync(TutorialInstructor.load))!;
+      Future<void> goOn(String label) async {
+        final button = find.text(label);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await settle(tester);
+      }
+
+      await pumpOnPhone(
+        tester,
+        MotionTutorialScreen(
+          instructor: instructor,
+          library: library,
+          driverFactory: () => camera,
+          cueSpeaker: FakeCueSpeaker(),
+          preferences: MotionCoachPreferences(),
+        ),
+        textScale: scale,
+        reduceMotion: true,
+      );
+      readsWell(tester, 'at the start');
+      await goOn('Try it with the camera');
+      readsWell(tester, 'before anyone is in view');
+      body.settle();
+      await tester.pump();
+      readsWell(tester, 'in position');
+      await goOn('Continue');
+      readsWell(tester, 'before the sign');
+      body.raiseHand();
+      await tester.pump();
+      readsWell(tester, 'in the countdown');
+      await countDown(tester);
+      readsWell(tester, 'before the movement');
+      body
+        ..raise()
+        ..wait(12);
+      await tester.pump(const Duration(seconds: 6));
+      readsWell(tester, 'after the movement');
+      await goOn('Continue');
+      readsWell(tester, 'before the pause');
+      await tester.tap(find.byTooltip('Pause session'));
+      await settle(tester);
+      readsWell(tester, 'in the pause');
+      await goOn('Resume session');
+      readsWell(tester, 'at the end');
+      handle.dispose();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('every page of a report reads well, at $scale', (tester) async {
+      final handle = tester.ensureSemantics();
+      for (final (stage, exerciseId, samples)
+          in <(String, String, List<MotionPoseSample>?)>[
+            (
+              'the report',
+              exercise.exerciseId,
+              replaySamples(exercise.exerciseId),
+            ),
+            (
+              'another exercise',
+              'seated_bilateral_forward_reach',
+              replaySamples('seated_bilateral_elbow_flexion'),
+            ),
+            ('a video that cannot be read', exercise.exerciseId, null),
+          ]) {
+        final platform = FakeReportPlatform();
+        await openFrom(
+          tester,
+          push(
+            () => MotionReportScreen(
+              request: MotionReportRequest(
+                exercise: motionExerciseById(exerciseId),
+                videoPath: '/tmp/parkiwell-no-video.mp4',
+                source: MotionVideoSource.other,
+              ),
+              tools: platform.tools,
+              library: library,
+              history: MotionSessionHistory(),
+              onSessionLogged: (_) async {},
+            ),
+          ),
+          size: scale == 1 ? const Size(402, 9000) : const Size(320, 20000),
+          scale: scale,
+        );
+        platform.progress(0.4);
+        await settle(tester);
+        readsWell(tester, 'while the app reads the video for $stage');
+        samples == null
+            ? platform.fail(MotionVideoFailure.unreadableFile)
+            : platform.complete(analysisOf(samples));
+        await settle(tester);
+        readsWell(tester, stage);
+        for (var i = 0; i < find.byType(MotionDisclosure).evaluate().length;) {
+          final row = find.descendant(
+            of: find.byType(MotionDisclosure).at(i++),
+            matching: find.byType(InkWell),
+          );
+          await tester.tap(row.first);
+          await settle(tester);
+        }
+        readsWell(tester, '$stage with every part open');
+        await tester.pumpWidget(const SizedBox());
+      }
+      handle.dispose();
+      await tester.pump(const Duration(seconds: 4));
+    });
+  }
 
   testWidgets('a video says what its play button belongs to', (tester) async {
     final handle = tester.ensureSemantics();

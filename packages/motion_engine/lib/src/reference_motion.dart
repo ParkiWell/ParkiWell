@@ -3,9 +3,9 @@ library;
 
 import 'dart:math' as math;
 
+import 'detected_movement.dart';
 import 'exercise_specs.dart';
 import 'phase_timing.dart';
-import 'segmentation.dart';
 
 /// Where the numbers in an exercise template come from.
 enum ReferenceProvenance {
@@ -37,8 +37,6 @@ final class ReferenceMotion {
     final double romDeg = (((rep['rom_deg']! as Map<String, Object?>)[primary]!
             as Map<String, Object?>)['median']! as num)
         .toDouble();
-    final Map<String, Object?> tempo = rep['tempo_s']! as Map<String, Object?>;
-    double tempoS = (tempo['median']! as num).toDouble();
     final Map<String, Object?> reference =
         template['reference_series']! as Map<String, Object?>;
     final double samplingHz = (reference['sampling_hz']! as num).toDouble();
@@ -60,18 +58,15 @@ final class ReferenceMotion {
       for (int index = 0; index < primarySeries.length; index += 1)
         1000 * index / samplingHz,
     ];
-    if (provenance == ReferenceProvenance.draftModel) {
-      // Draft templates store the length of the whole cycle. Repetitions are
-      // timed between threshold crossings, so the reference has to be too.
-      final List<RepBoundary> repetitions = segmentReps(
-        primarySeries,
-        timestampsMs,
-        SegmentationConfig(referenceRomDeg: romDeg, referenceTempoS: tempoS),
-      );
-      if (repetitions.length == 1) {
-        tempoS = repetitions.single.durationS;
-      }
-    }
+    // The reference is timed like a person's repetition, between the crossings
+    // of the same share of its own range.
+    final double low = primarySeries.reduce(math.min);
+    final double edge =
+        low + movementEdgeShare * (primarySeries.reduce(math.max) - low);
+    bool isAway(double angle) => angle >= edge;
+    final double tempoS = (primarySeries.lastIndexWhere(isAway) -
+            primarySeries.indexWhere(isAway)) /
+        samplingHz;
     return ReferenceMotion(
       exerciseId: template['exercise_id'] as String? ?? '',
       displayName: template['display_name'] as String? ?? '',
@@ -95,7 +90,7 @@ final class ReferenceMotion {
   final String? sourceTitle;
   final double romDeg;
 
-  /// Seconds between the start and return thresholds of one repetition.
+  /// Seconds between leaving rest and being back.
   final double tempoS;
   final PhaseTiming? timing;
   final String primarySignal;
@@ -106,23 +101,20 @@ final class ReferenceMotion {
 
   bool get isMeasured => provenance == ReferenceProvenance.measuredFootage;
 
-  double get durationS => series[primarySignal]!.length / samplingHz;
+  /// Main angle at rest and at the farthest point.
+  double get restDeg => series[primarySignal]!.reduce(math.min);
+  double get topDeg => series[primarySignal]!.reduce(math.max);
 
-  /// Reference height at [phase], where 0 is rest and 1 is the full range.
+  /// Whether a farthest point of [angle] is about as far as the reference.
   ///
-  /// [phase] runs from 0 to 1 over one complete repetition.
-  double heightAt(double phase) {
-    final List<double> values = series[primarySignal]!;
-    final double position = phase.clamp(0.0, 1.0) * (values.length - 1);
-    final int index = position.floor();
-    final double value = index + 1 >= values.length
-        ? values.last
-        : values[index] +
-            (values[index + 1] - values[index]) * (position - index);
-    final double low = values.reduce(math.min);
-    final double span = values.reduce(math.max) - low;
-    return span <= 0 ? 0 : (value - low) / span;
-  }
+  /// Hands that rest on the thighs start higher, so the range of a full raise
+  /// is smaller there, and its farthest point still matches. The angle of a
+  /// resting foot depends on the shoe and says nothing about how far it moved.
+  bool isReachedBy(double angle) =>
+      specFor(this).comparesTop && angle >= topDeg - 0.1 * romDeg;
+
+  /// Seconds of one repetition.
+  double get durationS => series[primarySignal]!.length / samplingHz;
 }
 
 /// Registered specification behind a reference.

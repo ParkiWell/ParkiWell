@@ -7,7 +7,6 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import 'figure/motion_figure.dart';
 import 'motion_body_painter.dart';
@@ -344,15 +343,13 @@ class _NowShowing extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              rep == null
-                  ? counted(reps.length, 'repetition')
-                  : 'Repetition ${rep.index} of ${reps.length}',
+              rep == null ? 'Repetitions' : 'Repetition ${rep.index}',
               style: text.titleLarge?.copyWith(color: Colors.white),
             ),
             const SizedBox(height: 2),
             Text(
               rep == null
-                  ? 'Select a repetition to watch it.'
+                  ? 'Select one to watch it.'
                   : "${(100 * rep.rangeRatio).round()}% of the guide's range, "
                         '${rep.durationS.toStringAsFixed(1)} seconds',
               style: text.bodyMedium?.copyWith(color: _quiet),

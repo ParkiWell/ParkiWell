@@ -339,6 +339,7 @@ class MotionSessionHistory extends ChangeNotifier {
     final double? now = step.medianRomPctOfReference;
     final List<double> earlier = _earlierRanges(step.exerciseId, record);
     final double? usual = medianOf(earlier);
+    if (_isNewCounting(step.exerciseId, record)) return null;
     if (now == null || usual == null || usual <= 0) return null;
     if (!record.isDateKnown) return null;
     if (step.repetitions.length < 3) return null;
@@ -353,6 +354,26 @@ class MotionSessionHistory extends ChangeNotifier {
         ? RangeChange.smaller
         : null;
     return change == null ? null : (change: change, sessions: earlier.length);
+  }
+
+  /// Whether [record] is one of the first sessions after a change to what counts
+  /// as a repetition. Smaller repetitions count since then, so the typical range
+  /// can fall although nothing changed for the person.
+  bool _isNewCounting(String exerciseId, MotionSessionRecord record) {
+    int alike = 0;
+    bool hasOther = false;
+    for (final MotionSessionRecord entry in _entries) {
+      if (!entry.completedAt.isBefore(record.completedAt) ||
+          entry.repetitionsOf(exerciseId) == 0) {
+        continue;
+      }
+      entry.engineVersion == record.engineVersion
+          ? alike += 1
+          : hasOther = true;
+    }
+    return record.engineVersion == motionCoachEngineVersion &&
+        hasOther &&
+        alike < _newCountingSessions;
   }
 
   /// The ranges of up to five sessions before [record], as shares of the
@@ -558,6 +579,9 @@ typedef RangeComparison = ({RangeChange change, int sessions});
 /// Sessions of an exercise that show what is usual for a person.
 const int _usualSessions = 3;
 
+/// Sessions of this version before a range is compared with older versions.
+const int _newCountingSessions = 3;
+
 /// The median range of [exerciseId], in degrees, over the latest sessions in
 /// [records], which are ordered from new to old. Null until there are enough
 /// of them. Neither the live coach nor a report asks for more than about this.
@@ -575,10 +599,9 @@ double? usualRangeOf(String exerciseId, List<MotionSessionRecord> records) {
   return medianOf(sessions.expand((List<double> ranges) => ranges).toList());
 }
 
-/// Whether two engine versions measure a repetition in the same way. Version
-/// 0.5.0 changed how repetitions are summed up, and not how each one is
-/// measured.
-bool _measuresAlike(String a, String b) {
-  String measuring(String version) => version == '0.4.0' ? '0.5.0' : version;
-  return measuring(a) == measuring(b);
-}
+/// Engine versions that measure a repetition in the same way. Version 0.5.0
+/// changed how repetitions are summed up, and 0.6.0 which ones count.
+const Set<String> _alike = <String>{'0.4.0', '0.5.0', '0.6.0'};
+
+bool _measuresAlike(String a, String b) =>
+    a == b || (_alike.contains(a) && _alike.contains(b));

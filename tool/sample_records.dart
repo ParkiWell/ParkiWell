@@ -199,9 +199,7 @@ Future<void> addSampleMotionReports() async {
       final MotionVideoAnalysis moved = resizedMovement(video, size);
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
           .analyze(
-            frames: moved.framesFor(exercise.engineSpec),
-            width: video.width,
-            height: video.height,
+            frames: moved.frames,
             template: await MotionReferenceLibrary.shared.templateFor(id),
           );
       final DateTime at = now.subtract(Duration(days: day, minutes: 40));

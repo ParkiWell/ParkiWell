@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
-import 'motion_exercise_catalog.dart' show seatedToeLiftExercise;
 import 'motion_routine_controller.dart' show withFullRests;
 
 /// App-facing description of a committed `routine.v1` document.
@@ -55,11 +54,10 @@ const MotionRoutineDescription fullBodyRoutine = MotionRoutineDescription(
   requiresStanding: true,
 );
 
-final MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
+const MotionRoutineDescription seatedMobilityRoutine = MotionRoutineDescription(
   routineAssetId: 'seated_mobility_v1',
   title: 'Seated mobility',
-  // The routine is one exercise shorter while the camera cannot count toe lifts.
-  approximateMinutes: seatedToeLiftExercise.isMeasurable ? 5 : 4,
+  approximateMinutes: 5,
   icon: Icons.chair_alt_rounded,
   requiresStanding: false,
 );

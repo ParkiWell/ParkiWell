@@ -58,6 +58,9 @@ void main() {
     'parkiwell_local_cache_v1': 'sealed',
     'parkiwell_motion_bulk_delete_pending_v1': true,
     'parkiwell_motion_coach_ai_summary_v1': true,
+    // The next person did not choose that an exercise starts by itself.
+    'parkiwell_motion_coach_auto_start_v1': true,
+    'parkiwell_motion_coach_auto_start_offered_v1': true,
     'parkiwell_motion_coach_sync_enabled_v1': true,
     'parkiwell_motion_kept_here_v1': ['result-1'],
     'parkiwell_motion_session_history_v1': 'sealed',

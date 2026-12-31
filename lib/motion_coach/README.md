@@ -2,16 +2,16 @@
 
 Camera-coached exercise for ParkiWell. The engine
 ([packages/motion_engine](../../packages/motion_engine/), vendored from the
-motion-coach-cv repo) measures movement from pose landmarks; everything in
+motion-coach-cv repo) measures movement from pose landmarks. Everything in
 this directory adapts the camera, assets, and app around it.
 
 ## Purpose
 
 Two product modes, per the engine repo's design docs:
 
-1. Realtime coaching: while the person moves, count repetitions, score each
-   one for range, tempo, smoothness, and symmetry where supported, and deliver
-   adjustments by text and speech. Optional haptics mark a counted movement.
+1. Realtime coaching: while the person moves, count repetitions, say what comes
+   next, and offer a suggestion now and then, as text and speech. Every
+   suggestion is optional. Optional haptics mark a counted movement.
 2. Evidence-based feedback: after a session, show what was done and what was
    measured. A report starts with the counted repetitions. Reliability follows
    only when it is limited, then one observation, one optional suggestion, and
@@ -20,11 +20,19 @@ Two product modes, per the engine repo's design docs:
 
 ## Architecture invariants
 
-- The engine decides; the app delivers. Every score, threshold, cue string,
-  and summary sentence comes from `motion_engine` or from a template it
-  validated. UI code never invents a measurement. The engine's sentence is
-  spoken in full. On the screen, `cueWords` gives one or two words that can be
-  read from 2 to 3 meters away, and `shortCueText` a line for someone nearby.
+- The engine decides, and the app delivers. Every score, threshold, and decision to
+  say something comes from `motion_engine` or from a template it validated. UI
+  code never invents a measurement. The engine gives a prompt as a code, and
+  `motion_session_words.dart` turns it into the one sentence that is shown and
+  spoken.
+- Nothing starts by itself. The person starts every exercise and ends every
+  rest, with a raised hand or a tap. The setting "Start automatically" is off by
+  default, and a session offers it once after 40 seconds without a sign.
+- One thing to read at a time. The live page has one headline, one number, and
+  one figure, for someone 2 to 3 meters away. The ring fills with the person's
+  own range. A suggestion takes the place of the headline while the person rests
+  and ends when the next movement begins.
+- Nobody is asked to step backward, because that makes a fall more likely.
 - Templates are generated assets. The original ten exercises use
   `scripts/sync-motion-assets.py`. Seven additional exercises and two routines
   use `scripts/build-expanded-motion-assets.dart`. The two other routines in
@@ -55,10 +63,13 @@ Two product modes, per the engine repo's design docs:
   and discarded. Only derived numbers (scores, rep measurements, allowlisted
   sentences) are stored in encrypted history and can be deleted in the app.
   Signed-in users can back up these results.
-- One save per session. `saveMotionRoutine` saves a routine, and the count of a
-  single exercise before the camera closes. A practice is saved when at least one
-  repetition was counted live, even if the video could not be measured. The
-  report of a single exercise then takes the place of the count, under its id.
+- One record per session. `MotionSessionKeeper` stores the count whenever the
+  session stops, for a pause, a rest, or a camera that turned off, and it stores
+  the end in its place under the same id and time. The account receives the
+  finished session. A session that never ends reaches it with the next load. A
+  practice is saved when at least one repetition was counted live, even if the
+  video could not be measured. The report of a single exercise then takes the
+  place of the count, under its id.
 - One match score. `movementMatchScore` in the engine is the mean of the
   measured repetition scores. It needs three repetitions and a reference that
   was measured from a video. Stored sessions of earlier versions are corrected
@@ -68,56 +79,62 @@ Two product modes, per the engine repo's design docs:
   still counts the time out of view. The pose model does not run during a pause
   or behind a question, and `MotionFrameWatch` reports a camera that stops
   without an error.
-- A rest never starts the next exercise by itself. The person gets into place
-  first, and a countdown follows.
+- Someone who cannot get into view completely can still exercise. After 30
+  seconds, "Start anyway" begins the countdown, and the coach counts what it can
+  see.
 - Per-frame work stays off the widget tree. Controllers notify only when
   something renderable changed. Per-frame data flows through two
-  `ValueNotifier`s, `skeleton` and `gauge`, and each repaints one canvas.
+  `ValueNotifier`s, `skeleton` and `fill`, and each repaints one canvas.
 
 ## Map
 
 | File | Role |
 | --- | --- |
-| `motion_reference_library.dart` | Loads template/routine/demonstration assets; the engine's IO adapter |
+| `motion_reference_library.dart` | Loads templates and routines for the engine |
 | `motion_exercise_catalog.dart` | App-facing exercise copy, equipment, words for each part of the movement, body areas, and what the camera can do for each exercise. Covers exactly the engine's registry |
 | `motion_exercise_page.dart`, `motion_manual_page.dart` | One exercise before it starts, and the same exercise without the camera |
 | `motion_exercise_instructions.dart` | The written instructions of an exercise, and the button that reads them aloud |
 | `motion_instructor_clip.dart` | The video of a real person for the four exercises that have one, with its credit |
 | `figure/` | The figure that demonstrates every exercise. See below |
 | `motion_routine_catalog.dart` | Routine descriptions and lengths for the committed `routine.v1` assets |
-| `motion_capture_driver.dart` | Camera + pose bridge; detects persistent detector failure |
+| `motion_capture_driver.dart` | The camera and the pose bridge. Detects a detector that keeps failing |
 | `motion_pose_bridge.dart` | Platform channel to the MediaPipe pose landmarker |
 | `motion_coach_session.dart` | Pose samples and framing checks |
 | `motion_routine_controller.dart` | Adapts camera samples into the engine `RoutineSession` |
+| `motion_raised_hand.dart` | Tells one raised hand from an exercise, a tremor, and someone who walks into place |
 | `motion_session_launcher.dart` | Opens a session after consent, and waits for its results |
-| `motion_session_screen.dart` | Session state: camera, countdown, pause, finish, hand-off |
-| `motion_session_view.dart`, `motion_session_stage.dart`, `motion_session_panels.dart` | Session UI: picture, guide, and the panel under it |
-| `motion_session_gauge.dart` | The ring that shows the movement against the guide, with "You" and "Guide" labels |
-| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for the pause page, the tutorial, and reports. A report labels the guide "Reference" |
-| `motion_session_cue.dart`, `motion_session_framing.dart` | What a cue or a framing status says on screen |
+| `motion_session_screen.dart` | Session state: position, sign, countdown, exercise, rest, pause, finish, hand-off |
+| `motion_session_view.dart` | Which picture, headline, count, and buttons each state has |
+| `motion_session_stage.dart`, `motion_session_panel.dart` | The camera picture with its controls, and the panel with the words and the count |
+| `motion_session_pages.dart`, `motion_session_notices.dart` | The pages without a picture: pause, rest, camera problems, and questions |
+| `motion_session_gauge.dart` | The ring around the picture. It fills with the person's own range |
+| `motion_session_outline.dart` | The sitting or standing outline that shows where to be |
+| `motion_session_message.dart` | One headline and its look |
+| `motion_session_words.dart` | Every sentence that a session shows and says |
+| `motion_live_cue.dart` | Which headline fits the movement, and how long a suggestion stays |
+| `motion_session_framing.dart` | What to say when the camera cannot see enough |
 | `motion_session_camera.dart` | Camera and recording lifetime |
-| `motion_session_voice.dart`, `motion_session_clock.dart` | Order of spoken lines, and the ring when it follows time |
-| `motion_routine_save.dart` | Saves a finished routine once in each place that keeps it |
-| `motion_skeleton_overlay.dart` | Live tracking overlay on the camera preview |
-| `motion_demonstration_view.dart`, `motion_reference_view.dart` | The older demonstration loop, which the session and the reports still draw |
+| `motion_session_voice.dart` | Order of spoken lines |
+| `motion_routine_save.dart` | Stores a session at each stop and at its end, once in each place that keeps it |
+| `motion_skeleton_overlay.dart` | The joints over the camera picture while the person gets into place |
+| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for reports |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
 | `motion_routine_results_screen.dart` | Results of a routine, or of an exercise that could not be measured |
 | `motion_session_history.dart` | Encrypted session store that announces its changes, comparisons with earlier sessions, and backup reconciliation. Keeps the latest 1,000 sessions, compressed |
 | `motion_progress_screen.dart` | "Motion Coach results": totals, exercises, past sessions, export, delete |
-| `motion_coach_preferences.dart` | Spoken cues, haptics, result backup, and AI summary preferences |
+| `motion_coach_preferences.dart` | Speech, haptics, automatic start, result backup, and AI summary preferences, and whether the introduction was answered |
 | `motion_score.dart` | The movement match score and what it means, shared by the results pages |
 | `motion_disclosure.dart` | A row that opens to show more, shared by the results and exercise pages |
 | `motion_feedback_copy.dart` | Fixed wording for engine codes, scores, and video problems |
 | `motion_report_*.dart` | The report on one recorded exercise: reading the video, comparison, player, and feedback |
-| `motion_tutorial_launcher.dart` | Loads the tutorial and opens it on request. It never comes before a session |
-| `motion_tutorial_screen.dart` | The tutorial with the camera: an instructor shows a step, and it ends when the person has done it. It can start at any of its four topics |
-| `motion_coach_practice.dart` | The same steps without the camera, where the person moves the instructor |
+| `motion_tutorial_launcher.dart` | Opens the tutorial, its first step as positioning help, and the one question before the first exercise |
+| `motion_tutorial_screen.dart` | The tutorial in four steps: position, sign, movement, and pause. Each waits for the person, with or without the camera |
 | `motion_tutorial_instructor.dart` | The instructor: stills of one real arm raise, drawn by how high the arms are |
 | `motion_simulated_camera.dart` | Plays the exercise clip as the camera in debug builds on the iOS Simulator |
 | `motion_coach_home_screen.dart` | Entry point: the introduction on a first visit, exercises and routines, results, video analysis, tutorial, preferences |
 | `motion_coach_preview.dart` | The moving figure with a count, for the introduction |
 | `motion_coach_consent.dart` | The agreement before the first use of the camera or a video |
-| `motion_analysis.dart` | Offline detailed analysis (arm raise only; engine limit) |
+| `motion_analysis.dart` | Compares the poses of a recording with the reference of its exercise |
 | `motion_cue_speaker.dart`, `motion_voice_clips.dart` | Plays the recording of a sentence, or the phone's own voice when there is none |
 | `motion_voice_lines.dart` | Every sentence that has a recording |
 
@@ -146,23 +163,25 @@ see that each demonstrated repetition is counted.
 The coach speaks with recordings in `assets/motion/voice`, so it sounds the
 same on every phone and needs no network. `scripts/build-coach-voice.py` makes
 them with the Kokoro-82M voice (Apache 2.0). After you add or reword a
-sentence, update `motion_voice_lines.dart` and run the script.
-`test/motion_voice_test.dart` fails while a sentence has no recording, except
-for the sentences in its `unrecorded` set. The phone's own voice reads those.
+sentence in `motion_session_words.dart`, check that `motion_voice_lines.dart`
+lists it, and run the script. `test/motion_voice_test.dart` fails while a
+sentence has no recording, except for the ones in
+`test/fixtures/voice-lines-without-recording.txt`. The phone's own voice reads
+those.
 
 `MotionSessionVoice.sayNext` waits for the sentence in progress, and it drops
 advice that waited too long. Use `say` only for a line that must replace the
-current one. The three numbers of the countdown are one recording with a second
-between them, which matches the timer on screen.
+current one.
 
 ## Tutorial pictures
 
 The instructor in the tutorial is the one from the arm raise clip.
 `scripts/build-tutorial-frames.py` cuts 30 stills of one repetition into
-`assets/motion/tutorial/arm_raise.webp` and stores the tracked joints of each
-in `arm_raise.json`. The stills let a finger or the guide move the instructor
-in both directions, and no second video is decoded while the camera runs. Run
-the script again if you replace the clip.
+`assets/motion/tutorial/arm_raise.webp` and stores the height of the arms in
+each in `arm_raise.json`. The stills let the instructor move at any pace in both
+directions, and no second video is decoded while the camera runs. Run the script
+again if you replace the clip. `scripts/build-clip-tracks.py` makes the track
+that it reads from `scripts/data`.
 
 ## Try it without a phone
 
@@ -183,12 +202,12 @@ that result from either history while it is available on the device.
 
 ## Boundaries that are intentional
 
-- Leaving the app during a session releases the camera and holds completed
-  movements in memory. Going on rechecks framing and discards any movement
-  that straddled the pause. Finishing early keeps the measured work. An app
-  process restart ends an unsaved run.
+- Leaving the app during a session releases the camera and stores the completed
+  movements. Going on rechecks framing and discards any movement that straddled
+  the pause. Finishing early keeps the measured work. When the phone closes the
+  app, the stored part stays in the history, and the session cannot go on.
 - Camera frames, recordings, and landmarks stay on the device. Account
   backup applies to derived results. An optional AI summary uses a bounded
   set of measurements and requires separate opt-in.
 - Clinical thresholds, device performance, and PT approval remain unverified
-  externally; templates carry `review.status: draft`.
+  externally. Templates carry `review.status: draft`.

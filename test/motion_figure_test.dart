@@ -111,54 +111,43 @@ void main() {
         }
       });
 
-      test(
-        'the coach counts the demonstration at its own pace',
-        () async {
-          final ExerciseSpec engine = exercise.engineSpec;
-          final LiveExerciseCoach coach = LiveExerciseCoach(
-            engine,
-            LiveExerciseCoachConfig.fromTemplateJson(
-              await library.templateFor(id),
+      test('the coach counts the demonstration at its own pace', () async {
+        final ExerciseSpec engine = exercise.engineSpec;
+        final LiveExerciseCoach coach = LiveExerciseCoach(
+          engine,
+          LiveExerciseCoachConfig.fromTemplateJson(
+            await library.templateFor(id),
+          ),
+        );
+        final List<LiveExerciseRepetition> counted = <LiveExerciseRepetition>[];
+        for (int ms = 0; ms < 25000; ms += 50) {
+          final FigureMoment now = FigureMoment.at(
+            Duration(milliseconds: ms),
+            alternates: spec.alternates,
+          );
+          final feedback = coach.addFrame(
+            PoseFrame(
+              timestampMs: ms,
+              landmarks: _landmarks(
+                spec.bodyAt(now.amount, otherSide: now.otherSide),
+              ),
             ),
           );
-          final List<LiveExerciseRepetition> counted =
-              <LiveExerciseRepetition>[];
-          for (int ms = 0; ms < 25000; ms += 50) {
-            final FigureMoment now = FigureMoment.at(
-              Duration(milliseconds: ms),
-              alternates: spec.alternates,
-            );
-            final feedback = coach.addFrame(
-              PoseFrame(
-                timestampMs: ms,
-                landmarks: _landmarks(
-                  spec.bodyAt(now.amount, otherSide: now.otherSide),
-                ),
-              ),
-            );
-            if (feedback != null) counted.add(feedback.repetition);
-          }
-          expect(counted, hasLength(4));
-          expect(coach.withheldRepetitions, 0);
-          // The figure shows about the range of the reference.
-          for (final LiveExerciseRepetition repetition in counted) {
-            expect(repetition.romPctOfReference, inInclusiveRange(70, 145));
-          }
-          if (engine.laterality == ExerciseLaterality.alternating) {
-            expect(
-              counted.map(
-                (LiveExerciseRepetition repetition) => repetition.side,
-              ),
-              <String>['right', 'left', 'right', 'left'],
-            );
-          }
-        },
-        skip: id == 'seated_toe_lift'
-            ? 'The engine measures the foot against the horizontal and not '
-                  'against its own resting angle. A real ankle is higher than '
-                  'the toes, so it counts nothing below 32 degrees.'
-            : false,
-      );
+          if (feedback != null) counted.add(feedback.repetition);
+        }
+        expect(counted, hasLength(4));
+        expect(coach.withheldRepetitions, 0);
+        // The figure shows about the range of the reference.
+        for (final LiveExerciseRepetition repetition in counted) {
+          expect(repetition.romPctOfReference, inInclusiveRange(70, 145));
+        }
+        if (engine.laterality == ExerciseLaterality.alternating) {
+          expect(
+            counted.map((LiveExerciseRepetition repetition) => repetition.side),
+            <String>['right', 'left', 'right', 'left'],
+          );
+        }
+      });
     });
   }
 

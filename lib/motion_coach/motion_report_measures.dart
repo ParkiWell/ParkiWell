@@ -28,6 +28,11 @@ class MotionMeasure {
   bool get isEmpty => values.isEmpty && text.isEmpty;
 }
 
+/// Whether [exerciseId] moves both sides together.
+bool usesBothSides(String exerciseId) =>
+    findMotionExercise(exerciseId)?.engineSpec.laterality ==
+    ExerciseLaterality.bilateralSync;
+
 /// Sorts the measurements of a report by the questions that they answer.
 ///
 /// The values come from the evidence behind the sentences. A sentence whose
@@ -35,7 +40,7 @@ class MotionMeasure {
 /// stored their evidence in the same way, so earlier ones read the same.
 class ReportFindings {
   ReportFindings(this.report)
-    : focus = report.focusPoints.firstOrNull,
+    : focus = report.suggestion,
       _all = <String, num>{
         for (final ReportSection section in report.sections)
           ...section.evidence,
@@ -136,7 +141,14 @@ class ReportFindings {
         return _measure(title, section.text, section.evidence);
       }
     }
-    return null;
+    // One side did every repetition, and the camera did not see the other.
+    final ReportRepetition? first = report.repetitions.firstOrNull;
+    return first != null &&
+            usesBothSides(report.exerciseId) &&
+            first.side != 'both' &&
+            report.repetitions.every((rep) => rep.side == first.side)
+        ? MotionMeasure(title, text: first.note)
+        : null;
   }
 
   /// The time for each part of a repetition.
@@ -145,7 +157,7 @@ class ReportFindings {
 
   /// Everything else that was measured.
   late final List<MotionMeasure> others = <MotionMeasure>[
-    for (final ReportFocus focus in report.focusPoints.skip(1))
+    for (final ReportFocus focus in report.otherSuggestions)
       if (focus.code != 'return_pace')
         _measure(
           focus.title,

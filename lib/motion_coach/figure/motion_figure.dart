@@ -19,7 +19,8 @@ class MotionFigure extends StatelessWidget {
     required this.exercise,
     required ValueListenable<FigureMoment> this.moment,
     this.onStage = true,
-  }) : _at = null;
+  }) : _at = null,
+       _isSign = false;
 
   /// The figure at its most telling moment, with the arrow, or at [at].
   const MotionFigure.still({
@@ -28,11 +29,22 @@ class MotionFigure extends StatelessWidget {
     FigureMoment? at,
     this.onStage = true,
   }) : moment = null,
-       _at = at;
+       _at = at,
+       _isSign = false;
+
+  /// One raised hand, the sign that starts [exercise], in its position.
+  const MotionFigure.handSign({
+    super.key,
+    required this.exercise,
+    this.onStage = true,
+  }) : moment = null,
+       _at = null,
+       _isSign = true;
 
   final MotionExerciseDefinition exercise;
   final ValueListenable<FigureMoment>? moment;
   final FigureMoment? _at;
+  final bool _isSign;
 
   /// Whether the ground is the dark blue of a demonstration. Otherwise it is a
   /// card in the colors of the theme.
@@ -40,7 +52,9 @@ class MotionFigure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final FigureSpec spec = figureSpecs[exercise.exerciseId]!;
+    final FigureSpec spec = _isSign
+        ? handSignSpec(isSeated: exercise.equipment == MotionEquipment.chair)
+        : figureSpecs[exercise.exerciseId]!;
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,

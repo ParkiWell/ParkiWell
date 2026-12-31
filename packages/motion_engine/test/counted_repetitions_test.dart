@@ -113,7 +113,7 @@ void main() {
     final SessionReport report = reportOn(
       armRaises(
         List<ArmRep>.filled(5, const ArmRep()),
-        framesPerSecond: 8,
+        framesPerSecond: 6,
       ),
     );
     expect(report.confidence, ConfidenceLevel.insufficient);

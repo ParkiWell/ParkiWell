@@ -34,9 +34,6 @@ void main() {
       () async {
         final exercise = motionExerciseById(exerciseId);
         final template = await library.templateFor(exerciseId);
-        final demo = await library.loadDemonstration(exerciseId);
-        expect(demo.frameCount, greaterThan(2));
-        expect(demo.pointsXy.length, demo.frameCount * 33 * 2);
         expect(
           template['required_landmarks'],
           exercise.engineSpec.requiredLandmarks,
@@ -191,7 +188,13 @@ void main() {
         exerciseSpecById(exerciseId),
         library.configFor(exerciseId),
       );
-      int timestampMs = 0;
+      // The countdown shows the resting position. Without it, the end of a
+      // movement in the opposite direction looks like a repetition.
+      coach.watchRest(<PoseFrame>[
+        for (int ms = 0; ms < 2000; ms += 50)
+          poseFrameFromDetection(_sample(rejected.first as List, ms).detection),
+      ]);
+      int timestampMs = 2000;
       for (int repeat = 0; repeat < 3; repeat++) {
         for (final frame in rejected) {
           final detection = _sample(frame as List, timestampMs).detection;

@@ -33,9 +33,7 @@ void main() {
           (last as MotionVideoAnalysisCompleted).analysis;
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
           .analyze(
-            frames: video.framesFor(exercise.engineSpec),
-            width: video.width,
-            height: video.height,
+            frames: video.frames,
             template: await MotionReferenceLibrary().templateFor(id),
           );
 

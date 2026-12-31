@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart'
     show Finder, LiveWidgetController, Plurality, find;
-import 'package:motion_engine/motion_engine.dart' show ExerciseCueKind;
 import 'package:parkiwell/Manage/symptom_shortcuts.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart' as app;
@@ -25,7 +24,6 @@ import 'package:parkiwell/profile/care_focus_view.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sample_records.dart';
 
@@ -57,11 +55,6 @@ Future<void> main() async {
     if (!await openSampleProfile()) throw StateError('Erase the app first.');
     await LegalAcceptance.shared.give(LegalConsent.motionCoach);
     await MotionCoachPreferences.shared.setSpeechEnabled(false);
-    // The explanations of the ring belong to a first session.
-    await (await SharedPreferences.getInstance()).setBool(
-      motionTipsGivenKey,
-      true,
-    );
     // A layout that overflows must not reach the store. A thumbnail that does
     // not load is no reason to stop.
     FlutterError.onError = (details) {
@@ -160,13 +153,13 @@ Future<void> _session() async {
     seconds: 40,
     what: 'The live session',
   );
-  // The app confirms the first repetition while the arms rise for the second.
-  // At the edge of the picture a knee comes and goes as one loose line.
+  await _tap(find.text('Start'));
+  // The first repetition counts and the arms rise for the second. At the edge
+  // of the picture a knee comes and goes as one loose line.
   await _shotWhen('motion-live', () {
     final body = _controller.skeleton.value;
     return _controller.completedRepetitions >= 1 &&
-        _controller.cue?.kind == ExerciseCueKind.positive &&
-        _controller.gauge.value.progress > 0.76 &&
+        _controller.fill.value > 0.76 &&
         (body?.visibility(25) ?? 1) < 0.5 &&
         (body?.visibility(26) ?? 1) < 0.5;
   });

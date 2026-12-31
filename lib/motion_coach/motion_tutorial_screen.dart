@@ -11,66 +11,53 @@ import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/orientation_policy.dart';
 import '../utils/session_wakelock.dart';
+import '../widgets/slow_ticker.dart';
+import 'figure/figure_timing.dart' show FigureMoment;
+import 'figure/motion_figure.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'motion_capture_driver.dart';
 import 'motion_coach_consent.dart';
 import 'motion_coach_layout.dart';
-import 'motion_coach_practice.dart';
 import 'motion_coach_preferences.dart';
 import 'motion_coach_session.dart';
 import 'motion_cue_speaker.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_pose_bridge.dart';
-import 'motion_pose_compare.dart';
 import 'motion_reference_library.dart';
 import 'motion_routine_controller.dart';
 import 'motion_session_camera.dart';
-import 'motion_session_cue.dart';
 import 'motion_session_framing.dart';
 import 'motion_session_gauge.dart';
+import 'motion_session_message.dart';
 import 'motion_session_notices.dart';
 import 'motion_session_outline.dart';
 import 'motion_session_panel.dart';
-import 'motion_session_panels.dart' show MotionExerciseName;
 import 'motion_session_stage.dart';
+import 'motion_session_view.dart' show liveMessage;
 import 'motion_session_voice.dart';
+import 'motion_session_words.dart';
 import 'motion_simulated_camera.dart';
 import 'motion_tutorial_instructor.dart';
 
-/// The steps, one for each of [motionTutorialTopics].
-enum _Step { place, raise, pace, suggestion }
+/// What the tutorial teaches, in the order of a session.
+enum _Step { position, sign, movement, pause }
 
-/// What is happening inside a step.
-enum _Moment {
-  /// The instructor fills the screen and does the movement.
-  watch,
+enum _Page { welcome, opening, live, paused, cameraOff, problem, finished }
 
-  /// The person does it. The step ends when they have.
-  act,
-
-  /// The result stays on screen for a moment before the next step.
-  done,
-}
-
-enum _Page { welcome, opening, live, cameraOff, problem, practice, finished }
-
-/// Teaches a session by doing one.
+/// Teaches a session by doing one: get into position, raise one hand to start,
+/// complete one arm raise, and take a break.
 ///
-/// A real instructor shows each step, and the person then does it in front of
-/// the camera. Nobody has to come back to the phone in between: a step ends
-/// when the coach has seen the movement, and the words are spoken as well.
-/// The camera, the ring, and the correction are those of a session. Nothing is
-/// recorded or saved.
+/// Every step waits for the person, and each one has "Continue" for someone who
+/// wants to read on. Without the camera, a real instructor does the movements
+/// on the same pages. Nothing is recorded or saved.
 class MotionTutorialScreen extends StatefulWidget {
-  /// The screen disposes [instructor].
-  ///
-  /// [library] must already hold the template and the demonstration of the
-  /// arm raise, and the guide poses.
+  /// The screen disposes [instructor]. [library] must already hold the template
+  /// of the arm raise.
   const MotionTutorialScreen({
     super.key,
     required this.instructor,
     required this.library,
-    required this.loop,
+    this.leadsToExercise = false,
+    this.positionFor,
     this.driverFactory,
     this.cueSpeaker,
     this.preferences,
@@ -78,7 +65,13 @@ class MotionTutorialScreen extends StatefulWidget {
 
   final TutorialInstructor instructor;
   final MotionReferenceLibrary library;
-  final MotionDemonstrationLoop loop;
+
+  /// Whether an exercise follows. The screen returns true when the person has
+  /// come to the end.
+  final bool leadsToExercise;
+
+  /// Shows only how to get into position for this exercise.
+  final MotionExerciseDefinition? positionFor;
 
   final MotionCaptureDriverFactory? driverFactory;
   final MotionCueSpeaker? cueSpeaker;
@@ -89,19 +82,18 @@ class MotionTutorialScreen extends StatefulWidget {
 }
 
 class _MotionTutorialScreenState extends State<MotionTutorialScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  static const MotionExerciseDefinition _exercise = seatedArmRaiseExercise;
+    with WidgetsBindingObserver {
+  static const int _countdownFrom = 5;
 
-  /// One repetition of the instructor.
-  static const Duration _repetition = Duration(milliseconds: 5200);
+  /// How long the result of a step stays before the headline says how to go on.
+  static const Duration _resultTime = Duration(seconds: 3);
 
-  /// How far the instructor raises the arms to show a small movement.
-  static const double _half = 0.5;
-
-  /// A movement below this share of the full range counts as a small one.
-  static const double _smallBelow = 0.8;
+  /// How long the instructor takes for one way of a movement.
+  static const Duration _oneWay = Duration(seconds: 2);
 
   final AppLogger _logger = AppLogger();
+  late final MotionExerciseDefinition _exercise =
+      widget.positionFor ?? seatedArmRaiseExercise;
   late final MotionRoutineController _controller = MotionRoutineController(
     // The tutorial ends by its own steps. These limits only protect against
     // one that is left running.
@@ -126,8 +118,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         () => SimulatedMotionCamera.isNeeded
             ? SimulatedMotionCamera(
                 currentExercise: () => _exercise,
-                movementSize: () =>
-                    _step == _Step.suggestion && _smallPose == null ? 0.5 : 1,
+                movementSize: () => 1,
               )
             : CameraMotionCaptureDriver(),
     wantsRecording: false,
@@ -139,49 +130,32 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     preferences: _preferences,
   );
 
-  /// Runs once per repetition of the instructor.
-  late final AnimationController _show = AnimationController(
-    vsync: this,
-    duration: _repetition,
-  )..addListener(_onShow);
-
   /// Height of the instructor's arms.
   final ValueNotifier<double> _lift = ValueNotifier<double>(0);
-  final ValueNotifier<MotionGauge> _showGauge = ValueNotifier<MotionGauge>(
-    MotionGauge.idle,
-  );
+  late final SlowTicker _arms = SlowTicker(_moveArms);
+  double _armsFrom = 0;
+  double _armsTo = 0;
 
-  _Page _currentPage = _Page.welcome;
+  _Page _page = _Page.welcome;
+  _Step _step = _Step.position;
 
-  _Page get _page => _currentPage;
-  set _page(_Page page) {
-    _currentPage = page;
-    _limitAbsence();
-  }
+  /// Whether the person has done what this step asks for.
+  bool _isDone = false;
 
-  _Step _step = _Step.place;
-  _Moment _moment = _Moment.act;
+  /// Whether the headline says how to go on.
+  bool _asksToGoOn = false;
+  Timer? _result;
+  bool _usesCamera = false;
+  int? _secondsLeft;
+  Timer? _seconds;
   MotionProblem? _problem;
-  MotionMessage? _message;
-
-  /// Changes with every step and every camera, so work that waited can tell
-  /// that it is out of date.
-  int _run = 0;
   int _cameraRun = 0;
-
-  /// Repetitions counted before this step.
-  int _countedBefore = 0;
-
-  /// The furthest point of the movement under way.
-  double _peak = 0;
-  List<Offset>? _peakPose;
-
-  /// The small movement that the suggestion is about.
-  List<Offset>? _smallPose;
-  double _smallPeak = 0;
-
+  int _handledHands = 0;
+  FigurePhase _half = FigurePhase.goingOut;
+  Timer? _demonstration;
   late final MotionAbsenceLimit _absence = MotionAbsenceLimit(_showCameraOff);
 
+  bool get _onlyPosition => widget.positionFor != null;
   bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -194,44 +168,39 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       ]),
     );
     WidgetsBinding.instance.addObserver(this);
-    _controller
-      ..addListener(_onController)
-      ..gauge.addListener(_onGauge);
+    _controller.addListener(_onController);
+    _preferences.addListener(_refresh);
     if (!_preferences.isLoaded) unawaited(_preferences.load());
     unawaited(_voice.initialize());
+    // Someone who asked for help has just used the camera.
+    if (_onlyPosition) {
+      _page = _Page.opening;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_beginWithCamera());
+      });
+    }
   }
 
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (_reduceMotion) {
-      _lift.value = 1;
-    } else {
-      unawaited(_show.repeat());
-    }
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _run += 1;
-    _absence.isAlone = false;
     unawaited(releaseSessionWakelock());
     unawaited(SystemChrome.setPreferredOrientations(appPreferredOrientations));
     WidgetsBinding.instance.removeObserver(this);
-    _show.dispose();
+    _cancelTimers();
+    _absence.isAlone = false;
+    _preferences.removeListener(_refresh);
     _controller
       ..removeListener(_onController)
-      ..gauge.removeListener(_onGauge)
       ..dispose();
     _voice.dispose();
+    _arms.dispose();
     _lift.dispose();
-    _showGauge.dispose();
-    widget.instructor.dispose();
     unawaited(_camera.turnOff());
+    widget.instructor.dispose();
     super.dispose();
   }
 
@@ -240,61 +209,60 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      if (_page == _Page.live || _page == _Page.opening) _showCameraOff();
+      if (_usesCamera && (_page == _Page.live || _page == _Page.opening)) {
+        _showCameraOff();
+      }
     } else if (state == AppLifecycleState.resumed &&
         _page == _Page.problem &&
-        _problem!.offersSettings) {
+        (_problem?.offersSettings ?? false)) {
       unawaited(_openCamera());
     }
   }
 
-  void _tap(VoidCallback haptic) {
-    if (_preferences.hapticsEnabled) haptic();
-  }
-
   // The camera.
 
-  void _showCameraOff() {
-    _stop();
-    setState(() => _page = _Page.cameraOff);
-  }
-
-  /// The camera is on only while the page is live.
-  void _limitAbsence() => _absence.isAlone =
-      _page == _Page.live &&
-      _controller.framingStatus == MotionFramingStatus.lookingForPerson;
-
-  Future<void> _begin() async {
-    if (!await ensureMotionCoachConsent(context) || !mounted) return;
+  Future<void> _beginWithCamera() async {
+    if (!await ensureMotionCoachConsent(context) || !mounted) {
+      if (mounted && _onlyPosition) Navigator.of(context).pop(false);
+      return;
+    }
+    _usesCamera = true;
     await _openCamera();
   }
 
+  void _beginWithoutCamera() {
+    _cameraRun += 1;
+    unawaited(_camera.turnOff());
+    _usesCamera = false;
+    setState(() => _page = _Page.live);
+    _enter(_step);
+  }
+
   Future<void> _openCamera() async {
-    final int camera = ++_cameraRun;
-    bool current() => mounted && camera == _cameraRun;
-    _show.stop();
+    final int run = ++_cameraRun;
+    bool current() => mounted && run == _cameraRun;
     setState(() => _page = _Page.opening);
+    _controller.pause();
     try {
       await _camera.open(
         (MotionPoseSample sample) {
-          if (current()) _onSample(sample);
+          if (current()) _controller.handleSample(sample);
         },
         onPersistentFailure: () {
-          if (current()) _fail(MotionProblem.trackingStopped);
+          if (current()) _showProblem(MotionProblem.trackingStopped);
         },
       );
       if (!current()) return;
       setState(() => _page = _Page.live);
-      // After a break the person has to get into view again. The step they
-      // were on starts over from there.
-      _enter(_step);
+      // After a break the person has to find the position again.
+      _enter(_step == _Step.movement ? _Step.position : _step);
     } on Object catch (error, stackTrace) {
       _logger.warning('Tutorial camera could not open', error, stackTrace);
-      if (current()) _fail(MotionProblem.fromCamera(error));
+      if (current()) _showProblem(MotionProblem.fromCamera(error));
     }
   }
 
-  void _fail(MotionProblem problem) {
+  void _showProblem(MotionProblem problem) {
     _stop();
     setState(() {
       _page = _Page.problem;
@@ -302,361 +270,242 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     });
   }
 
-  /// Turns the camera, the voice, and every timer off.
+  void _showCameraOff() {
+    _stop();
+    setState(() => _page = _Page.cameraOff);
+  }
+
+  /// Turns the camera off and ends whatever runs.
   void _stop() {
-    _run += 1;
     _cameraRun += 1;
-    _show.stop();
-    _controller.reset();
+    _cancelTimers();
     _voice
       ..forgetGuidance()
       ..stop();
     unawaited(_camera.turnOff());
+    _syncCamera();
   }
 
-  // Steps.
+  void _cancelTimers() {
+    _seconds?.cancel();
+    _secondsLeft = null;
+    _demonstration?.cancel();
+    _result?.cancel();
+    _asksToGoOn = false;
+  }
+
+  void _syncCamera() {
+    _camera.setMeasuring(isOn: _page == _Page.live);
+    _controller.awaitHand(
+      isOn: _page == _Page.live && (_isDone || _step == _Step.sign),
+    );
+    _absence.isAlone =
+        _camera.isOn &&
+        _page == _Page.live &&
+        _controller.framingStatus == MotionFramingStatus.lookingForPerson;
+  }
+
+  // The steps.
 
   void _enter(_Step step) {
-    final int run = ++_run;
-    _voice.forgetGuidance();
+    _cancelTimers();
     setState(() {
       _step = step;
-      _moment = step == _Step.place ? _Moment.act : _Moment.watch;
-      _message = null;
-      _smallPose = null;
-      _smallPeak = 0;
-      _forgetMovement();
+      _isDone = false;
+      _half = FigurePhase.goingOut;
     });
-    if (step == _Step.place) {
-      _voice.guide(_readGuidance);
-      _onController();
-      return;
-    }
-    unawaited(_watch(run));
-  }
-
-  /// The instructor shows the movement, and then it is the person's turn.
-  Future<void> _watch(int run) async {
-    final Future<void> spoken = _say(switch (_step) {
-      _Step.place || _Step.raise =>
-        'Watch the instructor. The ring fills as the arms go up, and the '
-            'check mark shows the full range.',
-      _Step.pace =>
-        "Now move with the instructor. The white marker shows the "
-            "instructor's pace.",
-      _Step.suggestion =>
-        'Next, see how a suggestion works. The instructor raises both arms '
-            'only halfway.',
-    });
-    if (_reduceMotion) {
-      _lift.value = _step == _Step.suggestion ? _half : 1;
-      _publishShow();
-      await Future<void>.delayed(const Duration(seconds: 3));
-    } else {
-      try {
-        await _show.forward(from: 0).orCancel;
-      } on TickerCanceled {
-        return;
-      }
-    }
-    await spoken;
-    if (!mounted || run != _run) return;
-    if (!_controller.isStarted) _controller.start();
-    _countedBefore = _controller.repSerial;
-    setState(() {
-      _moment = _Moment.act;
-      _forgetMovement();
-    });
-    _tap(HapticUtils.mediumImpact);
-    if (_step == _Step.raise && !_reduceMotion) unawaited(_show.repeat());
-    if (_step == _Step.pace) _lift.value = 0;
-    unawaited(
-      _say(switch (_step) {
-        _Step.place ||
-        _Step.raise => 'Your turn. Raise both arms, then lower them.',
-        _Step.pace =>
-          'Your turn. Raise your arms, and the instructor moves with you. Do two '
-              'repetitions.',
-        _Step.suggestion =>
-          'Your turn. Raise your arms only halfway, then lower them.',
-      }),
-    );
-  }
-
-  /// Shows [praise] and goes on once it has been read and heard.
-  Future<void> _complete(String praise, {String? spoken}) async {
-    if (_moment == _Moment.done) return;
-    final int run = ++_run;
-    _show.stop();
     _voice.forgetGuidance();
-    _tap(HapticUtils.success);
+    _moveTo(0);
+    _syncCamera();
+    switch (step) {
+      case _Step.position:
+        if (!_usesCamera) _voice.say(_exercise.framing ?? _exercise.setupHint);
+      case _Step.sign:
+        _voice.say(TutorialLines.sign);
+      case _Step.movement:
+        if (_usesCamera) {
+          _controller.isStarted ? _controller.resume() : _controller.start();
+        } else {
+          _demonstrate();
+        }
+        _voice.sayNext(_exercise.goingOut);
+        _moveTo(1);
+      case _Step.pause:
+        _voice.say(TutorialLines.pause);
+    }
+    _guide();
+  }
+
+  void _finishStep() {
+    _isDone = true;
+    HapticUtils.success();
+    _voice.forgetGuidance();
+    if (_step == _Step.position) {
+      _voice.sayNext(SessionLines.inPosition);
+    } else {
+      _voice.sayNext(completedLine(1));
+    }
+    if (!_onlyPosition) {
+      _voice.sayNext(TutorialLines.goOn, patience: const Duration(seconds: 8));
+      _result = Timer(_resultTime, () => setState(() => _asksToGoOn = true));
+    }
+    _syncCamera();
+  }
+
+  /// Goes on because the person asked for it, with a tap or a raised hand.
+  void _continue({bool byHand = false}) {
+    HapticUtils.selectionClick();
+    switch (_step) {
+      case _Step.position when _onlyPosition:
+        unawaited(_close(isFinished: true));
+      case _Step.position when byHand:
+        // The hand that went on from here is the sign that comes next.
+        setState(() => _step = _Step.sign);
+        _countDown(wasSigned: true);
+      case _Step.position:
+        _enter(_Step.sign);
+      case _Step.sign:
+        _countDown(wasSigned: byHand);
+      case _Step.movement:
+        _controller.pause();
+        _enter(_Step.pause);
+      case _Step.pause:
+        _finish();
+    }
+  }
+
+  void _countDown({required bool wasSigned}) {
+    _cancelTimers();
     setState(() {
-      _moment = _Moment.done;
-      _smallPose = null;
-      _message = MotionMessage(
-        tone: MotionMessageTone.praise,
-        text: praise,
-        icon: AppIcons.check,
-      );
+      _isDone = wasSigned;
+      _secondsLeft = _countdownFrom;
     });
-    await Future.wait(<Future<void>>[
-      _say(spoken ?? '$praise.'),
-      Future<void>.delayed(const Duration(milliseconds: 2200)),
-    ]);
-    if (mounted && run == _run) await _next();
+    _syncCamera();
+    _voice.say(SessionLines.countdown);
+    _seconds = Timer.periodic(const Duration(seconds: 1), (_) {
+      final int next = _secondsLeft! - 1;
+      if (next > 0) {
+        setState(() => _secondsLeft = next);
+      } else {
+        _enter(_Step.movement);
+      }
+    });
   }
 
-  Future<void> _next() async {
-    if (_step.index + 1 < _Step.values.length) {
-      _enter(_Step.values[_step.index + 1]);
-      return;
+  void _pause() {
+    if (_step != _Step.pause) {
+      _enter(_Step.pause);
     }
-    _run += 1;
-    _cameraRun += 1;
-    _show.stop();
-    unawaited(_camera.turnOff());
-    _lift.value = 1;
-    setState(() => _page = _Page.finished);
-    await _say(
-      'The tutorial is complete. During a session, tap the pause button '
-      'whenever you need a break.',
-    );
-  }
-
-  Future<void> _chooseTopic() async {
-    final int? topic = await showMotionChoice<int>(
-      context,
-      title: 'Choose a topic',
-      body: 'The tutorial continues from there.',
-      choices: <MotionChoice<int>>[
-        for (final (int index, String topic) in motionTutorialTopics.indexed)
-          MotionChoice<int>(topic, index, isPrimary: index == _step.index),
-      ],
-    );
-    if (topic == null || !mounted) return;
-    setState(() => _step = _Step.values[topic]);
-  }
-
-  void _skipStep() {
     _voice.stop();
-    _tap(HapticUtils.selectionClick);
-    unawaited(_next());
+    setState(() => _page = _Page.paused);
+    _syncCamera();
   }
 
-  Future<void> _close() async {
-    _run += 1;
-    _cameraRun += 1;
-    _voice.stop();
-    final NavigatorState navigator = Navigator.of(context);
-    await _camera.turnOff();
-    if (mounted) navigator.pop();
-  }
-
-  /// The same steps for someone who does not want the camera.
-  void _goWithoutCamera() {
+  void _finish() {
     _stop();
-    setState(() => _page = _Page.practice);
+    _voice.say(TutorialLines.done);
+    setState(() => _page = _Page.finished);
   }
 
-  /// Says [text] and completes when it has ended.
-  Future<void> _say(String text) async {
-    _voice.say(text);
-    // A phone call can hold a sentence, and the tutorial must go on.
-    for (int i = 0; i < 120 && mounted && _voice.isSpeaking; i += 1) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
+  Future<void> _close({bool isFinished = false}) async {
+    final NavigatorState navigator = Navigator.of(context);
+    _cancelTimers();
+    _cameraRun += 1;
+    _voice.stop();
+    // The next page may open the camera, so this one lets go of it first.
+    await _camera.turnOff();
+    if (mounted) navigator.pop(isFinished);
   }
-
-  // What the person does.
-
-  void _onSample(MotionPoseSample sample) {
-    _controller.handleSample(sample);
-    final MotionGauge gauge = _controller.gauge.value;
-    if (_moment != _Moment.act || !gauge.isTracking) return;
-    if (gauge.progress > _peak) {
-      _peak = gauge.progress;
-      _peakPose = _bodyIn(sample) ?? _peakPose;
-    }
-    if (_step == _Step.suggestion && _smallPose != null) {
-      // Farther than before is what was asked for. The full range is not a
-      // goal that everyone can reach.
-      if (_peak >= math.min(0.97, _smallPeak + 0.2)) {
-        unawaited(_complete('Your range of motion increased'));
-      }
-      return;
-    }
-    if (gauge.progress < 0.12 && _peak > 0.14) _endMovement();
-  }
-
-  /// The body in pixels, mirrored like the preview.
-  static List<Offset>? _bodyIn(MotionPoseSample sample) {
-    final List<MotionPoseLandmark>? marks =
-        sample.detection.normalizedLandmarks;
-    if (marks == null || marks.length != 33) return null;
-    return <Offset>[
-      for (final MotionPoseLandmark mark in marks)
-        Offset((1 - mark.x) * sample.frameWidth, mark.y * sample.frameHeight),
-    ];
-  }
-
-  void _forgetMovement() {
-    _peak = 0;
-    _peakPose = null;
-  }
-
-  void _endMovement() {
-    final double peak = _peak;
-    final List<Offset>? pose = _peakPose;
-    _forgetMovement();
-    if (_step == _Step.suggestion) {
-      if (peak >= _smallBelow) {
-        _tell(
-          'Raise your arms only halfway',
-          spoken:
-              'That was a full movement. Try raising your arms only halfway.',
-        );
-        return;
-      }
-      _tap(HapticUtils.selectionClick);
-      setState(() {
-        _smallPose = pose;
-        _smallPeak = peak;
-        _message = const MotionMessage(
-          tone: MotionMessageTone.adjust,
-          text: 'Raise your arms a little higher',
-          detail: onlyIfComfortable,
-          icon: AppIcons.add,
-        );
-      });
-      unawaited(
-        _say(
-          'Orange shows your movement, and blue shows the guide. Raise your '
-          'arms a little higher, if comfortable.',
-        ),
-      );
-      return;
-    }
-    // The count follows the end of a movement by a moment.
-    final int run = _run;
-    final int counted = _controller.repSerial;
-    Timer(const Duration(milliseconds: 1200), () {
-      if (!mounted || run != _run || _moment != _Moment.act) return;
-      if (_controller.repSerial > counted || peak >= _smallBelow) return;
-      _tell(
-        'Raise your arms a little higher',
-        detail: onlyIfComfortable,
-        spoken:
-            'That movement was too small to count. Raise your arms a little '
-            'higher, if comfortable.',
-      );
-    });
-  }
-
-  void _tell(String text, {required String spoken, String? detail}) {
-    setState(
-      () => _message = MotionMessage(
-        tone: MotionMessageTone.notice,
-        text: text,
-        detail: detail,
-      ),
-    );
-    unawaited(_say(spoken));
-  }
-
-  int get _counted => _controller.repSerial - _countedBefore;
 
   void _onController() {
-    if (!mounted) return;
-    _limitAbsence();
-    if (_page != _Page.live) return;
-    if (_moment == _Moment.act) {
-      switch (_step) {
-        case _Step.place:
-          if (_controller.isSettled) {
-            unawaited(_complete("You're in view", spoken: _inPlace));
-          }
-        case _Step.raise:
-          if (_counted >= 1) {
-            unawaited(
-              _complete(
-                '1 repetition counted',
-                spoken: 'One repetition counted.',
-              ),
-            );
-          }
-        case _Step.pace:
-          if (_counted >= 2) {
-            unawaited(
-              _complete(
-                '2 repetitions counted',
-                spoken: 'Two repetitions counted.',
-              ),
-            );
-          } else if (_counted == 1) {
-            _tap(HapticUtils.selectionClick);
-          }
-        case _Step.suggestion:
-          break;
-      }
-      _voice.guide(_readGuidance);
+    if (!mounted || _page != _Page.live) return;
+    _syncCamera();
+    final bool newHand = _controller.handSerial > _handledHands;
+    _handledHands = _controller.handSerial;
+    if (newHand && _secondsLeft == null) {
+      _continue(byHand: true);
+      return;
     }
+    if (!_isDone) {
+      if (_step == _Step.position && _controller.isSettled) _finishStep();
+      if (_step == _Step.movement) {
+        final FigurePhase half = _controller.live.half;
+        if (_controller.repSerial > 0) {
+          _finishStep();
+          _moveTo(0);
+        } else if (half != _half) {
+          _half = half;
+          _voice.sayNext(_controller.live.instructionFor(half));
+          _moveTo(half == FigurePhase.goingOut ? 1 : 0);
+        }
+      }
+    }
+    _guide();
     setState(() {});
   }
 
-  static const String _inPlace = "You're in view.";
-
-  /// The framing problem to talk about now, or null when there is none.
-  MotionMessage? get _guidance =>
-      _page != _Page.live ||
-          _moment != _Moment.act ||
-          _controller.isFramingReady ||
-          _controller.framingStatus == MotionFramingStatus.ready
-      ? null
-      : framingMessage(
-          _controller,
-          _exercise,
-          midMovement: _step != _Step.place,
-        );
-
-  String? _readGuidance() => mounted ? _guidance?.sentence : null;
-
   // The instructor.
 
-  void _onShow() {
-    final double wave = (1 - math.cos(_show.value * 2 * math.pi)) / 2;
-    final bool small =
-        _page == _Page.live &&
-        _step == _Step.suggestion &&
-        _moment == _Moment.watch;
-    _lift.value = wave * (small ? _half : 1);
-    _publishShow();
+  /// Moves the arms slowly to [lift] and leaves them there, so that the
+  /// instructor shows what comes next and sets no pace.
+  void _moveTo(double lift) {
+    _armsFrom = _lift.value;
+    _armsTo = lift;
+    if (_armsFrom == lift) return;
+    if (_reduceMotion) {
+      _lift.value = lift;
+      return;
+    }
+    _arms
+      ..run(false)
+      ..restart()
+      ..run(true);
   }
 
-  void _publishShow() => _showGauge.value = MotionGauge(
-    progress: _lift.value,
-    guide: _lift.value,
-    reached: _lift.value > 0.97,
-    isTracking: true,
-  );
+  void _moveArms(Duration elapsed) {
+    final double t = math.min(
+      1,
+      elapsed.inMilliseconds / _oneWay.inMilliseconds,
+    );
+    _lift.value =
+        _armsFrom + (_armsTo - _armsFrom) * (1 - math.cos(math.pi * t)) / 2;
+    if (t == 1) _arms.run(false);
+  }
 
-  /// During the pace step the instructor follows the guide of the engine, as
-  /// the white marker does. The guide returns to rest at once when a movement
-  /// ends early, and the arms take a few frames for it.
-  void _onGauge() {
-    if (_page == _Page.live &&
-        _step == _Step.pace &&
-        _moment != _Moment.watch) {
-      final double change = _controller.gauge.value.guide - _lift.value;
-      _lift.value += change.clamp(-0.12, 0.12);
-    }
+  /// One repetition of the instructor, in place of one of the person.
+  void _demonstrate() {
+    _demonstration = Timer(const Duration(seconds: 3), () {
+      setState(() => _half = FigurePhase.comingBack);
+      _voice.sayNext(_exercise.comingBack);
+      _moveTo(0);
+      _demonstration = Timer(const Duration(milliseconds: 2400), () {
+        setState(_finishStep);
+      });
+    });
   }
 
   // Pictures and words.
 
+  MotionMessage? get _guidance =>
+      !_usesCamera ||
+          _page != _Page.live ||
+          _isDone ||
+          (_step != _Step.position && _step != _Step.movement) ||
+          _controller.isFramingReady
+      ? null
+      : framingMessage(
+          _controller,
+          _exercise,
+          midMovement: _step == _Step.movement,
+        );
+
+  void _guide() => _voice.guide(
+    () => mounted ? _guidance?.sentence : null,
+    after: Duration(milliseconds: _step == _Step.position ? 2000 : 700),
+  );
+
   @override
-  Widget build(BuildContext context) => PopScope<void>(
-    // The next screen may open the camera, so this one lets go of it before it
-    // leaves.
+  Widget build(BuildContext context) => PopScope<Object?>(
     canPop: _camera.live == null,
     onPopInvokedWithResult: (bool didPop, _) {
       if (!didPop) unawaited(_close());
@@ -664,24 +513,19 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: MotionSpokenAloud(
-        isOn: _speaksAloud,
+        isOn: _preferences.speechEnabled,
         child: Scaffold(
           backgroundColor: motionNight,
           body: switch (_page) {
             _Page.welcome => _buildWelcome(),
             _Page.finished => _buildFinished(),
-            _Page.practice => MotionCoachPractice(
-              instructor: widget.instructor,
-              loop: widget.loop,
-              guidePose: widget.library.guidePoses?[_exercise.exerciseId],
-              firstTopic: _step.index,
-            ),
+            _Page.paused => _buildPaused(),
             _Page.cameraOff || _Page.problem => _buildNotice(),
-            _Page.opening || _Page.live => Column(
-              children: <Widget>[
-                Expanded(child: _buildPicture()),
-                _buildPanel(),
-              ],
+            _Page.opening || _Page.live => MotionLiveLayout(
+              picture: _buildPicture(),
+              headline: MotionHeadline(_message),
+              status: _buildStatus(),
+              figure: _buildFigure(),
             ),
           },
         ),
@@ -689,60 +533,78 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     ),
   );
 
-  /// The practice without the camera has no voice of its own.
-  bool get _speaksAloud =>
-      _preferences.speechEnabled && _page != _Page.practice;
-
-  Widget _instructorPage({
-    required String title,
-    required String body,
-    required List<Widget> actions,
-  }) => MotionNoticePage(
-    onClose: () => unawaited(_close()),
-    picture: ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: TutorialInstructorView(instructor: widget.instructor, lift: _lift),
-    ),
-    title: title,
-    body: body,
-    actions: actions,
+  Widget get _voiceButton => MotionVoiceButton(
+    isOn: _preferences.speechEnabled,
+    onPressed: () {
+      final bool isOn = !_preferences.speechEnabled;
+      unawaited(_preferences.setSpeechEnabled(isOn));
+      if (!isOn) _voice.stop();
+    },
   );
 
-  Widget _buildWelcome() => _instructorPage(
-    title: _step == _Step.place
-        ? 'Learn with an instructor'
-        : motionTutorialTopics[_step.index],
+  Widget _instructor({bool showCredit = true}) => ClipRRect(
+    borderRadius: BorderRadius.circular(28),
+    child: TutorialInstructorView(
+      instructor: widget.instructor,
+      lift: _lift,
+      showCredit: showCredit,
+    ),
+  );
+
+  Widget _buildWelcome() => MotionNoticePage(
+    onClose: () => unawaited(_close()),
+    picture: _instructor(),
+    title: 'Learn how it works',
     body:
-        'The instructor shows each step, and then you do it in front of the '
-        'camera.\n\n'
-        'Sit in a stable chair with room to raise your arms. Nothing is '
-        'recorded.',
+        'Four short steps: get into position, raise one hand to start, do one '
+        'arm raise, and take a break.\n\n'
+        'Sit in a stable chair with room to raise your arms. No video is '
+        "recorded. The instructor uses weights. You don't need them.",
     actions: <Widget>[
       if (motionCoachAvailable)
         MotionCapsuleButton(
-          label: 'Start with the camera',
-          onPressed: () => unawaited(_begin()),
+          label: 'Try it with the camera',
+          onPressed: () => unawaited(_beginWithCamera()),
         ),
       MotionCapsuleButton(
-        label: 'Practice without the camera',
+        label: 'Show me without the camera',
         isPrimary: !motionCoachAvailable,
-        onPressed: _goWithoutCamera,
-      ),
-      MotionCapsuleButton(
-        label: 'Choose a topic',
-        isPrimary: false,
-        onPressed: () => unawaited(_chooseTopic()),
+        onPressed: _beginWithoutCamera,
       ),
     ],
   );
 
-  Widget _buildFinished() => _instructorPage(
-    title: 'Tutorial complete',
+  Widget _buildFinished() => MotionNoticePage(
+    onClose: () => unawaited(_close(isFinished: true)),
+    picture: _instructor(),
+    title: "You're ready to exercise",
     body:
-        'During a session, tap the pause button whenever you need a break. You '
-        'can then resume or end the session.',
+        'Every exercise waits until you raise one hand or tap Start. Tap Pause '
+        'whenever you need a break.\n\n'
+        'Suggestions are optional. Only go as far as feels comfortable.',
     actions: <Widget>[
-      MotionCapsuleButton(label: 'Done', onPressed: () => unawaited(_close())),
+      MotionCapsuleButton(
+        label: widget.leadsToExercise ? 'Start the exercise' : 'Done',
+        onPressed: () => unawaited(_close(isFinished: true)),
+      ),
+    ],
+  );
+
+  Widget _buildPaused() => MotionStillPage(
+    onClose: () => unawaited(_close()),
+    end: _voiceButton,
+    actions: <Widget>[
+      MotionCapsuleButton(label: 'Resume session', onPressed: _finish),
+    ],
+    children: const <Widget>[
+      MotionNotice(
+        title: 'Session paused',
+        body:
+            'Take a break for as long as you need.\n\n'
+            'This page also has a button to end a session early. Your '
+            'repetitions are kept.\n\n'
+            'Tap "Resume session" to go on.',
+      ),
     ],
   );
 
@@ -752,9 +614,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       onClose: () => unawaited(_close()),
       picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
       title: problem?.title ?? 'The camera is off',
-      body:
-          problem?.body ??
-          "Open the camera when you're ready to get into position.",
+      body: problem?.body ?? "Open the camera when you're ready.",
       actions: <Widget>[
         if (problem?.offersSettings ?? false)
           MotionCapsuleButton(
@@ -766,223 +626,156 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
             label: problem == null ? 'Open the camera' : 'Try again',
             onPressed: () => unawaited(_openCamera()),
           ),
-        MotionCapsuleButton(
-          label: 'Practice without the camera',
-          isPrimary: problem?.remedy == MotionRemedy.none,
-          onPressed: _goWithoutCamera,
-        ),
+        if (!_onlyPosition)
+          MotionCapsuleButton(
+            label: 'Show me without the camera',
+            isPrimary: problem?.remedy == MotionRemedy.none,
+            onPressed: _beginWithoutCamera,
+          ),
       ],
     );
   }
 
   Widget _buildPicture() {
     final MotionCaptureDriver? driver = _camera.live;
-    final bool watching = _moment == _Moment.watch;
-    final double top = MotionGaugeRing.topInset(context);
+    final bool isMoving = _step == _Step.movement;
+    final bool showsOutline =
+        _page == _Page.live &&
+        (_usesCamera ? _guidance != null : _step == _Step.position);
     return MotionPictureFrame(
       aspectRatio: driver?.aspectRatio ?? 4 / 3,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints box) {
-          final double tile = (box.maxHeight * 0.3).clamp(120.0, 210.0);
-          return Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              if (driver != null)
-                MotionCameraView(
-                  driver: driver,
-                  controller: _controller,
-                  exercise: _exercise,
-                ),
-              if (driver != null &&
-                  _moment == _Moment.act &&
-                  !_controller.isFramingReady)
-                Padding(
-                  padding: EdgeInsets.only(top: top),
-                  child: MotionBodyOutline(posture: _exercise.posture),
-                ),
-              // The lower corner is beside the chair, where it covers neither
-              // raised arms nor the face. The correction needs that place.
-              if (_page == _Page.live &&
-                  _step != _Step.place &&
-                  _smallPose == null)
-                AnimatedPositioned(
-                  duration: Duration(milliseconds: _reduceMotion ? 0 : 420),
-                  curve: Curves.easeInOutCubic,
-                  top: watching
-                      ? 0
-                      : box.maxHeight - tile - MotionGaugeRing.inset - 18,
-                  right: watching ? 0 : MotionGaugeRing.inset + 18,
-                  width: watching ? box.maxWidth : tile * 1.12,
-                  height: watching ? box.maxHeight : tile,
-                  child: _InstructorTile(
-                    instructor: widget.instructor,
-                    lift: _lift,
-                    isLarge: watching,
-                  ),
-                ),
-              MotionGaugeRing(
-                gauge: watching ? _showGauge : _controller.gauge,
-                showGuide:
-                    _step == _Step.pace && _page == _Page.live && !watching,
-                showGoal: _step != _Step.place,
-              ),
-              if (_step == _Step.suggestion) _buildCorrection(top),
-              Positioned(
-                left: MotionGaugeRing.inset + 18,
-                top: top + 26,
-                // These lie over the picture and must not cover it.
-                width: 190,
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      MotionCloseButton(onPressed: () => unawaited(_close())),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: 124,
-                        child: MotionRoutineProgress(
-                          current: _step.index + 1,
-                          total: _Step.values.length,
-                          part: 'Step',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildCorrection(double top) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      MotionGaugeRing.inset + 16,
-      top + 40,
-      MotionGaugeRing.inset + 16,
-      MotionGaugeRing.inset + 16,
-    ),
-    child: MotionWhileStill(
-      gauge: _controller.gauge,
-      builder: (BuildContext context, {required bool isStill}) =>
-          MotionCorrectionCard(
-            // It steps aside while the arms are moving.
-            you: isStill ? _smallPose : null,
-            guide: widget.library.guidePoses?[_exercise.exerciseId],
-            exercise: _exercise,
-          ),
-    ),
-  );
-
-  String get _headline => switch ((_step, _moment)) {
-    (_Step.place, _) => 'Sit where the camera can see you',
-    (_Step.raise, _Moment.watch) => 'Watch the instructor',
-    (_Step.raise, _) => 'Raise both arms, then lower them',
-    (_Step.pace, _Moment.watch) => 'Next, move with the instructor',
-    (_Step.pace, _) => 'Raise your arms with the instructor',
-    (_Step.suggestion, _Moment.watch) => 'See how a suggestion works',
-    (_Step.suggestion, _) => 'Raise your arms only halfway',
-  };
-
-  /// The spoken explanation in writing, for a session without speech.
-  String? get _help => switch ((_step, _moment)) {
-    (_Step.place, _) => framingHelp(_controller),
-    (_Step.raise, _Moment.watch) =>
-      'The ring fills up to the check mark at full range.',
-    (_Step.pace, _Moment.watch) =>
-      "The white marker shows the instructor's pace.",
-    (_Step.suggestion, _Moment.watch) =>
-      'The instructor raises both arms only halfway.',
-    _ => null,
-  };
-
-  Widget _buildPanel() {
-    if (_page == _Page.opening) {
-      return const MotionSessionPanel(
-        headline: MotionPlainHeadline(text: 'Starting the camera'),
-        status: MotionExerciseName(exercise: _exercise),
-      );
-    }
-    final MotionMessage? message = _guidance ?? _message;
-    final int goal = _step == _Step.pace ? 2 : 1;
-    final bool counts =
-        (_step == _Step.raise || _step == _Step.pace) &&
-        _moment != _Moment.watch;
-    return MotionSessionPanel(
-      headline: message == null
-          ? MotionPlainHeadline(text: _headline, isSpoken: true)
-          : MotionMessageBand(message: message),
-      status: counts
-          ? MotionBigNumber(
-              value: math.min(_counted, goal),
-              target: goal,
-              label: '${math.min(_counted, goal)} of $goal repetitions',
-            )
-          : MotionExerciseName(exercise: _exercise, help: _help),
-      side: MotionCapsuleButton(
-        label: 'Skip step',
-        isPrimary: false,
-        onPressed: _skipStep,
-      ),
-    );
-  }
-}
-
-/// The instructor over the camera: the whole picture during a demonstration,
-/// and a corner of it while the person moves.
-class _InstructorTile extends StatelessWidget {
-  const _InstructorTile({
-    required this.instructor,
-    required this.lift,
-    required this.isLarge,
-  });
-
-  final TutorialInstructor instructor;
-  final ValueNotifier<double> lift;
-  final bool isLarge;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Instructor',
-    image: true,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(isLarge ? 0 : 22),
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          TutorialInstructorView(
-            instructor: instructor,
-            lift: lift,
-            showJoints: isLarge,
-            showCredit: isLarge,
-          ),
-          if (!isLarge)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: ColoredBox(
-                color: motionNight.withValues(alpha: 0.72),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    // The tile keeps one size, so its label does too.
-                    child: Text(
-                      'Instructor',
-                      textAlign: TextAlign.center,
-                      textScaler: TextScaler.noScaling,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelMedium!.copyWith(color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
+          if (driver != null)
+            MotionCameraView(
+              driver: driver,
+              controller: _controller,
+              exercise: _exercise,
+              showsJoints: _step == _Step.position,
+            )
+          else
+            TutorialInstructorView(
+              instructor: widget.instructor,
+              lift: _lift,
+              // The first and the last page name the source.
+              showCredit: false,
             ),
+          if (showsOutline)
+            Padding(
+              padding: EdgeInsets.only(top: MotionRing.topInset(context)),
+              child: MotionBodyOutline(exercise: _exercise),
+            ),
+          MotionRing(
+            fill: !isMoving
+                ? null
+                : _usesCamera
+                ? _controller.fill
+                : _lift,
+            isLost: _guidance != null,
+          ),
+          if (_secondsLeft case final int seconds)
+            MotionCountdownNumber(value: seconds),
+          if (_page == _Page.live)
+            MotionPictureControls(
+              start: isMoving || _step == _Step.pause
+                  ? MotionPauseButton(onPressed: _pause)
+                  : _voiceButton,
+              end: _secondsLeft != null
+                  ? null
+                  : MotionCapsuleButton(
+                      label: _onlyPosition ? 'Done' : 'Continue',
+                      isPrimary: _isDone,
+                      onPressed: _continue,
+                    ),
+            ),
+          MotionSessionTopBar(
+            onClose: () => unawaited(_close()),
+            notes: <Widget>[
+              if (!_onlyPosition)
+                MotionRoutineProgress(
+                  current: _step.index + 1,
+                  total: _Step.values.length,
+                  part: 'Step',
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  MotionMessage get _message {
+    if (_page == _Page.opening) {
+      return const MotionMessage('Starting the camera');
+    }
+    if (_guidance case final MotionMessage guidance) return guidance;
+    if (_secondsLeft != null) return const MotionMessage('Get ready');
+    if (_asksToGoOn) {
+      return MotionMessage(
+        _usesCamera ? 'Raise one hand to continue' : 'Tap Continue to go on',
+      );
+    }
+    return switch (_step) {
+      _Step.position when _isDone => const MotionMessage(
+        SessionLines.inPosition,
+        tone: MotionMessageTone.praise,
+      ),
+      _Step.position => MotionMessage(
+        _usesCamera ? 'Stay where you are' : 'Get into position',
+      ),
+      _Step.sign => const MotionMessage(TutorialLines.sign),
+      _Step.movement when _isDone => MotionMessage(
+        completedLine(1),
+        tone: MotionMessageTone.praise,
+      ),
+      _Step.movement when _usesCamera => liveMessage(_controller),
+      _Step.movement => MotionMessage(
+        _half == FigurePhase.goingOut
+            ? _exercise.goingOut
+            : _exercise.comingBack,
+      ),
+      _Step.pause => const MotionMessage(TutorialLines.pause),
+    };
+  }
+
+  Widget _buildStatus() {
+    if (_page == _Page.opening) {
+      return MotionStatus(title: _exercise.shortTitle);
+    }
+    if (_step == _Step.movement) {
+      return MotionBigNumber(value: _isDone ? 1 : 0, target: 1);
+    }
+    final String? body = switch (_step) {
+      _Step.position when _isDone && !_onlyPosition && _usesCamera =>
+        'You can also tap Continue.',
+      _Step.position => framingHelp(_controller) ?? _exercise.framing,
+      _Step.sign when _secondsLeft != null && !_isDone => _exercise.start,
+      _Step.sign => 'You have five seconds to put your hand down again.',
+      _ => 'Leaving the picture pauses the session, too.',
+    };
+    return MotionStatus(
+      isDone: _isDone,
+      title: switch (_step) {
+        _Step.sign when _isDone => TutorialLines.signSeen,
+        _Step.sign when _secondsLeft != null => _exercise.shortTitle,
+        _Step.sign => 'This starts an exercise.',
+        _Step.position when _isDone => 'Good distance',
+        _Step.position => 'Find the right distance',
+        _ => 'Take a break at any time',
+      },
+      body: body,
+    );
+  }
+
+  Widget? _buildFigure() => switch (_step) {
+    _Step.sign => MotionFigure.handSign(exercise: _exercise),
+    _Step.position when _onlyPosition => MotionFigure.still(
+      exercise: _exercise,
+      at: FigureMoment.start,
     ),
-  );
+    _ when _usesCamera => _instructor(showCredit: false),
+    _Step.movement => MotionPhaseFigure(exercise: _exercise, phase: _half),
+    _ => null,
+  };
 }
