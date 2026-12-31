@@ -87,7 +87,7 @@ depth = 0.60
 [[panel]]
 slug = "report"
 headline = ["Review how", "you moved"]
-support = ["Compare your range of motion", "with the reference video."]
+support = ["Compare your range of motion", "with the guide."]
 at = [96, 150]
 light_text = true
 
@@ -117,7 +117,7 @@ at = [96, 150]
 
 [[panel.card]]
 shot = "symptom-trend"
-crop = [64, 952, 1190, 1512]
+crop = [62, 646, 1196, 1580]
 at = [744, 1165]
 width = 960
 radius = 60
@@ -125,7 +125,7 @@ depth = 0.42
 
 [[panel.card]]
 shot = "symptom-form"
-crop = [14, 682, 1292, 1072]
+crop = [64, 1112, 1192, 1010]
 at = [576, 2260]
 width = 960
 radius = 60
@@ -160,7 +160,7 @@ depth = 0.50
 
 [[panel.card]]
 shot = "summary"
-crop = [64, 1094, 1190, 922]
+crop = [64, 1122, 1190, 964]
 at = [660, 2267]
 width = 1128
 radius = 60
@@ -175,7 +175,7 @@ light_text = true
 
 [[panel.card]]
 shot = "priorities"
-crop = [24, 414, 1272, 926]
+crop = [24, 380, 1272, 980]
 at = [660, 1122]
 width = 1128
 radius = 60
