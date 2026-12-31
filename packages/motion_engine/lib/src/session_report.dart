@@ -260,7 +260,8 @@ final class SessionReport {
   /// Whether the report describes measured repetitions.
   bool get hasMeasurements => repetitions.isNotEmpty;
 
-  /// The report as continuous text, for reading aloud or sharing.
+  /// The report as continuous text, for reading aloud or sharing. It ends with
+  /// [comfortSentence], which a page shows below the report.
   String get plainText => <String>[
         headline,
         overview.text,
@@ -272,6 +273,7 @@ final class SessionReport {
         for (final ReportSection section in sections)
           if (section.kind == ReportSectionKind.limits)
             '${section.title}. ${section.text}',
+        comfortSentence,
       ].join('\n\n');
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -306,6 +308,7 @@ Map<String, num> _evidenceFromJson(Object? json) =>
 /// The words of earlier versions with the ones that replace them. The first
 /// match in a text wins, so a longer phrase stands before its parts.
 const List<(String, String)> _earlierWords = <(String, String)>[
+  (' $comfortSentence', ''),
   ('First to last repetition', 'Consistency'),
   ('What was not measured', "What the camera couldn't measure"),
   ('Pace of each phase', 'Pace in each direction'),
@@ -529,13 +532,13 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
       );
     }
   }
-  limits.add(_safetySentence);
   return SessionReport(
     exerciseId: comparison.reference.exerciseId,
     headline: headline,
     overview: overview.section(ReportSectionKind.overview, 'Overview'),
     sections: <ReportSection>[
-      limits.section(ReportSectionKind.limits, 'Before you try again'),
+      if (!limits.isEmpty)
+        limits.section(ReportSectionKind.limits, 'Before you try again'),
     ],
     focusPoints: const <ReportFocus>[],
     repetitions: const <ReportRepetition>[],
@@ -552,7 +555,8 @@ SessionReport _unmeasuredReport(MovementComparison comparison) {
   );
 }
 
-const String _safetySentence = 'Move within a comfortable range, and stop if '
+/// Belongs on every page with results or advice about a movement.
+const String comfortSentence = 'Move within a comfortable range, and stop if '
     'you feel pain, dizziness, or shortness of breath.';
 
 final class _ReportBuilder {

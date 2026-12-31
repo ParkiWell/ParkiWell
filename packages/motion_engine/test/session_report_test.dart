@@ -212,10 +212,9 @@ void main() {
         lessThanOrEqualTo(1),
       );
       expect(report.plainText, isNot(contains('reference')));
+      expect(report.plainText, endsWith(comfortSentence));
 
       if (!report.hasMeasurements) {
-        // The page of a measured session has this sentence at its end.
-        expect(report.plainText, contains('stop if you feel pain'));
         expect(report.plainText, isNot(contains(number)));
         expect(report.score, isNull);
         expect(report.focusPoints, isEmpty);
@@ -564,6 +563,36 @@ void main() {
       );
       expect(pace.observation, startsWith('A typical repetition took'));
       expect(pace.observation, endsWith('seconds in the guide.'));
+    });
+
+    test('has its summary sentences in the words of this one', () {
+      expect(
+        <String>[
+          'Movement size stayed close to the reference.',
+          'Your range of motion was close to the reference movement.',
+        ].map(presentSummaryText).toSet(),
+        <String>{strengthTexts['range']!},
+      );
+      expect(
+        presentSummaryText(
+          'If comfortable, try a slightly larger range of motion.',
+        ),
+        focusTexts['range'],
+      );
+      expect(
+        presentSummaryText(
+          'Some exercises could not be measured. Keep your whole body in view '
+          'of the camera.',
+        ),
+        focusVisibility,
+      );
+      for (final String sentence in <String>[
+        ...strengthTexts.values,
+        ...focusTexts.values,
+        'A sentence of a later version.',
+      ]) {
+        expect(presentSummaryText(sentence), sentence);
+      }
     });
   });
 }
