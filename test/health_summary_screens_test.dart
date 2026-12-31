@@ -13,6 +13,7 @@ import 'package:parkiwell/summary/health_summary_screen.dart';
 import 'package:parkiwell/summary/summary_pdf.dart';
 import 'package:parkiwell/summary/summary_preview_screen.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:parkiwell/widgets/app_page.dart' show GroupedRow;
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -97,8 +98,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Opens the preview. Its button turns until the file is made, so the page
-  /// does not settle before that.
+  /// Opens the preview. The file is made in another isolate, which goes on while
+  /// the page is there.
   Future<void> openPreview(WidgetTester tester) async {
     await tester.tap(find.text('Preview summary'));
     await tester.pump();
@@ -108,9 +109,7 @@ void main() {
   Future<void> waitForPdf(WidgetTester tester) async {
     await waitUntil(
       tester,
-      () => tester
-          .widgetList<ModernButton>(find.byType(ModernButton))
-          .any((button) => button.text == 'Share PDF' && !button.isLoading),
+      () => find.textContaining('The PDF has').evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
   }
@@ -166,13 +165,47 @@ void main() {
             '1 note. Notes can contain personal details.',
           ),
           SummaryPart.doses: (true, '2 recorded doses'),
-          SummaryPart.schedules: (false, '1 medication'),
+          SummaryPart.schedules: (
+            true,
+            '1 medication, with strength and schedule',
+          ),
           SummaryPart.practice: (true, '1 session'),
           SummaryPart.results: (false, 'None in this period'),
           SummaryPart.name: (false, 'Janet Rivera'),
           SummaryPart.entries: (true, 'Turn this off for totals only.'),
         },
       );
+      // The name comes first, so that nobody overlooks that it is off.
+      for (final part in SummaryPart.values.skip(1)) {
+        expect(
+          tester.getTopLeft(find.text('Your name')).dy,
+          lessThan(tester.getTopLeft(find.text(part.label)).dy),
+        );
+      }
+    });
+
+    testWidgets('the medication list says what it has', (tester) async {
+      Future<void> expectDetail(String detail) async {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester);
+        expect(detailOf(tester, 'Medication list'), detail);
+      }
+
+      singleton.schedule.add(['Rasagiline', 'with breakfast', 'Everyday', '']);
+      singleton.scheduleIDs.add('b');
+      await expectDetail('2 medications, with strength and schedule');
+      // The name can hold the strength as well.
+      singleton.schedule
+        ..clear()
+        ..add(['Sinemet 25/100', '1 tablet with food', 'Everyday', '08:00']);
+      singleton.scheduleIDs.removeLast();
+      await expectDetail('1 medication, with strength and schedule');
+      singleton.schedule.single.first = 'Sinemet';
+      await expectDetail('1 medication, with schedule');
+      singleton.schedule.clear();
+      singleton.scheduleIDs.clear();
+      await expectDetail('None in this period');
+      expect(isOn(tester, 'Medication list'), isFalse);
     });
 
     for (final textScale in [1.0, 2.0, largestText]) {
@@ -368,7 +401,7 @@ void main() {
       expect(find.textContaining("isn't encrypted"), findsOneWidget);
       await waitForPdf(tester);
 
-      await tapAndWait(tester, 'Share PDF');
+      await tapAndWait(tester, 'Share');
       final (:method, :content, :arguments) = channels.calls.single;
       expect(method, 'share');
       final period = SummaryPeriod.lastDays(30, DateTime.now());
@@ -401,7 +434,7 @@ void main() {
         "Couldn't print the summary. Save it as a PDF, or try again.",
       ),
       ('Print', false, null),
-      ('Share PDF', null, "Couldn't open the sharing options. Try again."),
+      ('Share', null, "Couldn't open the sharing options. Try again."),
     ]) {
       testWidgets('$action answers $answer', (tester) async {
         // Null stands for a failure of the system.
@@ -426,10 +459,108 @@ void main() {
       await open(tester, size: const Size(402, 874));
       await openPreview(tester);
       await waitForPdf(tester);
-      for (final action in ['Save PDF', 'Print', 'Export CSV', 'Share PDF']) {
+      const csv = 'Export for a spreadsheet (CSV)';
+      for (final action in ['Save PDF', 'Share', 'Print', csv]) {
         expect(find.text(action).hitTestable(), findsOneWidget, reason: action);
       }
+      // The two usual ways stay below the list, and saving is the filled one.
+      final save = find.widgetWithText(ModernButton, 'Save PDF');
+      final share = find.widgetWithText(ModernButton, 'Share');
+      expect(tester.getTopLeft(save).dy, tester.getTopLeft(share).dy);
+      expect(tester.getSize(save), tester.getSize(share));
+      expect(tester.widget<ModernButton>(save).isOutlined, isFalse);
+      expect(tester.widget<ModernButton>(share).isOutlined, isTrue);
+      final before = tester.getTopLeft(save);
+      await tester.drag(find.text(csv), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text(csv).hitTestable(), findsNothing);
+      expect(tester.getTopLeft(save), before);
     });
+
+    testWidgets('large text leaves one button and lists the other way', (
+      tester,
+    ) async {
+      await loadAppFont();
+      for (final (textScale, isLarge) in [
+        (1.3, false),
+        (1.4, true),
+        (2, true),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await open(
+          tester,
+          size: const Size(402, 6000),
+          textScale: textScale.toDouble(),
+        );
+        await openPreview(tester);
+        await waitForPdf(tester);
+        final reason = 'text x$textScale';
+        expect(
+          find.widgetWithText(ModernButton, 'Share'),
+          isLarge ? findsNothing : findsOneWidget,
+          reason: reason,
+        );
+        expect(
+          find.widgetWithText(GroupedRow, 'Share'),
+          isLarge ? findsOneWidget : findsNothing,
+          reason: reason,
+        );
+        expect(
+          find.widgetWithText(ModernButton, 'Save PDF'),
+          findsOneWidget,
+          reason: reason,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tapAndWait(tester, 'Share');
+      expect(channels.calls.single.method, 'share');
+    });
+
+    for (final action in ['Save PDF', 'Share', 'Print']) {
+      testWidgets('$action shows that its window opens, once', (tester) async {
+        final closed = Completer<Object?>();
+        channels.answer = () => closed.future;
+        await open(tester);
+        await openPreview(tester);
+        await waitForPdf(tester);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await tester.runAsync(() => tester.tap(find.text(action)));
+        await tester.pump();
+        final own = find.ancestor(
+          of: find.text(action),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ModernButton || widget is GroupedRow,
+          ),
+        );
+        expect(
+          find.descendant(
+            of: own,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await waitUntil(tester, () => channels.calls.length == 1);
+        // Neither the same action nor another one starts meanwhile.
+        for (final other in ['Save PDF', 'Share', 'Print']) {
+          await tester.runAsync(
+            () => tester.tap(find.text(other), warnIfMissed: false),
+          );
+          await tester.pump();
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        expect(channels.calls, hasLength(1));
+
+        await tester.runAsync(() async {
+          closed.complete(action == 'Share' ? '' : false);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+      });
+    }
 
     testWidgets('printing is hidden where it is not available', (tester) async {
       channels.canPrint = false;
@@ -445,14 +576,14 @@ void main() {
       await open(tester);
       await openPreview(tester);
       await waitForPdf(tester);
-      await choose(tester, 'Export CSV');
+      await choose(tester, 'Export for a spreadsheet (CSV)');
       expect(find.text('Export a CSV file?'), findsOneWidget);
       // The page behind the question says it once.
       expect(find.textContaining('encrypted'), findsOneWidget);
       await choose(tester, 'Cancel');
       expect(channels.calls, isEmpty);
 
-      await choose(tester, 'Export CSV');
+      await choose(tester, 'Export for a spreadsheet (CSV)');
       await tapAndWait(tester, 'Save CSV');
       await tester.pumpAndSettle();
       final (:method, :content, :arguments) = channels.calls.single;
@@ -467,29 +598,26 @@ void main() {
 
     testWidgets('the csv file says what it leaves out', (tester) async {
       await open(tester);
-      await choose(tester, 'Medication schedules');
       await choose(tester, 'Your name');
       await openPreview(tester);
       await waitForPdf(tester);
       expect(
         find.text(
-          'The same records for a spreadsheet, without your name and '
-          'medication schedules.',
+          'The same records, without your name and the medication list.',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('schedules alone have no csv file', (tester) async {
+    testWidgets('the medication list alone has no csv file', (tester) async {
       await open(tester);
-      await choose(tester, 'Medication schedules');
       for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
         await choose(tester, part);
       }
       await openPreview(tester);
       await waitForPdf(tester);
       expect(find.text('Save PDF'), findsOneWidget);
-      expect(find.text('Export CSV'), findsNothing);
+      expect(find.text('Export for a spreadsheet (CSV)'), findsNothing);
     });
 
     testWidgets('totals have no csv file', (tester) async {
@@ -498,7 +626,7 @@ void main() {
       await openPreview(tester);
       await waitForPdf(tester);
       expect(find.text('Save PDF'), findsOneWidget);
-      expect(find.text('Export CSV'), findsNothing);
+      expect(find.text('Export for a spreadsheet (CSV)'), findsNothing);
       expect(find.text('Symptom entries'), findsNothing);
     });
 
@@ -531,14 +659,14 @@ void main() {
         tester,
         () => find.text("Couldn't create the PDF").evaluate().isNotEmpty,
       );
-      expect(find.text('Share PDF'), findsNothing);
+      expect(find.text('Share'), findsNothing);
       expect(find.text('Save PDF'), findsNothing);
-      expect(find.text('Export CSV'), findsOneWidget);
+      expect(find.text('Export for a spreadsheet (CSV)'), findsOneWidget);
       expect(find.text('ParkiWell health summary'), findsOneWidget);
       await tester.runAsync(() => tester.tap(find.text('Try again')));
       await waitForPdf(tester);
       expect(find.text('The PDF has 1 page.'), findsOneWidget);
-      expect(find.text('Share PDF'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
     });
 
     testWidgets('while the file is made, the words are there', (tester) async {
@@ -555,15 +683,20 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Freezing'), findsOneWidget);
-      expect(
-        tester.widget<ModernButton>(find.byType(ModernButton)).isLoading,
-        isTrue,
-      );
       expect(find.textContaining('The PDF has'), findsNothing);
-      // A row waits for the file and then goes on.
+      // A button waits for the file and then goes on.
       channels.answer = () => true;
       await tester.tap(find.text('Save PDF'));
       await tester.pump(const Duration(seconds: 1));
+      expect(
+        [
+          for (final button in tester.widgetList<ModernButton>(
+            find.byType(ModernButton),
+          ))
+            (button.text, button.isLoading),
+        ],
+        [('Save PDF', true), ('Share', false)],
+      );
       expect(channels.calls, isEmpty);
       await tester.runAsync(() async {
         made.complete((bytes: Uint8List.fromList([1]), pages: 79));
@@ -577,6 +710,11 @@ void main() {
         ),
         findsOneWidget,
       );
+      await waitUntil(
+        tester,
+        () => find.text('Summary saved.').evaluate().isNotEmpty,
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle(const Duration(seconds: 13));
     });
 
@@ -650,9 +788,16 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(splitWords(tester), isEmpty);
         await openPreview(tester);
-        await waitForPdf(tester);
+        expect(find.text('Save PDF').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         expect(splitWords(tester), isEmpty);
+        // The page is built as far as it was scrolled.
+        await tester.scrollUntilVisible(
+          find.text('Your summary'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await waitForPdf(tester);
         final list = find.byType(Scrollable).last;
         for (var i = 0; i < 12; i++) {
           await tester.drag(list, const Offset(0, -400));

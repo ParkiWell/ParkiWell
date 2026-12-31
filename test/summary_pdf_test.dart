@@ -124,7 +124,7 @@ void main() {
     expect(texts('H2'), [
       'Symptoms',
       'Medication doses',
-      'Medication schedules',
+      'Medication list',
       'Practice',
       'Motion Coach results',
       'Symptom entries',
@@ -208,7 +208,7 @@ void main() {
     final all = Samples(now, days: 0).summary(SummaryPeriod.lastDays(14, now));
     final reader = await draw(all.only(SummaryPart.values.toSet()));
     expect(reader.pages, 1);
-    expect(reader.text, contains('Medication schedules'));
+    expect(reader.text, contains('Medication list'));
     for (final title in [
       'Symptoms',
       'Medication doses',

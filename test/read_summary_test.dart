@@ -113,6 +113,37 @@ void main() {
     );
   });
 
+  test('the report names entries without a rating in words', () {
+    String severityOf(List<String> ratings) {
+      singleton.log.clear();
+      singleton.logIDs.clear();
+      for (final (index, rating) in ratings.indexed) {
+        addSymptom(
+          formatLogTimestamp(DateTime(2026, 12, 20 + index, 9)),
+          'Tremor',
+          rating,
+        );
+      }
+      return countSymptoms(
+        read().symptoms!,
+      ).single.severities.replaceAll('\u00A0', ' ');
+    }
+
+    expect(severityOf(['']), '1 entry without a rating');
+    expect(severityOf(['', '']), '2 entries without a rating');
+    expect(
+      severityOf(['Mild', '', 'Mild', 'worse than usual', 'Very Severe']),
+      '2 mild, 1 very severe, 1 in own words, 1 without a rating',
+    );
+    expect(
+      [
+        for (final block in describeSummary(read()))
+          if (block is SummaryText) block.text,
+      ].join(' '),
+      contains('A day without an entry does not mean a day without symptoms.'),
+    );
+  });
+
   test('a custom symptom has its name', () async {
     await CustomSymptomStore.shared.add('Jaw clenching');
     addSymptom(

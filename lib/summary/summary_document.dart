@@ -151,8 +151,8 @@ class _Words {
       '${_number(entries.length)} '
       '${entries.length == 1 ? 'entry' : 'entries'} on '
       '${_dayCount(entries.map((entry) => entry.at))}. Symptom severity is '
-      'self-reported. Days without symptom entries do not necessarily '
-      'indicate symptom-free days.',
+      'self-reported. A day without an entry does not mean a day without '
+      'symptoms.',
     );
     yield SummaryTable(
       columns: const [
@@ -189,6 +189,10 @@ class _Words {
       [
         '"Not recorded" means that a scheduled dose has no record. It does not '
             'mean that the dose was missed.',
+        if (items.any(
+          (item) => item.strength != null || item.isRepeated && !item.isDeleted,
+        ))
+          'The strength beside a name is the current one in ParkiWell.',
         if (items.any((item) => item.isAsNeeded))
           '"As needed" means that the medication has no scheduled doses.',
         if (items.any((item) => item.isScheduleUnknown))
@@ -232,7 +236,7 @@ class _Words {
   }
 
   Iterable<SummaryBlock> _schedules(List<ScheduleLine> lines) sync* {
-    yield const SummaryHeading('Medication schedules');
+    yield const SummaryHeading('Medication list');
     yield const SummaryText('As entered in ParkiWell.');
     yield SummaryTable(
       columns: const [
