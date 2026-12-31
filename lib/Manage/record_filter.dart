@@ -23,6 +23,10 @@ class FilterField extends StatelessWidget {
   /// Whether [value] leaves records out.
   final bool isActive;
 
+  /// False for one line with [value] alone. A screen reader hears [label] all the
+  /// same.
+  final bool showsLabel;
+
   const FilterField({
     super.key,
     required this.label,
@@ -30,23 +34,42 @@ class FilterField extends StatelessWidget {
     required this.onTap,
     this.detail,
     this.isActive = false,
+    this.showsLabel = true,
   });
+
+  FilterField _withoutLabel() => FilterField(
+    key: key,
+    label: label,
+    value: value,
+    detail: detail,
+    onTap: onTap,
+    isActive: isActive,
+    showsLabel: false,
+  );
 
   static TextStyle? _valueStyle(BuildContext context) =>
       Theme.of(context).textTheme.titleSmall;
 
   static double _iconSize(BuildContext context) => scaledIconSize(context, 18);
 
-  /// Whether each word of [value] fits a field that is [width] wide.
-  bool _fits(BuildContext context, double width) {
+  /// Whether each word fits a field that is [width] wide. With [inOneLine], the
+  /// whole label and the whole value have to.
+  bool _fits(BuildContext context, double width, {required bool inOneLine}) {
     final wanted = MediaQuery.textScalerOf(context);
-    final possible = wholeWordScaler(
-      context,
-      texts: [label, value],
-      style: _valueStyle(context),
-      width: width - AppSpace.s4 * 2 - AppSpace.s2 - _iconSize(context),
+    final room = width - AppSpace.s4 * 2 - AppSpace.s2 - _iconSize(context);
+    return [
+      (label, Theme.of(context).textTheme.bodySmall),
+      (value, _valueStyle(context)),
+    ].every(
+      (part) =>
+          wholeWordScaler(
+            context,
+            texts: [inOneLine ? part.$1.replaceAll(' ', '\u00A0') : part.$1],
+            style: part.$2,
+            width: room,
+          ).scale(10) >=
+          wanted.scale(10),
     );
-    return possible.scale(10) >= wanted.scale(10);
   }
 
   @override
@@ -73,7 +96,7 @@ class FilterField extends StatelessWidget {
           },
           child: ExcludeSemantics(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
+              constraints: BoxConstraints(minHeight: showsLabel ? 64 : 52),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.s4,
@@ -86,7 +109,8 @@ class FilterField extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          WholeWordText(label, style: textTheme.bodySmall),
+                          if (showsLabel)
+                            WholeWordText(label, style: textTheme.bodySmall),
                           WholeWordText(
                             value,
                             style: _valueStyle(context)?.copyWith(
@@ -116,7 +140,7 @@ class FilterField extends StatelessWidget {
 }
 
 /// Two filters beside each other. One stands below the other with large text, and
-/// where a word of their values would break.
+/// where the two are too narrow for their words.
 class FilterBar extends StatelessWidget {
   final FilterField first;
   final FilterField second;
@@ -124,11 +148,17 @@ class FilterBar extends StatelessWidget {
   /// The width of [first] for each part of [second].
   final double ratio;
 
+  /// Leaves the labels out where one filter stands below the other, so the two
+  /// take less of the first view. It is for values that name their subject, such
+  /// as "All symptoms".
+  final bool dropsLabels;
+
   const FilterBar({
     super.key,
     required this.first,
     required this.second,
     this.ratio = 1,
+    this.dropsLabels = false,
   });
 
   @override
@@ -136,15 +166,19 @@ class FilterBar extends StatelessWidget {
     builder: (context, box) {
       final room = box.maxWidth - AppSpace.s3;
       final firstWidth = room * ratio / (ratio + 1);
+      // Two wide fields of one line take less room than two narrow ones of three
+      // or four.
+      final inOneLine =
+          dropsLabels || MediaQuery.textScalerOf(context).scale(10) > 10;
       if (usesLargeText(context) ||
-          !first._fits(context, firstWidth) ||
-          !second._fits(context, room - firstWidth)) {
+          !first._fits(context, firstWidth, inOneLine: inOneLine) ||
+          !second._fits(context, room - firstWidth, inOneLine: inOneLine)) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            first,
-            const SizedBox(height: AppSpace.s3),
-            second,
+            dropsLabels ? first._withoutLabel() : first,
+            const SizedBox(height: AppSpace.s2),
+            dropsLabels ? second._withoutLabel() : second,
           ],
         );
       }
@@ -167,16 +201,23 @@ class FilterBar extends StatelessWidget {
 class FilteredCount extends StatelessWidget {
   final String text;
 
+  /// Shows the counts in place of [text], which a screen reader still hears.
+  final Widget? figures;
+
   /// Null without a filter.
   final VoidCallback? onClear;
 
-  const FilteredCount(this.text, {super.key, this.onClear});
+  const FilteredCount(this.text, {super.key, this.onClear, this.figures});
 
   @override
   Widget build(BuildContext context) {
     final count = Semantics(
+      container: true,
       liveRegion: true,
-      child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+      label: figures == null ? null : text,
+      excludeSemantics: figures != null,
+      child:
+          figures ?? Text(text, style: Theme.of(context).textTheme.bodyMedium),
     );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppSpace.target),

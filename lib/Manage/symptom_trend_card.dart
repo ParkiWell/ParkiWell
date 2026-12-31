@@ -219,25 +219,35 @@ class _SymptomTrendCardState extends State<SymptomTrendCard>
     );
   }
 
-  Widget _buildRanges(BuildContext context) => usesLargeText(context)
-      ? Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.s2,
-            AppSpace.s2,
-            AppSpace.s2,
-            0,
-          ),
-          child: FilterField(
-            label: 'Time period',
-            value: _range.title,
-            onTap: _chooseRange,
-          ),
-        )
-      : SegmentedTabs(
-          labels: [for (final range in TrendRange.values) range.label],
-          index: _range.index,
-          onChanged: (index) => _setRange(TrendRange.values[index]),
-        );
+  Widget _buildRanges(BuildContext context) {
+    final labels = [for (final range in TrendRange.values) range.label];
+    return LayoutBuilder(
+      builder: (context, box) =>
+          SegmentedTabs.fitsOneLine(
+            context,
+            labels: labels,
+            width: box.maxWidth,
+          )
+          ? SegmentedTabs(
+              labels: labels,
+              index: _range.index,
+              onChanged: (index) => _setRange(TrendRange.values[index]),
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s2,
+                AppSpace.s2,
+                AppSpace.s2,
+                0,
+              ),
+              child: FilterField(
+                label: 'Time period',
+                value: _range.title,
+                onTap: _chooseRange,
+              ),
+            ),
+    );
+  }
 
   Widget _buildFacts(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;

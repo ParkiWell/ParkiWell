@@ -9,6 +9,7 @@ import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
+import '../widgets/step_list.dart';
 import 'figure/motion_figure.dart';
 import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
@@ -68,21 +69,10 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
             (AppIcons.routine, '${steps.length} exercises'),
             (AppIcons.repetitions, '$repetitions repetitions'),
           ]),
-          const SizedBox(height: AppSpace.section),
-          const SectionHeading(title: 'Before you start'),
-          const SizedBox(height: AppSpace.heading),
-          Text(
-            routineSetup(<MotionExerciseDefinition>[
-              for (final RoutineStepDefinition step in steps)
-                motionExerciseById(step.exerciseId),
-            ]),
-            style: text.bodyLarge,
-          ),
-          const SizedBox(height: AppSpace.s2),
-          Text(
-            'Move within a comfortable range. $motionStopAdvice',
-            style: text.bodyLarge,
-          ),
+          const SizedBox(height: AppSpace.s4),
+          IconLines(const <Fact>[
+            (AppIcons.warning, motionStopAdvice),
+          ], color: context.colors.warning),
           const SizedBox(height: AppSpace.section),
           const SectionHeading(title: 'Exercises in this routine'),
           const SizedBox(height: AppSpace.s1),
@@ -94,6 +84,16 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
               onTap: () =>
                   setState(() => _open = _open == index ? null : index),
             ),
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Before you start'),
+          const SizedBox(height: AppSpace.heading),
+          IconLines(<Fact>[
+            const (AppIcons.range, 'Move within a comfortable range.'),
+            ...routineSetup(<MotionExerciseDefinition>[
+              for (final RoutineStepDefinition step in steps)
+                motionExerciseById(step.exerciseId),
+            ]),
+          ]),
           const SizedBox(height: AppSpace.s6),
           Text(
             'Motion Coach processes camera images on your device, then '

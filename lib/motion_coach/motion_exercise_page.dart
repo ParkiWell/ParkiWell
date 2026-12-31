@@ -369,6 +369,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
 
   Widget _withoutCamera() => ModernButton(
     text: 'Practice without the camera',
+    prefersOneLine: true,
     isOutlined: _usesCamera,
     onPressed: _openManual,
   );
@@ -380,6 +381,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       if (_usesCamera)
         ModernButton(
           text: 'Start with the camera',
+          prefersOneLine: true,
           onPressed: () => _leaveFor(
             () => startMotionExercise(
               context,

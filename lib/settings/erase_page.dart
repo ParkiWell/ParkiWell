@@ -198,6 +198,7 @@ class _ErasePageState extends State<ErasePage> {
           Builder(
             builder: (context) => ModernButton(
               text: 'Export a backup file first',
+              prefersOneLine: true,
               onPressed: () => saveBackupFile(context),
             ),
           ),

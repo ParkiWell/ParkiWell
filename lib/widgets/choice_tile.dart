@@ -9,9 +9,9 @@ import 'app_page.dart' show scaledIconSize;
 
 /// The surface of every choice: a tile, a row in a list, or a pill.
 ///
-/// A selected choice has a blue tint and a strong blue edge, and its content adds
-/// a check and a bold label. It never takes the solid fill of a button, which
-/// means that a tap does something.
+/// A selected pill is filled with blue, like the selected part of
+/// `SegmentedTabs`. A larger choice gets a blue tint and a strong blue edge, and
+/// its content adds a check. Both also have a bold label.
 class ChoiceSurface extends StatelessWidget {
   const ChoiceSurface({
     super.key,
@@ -19,11 +19,16 @@ class ChoiceSurface extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.radius = AppRadius.control,
+    this.isPill = false,
   });
 
   final bool isSelected;
   final VoidCallback onTap;
   final double radius;
+
+  /// True for one short word in one line. It has round ends, whatever [radius]
+  /// is.
+  final bool isPill;
   final Widget child;
 
   /// Width that the edge takes on each side, selected or not. A choice therefore
@@ -31,13 +36,23 @@ class ChoiceSurface extends StatelessWidget {
   static const double edge = AppEdge.selected;
 
   /// The color of the words on a choice.
-  static Color foregroundOf(BuildContext context, {required bool isSelected}) =>
-      isSelected ? context.colors.onPrimaryTint : context.colors.textPrimary;
+  static Color foregroundOf(
+    BuildContext context, {
+    required bool isSelected,
+    bool isPill = false,
+  }) => !isSelected
+      ? context.colors.textPrimary
+      : isPill
+      ? context.colors.textOnPrimary
+      : context.colors.onPrimaryTint;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final corners = BorderRadius.circular(radius);
+    // Text of two lines keeps these corners, where a full pill would cut into it.
+    final corners = BorderRadius.circular(
+      isPill ? AppSpace.target / 2 : radius,
+    );
     return AnimatedContainer(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
@@ -45,9 +60,11 @@ class ChoiceSurface extends StatelessWidget {
       curve: AppMotion.curve,
       padding: EdgeInsets.all(isSelected ? 0 : edge - AppEdge.control),
       decoration: BoxDecoration(
-        color: isSelected
-            ? Color.alphaBlend(colors.primaryTint, colors.surface)
-            : colors.surface,
+        color: !isSelected
+            ? colors.surface
+            : isPill
+            ? colors.primary
+            : Color.alphaBlend(colors.primaryTint, colors.surface),
         borderRadius: corners,
         border: Border.all(
           color: isSelected ? colors.primary : colors.border,
@@ -82,6 +99,9 @@ class ChoiceTile extends StatelessWidget {
   final IconData? icon;
   final VoidCallback onTap;
 
+  /// Room beside a word in a pill with large text.
+  static const double _pillPadding = 6;
+
   const ChoiceTile({
     super.key,
     required this.label,
@@ -104,30 +124,35 @@ class ChoiceTile extends StatelessWidget {
     );
   }
 
+  /// Room on each side of a centered label, or around the words of a tile with
+  /// [detail]. A large word reaches the corners, where a selected tile that is
+  /// not a pill has its check. The room is there before the tile is selected, so
+  /// the label keeps its size.
+  (double, double) _sides(BuildContext context, {required bool isLarge}) {
+    final centered = detail == null;
+    final isPill = centered && icon == null;
+    final corner = !isLarge || exclusive == null || isPill
+        ? 0.0
+        : _Checked.extentOf(context);
+    if (!centered) return (AppSpace.s4, math.max(AppSpace.s4, corner));
+    final side = math.max(_pillPadding, corner);
+    return (side, side);
+  }
+
   /// With large text, [width] is the room for the words of the tile.
   Widget _build(BuildContext context, double? width) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final centered = detail == null;
+    final isPill = centered && icon == null;
     final foreground = ChoiceSurface.foregroundOf(
       context,
       isSelected: selected,
+      isPill: isPill,
     );
-    final centered = detail == null;
-    // Large text needs the width of the mark, so it moves to the corner.
-    final showsMark = !centered && width == null;
-    // A large word reaches the corners. The room is there before the tile is
-    // selected, so the label keeps its size.
-    final corner = width == null || exclusive == null
-        ? 0.0
-        : _Checked.extentOf(context);
-    final start = centered ? math.max(6.0, corner) : AppSpace.s4;
-    final end = centered ? start : math.max(AppSpace.s4, corner);
+    final showsMark = !centered;
+    final (start, end) = _sides(context, isLarge: width != null);
     const edgeRoom = AppSpace.s3 - ChoiceSurface.edge;
-    // A label such as "Sun, Dec 27" is as wide as its tile, so it begins below
-    // the check. All labels of a row do, to stand on one line.
-    final top = centered && width == null && icon == null
-        ? _Checked.clearOf(context)
-        : edgeRoom;
     final bold = textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
 
     TextScaler? wholeWords(String text, TextStyle? style) => width == null
@@ -179,9 +204,7 @@ class ChoiceTile extends StatelessWidget {
           isSelected: selected,
           onTap: onTap,
           // A short word in one line makes a pill.
-          radius: centered && icon == null
-              ? AppSpace.target / 2
-              : AppRadius.control,
+          isPill: isPill,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight:
@@ -193,12 +216,12 @@ class ChoiceTile extends StatelessWidget {
                   ChoiceSurface.edge * 2,
             ),
             child: _Checked(
-              isShown: selected && !showsMark,
+              isShown: selected && !showsMark && !isPill,
               color: foreground,
               child: Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(
                   start,
-                  top,
+                  edgeRoom,
                   end,
                   edgeRoom,
                 ),
@@ -237,6 +260,8 @@ class ChoiceMark extends StatelessWidget {
   final bool isSelected;
   final bool isExclusive;
 
+  static double sizeOf(BuildContext context) => scaledIconSize(context, 26);
+
   @override
   Widget build(BuildContext context) => Icon(
     switch ((isExclusive, isSelected)) {
@@ -245,7 +270,7 @@ class ChoiceMark extends StatelessWidget {
       (false, true) => AppIcons.boxChecked,
       (false, false) => AppIcons.box,
     },
-    size: scaledIconSize(context, 26),
+    size: sizeOf(context),
     color: isSelected ? context.colors.primary : context.colors.border,
   );
 }
@@ -269,10 +294,6 @@ class _Checked extends StatelessWidget {
 
   /// How far the check reaches into the tile from its end.
   static double extentOf(BuildContext context) => _inset + _sizeOf(context) + 2;
-
-  /// Where a line of words begins whose letters stay clear of the check. Above its
-  /// letters, a line has at least 4 pixels of room.
-  static double clearOf(BuildContext context) => _top + _sizeOf(context) - 4;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -314,7 +335,10 @@ class _CellWidth extends InheritedWidget {
 /// Lays out [children] in equal columns and rows of equal height.
 ///
 /// The number of columns drops from [columns] as text grows, so that each
-/// cell stays at least [minCellWidth] wide at the normal text size.
+/// cell stays at least [minCellWidth] wide at the normal text size. Short words
+/// keep two columns, for which large text can shrink to [_smallestGrowth] times
+/// its ordinary size. A list of one column would push
+/// everything below it out of the first view.
 class ChoiceGrid extends StatelessWidget {
   final int columns;
   final double minCellWidth;
@@ -325,30 +349,49 @@ class ChoiceGrid extends StatelessWidget {
   /// and looks different from the choices.
   final bool widensLast;
 
-  /// The words of all [children], for a grid of plain actions. With large text
-  /// the grid then keeps two columns as long as these words stay at least
-  /// [_smallestGrowth] times their ordinary size. A list of one column would push
-  /// everything below it out of the first view.
-  final List<String>? pairedLabels;
-
   const ChoiceGrid({
     super.key,
     required this.columns,
     required this.minCellWidth,
     required this.children,
     this.widensLast = false,
-    this.pairedLabels,
   });
 
   static const double gap = 12;
 
   static const double _smallestGrowth = 1.6;
 
-  /// The text size for two columns of [pairedLabels], or null when they need
-  /// the whole width.
+  /// The text size for two columns, or null when the words need the whole width.
   TextScaler? _pairedScaler(BuildContext context, double width) {
-    final labels = pairedLabels;
-    if (labels == null) return null;
+    final tiles = widensLast && children.isNotEmpty
+        ? children.sublist(0, children.length - 1)
+        : children;
+    final isLarge = usesLargeText(context);
+    if (tiles.length < 2 ||
+        !tiles.every(
+          (tile) => tile is ChoiceTile && (!isLarge || tile.detail == null),
+        )) {
+      return null;
+    }
+    final labels = <String>[
+      for (final tile in tiles.cast<ChoiceTile>()) ...[
+        // Joined, so that a label of two words has to fit in one line.
+        tile.label.replaceAll(' ', '\u00A0'),
+        ?tile.detail?.replaceAll(RegExp(r'\s'), '\u00A0'),
+      ],
+    ];
+    final sides = [
+      for (final tile in tiles.cast<ChoiceTile>())
+        if (tile._sides(context, isLarge: isLarge) case (
+          final start,
+          final end,
+        ))
+          start +
+              end +
+              (isLarge || tile.detail == null
+                  ? 0
+                  : AppSpace.s2 + ChoiceMark.sizeOf(context)),
+    ].reduce(math.max);
     final style = Theme.of(
       context,
     ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
@@ -356,10 +399,15 @@ class ChoiceGrid extends StatelessWidget {
       context,
       texts: labels,
       style: style,
-      width: (width - gap) / 2 - AppSpace.s2 * 2,
+      width: (width - gap) / 2 - sides - ChoiceSurface.edge * 2,
     );
     final size = style?.fontSize ?? 16;
-    return scaler.scale(size) >= size * _smallestGrowth ? scaler : null;
+    // Only large text shrinks a little for this.
+    final smallest = math.min(
+      MediaQuery.textScalerOf(context).scale(size),
+      size * _smallestGrowth,
+    );
+    return scaler.scale(size) >= smallest - 0.01 ? scaler : null;
   }
 
   /// How many of [columns] fit into [width] with the text size of the person.

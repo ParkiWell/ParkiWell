@@ -10,6 +10,38 @@ import 'app_page.dart' show scaledIconSize;
 TextScaler buttonTextScaler(BuildContext context) =>
     MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2);
 
+/// The smallest letters of a label that is kept on one line at large text.
+const double _smallestOneLine = 27;
+
+/// The text size at which [text] takes one line of [width]. A label that would
+/// become hard to read wraps instead, but never in the middle of a word.
+TextScaler oneLineScaler(
+  BuildContext context, {
+  required String text,
+  required TextStyle style,
+  required double width,
+}) {
+  final wanted = buttonTextScaler(context);
+  final needed = TextPainter.computeMaxIntrinsicWidth(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: wanted,
+  );
+  if (needed <= width) return wanted;
+  final size = style.fontSize!;
+  // One percent of slack covers the rounding of glyph widths.
+  final fitting = wanted.scale(size) * (width / needed) * 0.99;
+  if (fitting >= _smallestOneLine) return TextScaler.linear(fitting / size);
+  // A phone number is one long word.
+  return wholeWordScaler(
+    context,
+    texts: [text],
+    style: style,
+    width: width,
+    scaler: wanted,
+  );
+}
+
 /// The button of the app, 56 pixels high or more.
 ///
 /// The filled form is for the main action, and a view has at most one of it,
@@ -35,12 +67,10 @@ class ModernButton extends StatefulWidget {
   final double? width;
   final EdgeInsets? padding;
 
-  /// Shrinks a label that would wrap at large text, but not below
-  /// [_smallestOneLine]. It is for a button that has to be in the first view of
-  /// a small phone. The button cannot stand in a parent that measures it first.
+  /// Keeps the label on one line at large text, see [oneLineScaler]. It is for a
+  /// button that has to be in the first view of a small phone. The button cannot
+  /// stand in a parent that measures it first.
   final bool prefersOneLine;
-
-  static const double _smallestOneLine = 1.6;
 
   const ModernButton({
     super.key,
@@ -183,31 +213,6 @@ class _ModernButtonState extends State<ModernButton> {
     style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
   );
 
-  /// The scale at which the label takes one line of [width], if that is large
-  /// enough to read.
-  TextScaler _oneLineScaler(BuildContext context, double width) {
-    final wanted = buttonTextScaler(context);
-    final style = Theme.of(context).textTheme.labelLarge!;
-    final needed = TextPainter.computeMaxIntrinsicWidth(
-      text: TextSpan(text: widget.text, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: wanted,
-    );
-    if (needed <= width) return wanted;
-    final size = style.fontSize!;
-    // One percent of slack covers the rounding of glyph widths.
-    final scale = wanted.scale(size) / size * (width / needed) * 0.99;
-    if (scale >= ModernButton._smallestOneLine) return TextScaler.linear(scale);
-    // A phone number is one long word. It still must not break in the middle.
-    return wholeWordScaler(
-      context,
-      texts: [widget.text],
-      style: style,
-      width: width,
-      scaler: wanted,
-    );
-  }
-
   Widget _label(BuildContext context, Color color) => Row(
     mainAxisSize: MainAxisSize.min,
     mainAxisAlignment: MainAxisAlignment.center,
@@ -224,7 +229,12 @@ class _ModernButtonState extends State<ModernButton> {
                 builder: (context, box) => _words(
                   context,
                   color,
-                  _oneLineScaler(context, box.maxWidth),
+                  oneLineScaler(
+                    context,
+                    text: widget.text,
+                    style: Theme.of(context).textTheme.labelLarge!,
+                    width: box.maxWidth,
+                  ),
                 ),
               )
             : _words(context, color, buttonTextScaler(context)),

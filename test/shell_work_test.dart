@@ -142,7 +142,8 @@ void main() {
     // A tab that waited reads the records once, when it is opened.
     expect(find.text('Stiffness', skipOffstage: false), findsOneWidget);
     await show(tester, AppTab.health);
-    expect(find.text('Stiffness', skipOffstage: false), findsNWidgets(2));
+    // The shortcut, the recent entry, and the bar of the trend.
+    expect(find.text('Stiffness', skipOffstage: false), findsNWidgets(3));
     final again = await rebuilds(() => show(tester, AppTab.profile));
     expect(again, isEmpty);
     await show(tester, AppTab.home);

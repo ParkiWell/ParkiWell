@@ -287,10 +287,46 @@ class AppTopBar extends StatelessWidget {
             : buttons,
       ),
     );
-    if (fitsBetweenButtons || showsTitle != null) return bar;
+    if (fitsBetweenButtons) return bar;
 
-    // A long title or large text moves below the buttons, where it has the
-    // full width.
+    // A longer title or large text begins beside the Back button. It takes less
+    // height there than on a line of its own.
+    final beside =
+        box.maxWidth - _edge * 2 - _buttonExtent * (actions.length + 1);
+    final wrapped = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout(maxWidth: math.max(0, beside));
+    final fitsBeside =
+        leading != null &&
+        wrapped.minIntrinsicWidth <= beside &&
+        wrapped.computeLineMetrics().length <= 2;
+    wrapped.dispose();
+    if (fitsBeside) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(_edge, 2, _edge, AppSpace.s1),
+        child: Row(
+          children: [
+            leading!,
+            const SizedBox(width: 10),
+            Expanded(child: _whenShown(_title(style, scaler))),
+            for (final action in actions) ...[
+              const SizedBox(width: 10),
+              action,
+            ],
+          ],
+        ),
+      );
+    }
+
+    // A page that starts with its title does not need a second one in full.
+    if (showsTitle != null) return bar;
+
+    // The longest titles move below the buttons, where they have the full width.
     final width = box.maxWidth - AppSpace.gutter * 2;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -663,6 +699,15 @@ class GroupedRow extends StatelessWidget {
             style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
           );
 
+    // With large text the switch or the chevron stands beside the title only, so
+    // the words below have the whole width.
+    final widensSubtitle = subtitle != null && usesLargeText(context);
+    final details = subtitle == null
+        ? null
+        : WholeWordText(
+            subtitle!,
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          );
     final texts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -674,11 +719,41 @@ class GroupedRow extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        if (subtitle != null) ...[
+        if (details != null && !widensSubtitle) ...[
           const SizedBox(height: AppSpace.s1),
-          WholeWordText(
-            subtitle!,
-            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+          details,
+        ],
+      ],
+    );
+    final row = Row(
+      children: [
+        if (showIcon) ...[
+          Icon(
+            icon,
+            size: scaledIconSize(context, 24),
+            color: destructive
+                ? colors.error
+                : iconColor ?? colors.textSecondary,
+          ),
+          const SizedBox(width: 14),
+        ],
+        Expanded(
+          child: valueText == null
+              ? texts
+              // A long value moves below the title.
+              : AdaptiveRow(
+                  stackedGap: AppSpace.s1,
+                  trailing: valueText,
+                  child: texts,
+                ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        if (showChevron) ...[
+          const SizedBox(width: 6),
+          Icon(
+            AppIcons.forward,
+            size: scaledIconSize(context, 18),
+            color: colors.textTertiary,
           ),
         ],
       ],
@@ -690,39 +765,18 @@ class GroupedRow extends StatelessWidget {
           horizontal: AppSpace.card,
           vertical: 14,
         ),
-        child: Row(
-          children: [
-            if (showIcon) ...[
-              Icon(
-                icon,
-                size: scaledIconSize(context, 24),
-                color: destructive
-                    ? colors.error
-                    : iconColor ?? colors.textSecondary,
-              ),
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: valueText == null
-                  ? texts
-                  // A long value moves below the title.
-                  : AdaptiveRow(
-                      stackedGap: AppSpace.s1,
-                      trailing: valueText,
-                      child: texts,
-                    ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-            if (showChevron) ...[
-              const SizedBox(width: 6),
-              Icon(
-                AppIcons.forward,
-                size: scaledIconSize(context, 18),
-                color: colors.textTertiary,
-              ),
-            ],
-          ],
-        ),
+        child: widensSubtitle
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  row,
+                  const SizedBox(height: AppSpace.s1),
+                  details!,
+                ],
+              )
+            : row,
       ),
     );
 
@@ -732,13 +786,13 @@ class GroupedRow extends StatelessWidget {
           ? MergeSemantics(child: content)
           : Semantics(container: true, child: content);
     }
-    final row = InkWell(onTap: onTap, child: content);
+    final button = InkWell(onTap: onTap, child: content);
     // A caller that hides the chevron gives the row another role, such as a
     // switch.
     return Semantics(
       container: true,
       button: chevron == false ? null : true,
-      child: row,
+      child: button,
     );
   }
 }

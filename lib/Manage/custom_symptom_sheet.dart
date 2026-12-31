@@ -144,8 +144,11 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
                     if (_error != null) setState(() => _error = null);
                   },
                   onSubmitted: (_) => _add(),
-                  decoration: const InputDecoration(
-                    hintText: 'For example, hand cramps',
+                  decoration: InputDecoration(
+                    // An example that is cut off helps nobody.
+                    hintText: usesLargeText(context)
+                        ? null
+                        : 'For example, hand cramps',
                   ),
                 ),
               ),

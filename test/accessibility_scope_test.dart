@@ -151,16 +151,32 @@ void main() {
     expect(still, isTrue);
   });
 
-  test('body text grows in full and large titles grow less', () {
-    const scaler = AppTextScaler(TextScaler.linear(3.1));
-    expect(scaler.scale(17), closeTo(52.7, 0.1));
-    expect(scaler.scale(13), closeTo(40.3, 0.1));
-    expect(scaler.scale(30), inInclusiveRange(52, 62));
-    // A larger style never ends up smaller than the one below it.
-    var last = 0.0;
-    for (var size = 11.0; size <= 60; size += 1) {
-      expect(scaler.scale(size), greaterThan(last), reason: 'at $size');
-      last = scaler.scale(size);
+  test('body text grows in full up to twice its size, titles grow less', () {
+    for (final factor in [1.35, 1.64, 1.94, 2.0]) {
+      final scaler = AppTextScaler(TextScaler.linear(factor));
+      expect(scaler.scale(17), closeTo(17 * factor, 0.01));
+      expect(scaler.scale(13), closeTo(13 * factor, 0.01));
+    }
+    const largest = AppTextScaler(TextScaler.linear(3.12));
+    expect(largest.scale(17), inInclusiveRange(34, 38));
+    expect(largest.scale(30), inInclusiveRange(42, 48));
+    for (final factor in [1.2, 1.64, 2.0, 2.35, 3.12]) {
+      final scaler = AppTextScaler(TextScaler.linear(factor));
+      // A larger style never ends up smaller than the one below it.
+      var last = 0.0;
+      for (var size = 11.0; size <= 60; size += 0.5) {
+        expect(scaler.scale(size), greaterThan(last), reason: 'at $size');
+        last = scaler.scale(size);
+      }
+    }
+    // A larger setting never makes text smaller.
+    for (final size in [14.5, 17.0, 20.0, 30.0]) {
+      var last = 0.0;
+      for (var factor = 1.0; factor <= 3.2; factor += 0.05) {
+        final grown = AppTextScaler(TextScaler.linear(factor)).scale(size);
+        expect(grown, greaterThan(last), reason: '$size at $factor');
+        last = grown;
+      }
     }
   });
 

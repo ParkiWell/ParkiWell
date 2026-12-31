@@ -588,17 +588,23 @@ void main() {
     tester,
   ) async {
     for (final scale in [1.4, 2.0, 3.12]) {
-      for (final word in ['Tremor', 'Stiffness', 'Tiredness', 'Dizziness']) {
+      for (final word in ['Morning', 'Evening', 'Bedtime']) {
         await pumpOnPhone(
           tester,
           Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(16),
               child: ChoiceGrid(
-                columns: 3,
-                minCellWidth: 100,
+                columns: 2,
+                minCellWidth: 138,
                 children: [
-                  ChoiceTile(label: word, selected: true, onTap: () {}),
+                  for (final selected in [true, false])
+                    ChoiceTile(
+                      label: word,
+                      detail: '8:00 AM',
+                      selected: selected,
+                      onTap: () {},
+                    ),
                 ],
               ),
             ),
@@ -606,7 +612,9 @@ void main() {
           size: smallPhone,
           textScale: scale,
         );
-        final label = tester.renderObject<RenderParagraph>(find.text(word));
+        final label = tester.renderObject<RenderParagraph>(
+          find.text(word).first,
+        );
         final words = label
             .getBoxesForSelection(
               TextSelection(baseOffset: 0, extentOffset: word.length),
@@ -615,7 +623,7 @@ void main() {
             .reduce(math.max);
         expect(
           label.localToGlobal(Offset(words, 0)).dx,
-          lessThanOrEqualTo(tester.getRect(find.byType(Icon)).left),
+          lessThanOrEqualTo(tester.getRect(find.byType(Icon).first).left),
           reason: '$word at $scale',
         );
       }

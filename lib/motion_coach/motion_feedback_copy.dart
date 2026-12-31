@@ -9,7 +9,9 @@ library;
 import 'package:motion_engine/motion_engine.dart'
     show partsInViewOf, wordingFor;
 
+import '../theme/app_icons.dart';
 import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart' show Fact;
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_session_history.dart';
@@ -261,7 +263,7 @@ String phonePlace(MotionExerciseDefinition exercise) =>
 
 /// What to prepare for a routine of [exercises]: what it takes, and what the
 /// camera has to see in all of them.
-String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
+List<Fact> routineSetup(Iterable<MotionExerciseDefinition> exercises) {
   final bool includesStanding = exercises.any(
     (MotionExerciseDefinition exercise) =>
         exercise.posture == MotionExercisePosture.standing,
@@ -287,13 +289,21 @@ String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
   final String view = parts.contains(MotionBodyPart.hands)
       ? 'head, both hands, and $lowest'
       : 'head and $lowest';
-  return includesStanding
-      ? 'This routine includes standing. Use $equipment with space around it, '
-            'and keep a hand near it when you stand. Place your phone '
-            '$_phoneDistance, where the camera can see your $view.'
-      : "You'll stay seated for this routine. Use $equipment"
-            '${movesArms ? ' with room to move your arms' : ''}. Place your '
-            'phone $_phoneDistance, where the camera can see your $view.';
+  return <Fact>[
+    includesStanding
+        ? (
+            AppIcons.standing,
+            'This routine includes standing. Use $equipment with space around '
+                'it, and keep a hand near it when you stand.',
+          )
+        : (
+            AppIcons.seated,
+            "You'll stay seated. Use $equipment"
+                '${movesArms ? ' with room to move your arms' : ''}.',
+          ),
+    (AppIcons.phone, 'Place your phone $_phoneDistance.'),
+    (AppIcons.inView, 'The camera should see your $view.'),
+  ];
 }
 
 /// How to fix the most common framing problem of a video, or null when the

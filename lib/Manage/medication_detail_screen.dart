@@ -356,8 +356,11 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
           ],
           if (_earlier.isNotEmpty) ...[
             const SizedBox(height: AppSpace.section),
-            const SectionHeading(title: 'Recent doses'),
-            for (final (index, dose) in _earlier.indexed) ...[
+            // Large text would put a page of doses before the buttons below. The
+            // history has the same ones.
+            if (!large) const SectionHeading(title: 'Recent doses'),
+            for (final (index, dose)
+                in large ? const <(int, PlannedDose)>[] : _earlier.indexed) ...[
               if (index == 0 || _earlier[index - 1].day != dose.day)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.s4),

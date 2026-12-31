@@ -49,6 +49,27 @@ class SegmentedTabs extends StatelessWidget {
   /// Space between the edge of the track and the filled pill.
   static const double _inset = 4;
 
+  /// Whether each of [labels] takes one line at [width].
+  static bool fitsOneLine(
+    BuildContext context, {
+    required List<String> labels,
+    required double width,
+  }) {
+    final room = width / labels.length - _TabsLayout.labelPadding * 2;
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(_TabsLayout.labelStyle(context));
+    return labels.every(
+      (label) =>
+          TextPainter.computeMaxIntrinsicWidth(
+            text: TextSpan(text: label, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          ) <=
+          room,
+    );
+  }
+
   /// Height of the pill for [labels] at [width].
   static double heightOf(
     BuildContext context, {

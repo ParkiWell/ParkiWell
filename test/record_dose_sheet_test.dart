@@ -592,6 +592,38 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('large text tells when the recorded doses were taken', (
+    tester,
+  ) async {
+    addMedication('a', 'Carbidopa', times: '08:00,12:00,16:00,20:00');
+    addRecord('a', 'Carbidopa', ago(1, 8));
+    addRecord('a', 'Carbidopa', ago(1, 12));
+    store.medicationEvents.last['taken_at'] = ago(
+      1,
+      14,
+      40,
+    ).toUtc().toIso8601String();
+    addRecord('a', 'Carbidopa', ago(1, 16), taken: false);
+    await pumpOnPhone(
+      tester,
+      const MedicationDetailScreen(scheduleId: 'a'),
+      size: const Size(402, 2400),
+      textScale: 2,
+    );
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    await tapAndSettle(tester, choice('Yesterday'));
+    // The clock has a space of its own before AM and PM.
+    Finder sentence(String words) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          widget.data?.replaceAll(RegExp(r'\s'), ' ') == words,
+    );
+    expect(sentence('Already taken at 8:00 AM and 2:40 PM'), findsOneWidget);
+    expect(sentence('Already skipped: 4:00 PM'), findsOneWidget);
+    expect(find.text('Not recorded'), findsOneWidget);
+  });
+
   testWidgets('the name and the way out stay in view with the largest text', (
     tester,
   ) async {

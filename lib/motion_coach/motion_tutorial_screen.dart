@@ -8,6 +8,7 @@ import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
+import '../widgets/adaptive_layout.dart' show Fact;
 import '../utils/haptic_utils.dart';
 import '../utils/orientation_policy.dart';
 import '../utils/session_wakelock.dart';
@@ -567,21 +568,23 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     onClose: () => unawaited(_close()),
     picture: _instructor(),
     title: 'Learn how it works',
-    body:
-        'Four short steps: get into position, raise one hand to start, do one '
-        'arm raise, and take a break.\n\n'
-        'Sit in a stable chair with room to raise your arms. '
-        '$motionStopAdvice\n\n'
-        "The tutorial doesn't record video. The instructor uses weights. You "
-        "don't need them.",
+    body: 'Try one arm raise in four short steps.',
+    points: const <Fact>[
+      (AppIcons.seated, 'Sit in a stable chair with room to raise your arms.'),
+      (AppIcons.warning, motionStopAdvice),
+      (AppIcons.videoOff, "The tutorial doesn't record video."),
+      (AppIcons.weights, "The instructor uses weights. You don't need them."),
+    ],
     actions: <Widget>[
       if (motionCoachAvailable)
         MotionCapsuleButton(
           label: 'Try it with the camera',
+          prefersOneLine: true,
           onPressed: () => unawaited(_beginWithCamera()),
         ),
       MotionCapsuleButton(
         label: 'Show me without the camera',
+        prefersOneLine: true,
         isPrimary: !motionCoachAvailable,
         onPressed: _beginWithoutCamera,
       ),
@@ -592,10 +595,17 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     onClose: () => unawaited(_close(isFinished: true)),
     picture: _instructor(),
     title: "You're ready to exercise",
-    body:
-        'Every exercise waits until you raise one hand or tap Start. Tap Pause '
-        'whenever you need a break.\n\n'
+    points: const <Fact>[
+      (
+        AppIcons.raiseHand,
+        'Every exercise waits until you raise one hand or tap Start.',
+      ),
+      (AppIcons.pause, 'Tap Pause whenever you need a break.'),
+      (
+        AppIcons.range,
         'Suggestions are optional. Only go as far as feels comfortable.',
+      ),
+    ],
     actions: <Widget>[
       MotionCapsuleButton(
         label: widget.leadsToExercise ? 'Start the exercise' : 'Done',
@@ -616,8 +626,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         body:
             'Take a break for as long as you need.\n\n'
             'During a real session, you can also end early from this page. '
-            'Your repetitions still count.\n\n'
-            'Tap "Resume session" to continue.',
+            'Your repetitions still count.',
       ),
     ],
   );
@@ -643,6 +652,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
         if (!_onlyPosition)
           MotionCapsuleButton(
             label: 'Show me without the camera',
+            prefersOneLine: true,
             isPrimary: problem?.remedy == MotionRemedy.none,
             onPressed: _beginWithoutCamera,
           ),

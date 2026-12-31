@@ -113,48 +113,13 @@ class SwitchRow extends StatelessWidget {
       onChanged: onChanged == null ? null : change,
     );
     final onTap = onChanged == null ? null : () => change(!value);
-    if (!usesLargeText(context)) {
-      return MergeSemantics(
-        child: GroupedRow(
-          title: title,
-          subtitle: subtitle,
-          onTap: onTap,
-          chevron: false,
-          trailing: toggle,
-        ),
-      );
-    }
-    final textTheme = Theme.of(context).textTheme;
     return MergeSemantics(
-      child: InkWell(
+      child: GroupedRow(
+        title: title,
+        subtitle: subtitle,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.card,
-            vertical: AppSpace.s3,
-          ),
-          // The section centers a row that is not as wide as itself.
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WholeWordText(
-                  title,
-                  style: textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.s1),
-                toggle,
-                if (subtitle case final subtitle?) ...[
-                  const SizedBox(height: AppSpace.s1),
-                  WholeWordText(subtitle, style: textTheme.bodyMedium),
-                ],
-              ],
-            ),
-          ),
-        ),
+        chevron: false,
+        trailing: toggle,
       ),
     );
   }

@@ -271,11 +271,25 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
         if (hasFilters)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s1),
-            child: AdaptiveRow(
-              stretchTrailing: true,
-              trailing: _filterButton(isLarge: large, count: choices.length),
-              child: shown,
-            ),
+            child: large
+                // The two share a line where they fit into one.
+                ? Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpace.s3,
+                    runSpacing: AppSpace.s2,
+                    children: [
+                      shown,
+                      _filterButton(isLarge: large, count: choices.length),
+                    ],
+                  )
+                : AdaptiveRow(
+                    trailing: _filterButton(
+                      isLarge: large,
+                      count: choices.length,
+                    ),
+                    child: shown,
+                  ),
           )
         else if (_filter.hasWords)
           Padding(

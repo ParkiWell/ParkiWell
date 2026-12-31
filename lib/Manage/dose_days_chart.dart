@@ -67,7 +67,7 @@ class DoseDaysChart extends StatelessWidget {
         if (shown.isEmpty)
           Text('No doses recorded', style: textTheme.bodyLarge)
         else
-          _Totals([
+          DoseCounts([
             for (final state in shown)
               (state, all.where((item) => item == state).length),
           ]),
@@ -109,10 +109,10 @@ class DoseDaysChart extends StatelessWidget {
 }
 
 /// How many doses there are of each kind, beside the mark that the chart uses.
-class _Totals extends StatelessWidget {
+class DoseCounts extends StatelessWidget {
   final List<(DoseState, int)> counts;
 
-  const _Totals(this.counts);
+  const DoseCounts(this.counts, {super.key});
 
   @override
   Widget build(BuildContext context) {

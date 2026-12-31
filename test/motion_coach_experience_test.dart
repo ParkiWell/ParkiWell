@@ -90,30 +90,30 @@ void main() {
 
   test('asks for what the exercises of the routine need', () async {
     final library = MotionReferenceLibrary();
-    Future<String> setup(MotionRoutineDescription routine) async =>
-        routineSetup([
-          for (final step in (await library.loadRoutine(
-            routine.routineAssetId,
-          )).steps)
-            motionExerciseById(step.exerciseId),
-        ]);
+    Future<List<String>> setup(MotionRoutineDescription routine) async => [
+      for (final (_, text) in routineSetup([
+        for (final step in (await library.loadRoutine(
+          routine.routineAssetId,
+        )).steps)
+          motionExerciseById(step.exerciseId),
+      ]))
+        text,
+    ];
+    expect(await setup(seatedFoundationRoutine), [
+      "You'll stay seated. Use a stable chair with room to move your arms.",
+      'Place your phone about 8 feet (2.5 meters) away.',
+      'The camera should see your head, both hands, and both feet.',
+    ]);
     expect(
-      await setup(seatedFoundationRoutine),
-      "You'll stay seated for this routine. Use a stable chair with room to "
-      'move your arms. Place your phone about 8 feet (2.5 meters) away, where '
-      'the camera can see your head, both hands, and both feet.',
-    );
-    expect(
-      await setup(fullBodyRoutine),
+      (await setup(fullBodyRoutine)).first,
       startsWith('This routine includes standing. Use a stable chair with'),
     );
-    expect(
-      await setup(supportedMovementRoutine),
+    expect(await setup(supportedMovementRoutine), [
       'This routine includes standing. Use a stable support with space around '
-      'it, and keep a hand near it when you stand. Place your phone about 8 '
-      'feet (2.5 meters) away, where the camera can see your head and both '
-      'feet.',
-    );
+          'it, and keep a hand near it when you stand.',
+      'Place your phone about 8 feet (2.5 meters) away.',
+      'The camera should see your head and both feet.',
+    ]);
   });
 
   testWidgets('a compact, large-text preview keeps its button in reach', (

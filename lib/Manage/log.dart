@@ -181,7 +181,7 @@ class _LogScreenState extends State<LogScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilterBar(first: symptom, second: period),
+        FilterBar(first: symptom, second: period, dropsLabels: true),
         const SizedBox(height: AppSpace.s2),
         if (_count > 0)
           FilteredCount(

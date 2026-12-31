@@ -59,6 +59,9 @@ class DoseList extends StatelessWidget {
           dose: dose,
           isOnCard: onCard.contains(dose.key),
           showName: showName,
+          sharesName: doses.any(
+            (other) => other.name == dose.name && other.details != dose.details,
+          ),
           isSettling: isSettling,
           onTaken: () => onTaken(dose),
           onOpen: () => onOpen(dose),
@@ -72,6 +75,9 @@ class _DoseRow extends StatefulWidget {
   final PlannedDose dose;
   final bool isOnCard;
   final bool showName;
+
+  /// Whether another dose of the list has the same name and another strength.
+  final bool sharesName;
   final bool isSettling;
   final VoidCallback onTaken;
   final VoidCallback onOpen;
@@ -81,6 +87,7 @@ class _DoseRow extends StatefulWidget {
     required this.dose,
     required this.isOnCard,
     required this.showName,
+    required this.sharesName,
     required this.isSettling,
     required this.onTaken,
     required this.onOpen,
@@ -127,11 +134,11 @@ class _DoseRowState extends State<_DoseRow> {
           ? 'Not recorded yet'
           : doseStatus(context, dose, now),
       // Large text leaves the strength to the sheet of a dose that is still to
-      // come.
+      // come, unless only the strength tells two doses apart.
       if (showName &&
           dose.isOpen &&
           dose.details.isNotEmpty &&
-          !(isLarge && phase == DosePhase.later))
+          (!isLarge || phase != DosePhase.later || widget.sharesName))
         dose.details,
     ];
     final timeText = time == null

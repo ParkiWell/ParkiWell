@@ -622,14 +622,14 @@ void main() {
       expect(find.text('Not recorded'), findsWidgets);
 
       Future<void> filter(String field, String choice) async {
-        await tester.tap(find.text(field));
+        await tester.tap(find.bySemanticsLabel(RegExp('^$field, ')));
         await tester.pumpAndSettle();
         await tester.tap(find.text(choice).last);
         await tester.pumpAndSettle();
       }
 
       await filter('Dose status', 'Skipped');
-      expect(find.text('1 skipped dose'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 skipped dose'), findsOneWidget);
       expect(find.text('Amantadine'), findsNothing);
       await filter('Medication', 'Amantadine');
       expect(find.text('No matching doses'), findsOneWidget);

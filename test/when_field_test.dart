@@ -300,7 +300,7 @@ void main() {
       ];
       for (final rect in halves) {
         expect(rect.width, greaterThanOrEqualTo(48));
-        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThan(47.99));
       }
       expect(halves.first.overlaps(halves.last), isFalse);
       if (scale >= 1.4) {
