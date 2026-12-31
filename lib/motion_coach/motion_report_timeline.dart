@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import 'motion_report_playback.dart';
 
 const Color _teal = Color(0xFF5CE1E6);
@@ -54,9 +55,7 @@ class MotionReportTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
-          label:
-              'Timeline, ${_reps.length} '
-              '${_reps.length == 1 ? 'repetition' : 'repetitions'}',
+          label: 'Timeline, ${counted(_reps.length, 'repetition')}',
           hint: 'Use the previous and next buttons to move between them',
           excludeSemantics: true,
           child: LayoutBuilder(

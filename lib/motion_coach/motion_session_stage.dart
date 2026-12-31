@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
+import '../utils/words.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
@@ -268,7 +269,7 @@ class MotionTotal extends StatelessWidget {
     final TextTheme theme = Theme.of(context).textTheme;
     return Center(
       child: Semantics(
-        label: count == 1 ? '1 repetition' : '$count repetitions',
+        label: counted(count, 'repetition'),
         excludeSemantics: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,

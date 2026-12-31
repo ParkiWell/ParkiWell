@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
 import 'motion_report_measures.dart' show MeasuredValue, MeasuredValueRow;
 import 'motion_score.dart';
 
@@ -129,14 +130,6 @@ int _average(List<ScoredSession> sessions) =>
             sessions.length)
         .round();
 
-String _day(BuildContext context, ScoredSession session) {
-  final MaterialLocalizations dates = MaterialLocalizations.of(context);
-  final DateTime at = session.completedAt.toLocal();
-  return at.year == DateTime.now().year
-      ? dates.formatShortMonthDay(at)
-      : dates.formatShortDate(at);
-}
-
 /// The scores as a line, with the values and the period in words for a screen
 /// reader.
 class _Chart extends StatelessWidget {
@@ -151,7 +144,8 @@ class _Chart extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
-    String day(ScoredSession session) => _day(context, session);
+    String day(ScoredSession session) =>
+        shortDate(session.completedAt.toLocal(), DateTime.now());
     final String title = isPartial
         ? 'Last ${shown.length} sessions with a score'
         : '${shown.length} sessions with a score';

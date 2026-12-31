@@ -4,6 +4,7 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
+import '../utils/words.dart';
 import 'figure/motion_figure.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
@@ -510,10 +511,10 @@ class MotionSessionView extends StatelessWidget {
       problem.body,
       if (controller.repSerial case final int count when count > 0)
         facts.isSaved
-            ? 'Your ${repetitionCount(count)} '
+            ? 'Your ${counted(count, 'repetition')} '
                   '${count == 1 ? 'is' : 'are'} saved on this device.'
             : "Keep ParkiWell open so you don't lose your "
-                  '${repetitionCount(count)}.',
+                  '${counted(count, 'repetition')}.',
     ].join('\n\n'),
     actions: <Widget>[
       ..._remedies(problem),

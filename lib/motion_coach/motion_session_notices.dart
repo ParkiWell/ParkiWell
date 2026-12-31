@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart' show wordingFor;
 
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
@@ -9,7 +10,6 @@ import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_session_panel.dart';
 import 'motion_session_stage.dart' show MotionCloseButton;
-import 'motion_session_words.dart';
 
 /// One answer in a session question.
 class MotionChoice<T> {
@@ -359,11 +359,11 @@ Future<MotionExit?> askHowToLeave(
   title: 'End this session?',
   body: switch ((repetitions > 0, isRecorded)) {
     (true, true) =>
-      "You've completed ${repetitionCount(repetitions)}. You can view your "
+      "You've completed ${counted(repetitions, 'repetition')}. You can view your "
           'results now. If you discard the session, its results and recording '
           'will be deleted.',
     (true, false) =>
-      "You've completed ${repetitionCount(repetitions)}. You can save your "
+      "You've completed ${counted(repetitions, 'repetition')}. You can save your "
           'results or discard the session.',
     (false, true) =>
       "Motion Coach hasn't counted any repetitions yet. If you end the "
