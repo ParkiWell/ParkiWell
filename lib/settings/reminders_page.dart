@@ -12,6 +12,7 @@ import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/page_scroll.dart' show bringIntoView;
 import 'settings_widgets.dart';
 
 typedef _ReminderSlot = ({String name, int weekday, TimeOfDay time});
@@ -45,7 +46,7 @@ class BlockedRemindersNotice extends StatelessWidget {
 
   static const String title = 'Notifications are turned off';
   static const String text =
-      'To receive medication reminders, allow notifications for ParkiWell in '
+      'To get medication reminders, allow notifications for ParkiWell in '
       'your device settings.';
 
   static void openDeviceSettings() =>
@@ -92,6 +93,7 @@ class _RemindersPageState extends State<RemindersPage> {
   /// True after a request that the device refused. Coming back from system
   /// settings with the permission granted then finishes the request.
   bool _wanted = false;
+  final GlobalKey _refusedKey = GlobalKey();
 
   @override
   void initState() {
@@ -149,6 +151,7 @@ class _RemindersPageState extends State<RemindersPage> {
           _wanted = true;
           _allowed = false;
         });
+        bringIntoView(() => _refusedKey.currentContext);
         return;
       }
     }
@@ -192,7 +195,6 @@ class _RemindersPageState extends State<RemindersPage> {
 
   /// The medication and time of the next reminder.
   String _nextReminder(List<_ReminderSlot> slots, DateTime now) {
-    if (slots.isEmpty) return 'No doses scheduled';
     final next = slots.first;
     final names = {
       for (final slot in slots)
@@ -219,10 +221,10 @@ class _RemindersPageState extends State<RemindersPage> {
           : "${counted(missing.length, 'reminder')} couldn't be set",
       body: [
         status.exceedsLimit
-            ? 'This device can hold up to '
+            ? 'This device can schedule up to '
                   '${MedicationReminderService.maxScheduledReminders} '
-                  'medication reminders. These have none:'
-            : "The device didn't accept "
+                  "medication reminders at a time. These ones couldn't be added:"
+            : "This device couldn't schedule "
                   '${missing.length == 1 ? 'this reminder' : 'these reminders'}:',
         for (final reminder in missing.take(_maximumListed))
           '${reminder.names.join(', ')}, '
@@ -264,7 +266,7 @@ class _RemindersPageState extends State<RemindersPage> {
       now,
     );
     final status = _enabled && !blocked ? _reminders.status.value : null;
-    final hasMedications = _singleton.schedule.isNotEmpty;
+    final rows = _singleton.schedule.map(MedicationRow.new);
 
     return AppPage(
       title: 'Medication reminders',
@@ -272,35 +274,50 @@ class _RemindersPageState extends State<RemindersPage> {
           ? const SizedBox.expand()
           : SettingsScroll(
               children: [
-                if (blocked) ...const [
+                if (blocked && !_wanted) ...const [
                   BlockedRemindersNotice(),
                   SizedBox(height: AppSpace.tight),
                 ],
+                // A row that depends on the switch stays in its place without
+                // it, so nothing appears under a finger.
                 GroupedSection(
+                  footer:
+                      "Reminders arrive at each scheduled time, even if you've "
+                      'already recorded the dose.',
                   children: [
                     SwitchRow(
-                      title: 'Medication reminders',
+                      title: 'Remind me about my medications',
                       subtitle:
-                          'Get a notification at each scheduled dose time.',
+                          "You'll get a notification at each scheduled time.",
                       value: _enabled,
                       onChanged: _toggle,
                     ),
-                    if (_enabled && !blocked && hasMedications)
-                      MergeSemantics(
-                        child: GroupedRow(
-                          title: 'Next reminder',
-                          subtitle: _nextReminder(slots, now),
-                        ),
+                    ValueRow(
+                      title: 'Default time',
+                      value: timeOfDayText(context, _time),
+                      subtitle: _defaultTimeNote(rows),
+                      onTap: _pickTime,
+                    ),
+                    MergeSemantics(
+                      child: GroupedRow(
+                        title: 'Next reminder',
+                        subtitle: blocked
+                            ? 'None while notifications are off'
+                            : !_enabled
+                            ? 'None while reminders are off'
+                            : slots.isEmpty
+                            ? _noReminderText(rows)
+                            : _nextReminder(slots, now),
                       ),
-                    if (_enabled)
-                      ValueRow(
-                        title: 'Default time',
-                        value: timeOfDayText(context, _time),
-                        subtitle: _defaultTimeNote(hasMedications),
-                        onTap: _pickTime,
-                      ),
+                    ),
                   ],
                 ),
+                // The answer to a tap on the switch comes below it, so the
+                // switch stays under the finger.
+                if (_wanted) ...[
+                  const SizedBox(height: AppSpace.tight),
+                  BlockedRemindersNotice(key: _refusedKey),
+                ],
                 if (_enabled && !_exact && !blocked) ...[
                   const SizedBox(height: AppSpace.tight),
                   SettingsNotice(
@@ -316,31 +333,27 @@ class _RemindersPageState extends State<RemindersPage> {
                   const SizedBox(height: AppSpace.tight),
                   _incompleteNotice(status),
                 ],
-                if (_enabled) ...[
-                  const SizedBox(height: AppSpace.section),
-                  GroupedSection(
-                    header: 'Privacy',
-                    children: [
-                      SwitchRow(
-                        title: 'Hide medication names',
-                        subtitle: _hidesNames
-                            ? 'Reminders say "Scheduled medication" instead of '
-                                  'the name.'
-                            : 'Reminders show medication names, which other '
-                                  'people may see on your screen.',
-                        value: _hidesNames,
-                        onChanged: _changeHidesNames,
-                      ),
-                    ],
-                  ),
-                ],
-                if (!hasMedications) ...[
+                const SizedBox(height: AppSpace.section),
+                GroupedSection(
+                  header: 'Privacy',
+                  children: [
+                    SwitchRow(
+                      title: 'Hide medication names',
+                      subtitle: _hidesNames
+                          ? "Reminders won't show the names of your "
+                                'medications.'
+                          : 'Reminders show medication names, so other people '
+                                'may see them on your screen.',
+                      value: _hidesNames,
+                      onChanged: _changeHidesNames,
+                    ),
+                  ],
+                ),
+                if (rows.isEmpty) ...[
                   const SizedBox(height: AppSpace.section),
                   EmptyState(
-                    title: 'No medications added',
-                    body:
-                        'Add a medication and its schedule to receive '
-                        'reminders.',
+                    title: 'No medications yet',
+                    body: 'Add a medication to set up reminders.',
                     actionLabel: 'Add a medication',
                     onAction: () async {
                       await Navigator.pushNamed(context, '/editScheduleScreen');
@@ -353,14 +366,22 @@ class _RemindersPageState extends State<RemindersPage> {
     );
   }
 
+  /// Why no reminder is planned although they are on.
+  static String _noReminderText(Iterable<MedicationRow> rows) {
+    if (rows.isEmpty) return 'No medications yet';
+    final active = rows.where((row) => !row.isStopped);
+    if (active.isEmpty) return 'No active medications';
+    if (!active.every((row) => row.isAsNeeded)) return 'No doses scheduled';
+    return "Your medications are taken as needed, so they don't have reminders.";
+  }
+
   /// Which medications the default time applies to.
-  String _defaultTimeNote(bool hasMedications) {
+  String _defaultTimeNote(Iterable<MedicationRow> rows) {
+    final scheduled = rows.where((row) => !row.isStopped && !row.isAsNeeded);
+    if (scheduled.isEmpty) return 'For medications without a set time';
     final count = _usingDefaultTime;
-    if (!hasMedications) return 'For medications without a dose time.';
-    if (count == 0) {
-      return 'Not in use, because every scheduled medication has its own '
-          'times.';
-    }
-    return 'Used for ${counted(count, 'medication')} without a dose time.';
+    return count == 0
+        ? 'All of your medications have their own times.'
+        : 'Used for ${counted(count, 'medication')} without a set time';
   }
 }
