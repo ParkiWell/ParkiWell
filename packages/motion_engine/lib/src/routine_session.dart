@@ -25,20 +25,41 @@ const String reasonDifferentMovement = 'different_movement';
 /// The complete allowlist of summary sentences. The evaluation never
 /// contains user-visible text from any other source.
 const Map<String, String> strengthTexts = <String, String>{
-  'range': 'Your range of motion was close to the reference movement.',
-  'tempo': 'Your pace was close to the reference movement.',
+  'range': "Your range of motion was similar to the guide's.",
+  'tempo': "Your pace was similar to the guide's.",
   'smoothness': 'Your repetitions were generally smooth.',
-  'symmetry': 'Your movement was similar on both sides.',
+  'symmetry': 'Your left and right sides moved about the same amount.',
 };
 const Map<String, String> focusTexts = <String, String>{
-  'range': 'If comfortable, try a slightly larger range of motion.',
+  'range': 'If it feels comfortable, try moving a little farther.',
   'tempo': 'Try to keep a steady, comfortable pace.',
   'smoothness': 'Try to make each repetition one continuous movement.',
-  'symmetry': 'If comfortable, try to move both sides through a similar range.',
+  'symmetry':
+      'If it feels comfortable, try moving both sides about the same amount.',
 };
 const String focusVisibility =
-    'You were out of view for part of the session. Keep your whole body in '
-    'view of the camera.';
+    'You were out of view for part of the session. Next time, keep your whole '
+    'body where the camera can see it.';
+
+/// The sentences of earlier versions, which stored results still hold, with the
+/// ones that replace them.
+final Map<String, String> _earlierSummaryTexts = <String, String>{
+  'Your range of motion was close to the reference movement.':
+      strengthTexts['range']!,
+  'Your pace was close to the reference movement.': strengthTexts['tempo']!,
+  'Your movement was similar on both sides.': strengthTexts['symmetry']!,
+  'If comfortable, try a slightly larger range of motion.':
+      focusTexts['range']!,
+  'If comfortable, try to move both sides through a similar range.':
+      focusTexts['symmetry']!,
+  'You were out of view for part of the session. Keep your whole body in '
+      'view of the camera.': focusVisibility,
+};
+
+/// A stored summary sentence as this version writes it. Any other sentence
+/// stays as it is.
+String presentSummaryText(String stored) =>
+    _earlierSummaryTexts[stored] ?? stored;
 
 /// How a planned exercise ended. Whether it was measured is separate.
 const String stepCompleted = 'completed';

@@ -184,7 +184,7 @@ void main() {
       }
 
       check(report.headline, const <String, num>{});
-      check(report.confidenceReason, const <String, num>{});
+      check(report.confidenceReason, report.overview.evidence);
       check(report.provenanceLabel, const <String, num>{});
       check(report.overview.text, report.overview.evidence);
       for (final ReportSection section in report.sections) {
@@ -194,6 +194,8 @@ void main() {
       for (final ReportFocus focus in report.focusPoints) {
         check(focus.title, focus.evidence);
         check(focus.suggestion, focus.evidence);
+        expect(focus.observation, isNotEmpty);
+        expect(focus.tip, isNotEmpty);
         expect(focus.evidence, isNotEmpty);
       }
       for (final ReportRepetition rep in report.repetitions) {
@@ -209,9 +211,11 @@ void main() {
         report.repetitions.where((ReportRepetition rep) => rep.isBest).length,
         lessThanOrEqualTo(1),
       );
-      expect(report.plainText, contains('stop if you feel pain'));
+      expect(report.plainText, isNot(contains('reference')));
 
       if (!report.hasMeasurements) {
+        // The page of a measured session has this sentence at its end.
+        expect(report.plainText, contains('stop if you feel pain'));
         expect(report.plainText, isNot(contains(number)));
         expect(report.score, isNull);
         expect(report.focusPoints, isEmpty);
@@ -237,13 +241,13 @@ void main() {
     expect(session('nobody there').confidence, ConfidenceLevel.insufficient);
     expect(session('nobody there').plainText, contains('Keep your shoulders'));
     expect(session('slow camera').plainText,
-        contains('could not process the video quickly enough'));
+        contains("couldn't process the video fast enough"));
     expect(session('one arm').plainText, contains('was on one side'));
     expect(session('too quick').plainText, contains('too fast to measure'));
     final SessionReport wrong = session('elbow bends instead of raises');
     expect(wrong.match, ExerciseMatch.different);
     expect(wrong.likelyExerciseId, elbowBend);
-    expect(wrong.plainText, contains('closer to elbow bends'));
+    expect(wrong.plainText, contains('more like elbow bends'));
   });
 
   test('each observation is stated once', () {
@@ -281,7 +285,8 @@ void main() {
   test('suggestions stay optional', () {
     for (final String id in exerciseRegistry.keys) {
       final ExerciseWording wording = wordingFor(id);
-      expect(wording.largerTip.toLowerCase(), contains('if comfortable'));
+      expect(
+          wording.largerTip.toLowerCase(), contains('if it feels comfortable'));
       expect(wording.slowerTip,
           matches('^(Try|Hold your support|Rest your hands)'));
     }
@@ -292,7 +297,7 @@ void main() {
         _report(_sessions['dropouts']!.$1, _sessions['dropouts']!.$2);
     expect(report.repetitions, hasLength(4));
     expect(report.sections.last.evidence['tracking_gap_count'], 1);
-    expect(report.plainText, contains('tracking was interrupted'));
+    expect(report.plainText, contains('Motion Coach lost track of you'));
     expect(report.confidence, ConfidenceLevel.partial);
   });
 
@@ -312,10 +317,17 @@ void main() {
         measured,
         reason: id,
       );
-      expect(report.plainText.contains('not measured from a'), !measured,
+      expect(report.plainText.contains('an estimated guide'), !measured,
           reason: id);
-      expect(report.plainText.contains('reference video'), measured,
-          reason: id);
+      expect(
+        report.provenanceLabel,
+        measured
+            ? 'Motion Coach compared your movements with a video demonstration '
+                'of the exercise'
+            : 'Motion Coach compared your movements with an estimated guide '
+                'for the exercise',
+        reason: id,
+      );
     }
   });
 
@@ -335,7 +347,8 @@ void main() {
     expect(sequence(<double>[76, 34, 76]), isEmpty);
     // Both halves have the same average.
     expect(sequence(<double>[76, 38, 38, 76]), isEmpty);
-    expect(sequence(<double>[76, 68, 70, 74]), contains('stayed consistent'));
+    expect(
+        sequence(<double>[76, 68, 70, 74]), contains('stayed about the same'));
   });
 
   test('a lean in some repetitions is not denied', () {
@@ -346,8 +359,8 @@ void main() {
           ]),
           armRaise,
         ).plainText;
-    expect(form(0), contains('did not lean noticeably'));
-    expect(form(2), isNot(contains('did not lean')));
+    expect(form(0), contains("didn't lean noticeably"));
+    expect(form(2), isNot(contains("didn't lean")));
     expect(form(3), contains('leaned to'));
   });
 
@@ -357,5 +370,200 @@ void main() {
         _report(session.$1, session.$2).plainText,
     };
     expect(texts.length, greaterThan(_sessions.length - 3));
+  });
+
+  test('the range is put into words', () {
+    expect(
+      <int, String>{
+        for (final int percent in <int>[
+          39, 40, 59, 60, 69, 70, 79, 80, 89, 90, 109, 110, 149, 150, //
+        ])
+          percent: shareInWords(percent),
+      },
+      <int, String>{
+        39: "less than half of the guide's range",
+        40: "about half of the guide's range",
+        59: "about half of the guide's range",
+        60: "about two thirds of the guide's range",
+        69: "about two thirds of the guide's range",
+        70: "about three quarters of the guide's range",
+        79: "about three quarters of the guide's range",
+        80: "most of the guide's range",
+        89: "most of the guide's range",
+        90: 'about the same range as the guide',
+        109: 'about the same range as the guide',
+        110: "a little more than the guide's range",
+        149: "a little more than the guide's range",
+        150: "much more than the guide's range",
+      },
+    );
+    expect(
+      rangeSentence(armRaise, percent: 51, repetitions: 1),
+      "Your repetition covered about half of the guide's range.",
+    );
+    expect(
+      rangeSentence(armRaise, percent: 51, repetitions: 2),
+      "Your arm raises covered about half of the guide's range.",
+    );
+  });
+
+  test('the pace is compared in one sentence', () {
+    String pace(double seconds) =>
+        paceSentence(seconds: seconds, guideSeconds: 5);
+    expect(pace(3.9), "Your pace was faster than the guide's.");
+    expect(pace(4), "Your pace was similar to the guide's.");
+    expect(pace(6.25), "Your pace was similar to the guide's.");
+    expect(pace(6.3), "Your pace was slower than the guide's.");
+  });
+
+  test('one, two, and many repetitions have their own sentences', () {
+    SessionReport of(int count) =>
+        _report(armRaises(_good.take(count).toList()), armRaise);
+    String timing(SessionReport report) => report.sections
+        .firstWhere((ReportSection s) => s.kind == ReportSectionKind.timing)
+        .text;
+
+    final SessionReport one = of(1);
+    expect(one.overview.text, matches(r'^You completed 1 repetition in \d+ '));
+    expect(
+      one.confidenceReason,
+      'This report is based on one repetition, so the comparison is limited.',
+    );
+    expect(timing(one), contains('. Your repetition took about 4.8 seconds. '));
+
+    final SessionReport two = of(2);
+    expect(two.overview.text, matches(r'^You completed 2 arm raises in \d+ '));
+    expect(
+      two.confidenceReason,
+      'This report is based on 2 repetitions, so the comparison is limited.',
+    );
+    expect(
+      timing(two),
+      contains('. Your typical repetition took about 4.8 seconds. '),
+    );
+    expect(two.plainText, isNot(contains('throughout')));
+
+    final SessionReport many = of(5);
+    expect(many.confidenceReason, 'You were clearly in view.');
+    expect(
+      many.plainText,
+      contains('Your range of motion stayed about the same throughout.'),
+    );
+
+    // Nothing was counted.
+    final SessionReport none =
+        _report(_sessions['too small']!.$1, _sessions['too small']!.$2);
+    expect(
+      none.headline,
+      "Motion Coach couldn't count any completed repetitions",
+    );
+    expect(
+      none.overview.text,
+      "The camera could see you, but Motion Coach couldn't count any completed "
+      'arm raises. Some movements were too small for the camera to count.',
+    );
+  });
+
+  test('a fading session says so before its numbers', () {
+    final ReportSection sequence = _report(armRaises(_mediocre), armRaise)
+        .sections
+        .firstWhere((ReportSection s) => s.kind == ReportSectionKind.sequence);
+    expect(sequence.title, 'Consistency');
+    final Map<String, num> values = sequence.evidence;
+    expect(
+      sequence.text,
+      'Your range of motion got smaller toward the end. It went from an '
+      "average of ${values['first_percent']}% of the guide's range in the "
+      'first 2 repetitions to ${values['last_percent']}% in the last 2.',
+    );
+  });
+
+  group('a report of an earlier version', () {
+    test('is read in the words of this one', () {
+      for (final (String stored, String shown) in const <(String, String)>[
+        (
+          'Smaller range than the reference.',
+          'Smaller range of motion than the guide.'
+        ),
+        (
+          'Slightly smaller range than the reference.',
+          'Slightly smaller range of motion than the guide.'
+        ),
+        (
+          'Range and pace similar to the reference.',
+          'Range and pace similar to the guide.'
+        ),
+        ('Faster than the reference.', 'Faster than the guide.'),
+        (
+          'Elbows more bent than in the reference.',
+          "Elbows more bent than the guide's."
+        ),
+        (
+          'The knee of the lifted leg was bent.',
+          'The knee of the lifted leg was bent.'
+        ),
+      ]) {
+        expect(
+          ReportRepetition.fromJson(<String, Object?>{
+            'index': 1,
+            'start_ms': 0,
+            'peak_ms': 1,
+            'end_ms': 2,
+            'side': 'both',
+            'range_ratio': 1,
+            'left_deg': null,
+            'right_deg': null,
+            'duration_s': 2,
+            'tempo_ratio': 1,
+            'note': stored,
+            'is_best': false,
+            'needs_attention': false,
+          }).note,
+          shown,
+        );
+      }
+      final ReportSection section = ReportSection.fromJson(<String, Object?>{
+        'kind': 'form',
+        'title': 'First to last repetition',
+        'text': 'Your elbow position was similar to that in the reference '
+            'video, and your upper body did not lean noticeably to either '
+            'side. Your left elbow was about 30 degrees more bent than in the '
+            'reference movement in every repetition. In this session, your '
+            'range of motion decreased from an average of 90% of the reference '
+            'in the first 2 repetitions to 60% in the last 2.',
+        'evidence': <String, Object?>{},
+      });
+      expect(section.title, 'Consistency');
+      expect(
+        section.text,
+        "Your elbow position was similar to the guide's, and your upper body "
+        'did not lean noticeably to either side. Your left elbow was about 30 '
+        "degrees more bent than the guide's in every repetition. In this "
+        'session, your range of motion decreased from an average of 90% of '
+        "the guide's range in the first 2 repetitions to 60% in the last 2.",
+      );
+    });
+
+    test('keeps what was measured apart from what to try', () {
+      ReportFocus read(String suggestion) => ReportFocus.fromJson(
+            <String, Object?>{
+              'code': 'pace',
+              'title': 'Pace',
+              'suggestion': suggestion,
+              'evidence': <String, Object?>{},
+            },
+          );
+      final ReportFocus pace = read(
+        'A typical repetition took about 2.7 seconds, faster than the 5.3 '
+        'seconds in the reference video. Try raising and lowering your arms '
+        'at a slower, steadier pace.',
+      );
+      expect(
+        pace.tip,
+        'Try raising and lowering your arms at a slower, steadier pace.',
+      );
+      expect(pace.observation, startsWith('A typical repetition took'));
+      expect(pace.observation, endsWith('seconds in the guide.'));
+    });
   });
 }
