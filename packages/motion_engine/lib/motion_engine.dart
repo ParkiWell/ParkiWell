@@ -20,4 +20,5 @@ export 'src/repetition_counter.dart';
 export 'src/routine_session.dart';
 export 'src/scoring.dart';
 export 'src/session_report.dart';
+export 'src/session_report_builder.dart';
 export 'src/tracking_quality.dart';

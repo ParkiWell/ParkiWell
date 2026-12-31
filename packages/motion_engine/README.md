@@ -34,7 +34,8 @@ whether the movement was the coached exercise.
 | `phase_timing.dart` | Times the outward, hold, and return phases, and measures hesitation |
 | `scoring.dart` | Converts measurements to scores from 0 to 100 |
 | `tracking_quality.dart` | Coverage, frame rate, and jumps of a recording |
-| `comparison.dart`, `session_report.dart` | Session comparison and its written report |
+| `comparison.dart` | Compares a session with the reference |
+| `session_report.dart`, `session_report_builder.dart` | The written report, and the sentences that go into it |
 | `live_exercise_coach.dart`, `exercise_prompter.dart` | Live coaching for one exercise, and when the coach says something |
 | `routine_session.dart` | Live coaching for a routine |
 
