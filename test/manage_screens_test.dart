@@ -566,6 +566,9 @@ void main() {
       tester,
     ) async {
       addMedication('a', 'Levodopa', times: '00:00');
+      // Proves that the dose of yesterday was already on the schedule. The dose
+      // of today is still due in the first minutes of the day.
+      addRecord('w', on(8, 0), takenAt: on(8, 0));
       addRecord('x', on(3, 0), takenAt: on(3, 0));
       addRecord('y', on(2, 0));
       await pumpScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
