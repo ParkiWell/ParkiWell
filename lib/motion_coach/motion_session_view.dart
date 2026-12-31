@@ -331,8 +331,10 @@ class MotionSessionView extends StatelessWidget {
 
   String get _startLabel => _continues ? 'Continue' : 'Start';
 
-  /// The repetitions from before a break, such as "2 of 5 repetitions".
-  String? get _progress => controller.completedRepetitions > 0
+  /// The repetitions from before a break in this exercise, such as "2 of 5
+  /// repetitions". Until an exercise has started, the controller holds the count
+  /// of the one before it.
+  String? get _progress => _continues && controller.completedRepetitions > 0
       ? countOf(controller.completedRepetitions, controller.targetRepetitions)
       : null;
 

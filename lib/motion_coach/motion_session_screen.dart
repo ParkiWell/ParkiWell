@@ -216,11 +216,13 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
           (_currentStage == MotionSessionStage.ready ||
               _currentStage == MotionSessionStage.resting),
     );
+    // Nothing is measured behind a question, so nobody can be seen there.
     _absence.isAlone =
         _camera.isOn &&
         (_currentStage == MotionSessionStage.placing ||
             _currentStage == MotionSessionStage.resting) &&
-        _controller.framingStatus == MotionFramingStatus.lookingForPerson;
+        (_isAsking ||
+            _controller.framingStatus == MotionFramingStatus.lookingForPerson);
   }
 
   /// Changes whenever the camera is opened or turned off, so work that

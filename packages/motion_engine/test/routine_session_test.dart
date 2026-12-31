@@ -42,6 +42,9 @@ List<PoseFrame> later(List<PoseFrame> frames, int ms) => <PoseFrame>[
 Map<String, Object?> stepOf(Map<String, Object?> evaluation, int index) =>
     (evaluation['steps']! as List<Object?>)[index]! as Map<String, Object?>;
 
+void _interrupt(RoutineSession session) => session.interrupt();
+void _hide(RoutineSession session) => session.addHiddenFrame();
+
 void main() {
   test('an evaluation in between leaves the session unchanged', () {
     final List<PoseFrame> raises = perform(armRaise, const Person());
@@ -123,7 +126,7 @@ void main() {
     /// A repetition every five seconds up to [untilS], and then a rest.
     List<PoseFrame> moving(double untilS) => move(
           armRaise,
-          seconds: 200,
+          seconds: 300,
           person: const Person(framesPerSecond: 10),
           height: (double s) {
             final double height =
@@ -132,14 +135,26 @@ void main() {
           },
         );
 
-    (int, String, List<int>) run(List<PoseFrame> frames) {
+    /// Runs [frames] with a break before every second in [breaks].
+    (int, String, List<int>) run(
+      List<PoseFrame> frames, {
+      Iterable<int> breaks = const <int>[],
+      void Function(RoutineSession) stop = _interrupt,
+    }) {
       final RoutineSession session = sessionOf(
         <(String, int)>[(armRaise, 99)],
         limitS: 60,
         longestStepS: 120,
       )..start(-1);
       final List<int> announced = <int>[];
+      final List<int> left = breaks.toList();
       for (final PoseFrame frame in frames) {
+        if (left.isNotEmpty && frame.timestampMs >= 1000 * left.first) {
+          left.removeAt(0);
+          stop(session);
+          expect(session.isEndingAt(frame.timestampMs), isFalse);
+          announced.clear();
+        }
         session.addFrame(frame);
         if (session.phase == RoutineSessionPhase.complete) {
           return (
@@ -167,6 +182,34 @@ void main() {
       expect(endS, inInclusiveRange(120, 126));
       // Nobody can go on from here, so the end is announced to them as well.
       expect(announced.first, inInclusiveRange(105, 106));
+    });
+
+    for (final (String name, void Function(RoutineSession) stop)
+        in const <(String, void Function(RoutineSession))>[
+      ('a break', _interrupt),
+      ('a time out of view', _hide),
+    ]) {
+      test('begins again for a person who is still after $name', () {
+        final (int endS, _, List<int> announced) =
+            run(moving(30), breaks: <int>[60], stop: stop);
+        expect(announced.first, inInclusiveRange(79, 81));
+        expect(endS, inInclusiveRange(94, 96));
+      });
+
+      test('leaves the whole announcement after $name near the end', () {
+        final (int endS, _, List<int> announced) =
+            run(moving(118), breaks: <int>[119], stop: stop);
+        expect(announced.first, 119);
+        expect(endS, inInclusiveRange(134, 135));
+      });
+    }
+
+    test('ends however many breaks there are', () {
+      final (int endS, _, _) = run(
+        moving(300),
+        breaks: <int>[for (int s = 5; s < 300; s += 5) s],
+      );
+      expect(endS, inInclusiveRange(240, 246));
     });
   });
 }

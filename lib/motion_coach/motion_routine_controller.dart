@@ -361,7 +361,7 @@ class MotionRoutineController extends ChangeNotifier {
   /// Drops the movement under way. The kept samples continue as a held recording
   /// does, so the report learns from [breaks] where this happened.
   void _interrupt() {
-    _session?.currentCoach.interruptTracking();
+    _session?.interrupt();
     _stoppedAfterMs ??= _samples.lastOrNull?.detection.timestampMs;
   }
 
@@ -464,7 +464,7 @@ class MotionRoutineController extends ChangeNotifier {
     final RoutineSession session = _session!;
     if (_framing.missingMs > MotionFramingTracker.bridgedMs &&
         !(_startsAnyway && sample.detection.hasCompletePose)) {
-      session.currentCoach.addHiddenFrame();
+      session.addHiddenFrame();
       _holdClock(sessionTimestampMs - _lastTimestampMs);
     } else {
       _lastTimestampMs = sessionTimestampMs;
@@ -510,6 +510,7 @@ class MotionRoutineController extends ChangeNotifier {
     needsPositioningHelp,
     seesHands,
     isNearTimeLimit,
+    isAtLongestEnd,
     isAway,
   );
 
