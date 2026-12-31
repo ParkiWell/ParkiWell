@@ -1,8 +1,7 @@
-/// Reviewed wording for every exercise, shared by live cues and reports.
+/// Reviewed wording for every exercise, shared by live prompts and reports.
 ///
-/// Nothing here is generated at run time. A sentence that a person can hear
-/// or read comes from this file, from the exercise specification, or from the
-/// fixed templates in the report builder.
+/// Nothing here is generated at run time. The app builds its live prompts from
+/// these words, and the report builder puts them into fixed templates.
 library;
 
 final class ExerciseWording {

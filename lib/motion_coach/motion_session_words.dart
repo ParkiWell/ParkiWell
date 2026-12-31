@@ -104,14 +104,14 @@ const Map<String, String> _bothWays = <String, String>{
   'supported_shallow_knee_bend': 'Bend and straighten your knees',
 };
 
-/// What the coach says for [kind] during [exercise].
+/// What the coach says for [kind] during [exercise]. For praise, see
+/// [praiseFor].
 ///
 /// Whatever asks for more effort is optional, and the same sentence says so.
 String promptFor(ExerciseCueKind kind, MotionExerciseDefinition exercise) {
   final ExerciseSpec spec = exercise.engineSpec;
   return switch (kind) {
-    ExerciseCueKind.amplitude ||
-    ExerciseCueKind.tooSmall => spec.cues.amplitude,
+    ExerciseCueKind.amplitude || ExerciseCueKind.tooSmall => spec.amplitudeCue,
     ExerciseCueKind.slowerPace => 'Move a little slower, if comfortable.',
     ExerciseCueKind.smoothness =>
       'Try one smooth, easy movement, if comfortable.',
@@ -136,7 +136,11 @@ String promptFor(ExerciseCueKind kind, MotionExerciseDefinition exercise) {
       exercise.exerciseId,
     ).expectedCue,
     ExerciseCueKind.readyToStart => SessionLines.startGently,
-    ExerciseCueKind.positive => spec.cues.positive,
+    ExerciseCueKind.positive => throw ArgumentError.value(
+      kind,
+      'kind',
+      'praise has its own words, see praiseFor',
+    ),
   };
 }
 
@@ -166,20 +170,13 @@ Iterable<ExerciseCueKind> promptsOf(MotionExerciseDefinition exercise) {
   ];
 }
 
-/// What to say when a repetition followed a suggestion, or null. Every
-/// repetition has its number, so praise without a suggestion before it would
-/// only be one more sentence to follow.
-String? praiseFor(ExercisePraise? praise) => switch (praise) {
+/// What to say when a repetition followed a suggestion.
+String praiseFor(ExercisePraise praise) => switch (praise) {
   ExercisePraise.largerRange => 'You moved a little farther that time.',
   ExercisePraise.slowerPace => 'You took that one a little slower.',
   ExercisePraise.smoother => 'That one was smoother.',
   ExercisePraise.upright => 'Your upper body stayed upright.',
   ExercisePraise.straighterArms => 'Your arms were straighter this time.',
-  ExercisePraise.counted ||
-  ExercisePraise.ownPace ||
-  ExercisePraise.largestRange ||
-  ExercisePraise.guideRange ||
-  null => null,
 };
 
 /// The change of position before [next], or null when the person can stay.

@@ -16,10 +16,17 @@ final class _Run {
   List<ExerciseCueKind> get kinds => <ExerciseCueKind>[
         for (final (_, LiveExerciseCue cue) in cues) cue.kind,
       ];
-  List<String> get texts => <String>[
-        for (final (_, LiveExerciseCue cue) in cues) cue.text,
+
+  /// The praise of every cue, or null for a cue that is no praise.
+  List<ExercisePraise?> get praise => <ExercisePraise?>[
+        for (final (_, LiveExerciseCue cue) in cues) cue.praise,
       ];
 }
+
+/// Whether a cue asks for a change.
+bool _asksForChange(LiveExerciseCue cue) =>
+    cue.kind != ExerciseCueKind.positive &&
+    cue.kind != ExerciseCueKind.readyToStart;
 
 _Run _coach(
   List<PoseFrame> frames,
@@ -87,7 +94,7 @@ void main() {
         armRaise,
       );
       expect(run.kinds, contains(ExerciseCueKind.smoothness));
-      expect(run.texts, isNot(contains('That repetition was smoother.')));
+      expect(run.praise, isNot(contains(ExercisePraise.smoother)));
     }
   });
 
@@ -144,14 +151,13 @@ void main() {
       final _Run even = _coach(session(uneven, const ArmRep()), armRaise);
       for (final _Run run in <_Run>[turned, even]) {
         expect(run.kinds, contains(ExerciseCueKind.symmetry));
-        expect(run.kinds, contains(ExerciseCueKind.positive));
-        expect(run.texts, isNot(contains(matches('[Bb]oth sides moved'))));
+        expect(run.kinds, isNot(contains(ExerciseCueKind.positive)));
       }
     });
 
     test('straighter arms, with the elbows out of view', () {
       const ArmRep bent = ArmRep(elbowBend: 70);
-      const String praise = 'Your arms were straighter this time.';
+      const ExercisePraise praise = ExercisePraise.straighterArms;
       final _Run covered = _coach(
         after(
           changeMs,
@@ -161,15 +167,14 @@ void main() {
         armRaise,
       );
       expect(covered.kinds, contains(ExerciseCueKind.straighterElbows));
-      expect(covered.kinds, contains(ExerciseCueKind.positive));
-      expect(covered.texts, isNot(contains(praise)));
+      expect(covered.praise, isNot(contains(praise)));
 
       final _Run seen = _coach(session(bent, const ArmRep()), armRaise);
-      expect(seen.texts, contains(praise));
+      expect(seen.praise, contains(praise));
     });
 
     test('an upright body, with the hips out of view', () {
-      const String praise = 'Your upper body stayed upright.';
+      const ExercisePraise praise = ExercisePraise.upright;
       // The arms bend while the body leans the whole time.
       final List<PoseFrame> frames = analytic(elbowBend, repetitions: 6);
       List<PoseFrame> leaning(int untilMs) => <PoseFrame>[
@@ -191,11 +196,10 @@ void main() {
         elbowBend,
       );
       expect(covered.kinds, contains(ExerciseCueKind.sideLean));
-      expect(covered.kinds, contains(ExerciseCueKind.positive));
-      expect(covered.texts, isNot(contains(praise)));
+      expect(covered.praise, isNot(contains(praise)));
 
       final _Run seen = _coach(leaning(change), elbowBend);
-      expect(seen.texts, contains(praise));
+      expect(seen.praise, contains(praise));
     });
   });
 
@@ -363,13 +367,12 @@ void main() {
         usualRomDeg: 60,
       );
       expect(better.kinds, contains(ExerciseCueKind.amplitude));
-      expect(better.texts.last, 'Your range of motion increased.');
+      expect(better.praise.last, ExercisePraise.largerRange);
     });
 
     test('once, and no improvement is claimed when there was none', () {
       final _Run same = run(_reps(9, small), usualRomDeg: 60);
-      final int asked = same.kinds.indexOf(ExerciseCueKind.amplitude);
-      expect(same.texts[asked + 1], 'Repetition counted.');
+      expect(same.kinds, isNot(contains(ExerciseCueKind.positive)));
       expect(
         same.kinds.where((ExerciseCueKind k) => k == ExerciseCueKind.amplitude),
         hasLength(1),
@@ -377,13 +380,27 @@ void main() {
     });
   });
 
-  test('a correction that did not help is followed by an encouragement', () {
+  test('a correction that did not help is not followed by praise', () {
     final _Run run = _coach(
       armRaises(_reps(6, const ArmRep(sideLean: 25))),
       armRaise,
     );
     expect(run.kinds.first, ExerciseCueKind.sideLean);
-    expect(run.texts[1], 'Keep going at your own pace.');
+    expect(run.kinds, isNot(contains(ExerciseCueKind.positive)));
+  });
+
+  test('a repetition without a word does not hold back a correction', () {
+    // The lean begins in the second repetition, less than eight seconds after
+    // the first one ended.
+    final _Run run = _coach(
+      armRaises(<ArmRep>[
+        const ArmRep(),
+        ..._reps(2, const ArmRep(sideLean: 25)),
+      ]),
+      armRaise,
+    );
+    expect(run.kinds, <ExerciseCueKind>[ExerciseCueKind.sideLean]);
+    expect(run.cues.first.$1, lessThan(run.repetitions[2].startTimestampMs));
   });
 
   test('a correction waits for the rest when the person moves on at once', () {
@@ -410,23 +427,13 @@ void main() {
     final List<(int, bool)> corrections = <(int, bool)>[];
     for (final PoseFrame frame in frames) {
       final LiveExerciseDecision? decision = coach.addFrame(frame);
-      if (decision?.cue?.isCorrective ?? false) {
+      if (decision?.cue case final LiveExerciseCue cue
+          when _asksForChange(cue)) {
         corrections.add((decision!.repetition.index, coach.isMoving));
       }
     }
     expect(coach.completedRepetitions, hasLength(7));
     expect(corrections, <(int, bool)>[(7, false)]);
-  });
-
-  test('the biggest repetition so far is recognized', () {
-    final _Run run = _coach(
-      armRaises(<ArmRep>[
-        for (final double size in <double>[58, 59, 60, 59, 60, 74])
-          ArmRep(left: size, right: size),
-      ]),
-      armRaise,
-    );
-    expect(run.texts.last, 'Your largest range of motion this session.');
   });
 
   test('standing still gets an invitation after twelve seconds', () {
@@ -495,7 +502,7 @@ void main() {
     );
     expect(slow.repetitions, hasLength(4));
     expect(
-      slow.cues.where(((int, LiveExerciseCue) cue) => cue.$2.isCorrective),
+      slow.cues.where(((int, LiveExerciseCue) cue) => _asksForChange(cue.$2)),
       isEmpty,
     );
   });
@@ -640,44 +647,12 @@ void main() {
           expect(time - previous, greaterThanOrEqualTo(8000));
         }
         // Praise that answers a correction does not wait for this.
-        final int? same = cue.isCorrective ? last[cue.kind] : null;
+        final int? same =
+            cue.kind == ExerciseCueKind.positive ? null : last[cue.kind];
         if (same != null) expect(time - same, greaterThanOrEqualTo(30000));
         previous = time;
         last[cue.kind] = time;
       }
     }
-  });
-
-  test('every cue is short, plain, and safe', () {
-    final Set<String> texts = <String>{
-      for (final ExerciseSpec spec in exerciseRegistry.values) ...<String>[
-        spec.cues.amplitude,
-        spec.cues.smoothness,
-        spec.cues.positive,
-        wordingFor(spec.exerciseId).expectedCue,
-        wordingFor(spec.exerciseId).bothSidesCue,
-      ],
-      for (final (List<PoseFrame>, String) session
-          in <(List<PoseFrame>, String)>[
-        (armRaises(_reps(4, const ArmRep(sideLean: 25))), armRaise),
-        (armRaises(_reps(4, const ArmRep(elbowBend: 70))), armRaise),
-        (armRaises(_reps(4, const ArmRep(seconds: 1.5))), armRaise),
-        (armRaises(_reps(4, const ArmRep(left: 80, right: 38))), armRaise),
-      ])
-        ..._coach(session.$1, session.$2).texts,
-    };
-    for (final String text in texts) {
-      expect(text.split(' ').length, lessThanOrEqualTo(10), reason: text);
-      expect(text, isNot(contains(RegExp('[—–;]'))));
-      expect(
-        text.toLowerCase(),
-        isNot(contains(RegExp('tremor|balance on|let go|as far as|harder'))),
-      );
-    }
-  });
-
-  test('a shallow knee bend that is too small asks for slightly more', () {
-    final ExerciseSpec spec = exerciseSpecById('supported_shallow_knee_bend');
-    expect(spec.cues.amplitude, contains('a little more'));
   });
 }

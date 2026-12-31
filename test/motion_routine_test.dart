@@ -614,7 +614,7 @@ void main() {
         return said;
       }
 
-      final String more = seatedArmRaiseExercise.engineSpec.cues.amplitude;
+      final String more = seatedArmRaiseExercise.engineSpec.amplitudeCue;
       expect(suggestions(usual: 80), contains(more));
       expect(suggestions(usual: 45), isNot(contains(more)));
       expect(suggestions(), isNot(contains(more)));

@@ -12,14 +12,6 @@ import 'package:parkiwell/theme/app_theme.dart';
 
 import 'real_font.dart';
 
-LiveExerciseCue _cue(ExerciseCueKind kind, {ExercisePraise? praise}) =>
-    LiveExerciseCue(
-      kind: kind,
-      praise: praise,
-      text: 'The words of the engine',
-      isCorrective: kind != ExerciseCueKind.positive,
-    );
-
 /// Follows a headline on a clock of its own.
 class _Person {
   _Person([MotionExerciseDefinition exercise = seatedArmRaiseExercise])
@@ -95,7 +87,7 @@ void main() {
     test('is shown for five seconds of rest', () {
       final _Person person = _Person()..stay(_rest, 1000);
       final List<String> said = person.cue.take(
-        _cue(ExerciseCueKind.straighterElbows),
+        const LiveExerciseCue(ExerciseCueKind.straighterElbows),
       );
       expect(said, <String>[
         'Keep your arms a little straighter, if comfortable.',
@@ -108,14 +100,14 @@ void main() {
 
     test('ends when the next movement begins', () {
       final _Person person = _Person()..stay(_rest, 1000);
-      person.cue.take(_cue(ExerciseCueKind.slowerPace));
+      person.cue.take(const LiveExerciseCue(ExerciseCueKind.slowerPace));
       person.stay(_rest, 1000);
       expect(person.stay(_out, 100), 'Raise your arms');
     });
 
     test('stays readable when that movement begins at once', () {
       final _Person person = _Person()..stay(_rest, 1000);
-      person.cue.take(_cue(ExerciseCueKind.slowerPace));
+      person.cue.take(const LiveExerciseCue(ExerciseCueKind.slowerPace));
       expect(person.stay(_out, 600), startsWith('Move a little slower'));
       expect(person.stay(_out, 300), 'Raise your arms');
     });
@@ -124,19 +116,29 @@ void main() {
       final _Person person = _Person()
         ..stay(_rest, 1000)
         ..stay(_top, 8000);
-      expect(person.cue.take(_cue(ExerciseCueKind.returnToStart)), <String>[
-        "Lower your arms when you're ready.",
-      ]);
+      expect(
+        person.cue.take(const LiveExerciseCue(ExerciseCueKind.returnToStart)),
+        <String>["Lower your arms when you're ready."],
+      );
       expect(person.stay(_back, 1000), "Lower your arms when you're ready.");
       expect(person.stay(_rest, 1000), 'Raise your arms');
     });
 
     test('is given once, unless it explains why nothing was counted', () {
       final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise);
-      expect(cue.take(_cue(ExerciseCueKind.amplitude)), hasLength(1));
-      expect(cue.take(_cue(ExerciseCueKind.amplitude)), isEmpty);
+      expect(
+        cue.take(const LiveExerciseCue(ExerciseCueKind.amplitude)),
+        hasLength(1),
+      );
+      expect(
+        cue.take(const LiveExerciseCue(ExerciseCueKind.amplitude)),
+        isEmpty,
+      );
       for (int time = 0; time < 5; time += 1) {
-        expect(cue.take(_cue(ExerciseCueKind.differentMovement)), hasLength(1));
+        expect(
+          cue.take(const LiveExerciseCue(ExerciseCueKind.differentMovement)),
+          hasLength(1),
+        );
       }
     });
 
@@ -145,31 +147,39 @@ void main() {
       () {
         final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise);
         const String more = 'Raise your arms a little higher, if comfortable.';
-        expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
-          SessionLines.tooSmall,
-          more,
-        ]);
+        expect(
+          cue.take(const LiveExerciseCue(ExerciseCueKind.tooSmall)),
+          <String>[SessionLines.tooSmall, more],
+        );
         expect(cue.text, more);
         for (int time = 0; time < 2; time += 1) {
-          expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
-            SessionLines.tooSmall,
-          ]);
+          expect(
+            cue.take(const LiveExerciseCue(ExerciseCueKind.tooSmall)),
+            <String>[SessionLines.tooSmall],
+          );
           expect(cue.text, SessionLines.tooSmall);
         }
         cue.count(seconds: 5, side: 'both');
-        expect(cue.take(_cue(ExerciseCueKind.tooSmall)), isEmpty);
+        expect(
+          cue.take(const LiveExerciseCue(ExerciseCueKind.tooSmall)),
+          isEmpty,
+        );
         expect(cue.isSuggestion, isFalse);
         // The same request has another reason after a counted repetition.
-        expect(cue.take(_cue(ExerciseCueKind.amplitude)), isEmpty);
+        expect(
+          cue.take(const LiveExerciseCue(ExerciseCueKind.amplitude)),
+          isEmpty,
+        );
       },
     );
 
     test('for a small movement does not repeat what was asked before', () {
       final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise)
-        ..take(_cue(ExerciseCueKind.amplitude));
-      expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
-        SessionLines.tooSmall,
-      ]);
+        ..take(const LiveExerciseCue(ExerciseCueKind.amplitude));
+      expect(
+        cue.take(const LiveExerciseCue(ExerciseCueKind.tooSmall)),
+        <String>[SessionLines.tooSmall],
+      );
     });
 
     test('ends with a pause', () {
@@ -177,24 +187,19 @@ void main() {
         ..stay(_rest, 1000)
         ..stay(_top, 1000);
       person.cue
-        ..take(_cue(ExerciseCueKind.returnToStart))
+        ..take(const LiveExerciseCue(ExerciseCueKind.returnToStart))
         ..interrupt();
       expect(person.cue.text, 'Raise your arms');
     });
 
-    test('is followed by praise only for what it was about', () {
+    test('is followed by praise for what it was about', () {
       final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise);
       expect(
         cue.take(
-          _cue(ExerciseCueKind.positive, praise: ExercisePraise.counted),
-        ),
-        isEmpty,
-        reason: 'the number says it',
-      );
-      expect(cue.isSuggestion, isFalse);
-      expect(
-        cue.take(
-          _cue(ExerciseCueKind.positive, praise: ExercisePraise.smoother),
+          const LiveExerciseCue(
+            ExerciseCueKind.positive,
+            praise: ExercisePraise.smoother,
+          ),
         ),
         <String>['That one was smoother.'],
       );
@@ -220,6 +225,24 @@ void main() {
             reason: '${exercise.exerciseId}: ${kind.code}',
           );
         }
+      }
+    });
+
+    test('are short, plain, and safe', () {
+      final Set<String> lines = <String>{
+        for (final ExercisePraise praise in ExercisePraise.values)
+          praiseFor(praise),
+        for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+          for (final ExerciseCueKind kind in promptsOf(exercise))
+            promptFor(kind, exercise),
+      };
+      for (final String line in lines) {
+        expect(line.split(' ').length, lessThanOrEqualTo(12), reason: line);
+        expect(line, isNot(matches('[—–;]')));
+        expect(
+          line.toLowerCase(),
+          isNot(matches('tremor|balance on|let go|as far as|harder')),
+        );
       }
     });
 

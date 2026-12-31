@@ -3,23 +3,11 @@ import 'dart:math' as math;
 import 'detected_movement.dart';
 import 'exercise_cue.dart';
 import 'exercise_specs.dart';
-import 'exercise_wording.dart';
 import 'live_exercise_coach.dart';
 import 'live_motion.dart';
 import 'movement_form.dart';
 import 'reference_motion.dart';
 import 'scoring.dart';
-
-const Map<ExercisePraise, String> _praiseTexts = <ExercisePraise, String>{
-  ExercisePraise.ownPace: 'Keep going at your own pace.',
-  ExercisePraise.largerRange: 'Your range of motion increased.',
-  ExercisePraise.slowerPace: 'Your pace was slower this time.',
-  ExercisePraise.smoother: 'That repetition was smoother.',
-  ExercisePraise.upright: 'Your upper body stayed upright.',
-  ExercisePraise.straighterArms: 'Your arms were straighter this time.',
-  ExercisePraise.largestRange: 'Your largest range of motion this session.',
-  ExercisePraise.guideRange: "You reached the guide's full range.",
-};
 
 /// Time between two prompts, and between two prompts of the same kind.
 const int _anyPromptMs = 8000;
@@ -69,7 +57,6 @@ final class ExercisePrompter {
   LiveExerciseRepetition? _correctedRepetition;
   ExerciseCueKind? _pendingCorrection;
   bool _owesPraise = false;
-  bool _praisedGuideRange = false;
   int _smallInARow = 0;
   int _differentInARow = 0;
   int? _quietSinceMs;
@@ -92,14 +79,7 @@ final class ExercisePrompter {
     _mentionedReturn = false;
     if (!motion.isTracking) return null;
     if (now - (_quietSinceMs ??= now) < _idleMs) return null;
-    return _give(
-      const LiveExerciseCue(
-        kind: ExerciseCueKind.readyToStart,
-        text: "Start gently when you're ready.",
-        isCorrective: false,
-      ),
-      now,
-    );
+    return _give(ExerciseCueKind.readyToStart, now);
   }
 
   LiveExerciseCue? _mentionReturn(int now, LiveMotionState motion) {
@@ -112,14 +92,7 @@ final class ExercisePrompter {
         now - since < math.max(_heldMs, 3000 * reference.tempoS)) {
       return null;
     }
-    final LiveExerciseCue? cue = _give(
-      const LiveExerciseCue(
-        kind: ExerciseCueKind.returnToStart,
-        text: "When you're ready, return to the starting position.",
-        isCorrective: true,
-      ),
-      now,
-    );
+    final LiveExerciseCue? cue = _give(ExerciseCueKind.returnToStart, now);
     _mentionedReturn = cue != null;
     return cue;
   }
@@ -131,10 +104,7 @@ final class ExercisePrompter {
       case MovementOutcome.tooSmall:
         _smallInARow += 1;
         if (_smallInARow < 2) return null;
-        final LiveExerciseCue? cue = _give(
-          _correction(ExerciseCueKind.tooSmall, spec.cues.amplitude),
-          now,
-        );
+        final LiveExerciseCue? cue = _give(ExerciseCueKind.tooSmall, now);
         if (cue != null) _smallInARow = 0;
         return cue;
       case MovementOutcome.different:
@@ -143,13 +113,7 @@ final class ExercisePrompter {
         return _differentInARow >= 2 ||
                 (movement.verdict.nearestSimilarity ?? 0) >=
                     _recognizedSimilarity
-            ? _give(
-                _correction(
-                  ExerciseCueKind.differentMovement,
-                  wordingFor(spec.exerciseId).expectedCue,
-                ),
-                now,
-              )
+            ? _give(ExerciseCueKind.differentMovement, now)
             : null;
       case MovementOutcome.counted ||
             MovementOutcome.tooBrief ||
@@ -173,111 +137,106 @@ final class ExercisePrompter {
     _quietSinceMs = now;
     _smallInARow = 0;
     _differentInARow = 0;
-    if (!repetition.isMeasured) return _praise(ExercisePraise.counted, now);
-    final LiveExerciseCue? correction =
+    if (!repetition.isMeasured) return _answer(null, now);
+    final ExerciseCueKind? correction =
         _correctionFor(repetition, measured, earlier);
     if (correction == null) {
-      return _praise(_praiseFor(repetition, measured, earlier), now);
+      return _answer(_improvementIn(repetition, measured), now);
     }
     final int? last = _lastCorrection;
     final bool isSpaced = last == null ||
         repetition.index - last >= _repetitionsBetweenCorrections;
     if (_owesPraise) {
-      // The movement did not earn praise. After a few more tries, a neutral
-      // encouragement ends the silence without claiming an improvement.
-      return isSpaced ? _praise(ExercisePraise.ownPace, now) : null;
+      // The correction has not helped. It stays open for a few more tries, and
+      // then another one can follow.
+      return isSpaced ? _answer(null, now, hasHelped: false) : null;
     }
     if (!isSpaced || isMovingOn) return null;
     final LiveExerciseCue? given = _give(correction, now);
     if (given != null) {
       _owesPraise = true;
       _lastCorrection = repetition.index;
-      _pendingCorrection = given.kind;
+      _pendingCorrection = correction;
       _correctedRepetition = repetition;
     }
     return given;
   }
 
-  static LiveExerciseCue _correction(ExerciseCueKind kind, String text) =>
-      LiveExerciseCue(kind: kind, text: text, isCorrective: true);
-
-  /// Returns [cue] when enough time has passed since the last one.
+  /// Whether a prompt of this [kind] can follow the ones before it by now.
   ///
-  /// The praise that follows a correction does not wait for the time between two
-  /// prompts of its kind.
-  LiveExerciseCue? _give(LiveExerciseCue cue, int now) {
+  /// The answer to a correction does not wait for the time between two prompts
+  /// of its kind.
+  bool _isDue(ExerciseCueKind kind, int now) {
     final int? last = _lastGivenMs;
-    final int? same = _givenMs[cue.kind];
-    final bool isAnswer = _owesPraise && cue.kind == ExerciseCueKind.positive;
-    if ((last != null && now - last < _anyPromptMs) ||
-        (same != null && !isAnswer && now - same < _samePromptMs)) {
-      return null;
-    }
-    _lastGivenMs = _givenMs[cue.kind] = _quietSinceMs = now;
-    return cue;
+    final int? same = _givenMs[kind];
+    final bool isAnswer = _owesPraise && kind == ExerciseCueKind.positive;
+    return (last == null || now - last >= _anyPromptMs) &&
+        (same == null || isAnswer || now - same >= _samePromptMs);
   }
 
-  LiveExerciseCue? _praise(ExercisePraise praise, int now) {
-    final LiveExerciseCue? cue = _give(
-      LiveExerciseCue(
-        kind: ExerciseCueKind.positive,
-        praise: praise,
-        text: _praiseTexts[praise] ?? spec.cues.positive,
-        isCorrective: false,
-      ),
-      now,
-    );
-    if (cue == null) return null;
+  LiveExerciseCue? _give(
+    ExerciseCueKind kind,
+    int now, {
+    ExercisePraise? praise,
+  }) {
+    if (!_isDue(kind, now)) return null;
+    _lastGivenMs = _givenMs[kind] = _quietSinceMs = now;
+    return LiveExerciseCue(kind, praise: praise);
+  }
+
+  /// Closes the last correction, with [praise] for what became better.
+  ///
+  /// Without praise the person hears nothing. The next praise then waits as
+  /// after a spoken one, and the next correction does not wait at all. When the
+  /// last one has not [hasHelped], a later improvement can still be praised.
+  LiveExerciseCue? _answer(
+    ExercisePraise? praise,
+    int now, {
+    bool hasHelped = true,
+  }) {
+    const ExerciseCueKind kind = ExerciseCueKind.positive;
+    if (!_isDue(kind, now)) return null;
+    final LiveExerciseCue? cue =
+        praise == null ? null : _give(kind, now, praise: praise);
+    _givenMs[kind] = now;
     _owesPraise = false;
-    if (praise == ExercisePraise.guideRange) _praisedGuideRange = true;
-    if (praise != ExercisePraise.ownPace) _pendingCorrection = null;
+    if (hasHelped) _pendingCorrection = null;
     return cue;
   }
 
-  /// Praise what this repetition measurably did well.
+  /// What this repetition does better than the one that was corrected.
   ///
   /// It needs no correction at this point. That alone can also mean that the
   /// camera missed the part in question, so each improvement checks that it
   /// was measured. How far each side moves is compared, and their timing is not,
   /// so no praise says that they moved together.
-  ExercisePraise _praiseFor(
+  ExercisePraise? _improvementIn(
     LiveExerciseRepetition repetition,
     MovementMeasurement measured,
-    List<LiveExerciseRepetition> earlier,
   ) {
-    if (_correctedRepetition case final LiveExerciseRepetition corrected?) {
-      final ExercisePraise? improvement = switch (_pendingCorrection) {
-        ExerciseCueKind.amplitude
-            when repetition.romDeg >= 1.1 * corrected.romDeg =>
-          ExercisePraise.largerRange,
-        ExerciseCueKind.slowerPace when repetition.tempoS > corrected.tempoS =>
-          ExercisePraise.slowerPace,
-        ExerciseCueKind.smoothness when measured.hesitation != null =>
-          ExercisePraise.smoother,
-        ExerciseCueKind.sideLean
-            when measured.checkedForm.contains(FormIssue.sideLean) =>
-          ExercisePraise.upright,
-        ExerciseCueKind.straighterElbows
-            when measured.checkedForm.contains(FormIssue.bentElbow) =>
-          ExercisePraise.straighterArms,
-        _ => null,
-      };
-      if (improvement != null) return improvement;
-    }
-    if (earlier.length >= 2 &&
-        measured.rangeRatio <= 1.5 &&
-        earlier.every((LiveExerciseRepetition other) =>
-            repetition.romDeg >= 1.05 * other.romDeg)) {
-      return ExercisePraise.largestRange;
-    }
-    return !_praisedGuideRange && repetition.score.rangeScore >= 100
-        ? ExercisePraise.guideRange
-        : ExercisePraise.counted;
+    final LiveExerciseRepetition? corrected = _correctedRepetition;
+    if (corrected == null) return null;
+    return switch (_pendingCorrection) {
+      ExerciseCueKind.amplitude
+          when repetition.romDeg >= 1.1 * corrected.romDeg =>
+        ExercisePraise.largerRange,
+      ExerciseCueKind.slowerPace when repetition.tempoS > corrected.tempoS =>
+        ExercisePraise.slowerPace,
+      ExerciseCueKind.smoothness when measured.hesitation != null =>
+        ExercisePraise.smoother,
+      ExerciseCueKind.sideLean
+          when measured.checkedForm.contains(FormIssue.sideLean) =>
+        ExercisePraise.upright,
+      ExerciseCueKind.straighterElbows
+          when measured.checkedForm.contains(FormIssue.bentElbow) =>
+        ExercisePraise.straighterArms,
+      _ => null,
+    };
   }
 
   /// The most important correction this repetition supports, or null when
   /// nothing needs one.
-  LiveExerciseCue? _correctionFor(
+  ExerciseCueKind? _correctionFor(
     LiveExerciseRepetition repetition,
     MovementMeasurement measured,
     List<LiveExerciseRepetition> earlier,
@@ -289,72 +248,46 @@ final class ExercisePrompter {
     bool isNew(ExerciseCueKind kind) => !_givenMs.containsKey(kind);
 
     if (_oneSideStayed(repetition) && isNew(ExerciseCueKind.bothSides)) {
-      return _correction(
-        ExerciseCueKind.bothSides,
-        wordingFor(spec.exerciseId).bothSidesCue,
-      );
+      return ExerciseCueKind.bothSides;
     }
     // Posture comes before size. Asking for a larger movement while the body
     // leans would encourage more leaning.
     if (sees(FormIssue.sideLean)) {
-      return _correction(
-        ExerciseCueKind.sideLean,
-        spec.posture == ExercisePosture.seated
-            ? 'Sit tall as you move.'
-            : 'Hold your support and stay tall.',
-      );
+      return ExerciseCueKind.sideLean;
     }
     if (isSettled &&
         isNew(ExerciseCueKind.amplitude) &&
         repetition.romDeg < _noticeablyLessShare * (usualRomDeg ?? 0) &&
         measured.rangeRatio < 0.9 &&
         !reference.isReachedBy(measured.topDeg)) {
-      return _correction(ExerciseCueKind.amplitude, spec.cues.amplitude);
+      return ExerciseCueKind.amplitude;
     }
     if (spec.exerciseId == 'supported_shallow_knee_bend' &&
         measured.rangeRatio > 1.5) {
-      return _correction(
-        ExerciseCueKind.smallerRange,
-        'Keep the bend small and easy.',
-      );
+      return ExerciseCueKind.smallerRange;
     }
     if (repetition.side != 'both' &&
         earlier.isNotEmpty &&
         earlier.last.side == repetition.side) {
-      return _correction(
-        ExerciseCueKind.alternation,
-        'Use your other side for the next repetition.',
-      );
+      return ExerciseCueKind.alternation;
     }
     if (sees(FormIssue.bentElbow)) {
-      return _correction(
-        ExerciseCueKind.straighterElbows,
-        'Keep your arms a little straighter, if comfortable.',
-      );
+      return ExerciseCueKind.straighterElbows;
     }
     if (sees(FormIssue.bentKnee)) {
-      return _correction(
-        ExerciseCueKind.straighterKnee,
-        'Keep the lifted leg a little straighter, if comfortable.',
-      );
+      return ExerciseCueKind.straighterKnee;
     }
     if ((score.symmetryScore ?? 100) < correctionThreshold &&
         !_oneSideStayed(repetition)) {
-      return _correction(
-        ExerciseCueKind.symmetry,
-        'Move both sides evenly, if comfortable.',
-      );
+      return ExerciseCueKind.symmetry;
     }
     // A small movement takes less time, so it is not too fast.
     if (isSettled && measured.tempoRatio < 0.5 && measured.rangeRatio >= 0.6) {
-      return _correction(
-        ExerciseCueKind.slowerPace,
-        'Move a little slower on the next repetition.',
-      );
+      return ExerciseCueKind.slowerPace;
     }
     if (measured.hesitation != null &&
         score.smoothnessScore < correctionThreshold) {
-      return _correction(ExerciseCueKind.smoothness, spec.cues.smoothness);
+      return ExerciseCueKind.smoothness;
     }
     return null;
   }
