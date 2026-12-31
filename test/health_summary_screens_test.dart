@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/record_filter.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/health_summary_screen.dart';
@@ -250,6 +251,22 @@ void main() {
       await waitForPdf(tester);
       expect(find.text('Medication doses'), findsOneWidget);
       expect(find.text('Practice'), findsNothing);
+    });
+
+    testWidgets('results that cannot be loaded are not called absent', (
+      tester,
+    ) async {
+      await pumpOnPhone(
+        tester,
+        HealthSummaryScreen(history: _LockedHistory()),
+        size: const Size(402, 3000),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        detailOf(tester, 'Motion Coach results'),
+        "Couldn't load your results. Go back and try again.",
+      );
+      expect(detailOf(tester, 'Practice'), '1 session');
     });
 
     testWidgets('another period has its own dates and counts', (tester) async {
@@ -619,4 +636,10 @@ void main() {
       });
     }
   });
+}
+
+/// Results whose key the device does not give out.
+class _LockedHistory extends MotionSessionHistory {
+  @override
+  Future<List<MotionSessionRecord>> load() async => throw StateError('locked');
 }
