@@ -93,9 +93,7 @@ void main() {
     // The agreement follows directly on the text that it is about.
     expect(
       tester.getTopLeft(find.byType(AgreementBox)).dy -
-          tester
-              .getBottomLeft(find.textContaining('Google does not receive'))
-              .dy,
+          tester.getBottomLeft(find.textContaining('to detect misuse')).dy,
       lessThan(32),
     );
     expect(find.byType(MotionSessionScreen), findsNothing);

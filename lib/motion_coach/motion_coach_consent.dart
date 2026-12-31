@@ -91,7 +91,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                   children: <Widget>[
                     const SheetTitle('Before using Motion Coach'),
                     const SizedBox(height: AppSpace.s3),
-                    Text(
+                    WholeWordText(
                       'Motion Coach gives feedback on your exercises for '
                       'general wellness. It is not a medical assessment.',
                       style: text.bodyLarge,
@@ -134,17 +134,18 @@ class _ConsentSheetState extends State<_ConsentSheet> {
                     // and all of the text has the same weight.
                     const _Fact(
                       icon: AppIcons.info,
-                      title: 'Data sent to Google',
+                      title: 'Technical data for Google',
                       main:
-                          'Google MediaPipe estimates your body position on '
-                          'your device. Google receives technical data: how '
-                          "often and how fast it runs, the app's identifier, "
-                          'and your system version. The software may also '
-                          'contact Google for updates.\n\n'
+                          'Google does not receive images, video, or body '
+                          'positions. Its software, Google MediaPipe, '
+                          'estimates your body position on your device.\n\n'
+                          'Google receives technical data about this software: '
+                          "how often and how fast it runs, the app's "
+                          'identifier, and your system version. The software '
+                          'may also contact Google for updates.\n\n'
                           'Google uses this data to measure performance and '
                           'usage, to fix, maintain, and improve its software, '
-                          'and to detect misuse. Google does not receive '
-                          'images, video, or body positions.',
+                          'and to detect misuse.',
                     ),
                     AgreementBox(
                       key: _boxKey,
@@ -221,7 +222,7 @@ class _Fact extends StatelessWidget {
                   child: Text(title, style: text.titleMedium),
                 ),
                 const SizedBox(height: AppSpace.s1),
-                Text(
+                WholeWordText(
                   main,
                   style: text.bodyMedium?.copyWith(
                     color: context.colors.textPrimary,
@@ -229,7 +230,7 @@ class _Fact extends StatelessWidget {
                 ),
                 if (more case final String more) ...<Widget>[
                   const SizedBox(height: AppSpace.s1),
-                  Text(more, style: text.bodyMedium),
+                  WholeWordText(more, style: text.bodyMedium),
                 ],
               ],
             ),
