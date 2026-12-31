@@ -38,9 +38,11 @@ import 'package:parkiwell/motion_coach/motion_report_source_sheet.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_intro_sheet.dart';
+import 'package:parkiwell/motion_coach/motion_session_notices.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/profile/care_focus_view.dart';
 import 'package:parkiwell/screens/account_screen.dart';
+import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/screens/password_reset_sheet.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/settings/account_page.dart';
@@ -325,6 +327,12 @@ void main() {
     ),
     'the review of a recording': showRecordingReview,
     'a changed password': showPasswordUpdateDialog,
+    'leaving a session': (context) => askHowToLeave(
+      context,
+      canFinish: true,
+      isRecorded: true,
+      wasPaused: false,
+    ),
   };
 
   for (final MapEntry(key: name, value: open) in {
@@ -368,6 +376,28 @@ void main() {
       expect(find.text('The page below').hitTestable(), findsOneWidget);
     });
   }
+
+  testWidgets('every stage of setup reads well', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final scale in [1.0, largestText]) {
+      await pumpOnPhone(
+        tester,
+        OnboardingFlowScreen(onComplete: () {}),
+        textScale: scale,
+        reduceMotion: true,
+      );
+      await settle(tester);
+      for (final next in ['Get started', 'Skip for now', 'Finish setup']) {
+        expect(badlyRead(tester), isEmpty, reason: 'before "$next" at $scale');
+        tester.semantics.tap(find.semantics.byLabel(next));
+        await settle(tester);
+      }
+      // Without the agreement, setup stays on its last stage.
+      expect(badlyRead(tester), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    }
+    handle.dispose();
+  });
 
   testWidgets('a video says what its play button belongs to', (tester) async {
     final handle = tester.ensureSemantics();

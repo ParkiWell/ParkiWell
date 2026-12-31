@@ -1039,6 +1039,35 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('the feed, its sheets, and the composer read well', (
+    tester,
+  ) async {
+    singleton.comments.addAll([
+      {'id': 'c1', 'user_id': 'me', 'content': 'My comment'},
+      {'id': 'c2', 'user_id': 'other', 'content': 'Their comment'},
+    ]);
+    // Tall enough for the posts to be built at the largest text.
+    await tester.binding.setSurfaceSize(const Size(402, 4000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final scale in [1.0, 3.12]) {
+      final handle = tester.ensureSemantics();
+      await pumpCommunity(tester, textScale: scale);
+      expect(badlyRead(tester), isEmpty, reason: 'the feed');
+      for (final (opener, leave) in [
+        (find.bySemanticsLabel('Search and filter'), find.byTooltip('Close')),
+        (find.text('Comment').first, find.byTooltip('Close')),
+        (find.text('Write a post'), find.byTooltip('Back')),
+      ]) {
+        await tapVisible(tester, opener);
+        expect(leave.hitTestable(), findsOneWidget);
+        expect(badlyRead(tester), isEmpty, reason: '$opener at $scale');
+        await tapVisible(tester, leave);
+      }
+      handle.dispose();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   group('with the real font', () {
     setUpAll(loadAppFont);
 
