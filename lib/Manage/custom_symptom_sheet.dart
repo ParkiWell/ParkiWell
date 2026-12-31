@@ -62,7 +62,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
       if (_store.isFull) {
         _fail(
           'You can have up to ${CustomSymptomStore.maximumCount} custom '
-          'symptoms. Remove one before you add another.',
+          'symptoms. Remove one to add another.',
         );
         return;
       }
@@ -71,7 +71,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
         await _store.add(name);
       } catch (_) {
         _isSaving = false;
-        if (mounted) _fail("Couldn't save the symptom. Try again.");
+        if (mounted) _fail("Couldn't add the symptom. Try again.");
         return;
       }
     }
@@ -114,12 +114,12 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
       isChanged: () => _name.text.trim().isNotEmpty,
       isSaving: _isSaving,
       title: 'Add this symptom?',
-      message: "This custom symptom hasn't been added.",
+      message: "If you leave now, this symptom won't be added.",
       saveLabel: 'Add symptom',
       onSave: _add,
       discardLabel: 'Discard symptom',
       child: SheetFrame(
-        title: 'Custom symptoms',
+        title: 'Add your own symptom',
         action: ModernButton(text: 'Add symptom', onPressed: _add),
         child: ListenableBuilder(
           listenable: _store,
@@ -154,7 +154,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
                 const SizedBox(height: AppSpace.s6),
                 Semantics(
                   header: true,
-                  child: Text('Your symptoms', style: text.titleMedium),
+                  child: Text('Your custom symptoms', style: text.titleMedium),
                 ),
                 for (final name in _listed)
                   _OwnSymptom(
@@ -164,7 +164,7 @@ class _CustomSymptomSheetState extends State<_CustomSymptomSheet> {
                     onUndo: () => _putBack(name),
                   ),
                 Text(
-                  "Removing a custom symptom won't delete previous entries.",
+                  "Removing a symptom from this list won't affect your history.",
                   style: text.bodySmall?.copyWith(color: colors.textSecondary),
                 ),
               ],

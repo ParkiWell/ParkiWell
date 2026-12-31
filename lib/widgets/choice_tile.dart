@@ -305,15 +305,30 @@ class ChoiceGrid extends StatelessWidget {
 
   static const double gap = 12;
 
-  @override
-  Widget build(BuildContext context) {
+  /// How many of [columns] fit into [width] with the text size of the person.
+  static int columnsIn(
+    BuildContext context,
+    double width, {
+    required int columns,
+    required double minCellWidth,
+  }) {
     // Measured at a text size, because larger sizes grow by a smaller share.
     final needed =
         MediaQuery.textScalerOf(context).scale(10) / 10 * minCellWidth;
+    final fit = ((width + gap) / (needed + gap)).floor();
+    return math.max(1, math.min(columns, fit));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final fit = ((box.maxWidth + gap) / (needed + gap)).floor();
-        final count = math.max(1, math.min(columns, fit));
+        final count = columnsIn(
+          context,
+          box.maxWidth,
+          columns: columns,
+          minCellWidth: minCellWidth,
+        );
         final rows = Column(
           children: [
             for (var start = 0; start < children.length; start += count) ...[

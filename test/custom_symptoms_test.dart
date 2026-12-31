@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
-import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
-import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
@@ -98,9 +96,9 @@ void main() {
   }
 
   Future<void> addOwn(WidgetTester tester, String name) async {
-    await tester.ensureVisible(find.text('Other'));
+    await tester.ensureVisible(find.text('Add your own'));
     await tester.pump();
-    await tester.tap(find.text('Other'));
+    await tester.tap(find.text('Add your own'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, name);
     await tester.tap(find.text('Add symptom'));
@@ -112,9 +110,11 @@ void main() {
   ) async {
     await openForm(tester);
     await addOwn(tester, 'hand cramps');
-    expect(find.text('Hand cramps'), findsOneWidget);
+    expect(find.text('Hand cramps'), findsNWidgets(2));
     await tester.ensureVisible(find.text('Mild'));
+    await tester.pump(kTouchSettle);
     await tester.tap(find.text('Mild'));
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(find.text('Save symptom'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -126,39 +126,36 @@ void main() {
 
   testWidgets('adding a symptom keeps the rest of the entry', (tester) async {
     await openForm(tester);
+    await tester.tap(find.text('Tremor'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Severe'));
-    await tester.pump();
+    await tester.pump(kTouchSettle);
     await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'after lunch');
     await tester.pumpAndSettle();
     await addOwn(tester, 'hand cramps');
 
-    expect(
-      tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-      SeverityLevel.severe,
-    );
+    expect(find.bySemanticsLabel('Tremor, severe'), findsOneWidget);
     expect(find.text('after lunch'), findsOneWidget);
     // Closing the sheet without a name changes nothing either.
-    await tester.ensureVisible(find.text('Other'));
+    await tester.ensureVisible(find.text('Add your own'));
     await tester.pump();
-    await tester.tap(find.text('Other'));
+    await tester.tap(find.text('Add your own'));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(200, 20));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-      SeverityLevel.severe,
-    );
+    expect(find.bySemanticsLabel('Tremor, severe'), findsOneWidget);
     expect(find.text('after lunch'), findsOneWidget);
     await tester.runAsync(() async {
-      await tester.tap(find.text('Save symptom'));
+      await tester.tap(find.text('Save 2 symptoms'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pump();
-    expect(singleton.log.single.sublist(1), [
-      'Hand cramps: after lunch',
-      'Severe',
-    ]);
+    expect(
+      {for (final row in singleton.log) row[1]: row[2]},
+      {'Tremor: after lunch': 'Severe', 'Hand cramps: after lunch': ''},
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -168,7 +165,7 @@ void main() {
     await openForm(tester);
     await addOwn(tester, 'tremor');
     expect(store.names, isEmpty);
-    expect(find.text('Tremor'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tremor, not rated'), findsOneWidget);
   });
 
   testWidgets('an empty name explains what is missing', (tester) async {
@@ -183,12 +180,21 @@ void main() {
       await store.add(name);
     }
     await openForm(tester, textScale: 2);
-    await tester.ensureVisible(find.text('Other'));
+    await tester.ensureVisible(find.text('Add your own'));
     await tester.pump();
-    await tester.tap(find.text('Other'));
+    await tester.tap(find.text('Add your own'));
     await tester.pumpAndSettle();
     final remove = find.byTooltip('Remove Dizziness');
-    await tester.ensureVisible(remove);
+    await tester.scrollUntilVisible(
+      remove,
+      80,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     final place = tester.getCenter(remove);
     await tester.tapAt(place);

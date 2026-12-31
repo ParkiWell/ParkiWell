@@ -27,6 +27,7 @@ class AppIcons {
   static const back = CupertinoIcons.chevron_back;
   static const forward = CupertinoIcons.chevron_forward;
   static const down = CupertinoIcons.chevron_down;
+  static const up = CupertinoIcons.chevron_up;
   static const close = CupertinoIcons.xmark;
   static const hideKeyboard = CupertinoIcons.keyboard_chevron_compact_down;
   static const add = CupertinoIcons.plus;
