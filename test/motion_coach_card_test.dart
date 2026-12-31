@@ -1,33 +1,41 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/widgets/motion_coach_card.dart';
+import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/motion_coach_entry.dart';
+import 'package:parkiwell/widgets/weekly_goal.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
 
 void main() {
-  late List<String> opened;
   late int haptics;
 
-  setUp(() {
-    opened = [];
-    haptics = 0;
-  });
+  setUp(() => haptics = 0);
 
   MotionCoachCard card({
     bool isReturning = true,
     String? doneToday,
-    String? reason,
+    Widget? progress,
   }) => MotionCoachCard(
-    onOpenAll: () => opened.add('all'),
-    next: isReturning ? seatedForwardReachExercise : null,
-    onOpenNext: isReturning ? () => opened.add('next') : null,
-    doneToday: doneToday,
-    reason: reason,
+    practice: (
+      next: isReturning ? seatedForwardReachExercise : null,
+      doneToday: doneToday,
+    ),
+    progress: progress,
   );
+
+  /// Checks that a page of this kind opened, and closes it again.
+  Future<void> expectOpened<T extends Widget>(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    expect(find.byType(T), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+  }
 
   Future<void> pumpCard(
     WidgetTester tester,
@@ -70,7 +78,7 @@ void main() {
     expect(find.text('All exercises'), findsNothing);
 
     await tester.tap(find.text('Choose an exercise'));
-    expect(opened, ['all']);
+    await expectOpened<MotionCoachHomeScreen>(tester);
   });
 
   testWidgets('offers a returning person the next exercise and all of them', (
@@ -84,9 +92,12 @@ void main() {
     expect(find.textContaining('Seated'), findsOneWidget);
 
     await tester.tap(find.text('View exercise'));
+    expect(haptics, 1);
+    await expectOpened<MotionExercisePage>(tester);
+    haptics = 0;
     await tester.tap(find.text('All exercises'));
-    expect(opened, ['next', 'all']);
-    expect(haptics, 2, reason: 'one for each tap');
+    expect(haptics, 1);
+    await expectOpened<MotionCoachHomeScreen>(tester);
   });
 
   testWidgets('says what was done today in place of the exercise facts', (
@@ -103,12 +114,12 @@ void main() {
   ) async {
     await pumpCard(tester, card());
     await tester.tap(find.text('Motion Coach'));
-    expect(opened, ['next']);
     expect(haptics, 1);
+    await expectOpened<MotionExercisePage>(tester);
 
     await pumpCard(tester, card(isReturning: false));
     await tester.tap(find.text('Motion Coach'));
-    expect(opened, ['next', 'all']);
+    await expectOpened<MotionCoachHomeScreen>(tester);
   });
 
   testWidgets('a screen reader finds a heading and two named buttons', (
@@ -132,7 +143,7 @@ void main() {
       isSemantics(isButton: true, hasTapAction: true),
     );
     tester.semantics.tap(find.semantics.byLabel(RegExp('^View exercise,')));
-    expect(opened, ['next']);
+    await expectOpened<MotionExercisePage>(tester);
     handle.dispose();
   });
 
@@ -184,7 +195,12 @@ void main() {
           tester,
           card(
             isReturning: isReturning,
-            reason: 'Counts toward your weekly movement goal.',
+            progress: const WeeklyGoalProgress(
+              label: 'Weekly goal',
+              done: 1,
+              goal: 3,
+              color: Colors.blue,
+            ),
           ),
           size: size,
           textScale: largestText,
@@ -195,7 +211,7 @@ void main() {
         expect(button.bottom - top, lessThanOrEqualTo(room));
         expect(
           button.bottom,
-          lessThan(tester.getTopLeft(find.textContaining('weekly')).dy),
+          lessThan(tester.getTopLeft(find.textContaining('Weekly')).dy),
         );
       }
     }
