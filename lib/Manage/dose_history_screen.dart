@@ -130,15 +130,21 @@ class _DoseHistoryScreenState extends State<DoseHistoryScreen>
     _applyFilters();
   }
 
-  DateTime? _firstDayOf(String? medication) => singleton.doses.all
-      .where((item) => medication == null || item.scheduleId == medication)
-      .map((item) => DateUtils.dateOnly(item.record.scheduledAt))
-      .fold(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+  DateTime? _firstDayOf(String? medication) {
+    DateTime? first;
+    for (final item in singleton.doses.all) {
+      if (medication != null && item.scheduleId != medication) continue;
+      final at = item.record.scheduledAt;
+      if (first == null || at.isBefore(first)) first = at;
+    }
+    // Making a local date is slow on iOS, so only the result becomes a day.
+    return first == null ? null : DateUtils.dateOnly(first);
+  }
 
   void _applyFilters() {
     final now = widget.readClock();
     final onlyDay = _day;
-    _firstDayShown = _firstDayOf(_medication);
+    _firstDayShown = _medication == null ? _firstDay : _firstDayOf(_medication);
     final days = doseDays(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
