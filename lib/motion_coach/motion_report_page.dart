@@ -203,8 +203,8 @@ class _MotionReportPageState extends State<MotionReportPage> {
                     padding: const EdgeInsets.only(top: AppSpace.s4),
                     child: Text(
                       report.provenance == ReferenceProvenance.measuredFootage
-                          ? 'The guide is a video demonstration of this '
-                                'exercise.'
+                          ? 'The guide was measured from a video demonstration '
+                                'of this exercise.'
                           : 'The guide for this exercise is an estimate.',
                       style: text.bodyMedium,
                     ),
