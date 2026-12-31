@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +10,8 @@ import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
+import 'package:parkiwell/motion_coach/motion_feedback_copy.dart'
+    show suggestionOf;
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/practice_week.dart' show motionVideoId;
@@ -297,6 +302,38 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('says what the last report suggested', (tester) async {
+    final List<Object?> stored =
+        jsonDecode(
+              File(
+                'test/fixtures/stored-motion-results.v1.json',
+              ).readAsStringSync(),
+            )
+            as List<Object?>;
+    final MotionSessionRecord last = stored
+        .map(
+          (entry) =>
+              MotionSessionRecord.fromJson(entry! as Map<String, Object?>),
+        )
+        .firstWhere((record) => record.id == 'arm-raises');
+    final MotionSessionHistory history = MotionSessionHistory();
+    await history.add(last);
+    await pump(
+      tester,
+      MotionExercisePage(
+        exercise: seatedArmRaiseExercise,
+        library: library,
+        history: history,
+      ),
+      size: const Size(402, 2000),
+    );
+    expect(find.text('Last time'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('repetitions, .*\n.*${suggestionOf(last)!}')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('reads the instructions after a tap, and stops with the page', (
     tester,

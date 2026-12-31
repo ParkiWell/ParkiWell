@@ -290,11 +290,16 @@ class MotionSessionHistory extends ChangeNotifier {
       ?.completedAt;
 
   /// The latest session with a repetition of [exerciseId], or null.
-  ({int repetitions, DateTime completedAt})? lastPracticeOf(String exerciseId) {
+  ({MotionSessionRecord record, int repetitions, DateTime completedAt})?
+  lastPracticeOf(String exerciseId) {
     for (final MotionSessionRecord entry in _entries) {
       final int repetitions = entry.repetitionsOf(exerciseId);
       if (repetitions > 0 && entry.isDateKnown) {
-        return (repetitions: repetitions, completedAt: entry.completedAt);
+        return (
+          record: entry,
+          repetitions: repetitions,
+          completedAt: entry.completedAt,
+        );
       }
     }
     return null;

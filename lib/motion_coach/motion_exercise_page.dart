@@ -18,7 +18,7 @@ import 'motion_cue_speaker.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_instructions.dart';
-import 'motion_feedback_copy.dart' show phonePlace;
+import 'motion_feedback_copy.dart' show phonePlace, suggestionOf;
 import 'motion_instructor_clip.dart';
 import 'motion_manual_page.dart';
 import 'motion_reference_library.dart';
@@ -295,10 +295,12 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                   case final last?)
                 GroupedRow(
                   title: 'Last time',
-                  subtitle:
-                      '${last.repetitions} '
-                      '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
-                      '${sessionTimeLabel(context, last.completedAt)}',
+                  subtitle: [
+                    '${last.repetitions} '
+                        '${last.repetitions == 1 ? 'repetition' : 'repetitions'}, '
+                        '${sessionTimeLabel(context, last.completedAt)}',
+                    ?suggestionOf(last.record),
+                  ].join('\n'),
                 ),
               if (_exercise.isMeasurable) ...[
                 MotionDisclosure.titled(
