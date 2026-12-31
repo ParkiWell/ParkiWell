@@ -21,9 +21,8 @@ void main() {
   late SessionReport report;
 
   setUpAll(() async {
-    final MotionExerciseDefinition exercise = motionExerciseById(_reach);
     report = (await const SyncMotionAnalyzer().analyze(
-      frames: analysisOf(replaySamples(_reach)).framesFor(exercise.engineSpec),
+      frames: analysisOf(replaySamples(_reach)).frames,
       width: 480,
       height: 640,
       template: await MotionReferenceLibrary().templateFor(_reach),

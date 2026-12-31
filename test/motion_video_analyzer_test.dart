@@ -144,7 +144,7 @@ void main() {
     expect(video.samples.first.frameWidth, 480);
 
     final ExerciseSpec spec = exerciseSpecById('sit_to_stand');
-    final List<PoseFrame> frames = video.framesFor(spec);
+    final List<PoseFrame> frames = video.frames;
     expect(frames.map((f) => f.landmarks != null), [true, true, true, false]);
     expect(video.framingProblemFor(spec), MotionFramingStatus.lookingForPerson);
     expect(video.framingProblemFor(spec, requiredCoverage: 0.7), isNull);
@@ -520,7 +520,13 @@ void main() {
           ]),
         ]);
         final MotionPoseDetection detection = await detect(subject, 0);
-        expect(assessFraming(detection), MotionFramingStatus.multiplePeople);
+        expect(
+          assessFraming(
+            detection,
+            exerciseSpecById('seated_bilateral_lateral_arm_raise'),
+          ).status,
+          MotionFramingStatus.multiplePeople,
+        );
       }
     });
 

@@ -231,7 +231,7 @@ class MotionReportController extends ChangeNotifier {
     try {
       final MotionVideoAnalysis measured = _video ?? _liveAnalysis();
       final MotionAnalysisResult result = await _tools.measure.analyze(
-        frames: measured.framesFor(exercise.engineSpec),
+        frames: measured.frames,
         width: measured.width,
         height: measured.height,
         template: await library.templateFor(exercise.exerciseId),

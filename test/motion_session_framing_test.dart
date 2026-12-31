@@ -15,8 +15,8 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'motion_pose_fixtures.dart';
 import 'real_font.dart';
 
-/// A person whose left hand the camera misses at height [y] of the picture.
-MotionPoseSample _withoutHand(double y, int timestampMs, {int people = 1}) {
+/// A person whose hands the camera misses at height [y] of the picture.
+MotionPoseSample _withoutHands(double y, int timestampMs, {int people = 1}) {
   final MotionPoseSample whole = armRaiseSample(10, timestampMs);
   return MotionPoseSample(
     detection: MotionPoseDetection(
@@ -24,7 +24,7 @@ MotionPoseSample _withoutHand(double y, int timestampMs, {int people = 1}) {
       normalizedLandmarks: <MotionPoseLandmark>[
         for (final (int index, MotionPoseLandmark mark)
             in whole.detection.normalizedLandmarks!.indexed)
-          index == 15
+          index == 15 || index == 16
               ? MotionPoseLandmark(
                   x: 0.3,
                   y: y,
@@ -59,7 +59,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     for (int t = 0; t < 12000; t += 60) {
-      controller.handleSample(_withoutHand(y, t, people: people));
+      controller.handleSample(_withoutHands(y, t, people: people));
     }
     expect(controller.isFramingStuck, isTrue);
     return (

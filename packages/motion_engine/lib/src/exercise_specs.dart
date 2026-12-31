@@ -54,13 +54,11 @@ final class PairFeatureDefinition extends FeatureDefinition {
 final class ExerciseCueTexts {
   const ExerciseCueTexts({
     required this.amplitude,
-    this.tempo = 'Keep a steady, comfortable pace.',
     this.smoothness = 'Try one smooth, easy movement.',
     this.positive = 'Repetition counted.',
   });
 
   final String amplitude;
-  final String tempo;
   final String smoothness;
   final String positive;
 }

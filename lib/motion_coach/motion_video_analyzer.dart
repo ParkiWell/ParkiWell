@@ -112,19 +112,10 @@ class MotionVideoAnalysis {
       : samples.where((s) => s.detection.hasCompletePose).length /
             samples.length;
 
-  /// Engine frames for [spec], with the framing rules the live check uses.
-  List<PoseFrame> framesFor(ExerciseSpec spec) {
-    final List<int> landmarks = framingLandmarksFor(spec);
-    return <PoseFrame>[
-      for (final MotionPoseSample sample in samples)
-        poseFrameFromDetection(
-          sample.detection,
-          inFrame:
-              assessFraming(sample.detection, additionalLandmarks: landmarks) ==
-              MotionFramingStatus.ready,
-        ),
-    ];
-  }
+  List<PoseFrame> get frames => <PoseFrame>[
+    for (final MotionPoseSample sample in samples)
+      poseFrameFromDetection(sample.detection),
+  ];
 
   /// The most common framing status for [spec] among unusable frames, or
   /// null when at least [requiredCoverage] of the frames are usable.
@@ -132,11 +123,10 @@ class MotionVideoAnalysis {
     ExerciseSpec spec, {
     double requiredCoverage = 0.8,
   }) {
-    final List<int> landmarks = framingLandmarksFor(spec);
     final Map<MotionFramingStatus, int> counts = <MotionFramingStatus, int>{};
     for (final MotionPoseSample sample in samples) {
       counts.update(
-        assessFraming(sample.detection, additionalLandmarks: landmarks),
+        assessFraming(sample.detection, spec).status,
         (int count) => count + 1,
         ifAbsent: () => 1,
       );

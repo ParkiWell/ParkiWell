@@ -1299,11 +1299,11 @@ void main() {
 
   test('the engine tells the gauge where the guide would be', () {
     const LiveMotionState moving = LiveMotionState(
-      phase: LiveExercisePhase.moving,
+      phase: LiveExercisePhase.goingOut,
+      fill: 0.9,
       progress: 1.3,
       referencePhase: 0.25,
       referenceProgress: 0.6,
-      isTracking: true,
     );
     final MotionGauge gauge = MotionGauge.fromMotion(moving, MotionGauge.idle);
     expect(gauge.progress, 1);

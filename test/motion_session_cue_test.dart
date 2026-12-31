@@ -18,7 +18,7 @@ List<LiveExerciseCue> _cuesOf(ExerciseSpec spec) {
       LiveExerciseCue(kind: kind, text: text, isCorrective: false);
   return <LiveExerciseCue>[
     fix(ExerciseCueKind.amplitude, spec.cues.amplitude),
-    fix(ExerciseCueKind.tempo, spec.cues.tempo),
+    fix(ExerciseCueKind.tooSmall, spec.cues.amplitude),
     fix(ExerciseCueKind.smoothness, spec.cues.smoothness),
     fix(
       ExerciseCueKind.slowerPace,

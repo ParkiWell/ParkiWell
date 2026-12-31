@@ -1,11 +1,13 @@
 export 'src/comparison.dart';
 export 'src/confidence.dart';
+export 'src/exercise_cue.dart';
 export 'src/exercise_specs.dart';
 export 'src/exercise_wording.dart';
 export 'src/features.dart';
 export 'src/filtering.dart';
 export 'src/live_coach.dart';
 export 'src/live_exercise_coach.dart';
+export 'src/live_motion.dart';
 export 'src/metrics.dart';
 export 'src/models.dart';
 export 'src/movement_form.dart';

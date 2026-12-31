@@ -12,60 +12,18 @@ library;
 import 'dart:math' as math;
 
 import 'confidence.dart';
+import 'exercise_cue.dart';
 import 'exercise_specs.dart';
 import 'exercise_wording.dart';
 import 'features.dart';
 import 'live_coach.dart' show CausalOneEuroFilter;
+import 'live_motion.dart';
 import 'models.dart';
 import 'movement_form.dart';
 import 'movement_pattern.dart';
 import 'reference_motion.dart';
 import 'scoring.dart';
 import 'segmentation.dart' show nearlyReturnedShare, restBeforeMovementMs;
-
-enum LiveExercisePhase { idle, moving, returning }
-
-enum ExerciseCueKind {
-  amplitude('amplitude'),
-  tempo('tempo'),
-  slowerPace('slower_pace'),
-  smoothness('smoothness'),
-  symmetry('symmetry'),
-  alternation('alternation'),
-  returnToStart('return_to_start'),
-
-  /// One side stayed still in an exercise that uses both together.
-  bothSides('both_sides'),
-  sideLean('side_lean'),
-  straighterElbows('straighter_elbows'),
-  straighterKnee('straighter_knee'),
-
-  /// The movement went well past the size this exercise calls for.
-  smallerRange('smaller_range'),
-
-  /// The movement looked like another exercise and was not counted.
-  differentMovement('different_movement'),
-
-  /// Nothing has happened for a while.
-  readyToStart('ready_to_start'),
-  positive('positive');
-
-  const ExerciseCueKind(this.code);
-
-  final String code;
-}
-
-final class LiveExerciseCue {
-  const LiveExerciseCue({
-    required this.kind,
-    required this.text,
-    required this.isCorrective,
-  });
-
-  final ExerciseCueKind kind;
-  final String text;
-  final bool isCorrective;
-}
 
 final class LiveExerciseRepetition {
   const LiveExerciseRepetition({
@@ -105,43 +63,6 @@ final class LiveExerciseRepetition {
   /// Whether the movement looked like the coached exercise.
   final PatternVerdict verdict;
   final List<FormObservation> form;
-}
-
-/// Where the person is in the current movement, updated on every frame.
-final class LiveMotionState {
-  const LiveMotionState({
-    required this.phase,
-    required this.progress,
-    required this.referencePhase,
-    required this.referenceProgress,
-    required this.isTracking,
-  });
-
-  static const LiveMotionState idle = LiveMotionState(
-    phase: LiveExercisePhase.idle,
-    progress: 0,
-    referencePhase: 0,
-    referenceProgress: 0,
-    isTracking: false,
-  );
-
-  final LiveExercisePhase phase;
-
-  /// Current distance from rest as a share of the reference range. A movement
-  /// that reaches the full reference range reads 1, and larger ones exceed it.
-  final double progress;
-
-  /// Position in the reference repetition, from 0 at rest through the top and
-  /// back to 1, for someone moving at the reference pace since this movement
-  /// began.
-  final double referencePhase;
-
-  /// Height of the reference at [referencePhase], from 0 to 1. Drawn next to
-  /// [progress], it shows where the guide would be right now.
-  final double referenceProgress;
-
-  /// False while the pose is missing or untrusted.
-  final bool isTracking;
 }
 
 final class LiveExerciseDecision {
@@ -270,7 +191,18 @@ final class LiveExerciseCoachConfig {
 /// Timestamp jump that ends a movement even without a missing frame.
 const int _maximumSilentGapMs = 1000;
 
-const String _effortText = 'Keep going at your own pace.';
+const Map<ExercisePraise, String> _praiseTexts = <ExercisePraise, String>{
+  ExercisePraise.ownPace: 'Keep going at your own pace.',
+  ExercisePraise.largerRange: 'Your range of motion increased.',
+  ExercisePraise.slowerPace: 'Your pace was slower this time.',
+  ExercisePraise.smoother: 'That repetition was smoother.',
+  ExercisePraise.upright: 'Your upper body stayed upright.',
+  ExercisePraise.straighterArms: 'Your arms were straighter this time.',
+  ExercisePraise.largestRange: 'Your largest range of motion this session.',
+  ExercisePraise.guideRange: "You reached the guide's full range.",
+};
+
+enum _MovementPhase { idle, moving, returning }
 
 final class _Sample {
   const _Sample(this.frame, this.features);
@@ -298,7 +230,7 @@ final class LiveExerciseCoach {
   final Map<ExerciseCueKind, int> _lastCueTimestampMs =
       <ExerciseCueKind, int>{};
 
-  LiveExercisePhase _phase = LiveExercisePhase.idle;
+  _MovementPhase _phase = _MovementPhase.idle;
   int? _lastTimestampMs;
   double? _previousFiltered;
   int? _previousFilteredTimestampMs;
@@ -346,9 +278,10 @@ final class LiveExerciseCoach {
   LiveExerciseRepetition? _correctedRepetition;
   ExerciseCueKind? _pendingCorrection;
   bool _praisedFullRange = false;
-  LiveMotionState _motion = LiveMotionState.idle;
+  LiveMotionState _motion = LiveMotionState.unseen;
 
-  LiveExercisePhase get phase => _phase;
+  /// Whether a movement is under way.
+  bool get isMoving => _phase != _MovementPhase.idle;
 
   /// Progress of the current movement for a live target.
   LiveMotionState get motion => _motion;
@@ -364,6 +297,10 @@ final class LiveExerciseCoach {
   /// A cue issued by the latest frame outside of a counted repetition.
   LiveExerciseCue? get inProgressCue => _inProgressCue;
 
+  /// Learn the resting position from the frames just before the exercise, while
+  /// the person waits for the start.
+  void watchRest(Iterable<PoseFrame> waiting) {}
+
   /// Discard an unfinished repetition across an intentional capture break.
   /// Completed repetitions and the measured tracking coverage are retained.
   void interruptTracking() => _invalidateTracking();
@@ -376,7 +313,7 @@ final class LiveExerciseCoach {
   }
 
   void reset() {
-    _phase = LiveExercisePhase.idle;
+    _phase = _MovementPhase.idle;
     _lastTimestampMs = null;
     _previousFiltered = null;
     _previousFilteredTimestampMs = null;
@@ -454,7 +391,7 @@ final class LiveExerciseCoach {
       // The full range has been seen once the limb is nearly back, so losing
       // the last moment of the return does not void the repetition.
       if (last != null &&
-          _phase == LiveExercisePhase.returning &&
+          _phase == _MovementPhase.returning &&
           _previousFiltered! - _repMinimum <=
               nearlyReturnedShare * (_repPeak - _repMinimum)) {
         decision = _completeRepetition(last);
@@ -464,13 +401,6 @@ final class LiveExerciseCoach {
       _inProgressCue = cue;
     } else {
       _windowHadGap = true;
-      _motion = LiveMotionState(
-        phase: _phase,
-        progress: _motion.progress,
-        referencePhase: _motion.referencePhase,
-        referenceProgress: _motion.referenceProgress,
-        isTracking: false,
-      );
     }
     return decision;
   }
@@ -514,7 +444,7 @@ final class LiveExerciseCoach {
     LiveExerciseDecision? decision;
     final double rom = config.referenceRomDeg;
     switch (_phase) {
-      case LiveExercisePhase.idle:
+      case _MovementPhase.idle:
         _updateIdleBaseline(mean);
         if (mean - _baseline! >= config.startRatio * rom && velocity > 0) {
           _beginRepetition(mean, left, right, timestampMs);
@@ -522,12 +452,12 @@ final class LiveExerciseCoach {
           _trimIdleWindow(timestampMs);
           _watchForSmallAttempt(mean, timestampMs);
         }
-      case LiveExercisePhase.moving:
+      case _MovementPhase.moving:
         _updateRepetition(mean, left, right, velocity, timestampMs);
         final double amplitude = _repPeak - _repMinimum;
         if (velocity < -config.reversalVelocityDegS &&
             amplitude >= config.minimumRomRatio * rom) {
-          _phase = LiveExercisePhase.returning;
+          _phase = _MovementPhase.returning;
         } else if (mean - _baseline! <= config.returnRatio * rom &&
             amplitude < config.minimumRomRatio * rom) {
           // A false start returned to baseline: abandon it quietly so it
@@ -539,7 +469,7 @@ final class LiveExerciseCoach {
         } else {
           _guideHeldMovement(mean, velocity, timestampMs);
         }
-      case LiveExercisePhase.returning:
+      case _MovementPhase.returning:
         _updateRepetition(mean, left, right, velocity, timestampMs);
         if (mean - _baseline! <= config.returnRatio * rom ||
             _hasSettled(mean, velocity, timestampMs)) {
@@ -549,7 +479,7 @@ final class LiveExerciseCoach {
         }
     }
     _updateMotion(mean, timestampMs);
-    if (_phase == LiveExercisePhase.idle && decision?.cue == null) {
+    if (_phase == _MovementPhase.idle && decision?.cue == null) {
       _inviteToStart(timestampMs);
     }
     return decision;
@@ -560,7 +490,7 @@ final class LiveExerciseCoach {
     final ReferenceMotion? reference = config.reference;
     double referencePhase = 0;
     double referenceProgress = 0;
-    if (_phase != LiveExercisePhase.idle && start != null) {
+    if (_phase != _MovementPhase.idle && start != null) {
       final double elapsed = (timestampMs - start) / 1000;
       if (reference == null) {
         referencePhase = (elapsed / config.referenceTempoS).clamp(0.0, 1.0);
@@ -573,13 +503,31 @@ final class LiveExerciseCoach {
         referenceProgress = reference.heightAt(referencePhase);
       }
     }
+    final double far = math.max(0, mean - _baseline!);
     _motion = LiveMotionState(
-      phase: _phase,
-      progress: math.max(0, (mean - _baseline!) / config.referenceRomDeg),
+      phase: switch (_phase) {
+        _MovementPhase.idle => LiveExercisePhase.rest,
+        _MovementPhase.moving => _holdStartedMs == null
+            ? LiveExercisePhase.goingOut
+            : LiveExercisePhase.atTop,
+        _MovementPhase.returning => LiveExercisePhase.comingBack,
+      },
+      fill: math.min(1, far / _comfortableRomDeg),
+      lastSide: _completed.isEmpty ? null : _completed.last.side,
+      progress: far / config.referenceRomDeg,
       referencePhase: referencePhase,
       referenceProgress: referenceProgress,
-      isTracking: true,
     );
+  }
+
+  /// The range that fills the ring for this person.
+  double get _comfortableRomDeg {
+    final List<double> ranges = <double>[
+      for (final LiveExerciseRepetition rep in _completed) rep.romDeg,
+    ];
+    return ranges.isEmpty
+        ? config.usualRomDeg ?? 0.5 * config.referenceRomDeg
+        : ranges.reduce(math.max);
   }
 
   late final double _referenceStartPhase = () {
@@ -732,7 +680,7 @@ final class LiveExerciseCoach {
   }
 
   void _abandonRepetition() {
-    _phase = LiveExercisePhase.idle;
+    _phase = _MovementPhase.idle;
     if (_baseline != null && _repMinimum.isFinite) {
       _baseline = math.min(_baseline!, _repMinimum);
     }
@@ -789,7 +737,7 @@ final class LiveExerciseCoach {
     double right,
     int timestampMs,
   ) {
-    _phase = LiveExercisePhase.moving;
+    _phase = _MovementPhase.moving;
     _startWasHidden = _missedStart(timestampMs);
     _repStartTimestampMs = timestampMs;
     _repPeakTimestampMs = timestampMs;
@@ -846,7 +794,7 @@ final class LiveExerciseCoach {
         rom >= config.minimumRomRatio * config.referenceRomDeg &&
         tempoS >= config.minimumTempoRatio * config.referenceTempoS &&
         tempoS <= config.maximumTempoRatio * config.referenceTempoS;
-    _phase = LiveExercisePhase.idle;
+    _phase = _MovementPhase.idle;
     _baseline =
         _baseline == null ? _repMinimum : math.min(_baseline!, _repMinimum);
     _quietSinceMs = timestampMs;
@@ -976,7 +924,7 @@ final class LiveExerciseCoach {
       if (_correctionNeedsPositive) {
         // The movement did not earn praise. After a few more tries, a neutral
         // encouragement ends the silence without claiming an improvement.
-        return spaced ? _praise(_effortText, timestampMs) : null;
+        return spaced ? _praise(ExercisePraise.ownPace, timestampMs) : null;
       }
       if (!spaced || !_cooldownAllows(correction.kind, timestampMs)) {
         return null;
@@ -991,18 +939,19 @@ final class LiveExerciseCoach {
     return _praise(_praiseFor(repetition, measurement), timestampMs);
   }
 
-  LiveExerciseCue? _praise(String text, int timestampMs) {
+  LiveExerciseCue? _praise(ExercisePraise praise, int timestampMs) {
     if (!_cooldownAllows(ExerciseCueKind.positive, timestampMs)) {
       return null;
     }
     _recordCue(ExerciseCueKind.positive, timestampMs);
     _correctionNeedsPositive = false;
-    if (text != _effortText) {
+    if (praise != ExercisePraise.ownPace) {
       _pendingCorrection = null;
     }
     return LiveExerciseCue(
       kind: ExerciseCueKind.positive,
-      text: text,
+      praise: praise,
+      text: _praiseTexts[praise] ?? spec.cues.positive,
       isCorrective: false,
     );
   }
@@ -1013,28 +962,28 @@ final class LiveExerciseCoach {
   /// camera missed the part in question, so each improvement checks that it
   /// was measured. How far each side moves is compared, and their timing is not,
   /// so no praise says that they moved together.
-  String _praiseFor(
+  ExercisePraise _praiseFor(
     LiveExerciseRepetition repetition,
     MovementMeasurement measurement,
   ) {
     final LiveExerciseRepetition? corrected = _correctedRepetition;
     if (corrected != null) {
-      final String? improvement = switch (_pendingCorrection) {
+      final ExercisePraise? improvement = switch (_pendingCorrection) {
         ExerciseCueKind.amplitude
             when repetition.romDeg >= 1.1 * corrected.romDeg =>
-          'Your range of motion increased.',
+          ExercisePraise.largerRange,
         ExerciseCueKind.slowerPace when repetition.tempoS > corrected.tempoS =>
-          'Your pace was slower this time.',
+          ExercisePraise.slowerPace,
         // Steadiness is not judged across a tracking gap.
         ExerciseCueKind.smoothness
             when measurement.hesitation != null && !_windowHadGap =>
-          'That repetition was smoother.',
+          ExercisePraise.smoother,
         ExerciseCueKind.sideLean
             when measurement.checkedForm.contains(FormIssue.sideLean) =>
-          'Your upper body stayed upright.',
+          ExercisePraise.upright,
         ExerciseCueKind.straighterElbows
             when measurement.checkedForm.contains(FormIssue.bentElbow) =>
-          'Your arms were straighter this time.',
+          ExercisePraise.straighterArms,
         _ => null,
       };
       if (improvement != null) {
@@ -1047,13 +996,13 @@ final class LiveExerciseCoach {
     if (earlier.length >= 2 &&
         repetition.romDeg >= 1.05 * earlier.reduce(math.max) &&
         repetition.romPctOfReference <= 150) {
-      return 'Your largest range of motion this session.';
+      return ExercisePraise.largestRange;
     }
     if (!_praisedFullRange && repetition.score.rangeScore >= 100) {
       _praisedFullRange = true;
-      return "You reached the guide's full range.";
+      return ExercisePraise.guideRange;
     }
-    return spec.cues.positive;
+    return ExercisePraise.counted;
   }
 
   /// The most important correction this repetition supports, or null when
@@ -1124,12 +1073,12 @@ final class LiveExerciseCoach {
         'Move both sides evenly, if comfortable.',
       );
     }
-    if (score.tempoScore < correctionThreshold) {
-      final bool fast = repetition.tempoS < config.referenceTempoS;
-      return fast
-          ? cue(ExerciseCueKind.slowerPace,
-              'Move a little slower on the next repetition.')
-          : cue(ExerciseCueKind.tempo, spec.cues.tempo);
+    if (score.tempoScore < correctionThreshold &&
+        repetition.tempoS < config.referenceTempoS) {
+      return cue(
+        ExerciseCueKind.slowerPace,
+        'Move a little slower on the next repetition.',
+      );
     }
     // Landmarks jitter around a dropout, so an interrupted movement is not
     // evidence of unsteadiness.
@@ -1156,12 +1105,12 @@ final class LiveExerciseCoach {
   }
 
   void _invalidateTracking() {
-    _phase = LiveExercisePhase.idle;
+    _phase = _MovementPhase.idle;
     _lastTrustedFrame = null;
     _lastValidTimestampMs = null;
     _idlePeak = null;
     _quietSinceMs = null;
-    _motion = LiveMotionState.idle;
+    _motion = LiveMotionState.unseen;
     _baseline = null;
     _previousFiltered = null;
     _previousFilteredTimestampMs = null;
