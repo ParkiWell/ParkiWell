@@ -4,16 +4,13 @@ import '../theme/app_theme.dart';
 
 /// The three choices of the Appearance page.
 enum AppearanceChoice {
-  system('System', detail: 'Same as your phone'),
+  system('Same as device'),
   light('Light'),
   dark('Dark');
 
   final String label;
 
-  /// Explains a [label] that does not say enough.
-  final String? detail;
-
-  const AppearanceChoice(this.label, {this.detail});
+  const AppearanceChoice(this.label);
 }
 
 /// A small drawing of the app in the look of [choice].

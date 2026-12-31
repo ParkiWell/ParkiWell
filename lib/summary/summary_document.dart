@@ -159,7 +159,7 @@ class _Words {
         SummaryColumn('Symptom', share: 1.7),
         SummaryColumn.fixed('Entries', 58, isNumber: true),
         SummaryColumn.fixed('Days recorded', 88, isNumber: true),
-        SummaryColumn('Severity', share: 3),
+        SummaryColumn('Ratings', share: 3),
       ],
       rows: [
         for (final count in countSymptoms(entries))

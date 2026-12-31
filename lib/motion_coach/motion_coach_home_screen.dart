@@ -497,7 +497,7 @@ class _Introduction extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.s4),
         ModernButton(text: 'See how it works', onPressed: onShow),
-        TextActionButton(text: 'Not now', onPressed: onClose),
+        TextActionButton(text: 'Skip to exercises', onPressed: onClose),
       ],
     );
   }

@@ -136,34 +136,18 @@ class _AppearanceTile extends StatelessWidget {
       ),
     );
     final textTheme = Theme.of(context).textTheme;
-    final detail = choice.detail;
-    final words = Column(
-      crossAxisAlignment: wide
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        WholeWordText(
-          choice.label,
-          style: textTheme.bodyLarge?.copyWith(
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          ),
-        ),
-        if (detail != null)
-          wide
-              ? WholeWordText(detail, style: textTheme.bodyMedium)
-              : Text(
-                  detail,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium,
-                ),
-      ],
+    final style = textTheme.bodyLarge?.copyWith(
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
+    final words = wide
+        ? WholeWordText(choice.label, style: style)
+        : Text(choice.label, textAlign: TextAlign.center, style: style);
 
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      label: [choice.label, ?detail].join(', '),
+      label: choice.label,
       onTap: onTap,
       child: ExcludeSemantics(
         child: GestureDetector(

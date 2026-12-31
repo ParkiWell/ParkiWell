@@ -119,8 +119,8 @@ class _ConsentSheetState extends State<_ConsentSheet> {
           AgreementBox(
             key: _box,
             text:
-                'I agree that Google receives this technical data '
-                'when I use Motion Coach.',
+                'I agree that Google receives this technical data, and '
+                'no images or video, when I use Motion Coach.',
             isChecked: _google,
             onChanged: (bool value) => setState(() => _google = value),
           ),

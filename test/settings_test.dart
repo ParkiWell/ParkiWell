@@ -334,16 +334,16 @@ void main() {
           ),
         )
         .any((w) => w.properties.selected == true);
-    expect(chosen('System, Same as your phone'), isTrue);
+    expect(chosen('Same as device'), isTrue);
 
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(singleton.hasExplicitTheme, isTrue);
     expect(singleton.colorMode, 1);
     expect(chosen('Dark'), isTrue);
-    expect(chosen('System, Same as your phone'), isFalse);
+    expect(chosen('Same as device'), isFalse);
 
-    await tester.tap(find.text('System'));
+    await tester.tap(find.text('Same as device'));
     await tester.pumpAndSettle();
     expect(singleton.hasExplicitTheme, isFalse);
   });
