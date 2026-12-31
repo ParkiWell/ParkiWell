@@ -238,6 +238,13 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           _exercise.rowFacts.first,
         ], style: text.bodyMedium),
         const SizedBox(height: AppSpace.s4),
+        // Two buttons of this size at the bottom would cover half of a small
+        // screen. This one stands before the text, which is several screens
+        // long there.
+        if (!_docksBoth) ...[
+          _withoutCamera(),
+          const SizedBox(height: AppSpace.s6),
+        ],
         MotionExerciseText(exercise: _exercise),
         const SizedBox(height: AppSpace.s2),
         Text(motionStopAdvice, style: text.bodyLarge),
@@ -247,11 +254,6 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           isEnabled: !_busy,
           speaker: widget.speaker,
         ),
-        // Two buttons of this size would cover half of a small screen.
-        if (!_docksBoth) ...[
-          const SizedBox(height: AppSpace.s2),
-          _withoutCamera(),
-        ],
         gap,
         const SectionHeading(title: "What you'll need"),
         const SizedBox(height: AppSpace.heading),
