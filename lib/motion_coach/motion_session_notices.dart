@@ -286,7 +286,6 @@ class MotionNoticePage extends StatelessWidget {
     required this.title,
     required this.body,
     required this.actions,
-    this.end,
   });
 
   final VoidCallback onClose;
@@ -297,16 +296,12 @@ class MotionNoticePage extends StatelessWidget {
   final String body;
   final List<Widget> actions;
 
-  /// A small control in the corner across from the close button.
-  final Widget? end;
-
   @override
   Widget build(BuildContext context) {
     final double height = MediaQuery.sizeOf(context).height;
     return MotionStillPage(
       onClose: onClose,
       actions: actions,
-      end: end,
       isLow: true,
       children: <Widget>[
         if (height > 620 && !usesLargeText(context)) ...<Widget>[

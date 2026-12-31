@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'motion_coach_layout.dart' show motionFollow;
+
 /// Draws tracked joints over a picture of a person.
 ///
 /// The same marks appear on the demonstration clips, the live camera, and a
@@ -12,8 +14,6 @@ void paintTrackedBody(
   Canvas canvas,
   Map<int, Offset> joints, {
   required double unit,
-  Color color = Colors.white,
-  Color accent = const Color(0xFF5CE1E6),
   Set<int> emphasized = const <int>{},
 }) {
   final line = Paint()
@@ -37,7 +37,7 @@ void paintTrackedBody(
         from,
         to,
         line
-          ..color = strong ? accent : color.withValues(alpha: 0.9)
+          ..color = strong ? motionFollow : Colors.white.withValues(alpha: 0.9)
           ..strokeWidth = unit * (strong ? 0.062 : 0.045),
       );
   }
@@ -54,7 +54,7 @@ void paintTrackedBody(
       ..drawCircle(
         at,
         unit * (strong ? 0.082 : 0.056),
-        Paint()..color = strong ? accent : color,
+        Paint()..color = strong ? motionFollow : Colors.white,
       );
     if (strong) {
       canvas.drawCircle(at, unit * 0.036, Paint()..color = Colors.white);

@@ -190,14 +190,12 @@ class MotionFittedText extends StatelessWidget {
     super.key,
     required this.maximumSize,
     required this.style,
-    this.textAlign,
     this.lineHeight = 1.12,
   });
 
   final String text;
   final double maximumSize;
   final TextStyle style;
-  final TextAlign? textAlign;
   final double lineHeight;
 
   static const double _minimumSize = 16;
@@ -234,12 +232,7 @@ class MotionFittedText extends StatelessWidget {
           sized = at(size);
         }
         painter.dispose();
-        return Text(
-          text,
-          style: sized,
-          textAlign: textAlign,
-          textScaler: TextScaler.noScaling,
-        );
+        return Text(text, style: sized, textScaler: TextScaler.noScaling);
       },
     );
   }

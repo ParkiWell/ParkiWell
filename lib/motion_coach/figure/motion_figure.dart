@@ -33,13 +33,11 @@ class MotionFigure extends StatelessWidget {
        _isSign = false;
 
   /// One raised hand, the sign that starts [exercise], in its position.
-  const MotionFigure.handSign({
-    super.key,
-    required this.exercise,
-    this.onStage = true,
-  }) : moment = null,
-       _at = null,
-       _isSign = true;
+  const MotionFigure.handSign({super.key, required this.exercise})
+    : moment = null,
+      _at = null,
+      _isSign = true,
+      onStage = true;
 
   final MotionExerciseDefinition exercise;
   final ValueListenable<FigureMoment>? moment;
@@ -123,7 +121,6 @@ class MotionPhaseFigure extends StatefulWidget {
     required this.exercise,
     required this.phase,
     this.otherSide = false,
-    this.onStage = true,
   });
 
   final MotionExerciseDefinition exercise;
@@ -131,7 +128,6 @@ class MotionPhaseFigure extends StatefulWidget {
 
   /// Shows the left side of the figure at work instead of the right one.
   final bool otherSide;
-  final bool onStage;
 
   @override
   State<MotionPhaseFigure> createState() => _MotionPhaseFigureState();
@@ -212,10 +208,6 @@ class _MotionPhaseFigureState extends State<MotionPhaseFigure> {
   @override
   Widget build(BuildContext context) => Opacity(
     opacity: widget.phase == null ? 0.4 : 1,
-    child: MotionFigure(
-      exercise: widget.exercise,
-      moment: _moment,
-      onStage: widget.onStage,
-    ),
+    child: MotionFigure(exercise: widget.exercise, moment: _moment),
   );
 }

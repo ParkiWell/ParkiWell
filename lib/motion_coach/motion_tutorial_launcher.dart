@@ -21,9 +21,8 @@ Future<bool> openMotionTutorial(
 /// tutorial alone.
 Future<void> openPositioningHelp(
   BuildContext context,
-  MotionExerciseDefinition exercise, {
-  MotionReferenceLibrary? library,
-}) => _open(context, library: library, positionFor: exercise);
+  MotionExerciseDefinition exercise,
+) => _open(context, positionFor: exercise);
 
 /// Asks once before the first exercise with the camera whether the person wants
 /// to see how it works. Returns false when they left the tutorial early and the

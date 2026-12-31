@@ -388,14 +388,13 @@ class MotionSessionHistory extends ChangeNotifier {
                 step.medianRomPctOfReference! / 100,
       ].take(5).toList(growable: false);
 
-  /// The latest [limit] sessions before [record] with a repetition of
+  /// The latest three sessions before [record] with a repetition of
   /// [exerciseId], newest first. A range is missing where another engine version
   /// measured it differently.
   List<EarlierSession> sessionsBefore(
     MotionSessionRecord record,
-    String exerciseId, {
-    int limit = 3,
-  }) => <EarlierSession>[
+    String exerciseId,
+  ) => <EarlierSession>[
     for (final MotionSessionRecord entry
         in _entries
             .where(
@@ -403,7 +402,7 @@ class MotionSessionHistory extends ChangeNotifier {
                   entry.completedAt.isBefore(record.completedAt) &&
                   entry.repetitionsOf(exerciseId) > 0,
             )
-            .take(limit))
+            .take(3))
       (
         record: entry,
         repetitions: entry.repetitionsOf(exerciseId),
