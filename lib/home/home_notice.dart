@@ -22,7 +22,7 @@ enum HomeNotice {
   /// Reminders that are on in the app and turned off in the phone.
   remindersBlocked,
 
-  /// Priorities and goals, which do not return from the account.
+  /// The focus and the goals, which do not return from the account.
   chooseAgain;
 
   /// Changes when [current] can change.
@@ -72,17 +72,17 @@ class HomeNoticeCard extends StatelessWidget {
       ],
     ),
     HomeNotice.chooseAgain => StatusCard(
-      title: 'Choose what Home shows first',
+      title: focusQuestion,
       icon: AppIcons.adjust,
       lines: const [
-        "Health priorities and weekly goals are stored only on the device, so "
-            "they didn't return with your records. You can set your goals in "
-            'Practice.',
+        'Your focus areas and weekly goals stay on the device where you set '
+            "them, so they weren't restored with your records. You can set "
+            'your goals again in Practice.',
       ],
       actions: [
         ModernButton(
           isOutlined: true,
-          text: 'Choose priorities',
+          text: 'Choose focus areas',
           onPressed: () => unawaited(openHealthPriorities(context)),
         ),
         TextActionButton(

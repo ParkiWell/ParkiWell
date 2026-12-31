@@ -311,13 +311,19 @@ PatternVerdict _classify(
   required double rangeShare,
 }) {
   if (observed == null) return PatternVerdict.unseen;
+  final bool isMisplaced = _startsInWrongPosture(observed, exerciseId) ||
+      _raisesInWrongDirection(exerciseId, observed);
   bool compare(int segment) =>
       _belongs(exerciseId, segment) &&
       (idleSide == null ||
           segment < 2 ||
           segment.isEven != (idleSide == 'left'));
   final double? similarity = _similarityTo(exerciseId, observed, compare);
-  if (similarity == null) return PatternVerdict.unseen;
+  if (similarity == null) {
+    return isMisplaced
+        ? PatternVerdict.unseen.asDifferent
+        : PatternVerdict.unseen;
+  }
   final (String, double)? alike =
       _nearest(exerciseId, observed, samePart: true, compare: compare);
   final (String, double)? elsewhere =
@@ -329,10 +335,9 @@ PatternVerdict _classify(
           ? _movesLegs(observed)
           : _looksDifferent(
                   exerciseId, observed, similarity, alike, rangeShare) ||
-              _startsInWrongPosture(observed, exerciseId) ||
-              _raisesInWrongDirection(exerciseId, observed) ||
+              isMisplaced ||
               (exerciseId == 'seated_bilateral_elbow_flexion' &&
-                  _shoulderOutworksElbow(frames)));
+                  _shoulderOutworksElbow(frames, idleSide)));
   return PatternVerdict(
     match: isDifferent
         ? ExerciseMatch.different
@@ -411,15 +416,18 @@ bool _isRaiseWithBentElbows(String exerciseId, MovementPattern observed) {
       observed.elbowChange < 0.35 * observed.shoulderChange;
 }
 
-/// Whether the upper arms travel further than the elbows bend.
+/// Whether the upper arms travel further than the elbows bend. An arm that
+/// stayed still is left out.
 ///
 /// Reaching forward bends the elbows along the way, so its pose change
 /// resembles a small elbow bend. The two differ in which joint does most of
-/// the work.
-bool _shoulderOutworksElbow(List<PoseFrame> frames) {
+/// the work. In recordings, the upper arm travels at least 1.2 times as far as
+/// the elbow in a reach, and a single arm up to 1.07 times as far in a bend.
+bool _shoulderOutworksElbow(List<PoseFrame> frames, String? idleSide) {
   double travel(String first, String vertex, String last) {
     double total = 0;
     for (final String side in const <String>['left', 'right']) {
+      if (side == idleSide) continue;
       final List<double> angles = <double>[
         for (final PoseFrame frame in frames)
           if (frame.landmarks case final List<PoseLandmark> points)
@@ -432,10 +440,10 @@ bool _shoulderOutworksElbow(List<PoseFrame> frames) {
       if (angles.length < 3) return double.nan;
       total += percentile(angles, 95) - percentile(angles, 5);
     }
-    return total / 2;
+    return total;
   }
 
   final double shoulder = travel('hip', 'shoulder', 'elbow');
   final double elbow = travel('shoulder', 'elbow', 'wrist');
-  return shoulder.isFinite && elbow.isFinite && shoulder > elbow;
+  return shoulder.isFinite && elbow.isFinite && shoulder > 1.1 * elbow;
 }

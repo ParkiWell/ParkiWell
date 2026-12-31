@@ -44,7 +44,22 @@ final Map<String, Object?> _expanded =
         as Map<String, Object?>;
 
 /// Landmarks extracted from the National Institute on Aging footage.
+///
+/// The recordings hold no positions in the picture. Those of a person who sits
+/// can be added with [seated].
 List<PoseFrame> footage(String exerciseId) => _replay(exerciseId, 'nia');
+
+/// The same frames with a trunk that stays in its place in the picture.
+List<PoseFrame> seated(List<PoseFrame> frames) => <PoseFrame>[
+      for (final PoseFrame frame in frames)
+        PoseFrame(
+          timestampMs: frame.timestampMs,
+          landmarks: frame.landmarks,
+          trunkInPicture: frame.landmarks == null
+              ? null
+              : const TrunkInPicture(shoulderY: 0.35, hipY: 0.65),
+        ),
+    ];
 
 /// Landmarks of an analytic body performing [exerciseId].
 List<PoseFrame> analytic(String exerciseId, {int repetitions = 4}) {
@@ -130,10 +145,12 @@ final class ArmRep {
 
 /// A seated person facing the camera who performs [repetitions].
 ///
-/// [visibleAt] hides the whole pose when it returns false. [wobble] adds a
-/// sinusoid of that many degrees at [wobbleHz] to both arms.
+/// The arms rest at [restDeg]. [visibleAt] hides the whole pose when it
+/// returns false. [wobble] adds a sinusoid of that many degrees at [wobbleHz]
+/// to both arms.
 List<PoseFrame> armRaises(
   List<ArmRep> repetitions, {
+  double restDeg = 12,
   double restSeconds = 1.2,
   double framesPerSecond = 30,
   double wobble = 0,
@@ -152,8 +169,8 @@ List<PoseFrame> armRaises(
         timestampMs: timestampMs,
         landmarks: visibleAt?.call(timestampMs) ?? true
             ? seatedPose(
-                leftArm: 12 + rep.left * fraction + shake,
-                rightArm: 12 + rep.right * fraction + shake,
+                leftArm: restDeg + rep.left * fraction + shake,
+                rightArm: restDeg + rep.right * fraction + shake,
                 elbowBend: rep.elbowBend,
                 sideLean: rep.sideLean * fraction,
               )
@@ -240,7 +257,8 @@ List<MovementPattern> observedPatterns(
   final ExerciseSpec spec = exerciseSpecById(exerciseId);
   final RepetitionCounter counter = RepetitionCounter(
     spec,
-    referenceRomDeg: ReferenceMotion.fromTemplate(templateFor(exerciseId)).romDeg,
+    referenceRomDeg:
+        ReferenceMotion.fromTemplate(templateFor(exerciseId)).romDeg,
   );
   final List<MotionSample> samples = <MotionSample>[];
   for (final PoseFrame frame in frames) {

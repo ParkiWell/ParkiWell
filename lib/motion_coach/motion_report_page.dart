@@ -237,6 +237,17 @@ class _MotionReportPageState extends State<MotionReportPage> {
                     onShow: _show,
                   ),
                 ],
+              )
+            else if (report.repetitions.isEmpty && widget.exercise != null)
+              _Block(
+                title: 'For next time',
+                children: <Widget>[
+                  Text(
+                    'Keep ${partsInView(widget.exercise!)} in view, with light '
+                    'in front of you.',
+                    style: text.bodyLarge,
+                  ),
+                ],
               ),
             if (playback != null || widget.onShare != null)
               _Block(
@@ -325,7 +336,13 @@ class _MotionReportPageState extends State<MotionReportPage> {
   String? _reliability(SessionReport report) {
     final int counted = widget.record.completedRepetitions;
     if (report.uncompared.isNotEmpty) {
-      return uncomparedText(report.uncompared, counted: counted);
+      return uncomparedText(
+        hidden: counted - report.repetitions.length,
+        counted: counted,
+        part: <String?>{
+          for (final UncomparedRepetition rep in report.uncompared) rep.part,
+        }.singleOrNull,
+      );
     }
     final int measured = report.repetitions.length;
     if (measured < counted) {

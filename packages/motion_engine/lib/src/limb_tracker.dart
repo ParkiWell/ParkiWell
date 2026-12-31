@@ -67,7 +67,8 @@ final class LimbTracker {
   /// Distance from rest now, in degrees, for display.
   double get excursionDeg => knowsRest ? _signal.quickValue - _restDeg : 0;
 
-  /// Whether the limb stays near the top of a movement that is large enough.
+  /// Whether the limb went far enough and no longer rises. It stays at the top
+  /// until it is clearly on the way back.
   bool get isAtTop {
     if (_phase != LimbPhase.out || _peakDeg - _fromDeg < _minimumDeg) {
       return false;
@@ -79,7 +80,7 @@ final class LimbTracker {
           orElse: () => _signal.recent.first,
         )
         .$2;
-    return (_signal.value - earlier).abs() <= 0.1 * (_peakDeg - _restDeg);
+    return _signal.value - earlier <= 0.1 * (_peakDeg - _restDeg);
   }
 
   /// Start from a resting position that was measured before the exercise.
@@ -322,6 +323,6 @@ final class LimbTracker {
     return movement;
   }
 
-  /// Time without a change that shows that the limb stays at the top.
+  /// Time without a rise that shows that the limb is at the top.
   static const int _topMs = 400;
 }

@@ -75,6 +75,20 @@ void main() {
     expect(find.text('82/100'), findsNothing);
   });
 
+  testWidgets('says which repetitions could not be compared', (tester) async {
+    await show(tester, _record(completed: 5));
+    expect(find.text('Completed · 5 repetitions'), findsOneWidget);
+    await openRow(tester, 'Arm raises');
+    expect(find.textContaining(RegExp('^Rep ')), findsNWidgets(3));
+    expect(
+      find.text(
+        "All 5 repetitions count, but the camera couldn't see you well enough "
+        'to compare 2 of them with the guide.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('tells planned exercises apart by how they ended', (
     tester,
   ) async {
@@ -303,6 +317,7 @@ Map<String, Object?> _evaluation(
 };
 
 MotionSessionRecord _record({
+  int completed = 3,
   int cues = 0,
   int daysAgo = 0,
   bool endedEarly = false,
@@ -315,7 +330,7 @@ MotionSessionRecord _record({
       'exercise_id': 'seated_bilateral_lateral_arm_raise',
       'template_version': 1,
       'target_repetitions': 3,
-      'completed_repetitions': 3,
+      'completed_repetitions': completed,
       'assessed': true,
       'coverage': 0.97,
       'reason_codes': <Object?>[],

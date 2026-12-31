@@ -283,6 +283,7 @@ void main() {
 
     testWidgets('a guest can create an account or sign in', (tester) async {
       await pumpCommunity(tester);
+      await tapVisible(tester, find.text('Feed'));
       await tapVisible(tester, find.text('Create an account'));
       expect(
         tester.widget<AccountScreen>(find.byType(AccountScreen)).startInSignIn,
@@ -302,6 +303,7 @@ void main() {
       tester,
     ) async {
       await pumpCommunity(tester);
+      await tapVisible(tester, find.text('Feed'));
       expect(find.text('Join the community'), findsOneWidget);
       // An account cannot be had without this, so it is said before the sign-up.
       expect(
@@ -309,10 +311,10 @@ void main() {
         findsOneWidget,
       );
 
-      singleton
-        ..isGuest = false
-        ..notifyListeners();
+      await tester.pumpWidget(const SizedBox());
+      singleton.isGuest = false;
       await pumpCommunity(tester);
+      // Someone whose session ended finds the way back where the feed was.
       expect(find.text('Join the community'), findsOneWidget);
       expect(find.textContaining('health records'), findsNothing);
     });
@@ -338,18 +340,36 @@ void main() {
       expect(singleton.calls, isEmpty);
     });
 
+    testWidgets('the helpline says when it answers and what a call costs', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpCommunity(tester);
+      expect(
+        find.semantics.byLabel(
+          RegExp(
+            r"^Call the Parkinson's Foundation Helpline, 1-800-473-4636\. "
+            r'Monday to Friday, 9:00 AM to 7:00 PM Eastern Time\. Toll-free, ',
+          ),
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
     testWidgets('a build with no accounts says so and offers none', (
       tester,
     ) async {
       singleton.isCloudConfigured = false;
       await pumpCommunity(tester);
 
-      expect(find.textContaining("aren't available in this version"), findsOne);
-      expect(find.text('Create an account'), findsNothing);
       expect(
         find.text("Call the Parkinson's Foundation Helpline"),
         findsOneWidget,
       );
+      await tapVisible(tester, find.text('Feed'));
+      expect(find.text("Community posts aren't available"), findsOneWidget);
+      expect(find.text('Create an account'), findsNothing);
     });
 
     testWidgets('signing in opens the feed', (tester) async {

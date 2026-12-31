@@ -292,10 +292,71 @@ void main() {
     }
   });
 
+  group('repetitions that the camera hardly saw', () {
+    // Five arm raises of 5.2 seconds each. The landmarks in [names] are out of
+    // view while [when] holds.
+    SessionReport report(Set<String> names, bool Function(int ms) when) =>
+        _report(
+          <PoseFrame>[
+            for (final PoseFrame frame
+                in armRaises(List<ArmRep>.filled(5, const ArmRep())))
+              if (!when(frame.timestampMs))
+                frame
+              else
+                PoseFrame(
+                  timestampMs: frame.timestampMs,
+                  landmarks: <PoseLandmark>[
+                    for (final (int index, PoseLandmark mark)
+                        in frame.landmarks!.indexed)
+                      names.any((String name) => landmarkIndex[name] == index)
+                          ? PoseLandmark(
+                              position: mark.position,
+                              visibility: 0.1,
+                            )
+                          : mark,
+                  ],
+                ),
+          ],
+          armRaise,
+        );
+    bool third(int ms) => ms > 14000 && ms < 19200;
+
+    test('count, and say which part was missed', () {
+      final SessionReport hidden = report(<String>{'left_wrist'}, third);
+      expect(hidden.overview.text, startsWith('You completed 5 arm raises'));
+      expect(
+        hidden.repetitions.map((ReportRepetition rep) => rep.index),
+        <int>[1, 2, 4, 5],
+      );
+      expect(hidden.uncompared.single.index, 3);
+      expect(hidden.uncompared.single.part, 'your left hand');
+      expect(
+        report(<String>{'right_elbow', 'right_wrist'}, third)
+            .uncompared
+            .single
+            .part,
+        'your right hand',
+      );
+    });
+
+    test('are not called missing when none can be compared', () {
+      final SessionReport hidden = report(<String>{'right_wrist'}, (_) => true);
+      expect(hidden.repetitions, isEmpty);
+      expect(hidden.uncompared, hasLength(5));
+      expect(hidden.hasMeasurements, isTrue);
+      expect(hidden.focusPoints, isEmpty);
+      expect(hidden.plainText, isNot(contains("couldn't count")));
+      expect(hidden.plainText, contains('Keep your shoulders, hands'));
+    });
+  });
+
   test('repetitions with one arm count, and the page says it once', () {
     final SessionReport report =
         _report(_sessions['one arm']!.$1, _sessions['one arm']!.$2);
     expect(report.repetitions, hasLength(3));
+    // The arm that moved went all the way, so nothing asks for more range.
+    expect(report.suggestion?.code, isNot('range'));
+    expect(report.suggestion?.code, isNot('start_position'));
     expect(
       sidesSentence(armRaise, leftDeg: 76, rightDeg: 3),
       'In this session, your left arm did the movement, and your right arm '
@@ -352,6 +413,9 @@ void main() {
       expect(report.repetitions, hasLength(4));
       expect(report.repetitions.first.rangeRatio, lessThan(0.7));
       expect(report.suggestion!.code, 'start_position');
+      final Map<String, num> angles = report.suggestion!.evidence;
+      expect(angles['rest_deg'], greaterThan(angles['guide_rest_deg']! + 15));
+      expect(angles['top_deg'], closeTo(angles['guide_top_deg']!, 8));
       expect(
         report.suggestion!.suggestion,
         'You reached about the same point as the guide. The range is smaller '
@@ -625,8 +689,7 @@ void main() {
     expect(report.score, whole.score);
     expect(
       SessionReport.fromJson(report.toJson()).uncompared.single.note,
-      "Counted. The camera couldn't see both hands well enough to compare this "
-      'repetition.',
+      "Counted. The camera couldn't see both hands clearly.",
     );
   });
 

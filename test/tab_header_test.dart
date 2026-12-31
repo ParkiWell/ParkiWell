@@ -388,6 +388,11 @@ void main() {
       tester,
     ) async {
       final handle = tester.ensureSemantics();
+      // The usual Home is longer than the screen.
+      singleton.log.add(['08:10, 23 December 2026', 'Tremor', 'Mild']);
+      singleton.logIDs.add('l1');
+      addTearDown(singleton.log.clear);
+      addTearDown(singleton.logIDs.clear);
       await pumpOnPhone(tester, const Navbar());
       await tester.pump(const Duration(seconds: 1));
       final home = tester

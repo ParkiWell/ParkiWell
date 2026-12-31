@@ -24,20 +24,29 @@ const Map<String, int> _originalExercises = <String, int>{
   'standing_heel_raise': 4,
 };
 
-// Repetitions that were under way before tracking came back are left out, so
-// the clips with low coverage count fewer movements than the person performed.
-// Those that were counted are measured, and the coverage limits only how far to
-// trust them. Coverage is a share of the exercise time, which stops while the
-// person is out of view for longer than a moment.
-const _niaExpected = <String, ({int reps, double coverage})>{
-  'seated_bilateral_lateral_arm_raise': (reps: 2, coverage: 0.71),
-  'seated_bilateral_forward_reach': (reps: 4, coverage: 0.99),
-  'seated_bilateral_elbow_flexion': (reps: 6, coverage: 0.99),
-  'sit_to_stand': (reps: 1, coverage: 1),
-  'standing_hip_flexion': (reps: 1, coverage: 0.62),
-  'standing_knee_flexion': (reps: 1, coverage: 0.56),
-  'standing_side_leg_raise': (reps: 1, coverage: 0.68),
-  'standing_heel_raise': (reps: 0, coverage: 0.18),
+// The counts follow what the video shows, from the moment when the person is in
+// place. The first repetition of the sit-to-stands, the knee raises, and the
+// side leg raises is under way by then. The last one of the knee raises and the
+// side leg raises is cut off at its top. The leg curls count once more than the
+// person did, because the model takes one leg for the other in the middle of a
+// repetition. The legs are hidden during the heel raises.
+//
+// A repetition that was poorly seen counts and is not measured. Coverage is a
+// share of the exercise time, which stops while the person is out of view for
+// longer than a moment.
+const _niaExpected = <String, ({int counted, int measured, double coverage})>{
+  'seated_bilateral_lateral_arm_raise': (
+    counted: 4,
+    measured: 4,
+    coverage: 0.87,
+  ),
+  'seated_bilateral_forward_reach': (counted: 5, measured: 5, coverage: 1),
+  'seated_bilateral_elbow_flexion': (counted: 7, measured: 7, coverage: 1),
+  'sit_to_stand': (counted: 1, measured: 1, coverage: 1),
+  'standing_hip_flexion': (counted: 2, measured: 1, coverage: 0.7),
+  'standing_knee_flexion': (counted: 4, measured: 2, coverage: 0.75),
+  'standing_side_leg_raise': (counted: 1, measured: 1, coverage: 0.81),
+  'standing_heel_raise': (counted: 0, measured: 0, coverage: 0.54),
 };
 
 void main() {
@@ -49,7 +58,10 @@ void main() {
 
   _PoseReplay load(String exerciseId, String source) {
     final variants = exercises[exerciseId]! as Map<String, Object?>;
-    return _PoseReplay(variants[source]! as Map<String, Object?>);
+    return _PoseReplay(
+      variants[source]! as Map<String, Object?>,
+      standsUp: exerciseId == 'sit_to_stand',
+    );
   }
 
   for (final MapEntry<String, int> exercise in _originalExercises.entries) {
@@ -105,10 +117,14 @@ void main() {
       final MotionSessionRecord record = _record(controller);
       final MotionSessionStep step = record.steps.single;
       final expected = _niaExpected[exerciseId]!;
-      expect(step.completedRepetitions, expected.reps);
+      expect(step.completedRepetitions, expected.counted);
       expect(step.coverage, closeTo(expected.coverage, 0.03));
-      if (expected.reps > 0) {
-        _verifyEvidence(step, expected.reps);
+      if (expected.measured > 0) {
+        _verifyEvidence(
+          step,
+          expected.counted,
+          measuredRepetitions: expected.measured,
+        );
       } else {
         expect(step.assessed, isFalse);
       }
@@ -116,7 +132,7 @@ void main() {
         step.reasonCodes.contains(reasonLowCoverage),
         expected.coverage < 0.8,
       );
-      final Matcher score = expected.reps >= minimumScoredRepetitions
+      final Matcher score = expected.measured >= minimumScoredRepetitions
           ? inInclusiveRange(1, 100)
           : isNull;
       expect(step.overallScore, score);
@@ -325,10 +341,17 @@ void _feed(
   }
 }
 
-void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
+void _verifyEvidence(
+  MotionSessionStep step,
+  int expectedRepetitions, {
+  int? measuredRepetitions,
+}) {
   expect(step.assessed, isTrue);
   expect(step.completedRepetitions, expectedRepetitions);
-  expect(step.repetitions, hasLength(expectedRepetitions));
+  expect(
+    step.repetitions,
+    hasLength(measuredRepetitions ?? expectedRepetitions),
+  );
   expect(step.medianRomPctOfReference, greaterThan(0));
   for (final MotionSessionRep rep in step.repetitions) {
     expect(rep.romDeg, greaterThan(0));
@@ -337,9 +360,6 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
   }
 }
 
-/// Captures contain world landmarks and source visibility. The archived pose
-/// format has no image channel, so project those landmarks into a portrait
-/// viewport to exercise the app's framing and confidence path as well.
 Map<String, Object?> _fixture(String name) =>
     jsonDecode(
           utf8.decode(
@@ -348,6 +368,12 @@ Map<String, Object?> _fixture(String name) =>
         )
         as Map<String, Object?>;
 
+/// Frames of the camera from recorded world landmarks.
+///
+/// The recordings hold no positions in the picture, so this projects the world
+/// landmarks into a portrait picture. World landmarks are centered on the hips.
+/// In a picture, the feet of a person who stands up stay in their place, and
+/// the shoulders of everyone else do.
 class _PoseReplay {
   /// Four repetitions of one of the later exercises, whose fixture has one
   /// repetition for each side.
@@ -377,8 +403,12 @@ class _PoseReplay {
     });
   }
 
-  _PoseReplay(Map<String, Object?> json)
-    : frames = (json['frames']! as List<Object?>).cast<List<Object?>>() {
+  _PoseReplay(Map<String, Object?> json, {bool standsUp = false})
+    : frames = (json['frames']! as List<Object?>).cast<List<Object?>>(),
+      _fixed = <int>[
+        for (final String side in <String>['left', 'right'])
+          landmarkIndex['${side}_${standsUp ? 'ankle' : 'shoulder'}']!,
+      ] {
     double left = double.infinity;
     double right = double.negativeInfinity;
     double top = double.infinity;
@@ -389,7 +419,7 @@ class _PoseReplay {
       for (int offset = 0; offset < points.length; offset += 4) {
         if (points[offset + 3] < 600) continue;
         final double x = points[offset] / 10000;
-        final double y = points[offset + 1] / 10000;
+        final double y = points[offset + 1] / 10000 - _fixedY(points);
         left = math.min(left, x);
         right = math.max(right, x);
         top = math.min(top, y);
@@ -402,11 +432,17 @@ class _PoseReplay {
   }
 
   final List<List<Object?>> frames;
+
+  /// The landmarks whose height in the picture does not change.
+  final List<int> _fixed;
   late final double _centerX;
   late final double _centerY;
   late final double _scaleY;
 
   int timestampAt(int index) => frames[index][0]! as int;
+
+  double _fixedY(List<int> points) =>
+      (points[4 * _fixed[0] + 1] + points[4 * _fixed[1] + 1]) / 20000;
 
   MotionPoseSample sample(
     int index, {
@@ -434,7 +470,7 @@ class _PoseReplay {
         normalized.add(
           _point(
             clipped ? 1.15 : 0.5 + (x - _centerX) * _scaleY * 4 / 3,
-            0.5 + (y - _centerY) * _scaleY,
+            0.5 + (y - _fixedY(points) - _centerY) * _scaleY,
             0,
             confidence,
           ),

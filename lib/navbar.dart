@@ -209,32 +209,32 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
     return [
       step(
         AppTab.home,
-        'Your next dose and your activities for today. You can record a dose '
-        'or log a symptom here.',
+        "See what's planned for today, record your doses, and log symptoms.",
       ),
       step(
         AppTab.health,
-        'Your medications and symptoms. Add a medication here to see its '
-        'doses on Home.',
+        'Manage your medications, log symptoms, and look back at your health '
+        'history.',
         view: TabView.medications,
       ),
       step(
         AppTab.practice,
         motionCoachAvailable
-            ? 'Exercises with Motion Coach, movement and speech videos, and '
-                  'your practice history.'
-            : 'Movement and speech videos, and your practice history.',
+            ? 'Find exercises with Motion Coach, movement and speech videos, '
+                  'and your past practice sessions.'
+            : 'Find movement and speech videos and your past practice '
+                  'sessions.',
         view: TabView.practicePlan,
       ),
       step(
         AppTab.community,
-        'Helplines and resources for daily life. With an account, you can '
-        'also read and write posts.',
+        'Find helplines and resources for daily life. With an account, you '
+        'can also read and share posts.',
       ),
       step(
         AppTab.profile,
-        'Medication reminders, your backup, and your preferences. To see '
-        'this tour again, open Help and about.',
+        'Manage your reminders, backup, and preferences. You can take this '
+        'tour again from Help and about.',
       ),
     ];
   }
@@ -341,8 +341,8 @@ class _NavbarState extends State<Navbar> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: const SingleChildScrollView(
               child: Text(
-                "ParkiWell can't save data on this device right now. Restart "
-                'the app. If the problem continues, contact support.',
+                "ParkiWell can't save anything on this device right now. Try "
+                "restarting the app. If that doesn't help, contact support.",
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 15,

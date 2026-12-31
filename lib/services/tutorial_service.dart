@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 enum TutorialTooltipPosition { above, below }
 
@@ -36,12 +35,11 @@ class TutorialStep {
   });
 }
 
+/// The guided tour. It starts only when the person asks for it.
 class TutorialService extends ChangeNotifier {
   static final TutorialService _instance = TutorialService._internal();
   factory TutorialService() => _instance;
   TutorialService._internal();
-
-  static const String _completionKey = 'parkiwell_main_tutorial_completed_v1';
 
   List<TutorialStep> _steps = const <TutorialStep>[];
   VoidCallback? _onEnd;
@@ -55,38 +53,21 @@ class TutorialService extends ChangeNotifier {
   TutorialStep? get currentStep => isActive ? _steps[_currentStepIndex] : null;
   bool get canGoBack => _currentStepIndex > 0;
 
-  Future<bool> shouldShowTutorial() async {
-    final prefs = await SharedPreferences.getInstance();
-    return !(prefs.getBool(_completionKey) ?? false);
-  }
+  bool _isRequested = false;
 
-  Future<void> markCompleted() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_completionKey, true);
-  }
+  /// Whether the tour was asked for and has not started yet.
+  bool get isRequested => _isRequested;
 
-  Future<void> resetTutorial() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_completionKey);
-  }
-
-  bool _restartRequested = false;
-  bool get restartRequested => _restartRequested;
-
-  /// Asks the mounted TutorialOverlay (the Navbar's) to start the tour
-  /// again without remounting the widget tree.
-  void requestRestart() {
-    _restartRequested = true;
+  /// Asks the overlay around the tabs to start the tour.
+  void request() {
+    _isRequested = true;
     notifyListeners();
-  }
-
-  void consumeRestartRequest() {
-    _restartRequested = false;
   }
 
   /// Shows [steps]. [onEnd] runs after the last step or when the person skips
   /// the rest.
   void start(List<TutorialStep> steps, {VoidCallback? onEnd}) {
+    _isRequested = false;
     if (steps.isEmpty) return;
     _steps = List<TutorialStep>.from(steps);
     _onEnd = onEnd;
@@ -96,11 +77,11 @@ class TutorialService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> next() async {
+  void next() {
     if (!isActive) return;
     _currentStepIndex += 1;
     if (_currentStepIndex >= _steps.length) {
-      await complete();
+      complete();
       return;
     }
     _announceStepIfNeeded();
@@ -115,20 +96,15 @@ class TutorialService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> skip() async {
-    await complete();
-  }
-
-  Future<void> complete() async {
-    if (_steps.isNotEmpty) {
-      await markCompleted();
-    }
+  /// Ends the tour, after the last step or before.
+  void complete() {
     final onEnd = _onEnd;
     dismiss();
     onEnd?.call();
   }
 
   void dismiss() {
+    _isRequested = false;
     _steps = const <TutorialStep>[];
     _onEnd = null;
     _currentStepIndex = -1;

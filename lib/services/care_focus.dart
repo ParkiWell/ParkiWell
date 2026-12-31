@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// An area that a person can choose as a health priority, in the standard order
-/// of the app.
+/// An area that a person can choose to focus on, in the standard order of the
+/// app.
 enum CareFocus { medications, symptoms, movement, speech }
 
 /// The areas that matter to a person: one that comes first, and others without
@@ -49,7 +49,7 @@ class Priorities {
   }
 }
 
-/// The saved health priorities. They stay on this device.
+/// The saved focus areas. They stay on this device.
 class CareFocusStore extends ChangeNotifier {
   CareFocusStore._();
 

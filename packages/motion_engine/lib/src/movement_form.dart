@@ -176,7 +176,6 @@ MovementMeasurement measureMovement({
         times,
       ),
   };
-  final List<double> primary = angles[spec.primarySignal]!;
   (double, double)? limitsOf(List<double> values) {
     final List<double> seen = <double>[
       for (int index = 0; index < values.length; index += 1)
@@ -197,6 +196,11 @@ MovementMeasurement measureMovement({
   final double? leftDeg = sides == null ? null : rangeWithin(angles[sides[0]]!);
   final double? rightDeg =
       sides == null ? null : rangeWithin(angles[sides[1]]!);
+  // The mean of both sides would halve a repetition with one arm.
+  final String? movingSide = spec.laterality == ExerciseLaterality.bilateralSync
+      ? _onlyMovingSide(sides!, leftDeg, rightDeg)
+      : null;
+  final List<double> primary = angles[movingSide ?? spec.primarySignal]!;
   final bool sidesComparable = _facesCamera(samples);
   final double? sideRatio = !sidesComparable ||
           spec.laterality != ExerciseLaterality.bilateralSync ||
@@ -257,6 +261,17 @@ MovementMeasurement measureMovement({
     ),
     hiddenLandmarks: _hiddenLandmarks(spec, samples),
   );
+}
+
+/// The angle of the side that did the movement alone, or null when both moved.
+String? _onlyMovingSide(
+  List<String> sides,
+  double? leftDeg,
+  double? rightDeg,
+) {
+  if (leftDeg == null || rightDeg == null) return null;
+  if (leftDeg < idleSideRatio * rightDeg) return sides[1];
+  return rightDeg < idleSideRatio * leftDeg ? sides[0] : null;
 }
 
 bool _facesCamera(List<MotionSample> samples) {

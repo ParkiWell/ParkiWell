@@ -47,53 +47,97 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('one tap says what comes first, and Home is told', (
+  testWidgets('one tap sets the focus, and other areas can follow', (
     tester,
   ) async {
     await open(tester);
-    expect(find.text('Also important (optional)'), findsNothing);
+    expect(find.text('What would you like to focus on?'), findsOneWidget);
+    expect(find.text('Other areas of interest (optional)'), findsNothing);
 
     await choose(tester, 'Speech');
     expect(store.first, CareFocus.speech);
     expect(store.selected, {CareFocus.speech});
 
     // The three other areas follow, without an order.
-    expect(find.text('Also important (optional)'), findsOneWidget);
+    expect(find.text('Other areas of interest (optional)'), findsOneWidget);
     await tester.tap(find.text('Medications').last);
     await tester.pumpAndSettle();
     expect(store.first, CareFocus.speech);
     expect(store.selected, {CareFocus.speech, CareFocus.medications});
     expect(
       describePriorities(store.priorities),
-      'Speech first, then medications',
+      'Mainly speech, also medications',
     );
-
-    await choose(tester, 'Done');
-    expect(find.text('Home now shows speech first.'), findsOneWidget);
   });
 
-  testWidgets('the page says what the other areas change', (tester) async {
+  test('the message names every tab that is different', () {
+    const none = Priorities.none;
+    Priorities of(CareFocus first, [Set<CareFocus> others = const {}]) =>
+        Priorities(chosen: {first, ...others}, first: first);
+    final (medications, symptoms, movement, speech) = (
+      CareFocus.medications,
+      CareFocus.symptoms,
+      CareFocus.movement,
+      CareFocus.speech,
+    );
+    for (final (before, now, message) in [
+      (
+        none,
+        of(speech),
+        'Your focus is now speech. Home and Practice have changed to match.',
+      ),
+      (
+        none,
+        of(symptoms),
+        'Your focus is now symptoms. Home and Health have changed to match.',
+      ),
+      (
+        none,
+        of(medications),
+        'Your focus is now medications. Home has changed to match.',
+      ),
+      // Health and Practice go back to their usual start.
+      (
+        of(speech),
+        of(symptoms),
+        'Your focus is now symptoms. Home, Health, and Practice have changed '
+            'to match.',
+      ),
+      (
+        of(speech),
+        none,
+        'You no longer have a focus. Home and Practice have changed to match.',
+      ),
+      (
+        of(movement),
+        of(movement, {symptoms}),
+        'Your focus areas are saved. Home has changed to match.',
+      ),
+      (
+        of(medications),
+        of(medications, {speech}),
+        'Your focus areas are saved. Home and Practice have changed to match.',
+      ),
+      (of(speech), of(speech), null),
+      (none, none, null),
+    ]) {
+      expect(focusChangeMessage(before, now), message);
+    }
+  });
+
+  testWidgets('an area is offered only where it changes something', (
+    tester,
+  ) async {
     await open(tester);
     await choose(tester, 'Medications');
     // Symptoms already come right after the medications.
     expect(find.text('Symptoms'), findsOneWidget);
     expect(find.text('Movement'), findsNWidgets(2));
-    expect(
-      find.text(
-        'On Home, their shortcuts and their rows in This week come right after '
-        'your first choice.',
-      ),
-      findsOneWidget,
-    );
 
     await tester.ensureVisible(find.text('Speech').first);
     await tester.tap(find.text('Speech').first);
     await tester.pumpAndSettle();
     expect(find.text('Symptoms'), findsNWidgets(2));
-    expect(
-      find.textContaining('Medications also show more about your next dose.'),
-      findsOneWidget,
-    );
   });
 
   testWidgets('an area that is chosen can always be turned off', (
@@ -130,18 +174,19 @@ void main() {
     expect(store.first, CareFocus.movement);
     expect(store.selected, {CareFocus.movement, CareFocus.symptoms});
 
-    await choose(tester, 'No preference');
+    await choose(tester, 'Clear my choices');
     expect(store.first, isNull);
     expect(store.selected, isEmpty);
+    expect(find.text('Clear my choices'), findsNothing);
     await choose(tester, 'Done');
-    expect(find.text('Home now uses the standard order.'), findsOneWidget);
+    expect(find.textContaining('You no longer have a focus.'), findsOneWidget);
   });
 
   testWidgets('several stored areas without a first one stay chosen', (
     tester,
   ) async {
     await store.save({CareFocus.speech, CareFocus.symptoms});
-    expect(describePriorities(store.priorities), 'Choose what comes first');
+    expect(describePriorities(store.priorities), 'Choose what to focus on');
     await open(tester);
     await tester.tap(find.text('Symptoms').first);
     await tester.pumpAndSettle();
@@ -152,7 +197,7 @@ void main() {
   testWidgets('no change gives no message', (tester) async {
     await open(tester);
     await choose(tester, 'Done');
-    expect(find.textContaining('Home now'), findsNothing);
+    expect(find.textContaining('changed to match'), findsNothing);
   });
 
   testWidgets('a screen reader hears two groups with a state for each choice', (
@@ -162,9 +207,11 @@ void main() {
     await store.save({CareFocus.speech});
     await open(tester);
     expect(
-      tester.getSemantics(find.bySemanticsLabel(RegExp('^Speech, A speech'))),
+      tester.getSemantics(
+        find.bySemanticsLabel(RegExp('^Speech, Speech practice')),
+      ),
       matchesSemantics(
-        label: 'Speech, A speech session and your goal',
+        label: 'Speech, Speech practice and your weekly goal',
         isButton: true,
         hasCheckedState: true,
         isChecked: true,

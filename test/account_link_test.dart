@@ -331,21 +331,22 @@ void main() {
     expect(find.text('This link has expired'), findsOneWidget);
   });
 
-  accountTest('a link during setup keeps the answers', (tester) async {
+  accountTest('a link during setup keeps the answer', (tester) async {
     await beGuest(tester, agreed: true);
     server.userRows = [];
     singleton.name = '[Name]';
-    await show(tester, OnboardingFlowScreen(onComplete: () {}));
+    var done = false;
+    await show(tester, OnboardingFlowScreen(onComplete: () => done = true));
     await settle(tester);
     await settle(tester);
     await tap(tester, 'Get started');
-    await tap(tester, 'Continue');
-    await tester.enterText(find.byType(TextField), 'Ada');
+    await tap(tester, 'Speech');
     await openVerifiedLink(tester);
     await settle(tester);
+    await settle(tester);
     expect(singleton.hasFullAccount, isTrue);
-    expect(singleton.name, 'Ada');
-    expect(find.text("You're all set, Ada."), findsOneWidget);
+    expect(CareFocusStore.shared.first, CareFocus.speech);
+    expect(done, isTrue);
   });
 
   accountTest('a returning person has no goals that nobody chose', (
