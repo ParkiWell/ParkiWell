@@ -368,7 +368,7 @@ void main() {
     testWidgets('shows whole labels at the largest text', (tester) async {
       for (final labels in [
         ['Every day', 'Specific days'],
-        ['Feed', 'Resources'],
+        ['Posts', 'Resources'],
         ['7 days', '30 days', '90 days'],
       ]) {
         int? chosen;
@@ -404,7 +404,7 @@ void main() {
       Widget view() => Scaffold(
         body: FloatingTabsView(
           title: 'Community',
-          labels: const ['Feed', 'Resources'],
+          labels: const ['Posts', 'Resources'],
           index: 0,
           onChanged: (_) {},
           semanticLabel: 'View',

@@ -347,7 +347,7 @@ class CommunityStore {
       // Still return the cache so the feed renders, but record the
       // failure: rendering stale data as fresh with no signal hides
       // being offline from the user.
-      _lastCommunityError = "Couldn't refresh the feed. Showing saved posts.";
+      _lastCommunityError = "Couldn't refresh the posts. Showing saved ones.";
       _logger.error('Error loading community posts', e, stackTrace);
       return communityPosts;
     }
