@@ -486,8 +486,7 @@ void main() {
     );
     expect(
       of(60, 78),
-      'Your left arm moved a little less than your right arm, but the '
-      'difference is too small to be certain.',
+      'There was no clear difference between your left and right arms.',
     );
     expect(
       of(90, 60),
@@ -509,8 +508,7 @@ void main() {
     );
     expect(
       of(20, 16, lean),
-      'You moved a little less to the right than to the left, but the '
-      'difference is too small to be certain.',
+      'There was no clear difference between your left and right sides.',
     );
   });
 

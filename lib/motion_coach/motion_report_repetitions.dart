@@ -91,8 +91,8 @@ class MotionReportRepetitions extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Each bar shows your range of motion in one repetition. The '
-                "dashed line shows the guide's range.",
+                'Each bar shows how far you moved from your resting position '
+                "in one repetition. The dashed line shows the guide's range.",
                 style: text.bodyMedium,
               ),
             ),

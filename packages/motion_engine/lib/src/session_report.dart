@@ -449,10 +449,8 @@ String sidesSentence(
         : 'Your left and right ${wording.limbs} moved about the same amount.';
   }
   if (ratio >= _clearDifference) {
-    return '${isDirection ? 'You moved a little less to the $smaller than to '
-            'the $larger' : 'Your $smaller ${wording.limb} moved a little less '
-            'than your $larger ${wording.limb}'}, but the difference is too '
-        'small to be certain.';
+    return 'There was no clear difference between your left and right '
+        '${isDirection ? 'sides' : wording.limbs}.';
   }
   final String share = ratio < 0.4
       ? 'less than half as far'

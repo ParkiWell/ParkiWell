@@ -593,7 +593,7 @@ class _About extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
+        WholeWordText(
           <String>[
             // The page gives the reason above when the results are limited.
             if (report.confidence == ConfidenceLevel.high)

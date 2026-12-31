@@ -115,32 +115,18 @@ class _Measurements extends StatelessWidget {
   final MotionSessionStep step;
 
   /// Named as in the report on one exercise.
-  List<MotionMeasure> get _measures => <MotionMeasure>[
+  List<(String, String)> get _values => <(String, String)>[
     if (step.medianRomPctOfReference case final double percent)
-      MotionMeasure(
-        'Range of motion',
-        values: <MeasuredValue>[
-          (label: null, value: "${percent.round()}% of the guide's"),
-        ],
-      ),
+      ('Range of motion', "${percent.round()}% of the guide's"),
     if (step.medianTempoSeconds case final double seconds)
-      MotionMeasure(
+      (
         step.repetitions.length == 1 ? 'Repetition' : 'Typical repetition',
-        values: <MeasuredValue>[
-          (label: null, value: '${seconds.toStringAsFixed(1)} seconds'),
-        ],
+        '${seconds.toStringAsFixed(1)} seconds',
       ),
     if (step.coverage case final double share)
-      MotionMeasure(
+      (
         'In clear view',
-        values: <MeasuredValue>[
-          (
-            label: null,
-            value: share >= 0.98
-                ? 'Throughout'
-                : '${(100 * share).round()}% of the time',
-          ),
-        ],
+        share >= 0.98 ? 'Throughout' : '${(100 * share).round()}% of the time',
       ),
   ];
 
@@ -153,10 +139,13 @@ class _Measurements extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (step.repetitions.isNotEmpty) ...<Widget>[
-          for (final MotionMeasure measure in _measures)
+          for (final (String label, String value) in _values)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.s2),
-              child: MotionMeasureView(measure),
+              child: MeasuredValueRow(
+                label: Text(label, style: text.bodyLarge),
+                value: value,
+              ),
             ),
           const SizedBox(height: AppSpace.s2),
           Text(
