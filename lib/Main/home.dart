@@ -337,7 +337,8 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
     final notice = HomeNotice.current(
       hasRecords: plan.hasHistory || plan.hasMedications,
     );
-    if (notice == null && !plan.hasMedications && !plan.hasHistory) {
+    // A medication that is not tracked anymore is a record too.
+    if (notice == null && _store.schedule.isEmpty && !plan.hasHistory) {
       return [
         const TabTitle('Today'),
         const SizedBox(height: AppSpace.s2),

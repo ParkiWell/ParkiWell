@@ -101,6 +101,13 @@ void main() {
   testWidgets('the first record brings the usual Home', (tester) async {
     for (final record in <void Function()>[
       () => home.addMedication('m1', 'Levodopa', '08:00'),
+      // One that is not tracked anymore.
+      () => home.store
+        ..schedule.add([
+          ...['Levodopa', '', 'Everyday', '08:00', '', ''],
+          home.now.toIso8601String(),
+        ])
+        ..scheduleIDs.add('m1'),
       () => home.addSymptom(home.now, 'Tremor'),
       () => home.addCoachSession(home.now),
     ]) {

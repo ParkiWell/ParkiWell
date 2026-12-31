@@ -153,7 +153,7 @@ enum _Step {
     symptoms => 'Keep a history of how you feel',
     movement =>
       motionCoachAvailable
-          ? 'With or without your camera'
+          ? 'Get feedback from Motion Coach'
           : 'Follow along at your own pace',
     speech => 'Practice your voice and speech',
   };
