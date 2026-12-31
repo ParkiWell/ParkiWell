@@ -202,11 +202,15 @@ final class ExercisePrompter {
       LiveExerciseCue(kind: kind, text: text, isCorrective: true);
 
   /// Returns [cue] when enough time has passed since the last one.
+  ///
+  /// The answer to a correction does not wait for the time between two prompts
+  /// of its kind.
   LiveExerciseCue? _give(LiveExerciseCue cue, int now) {
     final int? last = _lastGivenMs;
     final int? same = _givenMs[cue.kind];
+    final bool isAnswer = _owesPraise && !cue.isCorrective;
     if ((last != null && now - last < _anyPromptMs) ||
-        (same != null && now - same < _samePromptMs)) {
+        (same != null && !isAnswer && now - same < _samePromptMs)) {
       return null;
     }
     _lastGivenMs = _givenMs[cue.kind] = _quietSinceMs = now;

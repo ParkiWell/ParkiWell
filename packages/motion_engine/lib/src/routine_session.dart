@@ -1,10 +1,8 @@
 /// Multi-step routine sessions: step loop, rest, and the final evaluation.
 ///
-/// Dart port of `motion_coach_cv.routine`. The state machine is driven
-/// entirely by frame timestamps — it never reads a wall clock — and the
-/// emitted evaluation follows the `session-evaluation.v1` contract. It adds a
-/// `status` to every step, lists the planned steps that were not reached, and
-/// uses [movementMatchScore] for its scores, which the Python version does not.
+/// The timestamps of the frames drive everything, and no clock is read. The
+/// evaluation follows the `session-evaluation.v1` contract, with a `status` for
+/// every planned step. Its scores come from [movementMatchScore].
 library;
 
 import 'dart:math' as math;
@@ -412,7 +410,6 @@ final class RoutineSession {
   /// the whole routine or wait out the step's maximum duration. The step
   /// result is built by the exact rules a timeout uses: completed
   /// repetitions still count, and a step with none is simply not assessed.
-  /// Mirrors the Python engine's `skip_step`.
   List<RoutineSessionEvent> skipStep(int timestampMs) {
     if (_phase != RoutineSessionPhase.active) {
       throw StateError('skipStep() requires an active step');
