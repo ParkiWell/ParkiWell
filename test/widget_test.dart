@@ -88,7 +88,7 @@ void main() {
 
     expect(passwordError(), isNull);
     expect(
-      find.text('The passwords do not match. Type the new password again.'),
+      find.text("The passwords don't match. Type the new password again."),
       findsOneWidget,
     );
   });
