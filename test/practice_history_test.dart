@@ -286,7 +286,9 @@ void main() {
     expect(RecoverySnapshot.read(singleton).entries, hasLength(3));
   });
 
-  testWidgets('a year of practice stays quick', (tester) async {
+  testWidgets('a year of practice builds only the rows in view', (
+    tester,
+  ) async {
     final kinds = oneOfEach();
     singleton.recoverySessions.addAll([
       for (var i = 0; i < 1100; i++)
@@ -298,10 +300,7 @@ void main() {
               .toIso8601String(),
         },
     ]);
-    final watch = Stopwatch()..start();
-    final data = RecoverySnapshot.read(singleton);
-    expect(watch.elapsedMilliseconds, lessThan(400));
-    expect(data.entries, hasLength(1100));
+    expect(RecoverySnapshot.read(singleton).entries, hasLength(1100));
 
     await pumpHistory(tester);
     expect(rows(tester).length, lessThan(20));

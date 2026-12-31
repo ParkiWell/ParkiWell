@@ -17,6 +17,7 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/silk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart';
 import 'real_font.dart';
 
 void main() {
@@ -24,6 +25,7 @@ void main() {
   // The singleton opens preferences when it is created, so the mock store
   // has to exist first.
   late final Singleton singleton;
+  var completed = false;
 
   setUpAll(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -31,6 +33,7 @@ void main() {
   });
 
   setUp(() async {
+    completed = false;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await singleton.signOut();
     singleton.weeklySpeechExerciseGoal = 4;
@@ -39,7 +42,6 @@ void main() {
 
   Future<void> pumpSetup(
     WidgetTester tester, {
-    VoidCallback? onComplete,
     Size size = const Size(402, 874),
     double textScale = 1,
     bool reduceMotion = false,
@@ -58,7 +60,7 @@ void main() {
           ),
           child: child!,
         ),
-        home: OnboardingFlowScreen(onComplete: onComplete ?? () {}),
+        home: OnboardingFlowScreen(onComplete: () => completed = true),
       ),
     );
     await tester.pump(const Duration(seconds: 3));
@@ -69,32 +71,29 @@ void main() {
     final target = find.text(text, findRichText: true).first;
     await tester.ensureVisible(target);
     await tester.pump(const Duration(milliseconds: 50));
-    if (text == 'Finish setup') {
-      // This action writes to storage, which completes on the real clock.
-      await tester.runAsync(() async {
-        await tester.tap(target);
-        await Future<void>.delayed(const Duration(milliseconds: 900));
-      });
-    } else {
-      await tester.tap(target);
-    }
+    await tester.tap(target);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 1200));
   }
 
+  /// Taps the last button of setup, which writes to storage in real time, and
+  /// waits for Home.
+  Future<void> finishSetup(WidgetTester tester) async {
+    await tester.runAsync(() => tester.tap(find.text('Finish setup')));
+    await waitUntil(tester, () => completed);
+  }
+
   testWidgets('five taps lead to Home with a focus', (tester) async {
-    var completed = false;
-    await pumpSetup(tester, onComplete: () => completed = true);
+    await pumpSetup(tester);
 
     await tapText(tester, 'Get started');
     expect(find.text('What would you like to focus on?'), findsOneWidget);
     await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
+    await finishSetup(tester);
 
-    expect(completed, isTrue);
     expect(singleton.isGuest, isTrue);
     expect(singleton.firstTime, isFalse);
     expect(singleton.firstName, isNull);
@@ -106,15 +105,13 @@ void main() {
   });
 
   testWidgets('four taps lead to Home without an answer', (tester) async {
-    var completed = false;
-    await pumpSetup(tester, onComplete: () => completed = true);
+    await pumpSetup(tester);
     await tapText(tester, 'Get started');
     await tapText(tester, 'Skip for now');
     expect(find.text('Your records stay on this device'), findsOneWidget);
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
+    await finishSetup(tester);
 
-    expect(completed, isTrue);
     expect(singleton.hasProfile, isTrue);
     expect(CareFocusStore.shared.selected, isEmpty);
     expect(singleton.weeklyPhysicalExerciseGoal, 0);
@@ -122,8 +119,7 @@ void main() {
   });
 
   testWidgets('nothing is saved before the person agrees', (tester) async {
-    var completed = false;
-    await pumpSetup(tester, onComplete: () => completed = true);
+    await pumpSetup(tester);
     await tapText(tester, 'Get started');
     await tapText(tester, 'Speech');
     await tapText(tester, 'Continue');
@@ -142,8 +138,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
-    expect(completed, isTrue);
+    await finishSetup(tester);
     expect(CareFocusStore.shared.first, CareFocus.speech);
   });
 
@@ -173,7 +168,7 @@ void main() {
     await tapText(tester, 'Symptoms');
     await tapText(tester, 'Skip for now');
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
+    await finishSetup(tester);
     expect(CareFocusStore.shared.selected, isEmpty);
   });
 

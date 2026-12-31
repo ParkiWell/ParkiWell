@@ -481,10 +481,7 @@ void main() {
       await tester.tap(find.text('Mark as complete'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Add to history'));
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
+      await tapLive(tester, find.text('Add to history'));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Added to your history'), findsOneWidget);
