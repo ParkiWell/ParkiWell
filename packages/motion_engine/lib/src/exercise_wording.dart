@@ -4,6 +4,8 @@
 /// these words, and the report builder puts them into fixed templates.
 library;
 
+import 'exercise_specs.dart';
+
 final class ExerciseWording {
   const ExerciseWording({
     required this.plural,
@@ -50,19 +52,30 @@ final class ExerciseWording {
 
 ExerciseWording wordingFor(String exerciseId) => _wording[exerciseId]!;
 
-/// How to let the camera see an exercise of [limbs]. For the feet, the phone is
-/// near the floor.
-String cameraTipFor(String limbs) => switch (limbs) {
-      'feet' =>
-        'Keep your knees and both feet in view the whole time. It may help to '
-            'keep the phone low, near the floor, and to have light in front of '
-            'you.',
-      _ =>
-        'Keep your ${limbs == 'arms' ? 'shoulders, hands, and hips' : 'hips, knees, and feet'} '
-            'in view the whole time. It may help to move the phone farther '
-            'away, set it at about chest height, and have light in front of '
-            'you.',
-    };
+/// What the camera has to see in an exercise, such as "your head, upper body,
+/// and both hands". It fits "Keep ... in view."
+String partsInViewOf(String exerciseId) {
+  final List<String> landmarks = exerciseSpecById(exerciseId).requiredLandmarks;
+  bool needs(String part) => landmarks.contains('left_$part');
+  return needs('ankle')
+      ? 'your head, knees, and both feet'
+      : needs('knee')
+          ? 'your head, hips, and both knees'
+          : needs('wrist')
+              ? 'your head, upper body, and both hands'
+              : 'your head, shoulders, and hips';
+}
+
+/// How to let the camera see an exercise. For the feet, the phone is near the
+/// floor.
+String cameraTipFor(String exerciseId) {
+  final String help = wordingFor(exerciseId).limbs == 'feet'
+      ? 'keep the phone low, near the floor, and to have light in front of you.'
+      : 'move the phone farther away, set it at about chest height, and have '
+          'light in front of you.';
+  return 'Keep ${partsInViewOf(exerciseId)} in view the whole time. It may help '
+      'to $help';
+}
 
 const Map<String, ExerciseWording> _wording = <String, ExerciseWording>{
   'seated_bilateral_lateral_arm_raise': ExerciseWording(

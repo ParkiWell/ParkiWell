@@ -6,7 +6,8 @@
 /// so no free-form or generated text can ever appear in feedback.
 library;
 
-import 'package:motion_engine/motion_engine.dart' show wordingFor;
+import 'package:motion_engine/motion_engine.dart'
+    show partsInViewOf, wordingFor;
 
 import '../utils/words.dart';
 import 'motion_coach_session.dart';
@@ -221,16 +222,8 @@ String? suggestionOf(MotionSessionRecord record) =>
 
 /// What the camera has to see for [exercise], such as "your head, upper body,
 /// and both hands". It fits "Keep ... in view."
-String partsInView(MotionExerciseDefinition exercise) {
-  final Set<MotionBodyPart> parts = _neededParts(exercise);
-  return parts.contains(MotionBodyPart.feet)
-      ? 'your head, knees, and both feet'
-      : parts.contains(MotionBodyPart.knees)
-      ? 'your head, hips, and both knees'
-      : parts.contains(MotionBodyPart.hands)
-      ? 'your head, upper body, and both hands'
-      : 'your head, shoulders, and hips';
-}
+String partsInView(MotionExerciseDefinition exercise) =>
+    partsInViewOf(exercise.exerciseId);
 
 /// The part of the body that the camera missed, as the object of a sentence.
 String missedPart(MotionBodyPart part) => switch (part) {
