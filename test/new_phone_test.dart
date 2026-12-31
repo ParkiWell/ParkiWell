@@ -117,7 +117,7 @@ void main() {
     );
     expect(
       guest.detail,
-      contains('Moving to a new phone does not move your records.'),
+      contains("Your records won't automatically transfer to a new phone."),
     );
   });
 }

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../singleton.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/status_card.dart';
 
 /// Shares a file with every record, after a warning about what it contains.
 ///
@@ -20,16 +21,31 @@ Future<void> saveBackupFile(BuildContext context) async {
     context,
     title: 'Export a backup file?',
     message:
-        'The file contains your profile, weekly goals, custom symptoms, symptom '
-        'entries, medications, dose records, practice sessions, and Motion '
-        'Coach results. You can restore them from it later. It does not '
-        'contain your photo or app settings.\n\n'
-        '${Singleton().hasUnopenedRecords ? "Some earlier records or changes "
-                  "can't be opened right now and are not in the file. To "
-                  'include them, restart your device and open ParkiWell again '
-                  'before you export.\n\n' : ''}'
-        'The file is not encrypted, so anyone who has it can read it. '
-        'Keep it somewhere private, and share it only with people you trust.',
+        'You can restore your records from this file later.'
+        '${Singleton().hasUnopenedRecords ? '\n\nSome earlier records or '
+                  "changes can't be opened right now, so they won't be in the "
+                  'file. To include them, restart your device and open '
+                  'ParkiWell again before you export.' : ''}',
+    details: const [
+      DialogList('Included:', [
+        'Symptom entries and custom symptoms',
+        'Medications and dose records',
+        'Practice sessions and Motion Coach results',
+        'Your profile and weekly goals',
+      ]),
+      DialogList('Not included:', [
+        'Your photo',
+        'Health priorities and app settings',
+      ]),
+      StatusCard(
+        title: "This file isn't encrypted",
+        tone: StatusTone.attention,
+        lines: [
+          'Anyone who has it can read it. Keep it somewhere private, and share '
+              'it only with people you trust.',
+        ],
+      ),
+    ],
     primary: const DialogChoice('Export file', true),
   );
   if (confirmed != true || !context.mounted) return;
@@ -75,11 +91,7 @@ Future<void> saveBackupFile(BuildContext context) async {
   } catch (_) {
     if (folder != null) await _deleteQuietly(folder);
     HapticUtils.error();
-    showAppMessageOn(
-      messenger,
-      "Couldn't export the backup file. Your records are unchanged. Try "
-      'again.',
-    );
+    showAppMessageOn(messenger, "Couldn't export the backup file. Try again.");
   }
 }
 

@@ -1,7 +1,10 @@
+import 'dart:convert' show LineSplitter;
+
 import 'package:flutter/material.dart';
 
 import '../legal/legal_consent.dart' show AccountConsentForm;
-import '../legal/legal_document.dart' show legalContactEmail;
+import '../legal/legal_document.dart'
+    show legalContactEmail, withdrawHealthConsentLabel;
 import '../legal/legal_update_screen.dart' show agreeToAccountStorage;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
@@ -107,16 +110,25 @@ class _BackupPageState extends State<BackupPage> {
     final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showChoiceDialog<bool>(
       context,
-      title: 'Stop storing health data online?',
-      message:
-          'This withdraws your consent. Your account, its online records, and '
-          'your community posts will be permanently deleted.\n\n'
-          'Your records on this device are kept, including your Motion Coach '
-          'results, and you can keep using ParkiWell without an account. '
-          'ParkiWell first copies the records in your account to this device, '
-          'and deletes nothing if that fails.',
+      title: 'Delete your account and keep your records?',
+      message: 'This withdraws your consent to storing health data online.',
+      details: const [
+        DialogList('Permanently deleted:', [
+          'Your account',
+          'Your online records',
+          'Your community posts and comments',
+        ]),
+        DialogList('Kept on this device:', [
+          'Your records, including your Motion Coach results',
+        ]),
+        Text('You can keep using ParkiWell without an account.'),
+        Text(
+          'Before deleting your account, ParkiWell copies your online records '
+          'to this device. If that step fails, nothing is deleted.',
+        ),
+      ],
       primary: const DialogChoice(
-        'Delete account and keep records',
+        withdrawHealthConsentLabel,
         true,
         isDestructive: true,
       ),
@@ -133,18 +145,18 @@ class _BackupPageState extends State<BackupPage> {
     showAppMessageOn(
       messenger,
       !done && _singleton.accountCopyFailed
-          ? "Your records couldn't all be copied to this device, so nothing "
+          ? "Some of your records couldn't be copied to this device, so nothing "
                 'was deleted. Check your connection and try again.'
           : !done && _singleton.isAccountDeletionUnconfirmed
           ? "ParkiWell couldn't confirm that your account was deleted. Your "
                 'records are still stored on this device. ParkiWell will check '
-                "again when you're connected to the internet."
+                "again when you're online."
           : !done
-          ? 'Your account was not deleted. Check your connection and try '
+          ? "Your account wasn't deleted. Check your connection and try "
                 'again.'
           : _singleton.accountDeletionWasPartial
-          ? 'Your online records were deleted, but your sign-in details were '
-                'not. Email us at $legalContactEmail to have them removed.'
+          ? 'Your online records were deleted, but your sign-in details '
+                "weren't. Email us at $legalContactEmail to have them removed."
           : 'Your account was deleted. Your records are stored on this device.',
     );
   }
@@ -239,7 +251,7 @@ class _BackupPageState extends State<BackupPage> {
           const LeftBehindNotice(),
           StatusCard(
             title: status.title,
-            lines: [...status.detail.split('\n'), ?status.checked],
+            lines: [...LineSplitter.split(status.detail), ?status.checked],
             isLive: true,
             leadsWithActions: true,
             tone: switch (status.state) {
@@ -259,8 +271,8 @@ class _BackupPageState extends State<BackupPage> {
           GroupedSection(
             header: 'Backup files',
             footer: account.olderHistoryHidden
-                ? 'Some Motion Coach results in your account are not on this '
-                      'device, so a file exported here does not contain them.'
+                ? "Some Motion Coach results in your account aren't on this "
+                      "device, so a file exported here won't include them."
                 : null,
             children: [
               // The card above already offers it when it is the way to keep the
@@ -285,11 +297,12 @@ class _BackupPageState extends State<BackupPage> {
               header: 'Consent',
               children: [
                 ValueRow(
-                  title: 'Stop storing health data online',
+                  title: withdrawHealthConsentLabel,
                   subtitle: _stopping
                       ? 'Deleting your account…'
-                      : 'Delete your account and keep your records on this '
-                            'device.',
+                      : 'Withdraws your consent to storing health data online. '
+                            'Your records stay on this device.',
+                  isDestructive: true,
                   onTap: _stopping ? () {} : _stopOnlineStorage,
                 ),
               ],

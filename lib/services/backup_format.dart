@@ -43,15 +43,15 @@ enum BackupProblem {
     'ParkiWell.',
   ),
   motionExport(
-    'This file is an export of Motion Coach results only and cannot be '
-    'restored. Choose a backup file you exported from ParkiWell.',
+    "This file contains only Motion Coach results, so it can't be restored. "
+    'Choose a backup file you exported from ParkiWell.',
   ),
   incomplete(
     'Part of the backup is missing. If you have another copy of the file, '
     'choose that one.',
   ),
   damaged(
-    'The backup file is damaged and cannot be read. If you have another copy '
+    "The backup file is damaged and can't be read. If you have another copy "
     'of the file, choose that one.',
   ),
   newerVersion(

@@ -112,12 +112,12 @@ class _ErasePageState extends State<ErasePage> {
             : _singleton.isAccountDeletionUnconfirmed
             ? "ParkiWell couldn't confirm that your account was deleted. Your "
                   'records are still on this device. ParkiWell will check '
-                  "again when you're connected to the internet, and erase them "
-                  'once your account is gone.'
+                  "again when you're online, and erase them once your account "
+                  'is gone.'
             : !_singleton.hasFullAccount
-            ? 'Your account was not deleted, and your records are unchanged. '
+            ? "Your account wasn't deleted, and your records are unchanged. "
                   'Sign in again, and then delete your account.'
-            : 'Your account was not deleted, and your records are unchanged. '
+            : "Your account wasn't deleted, and your records are unchanged. "
                   'Check your connection and try again.',
       );
       return;
@@ -130,7 +130,7 @@ class _ErasePageState extends State<ErasePage> {
       // server removes it.
       showAppMessageOn(
         messenger,
-        'Your health records were deleted, but your sign-in details were not. '
+        "Your health records were deleted, but your sign-in details weren't. "
         'Email us at $legalContactEmail to have them removed.',
       );
       await Future<void>.delayed(const Duration(seconds: 3));
@@ -177,9 +177,9 @@ class _ErasePageState extends State<ErasePage> {
                     'ParkiWell has no other copy of them.'
               else ...[
                 'All your records will be permanently erased from this device.',
-                'If you still have an account from before, the records in it '
-                    'are not erased. To delete them, sign in, and then delete '
-                    'the account in Profile, under "Account".',
+                "If you still have an account, its online records won't be "
+                    'erased. To delete them, sign in, and then delete the '
+                    'account in Profile, under Account.',
               ],
             ],
           ),
@@ -187,7 +187,7 @@ class _ErasePageState extends State<ErasePage> {
           if (_singleton.hasUnopenedRecords) ...[
             SettingsText(
               "Some earlier records or changes can't be opened right now. They "
-              'are not in a backup file, and '
+              "won't be in a backup file, and "
               "${guest ? 'erasing your data' : 'deleting your account'} "
               'permanently deletes them too. To keep them, restart your device '
               'and open ParkiWell again first.',

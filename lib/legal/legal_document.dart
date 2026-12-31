@@ -4,6 +4,11 @@ import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 /// `legal/` name the same one.
 const String legalContactEmail = 'jcscen@gmail.com';
 
+/// The control in Profile, under "Backup and data", that withdraws the consent to
+/// store health data in an account. The consent form and the Privacy Policy tell
+/// people to choose it by this name.
+const String withdrawHealthConsentLabel = 'Delete account and keep records';
+
 /// The legal documents of ParkiWell.
 ///
 /// The app shows the Markdown files in `legal/` from its assets. The website

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_document.dart'
+    show withdrawHealthConsentLabel;
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/settings/account_page.dart';
@@ -16,6 +18,7 @@ import 'package:parkiwell/settings/erase_page.dart';
 import 'package:parkiwell/settings/help_page.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/settings/restore_page.dart';
+import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -122,8 +125,8 @@ void main() {
 
     test('tells a guest where their records are', () {
       final guest = status(account(isGuest: true));
-      expect(guest.title, 'Saved only on this device');
-      expect(guest.detail, contains('Export a backup file first, or create'));
+      expect(guest.title, 'Stored only on this device');
+      expect(guest.detail, contains('export a backup file or create'));
       final alone = status(account(isGuest: true, accountsAvailable: false));
       expect(alone.detail, isNot(contains('account')));
     });
@@ -138,7 +141,7 @@ void main() {
     test('says when this device last read the account', () {
       final checkedAt = DateTime(2026, 12, 28, 9, 40);
       final done = status(account(lastBackup: last, checkedAt: checkedAt));
-      expect(done.checked, 'Checked with your account today at 9:40\u00A0AM.');
+      expect(done.checked, 'Last checked today at 9:40\u00A0AM.');
       // One time is enough for records that are in both places.
       expect(done.detail, isNot(contains('2:40')));
       expect(done.detail, contains('on this device and in your account'));
@@ -179,22 +182,24 @@ void main() {
 
     test('counts the changes that are missing, one or many', () {
       final one = status(account(lastBackup: last, waiting: 1));
-      expect(one.title, '1 change waiting to be backed up');
-      expect(one.detail, startsWith('It is saved on this device.'));
+      expect(one.title, '1 change not backed up yet');
+      expect(one.detail, startsWith("It's saved on this device."));
       final many = status(account(lastBackup: last, waiting: 149));
-      expect(many.title, '149 changes waiting to be backed up');
-      expect(many.detail, startsWith('They are saved on this device.'));
+      expect(many.title, '149 changes not backed up yet');
+      expect(many.detail, startsWith("They're saved on this device."));
 
       final refused = status(account(refused: 1));
-      expect(refused.title, "Some changes couldn't be backed up");
+      expect(refused.title, 'Backup incomplete');
       expect(
         refused.detail,
-        startsWith('1 change is saved only on this device.'),
+        startsWith(
+          "1 change hasn't been backed up. It's still saved on this device.",
+        ),
       );
       // Waiting changes are not in the account either.
       expect(
         status(account(refused: 100, waiting: 49)).detail,
-        startsWith('149 changes are saved only on this device.'),
+        startsWith("149 changes haven't been backed up."),
       );
     });
 
@@ -202,8 +207,9 @@ void main() {
       expect(
         status(account(online: false, waiting: 2)).detail,
         allOf(
-          startsWith('2 changes are saved only on this device.'),
-          contains('when you reconnect'),
+          startsWith("2 changes haven't been backed up."),
+          contains("They're still saved on this device."),
+          endsWith("back them up when you're online again."),
         ),
       );
       expect(
@@ -212,7 +218,7 @@ void main() {
       );
       expect(
         status(account(signedIn: false, waiting: 1)).detail,
-        endsWith('Sign in again to back up.'),
+        endsWith('Sign in again to back it up.'),
       );
       for (final waiting in [0, 1, 3]) {
         final failed = describeBackup(
@@ -221,7 +227,7 @@ void main() {
           is24Hour: false,
           lastAttemptFailed: true,
         );
-        expect(failed.title, 'Backup failed');
+        expect(failed.title, "Couldn't back up your records");
         expect(failed.detail, contains('on this device'));
         expect(failed.detail, endsWith('Try again in a few minutes.'));
       }
@@ -256,7 +262,7 @@ void main() {
       final failed = status(
         account(lastBackup: last, deletion: DeletionState.failed),
       );
-      expect(failed.title, 'Your account was not deleted');
+      expect(failed.title, "Your account wasn't deleted");
     });
 
     test('says so when earlier records cannot be opened', () {
@@ -384,7 +390,7 @@ void main() {
         textScale: 3.12,
       );
       expect(
-        tester.getTopLeft(find.textContaining('If this device is lost')).dy,
+        tester.getTopLeft(find.textContaining('if this device is lost')).dy,
         greaterThan(tester.getBottomLeft(main('Create an account')).dy),
       );
     });
@@ -492,7 +498,7 @@ void main() {
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('This does not delete an account'),
+        find.textContaining("This doesn't delete an account"),
         findsOneWidget,
       );
     });
@@ -505,10 +511,10 @@ void main() {
               account(deletion: DeletionState.gone, mayLeaveAccount: true),
         ),
       );
-      expect(find.text('Your account no longer exists'), findsOneWidget);
+      expect(find.text('Your account is no longer available'), findsOneWidget);
       expect(find.text(action), findsOneWidget);
       expect(find.text('Back up now'), findsNothing);
-      expect(find.text('Stop storing health data online'), findsNothing);
+      expect(find.text(withdrawHealthConsentLabel), findsNothing);
     });
 
     testWidgets('is not offered while the account works', (tester) async {
@@ -634,7 +640,7 @@ void main() {
         find.textContaining('Your account may already be deleted.'),
         findsOneWidget,
       );
-      expect(find.textContaining('will be available'), findsNothing);
+      expect(find.textContaining('when you sign back in'), findsNothing);
     });
 
     for (final (description, snapshot, text, keep, destroy) in [
@@ -662,7 +668,7 @@ void main() {
       (
         'names results that are only here',
         account(resultsKeptHere: 3),
-        '3 Motion Coach results from before you signed in are only',
+        '3 Motion Coach results from before you signed in',
         'Export a backup file',
         'Sign out and delete results',
       ),
@@ -687,6 +693,9 @@ void main() {
     }
 
     testWidgets('names the changes it would destroy', (tester) async {
+      final symptoms = CustomSymptomStore.shared;
+      await tester.runAsync(() => symptoms.add('Hand cramps'));
+      addTearDown(symptoms.clear);
       await pump(
         tester,
         AccountPage(readAccount: () => account(waiting: 2, refused: 1)),
@@ -696,14 +705,23 @@ void main() {
 
       // These are in no account, so the dialog must not promise them back.
       expect(
-        find.textContaining('weekly goals, health priorities, and photo'),
+        find.text("Custom symptoms you haven't used in an entry"),
         findsOneWidget,
       );
+      for (final setting in [
+        'Weekly goals',
+        'Health priorities',
+        'Profile photo',
+      ]) {
+        expect(find.text(setting), findsOneWidget);
+      }
       expect(
-        find.textContaining('Custom symptoms that are not in an entry'),
+        find.text(
+          'A backup file can restore your weekly goals and custom symptoms.',
+        ),
         findsOneWidget,
       );
-      expect(find.text('3 changes have not been backed up'), findsOneWidget);
+      expect(find.text("3 changes haven't been backed up"), findsOneWidget);
       expect(find.textContaining('permanently lost'), findsOneWidget);
       expect(find.text('Back up first'), findsOneWidget);
       expect(find.text('Sign out without backing up'), findsOneWidget);
@@ -717,8 +735,9 @@ void main() {
       await pump(tester, const AccountPage(readAccount: account));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('will be turned off'), findsNothing);
+      expect(find.textContaining('Medication reminders'), findsNothing);
       expect(find.textContaining('unfinished community'), findsNothing);
+      expect(find.text("You'll permanently lose:"), findsNothing);
 
       final reminders = MedicationReminderService();
       await reminders.setRemindersEnabled(true);
@@ -734,9 +753,10 @@ void main() {
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Medication reminders will be turned off.'),
+        find.text('Medication reminders, which will be turned off'),
         findsOneWidget,
       );
+      expect(find.text("You'll permanently lose:"), findsOneWidget);
       expect(
         find.textContaining('unfinished community posts and comments'),
         findsOneWidget,
@@ -749,8 +769,8 @@ void main() {
       await pump(tester, AccountPage(readAccount: () => account(waiting: 1)));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
-      expect(find.text('1 change has not been backed up'), findsOneWidget);
-      expect(find.textContaining('This change is not in'), findsOneWidget);
+      expect(find.text("1 change hasn't been backed up"), findsOneWidget);
+      expect(find.textContaining("This change isn't in"), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await pump(tester, const AccountPage(readAccount: account));
@@ -791,7 +811,14 @@ void main() {
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Backup of Motion Coach results is off'),
+        find.textContaining('because their backup is off'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'To keep your Motion Coach results and weekly goals, export a backup '
+          'file first.',
+        ),
         findsOneWidget,
       );
     });
@@ -824,7 +851,7 @@ void main() {
       tester,
     ) async {
       final onlyHere = find.textContaining('has no other copy');
-      final inAccount = find.textContaining('the records in it are not erased');
+      final inAccount = find.textContaining("online records won't be erased");
       await pump(tester, const ErasePage(isGuest: true));
       expect(onlyHere, findsOneWidget);
       expect(inAccount, findsNothing);
@@ -928,7 +955,7 @@ void main() {
       await tester.tap(button('Delete account'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('was not deleted'), findsOneWidget);
+      expect(find.textContaining("wasn't deleted"), findsOneWidget);
       expect(find.text('Deleting your account…'), findsNothing);
       expect(button('Delete account'), findsOneWidget);
       expect(restarts, 0);
@@ -951,7 +978,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(
-        find.textContaining('but your sign-in details were not'),
+        find.textContaining("but your sign-in details weren't"),
         findsOneWidget,
       );
       expect(restarts, 0, reason: 'The message needs time to be read.');
