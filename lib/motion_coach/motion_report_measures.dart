@@ -35,7 +35,7 @@ class MotionMeasure {
 /// stored their evidence in the same way, so earlier ones read the same.
 class ReportFindings {
   ReportFindings(this.report)
-    : focus = report.focusPoints.firstOrNull,
+    : focus = report.suggestion,
       _all = <String, num>{
         for (final ReportSection section in report.sections)
           ...section.evidence,
@@ -145,7 +145,7 @@ class ReportFindings {
 
   /// Everything else that was measured.
   late final List<MotionMeasure> others = <MotionMeasure>[
-    for (final ReportFocus focus in report.focusPoints.skip(1))
+    for (final ReportFocus focus in report.otherSuggestions)
       if (focus.code != 'return_pace')
         _measure(
           focus.title,

@@ -303,6 +303,19 @@ final class SessionReport {
   /// The [movementMatchScore] of the repetitions.
   final double? score;
 
+  /// The one thing to try next, or null.
+  ///
+  /// Earlier versions asked for more range without knowing whether the person
+  /// stopped early or started late, so that advice is left out.
+  ReportFocus? get suggestion => focusPoints.where(_isSupported).firstOrNull;
+
+  /// The other points with advice.
+  Iterable<ReportFocus> get otherSuggestions =>
+      focusPoints.where(_isSupported).skip(1);
+
+  static bool _isSupported(ReportFocus focus) =>
+      focus.code != 'range' || focus.evidence.containsKey(_farthestKey);
+
   /// Whether any repetition was counted.
   bool get hasMeasurements => repetitions.isNotEmpty || uncompared.isNotEmpty;
 
@@ -467,16 +480,62 @@ String _subject(String exerciseId, int repetitions) => repetitions == 1
     ? 'Your repetition'
     : 'Your ${wordingFor(exerciseId).plural}';
 
+/// The angles behind a range, in degrees: where the person typically rested and
+/// how far they typically got, and the same for the guide.
+typedef RangeAngles = ({
+  double rest,
+  double farthest,
+  double guideRest,
+  double guideFarthest,
+});
+
+/// What makes a range smaller than the guide's.
+enum ShortRange {
+  /// The person turned back earlier than the guide.
+  farthestPoint,
+
+  /// The person began partway through the movement, for example with their
+  /// hands on their thighs.
+  startingPosition,
+}
+
+/// What makes the range behind [angles] small. Null when the angles are unknown
+/// or explain too little, because advice would then be a guess.
+ShortRange? whatShortensRange(RangeAngles? angles) {
+  if (angles == null) return null;
+  final (double atStart, double atEnd) = _missingAtEnds(angles);
+  if (math.max(atStart, atEnd) < _clearGap) return null;
+  return atEnd >= atStart
+      ? ShortRange.farthestPoint
+      : ShortRange.startingPosition;
+}
+
+/// The parts of the guide's movement that are missing before the start and after
+/// the farthest point, as shares of it. An angle can grow or shrink on the way
+/// out.
+(double atStart, double atEnd) _missingAtEnds(RangeAngles angles) {
+  final double guide = angles.guideFarthest - angles.guideRest;
+  return guide == 0
+      ? (0, 0)
+      : (
+          (angles.rest - angles.guideRest) / guide,
+          (angles.guideFarthest - angles.farthest) / guide,
+        );
+}
+
 /// Build the report for one analyzed session.
 ///
 /// [usualRomDeg] is the range that this person usually reaches in the exercise.
 /// The report does not ask for more range when the session came close to it.
+///
+/// Without [angles], the report gives no advice about a small range.
 SessionReport buildSessionReport(
   MovementComparison comparison, {
   double? usualRomDeg,
+  RangeAngles? angles,
 }) =>
     comparison.isMeasurable
-        ? _ReportBuilder(comparison, usualRomDeg).build()
+        ? _ReportBuilder(comparison, usualRomDeg, angles).build()
         : _unmeasuredReport(comparison);
 
 // Limits that decide which observations are worth a sentence. They sit well
@@ -488,6 +547,13 @@ const double _farPastRange = 1.5;
 /// Above this a repetition is no longer described as similar in range. It
 /// still earns full marks up to [_farPastRange].
 const double _largerRange = 1.15;
+
+/// The smallest missing part of the guide's movement that deserves advice.
+const double _clearGap = 0.1;
+
+/// Evidence of how far the farthest point got, which only advice about more
+/// range has.
+const String _farthestKey = 'farthest_percent';
 const double _quickTempo = 0.75;
 const double _slowTempo = 1.5;
 const double _evenSides = 0.88;
@@ -659,12 +725,13 @@ const String comfortSentence = 'Move within a comfortable range, and stop if '
     'you feel pain, dizziness, or shortness of breath.';
 
 final class _ReportBuilder {
-  _ReportBuilder(this.comparison, this.usualRomDeg)
+  _ReportBuilder(this.comparison, this.usualRomDeg, this.angles)
       : wording = wordingFor(comparison.reference.exerciseId),
         reps = comparison.repetitions;
 
   final MovementComparison comparison;
   final double? usualRomDeg;
+  final RangeAngles? angles;
   final ExerciseWording wording;
   final List<RepetitionComparison> reps;
 
@@ -836,6 +903,15 @@ final class _ReportBuilder {
       ),
     );
   }
+
+  void _describeStart(_Prose prose) => prose.add(
+        _missingAtEnds(angles!).$2 < _clearGap
+            ? 'You reached about the same point as the guide. The range is '
+                'smaller because you started each repetition partway through '
+                'the movement.'
+            : 'Part of the difference in range comes from the start. You began '
+                'each repetition partway through the movement.',
+      );
 
   ReportSection? _timing() {
     final double? out = comparison.outS;
@@ -1099,7 +1175,27 @@ final class _ReportBuilder {
 
     void size() {
       if (range < _shortRange + 0.05 && !_isUsualRange) {
-        add('range', 'Range of motion', _describeRange, wording.largerTip);
+        switch (whatShortensRange(angles)) {
+          case ShortRange.farthestPoint:
+            add(
+              'range',
+              'Range of motion',
+              (_Prose prose) {
+                _describeRange(prose);
+                prose.percent(_farthestKey, 1 - _missingAtEnds(angles!).$2);
+              },
+              wording.largerTip,
+            );
+          case ShortRange.startingPosition:
+            add(
+              'start_position',
+              'Starting position',
+              _describeStart,
+              'If it feels comfortable, return all the way to the starting '
+                  'position after each repetition.',
+            );
+          case null:
+        }
       } else if (range > _farPastRange) {
         add(
           'smaller',

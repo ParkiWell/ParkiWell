@@ -164,7 +164,7 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
 /// comfortable, raise your arms a little higher before lowering them." Null
 /// without a report or a suggestion.
 String? suggestionOf(MotionSessionRecord record) =>
-    record.report?.focusPoints.firstOrNull?.tip;
+    record.report?.suggestion?.tip;
 
 /// Headline and next step when a video cannot be checked.
 ///
