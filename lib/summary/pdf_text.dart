@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'foreign_text.dart';
+import 'pdf_picture.dart';
 
 /// A font under its own name. The files of the app are cuts of one variable font
 /// and all carry the same name inside, which can mix up the weights on a printer.
@@ -181,7 +182,7 @@ class PictureText extends pw.Widget {
 
   /// The pictures that the document already has. One that is drawn again, such
   /// as the name of a medication, is stored once.
-  final Map<ForeignPicture, PdfImage> images;
+  final Map<ForeignPicture, StoredPicture> images;
   final pw.Font font;
   final double size;
 
@@ -198,21 +199,16 @@ class PictureText extends pw.Widget {
   @override
   void paint(pw.Context context) {
     super.paint(context);
+    // Text would stay invisible after this one otherwise.
+    context.canvas.saveContext();
+    (images[picture] ??= StoredPicture(context.document, picture)).draw(
+      context,
+      picture.isAtEnd ? box!.right - picture.width : box!.left,
+      box!.top - picture.height,
+      picture.width,
+      picture.height,
+    );
     context.canvas
-      // Text would stay invisible after this one otherwise.
-      ..saveContext()
-      ..drawImage(
-        images[picture] ??= PdfImage(
-          context.document,
-          image: picture.pixels,
-          width: picture.pixelWidth,
-          height: picture.pixelHeight,
-        ),
-        picture.isAtEnd ? box!.right - picture.width : box!.left,
-        box!.top - picture.height,
-        picture.width,
-        picture.height,
-      )
       ..drawString(
         font.getFont(context),
         size,

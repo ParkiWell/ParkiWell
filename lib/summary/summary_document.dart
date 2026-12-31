@@ -9,6 +9,7 @@ import 'dart:math' show max;
 import '../services/severity.dart' show NotRated;
 import '../services/today_plan.dart' show DoseState;
 import '../utils/date_words.dart';
+import 'foreign_text.dart' show isForeign, mostPictureLetters;
 import 'health_summary.dart';
 
 sealed class SummaryBlock {
@@ -340,9 +341,29 @@ class _Words {
     );
   }
 
+  /// The entries whose note does not fit in the file. The latest notes have the
+  /// first right to a place, because an appointment is mostly about them.
+  Set<SummarySymptom> _withoutRoom(List<SummarySymptom> entries) {
+    var letters = 0;
+    return {
+      for (final entry in entries.reversed)
+        if (entry.note case final note? when isForeign(note))
+          if ((letters += note.length) > mostPictureLetters) entry,
+    };
+  }
+
   Iterable<SummaryBlock> _symptomEntries(List<SummarySymptom> entries) sync* {
     final hasNotes = entries.any((entry) => entry.note != null);
+    final leftOut = _withoutRoom(entries);
     yield const SummaryHeading('Symptom entries');
+    if (leftOut.isNotEmpty) {
+      yield SummaryText(
+        '${_number(leftOut.length)} older '
+        '${leftOut.length == 1 ? 'note' : 'notes'} with emoji or in another '
+        'script ${leftOut.length == 1 ? 'is' : 'are'} left out, because the '
+        'file would be too large.',
+      );
+    }
     for (final (month, items) in _byMonth(entries, (entry) => entry.at)) {
       if (!summary.period.isOneMonth) {
         yield SummaryHeading(_monthName(month), level: 3);
@@ -367,7 +388,10 @@ class _Words {
                   entry.severity.label,
                   isSoft: entry.severity is NotRated,
                 ),
-                if (hasNotes) SummaryCell(entry.note ?? ''),
+                if (hasNotes)
+                  leftOut.contains(entry)
+                      ? const SummaryCell('Note left out', isSoft: true)
+                      : SummaryCell(entry.note ?? ''),
               ],
               isJoined:
                   index + 1 < items.length &&

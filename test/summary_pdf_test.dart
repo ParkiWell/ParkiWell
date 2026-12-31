@@ -523,6 +523,68 @@ void main() {
     });
   });
 
+  testWidgets('a picture of letters has one color and is compressed', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      const key = (
+        text: '左手在发抖',
+        width: 150.0,
+        size: 10.0,
+        isStrong: false,
+        color: 0xFF0F172A,
+      );
+      final picture = (await drawForeignTexts([key]))[key]!;
+      expect(picture.colors, isNull);
+      final shape = picture.shape.materialize().asUint8List();
+      final opened = zlib.decode(shape);
+      // Two pixels stand in one byte, and a row starts with a new one.
+      expect(
+        opened,
+        hasLength((picture.pixelWidth + 1) ~/ 2 * picture.pixelHeight),
+      );
+      expect(opened.any((byte) => byte != 0), isTrue);
+      expect(shape.length, lessThan(opened.length ~/ 4));
+    });
+  });
+
+  test('a report says how many notes had no room', () {
+    final long = '手' * (mostPictureLetters ~/ 3);
+    Iterable<String> textsOf(HealthSummary summary) =>
+        wordsOf(describeSummary(summary));
+
+    final all = textsOf(noted(['A', long, long, 'Б', 'C']));
+    expect(all.where((text) => text.contains('left out')), isEmpty);
+
+    // The latest three have a place, and so has each note in Latin letters.
+    final some = textsOf(noted(['A plain one', long, 'Дрожь', long, long, long]));
+    expect(
+      some,
+      contains(
+        '2 older notes with emoji or in another script are left out, because '
+        'the file would be too large.',
+      ),
+    );
+    expect(some.where((text) => text == 'Note left out'), hasLength(2));
+    expect(some, contains('A plain one'));
+    expect(some, isNot(contains('Дрожь')));
+    expect(
+      textsOf(noted([long, long, long, long])),
+      contains(
+        '1 older note with emoji or in another script is left out, because the '
+        'file would be too large.',
+      ),
+    );
+  });
+
+  test('the letters of the font need no picture', () {
+    final letters = TtfParser(fonts.regular).charToGlyphIndexMap.keys;
+    expect(letters.map(String.fromCharCode).where(isForeign), isEmpty);
+    for (final text in ['手', 'Дрожь', 'رعشة', 'Good \u{1F642}', '\u2764']) {
+      expect(isForeign(text), isTrue, reason: text);
+    }
+  });
+
   testWidgets('other scripts are drawn in every place of the document', (
     tester,
   ) async {

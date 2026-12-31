@@ -12,8 +12,10 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'foreign_text.dart';
 import 'health_summary.dart';
+import 'pdf_picture.dart';
 import 'pdf_tags.dart';
 import 'pdf_text.dart';
+import 'pdf_writer.dart';
 import 'summary_document.dart';
 
 /// The fonts of the document. They come from the app, because an isolate cannot
@@ -318,7 +320,7 @@ class _Page {
   final pw.Font bold;
   final Map<int, int> _known;
   final PdfTags tags = PdfTags();
-  final Map<ForeignPicture, PdfImage> _images = Map.identity();
+  final Map<ForeignPicture, StoredPicture> _images = Map.identity();
   int _headings = 0;
 
   double get _width => _widthOn(drawing.paper);
@@ -330,23 +332,26 @@ class _Page {
       producer: 'ParkiWell',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
-    document
-      ..addPage(
-        pw.MultiPage(
-          pageFormat: drawing.paper,
-          margin: const pw.EdgeInsets.fromLTRB(
-            _margin,
-            _topMargin,
-            _margin,
-            _bottomMargin,
-          ),
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          footer: _footer,
-          build: _body,
+    final pages = [
+      pw.MultiPage(
+        pageFormat: drawing.paper,
+        margin: const pw.EdgeInsets.fromLTRB(
+          _margin,
+          _topMargin,
+          _margin,
+          _bottomMargin,
         ),
-      )
-      ..addPage(tags.writer(language: 'en-US'));
-    final bytes = await document.save();
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        footer: _footer,
+        build: _body,
+      ),
+      tags.writer(language: 'en-US'),
+    ];
+    pages.forEach(document.addPage);
+    for (final page in pages) {
+      page.postProcess(document);
+    }
+    final bytes = writePdf(document.document);
     return (bytes: bytes, pages: document.document.pdfPageList.pages.length);
   }
 
