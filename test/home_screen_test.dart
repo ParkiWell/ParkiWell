@@ -174,6 +174,8 @@ void main() {
       await waitUntil(tester, () => home.statuses.contains('scheduled'));
       await home.wait(tester, DoseRecorder.defaultSettle);
       expect(statuses(), {'Levodopa': 'scheduled', 'Rasagiline': 'taken'});
+      // The message has to leave before the page does.
+      await tester.pumpAndSettle();
     });
 
     testWidgets('closes once the dose has a later change', (tester) async {
@@ -187,6 +189,7 @@ void main() {
       );
       await waitForSaves(tester);
       await home.wait(tester, DoseRecorder.defaultSettle);
+      await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(statuses(), {'Levodopa': 'skipped'});
     });
