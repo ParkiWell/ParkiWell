@@ -565,7 +565,8 @@ List<PlannedDose> dosesOfMedication({
   schedule: schedule,
   scheduleIds: scheduleIds,
   log: doses,
-  from: day,
+  // The whole day, also when [day] has a time.
+  from: _addDays(day, 0),
   to: _addDays(day, 1),
   now: now,
   only: scheduleId,
@@ -586,7 +587,8 @@ List<PlannedDose> dosesToRecord({
   schedule: schedule,
   scheduleIds: scheduleIds,
   log: doses,
-  from: day,
+  // The whole day, also when [day] has a time.
+  from: _addDays(day, 0),
   to: _addDays(day, 1),
   now: now,
   only: scheduleId,

@@ -350,7 +350,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a later dose says how far away it is before the answers', (
+    testWidgets('a later dose is named before it can be marked as taken', (
       tester,
     ) async {
       final morning = DateTime(2026, 12, 23, 8);
@@ -381,10 +381,25 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        final away = tester.getRect(find.textContaining('6 hours'));
-        final answer = tester.getRect(take);
-        expect(away.bottom, lessThan(answer.top), reason: '$size');
-        expect(answer.bottom, lessThanOrEqualTo(size.height), reason: '$size');
+        final named = tester.getRect(
+          find.text(
+            "This is your 2:00\u00A0PM dose. It's scheduled in about 6 hours.",
+          ),
+        );
+        final strength = find.text('25/100 mg, 1 tablet with food');
+        expect(tester.getRect(strength).bottom, lessThanOrEqualTo(named.top));
+        expect(
+          named.bottom,
+          lessThan(tester.getRect(take).top),
+          reason: '$size',
+        );
+        // With the largest text the answers follow further down.
+        if (scale == 1) {
+          expect(tester.getRect(take).bottom, lessThanOrEqualTo(size.height));
+        }
+        await tester.ensureVisible(take);
+        await tester.pumpAndSettle();
+        expect(take.hitTestable(), findsOneWidget, reason: '$size');
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -402,7 +417,10 @@ void main() {
     expect(find.text('Notifications are turned off'), findsNothing);
 
     reminders.status.value = const ReminderStatus(planned: 3, isBlocked: true);
-    await waitUntil(tester, () => find.text('Blocked').evaluate().isNotEmpty);
+    await waitUntil(
+      tester,
+      () => find.text('Notifications off').evaluate().isNotEmpty,
+    );
     expect(find.text('Notifications are turned off'), findsOneWidget);
     expect(find.text('Open device settings'), findsOneWidget);
   });

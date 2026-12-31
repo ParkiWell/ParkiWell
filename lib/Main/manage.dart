@@ -320,20 +320,21 @@ class _ManageScreenState extends State<ManageScreen>
         DoseList(
           doses: visible,
           isSettling: recorder.isSettling,
-          footer: !folded
-              ? null
-              : GroupedRow(
-                  title: 'View all ${doses.length} doses',
-                  trailing: Icon(
-                    AppIcons.down,
-                    size: scaledIconSize(context, 18),
-                    color: context.colors.textTertiary,
-                  ),
-                  onTap: () {
-                    HapticUtils.selectionClick();
-                    setState(() => _showWholeDay = true);
-                  },
+          footers: [
+            if (folded)
+              GroupedRow(
+                title: 'View all ${doses.length} doses',
+                trailing: Icon(
+                  AppIcons.down,
+                  size: scaledIconSize(context, 18),
+                  color: context.colors.textTertiary,
                 ),
+                onTap: () {
+                  HapticUtils.selectionClick();
+                  setState(() => _showWholeDay = true);
+                },
+              ),
+          ],
           onTaken: (dose) => _markTaken([dose]),
           onOpen: (dose) => _askAbout([dose]),
         ),

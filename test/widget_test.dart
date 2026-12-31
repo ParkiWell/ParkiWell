@@ -106,7 +106,7 @@ void main() {
     await tester.tap(find.text('Levodopa').first);
     await tester.pumpAndSettle();
     expect(find.text('Schedule'), findsOneWidget);
-    expect(find.text('Every day'), findsOneWidget);
+    expect(find.text('Every day, at any time'), findsOneWidget);
     expect(find.widgetWithText(ModernButton, 'Mark as taken'), findsOneWidget);
     expect(find.text('Taken earlier or skipped'), findsOneWidget);
 

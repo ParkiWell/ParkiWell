@@ -63,14 +63,14 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
 /// "Mark as taken" for a screen reader, on a page with several such buttons.
 String markAsTakenFor(BuildContext context, String name, DateTime? slot) =>
     'Mark $name, '
-    '${slot == null ? 'Any time today' : clockTime(context, slot)}, as taken';
+    '${slot == null ? 'any time today' : clockTime(context, slot)}, as taken';
 
 /// What an answer recorded, without the names: "Taken at 8:02 AM" or "Marked as
 /// skipped".
 String receiptTitle(BuildContext context, DoseReceipt receipt) {
   final time = receipt.takenAt;
   return switch (receipt.mark) {
-    DoseMark.open => 'Dose record cleared',
+    DoseMark.open => 'Dose record removed',
     DoseMark.skipped => 'Marked as skipped',
     DoseMark.taken when time == null => 'Marked as taken',
     DoseMark.taken =>
@@ -103,13 +103,16 @@ String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
   return 'First dose: $day at ${clockTime(context, dose.at)}';
 }
 
-/// What the app knows about a dose. An open dose is "Not recorded", because
-/// the app cannot tell whether it was taken.
+/// What the app knows about a dose. One of today that is still open is "Not
+/// recorded yet", and an earlier one "Not recorded", because the app cannot tell
+/// whether it was taken.
 String doseStatus(BuildContext context, PlannedDose dose, DateTime now) {
   if (dose.record case final record?) return recordLabel(context, record, now);
   return switch (dose.phaseAt(now)) {
     DosePhase.due || DosePhase.later => 'Scheduled',
-    _ => 'Not recorded',
+    _ when dose.day != null && !DateUtils.isSameDay(dose.day, now) =>
+      'Not recorded',
+    _ => 'Not recorded yet',
   };
 }
 

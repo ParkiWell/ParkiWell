@@ -114,19 +114,22 @@ void main() {
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       expect(find.text('Mark as taken'), findsOneWidget);
 
-      await tapAndSettle(tester, find.text('Stop this medication'));
-      expect(find.text('Stop Levodopa?'), findsOneWidget);
-      expect(find.textContaining('Your dose history stays'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Stop tracking'));
+      expect(find.text('Stop tracking Levodopa?'), findsOneWidget);
+      expect(
+        find.textContaining('will remain in your history'),
+        findsOneWidget,
+      );
       await tapAndSettle(tester, find.text('Cancel'));
       expect(isStopped('a'), isFalse);
 
-      await tapAndSettle(tester, find.text('Stop this medication'));
-      await tapAndSettle(tester, find.text('Stop medication'));
+      await tapAndSettle(tester, find.text('Stop tracking'));
+      await tapAndSettle(tester, find.text('Stop tracking').last);
       expect(isStopped('a'), isTrue);
-      expect(find.text('Levodopa stopped'), findsOneWidget);
-      expect(find.text('Stopped today'), findsOneWidget);
+      expect(find.text('Tracking stopped for Levodopa'), findsOneWidget);
+      expect(find.text('Tracking stopped today'), findsOneWidget);
       expect(find.text('Mark as taken'), findsNothing);
-      expect(find.text('Stop this medication'), findsNothing);
+      expect(find.text('Stop tracking'), findsNothing);
       expect(store.medicationEvents, hasLength(1));
 
       await tapAndSettle(tester, find.text('Undo'));
@@ -134,31 +137,31 @@ void main() {
       expect(find.text('Mark as taken'), findsOneWidget);
     });
 
-    testWidgets('says that it is still stopped after a failed undo', (
+    testWidgets('says that it is still inactive after a failed undo', (
       tester,
     ) async {
       addMedication('a', 'Levodopa');
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      await tapAndSettle(tester, find.text('Stop this medication'));
-      await tapAndSettle(tester, find.text('Stop medication'));
+      await tapAndSettle(tester, find.text('Stop tracking'));
+      await tapAndSettle(tester, find.text('Stop tracking').last);
 
       FullStore.install(refused: 'mutations');
       await tapAndSettle(tester, find.text('Undo'));
       expect(
-        find.text("Couldn't undo. Levodopa is still stopped."),
+        find.text("Couldn't undo. Levodopa is still inactive."),
         findsOneWidget,
       );
       expect(isStopped('a'), isTrue);
     });
 
-    testWidgets('moves it to its own section, and one button starts it again', (
+    testWidgets('moves it to its own section, and one button resumes it', (
       tester,
     ) async {
       addMedication('a', 'Levodopa');
       addMedication('b', 'Rasagiline', endsAt: ago(3));
       addMedication('c', 'Pramipexole', endsAt: ago(1));
       await pump(tester, const ScheduleScreen());
-      final heading = find.text('Stopped medications');
+      final heading = find.text('Inactive medications');
       double top(Finder finder) => tester.getTopLeft(finder).dy;
       expect(top(find.text('Levodopa')), lessThan(top(heading)));
       expect(top(heading), lessThan(top(find.text('Pramipexole'))));
@@ -167,12 +170,12 @@ void main() {
         top(find.text('Pramipexole')),
         lessThan(top(find.text('Rasagiline'))),
       );
-      expect(find.text('Stopped yesterday'), findsOneWidget);
+      expect(find.text('Tracking stopped yesterday'), findsOneWidget);
 
-      await tapAndSettle(tester, find.text('Start again').last);
+      await tapAndSettle(tester, find.text('Resume tracking').last);
       expect(isStopped('b'), isFalse);
       expect(isStopped('c'), isTrue);
-      expect(find.text('Rasagiline started again'), findsOneWidget);
+      expect(find.text('Tracking resumed for Rasagiline'), findsOneWidget);
       expect(top(find.text('Rasagiline').first), lessThan(top(heading)));
     });
 
@@ -182,12 +185,12 @@ void main() {
       addMedication('a', 'Levodopa');
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       expect(
-        tester.getTopLeft(find.text('Stop this medication')).dy,
+        tester.getTopLeft(find.text('Stop tracking')).dy,
         lessThan(tester.getTopLeft(find.text('Delete medication')).dy),
       );
       await tapAndSettle(tester, find.text('Delete medication'));
-      expect(find.textContaining('for good'), findsOneWidget);
-      expect(find.textContaining('stop the medication instead'), findsOne);
+      expect(find.textContaining('permanently removed'), findsOneWidget);
+      expect(find.textContaining('stop tracking this'), findsOne);
       expect(
         tester.getTopLeft(find.text('Keep medication')).dy,
         lessThan(tester.getTopLeft(find.text('Delete')).dy),
@@ -219,7 +222,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       expect(find.text('Last 7 days'), findsNothing);
-      expect(find.text('Earlier doses'), findsOneWidget);
+      expect(find.text('Recently recorded doses'), findsOneWidget);
     });
   });
 
@@ -400,7 +403,7 @@ void main() {
       );
 
       Future<void> filter(String status) async {
-        await tester.tap(find.text('Status'));
+        await tester.tap(find.text('Dose status'));
         await tester.pumpAndSettle();
         await tester.tap(find.text(status).last);
         await tester.pumpAndSettle();
@@ -727,7 +730,7 @@ void main() {
       for (final label in [
         // The card of Health asks about one dose and names it in its title.
         if (page is ScheduleScreen) 'Mark Levodopa, 12:00\u00A0AM, as taken',
-        'Mark Rasagiline, Any time today, as taken',
+        'Mark Rasagiline, any time today, as taken',
       ]) {
         expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$page');
       }
@@ -754,21 +757,21 @@ void main() {
       (
         'the medications',
         const ScheduleScreen(),
-        ['Doses to record', 'Stopped medications'],
+        ['Doses to record', 'Inactive medications'],
       ),
       (
         'a medication',
         const MedicationDetailScreen(scheduleId: 'a'),
-        ['Levodopa', 'Schedule', 'Last 7 days', 'Earlier doses'],
+        ['Levodopa', 'Schedule', 'Last 7 days', 'Recently recorded doses'],
       ),
       (
-        'a stopped one',
+        'an inactive one',
         const MedicationDetailScreen(scheduleId: 'c'),
         ['Pramipexole', 'Schedule'],
       ),
       ('the dose history', const DoseHistoryScreen(), const []),
       ('the symptom history', const LogScreen(), const []),
-      ('the medication form', const EditScheduleScreen(), ['Dose times']),
+      ('the medication form', const EditScheduleScreen(), ['Schedule']),
       (
         'the symptom form',
         const EditLogScreen(initialSymptom: 'Tremor'),

@@ -78,6 +78,7 @@ void main() {
             await tester.tap(find.text('Mild'));
           } else {
             await tester.enterText(find.byType(TextField).first, 'Levodopa');
+            await tester.tap(find.text('Morning'));
           }
           await tester.pump();
           final at = tester.getCenter(find.text(save));

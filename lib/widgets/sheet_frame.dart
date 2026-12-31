@@ -91,9 +91,18 @@ class SheetFrame extends StatelessWidget {
 /// A tall sheet leaves little space around it to tap, and a drag is hard with a
 /// tremor, so the way out is a button in view.
 class SheetTitle extends StatelessWidget {
-  const SheetTitle(this.title, {super.key, this.showsClose = true});
+  const SheetTitle(
+    this.title, {
+    super.key,
+    this.detail,
+    this.showsClose = true,
+  });
 
   final String title;
+
+  /// What belongs to the title, such as the strength of a medication. A screen
+  /// reader reads it before the button.
+  final String? detail;
 
   /// False on the second step of a sheet, which has a "Back" button.
   final bool showsClose;
@@ -101,7 +110,7 @@ class SheetTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.headlineSmall!;
-    final text = Semantics(
+    final heading = Semantics(
       header: true,
       // Beside the button, the name of a medication can be too long for the
       // line at an ordinary text size too.
@@ -118,6 +127,19 @@ class SheetTitle extends StatelessWidget {
         ),
       ),
     );
+    final text = detail == null
+        ? heading
+        : Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                Text(detail!, style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
+          );
     if (!showsClose) return text;
     final line =
         MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;

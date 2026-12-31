@@ -220,7 +220,7 @@ void main() {
       for (final (screen, targets, cover) in [
         (
           const EditScheduleScreen() as Widget,
-          ['Add another time', 'Save and add another'],
+          ['Add a time', 'Reminder settings'],
           find.widgetWithText(ModernButton, 'Save medication'),
         ),
         (

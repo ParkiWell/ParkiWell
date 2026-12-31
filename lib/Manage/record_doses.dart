@@ -8,8 +8,8 @@ import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 
 /// Records [doses], says what was saved and what was not, and offers to undo
-/// the saved part.
-Future<void> recordDoses(
+/// the saved part. Completes with true when a dose was saved.
+Future<bool> recordDoses(
   BuildContext context,
   DoseRecorder recorder,
   List<PlannedDose> doses,
@@ -25,7 +25,7 @@ Future<void> recordDoses(
     now: DateTime.now(),
     takenAt: takenAt,
   );
-  if (report == null || !messenger.mounted) return;
+  if (report == null || !messenger.mounted) return false;
   if (!report.isComplete) {
     HapticUtils.error();
   } else if (mark == DoseMark.taken) {
@@ -34,6 +34,7 @@ Future<void> recordDoses(
     HapticUtils.mediumImpact();
   }
   _show(messenger, report);
+  return report.receipt != null;
 }
 
 void _show(ScaffoldMessengerState messenger, DoseReport report) {
