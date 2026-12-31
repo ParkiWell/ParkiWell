@@ -339,7 +339,6 @@ class MotionSessionView extends StatelessWidget {
     return MotionReferenceView(
       exercise: exercise,
       library: library,
-      preferFigure: true,
       playing: false,
     );
   }
