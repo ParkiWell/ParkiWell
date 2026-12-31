@@ -212,7 +212,6 @@ final RoutineDefinition _routine = RoutineDefinition(
         exerciseId: exercise.exerciseId,
         targetRepetitions: 3,
         maximumDurationS: 90,
-        restDurationS: 0,
       ),
   ],
 );

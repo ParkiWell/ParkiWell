@@ -10,7 +10,6 @@ import 'support/people.dart';
 RoutineSession sessionOf(
   List<(String, int)> steps, {
   double limitS = 60,
-  double restS = 0,
   double? longestStepS,
 }) =>
     RoutineSession(
@@ -24,7 +23,6 @@ RoutineSession sessionOf(
               exerciseId: id,
               targetRepetitions: target,
               maximumDurationS: limitS,
-              restDurationS: restS,
             ),
         ],
       ),
@@ -54,7 +52,6 @@ void main() {
     Map<String, Object?> run({required bool asks}) {
       final RoutineSession session = sessionOf(
         <(String, int)>[(armRaise, 5), (elbowBend, 5)],
-        restS: 5,
       )..start(-1);
       for (final PoseFrame frame in raises) {
         session.addFrame(frame);
@@ -74,6 +71,18 @@ void main() {
         expect(stepOf(soFar, 0)['status'], stepCompleted);
         expect(stepOf(soFar, 1)['status'], stepNotStarted);
       }
+      // Neither time nor a movement ends the rest.
+      for (final PoseFrame frame in raises) {
+        expect(
+          session.addFrame(PoseFrame(
+            timestampMs: frame.timestampMs + 600000,
+            landmarks: frame.landmarks,
+          )),
+          isEmpty,
+        );
+      }
+      expect(session.phase, RoutineSessionPhase.rest);
+      session.startNextStep(bends.first.timestampMs - 1);
       bends.forEach(session.addFrame);
       expect(session.phase, RoutineSessionPhase.complete);
       expect(session.evaluationSoFar(), same(session.evaluation));

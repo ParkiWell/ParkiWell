@@ -45,7 +45,6 @@ RoutineSession routineOf(List<(String, int)> steps, {double limit = 60}) =>
               exerciseId: id,
               targetRepetitions: target,
               maximumDurationS: limit,
-              restDurationS: 0,
             ),
         ],
       ),
@@ -260,8 +259,9 @@ void main() {
       for (final PoseFrame frame in raises(3)) {
         last = frame.timestampMs;
         session.addFrame(frame);
-        if (session.currentStepIndex > 0) break;
+        if (session.phase == RoutineSessionPhase.rest) break;
       }
+      session.startNextStep(last);
       for (int index = 1; index < 10; index += 1) {
         session.addFrame(
           PoseFrame(
@@ -271,7 +271,8 @@ void main() {
         );
       }
       session
-        ..skipStep(last + 400)
+        ..skipStep()
+        ..startNextStep(last + 401)
         ..addFrame(
           PoseFrame(
             timestampMs: last + 433,

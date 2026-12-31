@@ -306,7 +306,6 @@ Future<MotionRoutineController> _controller(
           exerciseId: exerciseId,
           targetRepetitions: repetitions,
           maximumDurationS: 90,
-          restDurationS: 0,
         ),
       ],
     ),

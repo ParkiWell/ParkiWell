@@ -117,13 +117,16 @@ void main() {
         final events = <RoutineSessionEvent>[...session.start(0)];
         int timestampMs = 50;
         for (final step in definition.steps) {
+          if (session.phase == RoutineSessionPhase.rest) {
+            events.addAll(session.startNextStep(timestampMs));
+            timestampMs += 50;
+          }
           seen.add(step.exerciseId);
           final replay = replays[step.exerciseId]! as Map<String, Object?>;
           final cycles = replay['cycles']! as List;
           final neutral = cycles.first.first as List;
           final start = timestampMs;
-          while (session.phase == RoutineSessionPhase.rest ||
-              timestampMs <= start + 500) {
+          while (timestampMs <= start + 500) {
             events.addAll(
               session.addFrame(
                 poseFrameFromDetection(_sample(neutral, timestampMs).detection),

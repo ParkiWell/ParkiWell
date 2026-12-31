@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
@@ -28,43 +27,6 @@ enum MotionRoutinePhase {
   complete,
 }
 
-/// How long people usually rest before a seated and before a standing exercise,
-/// in seconds. Changing position takes time, and more of it when standing up is
-/// part of the change.
-const double _seatedRestS = 20;
-const double _standingRestS = 30;
-
-/// [routine] with a rest before every next exercise, at its usual length.
-///
-/// The person ends each rest, so the length only serves the estimate of the
-/// whole duration. Without a rest the engine would go on to the next exercise
-/// by itself.
-RoutineDefinition withFullRests(RoutineDefinition routine) => RoutineDefinition(
-  routineId: routine.routineId,
-  routineVersion: routine.routineVersion,
-  displayName: routine.displayName,
-  steps: <RoutineStepDefinition>[
-    for (final (int index, RoutineStepDefinition step) in routine.steps.indexed)
-      RoutineStepDefinition(
-        exerciseId: step.exerciseId,
-        targetRepetitions: step.targetRepetitions,
-        maximumDurationS: step.maximumDurationS,
-        // The last exercise has no rest after it.
-        restDurationS: index + 1 == routine.steps.length
-            ? 0
-            : math.max(
-                step.restDurationS,
-                motionExerciseById(
-                          routine.steps[index + 1].exerciseId,
-                        ).posture ==
-                        MotionExercisePosture.standing
-                    ? _standingRestS
-                    : _seatedRestS,
-              ),
-      ),
-  ],
-);
-
 /// Drives a live session from the camera. A single exercise is a routine of
 /// one step, so every session runs through the same path.
 ///
@@ -76,13 +38,12 @@ RoutineDefinition withFullRests(RoutineDefinition routine) => RoutineDefinition(
 /// and when a rest ends.
 class MotionRoutineController extends ChangeNotifier {
   MotionRoutineController({
-    required RoutineDefinition routine,
+    required this.routine,
     required MotionReferenceLibrary library,
     this.engineVersion = motionCoachEngineVersion,
     this.keepsSamples = false,
     this.usualRange,
-  }) : routine = withFullRests(routine),
-       _library = library;
+  }) : _library = library;
 
   final RoutineDefinition routine;
   final MotionReferenceLibrary _library;
@@ -388,9 +349,7 @@ class MotionRoutineController extends ChangeNotifier {
     if (isFirst) _begin();
     final RoutineSession session = _session!;
     _applyEvents(
-      isFirst
-          ? session.skipStep(_lastTimestampMs)
-          : session.skipNextStep(_lastTimestampMs),
+      isFirst ? session.skipStep() : session.skipNextStep(_lastTimestampMs),
     );
     notifyListeners();
   }
@@ -486,8 +445,7 @@ class MotionRoutineController extends ChangeNotifier {
         _phase != MotionRoutinePhase.complete &&
         sessionTimestampMs > _lastTimestampMs) {
       if (_phase == MotionRoutinePhase.rest) {
-        // The engine starts the next exercise by itself when it gets a frame
-        // after the rest. The person decides that here, so it gets none.
+        // A rest belongs to no exercise, so only the time goes on.
         _lastTimestampMs = sessionTimestampMs;
       } else {
         _measure(sample, sessionTimestampMs);
@@ -558,7 +516,7 @@ class MotionRoutineController extends ChangeNotifier {
     if (_disposed || session == null || _phase != MotionRoutinePhase.active) {
       return;
     }
-    _applyEvents(session.skipStep(_lastTimestampMs));
+    _applyEvents(session.skipStep());
     notifyListeners();
   }
 

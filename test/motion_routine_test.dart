@@ -239,13 +239,11 @@ void main() {
               exerciseId: 'seated_bilateral_lateral_arm_raise',
               targetRepetitions: 1,
               maximumDurationS: 600,
-              restDurationS: 10,
             ),
             RoutineStepDefinition(
               exerciseId: 'seated_bilateral_forward_reach',
               targetRepetitions: 1,
               maximumDurationS: 600,
-              restDurationS: 0,
             ),
           ],
         ),
@@ -278,10 +276,10 @@ void main() {
       await library.loadTemplates();
       final MotionRoutineController controller = MotionRoutineController(
         routine: _routine(<_Step>[
-          (_armRaise, 1, 5),
-          (_forwardReach, 1, 5),
-          ('standing_hip_flexion', 1, 5),
-          ('standing_knee_flexion', 1, 0),
+          (_armRaise, 1),
+          (_forwardReach, 1),
+          ('standing_hip_flexion', 1),
+          ('standing_knee_flexion', 1),
         ]),
         library: library,
       );
@@ -686,7 +684,7 @@ void main() {
     testWidgets('speaks an adjustment during motion and recaps it in results', (
       tester,
     ) async {
-      await open(tester, _routine(<_Step>[(_armRaise, 3, 0)]));
+      await open(tester, _routine(<_Step>[(_armRaise, 3)]));
       await startByHand(tester, body);
       body.lift(70);
       for (int index = 0; index < 240; index += 1) {
@@ -721,7 +719,7 @@ void main() {
     testWidgets('reopens a paused session and saves an early finish', (
       tester,
     ) async {
-      await open(tester, _routine(<_Step>[(_armRaise, 5, 0)]));
+      await open(tester, _routine(<_Step>[(_armRaise, 5)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -763,7 +761,7 @@ void main() {
     ) async {
       await open(
         tester,
-        _routine(<_Step>[(_armRaise, 1, 0)], maximumDurationS: 1),
+        _routine(<_Step>[(_armRaise, 1)], maximumDurationS: 1),
       );
       await startByHand(tester, body);
       // The time is over, and nobody has moved for 35 seconds.
@@ -782,7 +780,7 @@ void main() {
     testWidgets('completes, saves once, logs once, and records nothing', (
       tester,
     ) async {
-      await open(tester, _routine(<_Step>[(_armRaise, 2, 0)]));
+      await open(tester, _routine(<_Step>[(_armRaise, 2)]));
       await startByHand(tester, body);
       expect(find.text('Recording'), findsNothing);
       body
@@ -803,10 +801,7 @@ void main() {
     testWidgets('a camera that stopped answering keeps no results back', (
       tester,
     ) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 3, 0), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 3), (_forwardReach, 3)]));
       await startByHand(tester, body);
       body
         ..raise()
@@ -830,7 +825,7 @@ void main() {
     });
 
     testWidgets('leaving without saving keeps nothing', (tester) async {
-      await open(tester, _routine(<_Step>[(_armRaise, 5, 0)]));
+      await open(tester, _routine(<_Step>[(_armRaise, 5)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -851,10 +846,7 @@ void main() {
     }
 
     testWidgets('a rest lasts until the person is ready', (tester) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -892,10 +884,7 @@ void main() {
     });
 
     testWidgets('a rest goes on without the camera', (tester) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -934,10 +923,7 @@ void main() {
     });
 
     testWidgets('leaving the app during a rest keeps the rest', (tester) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -961,10 +947,10 @@ void main() {
       await open(
         tester,
         _routine(<_Step>[
-          (_armRaise, 1, 5),
-          ('standing_hip_flexion', 1, 5),
-          ('standing_knee_flexion', 1, 5),
-          (_forwardReach, 1, 0),
+          (_armRaise, 1),
+          ('standing_hip_flexion', 1),
+          ('standing_knee_flexion', 1),
+          (_forwardReach, 1),
         ]),
       );
       await startByHand(tester, body);
@@ -1001,7 +987,7 @@ void main() {
     testWidgets('the camera waits two minutes for someone before the start', (
       tester,
     ) async {
-      await open(tester, _routine(<_Step>[(_armRaise, 1, 0)]));
+      await open(tester, _routine(<_Step>[(_armRaise, 1)]));
       await tester.pump(const Duration(seconds: 121));
       await tester.pump();
       expect(drivers.single.disposeCalls, 1);
@@ -1017,10 +1003,7 @@ void main() {
     testWidgets('an exercise belongs to one person, and a rest does not', (
       tester,
     ) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       expect(drivers.single.keepsPerson, isFalse);
       await startByHand(tester, body);
       expect(drivers.single.keepsPerson, isTrue);
@@ -1042,10 +1025,7 @@ void main() {
     testWidgets('says when to stop before the first exercise only', (
       tester,
     ) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 5), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       body.settle();
       await tester.pump();
       expect(find.text(motionStopAdvice), findsOneWidget);
@@ -1065,11 +1045,7 @@ void main() {
     ) async {
       await open(
         tester,
-        _routine(<_Step>[
-          (_armRaise, 3, 5),
-          (_forwardReach, 3, 5),
-          (_armRaise, 2, 0),
-        ]),
+        _routine(<_Step>[(_armRaise, 3), (_forwardReach, 3), (_armRaise, 2)]),
       );
       // The first exercise has not started yet.
       body.wait(10, wellFramed: false);
@@ -1100,10 +1076,7 @@ void main() {
     testWidgets('Pause before the next exercise goes back to the rest', (
       tester,
     ) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 1, 40), (_forwardReach, 3, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 1), (_forwardReach, 3)]));
       await startByHand(tester, body);
       body.raise();
       await tester.pump();
@@ -1118,10 +1091,7 @@ void main() {
     testWidgets('nothing counts behind the question whether to skip', (
       tester,
     ) async {
-      await open(
-        tester,
-        _routine(<_Step>[(_armRaise, 2, 5), (_forwardReach, 5, 0)]),
-      );
+      await open(tester, _routine(<_Step>[(_armRaise, 2), (_forwardReach, 5)]));
       await startByHand(tester, body);
       await press(tester, 'Skip');
       expect(find.text('Skip arm raises?'), findsOneWidget);
@@ -1144,8 +1114,8 @@ void main() {
       await open(
         tester,
         _routine(<_Step>[
-          (_armRaise, 3, 5),
-          (_forwardReach, 5, 0),
+          (_armRaise, 3),
+          (_forwardReach, 5),
         ], maximumDurationS: 60),
       );
       await startByHand(tester, body);
@@ -1208,7 +1178,6 @@ void main() {
         routine.steps.single.targetRepetitions,
         sitToStandExercise.maximumRecordingRepetitions,
       );
-      expect(routine.steps.single.restDurationS, 0);
     });
 
     test('every catalog exercise builds a valid routine', () {
@@ -1237,7 +1206,6 @@ Future<MotionRoutineController> _controller({
           exerciseId: seatedArmRaiseExercise.exerciseId,
           targetRepetitions: targetRepetitions,
           maximumDurationS: maximumDurationS,
-          restDurationS: 0,
         ),
       ],
     ),
@@ -1266,8 +1234,8 @@ void _driveRepetitions(
 const String _armRaise = 'seated_bilateral_lateral_arm_raise';
 const String _forwardReach = 'seated_bilateral_forward_reach';
 
-/// An exercise, its target count, and the rest after it in seconds.
-typedef _Step = (String, int, double);
+/// An exercise and its target count.
+typedef _Step = (String, int);
 
 RoutineDefinition _routine(List<_Step> steps, {double maximumDurationS = 600}) {
   return RoutineDefinition(
@@ -1275,12 +1243,11 @@ RoutineDefinition _routine(List<_Step> steps, {double maximumDurationS = 600}) {
     routineVersion: 1,
     displayName: 'Test routine',
     steps: <RoutineStepDefinition>[
-      for (final (String exerciseId, int target, double restS) in steps)
+      for (final (String exerciseId, int target) in steps)
         RoutineStepDefinition(
           exerciseId: exerciseId,
           targetRepetitions: target,
           maximumDurationS: maximumDurationS,
-          restDurationS: restS,
         ),
     ],
   );

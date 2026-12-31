@@ -107,7 +107,6 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           exerciseId: _exercise.exerciseId,
           targetRepetitions: 100,
           maximumDurationS: 1800,
-          restDurationS: 0,
         ),
       ],
     ),

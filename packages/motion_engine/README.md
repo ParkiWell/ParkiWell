@@ -118,7 +118,8 @@ The repetition counter, smoothness, and scoring differ from the Python version,
 so its cross-language parity fixtures do not apply to this copy. In
 `session-evaluation.v1` this copy adds a `status` to each step: `completed`,
 `ended_early`, `time_limit`, `skipped`, or `not_started`. It lists every planned
-step, and `total_steps` counts them all.
+step, and `total_steps` counts them all. The length of a rest in
+`routine.v1` is not read, because a rest lasts until `startNextStep`.
 
 ## Limitations
 

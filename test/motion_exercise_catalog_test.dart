@@ -313,76 +313,62 @@ void main() {
 
   test('states the length of each routine as its steps add up', () async {
     final MotionReferenceLibrary library = MotionReferenceLibrary();
-    double secondsOf(Map<String, Object?> template) {
-      final ReferenceMotion reference = ReferenceMotion.fromTemplate(template);
+    Future<double> referenceSeconds(String exerciseId) async {
+      final ReferenceMotion reference = ReferenceMotion.fromTemplate(
+        await library.templateFor(exerciseId),
+      );
       return reference.series[reference.primarySignal]!.length /
           reference.samplingHz;
     }
 
-    final Map<String, double> seconds = <String, double>{
-      for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
-        exercise.exerciseId: secondsOf(
-          await library.templateFor(exercise.exerciseId),
-        ),
-    };
     for (final MotionRoutineDescription routine in motionRoutineCatalog) {
+      final RoutineDefinition definition = await library.loadRoutine(
+        routine.routineAssetId,
+      );
+      // A minute to set up.
+      double seconds = 60;
+      for (final (int index, RoutineStepDefinition step)
+          in definition.steps.indexed) {
+        if (index > 0) {
+          // The usual rest before the exercise, and the time to get into place.
+          // Standing up takes longer.
+          seconds +=
+              5 +
+              (motionExerciseById(step.exerciseId).posture ==
+                      MotionExercisePosture.standing
+                  ? 30
+                  : 20);
+        }
+        // Twice the length of the reference, with a short stop after it.
+        seconds +=
+            step.targetRepetitions *
+            (2 * await referenceSeconds(step.exerciseId) + 1.2);
+      }
       expect(
         routine.approximateMinutes,
-        estimatedRoutineMinutes(
-          await library.loadRoutine(routine.routineAssetId),
-          (String id) => seconds[id]!,
-        ),
+        (seconds / 60).round(),
         reason: routine.title,
       );
     }
   });
 
-  test(
-    'gives every step three minutes without a longer stated length',
-    () async {
-      final MotionReferenceLibrary library = MotionReferenceLibrary();
-      RoutineDefinition limited(RoutineDefinition routine, double seconds) =>
-          RoutineDefinition(
-            routineId: routine.routineId,
-            routineVersion: routine.routineVersion,
-            displayName: routine.displayName,
-            steps: <RoutineStepDefinition>[
-              for (final RoutineStepDefinition step in routine.steps)
-                RoutineStepDefinition(
-                  exerciseId: step.exerciseId,
-                  targetRepetitions: step.targetRepetitions,
-                  maximumDurationS: seconds,
-                  restDurationS: step.restDurationS,
-                ),
-            ],
-          );
-      for (final MotionRoutineDescription description in motionRoutineCatalog) {
-        final String id = description.routineAssetId;
-        // The file also holds the steps that are left out without the camera.
-        final RoutineDefinition stored = RoutineDefinition.fromJson(
-          jsonDecode(
-                await rootBundle.loadString('assets/motion/routines/$id.json'),
-              )
-              as Map<String, Object?>,
-        );
-        expect(
-          stored.steps.map(
-            (RoutineStepDefinition step) => step.maximumDurationS,
-          ),
-          everyElement(180),
-          reason: id,
-        );
-        final RoutineDefinition routine = await library.loadRoutine(id);
-        for (final double limit in const <double>[1, 3600]) {
-          expect(
-            estimatedRoutineMinutes(limited(routine, limit), (_) => 4),
-            estimatedRoutineMinutes(routine, (_) => 4),
-            reason: '$id with a limit of $limit seconds',
-          );
-        }
-      }
-    },
-  );
+  test('gives every step of a routine three minutes', () async {
+    for (final MotionRoutineDescription description in motionRoutineCatalog) {
+      final String id = description.routineAssetId;
+      // The file also holds the steps that are left out without the camera.
+      final RoutineDefinition stored = RoutineDefinition.fromJson(
+        jsonDecode(
+              await rootBundle.loadString('assets/motion/routines/$id.json'),
+            )
+            as Map<String, Object?>,
+      );
+      expect(
+        stored.steps.map((RoutineStepDefinition step) => step.maximumDurationS),
+        everyElement(180),
+        reason: id,
+      );
+    }
+  });
 
   test('history shows the short name of an exercise', () {
     for (final (String stored, String shown) in const <(String, String)>[
