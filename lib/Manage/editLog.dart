@@ -782,6 +782,10 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     return LabeledField(
       key: _symptomKey,
       label: _isEditing ? 'Symptom' : 'What did you notice?',
+      // With large text it would push the symptoms down.
+      help: _isEditing || _isFolded || usesLargeText(context)
+          ? null
+          : 'Choose one or more. You can rate each one next.',
       isGroup: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
