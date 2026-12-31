@@ -268,7 +268,9 @@ The app knows what was recorded, and nothing more.
   moderate", never that a symptom is better, worse, or improved. The app gives
   both facts without an arrow, and the person compares them. It names a most
   frequent rating only from three rated entries on, and the period before only
-  when the records reach back over all of it.
+  when the records reach back over all of it. When some entries of that period
+  have no level, the line says how many have one: "10 entries, 3 rated, most
+  often mild".
 - "Not recorded" does not mean that a dose was missed.
 - A higher match score is a closer match to the guide. It says nothing about
   health, progress of the disease, or recovery.
