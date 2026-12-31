@@ -219,8 +219,11 @@ class _MotionReportPageState extends State<MotionReportPage> {
                 ],
               ),
             // Limited data cannot show that nothing needs to change, and the
-            // note above already gives the reason.
-            if (focus != null || report.confidence == ConfidenceLevel.high)
+            // note above already gives the reason. An earlier report can hold
+            // advice that is no longer supported.
+            if (focus != null ||
+                report.focusPoints.isEmpty &&
+                    report.confidence == ConfidenceLevel.high)
               _Block(
                 title: 'For next time',
                 children: <Widget>[
@@ -232,6 +235,17 @@ class _MotionReportPageState extends State<MotionReportPage> {
                         ? null
                         : repetitionShowing(focus, comparison),
                     onShow: _show,
+                  ),
+                ],
+              )
+            else if (report.repetitions.isEmpty && widget.exercise != null)
+              _Block(
+                title: 'For next time',
+                children: <Widget>[
+                  Text(
+                    'Keep ${partsInView(widget.exercise!)} in view, with light '
+                    'in front of you.',
+                    style: text.bodyLarge,
                   ),
                 ],
               ),
@@ -322,7 +336,13 @@ class _MotionReportPageState extends State<MotionReportPage> {
   String? _reliability(SessionReport report) {
     final int counted = widget.record.completedRepetitions;
     if (report.uncompared.isNotEmpty) {
-      return uncomparedText(report.uncompared, counted: counted);
+      return uncomparedText(
+        hidden: counted - report.repetitions.length,
+        counted: counted,
+        part: <String?>{
+          for (final UncomparedRepetition rep in report.uncompared) rep.part,
+        }.singleOrNull,
+      );
     }
     final int measured = report.repetitions.length;
     if (measured < counted) {
@@ -593,7 +613,7 @@ class _About extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
+        WholeWordText(
           <String>[
             // The page gives the reason above when the results are limited.
             if (report.confidence == ConfidenceLevel.high)

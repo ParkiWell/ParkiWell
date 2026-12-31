@@ -21,20 +21,52 @@ void main() {
     );
   });
 
-  testWidgets('waits for the sentence in progress', (tester) async {
+  testWidgets('says one sentence after the other', (tester) async {
     voice
       ..say('Begin.')
-      ..sayNext('Older advice.')
-      ..sayNext('Newer advice.');
+      ..sayNext('Two.', patience: const Duration(seconds: 3))
+      ..sayNext('Advice.', patience: const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 1));
     expect(speaker.spoken, <String>['Begin.']);
     expect(voice.isSpeaking, isTrue);
     await tester.pump(const Duration(seconds: 1));
-    expect(speaker.spoken, <String>['Begin.', 'Newer advice.']);
+    expect(speaker.spoken, <String>['Begin.', 'Two.']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(speaker.spoken, <String>['Begin.', 'Two.', 'Advice.']);
     expect(quiet, 0);
     await tester.pump(const Duration(seconds: 2));
     expect(quiet, 1);
     expect(voice.isSpeaking, isFalse);
+  });
+
+  testWidgets('keeps the newest three when many wait', (tester) async {
+    voice.say('Begin.');
+    for (final String line in <String>['A.', 'B.', 'C.', 'D.']) {
+      voice.sayNext(line, patience: const Duration(seconds: 20));
+    }
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(speaker.spoken, <String>['Begin.', 'B.', 'C.', 'D.']);
+  });
+
+  testWidgets('says a problem only after it has lasted', (tester) async {
+    String? problem = 'Come a little closer';
+    void read() =>
+        voice.guide(() => problem, after: const Duration(seconds: 4));
+    read();
+    await tester.pump(const Duration(seconds: 3));
+    problem = 'Stay in the middle';
+    read();
+    await tester.pump(const Duration(seconds: 3));
+    expect(speaker.spoken, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(speaker.spoken, <String>['Stay in the middle']);
+    problem = null;
+    read();
+    await tester.pump(const Duration(seconds: 9));
+    expect(speaker.spoken, hasLength(1));
   });
 
   testWidgets('drops advice that waited too long', (tester) async {

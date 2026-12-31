@@ -6,28 +6,22 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'motion_body_painter.dart';
-import 'motion_exercise_catalog.dart';
 import 'motion_instructor_clip.dart' show motionClipCredit;
 
 /// The instructor of the arm raise video, read by how high the arms are.
 ///
-/// The pictures are stills of one real repetition. A finger or the guide can
-/// therefore move the instructor in both directions, and no video has to be
-/// decoded while the camera runs. `scripts/build-tutorial-frames.py` makes
+/// The pictures are stills of one real repetition. The instructor can therefore
+/// follow the person in both directions, and no video has to be decoded while
+/// the camera runs. `scripts/build-tutorial-frames.py` makes
 /// them.
 class TutorialInstructor {
   TutorialInstructor._({
     required this.sheet,
     required this.cell,
     required int columns,
-    required List<int> joints,
     required List<double> heights,
-    required List<List<int>> points,
   }) : _columns = columns,
-       _joints = joints,
-       _heights = heights,
-       _points = points;
+       _heights = heights;
 
   static const String _folder = 'assets/motion/tutorial';
 
@@ -45,7 +39,6 @@ class TutorialInstructor {
     );
     final ui.Image sheet = (await codec.getNextFrame()).image;
     codec.dispose();
-    List<T> list<T>(Object? value) => List<T>.from(value! as List<Object?>);
     return TutorialInstructor._(
       sheet: sheet,
       cell: Size(
@@ -53,14 +46,9 @@ class TutorialInstructor {
         (document['cell_height']! as num).toDouble(),
       ),
       columns: document['columns']! as int,
-      joints: list<int>(document['joints']),
       heights: <double>[
-        for (final num height in list<num>(document['heights']))
-          height.toDouble(),
-      ],
-      points: <List<int>>[
-        for (final Object? row in list<Object?>(document['points']))
-          list<int>(row),
+        for (final Object? height in document['heights']! as List<Object?>)
+          (height! as num).toDouble(),
       ],
     );
   }
@@ -71,9 +59,7 @@ class TutorialInstructor {
   /// The size of one still in [sheet].
   final Size cell;
   final int _columns;
-  final List<int> _joints;
   final List<double> _heights;
-  final List<List<int>> _points;
 
   /// The two stills around [lift], from 0 at rest to 1 at the top, and how far
   /// it is from the first to the second.
@@ -106,20 +92,6 @@ class TutorialInstructor {
     );
   }
 
-  /// The tracked joints for the arms at [lift], placed in [target].
-  Map<int, Offset> joints(Rect target, double lift) {
-    final (int first, int second, double mix) = _around(lift);
-    double read(int column) =>
-        ui.lerpDouble(_points[first][column], _points[second][column], mix)! /
-        1000;
-    return <int, Offset>{
-      for (final (int i, int joint) in _joints.indexed)
-        joint:
-            target.topLeft +
-            Offset(read(i * 2) * target.width, read(i * 2 + 1) * target.height),
-    };
-  }
-
   void dispose() => sheet.dispose();
 }
 
@@ -131,18 +103,12 @@ class TutorialInstructorView extends StatelessWidget {
     super.key,
     required this.instructor,
     required this.lift,
-    this.closeness,
-    this.showJoints = true,
     this.showCredit = true,
   });
 
   final TutorialInstructor instructor;
   final ValueListenable<double> lift;
 
-  /// How far the instructor is from the right distance: 0 is in place and 1
-  /// is much too close. Null leaves the instructor in place.
-  final ValueListenable<double>? closeness;
-  final bool showJoints;
   final bool showCredit;
 
   @override
@@ -154,12 +120,7 @@ class TutorialInstructorView extends StatelessWidget {
           RepaintBoundary(child: CustomPaint(painter: _Backdrop(instructor))),
           RepaintBoundary(
             child: CustomPaint(
-              painter: _InstructorPainter(
-                instructor: instructor,
-                lift: lift,
-                closeness: closeness,
-                showJoints: showJoints,
-              ),
+              painter: _InstructorPainter(instructor: instructor, lift: lift),
             ),
           ),
           if (showCredit)
@@ -242,36 +203,19 @@ class _Backdrop extends CustomPainter {
 }
 
 class _InstructorPainter extends CustomPainter {
-  _InstructorPainter({
-    required this.instructor,
-    required this.lift,
-    required this.closeness,
-    required this.showJoints,
-  }) : super(repaint: Listenable.merge(<Listenable?>[lift, closeness]));
+  _InstructorPainter({required this.instructor, required this.lift})
+    : super(repaint: lift);
 
   final TutorialInstructor instructor;
   final ValueListenable<double> lift;
-  final ValueListenable<double>? closeness;
-  final bool showJoints;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final Rect placed = _placeStill(size, instructor.cell);
-    final double zoom = 1 + 1.3 * (closeness?.value ?? 0);
-    // A step toward the camera grows the picture around the chest.
-    final Offset chest =
-        placed.topLeft + Offset(placed.width * 0.5, placed.height * 0.42);
-    final Rect target = Rect.fromLTWH(
-      chest.dx - (chest.dx - placed.left) * zoom,
-      chest.dy - (chest.dy - placed.top) * zoom,
-      placed.width * zoom,
-      placed.height * zoom,
-    );
-    final double height = lift.value.clamp(0.0, 1.0);
+    final Rect target = _placeStill(size, instructor.cell);
     // The upper and the lower edge fade into the backdrop.
     canvas.saveLayer(Offset.zero & size, Paint());
-    instructor.paint(canvas, target, height);
+    instructor.paint(canvas, target, lift.value.clamp(0.0, 1.0));
     canvas
       ..drawRect(
         Offset.zero & size,
@@ -290,21 +234,9 @@ class _InstructorPainter extends CustomPainter {
           ),
       )
       ..restore();
-    if (!showJoints) return;
-    final Map<int, Offset> joints = instructor.joints(target, height);
-    paintTrackedBody(
-      canvas,
-      // The legs are below the edge of the picture.
-      joints..removeWhere((int joint, _) => joint > 24),
-      unit: math.max((joints[11]! - joints[12]!).distance, size.height * 0.12),
-      emphasized: seatedArmRaiseExercise.activeLandmarks,
-    );
   }
 
   @override
   bool shouldRepaint(_InstructorPainter oldDelegate) =>
-      oldDelegate.instructor != instructor ||
-      oldDelegate.lift != lift ||
-      oldDelegate.closeness != closeness ||
-      oldDelegate.showJoints != showJoints;
+      oldDelegate.instructor != instructor || oldDelegate.lift != lift;
 }

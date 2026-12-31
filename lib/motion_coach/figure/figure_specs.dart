@@ -100,8 +100,10 @@ class FigureSpec {
   /// How much of the movement leads to [via].
   static const double _viaShare = 0.36;
 
-  /// Whether one leg works at a time.
-  late final bool isOneSided = peak.rightLeg is Lifted;
+  /// Whether one leg or one arm works at a time.
+  late final bool isOneSided =
+      peak.rightLeg is Lifted ||
+      (start.leftArm == peak.leftArm && start.rightArm != peak.rightArm);
 
   late final List<FigurePose?> _otherSide = <FigurePose?>[
     start.otherSide,
@@ -467,3 +469,35 @@ final Map<String, FigureSpec> figureSpecs = <String, FigureSpec>{
     ),
   ),
 };
+
+/// One raised hand, the sign that starts an exercise.
+FigureSpec handSignSpec({required bool isSeated}) =>
+    isSeated ? _seatedHandSign : _standingHandSign;
+
+const Aimed _raisedHand = Aimed(Aim(86, 72), Aim(170, 30));
+
+final FigureSpec _seatedHandSign = FigureSpec(
+  base: FigureBase.seat,
+  peak: const FigurePose(rightArm: _raisedHand),
+  moving: const <FigurePart>{FigurePart.arms},
+  yaw: -12,
+  pitch: 12,
+  arrow: const FigureArrow.straight(
+    Vector3(-0.62, 0.75, 0),
+    Vector3(-0.62, 1.12, 0),
+  ),
+);
+
+final FigureSpec _standingHandSign = FigureSpec(
+  base: FigureBase.feet,
+  start: _besideChair,
+  peak: const FigurePose(leftArm: _onChair, rightArm: _raisedHand),
+  moving: const <FigurePart>{FigurePart.arms},
+  yaw: -12,
+  pitch: 10,
+  prop: FigureProp.beside,
+  arrow: const FigureArrow.straight(
+    Vector3(-0.62, 1.05, 0),
+    Vector3(-0.62, 1.42, 0),
+  ),
+);

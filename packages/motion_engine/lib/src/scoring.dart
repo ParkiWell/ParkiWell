@@ -2,8 +2,7 @@
 ///
 /// Every component runs from 0 to 100. The plateaus are set so that the
 /// instructor in the reference footage, analyzed as if they were a user,
-/// scores at least 90. Below the plateaus, the range and tempo curves reach
-/// zero where the engine stops counting a movement at all.
+/// scores at least 90. Whether a movement counts does not depend on its score.
 library;
 
 import 'dart:math' as math;
@@ -43,7 +42,7 @@ final class ExerciseRepScore {
 
 /// Score the range as a share of the reference range.
 ///
-/// Full marks run from 0.9 to 1.5. Below 0.25 a movement is not counted.
+/// Full marks run from 0.9 to 1.5, and a quarter of the reference scores zero.
 double scoreRange(double romRatio) {
   if (!romRatio.isFinite || romRatio <= 0) {
     return 0.0;

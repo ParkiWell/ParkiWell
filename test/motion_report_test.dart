@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -40,8 +41,48 @@ const String _reach = 'seated_bilateral_forward_reach';
 List<MotionPoseSample> _smallArmRaises() => replaySamples(
   _armRaise,
   clearView: true,
-  scale: (int ms) => 0.72 * shrinkBetween(11000, 18200, 0.62)(ms),
+  scale: (int ms) => 0.6 * shrinkBetween(11000, 18200, 0.62)(ms),
 );
+
+/// The instructor's arm raises with [landmarks] that the model is unsure of
+/// while [during] holds.
+List<MotionPoseSample> _hiding(
+  Set<int> landmarks, {
+  bool Function(int ms)? during,
+}) {
+  List<MotionPoseLandmark> hide(List<MotionPoseLandmark> points) =>
+      <MotionPoseLandmark>[
+        for (final (int index, MotionPoseLandmark point) in points.indexed)
+          landmarks.contains(index)
+              ? MotionPoseLandmark(
+                  x: point.x,
+                  y: point.y,
+                  z: point.z,
+                  visibility: 0.1,
+                  presence: 0.1,
+                )
+              : point,
+      ];
+  return <MotionPoseSample>[
+    for (final MotionPoseSample sample in replaySamples(
+      _armRaise,
+      clearView: true,
+    ))
+      if (during?.call(sample.detection.timestampMs) ?? true)
+        MotionPoseSample(
+          detection: MotionPoseDetection(
+            timestampMs: sample.detection.timestampMs,
+            worldLandmarks: hide(sample.detection.worldLandmarks!),
+            normalizedLandmarks: hide(sample.detection.normalizedLandmarks!),
+            inferenceMs: 5,
+          ),
+          frameWidth: 480,
+          frameHeight: 640,
+        )
+      else
+        sample,
+  ];
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -359,12 +400,21 @@ void main() {
       final Duration guideStart = guide.seeks.last;
       expect(person.isPlaying, isFalse);
 
-      await tester.tap(find.textContaining('Watch repetition 1'));
+      final Finder watch = find.textContaining(
+        RegExp(r'^Watch repetition \d$'),
+      );
+      final int shown = int.parse(
+        tester.widget<Text>(watch).data!.split(' ').last,
+      );
+      await tester.tap(watch);
       await settle(tester);
-      expect(person.seeks.last, Duration(milliseconds: reps[0].startMs - 300));
+      expect(
+        person.seeks.last,
+        Duration(milliseconds: reps[shown - 1].startMs - 300),
+      );
       expect(guide.seeks.last, guideStart);
       expect(person.isPlaying && guide.isPlaying, isTrue);
-      expect(find.text('Repetition 1 of 4'), findsOneWidget);
+      expect(find.text('Repetition $shown'), findsOneWidget);
       // The values stand below it, without a judgment.
       expect(find.textContaining("% of the guide's range, "), findsOneWidget);
 
@@ -382,7 +432,7 @@ void main() {
       );
       await tester.tapAt(line.centerRight - const Offset(1, 0));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Repetition 4 of 4'), findsOneWidget);
+      expect(find.text('Repetition 4'), findsOneWidget);
 
       // Reaching the end stops both, and the button offers to play again.
       person.finish();
@@ -396,7 +446,7 @@ void main() {
       await openReport(tester);
       platform.complete(analysisOf(_smallArmRaises()));
       await settle(tester);
-      await tester.tap(find.textContaining('Watch repetition 1'));
+      await tester.tap(find.textContaining('Watch repetition'));
       await tester.pump(const Duration(milliseconds: 600));
 
       final List<Widget> before = tester
@@ -699,46 +749,33 @@ void main() {
       expect(platform.reads, hasLength(1));
     });
 
-    testWidgets('explains bad framing without a score', (tester) async {
+    testWidgets('names the part that the camera missed', (tester) async {
       await openReport(tester);
-      final List<MotionPoseSample> far = <MotionPoseSample>[
-        for (final MotionPoseSample sample in replaySamples(
-          _armRaise,
-          clearView: true,
-        ))
-          MotionPoseSample(
-            detection: MotionPoseDetection(
-              timestampMs: sample.detection.timestampMs,
-              worldLandmarks: sample.detection.worldLandmarks,
-              normalizedLandmarks: <MotionPoseLandmark>[
-                for (final MotionPoseLandmark point
-                    in sample.detection.normalizedLandmarks!)
-                  MotionPoseLandmark(
-                    x: 0.5 + (point.x - 0.5) * 0.2,
-                    y: 0.5 + (point.y - 0.5) * 0.2,
-                    z: 0,
-                    visibility: 0.9,
-                    presence: 0.9,
-                  ),
-              ],
-              inferenceMs: 5,
-            ),
-            frameWidth: 480,
-            frameHeight: 640,
-          ),
-      ];
-      platform.complete(analysisOf(far));
+      platform.complete(
+        analysisOf(
+          _hiding(<int>{for (int index = 13; index <= 22; index += 1) index}),
+        ),
+      );
       await settle(tester);
+      expect(
+        find.textContaining(
+          RegExp("^The camera couldn't see both (hands|elbows) well enough"),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text(
           framingAdvice(
-            MotionFramingStatus.moveCloser,
+            MotionFramingStatus.showMoreBody,
             motionExerciseById(_armRaise),
           )!,
         ),
         findsOneWidget,
       );
+      // The advice already says what has to be in view.
+      expect(find.textContaining('Keep your head'), findsNothing);
       expect(find.text('Practice again'), findsOneWidget);
+      expect(find.text('Practice without the camera'), findsOneWidget);
       expect(find.text('Match score'), findsNothing);
       expect(history.entries, isEmpty);
     });
@@ -883,6 +920,76 @@ void main() {
     });
   });
 
+  group('a hand that the camera hardly saw', () {
+    testWidgets('leaves its repetition counted and out of the comparison', (
+      tester,
+    ) async {
+      final List<RepetitionComparison> all = analyzeMotion(
+        frames: analysisOf(_hiding(<int>{})).frames,
+        template: (await tester.runAsync(
+          () => library.templateFor(_armRaise),
+        ))!,
+      ).comparison.repetitions;
+      final RepetitionComparison second = all[1];
+      await openReport(tester, counted: all.length);
+      platform.complete(
+        analysisOf(
+          _hiding(<int>{
+            15,
+          }, during: (int ms) => ms >= second.startMs && ms <= second.endMs),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('${all.length} repetitions completed'), findsOneWidget);
+      expect(
+        find.text(
+          "All ${all.length} repetitions count, but the camera couldn't see "
+          'your left hand well enough to compare 1 of them with the guide.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Repetition 1'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Next repetition'));
+      await settle(tester);
+      expect(find.text('Repetition 3'), findsOneWidget);
+      final MotionSessionStep step = history.entries.single.steps.single;
+      expect(step.completedRepetitions, all.length);
+      expect(step.repetitions, hasLength(all.length - 1));
+    });
+
+    testWidgets('leaves a report without a comparison', (tester) async {
+      await openReport(tester, counted: 4);
+      platform.complete(analysisOf(_hiding(<int>{15})));
+      await settle(tester);
+      final MotionSessionRecord record = history.entries.single;
+      final int counted = record.completedRepetitions;
+      expect(counted, greaterThanOrEqualTo(4));
+      expect(find.text('$counted repetitions completed'), findsOneWidget);
+      expect(
+        find.text(
+          "All $counted repetitions count, but the camera couldn't see your "
+          'left hand well enough to compare them with the guide.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Keep your head, upper body, and both hands in view, with light in '
+          'front of you.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('How it went'), findsNothing);
+      expect(find.text('Save or share video'), findsOneWidget);
+      // The stored form keeps the count and the reason.
+      final MotionSessionRecord stored = MotionSessionRecord.fromJson(
+        jsonDecode(jsonEncode(record.toLocalJson())) as Map<String, Object?>,
+      );
+      expect(stored.completedRepetitions, counted);
+      expect(stored.report!.uncompared, isNotEmpty);
+    });
+  });
+
   testWidgets('asks for no more range than the person usually has', (
     tester,
   ) async {
@@ -911,7 +1018,7 @@ void main() {
     }
 
     expect((await focusWith(usual: 100))?.code, 'range');
-    expect((await focusWith(usual: 60))?.code, isNot('range'));
+    expect((await focusWith(usual: 45))?.code, isNot('range'));
     expect(
       find.text(
         'Your range of motion was similar to your last 3 sessions of arm '
@@ -1150,11 +1257,8 @@ void main() {
   });
 
   test('each focus point finds the repetition that shows it', () async {
-    final MotionExerciseDefinition exercise = motionExerciseById(_armRaise);
     final comparison = (await const SyncMotionAnalyzer().analyze(
-      frames: analysisOf(_smallArmRaises()).framesFor(exercise.engineSpec),
-      width: 480,
-      height: 640,
+      frames: analysisOf(_smallArmRaises()).frames,
       template: await library.templateFor(_armRaise),
     )).comparison;
     int? shows(String code) => repetitionShowing(
@@ -1249,12 +1353,13 @@ void main() {
 }
 
 /// A write that waits until the test lets it go on.
+/// Stores the count at once, and the report after it when [gate] opens.
 class _SlowHistory extends MotionSessionHistory {
   final Completer<void> gate = Completer<void>();
 
   @override
   Future<void> put(MotionSessionRecord entry) async {
-    await gate.future;
+    if (entry.report != null) await gate.future;
     return super.put(entry);
   }
 }

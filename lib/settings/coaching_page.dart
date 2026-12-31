@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
-import '../motion_coach/motion_tutorial_launcher.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -112,12 +111,16 @@ class _CoachingPageState extends State<CoachingPage> {
               ),
               const SizedBox(height: AppSpace.section),
               GroupedSection(
+                header: 'Starting an exercise',
                 children: [
-                  ValueRow(
-                    title: 'Motion Coach tutorial',
+                  SwitchRow(
+                    title: 'Start automatically',
                     subtitle:
-                        'Learn how to follow the guide and read your feedback.',
-                    onTap: () => unawaited(openMotionTutorial(context)),
+                        "An exercise starts 10 seconds after you're in "
+                        'position. When this is off, you raise one hand or '
+                        'tap Start.',
+                    value: p.startsAutomatically,
+                    onChanged: loaded ? p.setStartsAutomatically : null,
                   ),
                 ],
               ),

@@ -137,13 +137,11 @@ void main() {
       'In this session, your range of motion was smaller than in your last 2 '
           'sessions of arm raises.',
       "56% of the guide's",
-      "Your arm raises covered about half of the guide's range.",
+      "Your arm raises covered about half of the guide's range. You don't need "
+          "to match the guide's full range.",
       '4.9 seconds',
       '5.3 seconds',
       "Your pace was similar to the guide's.",
-      'If comfortable, raise your arms slightly higher before lowering them. A '
-          "small increase is enough. You don't need to match the guide's full "
-          'range.',
       "4 repetitions · 86% of the guide's range",
       "Your elbow position was similar to the guide's, and your upper body did "
           'not lean noticeably to either side.',
@@ -151,8 +149,11 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    // The old suggestion repeated a number that now stands as a value.
+    // The old suggestion repeated a number that now stands as a value. It asked
+    // for more height without knowing where the arms started, so it is gone.
     expect(find.textContaining('Your typical range of motion'), findsNothing);
+    expect(find.textContaining('slightly higher'), findsNothing);
+    expect(find.text('For next time'), findsNothing);
   });
 
   testWidgets('one repetition is described as one', (tester) async {
@@ -231,8 +232,7 @@ void main() {
       );
       expect(find.textContaining('could compare'), findsNothing);
       final Finder remark = find.text(
-        "Counted. The camera couldn't see your left hand well enough to "
-        'compare this repetition.',
+        "Counted. The camera couldn't see your left hand clearly.",
       );
       expect(remark, findsOneWidget);
       // It stands at its place between the others.
@@ -274,15 +274,12 @@ void main() {
         part: 'both feet',
       );
       expect(
-        uncomparedText(const <UncomparedRepetition>[feet], counted: 1),
+        uncomparedText(hidden: 1, counted: 1, part: feet.part),
         "Your repetition counts, but the camera couldn't see both feet well "
         'enough to compare it with the guide.',
       );
       expect(
-        uncomparedText(const <UncomparedRepetition>[
-          feet,
-          UncomparedRepetition(index: 2, side: 'both', part: 'your left hand'),
-        ], counted: 5),
+        uncomparedText(hidden: 2, counted: 5),
         "All 5 repetitions count, but the camera couldn't see you well enough "
         'to compare 2 of them with the guide.',
       );
@@ -291,9 +288,11 @@ void main() {
 
   test('the suggestion of a stored result can be shown elsewhere', () {
     expect(
-      suggestionOf(_stored['arm-raises']!),
-      'If comfortable, raise your arms slightly higher before lowering them.',
+      suggestionOf(_stored['one-reach']!),
+      'Try taking the same time for both.',
     );
+    // An earlier version could not know whether more range was right to ask.
+    expect(suggestionOf(_stored['arm-raises']!), isNull);
     expect(suggestionOf(_stored['arm-raises-full']!), isNull);
     expect(suggestionOf(_stored['routine']!), isNull);
   });

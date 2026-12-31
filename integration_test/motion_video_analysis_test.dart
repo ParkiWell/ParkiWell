@@ -55,15 +55,10 @@ void main() {
       clock.stop();
 
       final ExerciseSpec spec = exerciseSpecById(clip);
-      final List<PoseFrame> frames = video.framesFor(spec);
+      final List<PoseFrame> frames = video.frames;
       final int usable = frames.where((f) => f.landmarks != null).length;
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
-          .analyze(
-            frames: frames,
-            width: video.width,
-            height: video.height,
-            template: await library.templateFor(clip),
-          );
+          .analyze(frames: frames, template: await library.templateFor(clip));
       final double seconds = video.duration.inMilliseconds / 1000;
       debugPrint(
         'VIDEO $clip: ${video.samples.length} frames, '
@@ -133,7 +128,13 @@ void main() {
       final List<MotionPoseLandmark> world = detection.worldLandmarks!;
       expect(world[12].x, lessThan(world[11].x));
       expect(world[28].x, lessThan(world[24].x - 0.1));
-      expect(assessFraming(detection), MotionFramingStatus.ready);
+      expect(
+        assessFraming(
+          detection,
+          exerciseSpecById('standing_side_leg_raise'),
+        ).isReady,
+        isTrue,
+      );
     },
     skip: !native,
   );

@@ -1,10 +1,11 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/figure/figure_specs.dart';
-import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_routine_catalog.dart';
 import 'package:parkiwell/services/practice_suggestion.dart'
@@ -25,7 +26,6 @@ void main() {
         'standing_heel_raise',
         'standing_side_leg_raise',
         'seated_alternating_march',
-        'seated_toe_lift',
       });
       expect(suggestedExercises.first, seatedArmRaiseExercise);
     });
@@ -223,39 +223,24 @@ void main() {
       expect(uri.queryParameters['t'], '32s');
     });
 
-    test('every catalog exercise builds an analyzer template from its '
-        'vendored asset', () async {
+    test('every catalog exercise has a reference for its main angle', () async {
       final MotionReferenceLibrary library = MotionReferenceLibrary();
       for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
         final Map<String, Object?> json = await library.templateFor(
           exercise.exerciseId,
         );
-        final ExerciseTemplate template = motionCoachTemplateFromJson(json);
-        expect(template.exerciseId, exercise.exerciseId);
-        // The template's measured signal must be the one the live engine
-        // watches, or live and offline feedback would describe different
-        // movements.
-        expect(template.primarySignal, exercise.engineSpec.primarySignal);
-        // The substitution swaps only the pose model identity, never the
-        // coordinate space the reference statistics were measured in.
-        expect(template.poseContract.coordinateSpace, 'mediapipe_world_3d');
-        expect(template.poseContract.model, motionPoseModelName);
-        expect(template.allowedOrientations, <String>{'portrait'});
-        expect(template.referenceRomDeg, greaterThan(0));
-        expect(template.referenceTempoS, greaterThan(0));
+        // Angles from another coordinate space are not comparable with what
+        // the device produces.
+        expect(
+          (json['pose_contract']! as Map<String, Object?>)['coordinate_space'],
+          'mediapipe_world_3d',
+        );
+        final ReferenceMotion reference = ReferenceMotion.fromTemplate(json);
+        expect(reference.exerciseId, exercise.exerciseId);
+        expect(reference.primarySignal, exercise.engineSpec.primarySignal);
+        expect(reference.romDeg, greaterThan(0));
+        expect(reference.tempoS, greaterThan(0));
       }
-    });
-
-    test('rejects a template measured in another coordinate space', () async {
-      final MotionReferenceLibrary library = MotionReferenceLibrary();
-      final Map<String, Object?> json = Map<String, Object?>.of(
-        await library.templateFor('seated_bilateral_lateral_arm_raise'),
-      );
-      json['pose_contract'] = <String, Object?>{
-        ...json['pose_contract']! as Map<String, Object?>,
-        'coordinate_space': 'normalized_2d',
-      };
-      expect(() => motionCoachTemplateFromJson(json), throwsFormatException);
     });
   });
 
@@ -351,6 +336,53 @@ void main() {
       );
     }
   });
+
+  test(
+    'gives every step three minutes without a longer stated length',
+    () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      RoutineDefinition limited(RoutineDefinition routine, double seconds) =>
+          RoutineDefinition(
+            routineId: routine.routineId,
+            routineVersion: routine.routineVersion,
+            displayName: routine.displayName,
+            steps: <RoutineStepDefinition>[
+              for (final RoutineStepDefinition step in routine.steps)
+                RoutineStepDefinition(
+                  exerciseId: step.exerciseId,
+                  targetRepetitions: step.targetRepetitions,
+                  maximumDurationS: seconds,
+                  restDurationS: step.restDurationS,
+                ),
+            ],
+          );
+      for (final MotionRoutineDescription description in motionRoutineCatalog) {
+        final String id = description.routineAssetId;
+        // The file also holds the steps that are left out without the camera.
+        final RoutineDefinition stored = RoutineDefinition.fromJson(
+          jsonDecode(
+                await rootBundle.loadString('assets/motion/routines/$id.json'),
+              )
+              as Map<String, Object?>,
+        );
+        expect(
+          stored.steps.map(
+            (RoutineStepDefinition step) => step.maximumDurationS,
+          ),
+          everyElement(180),
+          reason: id,
+        );
+        final RoutineDefinition routine = await library.loadRoutine(id);
+        for (final double limit in const <double>[1, 3600]) {
+          expect(
+            estimatedRoutineMinutes(limited(routine, limit), (_) => 4),
+            estimatedRoutineMinutes(routine, (_) => 4),
+            reason: '$id with a limit of $limit seconds',
+          );
+        }
+      }
+    },
+  );
 
   test('history shows the short name of an exercise', () {
     for (final (String stored, String shown) in const <(String, String)>[

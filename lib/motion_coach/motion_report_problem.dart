@@ -118,9 +118,8 @@ class MotionReportProblem extends StatelessWidget {
                     ...advice,
                   ].any((String line) => line.contains(view)))
                     'Keep $view in view.',
-                  exercise.setupHint,
-                  'Put the phone on a stable surface, with light in front of '
-                      'you.',
+                  phonePlace(exercise),
+                  'Use a stable surface, and have light in front of you.',
                 ],
               ),
             ],

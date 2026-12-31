@@ -11,7 +11,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/smooth_size.dart';
-import 'motion_exercise_catalog.dart';
+import 'motion_report_measures.dart' show usesBothSides;
 
 /// The range of every repetition next to the guide's, one row each.
 ///
@@ -50,10 +50,11 @@ class MotionReportRepetitions extends StatelessWidget {
           1.1,
           (double most, ReportRepetition rep) => math.max(most, rep.rangeRatio),
         );
-    // In an exercise for both sides, one side is a remark and not the rule.
-    final bool usesBoth =
-        findMotionExercise(report.exerciseId)?.engineSpec.laterality ==
-        ExerciseLaterality.bilateralSync;
+    // In an exercise for both sides, a repetition with one side stands out only
+    // among others. The page says it once when all of them had one side.
+    final bool mixesSides =
+        usesBothSides(report.exerciseId) &&
+        report.repetitions.any((ReportRepetition rep) => rep.side == 'both');
     final List<(int, Widget)> rows = <(int, Widget)>[
       for (final (int index, ReportRepetition rep)
           in report.repetitions.indexed)
@@ -64,13 +65,13 @@ class MotionReportRepetitions extends StatelessWidget {
             sides: sides,
             scale: scale,
             index: index,
-            showsNote: usesBoth && rep.side != 'both',
+            showsNote: mixesSides && rep.side != 'both',
             current: current,
             onShow: onShow == null ? null : () => onShow!(index),
           ),
         ),
       for (final UncomparedRepetition rep in report.uncompared)
-        (rep.index, _UncomparedRow(rep)),
+        (rep.index, _UncomparedRow(rep, isInset: current != null)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     if (report.repetitions.isEmpty) {
       return Column(children: <Widget>[for (final row in rows) row.$2]);
@@ -91,8 +92,8 @@ class MotionReportRepetitions extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Each bar shows your range of motion in one repetition. The '
-                "dashed line shows the guide's range.",
+                'Each bar shows how far you moved from your resting position '
+                "in one repetition. The dashed line shows the guide's range.",
                 style: text.bodyMedium,
               ),
             ),
@@ -107,15 +108,22 @@ class MotionReportRepetitions extends StatelessWidget {
 
 /// A counted repetition without a bar, because the camera saw too little of it.
 class _UncomparedRow extends StatelessWidget {
-  const _UncomparedRow(this.rep);
+  const _UncomparedRow(this.rep, {required this.isInset});
 
   final UncomparedRepetition rep;
+
+  /// Whether the rows around it leave room for the color of the repetition on
+  /// screen.
+  final bool isInset;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+      padding: EdgeInsets.symmetric(
+        vertical: AppSpace.s2,
+        horizontal: isInset ? AppSpace.s2 : 0,
+      ),
       child: Semantics(
         label: 'Repetition ${rep.index}. ${rep.note}',
         excludeSemantics: true,
