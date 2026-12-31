@@ -61,7 +61,10 @@ void main() {
       expect(entry.totalSteps, 2);
       expect(entry.completedRepetitions, 3);
       expect(entry.completedAt.toUtc(), DateTime.utc(2026, 7, 30, 9, 15));
-      expect(entry.strengths, <String>['Both sides moved evenly.']);
+      // Stored by an earlier version, and shown in the words of this one.
+      expect(entry.strengths, <String>[
+        'Your left and right sides moved about the same amount.',
+      ]);
       expect(entry.steps.first.rangeScore, 78);
       expect(entry.steps.last.assessed, isFalse);
       expect(entry.steps.last.overallScore, isNull);
@@ -85,7 +88,7 @@ void main() {
       expect(step.repetitions.first.overallScore, 82);
     });
 
-    test('states evidence deterministically from engine numbers', () async {
+    test('takes the middle of the measured repetitions', () async {
       final MotionSessionHistory history = MotionSessionHistory();
       await history.record(
         _evaluation(score: 82),
@@ -96,19 +99,10 @@ void main() {
       expect(step.medianRomPctOfReference, 88);
       expect(step.coverage, closeTo(0.97, 1e-9));
       expect(step.medianTempoSeconds, closeTo(3.1, 1e-9));
-      final List<String> statements = step.evidenceStatements;
-      expect(statements, hasLength(3));
-      expect(
-        statements[2],
-        'You were clearly in view for 97% of the exercise.',
-      );
-      expect(
-        statements[0],
-        'Your typical range of motion was 88% of the reference range.',
-      );
-      expect(statements[1], 'A typical repetition took 3.1 seconds.');
-      // No reps means no invented evidence.
-      expect(history.entries.single.steps.last.evidenceStatements, isEmpty);
+      // No repetitions means no invented evidence.
+      final MotionSessionStep empty = history.entries.single.steps.last;
+      expect(empty.medianRomPctOfReference, isNull);
+      expect(empty.medianTempoSeconds, isNull);
     });
 
     test('keeps the newest sessions first', () async {
@@ -929,7 +923,8 @@ const Map<String, Object?> _report = <String, Object?>{
   'likely_exercise_id': null,
   'provenance': 'measuredFootage',
   'provenance_label':
-      'Your movement was compared with measurements from the reference video',
+      'Motion Coach compared your movements with a video demonstration of the '
+      'exercise',
   'score': 77.0,
 };
 

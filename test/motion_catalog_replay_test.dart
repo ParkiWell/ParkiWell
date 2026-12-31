@@ -337,7 +337,7 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
   expect(step.assessed, isTrue);
   expect(step.completedRepetitions, expectedRepetitions);
   expect(step.repetitions, hasLength(expectedRepetitions));
-  expect(step.evidenceStatements, isNotEmpty);
+  expect(step.medianRomPctOfReference, greaterThan(0));
   for (final MotionSessionRep rep in step.repetitions) {
     expect(rep.romDeg, greaterThan(0));
     expect(rep.tempoSeconds, greaterThan(0));

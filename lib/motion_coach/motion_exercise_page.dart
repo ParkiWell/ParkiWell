@@ -246,7 +246,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       'You need ${_exercise.equipment} and a place where your phone can stand '
           'safely.',
       _exercise.setupHint,
-      'The camera needs to see you from ${partsInView(_exercise)}.',
+      'Keep ${partsInView(_exercise)} in view.',
     ] else
       'You need ${_exercise.equipment}. The camera cannot measure this '
           'exercise.',

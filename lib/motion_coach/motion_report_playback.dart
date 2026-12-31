@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../services/app_logger.dart';
-import 'motion_clip_track.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_reference_library.dart';
 import 'motion_report_player.dart';
@@ -16,8 +15,17 @@ import 'motion_report_track.dart';
 /// position is seen first.
 const int _leadInMs = 300;
 
-/// When the first repetition starts in each demonstration clip, read from
-/// the clip's joint track. A new clip needs a new entry.
+/// The part of each demonstration clip that the instructor fills, from 0 to 1.
+/// Any other clip is shown whole.
+const Map<String, Rect> _clipInstructor = <String, Rect>{
+  'seated_bilateral_elbow_flexion': Rect.fromLTRB(0.33, 0.18, 0.68, 1),
+  'seated_bilateral_forward_reach': Rect.fromLTRB(0.33, 0.21, 0.61, 0.97),
+  'seated_bilateral_lateral_arm_raise': Rect.fromLTRB(0.15, 0.22, 0.87, 1),
+  'sit_to_stand': Rect.fromLTRB(0.34, 0.15, 0.66, 0.94),
+};
+
+/// When the first repetition starts in each demonstration clip. A new clip
+/// needs a new entry.
 const Map<String, int> _clipFirstRepetitionMs = <String, int>{
   'seated_bilateral_elbow_flexion': 1870,
   'seated_bilateral_forward_reach': 1200,
@@ -31,8 +39,8 @@ const Map<String, int> _clipFirstRepetitionMs = <String, int>{
 
 /// Plays the person's video and the guide together.
 ///
-/// Positions are separate listenables, so a moving picture repaints only its
-/// joints and the playhead. Nothing here rebuilds a widget at frame rate.
+/// Positions are separate listenables, so a moving picture repaints only the
+/// joints of the person and the playhead. Nothing here rebuilds a widget at frame rate.
 class MotionReportPlayback {
   MotionReportPlayback({
     required TickerProvider vsync,
@@ -96,7 +104,6 @@ class MotionReportPlayback {
       final MotionReportPlayer clip = open(asset, isAsset: true);
       try {
         await clip.open();
-        final MotionClipTrack? joints = await library.loadClipTrack(exercise);
         final Duration start = _guideStart;
         await clip.seek(start);
         if (_disposed) {
@@ -105,7 +112,11 @@ class MotionReportPlayback {
         }
         _guideClock = _Clock(clip);
         guidePosition.value = start;
-        guide.value = MotionReportGuide.clip(clip, joints);
+        guide.value = MotionReportGuide.clip(
+          clip,
+          _clipInstructor[exercise.exerciseId] ??
+              const Rect.fromLTRB(0, 0, 1, 1),
+        );
         if (playing.value) unawaited(clip.play());
         return;
       } on Object catch (error, stackTrace) {
@@ -288,16 +299,18 @@ class MotionReportPlayback {
   }
 }
 
-/// What the guide panel shows: a clip with its joints, or the figure.
+/// What the guide panel shows: a clip of an instructor, or the figure.
 class MotionReportGuide {
-  const MotionReportGuide.clip(MotionReportPlayer this.clip, this.joints)
+  const MotionReportGuide.clip(MotionReportPlayer this.clip, this.instructor)
     : figure = null;
   const MotionReportGuide.figure(MotionDemonstrationLoop this.figure)
     : clip = null,
-      joints = null;
+      instructor = Rect.zero;
 
   final MotionReportPlayer? clip;
-  final MotionClipTrack? joints;
+
+  /// The part of [clip] to show large, from 0 to 1.
+  final Rect instructor;
   final MotionDemonstrationLoop? figure;
 }
 

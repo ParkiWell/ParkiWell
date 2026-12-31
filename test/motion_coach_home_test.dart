@@ -251,7 +251,7 @@ void main() {
     expect(find.textContaining('something stable'), findsOneWidget);
     expect(find.textContaining('You need a stable chair'), findsOneWidget);
     expect(
-      find.text('The camera needs to see you from head to knees.'),
+      find.text('Keep your head, hips, and both knees in view.'),
       findsOneWidget,
     );
     double top(String text) => tester.getTopLeft(find.text(text)).dy;

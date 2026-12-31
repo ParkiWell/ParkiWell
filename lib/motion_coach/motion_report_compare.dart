@@ -7,10 +7,13 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import 'motion_body_painter.dart';
 import 'motion_demonstration_view.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_feedback_copy.dart' show exercisePlural;
+import 'motion_pose_compare.dart' show motionAttention;
 import 'motion_reference_library.dart';
 import 'motion_reference_view.dart';
 import 'motion_report_playback.dart';
@@ -24,10 +27,11 @@ const Color reportTeal = Color(0xFF5CE1E6);
 const Color _panel = Color(0xFF111B31);
 const Color _quiet = Color(0xFFB8C4DA);
 
-/// The person's video and the reference side by side, with one timeline.
+/// The person's video and the guide side by side, with one timeline.
 ///
-/// Only the two pictures, their joints, and the playhead repaint while the
-/// videos play.
+/// Only the two pictures, the joints of the person, and the playhead repaint
+/// while the videos play. The clip of an instructor has no joints drawn on it,
+/// because nothing measures them while it plays.
 class MotionReportCompare extends StatelessWidget {
   const MotionReportCompare({super.key, required this.playback});
 
@@ -108,6 +112,7 @@ class _Pictures extends StatelessWidget {
                 child: _Picture(
                   key: const ValueKey<String>('report-person'),
                   label: 'You',
+                  color: motionAttention,
                   description:
                       'Your recording, with the measured body positions marked',
                   child: _PersonPicture(playback: playback, moving: moving),
@@ -119,18 +124,18 @@ class _Pictures extends StatelessWidget {
                   valueListenable: playback.guide,
                   builder: (_, MotionReportGuide? guide, _) => _Picture(
                     key: const ValueKey<String>('report-guide'),
-                    label: guide?.clip == null
-                        ? 'Reference'
-                        : 'Reference video',
+                    label: 'Guide',
+                    color: GuideFigureTones.of(context, onDark: true).highlight,
                     description:
-                        'Reference for ${playback.exercise.shortTitle}',
+                        'Guide for '
+                        '${exercisePlural(playback.exercise.exerciseId)}'
+                        '${guide?.clip == null ? '' : ', a video of an instructor'}',
                     child: guide == null
                         ? const SizedBox.expand()
                         : _GuidePicture(
                             guide: guide,
                             exercise: playback.exercise,
                             position: playback.guidePosition,
-                            moving: moving,
                           ),
                   ),
                 ),
@@ -148,11 +153,15 @@ class _Picture extends StatelessWidget {
   const _Picture({
     super.key,
     required this.label,
+    required this.color,
     required this.description,
     required this.child,
   });
 
   final String label;
+
+  /// The color of this body in the picture of a suggestion.
+  final Color color;
   final String description;
   final Widget child;
 
@@ -188,14 +197,27 @@ class _Picture extends StatelessWidget {
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          // The name lies over a small picture.
-                          textScaler: MediaQuery.textScalerOf(
-                            context,
-                          ).clamp(maxScaleFactor: 1.3),
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: Colors.white),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: color,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const SizedBox.square(dimension: 12),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              label,
+                              // The name lies over a small picture.
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.3),
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -272,13 +294,11 @@ class _GuidePicture extends StatelessWidget {
     required this.guide,
     required this.exercise,
     required this.position,
-    required this.moving,
   });
 
   final MotionReportGuide guide;
   final MotionExerciseDefinition exercise;
   final ValueNotifier<Duration> position;
-  final Set<int> moving;
 
   @override
   Widget build(BuildContext context) {
@@ -295,18 +315,11 @@ class _GuidePicture extends StatelessWidget {
         ),
       );
     }
-    final joints = guide.joints;
     return _Placed(
       aspectRatio: guide.clip!.aspectRatio,
-      person: joints?.bounds ?? const Rect.fromLTRB(0, 0, 1, 1),
+      person: guide.instructor,
       picture: guide.clip!.buildPicture(),
-      joints: joints == null
-          ? null
-          : _JointsPainter(
-              position: position,
-              jointsAt: joints.at,
-              moving: moving,
-            ),
+      joints: null,
     );
   }
 }
@@ -435,8 +448,7 @@ class _NowShowing extends StatelessWidget {
           children: <Widget>[
             Text(
               rep == null
-                  ? '${reps.length} '
-                        '${reps.length == 1 ? 'repetition' : 'repetitions'}'
+                  ? counted(reps.length, 'repetition')
                   : 'Repetition ${rep.index} of ${reps.length}',
               style: text.titleLarge?.copyWith(color: Colors.white),
             ),
@@ -476,7 +488,7 @@ class _Controls extends StatelessWidget {
               builder: (_, bool playing, _) => _RoundButton(
                 icon: playing ? AppIcons.pause : AppIcons.play,
                 label: playing ? 'Pause both videos' : 'Play both videos',
-                size: 68,
+                size: 72,
                 color: motionAction,
                 onPressed: () => unawaited(playback.toggle()),
               ),
@@ -507,7 +519,7 @@ class _RoundButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.size = 52,
+    this.size = 60,
     this.color = const Color(0xFF1B2742),
   });
 

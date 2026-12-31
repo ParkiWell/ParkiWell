@@ -117,6 +117,7 @@ Future<void> openStoredSession(
             title: record.routineName,
             record: record,
             history: history,
+            isEarlier: true,
           )
         : StoredMotionReportScreen(
             record: record,

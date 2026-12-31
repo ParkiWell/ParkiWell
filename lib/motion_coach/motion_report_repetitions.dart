@@ -8,14 +8,16 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/smooth_size.dart';
 
-/// The range of every repetition next to the reference, one row each.
+/// The range of every repetition next to the guide's, one row each.
 ///
-/// All bars share one scale and one dashed reference line. A row shows its bar
-/// and one remark. The numbers behind them open with a tap, together with the
-/// way to the repetition in the video.
+/// All bars share one scale and one dashed line for the guide. A row shows its
+/// bar and its range, and a remark where the repetitions differ in it. The other
+/// numbers open with a tap, together with the way to the repetition in the
+/// video.
 class MotionReportRepetitions extends StatelessWidget {
   const MotionReportRepetitions({
     super.key,
@@ -48,6 +50,9 @@ class MotionReportRepetitions extends StatelessWidget {
           1.1,
           (double most, ReportRepetition rep) => math.max(most, rep.rangeRatio),
         );
+    final Set<String> notes = <String>{
+      for (final ReportRepetition rep in report.repetitions) rep.note,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -64,13 +69,24 @@ class MotionReportRepetitions extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Each bar is your range of motion. The dashed line is the '
-                'reference range.',
+                'Each bar shows your range of motion in one repetition. The '
+                "dashed line shows the guide's range.",
                 style: text.bodyMedium,
               ),
             ),
           ],
         ),
+        if (notes.length == 1) ...<Widget>[
+          const SizedBox(height: AppSpace.s3),
+          Text(
+            report.repetitions.length == 1
+                ? notes.single
+                : 'Every repetition: '
+                      '${notes.single[0].toLowerCase()}'
+                      '${notes.single.substring(1)}',
+            style: text.bodyLarge,
+          ),
+        ],
         const SizedBox(height: AppSpace.s2),
         for (final (int index, ReportRepetition rep)
             in report.repetitions.indexed)
@@ -79,6 +95,7 @@ class MotionReportRepetitions extends StatelessWidget {
             sides: sides,
             scale: scale,
             index: index,
+            showsNote: notes.length > 1,
             current: current,
             onShow: onShow == null ? null : () => onShow!(index),
           ),
@@ -93,6 +110,7 @@ class _RepetitionRow extends StatefulWidget {
     required this.sides,
     required this.scale,
     required this.index,
+    required this.showsNote,
     required this.current,
     required this.onShow,
   });
@@ -103,6 +121,9 @@ class _RepetitionRow extends StatefulWidget {
   final bool sides;
   final double scale;
   final int index;
+
+  /// False when all repetitions have the same remark.
+  final bool showsNote;
   final ValueListenable<int?>? current;
   final VoidCallback? onShow;
 
@@ -120,6 +141,8 @@ class _RepetitionRowState extends State<_RepetitionRow> {
     _ => null,
   };
 
+  String get _percent => '${(100 * widget.rep.rangeRatio).round()}%';
+
   /// The numbers behind the row. How far each side moved is measured
   /// differently from the range, so it is stated in degrees.
   List<String> get _numbers {
@@ -127,7 +150,7 @@ class _RepetitionRowState extends State<_RepetitionRow> {
     final double? left = rep.leftDeg;
     final double? right = rep.rightDeg;
     return <String>[
-      '${(100 * rep.rangeRatio).round()}% of the reference range',
+      "$_percent of the guide's range",
       '${rep.durationS.toStringAsFixed(1)} seconds',
       if (widget.sides && _side == null && left != null && right != null)
         'Left ${left.round()}°, right ${right.round()}°',
@@ -139,36 +162,74 @@ class _RepetitionRowState extends State<_RepetitionRow> {
     final TextTheme text = Theme.of(context).textTheme;
     final AppColors colors = context.colors;
     final ReportRepetition rep = widget.rep;
+    final Widget bar = CustomPaint(
+      size: const Size.fromHeight(34),
+      painter: _BarPainter(
+        ratio: rep.rangeRatio,
+        scale: widget.scale,
+        bar: colors.primary,
+        track: colors.surfaceVariant,
+        guide: colors.textSecondary,
+      ),
+    );
+    // Large words leave no room for a bar beside them.
+    final bool stacks = usesLargeText(context);
     final Widget header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
           children: <Widget>[
-            SizedBox(
-              width: MediaQuery.textScalerOf(context).scale(24),
-              child: Text('${rep.index}', style: text.titleMedium),
-            ),
-            if (_side case final String side)
-              SizedBox(
-                width: MediaQuery.textScalerOf(context).scale(48),
-                child: Text(side, style: text.bodyMedium),
-              ),
-            Expanded(
-              child: CustomPaint(
-                size: const Size.fromHeight(34),
-                painter: _BarPainter(
-                  ratio: rep.rangeRatio,
-                  scale: widget.scale,
-                  bar: colors.primary,
-                  track: colors.surfaceVariant,
-                  guide: colors.textSecondary,
+            if (stacks)
+              Expanded(
+                child: Text(
+                  <String>['${rep.index}', ?_side].join(' '),
+                  style: text.titleMedium,
                 ),
+              )
+            else ...<Widget>[
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(24),
+                child: Text('${rep.index}', style: text.titleMedium),
+              ),
+              if (_side case final String side)
+                SizedBox(
+                  width: MediaQuery.textScalerOf(context).scale(48),
+                  child: Text(side, style: text.bodyMedium),
+                ),
+              Expanded(child: bar),
+              const SizedBox(width: AppSpace.s3),
+            ],
+            SizedBox(
+              width: stacks ? null : MediaQuery.textScalerOf(context).scale(46),
+              child: Text(
+                _percent,
+                textAlign: TextAlign.end,
+                style: text.titleSmall?.copyWith(
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpace.s2),
+            AnimatedRotation(
+              turns: _open ? 0.5 : 0,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              child: Icon(
+                AppIcons.down,
+                size: scaledIconSize(context, 18),
+                color: colors.textSecondary,
               ),
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.s1),
-        Text(rep.note, style: text.bodyMedium),
+        if (stacks) bar,
+        if (widget.showsNote) ...<Widget>[
+          const SizedBox(height: AppSpace.s1),
+          Text(rep.note, style: text.bodyMedium),
+        ],
       ],
     );
     final Widget row = Semantics(
@@ -178,7 +239,8 @@ class _RepetitionRowState extends State<_RepetitionRow> {
       label: <String>[
         'Repetition ${rep.index}',
         if (_side case final String side) '$side side',
-        rep.note,
+        "$_percent of the guide's range",
+        if (widget.showsNote) rep.note,
       ].join('. '),
       onTap: _toggle,
       excludeSemantics: true,

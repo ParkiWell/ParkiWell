@@ -85,6 +85,7 @@ class MotionReportReady extends MotionReportState {
     required this.report,
     required this.video,
     required this.framingProblem,
+    required this.hiddenPart,
   });
 
   /// The exercise the movement was compared with.
@@ -95,6 +96,10 @@ class MotionReportReady extends MotionReportState {
   /// Null when the file could not be read and live poses were used instead.
   final MotionVideoAnalysis? video;
   final MotionFramingStatus? framingProblem;
+
+  /// The part of the body that was out of view most often, when framing was the
+  /// problem.
+  final MotionBodyPart? hiddenPart;
 }
 
 /// Turns one video into a report, saves the result once, and removes the
@@ -237,17 +242,23 @@ class MotionReportController extends ChangeNotifier {
         template: await library.templateFor(exercise.exerciseId),
         usualRomDeg: await _usualRange(exercise.exerciseId),
       );
-      await _loadGuidePoses();
-      if (_disposed) return;
       await _save(exercise, result);
       if (_disposed) return;
+      final MotionFramingStatus? framing = measured.framingProblemFor(
+        exercise.engineSpec,
+      );
       _emit(
         MotionReportReady(
           exercise: exercise,
           result: result,
           report: result.report,
           video: _video,
-          framingProblem: measured.framingProblemFor(exercise.engineSpec),
+          framingProblem: framing,
+          hiddenPart:
+              framing == MotionFramingStatus.showMoreBody ||
+                  framing == MotionFramingStatus.showLowerBody
+              ? measured.hiddenPartFor(exercise.engineSpec)
+              : null,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -256,16 +267,6 @@ class MotionReportController extends ChangeNotifier {
       _emit(const MotionReportFailed(MotionVideoFailure.modelFailed));
     } finally {
       _setAwake(false);
-    }
-  }
-
-  /// The guide poses only add a picture, so the report is complete without
-  /// them.
-  Future<void> _loadGuidePoses() async {
-    try {
-      await library.loadGuidePoses();
-    } on Object catch (error, stackTrace) {
-      AppLogger().error('Guide poses did not load', error, stackTrace);
     }
   }
 

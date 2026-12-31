@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show comfortSentence;
 
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -73,9 +75,9 @@ class MotionReportProblem extends StatelessWidget {
                   if (countedRepetitions == 0)
                     'No result was saved.'
                   else
-                    'Your session with $countedRepetitions '
-                        '${countedRepetitions == 1 ? 'repetition' : 'repetitions'} '
-                        'is saved in your practice history.',
+                    'Your session with '
+                        '${counted(countedRepetitions, 'repetition')} is saved '
+                        'in your practice history.',
                   if (onShare != null) motionVideoDeletion,
                 ],
                 tone: StatusTone.attention,
@@ -114,12 +116,14 @@ class MotionReportProblem extends StatelessWidget {
                 exercise: exercise,
                 library: library,
                 lines: <String>[
-                  'Stay in view from ${partsInView(exercise)}.',
+                  'Keep ${partsInView(exercise)} in view.',
                   'Face the camera, with light in front of you.',
                   'Place the phone on a stable surface.',
                 ],
               ),
             ],
+            const SizedBox(height: AppSpace.section),
+            Text(comfortSentence, style: text.bodySmall),
           ],
         ),
       ),

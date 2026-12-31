@@ -4,6 +4,7 @@ import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_progress_screen.dart';
 import 'package:parkiwell/motion_coach/motion_reference_library.dart';
+import 'package:parkiwell/motion_coach/motion_report_measures.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_report_trend.dart';
@@ -111,23 +112,23 @@ void main() {
     await add(history, 72, daysAgo: 2);
     await pump(tester, history);
     await openRow(tester, exerciseName(_reach));
-    expect(
-      find.text(
-        'The latest score was 72/100. A chart appears after 3 scored sessions.',
-      ),
-      findsOneWidget,
+    final Finder chartLater = find.text(
+      'A chart will appear here after 3 sessions with a score.',
     );
+    expect(find.text('Latest score'), findsOneWidget);
+    expect(find.text('72/100'), findsOneWidget);
+    expect(find.text('Previous score'), findsNothing);
+    expect(chartLater, findsOneWidget);
 
     // The open page follows the history without being opened again.
     await add(history, 80);
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining(
-        'The latest score was 80/100, and the one before it was 72/100.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('average of the'), findsNothing);
+    expect(find.text('80/100'), findsOneWidget);
+    expect(find.text('Previous score'), findsOneWidget);
+    expect(find.text('72/100'), findsOneWidget);
+    expect(find.text('8 points higher'), findsOneWidget);
+    expect(find.textContaining('average'), findsNothing);
+    expect(chartLater, findsOneWidget);
   });
 
   testWidgets('a session with two repetitions has no score', (tester) async {
@@ -137,13 +138,14 @@ void main() {
     await openRow(tester, exerciseName(_reach));
     expect(
       find.text(
-        'A score needs a session with at least 3 measured repetitions.',
+        "You'll get a score when Motion Coach can measure at least 3 "
+        'repetitions.',
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('an exercise with an estimated reference has no score', (
+  testWidgets('an exercise with an estimated guide has no score', (
     tester,
   ) async {
     final MotionSessionHistory history = MotionSessionHistory();
@@ -158,10 +160,7 @@ void main() {
     await pump(tester, history);
     await openRow(tester, 'Marching');
     expect(
-      find.text(
-        'The reference movement for this exercise is an estimate, so there '
-        'is no score.',
-      ),
+      find.text("This exercise uses an estimated guide, so there's no score."),
       findsOneWidget,
     );
     expect(find.textContaining('/100'), findsNothing);
@@ -176,16 +175,19 @@ void main() {
     await pump(tester, history);
     await openRow(tester, exerciseName(_reach));
     final Finder note = find.textContaining(
-      '2 earlier scores came from a different version of Motion Coach, so '
-      "they aren't compared here.",
+      "2 earlier scores aren't shown because they came from a different "
+      'version of Motion Coach.',
     );
     expect(note, findsOneWidget);
-    expect(find.textContaining('the one before it'), findsNothing);
+    expect(find.text('90/100'), findsOneWidget);
+    expect(find.text('Previous score'), findsNothing);
 
     await add(history, 88);
     await tester.pumpAndSettle();
     expect(note, findsOneWidget);
-    expect(find.textContaining('the one before it was 90/100'), findsOneWidget);
+    expect(find.text('88/100'), findsOneWidget);
+    expect(find.text('Previous score'), findsOneWidget);
+    expect(find.text('About the same'), findsOneWidget);
   });
 
   testWidgets('charts the scores of one exercise', (tester) async {
@@ -197,13 +199,10 @@ void main() {
     await pump(tester, history);
     await openRow(tester, exerciseName(_reach));
     final SemanticsHandle semantics = tester.ensureSemantics();
-    expect(
-      find.text(
-        'The latest score was 82/100, 17 points higher than the average of '
-        'the 2 sessions before it (65/100).',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('82/100'), findsOneWidget);
+    expect(find.text('Previous 2-session average'), findsOneWidget);
+    expect(find.text('65/100'), findsOneWidget);
+    expect(find.text('17 points higher'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('60, 70, 82')), findsOneWidget);
     semantics.dispose();
   });
@@ -225,13 +224,20 @@ void main() {
     await tester.pumpAndSettle();
     semantics.dispose();
     expect(find.byType(StoredMotionReportScreen), findsOneWidget);
-    expect(find.text('Suggested focus'), findsOneWidget);
-    await openRow(tester, 'Measurements');
-    await openRow(tester, 'About these results');
-    for (final ReportSection section in report.sections) {
-      expect(find.text(section.text), findsOneWidget);
+    expect(find.text('For next time'), findsOneWidget);
+    expect(find.text('Compare with the guide'), findsNothing);
+    await openRow(tester, 'More measurements');
+    final ReportFindings findings = ReportFindings(report);
+    for (final MotionMeasure measure in <MotionMeasure>[
+      ...findings.main,
+      ?findings.noticed,
+      ...findings.others,
+    ]) {
+      if (measure.text.isNotEmpty) {
+        expect(find.text(measure.text), findsOneWidget);
+      }
     }
-    expect(find.textContaining('Videos are not kept'), findsOneWidget);
+    expect(find.textContaining("Recordings aren't kept"), findsOneWidget);
 
     await tester.tap(find.text('Delete this result'));
     await tester.pumpAndSettle();
@@ -265,7 +271,7 @@ void main() {
     }
 
     final Finder note = find.textContaining(
-      'keeps your latest $limit sessions and removes the oldest ones',
+      'keeps your latest $limit sessions and removes older ones',
     );
     for (final (int count, Matcher shown) in <(int, Matcher)>[
       (limit - 100, findsNothing),
@@ -306,28 +312,19 @@ void main() {
     );
 
     await show(<double>[60, 90, 64]);
-    expect(
-      find.text(
-        'The latest score was 64/100, 11 points lower than the average of the '
-        '2 sessions before it (75/100).',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('3 scored sessions'), findsOneWidget);
+    expect(find.text('64/100'), findsOneWidget);
+    expect(find.text('75/100'), findsOneWidget);
+    expect(find.text('11 points lower'), findsOneWidget);
+    expect(find.text('3 sessions with a score'), findsOneWidget);
     // The year is written out when it is another one.
     expect(find.text('Mar 1, 2024'), findsOneWidget);
 
     await show(<double>[80, 70, 77]);
-    expect(
-      find.text(
-        'The latest score was 77/100, similar to the average of the 2 sessions '
-        'before it (75/100).',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('77/100'), findsOneWidget);
+    expect(find.text('About the same'), findsOneWidget);
 
     await show(List<double>.filled(15, 70));
-    expect(find.text('Last 12 scored sessions'), findsOneWidget);
+    expect(find.text('Last 12 sessions with a score'), findsOneWidget);
   });
 
   testWidgets('counts one session in the singular', (tester) async {

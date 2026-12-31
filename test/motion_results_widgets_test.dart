@@ -44,11 +44,19 @@ void main() {
   ) async {
     await show(tester, _record());
     expect(find.text('Seated foundation'), findsOneWidget);
-    expect(find.text('1 of 1 exercise done · 3 repetitions'), findsOneWidget);
-    expect(find.text('Both sides moved evenly.'), findsOneWidget);
-    expect(find.text('Done · 3 repetitions'), findsOneWidget);
+    expect(find.text('Routine completed'), findsOneWidget);
+    expect(
+      find.text(
+        '1 exercise, 3 repetitions. Your results are saved on this device.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Completed · 3 repetitions'), findsOneWidget);
+    expect(
+      find.text('Your left and right sides moved about the same amount.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('/100'), findsNothing);
-    expect(find.textContaining('Saved on this device'), findsOneWidget);
     expect(find.textContaining('not a diagnosis'), findsOneWidget);
 
     // The evidence of one exercise.
@@ -56,14 +64,13 @@ void main() {
     expect(find.text('Rep 1: 96%'), findsOneWidget);
     expect(find.text('Rep 3: 72%'), findsOneWidget);
     expect(find.text('78/100'), findsOneWidget);
-    expect(
-      find.textContaining('typical range of motion was 88%'),
-      findsOneWidget,
-    );
+    expect(find.text("88% of the guide's"), findsOneWidget);
+    expect(find.text('3.1 seconds'), findsOneWidget);
+    expect(find.text('Clear for 97% of the exercise'), findsOneWidget);
     await openRow(tester, 'Arm raises');
 
     // The score is the mean of the repetitions, whatever the file says.
-    await openRow(tester, 'Movement match score');
+    await openRow(tester, 'Match score');
     expect(find.text('84/100'), findsOneWidget);
     expect(find.text('82/100'), findsNothing);
   });
@@ -87,20 +94,27 @@ void main() {
         ],
       ),
     );
-    expect(find.text('1 of 5 exercises done · 6 repetitions'), findsOneWidget);
-    expect(find.text('You ended the routine early.'), findsOneWidget);
-    expect(find.text('Skipped'), findsOneWidget);
+    // The page opens with what was done.
+    expect(find.text('6 repetitions completed'), findsOneWidget);
     expect(
-      find.text('Ended early · 1 of 3 repetitions · Not measured'),
+      find.text(
+        '1 of 5 exercises fully completed. You stopped during elbow bends. '
+        'Your results are saved on this device.',
+      ),
       findsOneWidget,
     );
+    expect(find.text('Skipped'), findsOneWidget);
+    expect(find.text('1 of 3 repetitions · Not measured'), findsOneWidget);
     expect(
       find.text('Time limit reached · 2 of 3 repetitions · Not measured'),
       findsOneWidget,
     );
     expect(find.text('Not started'), findsOneWidget);
     // The view is named only for the exercises that were tried.
-    expect(find.textContaining('Not enough of your body'), findsNWidgets(2));
+    expect(
+      find.textContaining("couldn't see enough of your body"),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('offers to save again, and the practice is logged once', (
@@ -110,8 +124,8 @@ void main() {
     final _FlakyHistory history = _FlakyHistory();
     await show(tester, _record(), history: history, saved: false);
     expect(find.text('Results not saved'), findsOneWidget);
-    expect(find.textContaining('will be lost when you leave'), findsOneWidget);
-    expect(find.textContaining('Saved on this device'), findsNothing);
+    expect(find.textContaining("You'll lose them when you leave"), findsOne);
+    expect(find.textContaining('are saved on this device'), findsNothing);
 
     await tester.tap(find.text('Try saving again'));
     await tester.pumpAndSettle();
@@ -121,6 +135,7 @@ void main() {
     await tester.tap(find.text('Try saving again'));
     await tester.pumpAndSettle();
     expect(find.text('Results not saved'), findsNothing);
+    expect(find.textContaining('are saved on this device'), findsOneWidget);
     expect(history.entries, hasLength(1));
     expect(singleton.recoverySessions, hasLength(1));
     singleton.recoverySessions.clear();
@@ -147,14 +162,16 @@ void main() {
     );
     expect(history.entries, isEmpty);
     await show(tester, empty, history: history, saved: false);
+    expect(find.text('Routine ended'), findsOneWidget);
     expect(
       find.text(
-        'This session was not saved because no repetitions were counted.',
+        "Motion Coach didn't count any repetitions, so this session wasn't "
+        'saved.',
       ),
       findsOneWidget,
     );
     expect(find.text('Try saving again'), findsNothing);
-    expect(find.text('Movement match score'), findsNothing);
+    expect(find.text('Match score'), findsNothing);
   });
 
   testWidgets('keeps a practice that could not be measured', (tester) async {
@@ -182,7 +199,10 @@ void main() {
     expect(history.entries.single.completedRepetitions, 3);
     expect(logged, hasLength(1));
     await show(tester, record, history: history);
-    expect(find.text('Done · 3 repetitions · Not measured'), findsOneWidget);
+    expect(
+      find.text('Completed · 3 repetitions · Not measured'),
+      findsOneWidget,
+    );
     expect(find.textContaining('/100'), findsNothing);
   });
 
@@ -191,14 +211,12 @@ void main() {
   ) async {
     await show(tester, _record(cues: 2));
     expect(
-      find.text(
-        'If comfortable, try to use a slightly larger range of motion.',
-      ),
+      find.text('If it feels comfortable, try to move a little farther.'),
       findsOneWidget,
     );
     await openRow(tester, 'More about this session');
     expect(
-      find.text('Use a slightly larger range of motion (suggested twice)'),
+      find.text('Move a little farther (suggested twice)'),
       findsOneWidget,
     );
   });
@@ -211,7 +229,7 @@ void main() {
         await history.add(_record(daysAgo: day));
       }
       await show(tester, _record(cues: 2), history: history);
-      expect(find.text('Compared with your earlier sessions'), findsOneWidget);
+      expect(find.text('How it went'), findsOneWidget);
       expect(
         find.text(
           'Your range of motion was similar to your last 3 sessions of arm '
@@ -219,8 +237,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Suggested focus'), findsNothing);
-      await openRow(tester, 'Movement match score');
+      expect(find.text('For next time'), findsNothing);
+      await openRow(tester, 'Match score');
       expect(find.textContaining('Previous session: 84/100'), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp('^Previous session: 84 out of 100 ')),
@@ -229,20 +247,6 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('/100')), findsNothing);
     },
   );
-
-  testWidgets('names the measure that its observation is about', (
-    tester,
-  ) async {
-    for (final (String strength, String title) in <(String, String)>[
-      (strengthTexts['tempo']!, 'Pace'),
-      (strengthTexts['symmetry']!, 'Left and right sides'),
-      (_earlierStrength, 'In this session'),
-    ]) {
-      await show(tester, _record(strength: strength));
-      expect(find.text(title), findsOneWidget);
-      expect(find.text(strength), findsOneWidget);
-    }
-  });
 }
 
 class _FlakyHistory extends MotionSessionHistory {
@@ -275,13 +279,9 @@ Map<String, Object?> _emptyStep(
   'cues': <Object?>[],
 };
 
-/// A sentence that an earlier version of the app stored.
-const String _earlierStrength = 'Both sides moved evenly.';
-
 Map<String, Object?> _evaluation(
-  List<Map<String, Object?>> steps, {
-  String strength = _earlierStrength,
-}) => <String, Object?>{
+  List<Map<String, Object?>> steps,
+) => <String, Object?>{
   'schema_version': 'session-evaluation.v1',
   'engine_version': '0.5.0',
   'routine': <String, Object?>{
@@ -297,7 +297,7 @@ Map<String, Object?> _evaluation(
     'reason_codes': <Object?>[],
   },
   'summary': <String, Object?>{
-    'strengths': <Object?>[strength],
+    'strengths': <Object?>[strengthTexts['symmetry']],
     'focus_areas': <Object?>[],
   },
 };
@@ -306,7 +306,6 @@ MotionSessionRecord _record({
   int cues = 0,
   int daysAgo = 0,
   bool endedEarly = false,
-  String strength = _earlierStrength,
   List<Map<String, Object?>> others = const <Map<String, Object?>>[],
 }) => MotionSessionRecord.fromEvaluation(
   _evaluation(<Map<String, Object?>>[
@@ -356,7 +355,7 @@ MotionSessionRecord _record({
       ],
     },
     ...others,
-  ], strength: strength),
+  ]),
   endedEarly: endedEarly,
   completedAt: DateTime.now().subtract(Duration(days: daysAgo)),
 );
