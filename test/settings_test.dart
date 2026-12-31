@@ -1004,11 +1004,13 @@ void main() {
           requestPermission: () async => false,
         ),
       );
-      await tester.tap(find.byType(Switch));
+      final before = tester.getTopLeft(find.byType(Switch).first);
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Open device settings'), findsOneWidget);
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(find.text('Open device settings').hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(Switch).first), before);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
       expect(await MedicationReminderService().remindersEnabled(), isFalse);
     });
 
@@ -1021,10 +1023,10 @@ void main() {
         size: const Size(375, 667),
         textScale: 3.12,
       );
-      final toggle = tester.getRect(find.byType(Switch));
+      final toggle = tester.getRect(find.byType(Switch).first);
       expect(toggle.bottom, lessThan(667));
       expect(
-        tester.getTopLeft(find.textContaining('Get a notification')).dy,
+        tester.getTopLeft(find.textContaining('get a notification')).dy,
         greaterThanOrEqualTo(toggle.bottom),
       );
     });
@@ -1053,13 +1055,40 @@ void main() {
           ),
         ]);
       await pump(tester, RemindersPage(readPermission: () async => true));
+      expect(find.text('For medications without a set time'), findsOneWidget);
       expect(
-        find.text(
-          'Not in use, because every scheduled medication has its own times.',
-        ),
+        find.textContaining('are taken as needed'),
         findsOneWidget,
+        reason: 'It says why there is no next reminder.',
       );
-      expect(find.text('No doses scheduled'), findsOneWidget);
+    });
+
+    testWidgets('keep every row in place when they are turned on', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        RemindersPage(
+          readPermission: () async => true,
+          requestPermission: () async => true,
+        ),
+      );
+      List<double> tops() => [
+        for (final text in [
+          'Remind me about my medications',
+          'Default time',
+          'Next reminder',
+          'Hide medication names',
+        ])
+          tester.getTopLeft(find.text(text)).dy,
+      ];
+      final before = tops();
+      expect(find.text('None while reminders are off'), findsOneWidget);
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(find.text('None while reminders are off'), findsNothing);
+      // The next reminder is the last row, because its text gets longer.
+      expect(tops().take(3), before.take(3));
     });
 
     testWidgets('turn on in place and name the next dose', (tester) async {
@@ -1070,13 +1099,13 @@ void main() {
           requestPermission: () async => true,
         ),
       );
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
 
       expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
       expect(find.textContaining('Levodopa\nTo'), findsOneWidget);
       expect(
-        find.text('Used for 1 medication without a dose time.'),
+        find.text('Used for 1 medication without a set time'),
         findsOneWidget,
       );
       expect(find.text('9:00\u00A0AM'), findsOneWidget);

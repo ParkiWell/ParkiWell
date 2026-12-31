@@ -220,12 +220,12 @@ void main() {
       for (final (screen, targets, cover) in [
         (
           const EditScheduleScreen() as Widget,
-          ['Add another time', 'Save and add another'],
+          ['Add a time', 'Reminder settings'],
           find.widgetWithText(ModernButton, 'Save medication'),
         ),
         (
-          const EditLogScreen(),
-          ['Other', 'Very severe'],
+          const EditLogScreen(initialSymptom: 'Tremor'),
+          ['Another time', 'Very severe'],
           find.widgetWithText(ModernButton, 'Save symptom'),
         ),
         (

@@ -72,7 +72,11 @@ class SeverityComparison {
 }
 
 class LongitudinalAnalyticsResult {
-  const LongitudinalAnalyticsResult({this.comparison, this.summary});
+  const LongitudinalAnalyticsResult({
+    this.comparison,
+    this.summary,
+    this.sample,
+  });
 
   /// Null when no symptom has enough comparable days.
   final SeverityComparison? comparison;
@@ -80,6 +84,9 @@ class LongitudinalAnalyticsResult {
   /// The comparison in words, or a statement that there are too few records.
   /// Null when the person has nothing to compare.
   final String? summary;
+
+  /// How many entries [summary] compares. Null without a comparison.
+  final String? sample;
 
   /// True when [summary] states a comparison.
   bool get hasMeaningfulData => comparison != null;
@@ -131,9 +138,9 @@ class LongitudinalAnalytics {
     return LongitudinalAnalyticsResult(
       comparison: comparison,
       summary: comparison == null
-          ? "There aren't enough comparable records to show a meaningful "
-                'pattern yet.'
+          ? "There aren't enough entries yet to show a pattern."
           : _describe(comparison),
+      sample: comparison == null ? null : _sampleOf(comparison),
     );
   }
 
@@ -204,30 +211,37 @@ class LongitudinalAnalytics {
     return local.year * 10000 + local.month * 100 + local.day;
   }
 
-  static String _dateOf(int day) =>
-      '${logMonthNames[day ~/ 100 % 100 - 1]} ${day % 100}, ${day ~/ 10000}';
+  static String _dateOf(int day, {bool hasYear = true}) =>
+      '${logMonthNames[day ~/ 100 % 100 - 1]} ${day % 100}'
+      '${hasYear ? ', ${day ~/ 10000}' : ''}';
 
   String _describe(SeverityComparison comparison) {
     final SeverityComparison(:kind, :symptom, :near, :other) = comparison;
     final (first, second) = switch (kind) {
       ComparisonKind.doses => (
-        'within ${medicationWindow.inHours} hours after a dose recorded as taken',
-        'at other times on days with a dose recorded as taken',
+        'in the ${medicationWindow.inHours} hours after a dose you recorded as '
+            'taken',
+        'at other times on days with a dose you recorded as taken',
       ),
       ComparisonKind.practice => (
-        'on days with a recorded practice session',
+        'on days with a practice session',
         'on days without one',
       ),
     };
     String score(SeverityGroup group) => group.average.toStringAsFixed(1);
+    return '$symptom averaged ${score(near)} out of 5 $first, and '
+        '${score(other)} $second.';
+  }
+
+  static String _sampleOf(SeverityComparison comparison) {
+    final SeverityComparison(:near, :other) = comparison;
     String size(SeverityGroup group) =>
         '${group.entries} entries on ${group.days} days';
     final from = math.min(near.firstDay, other.firstDay);
     final to = math.max(near.lastDay, other.lastDay);
-    return '$symptom entries had an average severity of ${score(near)} out of '
-        '5 $first, and ${score(other)} $second. This compares ${size(near)} '
-        'with ${size(other)}, recorded from ${_dateOf(from)} to '
-        '${_dateOf(to)}.';
+    final isOneYear = from ~/ 10000 == to ~/ 10000;
+    return 'Based on ${size(near)} and ${size(other)}, '
+        '${_dateOf(from, hasYear: !isOneYear)} to ${_dateOf(to)}.';
   }
 }
 

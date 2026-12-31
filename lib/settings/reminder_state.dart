@@ -11,10 +11,10 @@ enum ReminderState {
   on('On'),
 
   /// They are on, and the device does not have all of them.
-  incomplete('Incomplete'),
+  incomplete('Some missing'),
 
   /// They are on, and the settings of the device do not let them through.
-  blocked('Blocked');
+  blocked('Notifications off');
 
   const ReminderState(this.label);
 

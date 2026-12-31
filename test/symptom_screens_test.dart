@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/log.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
-import 'package:parkiwell/Manage/symptom_row.dart';
+import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/Manage/symptom_trend_card.dart';
 import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/singleton.dart';
@@ -12,8 +12,10 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart' show tapAndSettle;
 import 'symptoms.dart';
 
 void main() {
@@ -109,10 +111,13 @@ void main() {
   });
 
   testWidgets('the severity says which level is selected', (tester) async {
-    await pumpScreen(tester, const EditLogScreen());
+    await pumpScreen(tester, const EditLogScreen(initialSymptom: 'Tremor'));
     await tester.tap(find.text('Moderate'));
-    await tester.pump();
-    expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Some effect on daily activities'), findsOneWidget);
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.bySemanticsLabel('Tremor, moderate'));
+    await tester.pumpAndSettle();
     final handle = tester.ensureSemantics();
     expect(
       tester.getSemantics(find.bySemanticsLabel('Moderate, severity 3 of 5')),
@@ -124,16 +129,21 @@ void main() {
   testWidgets('sleep, balance, and mood say what the severity rates', (
     tester,
   ) async {
+    const question = 'How much trouble did you have with sleep?';
     await pumpScreen(tester, const EditLogScreen());
     await tester.tap(find.text('Sleep'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text(question), findsOneWidget);
+    await tester.tap(find.text('Tremor'));
+    await tester.pumpAndSettle();
+    expect(find.text('How severe was each symptom?'), findsOneWidget);
     expect(
-      find.text('Rate how much trouble you had with sleep.'),
+      find.descendant(
+        of: find.byType(SeverityPanel),
+        matching: find.text(question),
+      ),
       findsOneWidget,
     );
-    await tester.tap(find.text('Tremor'));
-    await tester.pump();
-    expect(find.textContaining('Rate how much'), findsNothing);
   });
 
   group('symptom history', () {
@@ -157,15 +167,15 @@ void main() {
       expect(find.text('3 symptom entries'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'Tremor');
-      expect(find.text('2 matching entries'), findsOneWidget);
-      expect(find.byType(SymptomRow), findsNWidgets(2));
+      expect(find.text('2 entries'), findsOneWidget);
+      expect(find.byType(SymptomMomentCard), findsNWidgets(2));
 
-      await choose(tester, 'Period', 'Last 14 days');
-      expect(find.text('1 matching entry'), findsOneWidget);
+      await choose(tester, 'Time period', 'Last 14 days');
+      expect(find.text('1 entry'), findsOneWidget);
       expect(find.text('left hand'), findsOneWidget);
 
       await choose(tester, 'Symptom', 'All symptoms');
-      expect(find.text('2 matching entries'), findsOneWidget);
+      expect(find.text('2 entries'), findsOneWidget);
 
       // One tap leads back to all entries from a list that has matches.
       await tester.tap(find.text('Clear filters'));
@@ -181,7 +191,7 @@ void main() {
       addSymptom('d', daysAgo(3), 'Sleep', '4');
       await pumpScreen(tester, const LogScreen());
       for (final words in ['Mild', '“Worse than usual”', 'Not rated', '“4”']) {
-        expect(find.textContaining('$words · '), findsOneWidget);
+        expect(find.text(words), findsOneWidget);
       }
       // Empty bars would look like a severity of zero.
       expect(
@@ -195,6 +205,38 @@ void main() {
       expect(titles.toSet(), hasLength(1));
     });
 
+    testWidgets('shows symptoms of one time together, with one note', (
+      tester,
+    ) async {
+      final time = daysAgo(1);
+      addSymptom('b', time, 'Tiredness: after lunch', '');
+      addSymptom('a', time, 'Tremor: after lunch', 'Mild');
+      addSymptom('c', daysAgo(2), 'Pain', 'Severe');
+      await pumpScreen(tester, const LogScreen());
+      expect(find.byType(SymptomMomentCard), findsNWidgets(2));
+      expect(find.text('after lunch'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Tremor')).dy,
+        lessThan(tester.getTopLeft(find.text('Tiredness')).dy),
+        reason: 'The order is the one of the form.',
+      );
+      await tester.tap(find.text('Tiredness'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditLogScreen>(find.byType(EditLogScreen)).entryId,
+        'b',
+      );
+    });
+
+    testWidgets('the last 30 days are a period', (tester) async {
+      addSymptom('a', daysAgo(29), 'Tremor', 'Mild');
+      addSymptom('b', daysAgo(30), 'Pain', 'Severe');
+      await pumpScreen(tester, const LogScreen());
+      await choose(tester, 'Time period', 'Last 30 days');
+      expect(find.text('1 entry'), findsOneWidget);
+      expect(find.text('Tremor'), findsOneWidget);
+    });
+
     testWidgets('puts notes without a symptom together', (tester) async {
       addSymptom('a', daysAgo(0), 'Fell on the stairs', 'Mild');
       addSymptom('b', daysAgo(1), 'Slept badly', 'Severe');
@@ -202,7 +244,7 @@ void main() {
       await pumpScreen(tester, const LogScreen());
       expect(find.text('Fell on the stairs'), findsOneWidget);
       await choose(tester, 'Symptom', 'Other notes');
-      expect(find.text('2 matching entries'), findsOneWidget);
+      expect(find.text('2 entries'), findsOneWidget);
       expect(find.text('Fell on the stairs'), findsOneWidget);
       expect(find.text('Slept badly'), findsOneWidget);
       expect(find.text('Tremor'), findsNothing);
@@ -211,20 +253,20 @@ void main() {
     testWidgets('no match and no entry at all are different', (tester) async {
       addSymptom('a', '09:00, 1 February 2020', 'Tremor', 'Mild');
       await pumpScreen(tester, const LogScreen());
-      await choose(tester, 'Period', 'Last 14 days');
+      await choose(tester, 'Time period', 'Last 14 days');
       expect(find.text('No matching entries'), findsOneWidget);
       expect(find.text('No symptom entries yet'), findsNothing);
 
       await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
-      expect(find.byType(SymptomRow), findsOneWidget);
+      expect(find.byType(SymptomMomentCard), findsOneWidget);
 
       singleton.log.clear();
       singleton.logIDs.clear();
       await tester.pumpWidget(const SizedBox());
       await pumpScreen(tester, const LogScreen());
       expect(find.text('No symptom entries yet'), findsOneWidget);
-      expect(find.text('Period'), findsNothing);
+      expect(find.text('Time period'), findsNothing);
     });
   });
 
@@ -330,12 +372,14 @@ void main() {
               ]),
               now: now,
               comparison: 'Tremor was rated the same.',
+              sample: 'Based on 2 entries.',
             ),
           ),
         ),
         size: const Size(760, 1400),
       );
       expect(find.text('Tremor was rated the same.'), findsOneWidget);
+      expect(find.text('Based on 2 entries.'), findsOneWidget);
       expect(find.textContaining('what causes a symptom'), findsOneWidget);
       expect(find.text('View symptom history'), findsNothing);
       // The note is no part of the name.
@@ -353,9 +397,37 @@ void main() {
         find.text('The latest entry is from November 20, 2026.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('View the last 3 months'));
+      await tester.tap(find.text('View the last 90 days'));
       await tester.pumpAndSettle();
       expect(find.text('1 symptom entry'), findsOneWidget);
     });
+  });
+
+  testWidgets('a changed entry stands clear of the message about it', (
+    tester,
+  ) async {
+    for (var i = 0; i < 9; i++) {
+      addSymptom('s$i', '0${9 - i}:00, 22 December 2026', 'Tremor', 'Mild');
+    }
+    await pumpScreen(tester, const LogScreen(), size: const Size(402, 874));
+    final entry = find.text('6:00\u00A0AM');
+    final row = find.descendant(
+      of: find.ancestor(of: entry, matching: find.byType(SymptomMomentCard)),
+      matching: find.text('Tremor'),
+    );
+    expect(tester.getCenter(row).dy, inInclusiveRange(560, 740));
+    await tapAndSettle(tester, row);
+    await tester.tap(find.bySemanticsLabel('Tremor, mild'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Save changes'));
+    expect(find.text('Changes saved'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(
+      tester.getRect(row).bottom,
+      lessThan(tester.getRect(find.text('Changes saved')).top),
+    );
   });
 }

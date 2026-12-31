@@ -154,7 +154,7 @@ void main() {
       await pumpOnPhone(tester, opener(sheets.first));
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Taken at another time'));
+      await tester.tap(find.text('Record a different time'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Close'), findsNothing);
       await tester.tap(find.text('Back'));

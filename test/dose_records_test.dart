@@ -1,7 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/earlier_dose_sheet.dart';
+import 'package:parkiwell/Manage/record_dose_sheet.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/dose_changes.dart';
@@ -227,7 +228,8 @@ void main() {
       expect(report.receipt!.names, 'Levodopa');
       expect(
         report.refusal,
-        "Rasagiline wasn't changed because the record is no longer available.",
+        "The record for Rasagiline is no longer available, so it wasn't "
+        'changed.',
       );
       expect(store.medicationEvents, hasLength(1));
     });
@@ -1435,12 +1437,12 @@ void main() {
 
   group('an earlier dose', () {
     List<DateTime?> choices(DateTime taken, {DateTime? now}) => [
-      for (final dose in openDosesAround(
+      for (final dose in readDosesOfDay(
         store,
         'Levodopa',
         taken,
         now: now ?? at(12),
-      ))
+      ).open)
         dose.slot,
     ];
 
@@ -1471,7 +1473,12 @@ void main() {
       );
       final id = store.scheduleIDs.single;
       List<DateTime?> open(DateTime taken) => [
-        for (final dose in openDosesAround(store, id, taken, now: at(17, 10)))
+        for (final dose in readDosesOfDay(
+          store,
+          id,
+          taken,
+          now: at(17, 10),
+        ).open)
           dose.slot,
       ];
       expect(open(at(7, 30)), [at(7), at(17)]);
@@ -1498,10 +1505,32 @@ void main() {
       expect(yesterday.doses.single.isUnscheduled, isFalse);
     });
 
-    test('after midnight can be the dose of the evening before', () {
-      addMedication('Levodopa', '08:00,23:00');
-      expect(choices(at(0, 30)), [at(23, 0, 22), at(8)]);
-      expect(choices(at(4)), [at(8)]);
+    test('stands beside the ones that have a record', () async {
+      addMedication('Levodopa', '08:00,11:00');
+      await recorder.save(
+        [dosesAt(at(12)).first],
+        DoseMark.skipped,
+        now: at(12),
+      );
+      final day = readDosesOfDay(store, 'Levodopa', at(12), now: at(12));
+      expect([for (final dose in day.open) dose.slot], [at(11)]);
+      expect(day.recorded.single.slot, at(8));
+      expect(day.recorded.single.isSkipped, isTrue);
+    });
+
+    test('of the evening can be taken after midnight', () {
+      const late = TimeOfDay(hour: 0, minute: 30);
+      final evening = at(23, 0, 22);
+      expect(takenMoment(at(0, 0, 22), late, slot: evening), at(0, 30));
+      expect(
+        takenMoment(
+          at(0, 0, 22),
+          const TimeOfDay(hour: 22, minute: 40),
+          slot: evening,
+        ),
+        at(22, 40, 22),
+      );
+      expect(takenMoment(at(0, 0, 22), late), at(0, 30, 22));
     });
   });
 }

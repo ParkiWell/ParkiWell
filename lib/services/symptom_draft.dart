@@ -6,21 +6,19 @@ import 'app_logger.dart';
 import 'dose_changes.dart' show readMoment;
 import 'encrypted_cache_store.dart';
 
-/// What a person had entered for a new symptom before it was saved.
+/// What a person had entered for new symptoms before they were saved.
 class SymptomDraft {
   const SymptomDraft({
     required this.at,
-    this.symptom,
-    this.severity,
+    this.symptoms = const {},
     this.note = '',
   });
 
   /// The time that the entry was going to have.
   final DateTime at;
-  final String? symptom;
 
-  /// As it is stored with an entry.
-  final String? severity;
+  /// The severity of each chosen symptom, as it is stored with an entry.
+  final Map<String, String> symptoms;
   final String note;
 }
 
@@ -47,8 +45,11 @@ class SymptomDraftStore {
       final sealed = await _cipher.seal(
         jsonEncode({
           'at': draft.at.toIso8601String(),
-          'symptom': draft.symptom,
-          'severity': draft.severity,
+          'symptoms': [
+            for (final MapEntry(key: symptom, value: severity)
+                in draft.symptoms.entries)
+              {'symptom': symptom, 'severity': severity},
+          ],
           'note': draft.note,
         }),
       );
@@ -70,8 +71,12 @@ class SymptomDraftStore {
       final stored = jsonDecode(text) as Map<String, Object?>;
       return SymptomDraft(
         at: readMoment(stored['at']) ?? DateTime.now(),
-        symptom: stored['symptom'] as String?,
-        severity: stored['severity'] as String?,
+        symptoms: {
+          // An earlier version kept one symptom, in the fields of the draft.
+          for (final item in stored['symptoms'] as List<Object?>? ?? [stored])
+            if (item case {'symptom': final String symptom})
+              symptom: (item as Map)['severity'] as String? ?? '',
+        },
         note: stored['note'] as String? ?? '',
       );
     } catch (_) {

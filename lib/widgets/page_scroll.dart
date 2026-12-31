@@ -289,3 +289,53 @@ class _RenderBarAwareViewport extends RenderViewport {
     );
   }
 }
+
+/// Scrolls the page until [part] is in view, after the next frame. The page stays
+/// where it is when the whole part is visible already. A part that is taller than
+/// the free room starts at its top.
+void bringIntoView(BuildContext? Function() part) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = part();
+      if (context == null || !context.mounted) return;
+      final height = (context.findRenderObject()! as RenderBox).size.height;
+      final isTall = height > MediaQuery.sizeOf(context).height * 0.6;
+      for (final policy in [
+        if (isTall)
+          ScrollPositionAlignmentPolicy.explicit
+        else ...[
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ],
+      ]) {
+        Scrollable.ensureVisible(
+          context,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+          alignmentPolicy: policy,
+        );
+      }
+    });
+
+/// Scrolls the page after the next frame when [part] is out of view, or so low
+/// that a message at the bottom would cover it.
+void bringClearOfMessage(BuildContext? Function() part) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = part();
+      if (context == null || !context.mounted) return;
+      final box = context.findRenderObject()! as RenderBox;
+      final area = box.localToGlobal(Offset.zero) & box.size;
+      if (area.top >= MediaQuery.paddingOf(context).top &&
+          area.bottom < MediaQuery.sizeOf(context).height * 0.6) {
+        return;
+      }
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.2,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        curve: Curves.easeOut,
+      );
+    });

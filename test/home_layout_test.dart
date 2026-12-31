@@ -216,14 +216,10 @@ void main() {
       first: CareFocus.movement,
     );
     final first = plan(all, hasMedication: false);
-    expect((first.medicationSlotAt(at(9)) as NoMedications).isCard, isFalse);
+    expect(first.medicationSlotAt(at(9)), isA<NoMedications>());
     expect(first.wantsPractice(isSpeech: false), isTrue);
 
-    // The card is for a new person. One record of any kind makes it a row.
-    final fresh = plan(Priorities.none, hasMedication: false);
-    expect((fresh.medicationSlotAt(at(9)) as NoMedications).isCard, isTrue);
     final used = plan(Priorities.none, hasMedication: false, symptom: true);
-    expect((used.medicationSlotAt(at(9)) as NoMedications).isCard, isFalse);
     expect(used.wantsPractice(isSpeech: false), isTrue);
   });
 

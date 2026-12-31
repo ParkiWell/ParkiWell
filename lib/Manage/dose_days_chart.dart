@@ -13,7 +13,15 @@ class DoseDaysChart extends StatelessWidget {
   final List<DoseDay> days;
   final DateTime now;
 
-  const DoseDaysChart({super.key, required this.days, required this.now});
+  /// Opens the doses of one day. A day that is still to come opens nothing.
+  final ValueChanged<DateTime>? onOpenDay;
+
+  const DoseDaysChart({
+    super.key,
+    required this.days,
+    required this.now,
+    this.onOpenDay,
+  });
 
   static String _label(DoseState state) => switch (state) {
     DoseState.taken => 'Taken',
@@ -62,6 +70,9 @@ class DoseDaysChart extends StatelessWidget {
                   day: day.day,
                   states: states[index],
                   isToday: DateUtils.isSameDay(day.day, now),
+                  onOpen: onOpenDay == null || day.day.isAfter(now)
+                      ? null
+                      : () => onOpenDay!(day.day),
                 ),
               ),
           ],
@@ -117,11 +128,13 @@ class _DayColumn extends StatelessWidget {
   final DateTime day;
   final List<DoseState> states;
   final bool isToday;
+  final VoidCallback? onOpen;
 
   const _DayColumn({
     required this.day,
     required this.states,
     required this.isToday,
+    required this.onOpen,
   });
 
   @override
@@ -136,39 +149,61 @@ class _DayColumn extends StatelessWidget {
     final size = columns == 1 ? 16.0 : 12.0;
     const gap = AppSpace.s1;
 
+    final radius = BorderRadius.circular(AppRadius.control);
     return Semantics(
       label:
           '${isToday ? 'Today' : name}: '
           '${counts.isEmpty ? 'no doses' : counts.join(', ')}.',
+      button: onOpen != null ? true : null,
+      onTapHint: onOpen != null ? 'show this day in Dose history' : null,
+      onTap: onOpen,
       child: ExcludeSemantics(
-        child: Column(
-          children: [
-            SizedBox(
-              width: columns * size + (columns - 1) * gap,
-              child: Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                // The first state of the list stands at the bottom.
-                verticalDirection: VerticalDirection.up,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: onOpen == null ? 0 : 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  for (final state in states) DoseStateMark(state, size: size),
+                  SizedBox(
+                    width: columns * size + (columns - 1) * gap,
+                    child: Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      // The first state of the list stands at the bottom.
+                      verticalDirection: VerticalDirection.up,
+                      children: [
+                        for (final state in states)
+                          DoseStateMark(state, size: size),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.s2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      name.substring(0, 3),
+                      // Seven labels share the width of the chart.
+                      textScaler: MediaQuery.textScalerOf(
+                        context,
+                      ).clamp(maxScaleFactor: 1.3),
+                      maxLines: 1,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: isToday
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpace.s2),
-            Text(
-              name.substring(0, 3),
-              // Seven labels share the width of the chart.
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.3),
-              maxLines: 1,
-              style: textTheme.labelMedium?.copyWith(
-                color: isToday ? colors.textPrimary : colors.textSecondary,
-                fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

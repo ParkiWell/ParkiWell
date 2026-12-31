@@ -15,7 +15,6 @@ import '../widgets/modern_button.dart';
 import '../widgets/settle_touches.dart';
 import '../widgets/silk.dart';
 import '../widgets/smooth_size.dart';
-import '../widgets/status_card.dart';
 import 'dose_recorder.dart';
 import 'dose_to_record.dart';
 import 'dose_words.dart';
@@ -45,6 +44,7 @@ class MedicationCard extends StatefulWidget {
     this.receipt,
     this.waiting = const [],
     this.isExpanded = false,
+    this.isCompact = false,
     this.isSaving = false,
     this.visit = 0,
     this.roomLimit = double.infinity,
@@ -61,6 +61,9 @@ class MedicationCard extends StatefulWidget {
 
   /// False for one row while no dose waits.
   final bool isExpanded;
+
+  /// The small form, for a person who put something else first.
+  final bool isCompact;
   final bool isSaving;
 
   /// Counts how often the person came back to Home. A new visit starts at the
@@ -88,7 +91,7 @@ class MedicationCard extends StatefulWidget {
   State<MedicationCard> createState() => _MedicationCardState();
 }
 
-enum _Face { waiting, recorded, resting, first }
+enum _Face { waiting, recorded, resting }
 
 class _MedicationCardState extends State<MedicationCard> {
   /// The answer that the silk confirms while another dose waits.
@@ -102,7 +105,6 @@ class _MedicationCardState extends State<MedicationCard> {
   _Face get _face => switch (widget.slot) {
     DosesWaiting() => _Face.waiting,
     _ when widget.receipt != null => _Face.recorded,
-    NoMedications(isCard: true) => _Face.first,
     _ => _Face.resting,
   };
 
@@ -192,16 +194,16 @@ class _MedicationCardState extends State<MedicationCard> {
               DosesWaiting(:final moment) => _buildSilk(moment, still),
               final slot when widget.receipt != null => _Recorded(
                 receipt: widget.receipt!,
+                isCompact: widget.isCompact,
                 next: _RestingWords.of(context, slot, widget.clock.now()),
                 clock: widget.clock,
                 onUndo: widget.onUndo,
               ),
-              NoMedications(isCard: true) => _buildFirst(),
               final slot => _Resting(
                 words: _RestingWords.of(context, slot, widget.clock.now()),
                 clock: widget.clock,
                 isExpanded: widget.isExpanded,
-                onTap: slot is NoMedications
+                onTap: slot is NoMedications && !slot.hasInactive
                     ? widget.onAddMedication
                     : widget.onOpen,
               ),
@@ -225,26 +227,10 @@ class _MedicationCardState extends State<MedicationCard> {
     ],
   );
 
-  Widget _buildFirst() => StatusCard(
-    title: 'Add your medications',
-    lines: const [
-      'Your scheduled doses will appear here so you can record them.',
-    ],
-    icon: AppIcons.medication,
-    actions: [
-      ModernButton(
-        text: 'Add a medication',
-        icon: AppIcons.add,
-        onPressed: widget.onAddMedication,
-      ),
-    ],
-  );
-
   Widget _buildSilk(DoseMoment moment, bool still) {
     final duration = still ? Duration.zero : AppMotion.slow;
     final confirmed = _confirmed;
     final contentKey = ValueKey<String>(_contentOf(widget, confirmed));
-    final large = usesLargeText(context);
 
     return HeroSurface(
       padding: EdgeInsets.zero,
@@ -279,14 +265,7 @@ class _MedicationCardState extends State<MedicationCard> {
               key: contentKey,
               // Short content must not narrow the card.
               width: double.infinity,
-              padding: large
-                  ? const EdgeInsets.all(AppSpace.s4)
-                  : const EdgeInsets.fromLTRB(
-                      AppSpace.card,
-                      AppSpace.s6,
-                      AppSpace.card,
-                      AppSpace.s4,
-                    ),
+              padding: _paddingFor(moment),
               child: confirmed != null
                   ? _Confirmed(receipt: confirmed)
                   : _buildDose(moment),
@@ -297,12 +276,18 @@ class _MedicationCardState extends State<MedicationCard> {
     );
   }
 
+  bool _isCompactFor(DoseMoment moment) =>
+      widget.isCompact && DoseToRecord.fitsCompact(moment.doses);
+
+  EdgeInsets _paddingFor(DoseMoment moment) =>
+      DoseToRecord.paddingOf(context, isCompact: _isCompactFor(moment));
+
   /// The question about [moment], and below it the number of doses that follow
   /// or the way back from the last answer.
   ///
   /// Before the first answer the card has room for the question that follows, so
-  /// the answer moves nothing below it. With large text one question fills the
-  /// screen, and nothing below it is near the finger.
+  /// the answer moves nothing below it. With larger text that room would be an
+  /// empty area in the card, and what stands below is further from the finger.
   Widget _buildDose(DoseMoment moment) {
     final receipt = widget.receipt;
     final others = widget.waiting.skip(1);
@@ -318,9 +303,8 @@ class _MedicationCardState extends State<MedicationCard> {
             )
           : null,
     );
-    if (receipt != null || others.isEmpty || usesLargeText(context)) {
-      return question;
-    }
+    final hasLargerText = MediaQuery.textScalerOf(context).scale(10) > 12;
+    if (receipt != null || others.isEmpty || hasLargerText) return question;
     final now = widget.clock.now();
     final answer = DoseReceipt(
       doses: moment.doses,
@@ -330,7 +314,7 @@ class _MedicationCardState extends State<MedicationCard> {
       changes: const [],
     );
     return LeavesRoomFor(
-      limit: widget.roomLimit - AppSpace.s6 - AppSpace.s4,
+      limit: widget.roomLimit - _paddingFor(moment).vertical,
       next: _QuestionAndFooter(
         question: _buildQuestion(others.first),
         footer: _SilkFooter(
@@ -342,29 +326,41 @@ class _MedicationCardState extends State<MedicationCard> {
     );
   }
 
-  Widget _buildQuestion(DoseMoment moment) => DoseToRecord(
-    doses: moment.doses,
-    timing: (style) =>
-        ClockText(clock: widget.clock, text: _timing(moment), style: style),
-    isNotRecorded: switch (moment.doses.first.phaseAt(widget.clock.now())) {
-      DosePhase.overdue || DosePhase.anytime => true,
-      _ => false,
-    },
-    isSaving: _slowSave,
-    onTaken: () => widget.onTake(moment.doses),
-    onMore: () => widget.onMore(moment.doses),
-  );
+  Widget _buildQuestion(DoseMoment moment) {
+    final now = widget.clock.now();
+    final dose = moment.doses.first;
+    final isCompact = _isCompactFor(moment);
+    return DoseToRecord(
+      doses: moment.doses,
+      isCompact: isCompact,
+      timing: (style) => ClockText(
+        clock: widget.clock,
+        text: _timing(moment, isShort: isCompact),
+        style: style,
+      ),
+      status: switch (dose.phaseAt(now)) {
+        DosePhase.overdue ||
+        DosePhase.anytime => doseStatus(context, dose, now),
+        _ => null,
+      },
+      isSaving: _slowSave,
+      onTaken: () => widget.onTake(moment.doses),
+      onMore: () => widget.onMore(moment.doses),
+    );
+  }
 
   /// The countdown runs only until the scheduled time. After it, the time alone
   /// says enough.
-  static String Function(BuildContext, DateTime) _timing(DoseMoment moment) =>
-      (context, now) {
-        final slot = moment.slot;
-        final scheduled = doseTiming(context, slot, now);
-        return slot == null || !slot.isAfter(now) || usesLargeText(context)
-            ? scheduled
-            : '$scheduled, ${countdownText(slot, now)}';
-      };
+  static String Function(BuildContext, DateTime) _timing(
+    DoseMoment moment, {
+    required bool isShort,
+  }) => (context, now) {
+    final slot = moment.slot;
+    final scheduled = doseTiming(context, slot, now, isShort: isShort);
+    return slot == null || !slot.isAfter(now) || usesLargeText(context)
+        ? scheduled
+        : '$scheduled, ${countdownText(slot, now)}';
+  };
 }
 
 /// A question at the top of the silk, and a line at its end.
@@ -472,12 +468,17 @@ class _Confirmed extends StatelessWidget {
 class _Recorded extends StatelessWidget {
   const _Recorded({
     required this.receipt,
+    required this.isCompact,
     required this.next,
     required this.clock,
     required this.onUndo,
   });
 
   final DoseReceipt receipt;
+
+  /// Puts "Undo" beside the answer, so that this is no taller than the small
+  /// question that it follows.
+  final bool isCompact;
   final _RestingWords next;
   final HomeClock clock;
   final VoidCallback onUndo;
@@ -487,22 +488,45 @@ class _Recorded extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final colors = context.colors;
     final large = usesLargeText(context);
+    final compact = isCompact && !large;
     final title = WholeWordText(
       receiptTitle(context, receipt),
-      style: textTheme.titleLarge,
+      style: compact ? textTheme.titleMedium : textTheme.titleLarge,
     );
     final names = WholeWordText(receipt.names, style: textTheme.bodyLarge);
-    final undo = ModernButton(
-      text: 'Undo',
-      isOutlined: true,
-      onPressed: onUndo,
+    final undo = compact
+        ? OutlinedButton(
+            onPressed: onUndo,
+            child: Text('Undo', textScaler: buttonTextScaler(context)),
+          )
+        : ModernButton(text: 'Undo', isOutlined: true, onPressed: onUndo);
+    final answer = Semantics(
+      container: true,
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: compact
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          if (!large) ...[
+            _RecordMark(mark: receipt.mark, size: compact ? 36 : 44),
+            SizedBox(width: compact ? AppSpace.s3 : AppSpace.s4),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, if (!large) names],
+            ),
+          ),
+        ],
+      ),
     );
     final following = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Divider(height: 1, thickness: 1, color: colors.divider),
-        const SizedBox(height: AppSpace.s4),
+        SizedBox(height: compact ? AppSpace.s3 : AppSpace.s4),
         next.build(context, clock, isExpanded: false),
       ],
     );
@@ -514,7 +538,7 @@ class _Recorded extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.hero),
       ),
       child: Padding(
-        padding: EdgeInsets.all(large ? AppSpace.s4 : AppSpace.card),
+        padding: EdgeInsets.all(large || compact ? AppSpace.s4 : AppSpace.card),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -522,34 +546,22 @@ class _Recorded extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!large) ...[
-                        _RecordMark(mark: receipt.mark, size: 44),
-                        const SizedBox(width: AppSpace.s4),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [title, if (!large) names],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: large ? AppSpace.s2 : AppSpace.s4),
-                undo,
+                if (compact)
+                  AdaptiveRow(trailing: undo, child: answer)
+                else ...[
+                  answer,
+                  SizedBox(height: large ? AppSpace.s2 : AppSpace.s4),
+                  undo,
+                ],
                 // With large text the button comes before the name, which the
                 // card showed until now.
                 if (large) ...[const SizedBox(height: AppSpace.s3), names],
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(top: AppSpace.s4),
+              padding: EdgeInsets.only(
+                top: compact ? AppSpace.s3 : AppSpace.s4,
+              ),
               child: following,
             ),
           ],
@@ -619,23 +631,34 @@ class _RestingWords {
           countdown: (_, now) => sentence(countdownText(next.slot!, now)),
           detail: '$recorded of ${counted(total, 'dose')} recorded today',
         ),
-      DosesComplete(:final taken, :final skipped, :final next) => _RestingWords(
-        "All of today's doses are recorded",
-        line: later(next),
-        detail: taken + skipped == 0
-            ? null
-            : doseCounts(taken: taken, skipped: skipped),
-        isDone: true,
-      ),
+      DosesComplete(
+        :final taken,
+        :final skipped,
+        :final next,
+        :final isPartial,
+      ) =>
+        _RestingWords(
+          completeDayLabel(isPartial: isPartial),
+          line: later(next),
+          detail: taken + skipped == 0
+              ? null
+              : doseCounts(taken: taken, skipped: skipped),
+          isDone: true,
+        ),
       NoDosesToday(:final next?) when next.isFirst => _RestingWords(
         firstDoseLabel(context, next, now),
       ),
-      NoDosesToday(:final next) => _RestingWords(
-        'No doses scheduled today',
+      NoDosesToday(:final next, :final isPartial) => _RestingWords(
+        isPartial
+            ? completeDayLabel(isPartial: true)
+            : 'No doses scheduled today',
         line: later(next),
       ),
-      NoMedications() => const _RestingWords(
-        'Add your medications',
+      NoMedications(:final hasInactive) => _RestingWords(
+        hasInactive ? 'No active medications' : 'No medications yet',
+        line: hasInactive
+            ? "Add a medication, or resume tracking one you've used before."
+            : 'Add your medications to start tracking your daily doses.',
         icon: AppIcons.medication,
       ),
       // The silk shows these.

@@ -166,15 +166,17 @@ class RecordChanges {
   /// Adds a medication. Returns its id, or null when it was not saved.
   ///
   /// Its doses count from an hour before [now] on, so that one that is due
-  /// appears and the earlier ones of the day do not.
+  /// appears and the earlier ones of the day do not. A caller that can try again
+  /// passes its own [id], so that no try adds a second one.
   Future<String?> saveSchedule(
     String medName,
     String details,
     String days, {
     String doseTimes = '',
+    String? id,
     DateTime? now,
   }) async {
-    final id = _uuid.v4();
+    final newId = id ?? _uuid.v4();
     final at = now ?? DateTime.now();
     final row = MedicationRow.of(
       name: medName,
@@ -187,7 +189,7 @@ class RecordChanges {
         lastRecorded: _lastOfFormer(medName, at),
       ),
     );
-    return await _writeSchedule(id, (_) => row, isNew: true) ? id : null;
+    return await _writeSchedule(newId, (_) => row, isNew: true) ? newId : null;
   }
 
   /// The scheduled time of the last dose recorded on the day of [now] in

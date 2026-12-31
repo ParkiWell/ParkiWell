@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
 
 import '../services/dose_changes.dart' show isSameMedicationName;
 import '../services/medication_schedule.dart' show NewTimesStart;
 import '../services/open_work.dart';
+import '../services/record_rows.dart' show MedicationRow;
 import '../settings/reminder_state.dart';
 import '../settings/reminders_page.dart';
+import '../settings/settings_widgets.dart' show openSettingsPage;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
@@ -23,13 +26,28 @@ import '../widgets/choice_tile.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/leave_guard.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
 import 'medication_name.dart';
+import 'schedule.dart';
 import '../widgets/smooth_size.dart';
 
 const Set<int> _everyDay = {1, 2, 3, 4, 5, 6, 7};
+
+/// How a medication is planned. [onceADay] and [setTimes] have days, and only
+/// [setTimes] has times.
+enum _Kind {
+  setTimes('At set times'),
+  onceADay('Once a day, at any time'),
+  asNeeded('As needed');
+
+  const _Kind(this.label);
+
+  final String label;
+}
 
 const List<({String label, TimeOfDay time})> _presets = [
   (label: 'Morning', time: TimeOfDay(hour: 8, minute: 0)),
@@ -39,10 +57,21 @@ const List<({String label, TimeOfDay time})> _presets = [
 ];
 
 /// Adds a medication, or edits the saved one with [scheduleId].
+///
+/// Adding ends on the list of medications, where the new one is in view and the
+/// next one can be added.
 class EditScheduleScreen extends StatefulWidget {
   final String? scheduleId;
 
-  const EditScheduleScreen({super.key, this.scheduleId});
+  /// True when the list of medications opened the form. It then gets the id of
+  /// the new one back, and the form opens no second list.
+  final bool isAboveList;
+
+  const EditScheduleScreen({
+    super.key,
+    this.scheduleId,
+    this.isAboveList = false,
+  });
 
   @override
   State<EditScheduleScreen> createState() => _EditScheduleScreenState();
@@ -56,17 +85,18 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
   final _nameFocus = FocusNode();
   final _nameKey = GlobalKey();
   final _daysKey = GlobalKey();
+  final _timesKey = GlobalKey();
 
+  /// The id of a new medication. A second try after an error uses it again.
+  final String _newId = const Uuid().v4();
+
+  _Kind _kind = _Kind.setTimes;
   Set<int> _days = {..._everyDay};
   bool _choosesDays = false;
 
   /// The days of the last choice, so that a look at "Every day" keeps them.
   Set<int> _specificDays = {};
   Set<TimeOfDay> _times = {};
-
-  /// Every time outside the presets that this form has had. One that is not
-  /// selected anymore stays in view, because entering it again takes effort.
-  final Set<TimeOfDay> _customTimes = {};
 
   /// What saving would have stored right after the form opened.
   List<String>? _savedFields;
@@ -77,28 +107,30 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
   bool _isSaving = false;
   String? _nameError;
   String? _daysError;
+  String? _timesError;
 
-  /// What the form showed when it opened or was cleared for the next medication,
-  /// to tell whether something changed.
-  late (String, String, Set<int>, Set<TimeOfDay>) _opened;
+  /// What the form showed when it opened, to tell whether something changed.
+  late final (String, String, _Kind, Set<int>, Set<TimeOfDay>) _opened;
 
   bool get _isEditing => widget.scheduleId != null;
   bool get _isChanged {
-    final (name, details, days, times) = _opened;
+    final (name, details, kind, days, times) = _opened;
     return _name.text != name ||
         _details.text != details ||
+        _kind != kind ||
         !setEquals(_days, days) ||
         !setEquals(_times, times);
   }
 
-  void _rememberOpened() =>
-      _opened = (_name.text, _details.text, {..._days}, {..._times});
+  bool get _hasTimes => _kind != _Kind.setTimes || _times.isNotEmpty;
+  bool get _hasDays =>
+      _kind == _Kind.asNeeded || _days.isNotEmpty || _unreadDays != null;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _rememberOpened();
+    _opened = (_name.text, _details.text, _kind, {..._days}, {..._times});
   }
 
   void _load() {
@@ -108,27 +140,30 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     _name.text = entry.name;
     _details.text = entry.details;
     _times = entry.times.toSet();
-    _days = {...entry.weekdays};
-    _keepCustomTimes();
-    _choosesDays = _days.length < 7;
-    if (_choosesDays) _specificDays = {..._days};
-    if (_days.isEmpty && entry.daysText.isNotEmpty) {
-      _unreadDays = entry.daysText;
+    if (entry.isAsNeeded) {
+      // The days of "Every day" wait for a change to another kind.
+      _kind = _Kind.asNeeded;
+    } else {
+      _kind = _times.isEmpty ? _Kind.onceADay : _Kind.setTimes;
+      _days = {...entry.weekdays};
+      _choosesDays = _days.length < 7;
+      if (_choosesDays) _specificDays = {..._days};
+      if (_days.isEmpty && entry.daysText.isNotEmpty) {
+        _unreadDays = entry.daysText;
+      }
     }
     _savedFields = _fields;
   }
-
-  void _keepCustomTimes() => _customTimes.addAll(
-    _times.where((time) => _presets.every((preset) => preset.time != time)),
-  );
 
   /// The name, the instructions, the days, and the dose times as they are
   /// stored.
   List<String> get _fields => [
     _name.text.trim(),
     _details.text.trim(),
-    _unreadDays ?? storedDays(_days),
-    storedTimes(_times),
+    _kind == _Kind.asNeeded
+        ? MedicationRow.asNeeded
+        : _unreadDays ?? storedDays(_days),
+    _kind == _Kind.setTimes ? storedTimes(_times) : '',
   ];
 
   @override
@@ -148,25 +183,45 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     });
   }
 
-  void _toggleTime(TimeOfDay time) {
+  void _setKind(_Kind kind) {
+    if (kind == _kind) return;
     HapticUtils.selectionClick();
     setState(() {
-      if (!_times.remove(time)) _times.add(time);
+      _kind = kind;
+      _timesError = null;
+      _daysError = null;
     });
   }
 
-  Future<void> _addTime() async {
+  void _setTimes(Set<TimeOfDay> times) => setState(() {
+    _times = times;
+    _timesError = null;
+  });
+
+  void _toggleTime(TimeOfDay time) {
+    HapticUtils.selectionClick();
+    _setTimes(
+      _times.contains(time) ? ({..._times}..remove(time)) : {..._times, time},
+    );
+  }
+
+  /// The full hour after the last chosen time, or after now without one.
+  TimeOfDay get _nextTime {
+    final after = _times.isEmpty ? TimeOfDay.now() : _sortedTimes.last;
+    return TimeOfDay(hour: (after.hour + 1) % 24, minute: 0);
+  }
+
+  /// Adds a time, or replaces [old] with another one.
+  Future<void> _chooseTime([TimeOfDay? old]) async {
     HapticUtils.selectionClick();
     final picked = await showParkiWellTimePicker(
       context: context,
-      initialTime: const TimeOfDay(hour: 15, minute: 0),
-      title: 'Add a dose time',
+      initialTime: old ?? _nextTime,
+      title: old == null ? 'Add a time' : 'Change the time',
+      confirmLabel: old == null ? 'Add time' : 'Set time',
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      _times.add(picked);
-      _keepCustomTimes();
-    });
+    _setTimes({..._times.where((time) => time != old), picked});
   }
 
   void _chooseDays(bool specific) {
@@ -174,22 +229,6 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     if (_choosesDays) _specificDays = _days;
     _setDays({...(specific ? _specificDays : _everyDay)});
     setState(() => _choosesDays = specific);
-  }
-
-  void _startAnother() {
-    _name.clear();
-    _details.clear();
-    setState(() {
-      _days = {..._everyDay};
-      _choosesDays = false;
-      _specificDays = {};
-      _times = {};
-      _customTimes.clear();
-      _nameError = null;
-      _daysError = null;
-      _rememberOpened();
-    });
-    _reveal(_nameKey);
   }
 
   /// Scrolls [key] to the upper third of the page, clear of the top bar.
@@ -206,23 +245,23 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     );
   }
 
-  /// Saves the medication and closes the form, or clears it for the next one
-  /// with [addsAnother].
-  Future<void> _save({bool addsAnother = false}) async {
+  Future<void> _save() async {
     if (_isSaving) return;
     final nameMissing = _name.text.trim().isEmpty;
-    final daysMissing = _days.isEmpty && _unreadDays == null;
-    if (nameMissing || daysMissing) {
+    if (nameMissing || !_hasTimes || !_hasDays) {
       HapticUtils.error();
       setState(() {
         _nameError = nameMissing ? 'Enter the medication name.' : null;
-        _daysError = daysMissing ? 'Select at least one day.' : null;
+        _timesError = _hasTimes
+            ? null
+            : 'Add at least one time, or choose another schedule.';
+        _daysError = _hasDays ? null : 'Select at least one day.';
       });
       if (nameMissing) {
         _nameFocus.requestFocus();
         _reveal(_nameKey);
       } else {
-        _reveal(_daysKey);
+        _reveal(_hasTimes ? _daysKey : _timesKey);
       }
       return;
     }
@@ -254,11 +293,15 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
       start = answer;
     }
     setState(() => _isSaving = true);
-    final newId = id == null
-        ? await _singleton.saveSchedule(name, details, days, doseTimes: times)
-        : null;
     final saved = id == null
-        ? newId != null
+        ? await _singleton.saveSchedule(
+                name,
+                details,
+                days,
+                doseTimes: times,
+                id: _newId,
+              ) !=
+              null
         : await _singleton.updateScheduleEntryById(
             id,
             name,
@@ -277,21 +320,28 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     }
     HapticUtils.success();
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     if (id != null) {
       showAppMessageOn(messenger, 'Changes saved');
-    } else {
-      showAppMessageOn(
-        messenger,
-        '$name added',
-        onUndo: () => _undo(messenger, newId!),
-      );
-      if (addsAnother) {
-        _startAnother();
-        return;
-      }
+      if (navigator.canPop()) navigator.pop();
+      return;
     }
-    final navigator = Navigator.of(context);
-    if (navigator.canPop()) navigator.pop();
+    showAppMessageOn(
+      messenger,
+      '$name added',
+      onUndo: () => _undo(messenger, _newId),
+    );
+    if (widget.isAboveList) {
+      navigator.pop(_newId);
+    } else {
+      unawaited(
+        navigator.pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ScheduleScreen(addedId: _newId),
+          ),
+        ),
+      );
+    }
   }
 
   /// Whether to add a medication named [name]. The person decides when there is
@@ -310,8 +360,8 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
       context,
       title: 'You already have a medication named ${entry.name}',
       message: entry.isStopped
-          ? "It's in your stopped medications. You can open it and start it "
-                'again.'
+          ? "It's one of your inactive medications. You can open it and "
+                'resume tracking.'
           : [
               if (entry.details.isNotEmpty) entry.details,
               describeSchedule(context, entry),
@@ -340,9 +390,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         context,
         title: 'This medication was deleted on another device',
         message:
-            'You can save it as a new medication. Doses you recorded before '
-            'stay in your dose history.',
-        primary: const DialogChoice('Save as new', true),
+            "You can save it as a new medication. The doses you've already "
+            'recorded are still in your dose history.',
+        primary: const DialogChoice('Save as a new medication', true),
         cancelLabel: 'Keep editing',
       ) ??
       false;
@@ -375,7 +425,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         for (final i in both)
           '${_fieldNames[i]}\n'
               'On the other device: ${_inWords(i, current[i])}\n'
-              'Here: ${_inWords(i, fields[i])}',
+              'On this device: ${_inWords(i, fields[i])}',
       ].join('\n\n'),
       primary: const DialogChoice('Keep my changes', true),
       others: const [DialogChoice('Use the other version', false)],
@@ -394,9 +444,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
   /// In the order of [_fields].
   static const List<String> _fieldNames = [
     'Name',
-    'Dose or instructions',
-    'Repeat',
-    'Dose times',
+    'Dose and instructions',
+    'Scheduled days',
+    'Scheduled times',
   ];
 
   /// The stored [value] of the field [index], as the form shows it.
@@ -407,7 +457,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
       _ => ['', value],
     });
     final words = switch (index) {
-      2 => describeSchedule(context, entry),
+      2 => describeDays(entry.weekdays, daysText: entry.daysText),
       3 => joinWords([
         for (final time in entry.times) timeOfDayText(context, time),
       ]),
@@ -421,9 +471,9 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     context,
     title: 'When should the new schedule start?',
     message:
-        'You already recorded a dose today. If you choose Tomorrow, the rest '
-        'of today keeps the old schedule.\n\n'
-        'If reminders are on, they use the new schedule right away.',
+        "You've already recorded a dose today. If you choose Tomorrow, your "
+        'current schedule stays in place for the rest of today.\n\n'
+        "If reminders are on, they'll follow the new schedule right away.",
     primary: const DialogChoice('Tomorrow', NewTimesStart.tomorrow),
     others: const [DialogChoice('Today', NewTimesStart.today)],
   );
@@ -436,18 +486,11 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     HapticUtils.error();
     showAppMessageOn(
       messenger,
-      "Couldn't undo. You can delete the medication in Medications.",
+      "Couldn't undo. You can still delete it from Medications.",
     );
   }
 
   List<TimeOfDay> get _sortedTimes => _times.toList()..sort(compareTimes);
-
-  String _describe(BuildContext context) => describeDaysAndTimes(
-    context,
-    weekdays: _days,
-    times: _sortedTimes,
-    daysText: _unreadDays ?? '',
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -457,12 +500,10 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
       isSaving: _isSaving,
       title: _isEditing ? 'Save your changes?' : 'Save this medication?',
       message: _isEditing
-          ? "Your changes to this medication haven't been saved."
-          : "This medication hasn't been saved.",
+          ? 'If you leave now, your changes will be lost.'
+          : "If you leave now, this medication won't be saved.",
       saveLabel: _isEditing ? 'Save changes' : 'Save medication',
-      canSave: () =>
-          _name.text.trim().isNotEmpty &&
-          (_days.isNotEmpty || _unreadDays != null),
+      canSave: () => _name.text.trim().isNotEmpty && _hasTimes && _hasDays,
       onSave: _save,
       discardLabel: _isEditing ? 'Discard changes' : 'Discard medication',
       child: AppPage(
@@ -517,7 +558,7 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
           ),
           const SizedBox(height: AppSpace.tight),
           LabeledField(
-            label: 'Dose or instructions (optional)',
+            label: 'Dose and instructions (optional)',
             child: TextField(
               controller: _details,
               minLines: 1,
@@ -536,68 +577,84 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
           ),
           const SizedBox(height: AppSpace.s6),
           LabeledField(
-            label: 'Dose times',
+            label: 'Schedule',
             isGroup: true,
-            // With large text the choices follow their heading at once.
-            help: usesLargeText(context)
-                ? null
-                : 'Select the times you take it, or add another time.',
-            child: _buildTimes(context),
+            child: _buildKinds(context),
           ),
-          const SizedBox(height: AppSpace.s6),
-          LabeledField(
-            key: _daysKey,
-            label: 'Repeat',
-            isGroup: true,
-            child: _buildDays(context),
-          ),
-          const SizedBox(height: AppSpace.s6),
+          if (_kind == _Kind.setTimes) ...[
+            const SizedBox(height: AppSpace.s6),
+            LabeledField(
+              key: _timesKey,
+              label: 'Scheduled times',
+              isGroup: true,
+              // With large text the choices follow their heading at once.
+              help: usesLargeText(context)
+                  ? null
+                  : 'Choose your usual times, or add your own.',
+              child: _buildTimes(context),
+            ),
+          ],
+          if (_kind != _Kind.asNeeded) ...[
+            const SizedBox(height: AppSpace.s6),
+            LabeledField(
+              key: _daysKey,
+              label: 'Scheduled days',
+              isGroup: true,
+              child: _buildDays(context),
+            ),
+          ],
+          const SizedBox(height: AppSpace.section),
           _buildReview(context),
-          const SizedBox(height: AppSpace.s6),
+          const SizedBox(height: AppSpace.s4),
           GroupedSection(
             children: [
-              RemindersRow(
-                describe: (reminders) => switch (reminders.state) {
-                  ReminderState.off =>
-                    'You can turn them on for all your medications.',
-                  ReminderState.on when _times.isEmpty =>
-                    "You'll get one at "
-                        '${timeOfDayText(context, reminders.defaultTime)}, the default '
-                        'reminder time.',
-                  ReminderState.on => "You'll get one at each dose time.",
-                  ReminderState.incomplete =>
-                    "Some of your reminders couldn't be set.",
-                  ReminderState.blocked =>
-                    '${BlockedRemindersNotice.title}. '
-                        '${BlockedRemindersNotice.text}',
+              GroupedRow(
+                title: 'Reminder settings',
+                subtitle: 'For all your medications',
+                onTap: () {
+                  HapticUtils.lightImpact();
+                  openSettingsPage<void>(context, const RemindersPage());
                 },
               ),
             ],
           ),
-          if (!_isEditing) ...[
-            const SizedBox(height: AppSpace.s6),
-            ModernButton(
-              text: 'Save and add another',
-              isOutlined: true,
-              onPressed: () => _save(addsAnother: true),
-            ),
-          ],
         ],
       ),
     );
   }
 
+  Widget _buildKinds(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, kind) in _Kind.values.indexed) ...[
+        if (index > 0) const SizedBox(height: AppSpace.s2),
+        ChoiceRow(
+          label: kind.label,
+          selected: _kind == kind,
+          onTap: () => _setKind(kind),
+        ),
+      ],
+    ],
+  );
+
   /// The medication as it will be saved.
   Widget _buildReview(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final days = _hasDays
+        ? describeDays(_days, daysText: _unreadDays ?? '')
+        : 'Select at least one day';
+    final times = switch (_kind) {
+      _Kind.setTimes when _times.isEmpty => 'None set',
+      _Kind.setTimes => [
+        for (final time in _sortedTimes) timeOfDayText(context, time),
+      ].join(', '),
+      _ => 'Any time',
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text('Review', style: textTheme.titleSmall),
-        ),
-        const SizedBox(height: AppSpace.s1),
+        const SectionHeading(title: 'Review'),
+        const SizedBox(height: AppSpace.s2),
         // The name and details follow the keyboard, so only the schedule is
         // announced as it changes.
         ListenableBuilder(
@@ -609,27 +666,47 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (name.isNotEmpty)
-                  MedicationName(name, style: textTheme.bodyLarge),
+                  MedicationName(name, style: textTheme.titleMedium),
                 if (details.isNotEmpty)
-                  Text(details, style: textTheme.bodyMedium),
+                  Text(details, style: textTheme.bodyLarge),
+                if (name.isNotEmpty || details.isNotEmpty)
+                  const SizedBox(height: AppSpace.s2),
               ],
             );
           },
         ),
         Semantics(
           liveRegion: true,
-          child: WholeWordText(_describe(context), style: textTheme.bodyLarge),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_kind == _Kind.asNeeded)
+                const _ReviewLine('Schedule', 'As needed')
+              else ...[
+                _ReviewLine('Days', days),
+                _ReviewLine('Times', times),
+              ],
+              RemindersBuilder(
+                builder: (context, reminders) => _ReviewLine(
+                  'Reminders',
+                  _describeReminders(context, reminders),
+                ),
+              ),
+            ],
+          ),
         ),
-        if (_times.isEmpty)
+        if (_kind == _Kind.asNeeded) ...[
+          const SizedBox(height: AppSpace.s2),
           Text(
-            'No dose time. You can record the dose at any time of day.',
+            'No set time. Record a dose whenever you take it.',
             style: textTheme.bodyMedium,
           ),
+        ],
         if (_isEditing) ...[
           const SizedBox(height: AppSpace.s2),
           Text(
-            "Doses you've already recorded won't change. Earlier days keep "
-            'the schedule they had.',
+            "Changes apply to your schedule from now on. Doses you've already "
+            'recorded stay the same.',
             style: textTheme.bodyMedium,
           ),
         ],
@@ -637,8 +714,19 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     );
   }
 
+  String _describeReminders(BuildContext context, Reminders? reminders) =>
+      switch (reminders?.state) {
+        _ when _kind == _Kind.asNeeded => 'None',
+        ReminderState.on when _kind == _Kind.onceADay =>
+          'On, at ${timeOfDayText(context, reminders!.defaultTime)}',
+        final state => state?.label ?? '',
+      };
+
   Widget _buildTimes(BuildContext context) {
-    final custom = _customTimes.toList()..sort(compareTimes);
+    final own = [
+      for (final time in _sortedTimes)
+        if (_presets.every((preset) => preset.time != time)) time,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -654,23 +742,34 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
                 exclusive: false,
                 onTap: () => _toggleTime(preset.time),
               ),
-            for (final time in custom)
-              ChoiceTile(
-                label: 'Custom time',
-                detail: timeOfDayText(context, time),
-                selected: _times.contains(time),
-                exclusive: false,
-                onTap: () => _toggleTime(time),
-              ),
           ],
+        ),
+        // A row moves up when the one above it goes. A second tap must not
+        // remove that one too.
+        SettleTouches(
+          trigger: own.length,
+          child: Column(
+            children: [
+              for (final time in own)
+                Padding(
+                  padding: const EdgeInsets.only(top: ChoiceGrid.gap),
+                  child: _TimeRow(
+                    time: timeOfDayText(context, time),
+                    onEdit: () => _chooseTime(time),
+                    onRemove: () => _toggleTime(time),
+                  ),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: ChoiceGrid.gap),
         ModernButton(
-          text: 'Add another time',
+          text: 'Add a time',
           icon: AppIcons.add,
           isOutlined: true,
-          onPressed: _addTime,
+          onPressed: _chooseTime,
         ),
+        if (_timesError case final error?) FieldError(error),
       ],
     );
   }
@@ -735,6 +834,104 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
         ),
         if (_daysError != null) FieldError(_daysError!),
       ],
+    );
+  }
+}
+
+/// A time that is no preset. A tap changes it, and the button takes it out.
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({
+    required this.time,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final String time;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => ChoiceSurface(
+    isSelected: true,
+    onTap: onEdit,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: AppSpace.s4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: 'Custom time, $time',
+              hint: 'Changes this time',
+              excludeSemantics: true,
+              child: WholeWordText(
+                time,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: ChoiceSurface.foregroundOf(context, isSelected: true),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            tooltip: 'Remove $time',
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(AppSpace.control),
+            ),
+            icon: Icon(
+              AppIcons.close,
+              size: scaledIconSize(context, 20),
+              color: ChoiceSurface.foregroundOf(context, isSelected: true),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One label with its value. The value stands below the label with large text.
+class _ReviewLine extends StatelessWidget {
+  const _ReviewLine(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  /// The width of the labels, in heights of their letters.
+  static const double _labelWidth = 5.8;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final name = Text(
+      label,
+      style: textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
+    );
+    final words = WholeWordText(value, style: textTheme.bodyLarge);
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.hair),
+        child: usesLargeText(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [name, words],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width:
+                        MediaQuery.textScalerOf(
+                          context,
+                        ).scale(textTheme.bodyLarge!.fontSize!) *
+                        _labelWidth,
+                    child: name,
+                  ),
+                  Expanded(child: words),
+                ],
+              ),
+      ),
     );
   }
 }

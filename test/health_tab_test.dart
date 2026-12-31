@@ -5,7 +5,7 @@ import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/dose_list.dart';
 import 'package:parkiwell/Manage/dose_mark.dart';
 import 'package:parkiwell/Manage/log.dart';
-import 'package:parkiwell/Manage/symptom_row.dart';
+import 'package:parkiwell/Manage/symptom_moment.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/dose_sheet.dart';
 import 'package:parkiwell/navbar.dart';
@@ -66,7 +66,7 @@ void main() {
     store.logIDs.add('s${store.logIDs.length}');
   }
 
-  final symptoms = find.text('Log a symptom');
+  final symptoms = find.text('Log symptoms');
   final take = find.widgetWithText(ModernButton, 'Mark as taken');
 
   Future<void> pumpHealth(
@@ -104,14 +104,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(symptoms, findsNothing);
-      expect(find.text('No medications added'), findsOneWidget);
+      expect(find.text('No medications yet'), findsOneWidget);
     });
 
     testWidgets('Health opens on the medications for everyone else', (
       tester,
     ) async {
       await pumpHealth(tester);
-      expect(find.text('No medications added'), findsOneWidget);
+      expect(find.text('No medications yet'), findsOneWidget);
       expect(symptoms, findsNothing);
     });
 
@@ -350,7 +350,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a later dose says how far away it is before the answers', (
+    testWidgets('a later dose is named before it can be marked as taken', (
       tester,
     ) async {
       final morning = DateTime(2026, 12, 23, 8);
@@ -381,10 +381,25 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        final away = tester.getRect(find.textContaining('6 hours'));
-        final answer = tester.getRect(take);
-        expect(away.bottom, lessThan(answer.top), reason: '$size');
-        expect(answer.bottom, lessThanOrEqualTo(size.height), reason: '$size');
+        final named = tester.getRect(
+          find.text(
+            "This is your 2:00\u00A0PM dose. It's scheduled in about 6 hours.",
+          ),
+        );
+        final strength = find.text('25/100 mg, 1 tablet with food');
+        expect(tester.getRect(strength).bottom, lessThanOrEqualTo(named.top));
+        expect(
+          named.bottom,
+          lessThan(tester.getRect(take).top),
+          reason: '$size',
+        );
+        // With the largest text the answers follow further down.
+        if (scale == 1) {
+          expect(tester.getRect(take).bottom, lessThanOrEqualTo(size.height));
+        }
+        await tester.ensureVisible(take);
+        await tester.pumpAndSettle();
+        expect(take.hitTestable(), findsOneWidget, reason: '$size');
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -402,7 +417,10 @@ void main() {
     expect(find.text('Notifications are turned off'), findsNothing);
 
     reminders.status.value = const ReminderStatus(planned: 3, isBlocked: true);
-    await waitUntil(tester, () => find.text('Blocked').evaluate().isNotEmpty);
+    await waitUntil(
+      tester,
+      () => find.text('Notifications off').evaluate().isNotEmpty,
+    );
     expect(find.text('Notifications are turned off'), findsOneWidget);
     expect(find.text('Open device settings'), findsOneWidget);
   });
@@ -464,7 +482,7 @@ void main() {
     // The three doses are of one medication.
     expect(find.text('Levodopa'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 5),
     );
 
@@ -484,11 +502,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3300 symptom entries'), findsOneWidget);
     expect(
-      find.byType(SymptomRow, skipOffstage: false).evaluate().length,
+      find.byType(SymptomMomentCard, skipOffstage: false).evaluate().length,
       inInclusiveRange(1, 30),
     );
     // Far more than it needs, and far less than a screen would take that reads
     // all records again for each row.
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
+  });
+
+  testWidgets('a day with times from before the medication is not complete', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    // Midnight is over at any time of a test run, and it was before the start.
+    store.schedule.add(
+      MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '00:00',
+        startsAt: now,
+      ),
+    );
+    store.scheduleIDs.add('a');
+    addMedication('b', 'Rasagiline', times: '00:00');
+    addDose('b', 'Rasagiline', DateTime(now.year, now.month, now.day), 'taken');
+    await pumpHealth(tester);
+    expect(find.text('Nothing more to record today'), findsOneWidget);
+    expect(find.textContaining("today's doses are recorded"), findsNothing);
+  });
+
+  testWidgets('a dose recorded from Health is in view afterwards', (
+    tester,
+  ) async {
+    addMedication('a', 'Levodopa', times: '00:00');
+    await pumpHealth(tester);
+    expect(find.text('0 of 1 dose recorded'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('Add a medication'), findsOneWidget);
+    handle.dispose();
+
+    await tapAndSettle(tester, find.text('Record a dose'));
+    expect(find.text('Which scheduled dose is this for?'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Mark as taken').last);
+    expect(store.medicationEvents.single['status'], 'taken');
+    // The card confirms the answer before the list has it.
+    await waitInRealTime(tester, DoseRecorder.defaultSettle);
+    await tester.pumpAndSettle();
+    expect(find.text('Taken at 12:00\u00A0AM').hitTestable(), findsOneWidget);
   });
 }

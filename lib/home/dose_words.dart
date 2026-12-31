@@ -27,14 +27,16 @@ String _dayInSentence(DateTime day, DateTime now) =>
     ? relativeDay(day, now)
     : 'on ${dayLabel(day, now)}';
 
-/// [scheduledLabel] for the card and the sheet that ask about a dose. With large
-/// text it is the time alone, so that the button below it stays in view.
+/// [scheduledLabel] for the card and the sheet that ask about a dose. In the
+/// small card and with large text it is the time alone, which leaves room for the
+/// button below it.
 String doseTiming(
   BuildContext context,
   DateTime? slot,
   DateTime now, {
   DateTime? day,
-}) => slot != null && usesLargeText(context)
+  bool isShort = false,
+}) => slot != null && (isShort || usesLargeText(context))
     ? _slotTime(context, slot, now)
     : scheduledLabel(context, slot, now, day: day);
 
@@ -63,14 +65,14 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
 /// "Mark as taken" for a screen reader, on a page with several such buttons.
 String markAsTakenFor(BuildContext context, String name, DateTime? slot) =>
     'Mark $name, '
-    '${slot == null ? 'Any time today' : clockTime(context, slot)}, as taken';
+    '${slot == null ? 'any time today' : clockTime(context, slot)}, as taken';
 
 /// What an answer recorded, without the names: "Taken at 8:02 AM" or "Marked as
 /// skipped".
 String receiptTitle(BuildContext context, DoseReceipt receipt) {
   final time = receipt.takenAt;
   return switch (receipt.mark) {
-    DoseMark.open => 'Dose record cleared',
+    DoseMark.open => 'Dose record removed',
     DoseMark.skipped => 'Marked as skipped',
     DoseMark.taken when time == null => 'Marked as taken',
     DoseMark.taken =>
@@ -103,13 +105,22 @@ String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
   return 'First dose: $day at ${clockTime(context, dose.at)}';
 }
 
-/// What the app knows about a dose. An open dose is "Not recorded", because
-/// the app cannot tell whether it was taken.
+/// Stands where every listed dose has a record. [isPartial] is for a day on which
+/// a schedule began after some of its times, see `TodayPlan.unlisted`.
+String completeDayLabel({required bool isPartial}) => isPartial
+    ? 'Nothing more to record today'
+    : "All of today's doses are recorded";
+
+/// What the app knows about a dose. One of today that is still open is "Not
+/// recorded yet", and an earlier one "Not recorded", because the app cannot tell
+/// whether it was taken.
 String doseStatus(BuildContext context, PlannedDose dose, DateTime now) {
   if (dose.record case final record?) return recordLabel(context, record, now);
   return switch (dose.phaseAt(now)) {
     DosePhase.due || DosePhase.later => 'Scheduled',
-    _ => 'Not recorded',
+    _ when dose.day != null && !DateUtils.isSameDay(dose.day, now) =>
+      'Not recorded',
+    _ => 'Not recorded yet',
   };
 }
 

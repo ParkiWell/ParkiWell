@@ -57,10 +57,14 @@ void main() {
     expect(result.comparison!.symptom, 'Tremor');
     expect(
       result.summary,
-      'Tremor entries had an average severity of 2.0 out of 5 within 4 hours '
-      'after a dose recorded as taken, and 4.0 at other times on days with a '
-      'dose recorded as taken. This compares 6 entries on 6 days with 6 entries on 6 days, '
-      'recorded from March 1, 2026 to March 6, 2026.',
+      'Tremor averaged 2.0 out of 5 in the 4 hours after a dose you recorded '
+      'as taken, and 4.0 at other times on days with a dose you recorded as '
+      'taken.',
+    );
+    expect(
+      result.sample,
+      'Based on 6 entries on 6 days and 6 entries on 6 days, March 1 to '
+      'March 6, 2026.',
     );
   });
 
@@ -78,9 +82,9 @@ void main() {
     expect(result.hasMeaningfulData, isFalse);
     expect(
       result.summary,
-      "There aren't enough comparable records to show a meaningful pattern "
-      'yet.',
+      "There aren't enough entries yet to show a pattern.",
     );
+    expect(result.sample, isNull);
   });
 
   test('a day without a recorded dose is not compared', () {
@@ -127,7 +131,7 @@ void main() {
     expect(comparison.kind, ComparisonKind.practice);
     expect((comparison.near.days, comparison.other.days), (5, 5));
     expect((comparison.near.average, comparison.other.average), (3.0, 2.0));
-    expect(result.summary, contains('5 entries on 5 days'));
+    expect(result.sample, contains('5 entries on 5 days'));
   });
 
   test('only standard levels of a symptom count, and nothing to compare is '

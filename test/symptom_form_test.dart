@@ -10,10 +10,16 @@ import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/Manage/severity_picker.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
+import 'package:parkiwell/services/encrypted_cache_store.dart';
+import 'package:parkiwell/services/severity.dart';
 import 'package:parkiwell/services/symptom_draft.dart';
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/utils/date_words.dart';
+import 'package:parkiwell/utils/log_timestamp.dart';
+import 'package:parkiwell/widgets/date_time_controls.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
+import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -43,12 +49,14 @@ void main() {
     await pumpOnPhone(
       tester,
       Builder(
-        builder: (context) => Center(
-          child: TextButton(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => form)),
-            child: const Text('Start page'),
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => form)),
+              child: const Text('Start page'),
+            ),
           ),
         ),
       ),
@@ -66,65 +74,387 @@ void main() {
     return rect.top >= 0 && rect.bottom <= tester.getRect(save).top;
   }
 
+  Finder tile(String symptom) =>
+      find.byWidgetPredicate((w) => w is ChoiceTile && w.label == symptom);
+  List<String> rowOf(int index) => store.log[index].sublist(1);
+
   testWidgets('a shortcut needs a severity and one more tap', (tester) async {
     await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
     expect(
-      find.text('Stiffness'),
+      tile('Stiffness'),
       findsNothing,
       reason: 'The other symptoms make way for the severity.',
     );
-    expect(isInView(tester, find.text('Very severe')), isTrue);
+    expect(isInView(tester, find.text('Severe')), isTrue);
     await tester.tap(find.text('Severe'));
     await tester.pump();
     await tapAndSettle(tester, save);
-    expect(store.log.single.sublist(1), ['Tremor', 'Severe']);
+    expect(rowOf(0), ['Tremor', 'Severe']);
+    expect(find.text('Tremor saved'), findsOneWidget);
   });
 
-  testWidgets('the chosen symptom can be changed', (tester) async {
-    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
-    await tester.tap(find.bySemanticsLabel('Symptom, Tremor'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Stiffness'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mild'));
-    await tester.pump();
-    await tapAndSettle(tester, save);
-    expect(store.log.single.sublist(1), ['Stiffness', 'Mild']);
-  });
-
-  for (final (size, scale) in [
-    (usualPhone, 1.0),
-    (smallPhone, 1.0),
-    (const Size(375, 667), largestText),
-    (smallPhone, largestText),
-  ]) {
-    testWidgets('a symptom brings its severity into view, $size at $scale', (
-      tester,
-    ) async {
-      await open(tester, const EditLogScreen(), size: size, textScale: scale);
-      final place = tester.getCenter(find.text('Stiffness'));
-      await tester.tapAt(place);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      // The second tap of a tremor must not answer the severity.
-      await tester.tapAt(place);
+  testWidgets('several symptoms are saved together and undone together', (
+    tester,
+  ) async {
+    await open(tester, const EditLogScreen());
+    for (final symptom in ['Tremor', 'Stiffness', 'Tiredness']) {
+      await tester.tap(tile(symptom));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
-        isNull,
+    }
+    expect(find.text('How severe was each symptom?'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mild'));
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Mild'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('Tremor, mild'),
+      findsOneWidget,
+      reason: 'The answered symptom closes, and the next one opens.',
+    );
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, "Anything else you'd like to note?"),
+      'After lunch',
+    );
+    await tester.pump(kTouchSettle);
+    await tapAndSettle(
+      tester,
+      find.widgetWithText(ModernButton, 'Save 3 symptoms'),
+    );
+
+    expect(store.log.map((row) => row.first).toSet(), hasLength(1));
+    expect(
+      {for (final row in store.log) row[1]: row[2]},
+      {
+        'Tremor: After lunch': 'Mild',
+        'Stiffness: After lunch': 'Severe',
+        'Tiredness: After lunch': '',
+      },
+    );
+    await tapLive(tester, find.text('Undo'));
+    expect(store.log, isEmpty);
+  });
+
+  testWidgets('a second tap takes a symptom out again', (tester) async {
+    await open(tester, const EditLogScreen());
+    await tester.tap(tile('Tremor'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Pain'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Tremor'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Moderate'));
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Moderate'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, save);
+    expect(rowOf(0), ['Pain', 'Moderate']);
+  });
+
+  testWidgets('another symptom can join the one of a shortcut', (tester) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+    await tester.tap(find.text('Add another'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Stiffness'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(
+      tester,
+      find.widgetWithText(ModernButton, 'Save 2 symptoms'),
+    );
+    expect({for (final row in store.log) row[1]}, {'Tremor', 'Stiffness'});
+  });
+
+  testWidgets('nobody saves "Not rated" without having seen it', (
+    tester,
+  ) async {
+    await open(tester, const EditLogScreen(), size: smallPhone);
+    final place = tester.getCenter(tile('Stiffness'));
+    await tester.tapAt(place);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(tile('Stiffness')),
+      place,
+      reason: 'The page stays, because more symptoms can follow.',
+    );
+    await tapAndSettle(tester, save);
+    expect(store.log, isEmpty);
+    expect(isInView(tester, find.text('Not rated')), isTrue);
+    await tapAndSettle(tester, save);
+    expect(rowOf(0), ['Stiffness', '']);
+  });
+
+  testWidgets('a level can be taken back', (tester) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Remove rating'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not rated'), findsOneWidget);
+    await tapAndSettle(tester, save);
+    expect(rowOf(0), ['Tremor', '']);
+  });
+
+  group('own words for the severity', () {
+    Future<Finder> openWords(WidgetTester tester) async {
+      await tester.tap(find.text('Use your own words'));
+      await tester.pumpAndSettle();
+      return find.descendant(
+        of: find.byType(SeverityPanel),
+        matching: find.byType(TextField),
       );
-      expect(
-        isInView(tester, find.text(scale == 1 ? 'Very severe' : 'Very mild')),
-        isTrue,
-      );
-      await tester.pump(kTouchSettle);
-      await tester.tap(find.text('Very mild'));
+    }
+
+    testWidgets('are saved as they were typed', (tester) async {
+      await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+      final field = await openWords(tester);
+      await tester.enterText(field, 'worse than usual');
+      await tester.pump();
+      expect(find.text('“worse than usual”'), findsOneWidget);
+      await tapAndSettle(tester, save);
+      expect(rowOf(0), ['Tremor', 'worse than usual']);
+    });
+
+    testWidgets('are never a number alone', (tester) async {
+      await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+      await tester.enterText(await openWords(tester), '4');
       await tester.pump();
       await tapAndSettle(tester, save);
-      expect(store.log.single.sublist(1), ['Stiffness', 'Very Mild']);
-      expect(tester.takeException(), isNull);
+      expect(store.log, isEmpty);
+      expect(
+        find.text('Describe it in words, for example "worse than usual".'),
+        findsOneWidget,
+      );
     });
-  }
+
+    testWidgets('stop at the length that every version can restore', (
+      tester,
+    ) async {
+      await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+      final field = await openWords(tester);
+      await tester.enterText(field, '👩‍🔧' * 30);
+      await tester.pump();
+      final kept = tester.widget<TextField>(field).controller!.text;
+      expect(kept.length, lessThanOrEqualTo(Severity.maximumLength));
+      expect(kept, '👩‍🔧' * (Severity.maximumLength ~/ '👩‍🔧'.length));
+    });
+
+    testWidgets('make way for a level', (tester) async {
+      await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+      await tester.enterText(await openWords(tester), 'quite bad');
+      await tester.pump();
+      await tester.tap(find.text('Mild'));
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, save);
+      expect(rowOf(0), ['Tremor', 'Mild']);
+    });
+  });
+
+  testWidgets('the second tap of a tremor answers for no other symptom', (
+    tester,
+  ) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+    await tester.tap(find.text('Add another'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Pain'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Very mild'));
+    await tester.pump(kTouchSettle);
+    final place = tester.getCenter(find.text('Very mild'));
+    await tester.tapAt(place);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tapAt(place);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SeverityPicker>(find.byType(SeverityPicker)).value,
+      isNull,
+    );
+  });
+
+  testWidgets('a time of today that is still to come is not saved', (
+    tester,
+  ) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.ensureVisible(find.text('Another time'));
+    await tester.pump();
+    await tester.tap(find.text('Another time'));
+    await tester.pumpAndSettle();
+    final later = DateTime.now().add(const Duration(minutes: 20));
+    tester
+        .widget<TimeWheel>(find.byType(TimeWheel))
+        .onChanged(TimeOfDay.fromDateTime(later));
+    await tester.pumpAndSettle();
+    if (later.day != DateTime.now().day) return;
+    expect(find.text(futureTimeError), findsOneWidget);
+    await tapAndSettle(tester, save);
+    expect(store.log, isEmpty);
+  });
+
+  testWidgets('the message names a day that is over', (tester) async {
+    await open(tester, const EditLogScreen(initialSymptom: 'Balance'));
+    await tester.tap(find.text('Mild'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.ensureVisible(find.text('Another time'));
+    await tester.pump();
+    await tester.tap(find.text('Another time'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.ensureVisible(find.text('Yesterday'));
+    await tester.pump();
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, save);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day - 1);
+    expect(
+      find.text(
+        'Balance logged for ${weekdayNames[day.weekday - 1]}, '
+        '${calendarDay(day, now)}',
+      ),
+      findsOneWidget,
+    );
+    final at = parseLogTimestamp(store.log.single.first)!;
+    expect(DateUtils.isSameDay(at, day), isTrue);
+    expect(at.minute % 5, 0);
+  });
+
+  testWidgets('large text starts with the symptoms that are logged most', (
+    tester,
+  ) async {
+    store.log.add(['08:30, 12 February 2026', 'Pain', 'Mild']);
+    store.logIDs.add('p');
+    await open(
+      tester,
+      const EditLogScreen(),
+      size: smallPhone,
+      textScale: largestText,
+    );
+    expect(tile('Pain'), findsOneWidget);
+    expect(tile('Mood'), findsNothing);
+    await tester.ensureVisible(tile('More symptoms'));
+    await tester.pump();
+    await tester.tap(tile('More symptoms'));
+    await tester.pumpAndSettle();
+    expect(tile('Mood'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('entries that were logged together', () {
+    const time = '09:15, 30 November 2026';
+
+    setUp(() {
+      for (final (id, text) in [
+        ('t', 'Tremor: after lunch'),
+        ('s', 'Stiffness: after lunch'),
+        ('f', 'Tiredness'),
+      ]) {
+        store.log.add([time, text, 'Mild']);
+        store.logIDs.add(id);
+      }
+    });
+
+    Map<String, List<String>> rows() => {
+      for (final (index, id) in store.logIDs.indexed) id: store.log[index],
+    };
+
+    Future<void> changeTime(WidgetTester tester) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.tap(find.text('Another time'));
+      await tester.pumpAndSettle();
+      await tester.pump(kTouchSettle);
+      await tester.ensureVisible(find.text('5 minutes earlier'));
+      await tester.pump();
+      await tester.tap(find.text('5 minutes earlier'));
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, find.text('Save changes'));
+    }
+
+    testWidgets('can get a new time together', (tester) async {
+      await changeTime(tester);
+      expect(find.text('Change all 3 symptoms?'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Change all 3'));
+      expect(
+        {for (final row in store.log) row.first},
+        {'09:10, 30 November 2026'},
+      );
+      await tapLive(tester, find.text('Undo'));
+      expect({for (final row in store.log) row.first}, {time});
+    });
+
+    testWidgets('one of them can leave the others', (tester) async {
+      await changeTime(tester);
+      await tapAndSettle(tester, find.text('Only Tremor'));
+      expect(rows()['t']!.first, '09:10, 30 November 2026');
+      expect(rows()['s']!.first, time);
+    });
+
+    testWidgets('a new note is for the ones that share the old one', (
+      tester,
+    ) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.enterText(find.byType(TextField), 'After dinner');
+      await tester.pump();
+      await tapAndSettle(tester, find.text('Save changes'));
+      expect(find.text('Change both symptoms?'), findsOneWidget);
+      await tapAndSettle(tester, find.text('Change both'));
+      expect(rows()['t']![1], 'Tremor: After dinner');
+      expect(rows()['s']![1], 'Stiffness: After dinner');
+      expect(rows()['f']![1], 'Tiredness');
+    });
+
+    testWidgets('a new severity asks nothing and can be undone', (
+      tester,
+    ) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.tap(find.bySemanticsLabel('Tremor, mild'));
+      await tester.pumpAndSettle();
+      await tester.pump(kTouchSettle);
+      await tester.tap(find.text('Severe'));
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, find.text('Save changes'));
+      expect(rows()['t']![2], 'Severe');
+      expect(find.text('Changes saved'), findsOneWidget);
+      await tapLive(tester, find.text('Undo'));
+      expect(rows()['t']![2], 'Mild');
+    });
+
+    testWidgets('Undo never writes over a later change', (tester) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.enterText(find.byType(TextField), 'After dinner');
+      await tester.pump();
+      await tapAndSettle(tester, find.text('Save changes'));
+      await tapAndSettle(tester, find.text('Only Tremor'));
+      store.log[store.logIDs.indexOf('t')] = [time, 'Tremor', 'Severe'];
+      await tapLive(tester, find.text('Undo'));
+      expect(rows()['t'], [time, 'Tremor', 'Severe']);
+    });
+
+    testWidgets('one of them can be deleted', (tester) async {
+      await open(tester, const EditLogScreen(entryId: 't'));
+      await tester.ensureVisible(find.text('Delete entry'));
+      await tester.pump(kTouchSettle);
+      await tapAndSettle(tester, find.text('Delete entry'));
+      expect(
+        find.text(
+          'Only Tremor will be removed. Stiffness and Tiredness will stay in '
+          'your history.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(kTouchSettle);
+      await tapAndSettle(tester, find.text('Delete'));
+      expect(store.logIDs.toSet(), {'s', 'f'});
+    });
+  });
 
   testWidgets('the check of a large tile stays clear of its words', (
     tester,
@@ -175,18 +505,21 @@ void main() {
     expect(sizes, hasLength(1));
     expect(sizes.single.height, greaterThanOrEqualTo(48));
     await tester.tap(find.text('Mild'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.bySemanticsLabel('Tremor, mild'));
+    await tester.pumpAndSettle();
     expect(
       tester.getSemantics(find.bySemanticsLabel('Mild, severity 2 of 5')),
       isSemantics(
         isButton: true,
         isChecked: true,
         isInMutuallyExclusiveGroup: true,
-        hint: 'Noticeable but easy to ignore',
+        hint: 'Noticeable, with little effect on daily activities',
       ),
     );
     expect(
-      tester.getSemantics(find.text('Severity')),
+      tester.getSemantics(find.text('How severe was it?')),
       isSemantics(isHeader: true),
     );
     handle.dispose();
@@ -198,6 +531,9 @@ void main() {
     store.log.add(['08:30, 12 February 2026', 'Tremor', 'Mild']);
     store.logIDs.add('x');
     await open(tester, const EditLogScreen(entryId: 'x'));
+    await tester.tap(find.bySemanticsLabel('Tremor, mild'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
     await tester.tap(find.text('Severe'));
     await tester.pump();
     store.log.clear();
@@ -208,7 +544,7 @@ void main() {
       findsOneWidget,
     );
     expect(store.log, isEmpty);
-    await tapAndSettle(tester, find.text('Save as new'));
+    await tapAndSettle(tester, find.text('Save as a new entry'));
     expect(store.log.single, ['08:30, 12 February 2026', 'Tremor', 'Severe']);
     expect(find.byType(EditLogScreen), findsNothing);
   });
@@ -243,6 +579,7 @@ void main() {
     testWidgets('returns once after the system closed the app', (tester) async {
       await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
       await tester.tap(find.text('Moderate'));
+      await tester.pump();
       await tester.enterText(find.byType(TextField), 'Left hand, all morning');
       await tester.pump();
       await toBackground(tester);
@@ -258,7 +595,7 @@ void main() {
       await open(tester, const EditLogScreen());
       expect(find.text('Continue your unfinished entry?'), findsOneWidget);
       expect(
-        find.textContaining('Tremor, Moderate\nLeft hand, all morning\n'),
+        find.textContaining('Tremor, moderate\nLeft hand, all morning\n'),
         findsOneWidget,
       );
       await tester.tap(find.text('Continue entry'));
@@ -266,7 +603,7 @@ void main() {
       expect(await isKept(), isFalse);
       expect(find.text('Left hand, all morning'), findsOneWidget);
       expect(
-        find.textContaining('Today, '),
+        find.textContaining('Today at '),
         findsOneWidget,
         reason: 'It has the time of the entry and not the present one.',
       );
@@ -285,13 +622,13 @@ void main() {
       await toForeground(tester);
       expect(await isKept(), isFalse);
       expect(find.text('Continue your unfinished entry?'), findsNothing);
-      expect(find.text('Moderate: hard to ignore.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Tremor, moderate'), findsOneWidget);
     });
 
     testWidgets('can be left behind', (tester) async {
       await tester.runAsync(
         () => SymptomDraftStore.shared.keep(
-          SymptomDraft(at: DateTime.now(), symptom: 'Pain'),
+          SymptomDraft(at: DateTime.now(), symptoms: const {'Pain': ''}),
         ),
       );
       await open(tester, const EditLogScreen());
@@ -310,6 +647,50 @@ void main() {
       await toBackground(tester);
       expect(await isKept(), isFalse);
       await toForeground(tester);
+    });
+
+    testWidgets('keeps every symptom with its severity', (tester) async {
+      await tester.runAsync(
+        () => SymptomDraftStore.shared.keep(
+          SymptomDraft(
+            at: DateTime.now(),
+            symptoms: const {'Tremor': 'Mild', 'Pain': 'worse', 'Sleep': ''},
+          ),
+        ),
+      );
+      await open(tester, const EditLogScreen());
+      expect(
+        find.textContaining('Tremor, mild\nPain, “worse”\nSleep, not rated\n'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Continue entry'));
+      await tester.pumpAndSettle();
+      await tapAndSettle(
+        tester,
+        find.widgetWithText(ModernButton, 'Save 3 symptoms'),
+      );
+      expect(
+        {for (final row in store.log) row[1]: row[2]},
+        {'Tremor': 'Mild', 'Pain': 'worse', 'Sleep': ''},
+      );
+    });
+
+    test('of an earlier version still opens', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        SymptomDraftStore.storageKey,
+        await EncryptedCacheStore().seal(
+          jsonEncode({
+            'at': '2026-12-23T08:00:00.000',
+            'symptom': 'Tremor',
+            'severity': 'Severe',
+            'note': 'Left hand',
+          }),
+        ),
+      );
+      final draft = (await SymptomDraftStore.shared.read())!;
+      expect(draft.symptoms, {'Tremor': 'Severe'});
+      expect(draft.note, 'Left hand');
     });
 
     test('is encrypted, and signing out removes it', () async {

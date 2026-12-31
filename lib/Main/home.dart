@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../Manage/symptom_moment.dart';
 import '../Manage/symptom_shortcuts.dart';
 import '../Recovery/open_guided_session.dart';
 import '../Recovery/recovery_data.dart';
@@ -117,10 +118,9 @@ class _HomeData {
     return done.isEmpty ? null : HistoryEntry.of(done.last.record).title;
   }
 
-  /// The entries of the plan have a time.
-  SavedSymptom? get latestSymptom => plan.symptoms.isEmpty
-      ? null
-      : plan.symptoms.reduce((a, b) => a.at!.isAfter(b.at!) ? a : b);
+  /// The symptoms that were logged last. The entries of the plan have a time,
+  /// and the newest is the first.
+  SymptomMoment? get latestSymptoms => groupByTime(plan.symptoms).firstOrNull;
 }
 
 class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
@@ -345,17 +345,10 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         FirstSteps(focus: plan.priorities.first),
       ];
     }
-    final slot = switch (plan.medicationSlotAt(now)) {
-      // The card for a new person would compete with the notice.
-      NoMedications() when notice != null => const NoMedications(isCard: false),
-      final slot => slot,
-    };
+    final slot = plan.medicationSlotAt(now);
     // One element at a time is prominent. The button of the practice section is
     // filled only while nothing above it asks for something.
-    final isCalm =
-        slot is! DosesWaiting &&
-        !(slot is NoMedications && slot.isCard) &&
-        notice == null;
+    final isCalm = slot is! DosesWaiting && notice == null;
     final lead = _lead(layout, isCalm: isCalm);
     const gap = SizedBox(height: AppSpace.s4);
     const section = SizedBox(height: AppSpace.section);
@@ -410,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
                     unawaited(_answer([dose], DoseMark.taken, onCard: false)),
                 onOpenDose: (dose) =>
                     unawaited(_openDoses([dose], onCard: false)),
-                onOpenSymptoms: () => _open('/logScreen'),
+                onOpenSymptoms: (moment) => openSymptomMoment(context, moment),
                 onOpenSession: (session) => unawaited(_openSession(session)),
               ),
             ),
@@ -430,12 +423,16 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
           ),
         ),
       ],
-      const SizedBox(height: AppSpace.s4),
-      CanvasRow(
-        title: 'Choose what Home shows first',
-        subtitle: describePriorities(plan.priorities),
-        onTap: () => unawaited(openHealthPriorities(context)),
-      ),
+      // The notice asks the same question.
+      if (plan.priorities.first == null &&
+          notice != HomeNotice.chooseAgain) ...[
+        const SizedBox(height: AppSpace.s4),
+        CanvasRow(
+          title: focusQuestion,
+          subtitle: focusEffect,
+          onTap: () => unawaited(openHealthPriorities(context)),
+        ),
+      ],
     ];
   }
 
@@ -456,6 +453,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
         // The room that an answer leaves holds the larger card.
         isExpanded:
             _answeredOnCard || HomeLayout.of(plan.priorities).detailsNextDose,
+        isCompact: HomeLayout.of(plan.priorities).lead != HomeLead.medications,
         isSaving: _recorder.isSaving,
         visit: _visit,
         roomLimit: cardLimit,
@@ -478,7 +476,7 @@ class _HomeScreenState extends State<HomeScreen> with UpdatesWhileShown {
       switch (layout.lead) {
         HomeLead.medications => null,
         HomeLead.symptoms => SymptomSection(
-          latestToday: _data.latestSymptom,
+          latestToday: _data.latestSymptoms,
           onOpenHistory: () => _open('/logScreen'),
         ),
         HomeLead.movement || HomeLead.speech => switch (_data.suggestion) {

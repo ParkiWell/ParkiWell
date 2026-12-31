@@ -187,7 +187,7 @@ void main() {
     expect(home.inCard(find.text('Rasagiline')), findsOneWidget);
     expect(home.inCard(find.text('Levodopa')), findsNothing);
     expect(find.semantics.byLabel('Mark as taken'), findsOne);
-    expect(find.semantics.byLabel('Taken earlier or skipped'), findsOne);
+    expect(find.semantics.byLabel('Other options for Rasagiline'), findsOne);
     handle.dispose();
   });
 
@@ -203,14 +203,14 @@ void main() {
     await home.wait(tester, kTouchSettle);
 
     await tester.runAsync(() => tester.tapAt(button));
-    await waitUntil(tester, () => home.shows('Record another dose?'));
+    await waitUntil(tester, () => home.shows('Is this a separate dose?'));
     expect(
-      find.text('Levodopa is already recorded as taken at 7:20\u00A0AM.'),
+      find.text('You already recorded Levodopa as taken at 7:20\u00A0AM.'),
       findsOneWidget,
     );
     expect(home.store.medicationEvents, hasLength(1));
     await tester.pump(kTouchSettle * 2);
-    await home.tapAndSave(tester, find.text('Record another dose'));
+    await home.tapAndSave(tester, find.text('Record a separate dose'));
     await waitUntil(tester, () => home.store.medicationEvents.length == 2);
     expect(home.statuses, ['taken', 'taken']);
     await waitUntil(tester, () => home.shows('Undo'));
@@ -223,10 +223,10 @@ void main() {
     home.addDose('m1', 'Levodopa', DateTime(2026, 12, 23, 7));
     await home.pump(tester);
     await home.tapAndSave(tester, take());
-    await waitUntil(tester, () => home.shows('Record another dose?'));
+    await waitUntil(tester, () => home.shows('Is this a separate dose?'));
     expect(
       find.text(
-        'Levodopa (100 mg) is already recorded as taken at 7:00\u00A0AM.',
+        'You already recorded Levodopa (100 mg) as taken at 7:00\u00A0AM.',
       ),
       findsOneWidget,
     );
@@ -289,7 +289,7 @@ void main() {
           reason: names[index],
         );
         expect(
-          find.text('Taken just now'),
+          find.text('Mark as taken now'),
           findsNothing,
           reason: 'The second tap must not open the recording options.',
         );
@@ -326,10 +326,10 @@ void main() {
       home.inCard(find.text('Scheduled for 8:00\u00A0AM')),
       findsOneWidget,
     );
-    expect(home.inCard(find.text('Not recorded')), findsOneWidget);
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    expect(home.inCard(find.text('Not recorded yet')), findsOneWidget);
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
-    await home.tapAndSave(tester, find.text('Taken at 8:00\u00A0AM'));
+    await home.tapAndSave(tester, find.text('Mark as taken at 8:00\u00A0AM'));
     await waitUntil(tester, () => home.store.medicationEvents.isNotEmpty);
     await tester.pump(kTouchSettle);
 
@@ -346,7 +346,7 @@ void main() {
     home.now = DateTime(2026, 12, 23, 10);
     home.addMedication('m1', 'Levodopa', '08:00');
     await home.pump(tester);
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
     await home.tapAndSave(tester, find.text('Mark as skipped'));
     await waitUntil(tester, () => home.shows('Undo'));
@@ -378,7 +378,7 @@ void main() {
     home.addMedication('m2', 'Rasagiline', '08:00');
     await home.pump(tester);
 
-    await home.tapAndSave(tester, find.text('Taken earlier or skipped'));
+    await home.tapAndSave(tester, find.text('Other options'));
     await tester.pumpAndSettle();
     // The sheet lists both, and this leaves one of them out.
     await tester.tap(find.text('Levodopa').last);
@@ -553,7 +553,7 @@ void main() {
         dark: dark,
         reduceMotion: true,
       );
-      const last = 'Choose what Home shows first';
+      const last = 'Speech practice';
       for (var i = 0; i < 60 && !home.shows(last); i++) {
         await tester.drag(find.byType(PageScroll), const Offset(0, -420));
         await tester.pump(const Duration(milliseconds: 60));

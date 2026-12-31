@@ -635,10 +635,26 @@ class SectionHeading extends StatelessWidget {
   final String title;
   final String? description;
 
-  const SectionHeading({super.key, required this.title, this.description});
+  /// A short action for the whole section, such as "View all". It stands beside
+  /// the title, and below it with large text.
+  final Widget? action;
+
+  const SectionHeading({
+    super.key,
+    required this.title,
+    this.description,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final heading = _heading(context);
+    return action == null
+        ? heading
+        : AdaptiveRow(stackedGap: 0, trailing: action!, child: heading);
+  }
+
+  Widget _heading(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
       width: double.infinity,
