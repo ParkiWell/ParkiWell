@@ -266,6 +266,13 @@ class _BackupPageState extends State<BackupPage> {
             },
             actions: _actions(status),
           ),
+          const SizedBox(height: AppSpace.s4),
+          // The app has no lock of its own.
+          Text(
+            'Anyone who can unlock this device can open ParkiWell and see your '
+            'records.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
             header: 'Backup files',
