@@ -250,6 +250,25 @@ void main() {
       );
     });
 
+    for (final (times, day, dose) in [
+      ('08:00', 23, 'today at 8:00\u00A0AM'),
+      ('17:00', 22, 'yesterday at 5:00\u00A0PM'),
+      ('17:00', 20, 'Sunday, December 20 at 5:00\u00A0PM'),
+      ('', 22, 'yesterday'),
+    ]) {
+      testWidgets('the message names the skipped dose for $dose', (
+        tester,
+      ) async {
+        addMedication('a', 'Levodopa', times: times);
+        await openAt(tester, day: at(day, 0), mark: 'Skipped');
+        await save(tester, 'Mark as skipped');
+        expect(
+          find.text('Levodopa marked as skipped for $dose'),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('a record as needed is no scheduled dose', (tester) async {
       addMedication('a', 'Rescue', days: MedicationRow.asNeeded, times: '');
       addRecord('a', 'Rescue', at(23, 9).add(const Duration(milliseconds: 1)));
@@ -425,10 +444,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byTooltip('Earlier month'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Your dose records begin on'),
-      400,
-    );
+    expect(find.textContaining('Your dose records begin on'), findsOneWidget);
   });
 
   for (final (width, opensDay) in [

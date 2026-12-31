@@ -628,10 +628,7 @@ void main() {
       await tapLive(tester, find.text('Amantadine'));
       await tester.pumpAndSettle();
       expect(find.text('Remove dose record'), findsOneWidget);
-      expect(
-        find.text('This dose will no longer be in your history.'),
-        findsOneWidget,
-      );
+      expect(find.text('Removes this dose from your history.'), findsOneWidget);
       expect(find.text('Record another dose'), findsNothing);
       await tapLive(tester, find.text('Change to skipped'));
       expect(singleton.medicationEvents.last['status'], 'skipped');

@@ -381,7 +381,10 @@ class _Medication {
     }
     final following = later;
     return [
-      if (today.isRecorded) doseStatus(context, today.doses.last, now),
+      if (today.isRecorded)
+        today.doses.last.isSkipped
+            ? 'Skipped today'
+            : doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
           : laterDoseLabel(context, following, now),

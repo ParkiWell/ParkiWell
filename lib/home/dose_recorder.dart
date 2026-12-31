@@ -60,12 +60,18 @@ class DoseReceipt {
 
   String get names => doseNames(doses);
 
-  /// " for yesterday" or " for Monday, December 28", when the doses do not belong
-  /// to the day of the answer.
-  String _skippedDay() {
-    final day = doses.first.day;
-    if (day == null || DateUtils.isSameDay(day, at)) return '';
-    return ' for ${daysFrom(at, day) == -1 ? 'yesterday' : dayLabel(day, at)}';
+  /// Says which dose was skipped: " for yesterday at 5:00 PM", or " for Monday,
+  /// December 28" without a set time. The doses of one answer share their time.
+  String _skippedDose(BuildContext context) {
+    final PlannedDose(:day, :slot) = doses.first;
+    if (day == null) return '';
+    final name = switch (daysFrom(at, day)) {
+      0 => 'today',
+      -1 => 'yesterday',
+      _ => dayLabel(day, at),
+    };
+    if (slot != null) return ' for $name at ${clockTime(context, slot)}';
+    return DateUtils.isSameDay(day, at) ? '' : ' for $name';
   }
 
   /// "Levodopa marked as taken at 8:10 PM".
@@ -73,7 +79,7 @@ class DoseReceipt {
     final time = takenAt;
     return switch (mark) {
       DoseMark.open => 'Dose record removed for $names',
-      DoseMark.skipped => '$names marked as skipped${_skippedDay()}',
+      DoseMark.skipped => '$names marked as skipped${_skippedDose(context)}',
       DoseMark.taken when time == null => '$names marked as taken',
       DoseMark.taken =>
         '$names marked as taken at ${clockTime(context, time!)}'
