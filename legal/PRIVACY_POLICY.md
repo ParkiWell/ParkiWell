@@ -53,7 +53,7 @@ Your profile photo, weekly goals, and health priorities are not sent to your acc
 When the app or website connects to the internet, the companies that run those services receive your IP address and basic technical information, such as the type and version of your operating system.
 
 - **Without an account,** the app contacts our database provider to check which features are available. This request does not contain your records or an account identifier.
-- **Videos and pictures from YouTube:** the Practice tab loads preview pictures from YouTube when you open it. A session page loads the YouTube player. See section 7.
+- **Videos and pictures from YouTube:** lists of videos load preview pictures from YouTube, and so does the Practice tab when it suggests a video. A session page loads the YouTube player. See section 7.
 - **Limits and security:** we keep the times of recent posts, comments, and AI summary requests to prevent abuse.
 - **Logs at our providers:** the companies that run our database and website keep technical logs of requests for a limited time. The logs can contain an IP address and an account identifier.
 - **Logs on your device:** the app writes technical messages to your device's log. They are not sent to us.
