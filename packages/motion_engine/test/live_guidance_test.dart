@@ -441,6 +441,26 @@ void main() {
     expect(run.cues, hasLength(2));
   });
 
+  test('a rest after a correction gets no faster invitations', () {
+    // Bent elbows cause a correction, and no repetition follows it.
+    final List<PoseFrame> once = armRaises(
+      _reps(1, const ArmRep(elbowBend: 70)),
+    );
+    final int endMs = once.last.timestampMs;
+    final _Run run = _coach(<PoseFrame>[
+      ...once,
+      for (int t = 33; t < 80000; t += 33)
+        PoseFrame(timestampMs: endMs + t, landmarks: once.last.landmarks),
+    ], armRaise);
+    expect(run.kinds.first, ExerciseCueKind.straighterElbows);
+    final List<int> invitedMs = <int>[
+      for (final (int ms, LiveExerciseCue cue) in run.cues)
+        if (cue.kind == ExerciseCueKind.readyToStart) ms,
+    ];
+    expect(invitedMs, hasLength(inInclusiveRange(2, 3)));
+    expect(invitedMs[1] - invitedMs[0], greaterThanOrEqualTo(30000));
+  });
+
   test('two tiny attempts in a row are answered', () {
     _Run tiny(int count) => _coach(
           armRaises(_reps(count, const ArmRep(left: 8, right: 8, seconds: 3))),

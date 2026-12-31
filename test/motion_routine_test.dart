@@ -507,6 +507,43 @@ void main() {
       expect(controller.takeSamples(), isEmpty);
     });
 
+    test('asks someone with a small range for more only once', () async {
+      final MotionReferenceLibrary library = MotionReferenceLibrary();
+      await library.templateFor(seatedArmRaiseExercise.exerciseId);
+      final MotionRoutineController controller = MotionRoutineController(
+        routine: singleExerciseRoutine(seatedArmRaiseExercise),
+        library: library,
+      );
+      addTearDown(controller.dispose);
+      final List<String> said = <String>[];
+      int serial = 0;
+      controller.addListener(() {
+        if (controller.promptSerial == serial) return;
+        serial = controller.promptSerial;
+        said.addAll(controller.prompt);
+      });
+      int now = 0;
+      void hold(double angle, int ms) {
+        for (int passed = 0; passed < ms; passed += 75) {
+          controller.handleSample(armRaiseSample(angle, now));
+          now += 75;
+        }
+      }
+
+      hold(10, 3600);
+      controller.start();
+      while (now < 160000) {
+        for (int frame = 0; frame <= 40; frame += 1) {
+          hold(10 + 8 * math.sin(math.pi * frame / 40), 75);
+        }
+        hold(10, 2000);
+      }
+      expect(controller.completedRepetitions, 0);
+      int times(String line) => said.where((String one) => one == line).length;
+      expect(times(SessionLines.tooSmall), 3);
+      expect(times('Raise your arms a little higher, if comfortable.'), 1);
+    });
+
     test('does not ask for more than the usual range of the person', () async {
       final MotionReferenceLibrary library = MotionReferenceLibrary();
       await library.templateFor(seatedArmRaiseExercise.exerciseId);

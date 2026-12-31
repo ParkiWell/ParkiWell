@@ -138,13 +138,41 @@ void main() {
       final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise);
       expect(cue.take(_cue(ExerciseCueKind.amplitude)), hasLength(1));
       expect(cue.take(_cue(ExerciseCueKind.amplitude)), isEmpty);
-      for (int time = 0; time < 2; time += 1) {
-        expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
-          SessionLines.tooSmall,
-          'Raise your arms a little higher, if comfortable.',
-        ]);
+      for (int time = 0; time < 5; time += 1) {
         expect(cue.take(_cue(ExerciseCueKind.differentMovement)), hasLength(1));
       }
+    });
+
+    test(
+      'for a small movement asks for more once and explains three times',
+      () {
+        final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise);
+        const String more = 'Raise your arms a little higher, if comfortable.';
+        expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
+          SessionLines.tooSmall,
+          more,
+        ]);
+        expect(cue.text, more);
+        for (int time = 0; time < 2; time += 1) {
+          expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
+            SessionLines.tooSmall,
+          ]);
+          expect(cue.text, SessionLines.tooSmall);
+        }
+        cue.count(seconds: 5, side: 'both');
+        expect(cue.take(_cue(ExerciseCueKind.tooSmall)), isEmpty);
+        expect(cue.isSuggestion, isFalse);
+        // The same request has another reason after a counted repetition.
+        expect(cue.take(_cue(ExerciseCueKind.amplitude)), isEmpty);
+      },
+    );
+
+    test('for a small movement does not repeat what was asked before', () {
+      final MotionLiveCue cue = MotionLiveCue(seatedArmRaiseExercise)
+        ..take(_cue(ExerciseCueKind.amplitude));
+      expect(cue.take(_cue(ExerciseCueKind.tooSmall)), <String>[
+        SessionLines.tooSmall,
+      ]);
     });
 
     test('ends with a pause', () {
@@ -285,6 +313,7 @@ void main() {
         for (final MotionExerciseDefinition exercise in measurableExercises)
           for (final ExerciseCueKind kind in promptsOf(exercise))
             promptFor(kind, exercise): MotionMessageTone.suggestion,
+        SessionLines.tooSmall: MotionMessageTone.suggestion,
       };
       for (final MapEntry<String, MotionMessageTone>(key: text, value: tone)
           in all.entries) {

@@ -22,6 +22,10 @@ class MotionLiveCue {
   /// How long a suggestion is shown, in milliseconds, while it applies.
   static const int suggestionMs = 5000;
 
+  /// How often the coach explains that a movement was too small to count. More
+  /// of it would only discourage a person who cannot go farther today.
+  static const int _mostTooSmall = 3;
+
   /// Below this length of a repetition, in seconds, two headlines in turn come
   /// too fast to read. They return above [_slowS].
   static const double _fastS = 3;
@@ -36,7 +40,10 @@ class MotionLiveCue {
   FigurePhase _suggestedFor = FigurePhase.goingOut;
   bool _isPraise = false;
   int _shownMs = 0;
-  final Set<ExerciseCueKind> _given = <ExerciseCueKind>{};
+  int _tooSmallCount = 0;
+
+  /// The advice that was given. Two prompts can ask for the same thing.
+  final Set<String> _given = <String>{};
 
   /// The half of the movement that the words are about.
   FigurePhase get half => _isFast ? FigurePhase.goingOut : _half;
@@ -106,23 +113,28 @@ class MotionLiveCue {
     final String prompt = promptFor(kind, exercise);
     // The headline already says how to begin.
     if (kind == ExerciseCueKind.readyToStart) return <String>[prompt];
+    // Advice that did not help once does not help the second time.
+    final bool isNew = !_given.contains(prompt);
+    if (kind == ExerciseCueKind.tooSmall) {
+      if (_tooSmallCount == _mostTooSmall) return const <String>[];
+      _tooSmallCount += 1;
+      _given.add(prompt);
+      _show(isNew ? prompt : SessionLines.tooSmall);
+      return <String>[SessionLines.tooSmall, if (isNew) prompt];
+    }
+    // What explains a missing number has to be said each time.
     final bool explains =
         kind == ExerciseCueKind.returnToStart ||
-        kind == ExerciseCueKind.tooSmall ||
         kind == ExerciseCueKind.differentMovement;
-    // Advice that did not help once does not help the second time. What
-    // explains a missing number has to be said each time.
-    if (!explains && !_given.add(kind)) return const <String>[];
+    if (!explains && !isNew) return const <String>[];
+    _given.add(prompt);
     _show(
       prompt,
       half: kind == ExerciseCueKind.returnToStart
           ? FigurePhase.comingBack
           : FigurePhase.goingOut,
     );
-    return <String>[
-      if (kind == ExerciseCueKind.tooSmall) SessionLines.tooSmall,
-      prompt,
-    ];
+    return <String>[prompt];
   }
 
   void _show(
