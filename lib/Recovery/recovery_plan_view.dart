@@ -126,7 +126,7 @@ class _SuggestedExercise extends StatelessWidget {
   Widget build(BuildContext context) => PracticeCard(
     picture: MotionFigure.still(exercise: exercise, onStage: false),
     title: 'Motion Coach',
-    intro: isFirst ? 'Guided exercises with camera feedback.' : null,
+    intro: isFirst ? 'Guided exercises, with or without the camera.' : null,
     next: exercise.shortTitle,
     facts: [
       exercise.postureLabel,
@@ -167,6 +167,15 @@ class _Ways extends StatelessWidget {
             onTap: () => _open(context, const SpeechScreen()),
           )
         else ...[
+          // The card above already leads to Motion Coach, so the way that needs
+          // no camera comes first here.
+          _row(
+            context,
+            icon: PracticeKind.movement.icon,
+            title: 'Movement videos',
+            subtitle: 'Follow along without a camera',
+            onTap: () => _open(context, const ExerciseScreen()),
+          ),
           if (motionCoachAvailable) ...[
             _row(
               context,
@@ -183,13 +192,6 @@ class _Ways extends StatelessWidget {
               onTap: () => openMotionCoach(context, showsRoutines: true),
             ),
           ],
-          _row(
-            context,
-            icon: PracticeKind.movement.icon,
-            title: 'Movement videos',
-            subtitle: 'Strength, balance, and mobility',
-            onTap: () => _open(context, const ExerciseScreen()),
-          ),
         ],
     ],
   );

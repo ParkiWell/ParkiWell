@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/Recovery/exerciseVideo.dart';
+import 'package:parkiwell/Recovery/library_filter.dart';
 import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/speech.dart';
@@ -346,6 +347,45 @@ void main() {
       'Under 15 minutes, 1 video',
     ]);
     expect(find.text('Position'), findsNothing);
+  });
+
+  test('no two filters of the movement videos lead to an empty list', () {
+    final sessions = [
+      for (final MapEntry(:key, :value) in singleton.exercises.entries)
+        GuidedSession.fromCatalog(key, PracticeKind.movement, value),
+    ];
+    for (final length in [null, ...SessionLength.values]) {
+      for (final chairOnly in [false, true]) {
+        final filter = LibraryFilter(length: length, chairOnly: chairOnly);
+        expect(
+          sessions.where(filter.matches),
+          isNotEmpty,
+          reason: '${filter.choices}',
+        );
+      }
+    }
+  });
+
+  for (final (page, about) in [
+    (const ExerciseScreen(), 'About movement videos'),
+    (const SpeechScreen(), 'About speech videos'),
+  ]) {
+    testWidgets('"$about" says what YouTube receives', (tester) async {
+      await pumpPage(tester, page);
+      await tester.tap(find.byTooltip(about));
+      await tester.pumpAndSettle();
+      expect(find.text(youTubeNotice), findsOneWidget);
+    });
+  }
+
+  test('a video named after a program says what the program is', () {
+    for (final [title, description, ...] in {
+      ...singleton.speeches,
+      ...singleton.exercises,
+    }.values) {
+      if (!title.contains('LSVT')) continue;
+      expect(description, contains('program'), reason: title);
+    }
   });
 
   testWidgets('a video says that it works with Motion Coach', (tester) async {

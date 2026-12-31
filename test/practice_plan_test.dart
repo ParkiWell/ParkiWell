@@ -89,9 +89,9 @@ void main() {
   Finder coachButton() => find.widgetWithText(ModernButton, 'View exercise');
 
   const ways = [
+    'Movement videos',
     'Motion Coach exercises',
     'Motion Coach routines',
-    'Movement videos',
     'Speech videos',
   ];
 
@@ -107,7 +107,10 @@ void main() {
     await pumpPlan(tester);
     expect(find.byType(SuggestedVideoCard), findsNothing);
     expect(find.text('Start with: Arm raises'), findsOneWidget);
-    expect(find.text('Guided exercises with camera feedback.'), findsOneWidget);
+    expect(
+      find.text('Guided exercises, with or without the camera.'),
+      findsOneWidget,
+    );
     expect(filled(tester), ['View exercise']);
 
     await tester.tap(coachButton());
@@ -187,12 +190,12 @@ void main() {
   });
 
   for (final (way, isOpen) in [
-    (ways[0], (Widget page) => page is MotionCoachHomeScreen),
+    (ways[0], (Widget page) => page is ExerciseScreen),
+    (ways[1], (Widget page) => page is MotionCoachHomeScreen),
     (
-      ways[1],
+      ways[2],
       (Widget page) => page is MotionCoachHomeScreen && page.showsRoutines,
     ),
-    (ways[2], (Widget page) => page is ExerciseScreen),
     (ways[3], (Widget page) => page is SpeechScreen),
   ]) {
     testWidgets('"$way" opens its own page', (tester) async {
@@ -213,11 +216,18 @@ void main() {
     for (final need in [
       'With or without camera feedback',
       'Several exercises with the camera',
-      'Strength, balance, and mobility',
+      'Follow along without a camera',
       'Voice and speech practice',
     ]) {
       expect(find.text(need), findsOneWidget);
     }
+  });
+
+  testWidgets('the way that needs no camera shows without a scroll', (
+    tester,
+  ) async {
+    await pumpPlan(tester);
+    expect(find.text('Movement videos').hitTestable(), findsOneWidget);
   });
 
   testWidgets('only the title of the week is a heading', (tester) async {

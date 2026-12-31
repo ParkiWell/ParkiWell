@@ -20,7 +20,7 @@ class PracticeLog {
     ],
     "fJXCDDZJLDg": [
       "Introduction to LSVT LOUD",
-      "An overview of LSVT LOUD that introduces its daily voice exercises.",
+      "An overview of LSVT LOUD, a voice program for people with Parkinson's, and its daily exercises.",
       "",
       "Source: LSVT Global (YouTube)",
     ],
@@ -44,13 +44,13 @@ class PracticeLog {
     ],
     "RmWOwGvyVZI": [
       "LSVT BIG & LOUD Combined",
-      "Voice exercises from LSVT LOUD and movement exercises from LSVT BIG in one session.",
+      "One session with voice exercises from LSVT LOUD and movement exercises from LSVT BIG, two programs for people with Parkinson's.",
       "15:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
     "L8bkqvf6TRs": [
       "LSVT LOUD Vocal Therapy",
-      "A voice session focused on loudness, breath support, and clear speech.",
+      "A session of LSVT LOUD, a voice program for people with Parkinson's. It focuses on loudness, breath support, and clear speech.",
       "22:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],

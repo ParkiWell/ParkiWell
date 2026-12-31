@@ -138,7 +138,7 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     icon: widget.kind.icon,
     title: widget.guideTitle,
     body: widget.guideBody,
-    footnote: 'Each session page lists the source of its video.',
+    footnote: youTubeNotice,
   );
 
   /// The headings and the videos to show, in order.

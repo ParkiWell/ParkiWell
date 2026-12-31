@@ -97,6 +97,13 @@ const String exerciseCountRule =
     'Motion Coach exercises you complete on the same day count as one movement '
     'session.';
 
+/// Says what YouTube receives, in the words of the Privacy Policy. A list loads
+/// pictures from YouTube, and a session page loads its player.
+const String youTubeNotice =
+    'YouTube plays these videos. When a picture or video loads, YouTube '
+    'receives technical data, such as your IP address and the video requested. '
+    "ParkiWell doesn't send YouTube your health records.";
+
 /// The still picture YouTube serves for a video.
 String sessionThumbnailUrl(String videoId) =>
     'https://img.youtube.com/vi/$videoId/hqdefault.jpg';

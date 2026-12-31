@@ -29,13 +29,32 @@ Future<({String name, String id})?> showOtherMovementSheet(
   builder: (_) => _OtherMovementSheet(singleton: singleton),
 );
 
-/// The names to offer for a tap: the ones used last, then two common ones.
+final RegExp _lengthAtEnd = RegExp(r'^(.*\S),\s*(\d{1,3}) min(?:utes?)?$');
+
+/// Adds the length to the name of an activity: "Walk, 30 minutes".
+///
+/// The name holds the length because a record has no field for it in the
+/// account, in backup files, and in earlier versions of the app.
+String activityTitle(String name, int? minutes) =>
+    minutes == null ? name : '${readActivity(name).name}, $minutes minutes';
+
+/// Takes the name of an activity apart again. The length is null when the name
+/// has none.
+({String name, int? minutes}) readActivity(String title) {
+  final match = _lengthAtEnd.firstMatch(title.trim());
+  return match == null
+      ? (name: title.trim(), minutes: null)
+      : (name: match[1]!, minutes: int.parse(match[2]!));
+}
+
+/// The names to offer for a tap: the ones used last, then two common ones. A
+/// length is left out, because it can differ each time.
 List<String> otherMovementNames(List<Map<String, dynamic>> sessions) {
   final used = sessions.where(isOtherMovement).toList()
     ..sort((a, b) => '${b['completed_at']}'.compareTo('${a['completed_at']}'));
   final names = <String, String>{};
   for (final name in [
-    for (final session in used) '${session['title'] ?? ''}',
+    for (final session in used) readActivity('${session['title'] ?? ''}').name,
     'Walk',
     'Exercise class',
   ]) {
@@ -60,10 +79,15 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
   /// The account counts code points, and one emoji can have several.
   static const int _maximumStored = 200;
 
+  /// The lengths to choose from, in minutes. Any other length can be part of the
+  /// name.
+  static const List<int> _lengths = [10, 20, 30, 45, 60, 90];
+
   final TextEditingController _name = TextEditingController();
   late final List<String> _names = otherMovementNames(
     widget.singleton.recoverySessions,
   );
+  int? _minutes;
   DateTime _time = DateTime.now();
   bool _isSaving = false;
   String? _error;
@@ -83,6 +107,12 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
     setState(() => _error = null);
   }
 
+  /// A second tap takes the length away again, because it is optional.
+  void _chooseLength(int minutes) {
+    HapticUtils.selectionClick();
+    setState(() => _minutes = _minutes == minutes ? null : minutes);
+  }
+
   void _fail(String message) {
     HapticUtils.error();
     setState(() {
@@ -93,21 +123,26 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
 
   Future<void> _save() async {
     if (_isSaving) return;
-    final name = String.fromCharCodes(
-      _name.text.trim().runes.take(_maximumStored),
-    );
-    if (name.isEmpty) {
+    final typed = _name.text.trim();
+    if (typed.isEmpty) {
       return _fail('Enter a name for the activity, such as Walk.');
     }
     setState(() {
       _isSaving = true;
       _error = null;
     });
+    // A long name is cut before the length, so the length stays whole.
+    final ending = activityTitle('', _minutes).length;
+    final name = activityTitle(
+      String.fromCharCodes(typed.runes.take(_maximumStored - ending)),
+      _minutes,
+    );
+    final activity = readActivity(name).name;
     final id = const Uuid().v4();
     try {
       await widget.singleton.recordMotionCoachSession(
         recordId: id,
-        routineId: otherMovementId(name),
+        routineId: otherMovementId(activity),
         title: name,
         completedAt: completionAt(_time),
       );
@@ -116,7 +151,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
       if (mounted) _fail("Couldn't save this session. Try again.");
       return;
     }
-    if (mounted) Navigator.pop(context, (name: name, id: id));
+    if (mounted) Navigator.pop(context, (name: activity, id: id));
   }
 
   @override
@@ -171,6 +206,24 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
                     onTap: () => _use(name),
                   ),
               ],
+            ),
+            const SizedBox(height: AppSpace.s6),
+            LabeledField(
+              label: 'How long? (optional)',
+              isGroup: true,
+              child: ChoiceGrid(
+                columns: 3,
+                minCellWidth: 84,
+                children: [
+                  for (final minutes in _lengths)
+                    ChoiceTile(
+                      label: '$minutes min',
+                      semanticLabel: '$minutes minutes',
+                      selected: _minutes == minutes,
+                      onTap: () => _chooseLength(minutes),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpace.s6),
             DoseTimeFields(

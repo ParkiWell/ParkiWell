@@ -412,6 +412,43 @@ void main() {
       expect(singleton.recoverySessions, isEmpty);
     });
 
+    testWidgets('an activity can have a length, which is part of its name', (
+      tester,
+    ) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      await tapText(tester, '45 min');
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      final saved = singleton.recoverySessions.single;
+      expect(saved['title'], 'Walk, 30 minutes');
+      // Walks of every length are the same activity.
+      expect(saved['video_id'], motionVideoId(otherMovementId('Walk')));
+      expect(find.text('Walk added to your history'), findsOneWidget);
+    });
+
+    testWidgets('a second tap takes the length away', (tester) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tapText(tester, 'Walk');
+      await tapText(tester, '30 min');
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      expect(singleton.recoverySessions.single['title'], 'Walk');
+    });
+
+    testWidgets('a long name is cut and its length is not', (tester) async {
+      await openLog(tester);
+      await tapText(tester, 'Other physical activity');
+      await tester.enterText(find.byType(TextField), '👨‍👩‍👧‍👦' * 90);
+      await tapText(tester, '30 min');
+      await tapAndSave(tester, 'Add to history');
+      final title = '${singleton.recoverySessions.single['title']}';
+      expect(title.runes.length, 200);
+      expect(title, endsWith(', 30 minutes'));
+    });
+
     testWidgets('a name fits in the account, also with many emoji', (
       tester,
     ) async {
@@ -480,6 +517,32 @@ void main() {
         record('4wB43bbSdm8', 'Seated Workout', now),
       ]),
       ['walk', 'Swimming', 'Exercise class'],
+    );
+  });
+
+  test('a length can be read back from the name', () {
+    expect(activityTitle('Walk', null), 'Walk');
+    expect(activityTitle('Walk', 30), 'Walk, 30 minutes');
+    expect(readActivity('Walk, 30 minutes'), (name: 'Walk', minutes: 30));
+    expect(readActivity('Walk, 30 min'), (name: 'Walk', minutes: 30));
+    // A length that the person typed is not repeated.
+    expect(activityTitle('Walk, 20 minutes', 30), 'Walk, 30 minutes');
+    for (final name in ['Walk', 'Walk for 30 minutes', ', 30 minutes', '']) {
+      expect(readActivity(name), (name: name, minutes: null));
+    }
+  });
+
+  test('a name used before is offered without its length', () {
+    expect(
+      otherMovementNames([
+        record(
+          motionVideoId(otherMovementId('Walk')),
+          'Walk, 45 minutes',
+          daysAgo(2),
+        ),
+        record(motionVideoId(otherMovementId('Walk')), 'Walk', daysAgo(3)),
+      ]),
+      ['Walk', 'Exercise class'],
     );
   });
 
