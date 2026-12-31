@@ -63,7 +63,7 @@ void main() {
           EditScheduleScreen,
           false,
         ),
-        (const Navbar(), 'Log symptoms', 'Save symptom', EditLogScreen, true),
+        (const Navbar(), 'Log a symptom', 'Save symptom', EditLogScreen, true),
       ]) {
         testWidgets('from ${list.runtimeType} saves once after $gap ms', (
           tester,
