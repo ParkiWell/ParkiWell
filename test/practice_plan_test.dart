@@ -7,7 +7,6 @@ import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/suggested_video_card.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
-import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/practice_week.dart';
@@ -74,7 +73,6 @@ void main() {
     Size size = usualPhone,
     double textScale = 1,
   }) async {
-    await tester.runAsync(MotionReferenceLibrary.shared.loadGuidePoses);
     await pumpOnPhone(
       tester,
       Scaffold(body: RecoveryScreen(key: UniqueKey())),
@@ -315,7 +313,6 @@ void main() {
               noon.subtract(const Duration(days: 8)),
             );
           }
-          await tester.runAsync(MotionReferenceLibrary.shared.loadGuidePoses);
           await pumpOnPhone(
             tester,
             Navbar(key: UniqueKey()),
