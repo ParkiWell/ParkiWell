@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Recovery/exercise.dart';
 import 'package:parkiwell/Recovery/exerciseVideo.dart';
@@ -6,11 +9,13 @@ import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/Recovery/recovery_library_screen.dart';
 import 'package:parkiwell/Recovery/speech.dart';
 import 'package:parkiwell/Recovery/speechAudio.dart';
-import 'package:parkiwell/widgets/choice_pill.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
+import 'package:parkiwell/navbar.dart';
 import 'package:parkiwell/services/practice_week.dart' show speechTalks;
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/widgets/choice_row.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/recovery_lesson_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,16 +28,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Singleton singleton;
+  late FakeWebViews videos;
   const tall = Size(402, 4000);
 
   setUpAll(() async {
-    FakeWebViews.install();
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    videos = FakeWebViews.install();
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'parkiwell_main_tutorial_completed_v1': true,
+    });
     singleton = Singleton();
     await loadAppFont();
   });
 
-  setUp(() => singleton.recoverySessions.clear());
+  setUp(() {
+    singleton.recoverySessions.clear();
+    videos.loaded.clear();
+  });
 
   List<GuidedSession> shown(WidgetTester tester) => [
     for (final card in tester.widgetList<RecoveryLessonCard>(
@@ -124,72 +135,262 @@ void main() {
     }
 
     expect(await search('SHOULDERS stretch'), ['a']);
-    expect(find.text('1 video · "SHOULDERS stretch"'), findsOneWidget);
+    expect(find.text('1 video'), findsOneWidget);
     expect(await search('davis'), ['b']);
     expect(await search('swimming'), isEmpty);
     expect(find.text('No matching videos'), findsOneWidget);
+    // No filter is on, so nothing asks to remove one.
+    expect(find.text('Try a different search.'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();
     expect(shown(tester), hasLength(2));
-    expect(find.text('Clear filters'), findsNothing);
+    expect(find.text('2 videos'), findsOneWidget);
+    expect(find.text('Show all 2 videos'), findsNothing);
   });
 
-  testWidgets('the active filters stay visible until they are cleared', (
+  /// The rows of the sheet with their numbers, such as "Any duration, 13 videos".
+  List<String> choices(WidgetTester tester) => [
+    for (final row in tester.widgetList<ChoiceRow>(find.byType(ChoiceRow)))
+      row.semanticLabel!,
+  ];
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  const headings = ['Under 15 minutes', '15 to 30 minutes', 'Over 30 minutes'];
+
+  testWidgets('the filter sheet counts what each choice would show', (
     tester,
   ) async {
     await pumpPage(tester, const ExerciseScreen());
-    expect(find.text('Clear filters'), findsNothing);
-    await tester.tap(find.text('Seated or chair'));
-    await tester.tap(find.widgetWithText(ChoicePill, 'Under 15 min'));
-    await tester.pump();
-    final count = shown(tester).length;
+    for (final heading in headings) {
+      expect(find.text(heading), findsOneWidget);
+    }
+    await tapText(tester, 'Filters');
+    expect(choices(tester), [
+      'Any duration, 13 videos',
+      'Under 15 minutes, 3 videos',
+      '15 to 30 minutes, 6 videos',
+      'Over 30 minutes, 4 videos',
+      'Seated or with a chair, 5 videos',
+    ]);
+    expect(find.text('Show 13 videos'), findsOneWidget);
+
+    await tapText(tester, 'Seated or with a chair');
+    expect(choices(tester), [
+      'Any duration, 5 videos',
+      'Under 15 minutes, 2 videos',
+      '15 to 30 minutes, 2 videos',
+      'Over 30 minutes, 1 video',
+      'Seated or with a chair, 5 videos',
+    ]);
+    await tapText(tester, 'Over 30 minutes');
+    expect(find.text('Show 1 video'), findsOneWidget);
+    await tapText(tester, 'Under 15 minutes');
+    await tapText(tester, 'Show 2 videos');
+
+    expect(shown(tester).map((session) => session.title), [
+      'Seated Workout',
+      "Sit 'n' Fit Workout",
+    ]);
+    expect(find.text('Filters (2)'), findsOneWidget);
     expect(
-      find.text('$count videos · Under 15 min · Seated or chair'),
+      find.text(
+        '2 videos \u00B7 Under\u00A015\u00A0min \u00B7 '
+        'Seated\u00A0or\u00A0with\u00A0a\u00A0chair',
+      ),
       findsOneWidget,
     );
-
-    await tester.tap(find.text('Clear filters'));
-    await tester.pump();
-    expect(shown(tester), hasLength(singleton.exercises.length));
-  });
-
-  testWidgets('Motion Coach is a filter where the catalog has an exercise', (
-    tester,
-  ) async {
-    await pumpPage(tester, const ExerciseScreen());
-    await tester.tap(find.widgetWithText(ChoicePill, 'Motion Coach available'));
-    await tester.pump();
-    expect(shown(tester), isNotEmpty);
-    for (final session in shown(tester)) {
-      expect(motionExerciseForVideo(session.videoId), isNotNull);
+    // The headings would only repeat the filter.
+    for (final heading in headings) {
+      expect(find.text(heading), findsNothing);
     }
   });
 
-  testWidgets(
-    'a device without Motion Coach has no such filter',
-    (tester) async {
-      await pumpPage(tester, const ExerciseScreen());
-      expect(find.text('Motion Coach available'), findsNothing);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
-  );
+  testWidgets('a filtered list ends with the way back to every video', (
+    tester,
+  ) async {
+    await pumpPage(tester, const ExerciseScreen());
+    await tapText(tester, 'Filters');
+    await tapText(tester, 'Under 15 minutes');
+    // Closing the sheet another way keeps the choice.
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(shown(tester), hasLength(3));
+
+    await tapText(tester, 'Show all 13 videos');
+    expect(shown(tester), hasLength(singleton.exercises.length));
+    expect(find.text('Filters'), findsOneWidget);
+    expect(find.text('Show all 13 videos'), findsNothing);
+  });
+
+  testWidgets('no choice of the filter sheet moves the others', (tester) async {
+    await pumpPage(tester, const ExerciseScreen(), size: usualPhone);
+    await tapText(tester, 'Filters');
+    List<Rect> places() => [
+      for (final row in find.byType(ChoiceRow).evaluate())
+        tester.getRect(find.byWidget(row.widget)),
+    ];
+    TextActionButton reset() => tester.widget<TextActionButton>(
+      find.widgetWithText(TextActionButton, 'Reset filters'),
+    );
+    final before = places();
+    expect(reset().onPressed, isNull);
+
+    await tapText(tester, 'Under 15 minutes');
+    expect(places(), before);
+    await tapText(tester, 'Seated or with a chair');
+    expect(places(), before);
+    await tapText(tester, 'Reset filters');
+    expect(places(), before);
+    expect(find.text('Show 13 videos'), findsOneWidget);
+    expect(reset().onPressed, isNull);
+  });
+
+  testWidgets('filters stay while a video is open', (tester) async {
+    await pumpPage(tester, const ExerciseScreen());
+    await tapText(tester, 'Filters');
+    await tapText(tester, 'Under 15 minutes');
+    await tapText(tester, 'Show 3 videos');
+
+    await tester.tap(find.text('Seated Workout'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(videos.loaded.single.pathSegments.last, '4wB43bbSdm8');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(shown(tester), hasLength(3));
+    expect(find.text('Filters (1)'), findsOneWidget);
+  });
+
+  testWidgets('keyboard focus returns to Filters when the sheet closes', (
+    tester,
+  ) async {
+    await pumpPage(tester, const ExerciseScreen(), size: usualPhone);
+    bool isOnFilters() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      return context != null &&
+          find
+              .ancestor(
+                of: find.byElementPredicate((element) => element == context),
+                matching: find.widgetWithText(TextButton, 'Filters'),
+              )
+              .evaluate()
+              .isNotEmpty;
+    }
+
+    for (var step = 0; step < 8 && !isOnFilters(); step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(isOnFilters(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceRow), findsNothing);
+    expect(isOnFilters(), isTrue);
+  });
+
+  testWidgets('a screen reader hears the result of a filter', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPage(tester, const ExerciseScreen(), size: usualPhone);
+    expect(
+      tester.getSemantics(find.text('13 videos')),
+      isSemantics(label: '13 videos', isLiveRegion: true),
+    );
+    expect(
+      tester.getSemantics(find.byType(TextField)),
+      isSemantics(label: 'Search exercises', isTextField: true),
+    );
+    await tester.enterText(find.byType(TextField), 'workout');
+    // The hint fades out.
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.byType(TextField)),
+      isSemantics(label: 'Search exercises', value: 'workout'),
+    );
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    await tapText(tester, 'Filters');
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Any duration, 13 videos')),
+      isSemantics(
+        isButton: true,
+        isChecked: true,
+        isInMutuallyExclusiveGroup: true,
+      ),
+    );
+    await tapText(tester, 'Seated or with a chair');
+    await tapText(tester, 'Show 5 videos');
+    expect(find.bySemanticsLabel('Filters, 1 selected'), findsOneWidget);
+    semantics.dispose();
+  });
 
   testWidgets('a filter that no video matches is not offered', (tester) async {
     await pumpPage(
       tester,
       library(const {
         'a': ['Walk', '', '12:00'],
-      }, hasMotionCoach: (_) => false),
+      }),
     );
-    expect(
-      tester.widgetList<ChoicePill>(find.byType(ChoicePill)).single.label,
-      'Under 15 min',
-    );
+    await tapText(tester, 'Filters');
+    expect(choices(tester), [
+      'Any duration, 1 video',
+      'Under 15 minutes, 1 video',
+    ]);
+    expect(find.text('Position'), findsNothing);
+  });
+
+  testWidgets('a video says that it works with Motion Coach', (tester) async {
+    await pumpPage(tester, const ExerciseScreen());
+    for (final card in tester.widgetList<RecoveryLessonCard>(
+      find.byType(RecoveryLessonCard),
+    )) {
+      expect(
+        card.worksWithCoach,
+        motionExerciseForVideo(card.session.videoId) != null,
+      );
+    }
+    expect(find.text('Works with Motion Coach'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a device without Motion Coach says nothing about it',
+    (tester) async {
+      await pumpPage(tester, const ExerciseScreen());
+      expect(find.textContaining('Motion Coach'), findsNothing);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
+  testWidgets('a picture is decoded at the size that it has on the screen', (
+    tester,
+  ) async {
+    await pumpPage(tester, const ExerciseScreen(), size: usualPhone);
+    final picture = find.byType(Image).first;
+    expect(tester.getSize(picture), const Size(128, 72));
+    int width() => (tester.widget<Image>(picture).image as ResizeImage).width!;
+    expect(width(), 128);
+    tester.view
+      ..physicalSize = usualPhone * 3
+      ..devicePixelRatio = 3;
+    await tester.pump();
+    expect(width(), 384);
   });
 
   testWidgets('talks have a section of their own at the end', (tester) async {
     await pumpPage(tester, const SpeechScreen());
+    // Two sections of a short list need no filter and no count.
+    expect(find.text('Practice sessions'), findsOneWidget);
+    expect(find.text('Filters'), findsNothing);
+    expect(find.text('11 videos'), findsNothing);
     final heading = tester.getTopLeft(find.text('Learn about speech')).dy;
     for (final card in find.byType(RecoveryLessonCard).evaluate()) {
       final session = (card.widget as RecoveryLessonCard).session;
@@ -204,6 +405,21 @@ void main() {
       hasLength(speechTalks.length),
     );
     expect(shown(tester), hasLength(singleton.speeches.length));
+  });
+
+  testWidgets('a search in the speech videos says how many it found', (
+    tester,
+  ) async {
+    await pumpPage(tester, const SpeechScreen());
+    await tester.enterText(find.byType(TextField), 'loud therapy');
+    await tester.pump();
+    expect(find.text('1 video'), findsOneWidget);
+    await tapText(tester, 'Show all 11 videos');
+    expect(shown(tester), hasLength(singleton.speeches.length));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '',
+    );
   });
 
   testWidgets('a talk has nothing to mark as complete', (tester) async {
@@ -221,13 +437,7 @@ void main() {
   });
 
   group('after a video', () {
-    Future<void> complete(WidgetTester tester, String videoId) async {
-      await pumpPage(
-        tester,
-        ExerciseVideo(key: UniqueKey(), videoId: videoId),
-        size: const Size(402, 2400),
-      );
-      expect(find.text('Practice arm raises'), findsNothing);
+    Future<void> markAsComplete(WidgetTester tester) async {
       await tester.tap(find.text('Mark as complete'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -237,7 +447,17 @@ void main() {
       });
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Added to history'), findsOneWidget);
+      expect(find.text('Added to your history'), findsOneWidget);
+    }
+
+    Future<void> complete(WidgetTester tester, String videoId) async {
+      await pumpPage(
+        tester,
+        ExerciseVideo(key: UniqueKey(), videoId: videoId),
+        size: const Size(402, 2400),
+      );
+      expect(find.text('Practice arm raises'), findsNothing);
+      await markAsComplete(tester);
       expect(singleton.recoverySessions.last['video_id'], videoId);
     }
 
@@ -254,6 +474,35 @@ void main() {
       );
     });
 
+    testWidgets('"View history" opens the practice history', (tester) async {
+      final wasFirst = singleton.firstTime;
+      singleton
+        ..firstTime = false
+        ..page = AppTab.home;
+      addTearDown(() => singleton.firstTime = wasFirst);
+      await pumpPage(tester, const Navbar(), size: const Size(402, 2400));
+      final navigator = Navigator.of(tester.element(find.byType(Navbar)));
+      for (final page in [
+        const ExerciseScreen(),
+        const ExerciseVideo(videoId: '4wB43bbSdm8'),
+      ]) {
+        unawaited(
+          navigator.push(MaterialPageRoute<void>(builder: (_) => page)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await markAsComplete(tester);
+      await tester.tap(find.text('View history'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.byType(ExerciseVideo), findsNothing);
+      expect(find.byType(ExerciseScreen), findsNothing);
+      expect(find.text('1 practice day'), findsOneWidget);
+      expect(find.byTooltip('Options for Seated Workout'), findsOneWidget);
+    });
+
     testWidgets('nothing is offered without a match', (tester) async {
       expect(motionExerciseForVideo('4wB43bbSdm8'), isNull);
       await complete(tester, '4wB43bbSdm8');
@@ -261,24 +510,21 @@ void main() {
     });
   });
 
-  testWidgets('at the largest text the filters open in a sheet', (
-    tester,
-  ) async {
+  testWidgets('the filters work at the largest text', (tester) async {
     await pumpPage(
       tester,
       const ExerciseScreen(),
       size: smallPhone,
       textScale: largestText,
     );
-    expect(find.byType(ChoicePill), findsNothing);
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Under 15 min'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Show videos'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Under 15 min'), findsOneWidget);
-    expect(find.text('Clear filters'), findsOneWidget);
+    await tapText(tester, 'Filters');
+    expect(splitWords(tester), isEmpty);
+    await tapText(tester, 'Under 15 minutes');
+    expect(splitWords(tester), isEmpty);
+    await tapText(tester, 'Show 3 videos');
+    // Each fact has a line of its own.
+    expect(find.text('3 videos\nUnder 15 min'), findsOneWidget);
+    expect(find.text('Filters (1)'), findsOneWidget);
   });
 
   testWidgets('no word breaks at the largest text', (tester) async {

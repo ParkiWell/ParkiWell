@@ -12,6 +12,7 @@ import '../utils/webview_policy.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/edge_text_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -158,8 +159,8 @@ class SessionPlayerPage extends StatelessWidget {
               const SizedBox(height: AppSpace.s6),
               if (session.isTalk)
                 WholeWordText(
-                  "This is a talk to learn from. It doesn't count toward your "
-                  'weekly goal.',
+                  "This is an educational video, so it doesn't count toward "
+                  'your weekly goal.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 )
               else
@@ -169,6 +170,8 @@ class SessionPlayerPage extends StatelessWidget {
                   timesRecorded: (day) =>
                       timesRecordedOn(Singleton(), session.videoId, day),
                   next: next,
+                  // A video that did not load offers "Try again" first.
+                  isMain: controller != null || kIsWeb,
                 ),
               ...extras,
             ],
@@ -196,11 +199,10 @@ class _SessionFacts extends StatelessWidget {
           header: true,
           child: WholeWordText(session.title, style: textTheme.headlineMedium),
         ),
-        const SizedBox(height: AppSpace.s1),
-        MetadataLine([
-          session.kind.label,
-          if (session.minutes case final minutes?) minutesLabel(minutes),
-        ]),
+        if (session.minutes case final minutes?) ...[
+          const SizedBox(height: AppSpace.s1),
+          Text(minutesLabel(minutes), style: textTheme.bodyMedium),
+        ],
         if (session.description.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s3),
           WholeWordText(session.description, style: textTheme.bodyLarge),
@@ -210,16 +212,10 @@ class _SessionFacts extends StatelessWidget {
           SourceCredit(session.source),
         ],
         if (youtubeUrl case final url?)
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
-            ),
+          EdgeTextButton(
+            text: 'Open in YouTube',
+            icon: AppIcons.external,
             onPressed: () => openInYouTube(context, url),
-            icon: Icon(AppIcons.external, size: scaledIconSize(context, 18)),
-            label: Text(
-              'Open in YouTube',
-              textScaler: buttonTextScaler(context),
-            ),
           ),
       ],
     );
@@ -323,7 +319,7 @@ class _VideoElsewhere extends StatelessWidget {
       return StatusCard(
         title: 'Watch this session on YouTube',
         lines: const [
-          'Return to this page when you finish to mark the session as '
+          "When you've finished, come back here to mark the session as "
               'complete.',
         ],
         actions: [openYouTube],
@@ -332,7 +328,7 @@ class _VideoElsewhere extends StatelessWidget {
     if (url == null) {
       return const StatusCard(
         title: 'Video unavailable',
-        lines: ["This session doesn't have a video that ParkiWell can play."],
+        lines: ["ParkiWell can't play this video."],
         tone: StatusTone.attention,
       );
     }
