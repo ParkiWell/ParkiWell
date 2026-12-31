@@ -22,7 +22,7 @@ import 'motion_report_launcher.dart';
 import 'motion_report_trend.dart';
 import 'motion_score.dart';
 import 'motion_session_history.dart';
-import 'motion_session_launcher.dart';
+import 'motion_report_actions.dart';
 
 /// Motion Coach results: how much the person practiced, each exercise, and
 /// every past session. The match score comes last, inside an exercise.
@@ -94,9 +94,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
     unawaited(openStoredSession(context, record, history: widget.history));
   }
 
-  void _practice(MotionExerciseDefinition exercise) => unawaited(
-    startMotionExercise(context, exercise, history: widget.history),
-  );
+  void _practice(MotionExerciseDefinition exercise) =>
+      openExercise(context, exercise, history: widget.history);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

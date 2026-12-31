@@ -321,11 +321,10 @@ void main() {
         final before = places(tester);
 
         // Three questions, one after the other, on the same card.
+        final question = home.inCard(find.text('Mark as taken'));
         for (var answers = 1; answers <= 3; answers++) {
-          await home.tapAndSave(
-            tester,
-            home.inCard(find.text('Mark as taken')),
-          );
+          await waitUntil(tester, () => question.evaluate().isNotEmpty);
+          await home.tapAndSave(tester, question);
           await waitUntil(
             tester,
             () =>
@@ -342,10 +341,7 @@ void main() {
         }
 
         await home.tapAndSave(tester, home.inCard(find.text('Undo')));
-        await waitUntil(
-          tester,
-          () => home.inCard(find.text('Mark as taken')).evaluate().isNotEmpty,
-        );
+        await waitUntil(tester, () => question.evaluate().isNotEmpty);
         await home.wait(tester, kTouchSettle);
         expect(places(tester), before, reason: 'undo');
       });

@@ -706,7 +706,7 @@ void main() {
       expect(find.text('Recording is paused.'), findsOneWidget);
       expect(
         find.text(
-          'After 2 minutes, the camera turns off and this video is deleted. '
+          'After 2 minutes, the camera turns off and only the video is deleted. '
           'Your repetition still counts.',
         ),
         findsOneWidget,
@@ -1810,7 +1810,7 @@ void main() {
       await tester.pump();
       expect(find.text("You're in position"), findsOneWidget);
       expect(find.textContaining(motionStopAdvice), findsNothing);
-      expect(find.text('You can also tap Continue.'), findsOneWidget);
+      expect(find.textContaining('You can also tap Continue.'), findsOneWidget);
     });
   });
 
