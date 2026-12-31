@@ -311,13 +311,19 @@ PatternVerdict _classify(
   required double rangeShare,
 }) {
   if (observed == null) return PatternVerdict.unseen;
+  final bool isMisplaced = _startsInWrongPosture(observed, exerciseId) ||
+      _raisesInWrongDirection(exerciseId, observed);
   bool compare(int segment) =>
       _belongs(exerciseId, segment) &&
       (idleSide == null ||
           segment < 2 ||
           segment.isEven != (idleSide == 'left'));
   final double? similarity = _similarityTo(exerciseId, observed, compare);
-  if (similarity == null) return PatternVerdict.unseen;
+  if (similarity == null) {
+    return isMisplaced
+        ? PatternVerdict.unseen.asDifferent
+        : PatternVerdict.unseen;
+  }
   final (String, double)? alike =
       _nearest(exerciseId, observed, samePart: true, compare: compare);
   final (String, double)? elsewhere =
@@ -329,8 +335,7 @@ PatternVerdict _classify(
           ? _movesLegs(observed)
           : _looksDifferent(
                   exerciseId, observed, similarity, alike, rangeShare) ||
-              _startsInWrongPosture(observed, exerciseId) ||
-              _raisesInWrongDirection(exerciseId, observed) ||
+              isMisplaced ||
               (exerciseId == 'seated_bilateral_elbow_flexion' &&
                   _shoulderOutworksElbow(frames)));
   return PatternVerdict(
