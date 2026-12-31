@@ -5,13 +5,15 @@ import '../utils/haptic_utils.dart';
 import '../widgets/choice_tile.dart';
 import 'editLog.dart';
 
-/// Five symptoms and "More symptoms". A tap opens the symptom form with that symptom
+/// Five symptoms and "More". A tap opens the symptom form with that symptom
 /// chosen. Home and Health share it.
 class SymptomShortcuts extends StatelessWidget {
   const SymptomShortcuts({super.key, this.onSaved});
 
   /// Runs after the form was closed with something new.
   final VoidCallback? onSaved;
+
+  static const String _more = 'More';
 
   Future<void> _open(BuildContext context, [String? symptom]) async {
     if (await openSymptomForm(context, symptom)) onSaved?.call();
@@ -30,6 +32,7 @@ class SymptomShortcuts extends StatelessWidget {
     builder: (context, _) => ChoiceGrid(
       columns: 3,
       minCellWidth: 100,
+      pairedLabels: [..._names(), _more],
       children: [
         for (final symptom in _names())
           ChoiceTile(
@@ -39,7 +42,7 @@ class SymptomShortcuts extends StatelessWidget {
             onTap: () => _open(context, symptom),
           ),
         ChoiceTile(
-          label: 'More symptoms',
+          label: _more,
           semanticLabel: 'Log more symptoms',
           exclusive: null,
           onTap: () => _open(context),

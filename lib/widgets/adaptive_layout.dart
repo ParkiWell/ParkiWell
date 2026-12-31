@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
+import 'app_page.dart' show scaledIconSize;
 
 /// True when text is large enough that content placed side by side no longer
 /// fits, from about 1.4 times the default.
@@ -368,21 +369,68 @@ class _RenderAdaptiveRow extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// Short facts about one thing, such as "3 to 5 repetitions · Seated". At large
-/// text sizes each fact takes its own line.
-class MetadataLine extends StatelessWidget {
-  const MetadataLine(this.facts, {super.key, this.style});
+/// One short fact, such as "Seated", and the picture that stands for it.
+typedef Fact = (IconData? icon, String text);
 
-  final List<String> facts;
+/// Short facts about one thing, such as "Seated" and "3 to 5 repetitions".
+///
+/// Each fact has an icon of its own, which sets it apart from the next one, and
+/// wraps as a whole. Without icons, each fact takes a line of its own.
+class FactsLine extends StatelessWidget {
+  const FactsLine(this.facts, {super.key, this.style, this.color});
+
+  /// Facts that need no picture, one below the other.
+  FactsLine.lines(Iterable<String> lines, {super.key, this.style, this.color})
+    : facts = [for (final line in lines) (null, line)];
+
+  final List<Fact> facts;
   final TextStyle? style;
 
+  /// The color of the icons. They only support the words.
+  final Color? color;
+
   @override
-  Widget build(BuildContext context) => WholeWordText(
-    facts.join(usesLargeText(context) ? '\n' : ' · '),
-    // The dot would be read aloud as a word.
-    semanticsLabel: facts.join(', '),
-    style: style ?? Theme.of(context).textTheme.bodyMedium,
-  );
+  Widget build(BuildContext context) {
+    final style = (this.style ?? Theme.of(context).textTheme.bodyMedium)!;
+    // The icon is as tall as the first line, so it stands on its middle.
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 16) *
+        (style.height ?? 1.4);
+    final children = [
+      for (final (icon, text) in facts)
+        if (icon == null)
+          WholeWordText(text, style: style)
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: line,
+                child: Icon(
+                  icon,
+                  size: scaledIconSize(context, 20),
+                  color: color ?? context.colors.textTertiary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: WholeWordText(text, style: style)),
+            ],
+          ),
+    ];
+    if (facts.every((fact) => fact.$1 == null)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      );
+    }
+    return Wrap(
+      spacing: AppSpace.s4,
+      runSpacing: AppSpace.s1,
+      children: children,
+    );
+  }
 }
 
 /// Credit for a video or a picture. It stays small next to the content it

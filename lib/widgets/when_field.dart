@@ -4,10 +4,10 @@ import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart' show SaveErrorLine;
-import 'choice_tile.dart';
 import 'day_chooser.dart';
 import 'liquid_glass.dart' show surfaceDecoration;
 import 'page_scroll.dart' show bringIntoView;
+import 'segmented_tabs.dart';
 import 'settle_touches.dart';
 import 'time_wheel.dart';
 
@@ -61,36 +61,23 @@ class _WhenFieldState extends State<WhenField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceGrid(
-          columns: 2,
-          minCellWidth: 130,
-          children: [
-            ChoiceTile(
-              label: widget.suggestion,
-              selected: value == null,
-              onTap: () {
-                if (value == null) return;
-                HapticUtils.selectionClick();
-                widget.onChanged(null);
-              },
-            ),
-            ChoiceTile(
-              label: 'Another time',
-              selected: value != null,
-              onTap: () {
-                if (value != null) return;
-                HapticUtils.selectionClick();
-                widget.onChanged(widget.startAt());
-                // The wheel is the answer, so it must not open below the screen.
-                bringIntoView(() => _picker.currentContext);
-              },
-            ),
-          ],
+        SegmentedTabs(
+          labels: [widget.suggestion, 'Another time'],
+          index: value == null ? 0 : 1,
+          isAnswer: true,
+          onChanged: (index) {
+            if ((value != null) == (index == 1)) return;
+            HapticUtils.selectionClick();
+            if (index == 0) return widget.onChanged(null);
+            widget.onChanged(widget.startAt());
+            // The wheel is the answer, so it must not open below the screen.
+            bringIntoView(() => _picker.currentContext);
+          },
         ),
         if (value != null)
           SettleTouches(
             child: Padding(
-              padding: const EdgeInsets.only(top: ChoiceGrid.gap),
+              padding: const EdgeInsets.only(top: AppSpace.s3),
               child: MomentPicker(
                 key: _picker,
                 value: value,
@@ -236,43 +223,40 @@ class DayField extends StatelessWidget {
       onChanged(day);
     }
 
-    return ChoiceGrid(
-      columns: 3,
-      minCellWidth: 92,
-      children: [
-        for (final day in near)
-          ChoiceTile(
-            label: shortDayLabel(day, now),
-            selected: DateUtils.isSameDay(day, value),
-            onTap: () => choose(day),
-          ),
+    Future<void> chooseOther() async {
+      HapticUtils.selectionClick();
+      final day = await showDayChooser(
+        context: context,
+        title: 'Day',
+        selected: value,
+        first: start,
+        last: end,
+      );
+      if (day != null) choose(day);
+    }
+
+    return SegmentedTabs(
+      isAnswer: true,
+      labels: [
+        for (final day in near) shortDayLabel(day, now),
         if (!hasFew)
-          ChoiceTile(
-            // The month and the day stay together where the label takes two
-            // lines.
-            label: isOther
-                ? shortDayLabel(
-                    value,
-                    now,
-                  ).replaceFirst(RegExp(r' (?=\d+$)'), '\u00A0')
-                : 'Another day',
-            semanticLabel: isOther
-                ? 'Another day, ${dayLabel(value, now)}'
-                : null,
-            selected: isOther,
-            onTap: () async {
-              HapticUtils.selectionClick();
-              final day = await showDayChooser(
-                context: context,
-                title: 'Day',
-                selected: value,
-                first: start,
-                last: end,
-              );
-              if (day != null) choose(day);
-            },
-          ),
+          // The month and the day stay together where the label takes two lines.
+          isOther
+              ? shortDayLabel(
+                  value,
+                  now,
+                ).replaceFirst(RegExp(r' (?=\d+$)'), '\u00A0')
+              : 'Another day',
       ],
+      spoken: [
+        for (final _ in near) null,
+        if (!hasFew) isOther ? 'Another day, ${dayLabel(value, now)}' : null,
+      ],
+      index: isOther
+          ? near.length
+          : near.indexWhere((day) => DateUtils.isSameDay(day, value)),
+      onChanged: (index) =>
+          index < near.length ? choose(near[index]) : chooseOther(),
     );
   }
 }

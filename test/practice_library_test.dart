@@ -200,13 +200,8 @@ void main() {
       "Sit 'n' Fit Workout",
     ]);
     expect(find.text('Filters (2)'), findsOneWidget);
-    expect(
-      find.text(
-        '2 videos \u00B7 Under\u00A015\u00A0min \u00B7 '
-        'Seated\u00A0or\u00A0with\u00A0a\u00A0chair',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('2 videos'), findsOneWidget);
+    expect(find.text('Under 15 min, Seated or with a chair'), findsOneWidget);
     // The headings would only repeat the filter.
     for (final heading in headings) {
       expect(find.text(heading), findsNothing);
@@ -560,7 +555,8 @@ void main() {
     expect(splitWords(tester), isEmpty);
     await tapText(tester, 'Show 3 videos');
     // Each fact has a line of its own.
-    expect(find.text('3 videos\nUnder 15 min'), findsOneWidget);
+    expect(find.text('3 videos'), findsOneWidget);
+    expect(find.text('Under 15 min'), findsOneWidget);
     expect(find.text('Filters (1)'), findsOneWidget);
   });
 

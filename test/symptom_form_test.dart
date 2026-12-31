@@ -449,9 +449,9 @@ void main() {
     );
     expect(tile('Pain'), findsOneWidget);
     expect(tile('Mood'), findsNothing);
-    await tester.ensureVisible(tile('More symptoms'));
+    await tester.ensureVisible(tile('More'));
     await tester.pump();
-    await tester.tap(tile('More symptoms'));
+    await tester.tap(tile('More'));
     await tester.pumpAndSettle();
     expect(tile('Mood'), findsOneWidget);
     expect(tester.takeException(), isNull);

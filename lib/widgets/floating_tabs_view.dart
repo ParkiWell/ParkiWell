@@ -33,7 +33,7 @@ class _HeaderScope extends InheritedWidget {
 /// A tab with a [title] and two or more views under one [SegmentedTabs].
 ///
 /// The title scrolls away with the page. The section tabs follow it up and stay
-/// under the status bar, where they end in a line that the page passes under.
+/// under the status bar, on a cover that the page passes under.
 ///
 /// [child] is the view for [index] and needs a key of its own, so a change
 /// cross-fades. It is a [PageScroll] that starts with [FloatingTabsInset].
@@ -59,6 +59,9 @@ class FloatingTabsView extends StatefulWidget {
 }
 
 class _FloatingTabsViewState extends State<FloatingTabsView> {
+  /// Space above and below the section tabs, inside the cover.
+  static const double _around = AppSpace.s2;
+
   final _HeaderScroll _scroll = _HeaderScroll();
 
   @override
@@ -91,7 +94,8 @@ class _FloatingTabsViewState extends State<FloatingTabsView> {
       width: box.maxWidth - inset.horizontal - AppSpace.gutter * 2,
       isPinned: true,
     );
-    final tabsBottom = inset.top + tabs;
+    const around = EdgeInsets.symmetric(vertical: _around);
+    final tabsBottom = inset.top + tabs + around.vertical;
     _scroll.titleHeight = title;
 
     final sides = EdgeInsets.fromLTRB(
@@ -106,7 +110,10 @@ class _FloatingTabsViewState extends State<FloatingTabsView> {
         IgnorePointer(
           child: CanvasCover(
             child: Padding(
-              padding: sides.copyWith(top: inset.top, bottom: tabs),
+              padding: sides.copyWith(
+                top: inset.top,
+                bottom: tabs + around.vertical,
+              ),
               child: Semantics(
                 container: true,
                 sortKey: const OrdinalSortKey(0),
@@ -118,7 +125,7 @@ class _FloatingTabsViewState extends State<FloatingTabsView> {
         Positioned(
           left: sides.left,
           right: sides.right,
-          bottom: 0,
+          bottom: _around,
           child: Semantics(
             container: true,
             sortKey: const OrdinalSortKey(1),
@@ -269,7 +276,7 @@ class FloatingTabsInset extends StatelessWidget {
   const FloatingTabsInset({super.key});
 
   /// Space between the section tabs and the page.
-  static const double _gap = AppSpace.s4;
+  static const double _gap = AppSpace.s2;
 
   static _HeaderScope? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_HeaderScope>();

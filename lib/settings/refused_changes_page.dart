@@ -151,7 +151,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
                   children: [
                     Text(words.title, style: textTheme.titleMedium),
                     const SizedBox(height: AppSpace.s1),
-                    MetadataLine([
+                    FactsLine.lines([
                       ?words.kind,
                       '${words.action} '
                           '${relativeMoment(change.clientUpdatedAt.toLocal(), now, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context))}',

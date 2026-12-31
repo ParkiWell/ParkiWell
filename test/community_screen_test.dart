@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'real_font.dart';
 import 'semantics_roles.dart';
 import 'whole_words.dart';
+import 'phone.dart';
 
 /// The community members of [Singleton] without a backend.
 class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
@@ -346,9 +347,10 @@ void main() {
       await pumpCommunity(tester);
 
       for (final title in [
-        'Urgent help',
-        'Call the 988 crisis line',
-        "Call the Parkinson's Foundation Helpline",
+        '988 crisis line',
+        "Parkinson's Foundation Helpline",
+        '1-800-473-4636',
+        'In an emergency, call your local emergency number.',
         'Find a specialist',
         'Events calendar',
         'Daily living guides',
@@ -366,12 +368,17 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       await pumpCommunity(tester);
+      for (final fact in [
+        'Monday to Friday',
+        '9:00 AM to 7:00 PM Eastern Time',
+        'English and Spanish',
+        'Toll-free',
+      ]) {
+        expect(find.text(fact), findsOneWidget);
+      }
       expect(
         find.semantics.byLabel(
-          RegExp(
-            r"^Call the Parkinson's Foundation Helpline, 1-800-473-4636\. "
-            r'Monday to Friday, 9:00 AM to 7:00 PM Eastern Time\. Toll-free, ',
-          ),
+          "Call the Parkinson's Foundation Helpline, 1-800-473-4636",
         ),
         findsOneWidget,
       );
@@ -384,10 +391,7 @@ void main() {
       singleton.isCloudConfigured = false;
       await pumpCommunity(tester);
 
-      expect(
-        find.text("Call the Parkinson's Foundation Helpline"),
-        findsOneWidget,
-      );
+      expect(find.text("Parkinson's Foundation Helpline"), findsOneWidget);
       await tapVisible(tester, find.text('Posts'));
       expect(find.text("Community posts aren't available"), findsOneWidget);
       expect(find.text('Create an account'), findsNothing);
@@ -546,7 +550,7 @@ void main() {
 
     expect(find.text('Write a post'), findsNothing);
     expect(find.text('Draft: Has anyone tried'), findsOneWidget);
-    expect(find.text('Comment · Draft'), findsOneWidget);
+    expect(find.text('Comment, Draft'), findsOneWidget);
     await tapVisible(tester, find.text('Continue editing'));
     expect(find.text('Better words'), findsOneWidget);
     await tapVisible(tester, find.text('Go back to the published version'));
@@ -559,11 +563,11 @@ void main() {
     expect(find.text('Write a post'), findsOneWidget);
     expect(find.textContaining('Draft:'), findsNothing);
 
-    await tapVisible(tester, find.text('Comment · Draft'));
+    await tapVisible(tester, find.text('Comment, Draft'));
     await tester.enterText(find.byType(TextField), '');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Comment · Draft'), findsNothing);
+    expect(find.text('Comment, Draft'), findsNothing);
   });
 
   testWidgets('the composer opens the rules and not the start of the Terms', (
@@ -666,7 +670,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
 
-    await tapVisible(tester, find.text('Comment · Draft'));
+    await tapVisible(tester, find.text('Comment, Draft'));
     expect(find.text('Half a thought'), findsOneWidget);
     await tester.tap(find.text('Post comment'));
     await tester.pumpAndSettle();
@@ -1038,7 +1042,7 @@ void main() {
       ..communityPosts[0]['likes'] = 1
       ..communityPosts[1]['likes'] = 0;
     await pumpCommunity(tester);
-    expect(find.text('Just now · Exercise tips'), findsOneWidget);
+    expect(findFacts(['Just now', 'Exercise tips']), findsOneWidget);
     expect(find.text('1 like'), findsOneWidget);
     expect(find.text('Like'), findsOneWidget);
   });
@@ -1210,7 +1214,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpCommunity(tester);
     for (final (view, first) in [
-      ('Resources', 'Call the 988 crisis line'),
+      ('Resources', 'Phone support'),
       ('Posts', 'Write a post'),
     ]) {
       await tester.tap(find.text(view));

@@ -235,9 +235,9 @@ class _ExerciseResults extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 2),
-          MetadataLine(<String>[
-            counted(practice.sessions, 'session'),
-            counted(practice.repetitions, 'repetition'),
+          FactsLine(<Fact>[
+            (AppIcons.calendar, counted(practice.sessions, 'session')),
+            (AppIcons.repetitions, counted(practice.repetitions, 'repetition')),
           ]),
         ],
       ),
@@ -381,10 +381,10 @@ class _SessionRow extends StatelessWidget {
     final AppColors colors = context.colors;
     final int count = record.completedRepetitions;
     final String when = recordTimeLabel(context, record);
-    final List<String> facts = <String>[
-      counted(count, 'repetition'),
-      if (record.endedEarly) 'Ended early',
-      if (!record.isMeasured) 'Not measured',
+    final List<Fact> facts = <Fact>[
+      (AppIcons.repetitions, counted(count, 'repetition')),
+      if (record.endedEarly) (AppIcons.stop, 'Ended early'),
+      if (!record.isMeasured) (AppIcons.info, 'Not measured'),
     ];
     final String title = record.isSingleExercise
         ? exerciseName(record.steps.first.exerciseId)
@@ -392,7 +392,11 @@ class _SessionRow extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: '$title. $when. ${facts.join('. ')}',
+      label: <String>[
+        title,
+        when,
+        for (final (_, String fact) in facts) fact,
+      ].join('. '),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -411,7 +415,7 @@ class _SessionRow extends StatelessWidget {
                       Text(title, style: text.titleMedium),
                       const SizedBox(height: 2),
                       Text(when, style: text.bodyMedium),
-                      MetadataLine(facts),
+                      FactsLine(facts),
                     ],
                   ),
                 ),

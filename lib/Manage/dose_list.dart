@@ -126,7 +126,13 @@ class _DoseRowState extends State<_DoseRow> {
       widget.isOnCard && dose.isOpen
           ? 'Not recorded yet'
           : doseStatus(context, dose, now),
-      if (showName && dose.isOpen && dose.details.isNotEmpty) dose.details,
+      // Large text leaves the strength to the sheet of a dose that is still to
+      // come.
+      if (showName &&
+          dose.isOpen &&
+          dose.details.isNotEmpty &&
+          !(isLarge && phase == DosePhase.later))
+        dose.details,
     ];
     final timeText = time == null
         ? null
@@ -142,7 +148,7 @@ class _DoseRowState extends State<_DoseRow> {
             trailing: isLarge ? null : timeText,
           )
         : null;
-    final status = MetadataLine(
+    final status = FactsLine.lines(
       facts,
       style: textTheme.bodyMedium?.copyWith(
         color: dose.isTaken ? colors.medication : null,

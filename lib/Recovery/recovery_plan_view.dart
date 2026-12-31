@@ -19,6 +19,7 @@ import 'recovery_data.dart';
 import 'speech.dart';
 import 'suggested_video_card.dart';
 import 'week_panel.dart';
+import '../motion_coach/motion_exercise_facts.dart';
 
 /// The Plan view: one practice to start with, the week so far, and every way to
 /// practice.
@@ -120,10 +121,7 @@ class _SuggestedExercise extends StatelessWidget {
     title: 'Motion Coach',
     intro: isFirst ? motionCoachIntro : null,
     next: exercise.shortTitle,
-    facts: [
-      exercise.postureLabel,
-      '${exercise.recordingRepetitionLabel} repetitions',
-    ],
+    facts: exerciseFacts(exercise),
     doneToday: doneToday,
     isFilled: true,
     main: PracticeAction(

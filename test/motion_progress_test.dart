@@ -14,6 +14,7 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_report_fixtures.dart';
+import 'phone.dart';
 
 const String _reach = 'seated_bilateral_forward_reach';
 
@@ -89,16 +90,16 @@ void main() {
     await pump(tester, history);
 
     expect(find.text('Motion Coach results'), findsOneWidget);
-    expect(find.text('2 sessions'), findsOneWidget);
+    expect(find.text('2 sessions'), findsNWidgets(2));
     expect(find.text('This week'), findsOneWidget);
     expect(find.text('3 sessions'), findsOneWidget);
     expect(find.text('11 repetitions'), findsOneWidget);
     // The exercise that was practiced most is first.
-    expect(find.text('2 sessions · 6 repetitions'), findsOneWidget);
-    expect(find.text('1 session · 5 repetitions'), findsOneWidget);
+    expect(findFacts(['2 sessions', '6 repetitions']), findsOneWidget);
+    expect(findFacts(['1 session', '5 repetitions']), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('2 sessions · 6 repetitions')).dy,
-      lessThan(tester.getTopLeft(find.text('1 session · 5 repetitions')).dy),
+      tester.getTopLeft(findFacts(['2 sessions', '6 repetitions'])).dy,
+      lessThan(tester.getTopLeft(findFacts(['1 session', '5 repetitions'])).dy),
     );
     expect(find.textContaining('/100'), findsNothing);
     expect(find.textContaining('streak'), findsNothing);
@@ -328,9 +329,9 @@ void main() {
     final MotionSessionHistory history = MotionSessionHistory();
     await add(history, 72, count: 1);
     await pump(tester, history);
-    expect(find.text('1 session'), findsNWidgets(2));
-    expect(find.text('1 repetition'), findsNWidgets(2));
-    expect(find.text('1 session · 1 repetition'), findsOneWidget);
+    expect(find.text('1 session'), findsNWidgets(3));
+    expect(find.text('1 repetition'), findsNWidgets(3));
+    expect(findFacts(['1 session', '1 repetition']), findsOneWidget);
   });
 
   testWidgets('writes the day and time of a session', (tester) async {

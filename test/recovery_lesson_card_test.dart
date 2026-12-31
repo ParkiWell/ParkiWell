@@ -43,7 +43,8 @@ void main() {
 
     expect(find.text('Works with Motion Coach'), findsOneWidget);
     expect(find.text('Completed twice'), findsOneWidget);
-    expect(find.text("14 min \u00B7 Parkinson's Foundation"), findsOneWidget);
+    expect(find.text('14 min'), findsOneWidget);
+    expect(find.text("Parkinson's Foundation"), findsOneWidget);
     expect(
       find.bySemanticsLabel(
         "Open Sit 'n' Fit Workout. Movement, 14 minutes. From Parkinson's "
@@ -61,12 +62,5 @@ void main() {
 
     expect(opened, 1);
     expect(find.textContaining('Completed'), findsNothing);
-  });
-
-  testWidgets('a line that is too short for both facts ends between them', (
-    tester,
-  ) async {
-    await pumpCard(tester, width: 320);
-    expect(find.text("14 min\nParkinson's Foundation"), findsOneWidget);
   });
 }

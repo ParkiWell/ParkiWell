@@ -51,10 +51,8 @@ class RecoveryLessonCard extends StatelessWidget {
             color: colors.textSecondary,
             text: session.lengthLabel ?? 'Video',
           ),
-        _Facts([
-          if (!large) ?session.lengthLabel,
-          if (source.isNotEmpty) source,
-        ]),
+        if (source.isNotEmpty)
+          WholeWordText(source, style: textTheme.bodyMedium),
         if (sessionCount > 0)
           _Fact(
             icon: AppIcons.checkCircle,
@@ -103,6 +101,7 @@ class RecoveryLessonCard extends StatelessWidget {
                           videoId: session.videoId,
                           kind: session.kind,
                           width: 128,
+                          length: session.lengthLabel,
                         ),
                         const SizedBox(width: AppSpace.s4),
                         Expanded(child: words),
@@ -114,34 +113,6 @@ class RecoveryLessonCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The length and the source on one line, or below each other where the line is
-/// too short for both.
-class _Facts extends StatelessWidget {
-  final List<String> facts;
-
-  const _Facts(this.facts);
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final style = Theme.of(context).textTheme.bodyMedium;
-      final line = facts.join(' · ');
-      final width = TextPainter.computeMaxIntrinsicWidth(
-        text: TextSpan(
-          text: line,
-          style: DefaultTextStyle.of(context).style.merge(style),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      );
-      return WholeWordText(
-        width <= box.maxWidth ? line : facts.join('\n'),
-        style: style,
-      );
-    },
-  );
 }
 
 /// A short fact with a glyph. The glyph stays on the first line when the

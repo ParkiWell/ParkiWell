@@ -15,6 +15,7 @@ import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_exercise_instructions.dart';
 import 'motion_routine_save.dart';
+import 'motion_exercise_facts.dart';
 
 /// An exercise without the camera: the demonstration to follow, and a button
 /// that adds it to the practice history.
@@ -102,28 +103,22 @@ class _MotionManualPageState extends State<MotionManualPage> {
                 ),
               ),
             ),
-            if (exercise.viewNote case final String note) ...<Widget>[
-              const SizedBox(height: AppSpace.s2),
-              Text(note, style: text.bodyMedium),
-            ],
             const SizedBox(height: AppSpace.s4),
-            MetadataLine(exercise.facts, style: text.bodyLarge),
-            const SizedBox(height: AppSpace.s4),
-            MotionExerciseText(exercise: exercise),
-            MotionListenButton(exercise: exercise),
-            const SizedBox(height: AppSpace.s3),
-            Text(
-              "Follow along at your own pace. Repetitions won't be counted. "
-              'When you finish, mark the exercise as complete to add it to '
-              'your practice history.',
+            FactsLine(
+              exerciseFacts(exercise, showsView: true),
               style: text.bodyLarge,
             ),
-            const SizedBox(height: AppSpace.s3),
+            const SizedBox(height: AppSpace.s6),
+            MotionExerciseSteps(exercise: exercise),
+            const SizedBox(height: AppSpace.s1),
+            MotionListenButton(exercise: exercise),
+            const SizedBox(height: AppSpace.s6),
+            MotionSafetyNotes(exercise: exercise),
+            const SizedBox(height: AppSpace.s6),
+            const MotionPartHeading('When you finish'),
             Text(
-              exercise.posture == MotionExercisePosture.standing
-                  ? 'Keep a hand near something stable, and ask someone to '
-                        'stay close if you feel unsteady. $motionStopAdvice'
-                  : motionStopAdvice,
+              'Mark the exercise as complete to add it to your practice '
+              "history. Repetitions won't be counted.",
               style: text.bodyLarge,
             ),
           ],

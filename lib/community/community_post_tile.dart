@@ -50,9 +50,10 @@ class CommunityPostTile extends StatelessWidget {
                       post.authorName,
                       suffix: feed.isOwn(post) ? '(you)' : null,
                     ),
-                    MetadataLine([
-                      formatPostTime(post.createdAt),
-                      if (topic != null && topic.isNotEmpty) topicLabel(topic),
+                    FactsLine([
+                      (null, formatPostTime(post.createdAt)),
+                      if (topic != null && topic.isNotEmpty)
+                        (AppIcons.topic, topicLabel(topic)),
                     ], style: textTheme.bodySmall),
                   ],
                 ),
@@ -241,7 +242,7 @@ class _PostAction extends StatelessWidget {
             const SizedBox(width: 8),
             Flexible(
               child: WholeWordText(
-                [label, ?note].join(' · '),
+                [label, ?note].join(', '),
                 style: isQuiet
                     ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: context.colors.textSecondary,

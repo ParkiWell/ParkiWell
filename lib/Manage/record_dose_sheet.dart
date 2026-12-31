@@ -17,9 +17,11 @@ import '../widgets/choice_tile.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/page_scroll.dart' show bringIntoView;
+import '../widgets/segmented_tabs.dart';
 import '../widgets/sheet_frame.dart';
 import '../widgets/time_wheel.dart' show roundedTime;
 import '../widgets/when_field.dart';
+import 'dose_mark.dart';
 import 'medication_day.dart';
 import 'record_doses.dart';
 import 'record_filter.dart';
@@ -381,57 +383,42 @@ class _RecordDoseState extends State<_RecordDose> {
                   FilterField(
                     label: 'Medication',
                     value: _entry.name,
+                    detail: _entry.details.isEmpty ? null : _entry.details,
                     onTap: _chooseMedication,
                   )
-                else
+                else ...[
                   WholeWordText(_entry.name, style: textTheme.titleMedium),
-                if (_entry.details.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s1),
-                    child: Text(_entry.details, style: textTheme.bodyMedium),
-                  ),
-                const SizedBox(height: AppSpace.s4),
-                ChoiceGrid(
-                  columns: 2,
-                  minCellWidth: 110,
-                  children: [
-                    for (final (label, mark) in const [
-                      ('Taken', DoseMark.taken),
-                      ('Skipped', DoseMark.skipped),
-                    ])
-                      ChoiceTile(
-                        label: label,
-                        selected: _mark == mark,
-                        onTap: () => _change(() {
-                          _mark = mark;
-                          // Only a scheduled dose can be skipped.
-                          if (!_isTaken && _dose == null) _suggestDose();
-                        }),
-                      ),
-                  ],
+                  if (_entry.details.isNotEmpty)
+                    WholeWordText(_entry.details, style: textTheme.bodyMedium),
+                ],
+                gap,
+                DayField(
+                  value: _day,
+                  readClock: widget.readClock,
+                  onChanged: (day) => setState(() {
+                    _day = DateUtils.dateOnly(day);
+                    _suggestDose();
+                  }),
                 ),
                 gap,
-                LabeledField(
-                  label: 'Day',
-                  isGroup: true,
-                  child: DayField(
-                    value: _day,
-                    readClock: widget.readClock,
-                    onChanged: (day) => setState(() {
-                      _day = DateUtils.dateOnly(day);
-                      _suggestDose();
-                    }),
-                  ),
+                // It stands above the doses, because one of its answers changes how
+                // many there are.
+                SegmentedTabs(
+                  labels: const ['Taken', 'Skipped'],
+                  index: _isTaken ? 0 : 1,
+                  isAnswer: true,
+                  onChanged: (index) => _change(() {
+                    _mark = index == 0 ? DoseMark.taken : DoseMark.skipped;
+                    // Only a scheduled dose can be skipped.
+                    if (!_isTaken && _dose == null) _suggestDose();
+                  }),
                 ),
-                if (recorded.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s4),
-                  _Recorded(recorded, now: _now),
-                ],
-                if (open.isNotEmpty) ...[
+                if (open.isNotEmpty || recorded.isNotEmpty) ...[
                   gap,
-                  _buildDoses(context, open),
-                ] else if (!_isTaken) ...[
-                  const SizedBox(height: AppSpace.s4),
+                  _buildDoses(context, open: open, recorded: recorded),
+                ],
+                if (open.isEmpty && !_isTaken) ...[
+                  gap,
                   Semantics(
                     key: _reasonKey,
                     liveRegion: true,
@@ -464,32 +451,64 @@ class _RecordDoseState extends State<_RecordDose> {
     );
   }
 
-  // Short rows keep the time below them in view.
-  Widget _buildDoses(BuildContext context, List<PlannedDose> open) =>
-      LabeledField(
-        label: 'Which scheduled dose is this for?',
-        isGroup: true,
-        child: ChoiceGrid(
-          columns: 3,
-          minCellWidth: 100,
-          widensLast: _isTaken,
-          children: [
-            for (final dose in [...open, if (_isTaken) null])
-              ChoiceTile(
-                label: switch (dose) {
-                  null => unscheduledDose,
-                  PlannedDose(:final slot?) => clockTime(context, slot),
-                  _ => scheduledLabel(context, null, _now, day: _day),
-                },
-                selected: dose?.key == _dose?.key,
-                onTap: () => _change(() {
-                  _dose = dose;
-                  _resetTime();
-                }),
-              ),
-          ],
+  /// The day in the order of its times. What it already has stands between the
+  /// doses to choose from, so nobody records a dose twice without having seen it.
+  Widget _buildDoses(
+    BuildContext context, {
+    required List<PlannedDose> open,
+    required List<PlannedDose> recorded,
+  }) {
+    DateTime momentOf(PlannedDose dose) =>
+        dose.slot ?? dose.record?.takenAt ?? DateTime(9999);
+    final doses = [...recorded, ...open]
+      ..sort((a, b) => momentOf(a).compareTo(momentOf(b)));
+    final canChoose = open.isNotEmpty || _isTaken;
+    return LabeledField(
+      label: canChoose ? 'Which dose is this?' : 'Already recorded',
+      isGroup: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(
+            color: context.colors.border,
+            width: AppEdge.control,
+          ),
         ),
-      );
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final dose in doses)
+                _DayDose(
+                  name: switch (dose) {
+                    PlannedDose(:final slot?) => clockTime(context, slot),
+                    PlannedDose(isUnscheduled: true) => unscheduledDose,
+                    _ => scheduledLabel(context, null, _now, day: _day),
+                  },
+                  state: doseStatus(context, dose, _now),
+                  phase: dose.isOpen ? null : dose.phaseAt(_now),
+                  isSelected: dose.isOpen && dose.key == _dose?.key,
+                  onTap: () => _chooseDose(dose),
+                ),
+              if (_isTaken)
+                _DayDose(
+                  name: unscheduledDose,
+                  isSelected: _dose == null,
+                  onTap: () => _chooseDose(null),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _chooseDose(PlannedDose? dose) => _change(() {
+    _dose = dose;
+    _resetTime();
+  });
 
   Widget _buildTime(BuildContext context) {
     final planned = _pastSlot;
@@ -522,35 +541,110 @@ class _RecordDoseState extends State<_RecordDose> {
   }
 }
 
-/// What the day already has, so that nobody records a dose twice without having
-/// seen it.
-class _Recorded extends StatelessWidget {
-  const _Recorded(this.doses, {required this.now});
+/// One dose of the day: its time, and what is known about it in a column of its
+/// own. An open dose can be chosen. A recorded one shows its mark and takes no
+/// tap.
+class _DayDose extends StatelessWidget {
+  const _DayDose({
+    required this.name,
+    required this.isSelected,
+    required this.onTap,
+    this.state,
+    this.phase,
+  });
 
-  final List<PlannedDose> doses;
-  final DateTime now;
+  final String name;
+  final String? state;
+
+  /// What was recorded. Null for a dose to choose.
+  final DosePhase? phase;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final phase = this.phase;
+    final canChoose = phase == null;
+    final ink = ChoiceSurface.foregroundOf(context, isSelected: isSelected);
+    final row = Container(
+      constraints: BoxConstraints(
+        minHeight: canChoose ? AppSpace.target : AppSpace.s12 - AppSpace.s2,
+      ),
+      color: isSelected ? colors.primaryTint : null,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s3,
+        vertical: AppSpace.s2,
+      ),
+      child: Row(
         children: [
-          Text('Already recorded', style: textTheme.titleSmall),
-          for (final dose in doses)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpace.hair),
-              child: MetadataLine([
-                if (dose.slot case final slot?)
-                  '${clockTime(context, slot)} dose'
-                else if (dose.isUnscheduled)
-                  unscheduledDose,
-                recordLabel(context, dose.record!, now),
-              ]),
+          SizedBox(
+            width: DosePhaseMark.extentOf(context),
+            child: phase == null
+                ? ChoiceMark(isSelected: isSelected)
+                : DosePhaseMark(phase),
+          ),
+          const SizedBox(width: AppSpace.s3),
+          Expanded(
+            child: Flex(
+              direction: usesLargeText(context)
+                  ? Axis.vertical
+                  : Axis.horizontal,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: usesLargeText(context)
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  fit: usesLargeText(context) ? FlexFit.loose : FlexFit.tight,
+                  child: WholeWordText(
+                    name,
+                    style: canChoose
+                        ? textTheme.titleSmall?.copyWith(
+                            color: ink,
+                            fontWeight: isSelected ? FontWeight.w700 : null,
+                          )
+                        : textTheme.bodyMedium,
+                  ),
+                ),
+                if (state case final state?)
+                  WholeWordText(
+                    state,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: phase == DosePhase.taken
+                          ? colors.medication
+                          : isSelected
+                          ? ink
+                          : null,
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
+    final label = [name, ?state].join(', ');
+    return canChoose
+        ? Semantics(
+            container: true,
+            button: true,
+            checked: isSelected,
+            inMutuallyExclusiveGroup: true,
+            label: label,
+            onTap: onTap,
+            excludeSemantics: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(onTap: onTap, child: row),
+            ),
+          )
+        : Semantics(
+            container: true,
+            label: label,
+            excludeSemantics: true,
+            child: row,
+          );
   }
 }

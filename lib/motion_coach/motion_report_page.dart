@@ -433,9 +433,9 @@ class _Summary extends StatelessWidget {
         const SizedBox(height: AppSpace.s1),
         WholeWordText(exercise, style: text.titleLarge),
         const SizedBox(height: AppSpace.s1),
-        MetadataLine(<String>[
-          recordTimeLabel(context, record),
-          if (seconds != null) _duration(seconds.round()),
+        FactsLine(<Fact>[
+          (AppIcons.calendar, recordTimeLabel(context, record)),
+          if (seconds != null) (AppIcons.clock, _duration(seconds.round())),
         ]),
       ],
     );
@@ -464,7 +464,7 @@ class _Earlier extends StatelessWidget {
                       counted(session.repetitions, 'repetition'),
                       if (session.rangePercent case final int percent)
                         "$percent% of the guide's range",
-                    ].join(usesLargeText(context) ? '\n' : ' · '),
+                    ].join('\n'),
                     onTap: () => onOpen(session.record),
                   ),
               ],

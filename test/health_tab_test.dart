@@ -633,7 +633,7 @@ void main() {
     handle.dispose();
 
     await tapAndSettle(tester, find.text('Record a dose'));
-    expect(find.text('Which scheduled dose is this for?'), findsOneWidget);
+    expect(find.text('Which dose is this?'), findsOneWidget);
     await tapAndSettle(tester, find.text('Mark as taken').last);
     expect(store.medicationEvents.single['status'], 'taken');
     // The card confirms the answer before the list has it.

@@ -210,7 +210,7 @@ class _DoseSheetState extends State<_DoseSheet> {
               if (_dose.phaseAt(widget.now) == DosePhase.later)
                 Text(_aheadOfTime(context), style: textTheme.bodyLarge)
               else
-                MetadataLine(_facts(context), style: textTheme.bodyLarge),
+                FactsLine.lines(_facts(context), style: textTheme.bodyLarge),
               if (_isGroup) ...[
                 const SizedBox(height: AppSpace.s3),
                 for (final dose in widget.doses)

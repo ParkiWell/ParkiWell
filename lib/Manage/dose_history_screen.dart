@@ -534,18 +534,12 @@ class DoseHistoryRow extends StatelessWidget {
     final now = DateTime.now();
     final slot = dose.slot;
     final day = dose.day;
-    // A skipped dose has no time of its own, so its scheduled one stands beside
-    // the word.
-    final isSkippedSlot = slot != null && dose.isSkipped;
-    final scheduled = slot != null && !isSkippedSlot
+    final scheduled = slot != null
         ? 'Scheduled for ${clockTime(context, slot)}'
         : dose.isUnscheduled
         ? unscheduledDose
         : null;
-    final status = [
-      if (isSkippedSlot) '${clockTime(context, slot)} dose',
-      doseStatus(context, dose, now),
-    ];
+    final status = doseStatus(context, dose, now);
 
     return Semantics(
       button: true,
@@ -553,7 +547,7 @@ class DoseHistoryRow extends StatelessWidget {
         if (showsName) dose.name,
         if (day != null) shortDayLabel(day, now),
         ?scheduled,
-        ...status,
+        status,
       ].join(', '),
       hint: 'Opens the options for this dose',
       onTap: onOpen,
@@ -584,7 +578,7 @@ class DoseHistoryRow extends StatelessWidget {
                             color: showsName ? null : colors.textPrimary,
                           ),
                         ),
-                      MetadataLine(
+                      WholeWordText(
                         status,
                         style: textTheme.bodyMedium?.copyWith(
                           color: dose.isTaken ? colors.medication : null,

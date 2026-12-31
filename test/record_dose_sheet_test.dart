@@ -11,7 +11,7 @@ import 'package:parkiwell/services/today_plan.dart' show DoseDay;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart' show AppSpace;
 import 'package:parkiwell/utils/date_words.dart';
-import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/segmented_tabs.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,9 +87,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder choice(String label) => find.widgetWithText(ChoiceTile, label);
-  bool isChosen(WidgetTester tester, String label) =>
-      tester.widget<ChoiceTile>(choice(label)).selected;
+  /// An answer in one of the pills, or a dose of the day.
+  Finder choice(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          (widget.properties.inMutuallyExclusiveGroup ?? false),
+    ),
+    matching: find.text(label),
+  );
+  bool isChosen(WidgetTester tester, String label) => tester
+      .widgetList<Semantics>(
+        find.ancestor(of: choice(label), matching: find.byType(Semantics)),
+      )
+      .firstWhere(
+        (widget) => widget.properties.inMutuallyExclusiveGroup ?? false,
+      )
+      .properties
+      .checked!;
 
   testWidgets('the dose whose time passed last is suggested at its time', (
     tester,
@@ -130,17 +145,16 @@ void main() {
       addRecord('a', 'Levodopa', ago(1, 0, 10));
       await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
       await openSheet(tester);
-      expect(find.text('Already recorded'), findsOneWidget);
-      expect(
-        find.text('12:00\u00A0AM dose · Taken at 12:00\u00A0AM'),
-        findsOneWidget,
-      );
+      // The list of today behind the sheet says the same.
+      expect(find.text('Taken at 12:00\u00A0AM'), findsNWidgets(2));
       expect(choice('12:00\u00A0AM'), findsNothing);
       expect(choice('12:10\u00A0AM'), findsWidgets);
 
       await tester.tap(choice('Yesterday'));
       await tester.pumpAndSettle();
-      expect(find.text('12:00\u00A0AM dose · Skipped'), findsNWidgets(2));
+      // Midnight was skipped, and ten minutes later one was taken.
+      expect(choice('12:00\u00A0AM'), findsNothing);
+      expect(find.text('12:00\u00A0AM'), findsWidgets);
       expect(find.textContaining('adds a separate record'), findsOneWidget);
       await tester.tap(choice('Skipped'));
       await tester.pumpAndSettle();
@@ -371,13 +385,16 @@ void main() {
         await tapAndSettle(tester, find.text('Open'));
         await tester.ensureVisible(choice('Yesterday'));
         await tester.pumpAndSettle();
-        const above = ['Taken', 'Skipped', 'Today', 'Yesterday'];
+        const above = ['Today', 'Yesterday', 'Taken', 'Skipped'];
         List<double> places() => [
           for (final label in above) tester.getTopLeft(choice(label)).dy,
         ];
         final before = places();
         for (final label in ['Skipped', 'Yesterday', 'Today', 'Taken']) {
-          tester.widget<ChoiceTile>(choice(label)).onTap();
+          final pill = tester
+              .widgetList<SegmentedTabs>(find.byType(SegmentedTabs))
+              .firstWhere((pill) => pill.labels.contains(label));
+          pill.onChanged(pill.labels.indexOf(label));
           await tester.pumpAndSettle();
           expect(places(), before, reason: 'after "$label"');
         }
@@ -406,7 +423,6 @@ void main() {
     await pump(tester, const MedicationDetailScreen(scheduleId: 'a'));
     await openSheet(tester);
     expect(isChosen(tester, 'Today'), isTrue);
-    expect(find.text('Already recorded'), findsOneWidget);
     expect(find.textContaining('adds a separate record'), findsOneWidget);
     await tapAndSettle(tester, find.text('Mark as taken').last);
     expect(find.text('Is this a separate dose?'), findsOneWidget);
@@ -466,7 +482,8 @@ void main() {
     expect(find.text('Taken at 12:00\u00A0AM'), findsOneWidget);
     await tester.tap(find.byTooltip('Later day'));
     await tester.pumpAndSettle();
-    expect(find.text('12:00\u00A0AM dose · Skipped'), findsOneWidget);
+    expect(find.text('Scheduled for 12:00\u00A0AM'), findsOneWidget);
+    expect(find.text('Skipped'), findsOneWidget);
     await tester.tap(find.byTooltip('Earlier day'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Earlier day'));

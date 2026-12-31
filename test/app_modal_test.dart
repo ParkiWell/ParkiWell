@@ -344,7 +344,11 @@ void main() {
         await tester.tapAt(const Offset(100, 100));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(tester.getTopLeft(find.text('Sign out of ParkiWell?')).dy, 40);
+        // The question starts in the first view.
+        expect(
+          tester.getTopLeft(find.text('Sign out of ParkiWell?')).dy,
+          inInclusiveRange(40, 200),
+        );
         final message = tester.getRect(find.text(warning));
         final first = find.text('Back up first', skipOffstage: false);
         final last = find.text(

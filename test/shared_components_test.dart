@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/confirm_delete.dart';
 import 'package:parkiwell/settings/settings_widgets.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
+import 'package:parkiwell/theme/app_icons.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/adaptive_layout.dart';
 import 'package:parkiwell/widgets/app_feedback.dart';
@@ -128,13 +129,17 @@ void main() {
             actionLabel: 'Browse sessions',
             onAction: () {},
           ),
-          const MetadataLine(['3 to 5 repetitions', 'Seated']),
+          const FactsLine([
+            (AppIcons.repetitions, '3 to 5 repetitions'),
+            (AppIcons.seated, 'Seated'),
+          ]),
         ],
       ),
       textScale: 3.1,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('3 to 5 repetitions\nSeated'), findsOneWidget);
+    expect(find.text('3 to 5 repetitions'), findsOneWidget);
+    expect(find.text('Seated'), findsOneWidget);
   });
 
   testWidgets('keyboard focus draws a ring around the button', (tester) async {

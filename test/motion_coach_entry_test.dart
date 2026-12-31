@@ -67,6 +67,9 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      // The section tabs of Practice cover the start of the page.
+      await tester.ensureVisible(find.text('Motion Coach'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Motion Coach'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

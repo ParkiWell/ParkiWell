@@ -308,7 +308,7 @@ class _RepetitionRowState extends State<_RepetitionRow> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    MetadataLine(_numbers),
+                    FactsLine.lines(_numbers),
                     if (widget.onShow case final VoidCallback onShow)
                       TextActionButton(
                         text: 'Watch this repetition',

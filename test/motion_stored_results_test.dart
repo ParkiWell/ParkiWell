@@ -14,6 +14,7 @@ import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'phone.dart';
 
 List<Object?> _fixture() =>
     jsonDecode(
@@ -143,7 +144,7 @@ void main() {
       '4.9 seconds',
       '5.3 seconds',
       "Your pace was similar to the guide's.",
-      "4 repetitions · 86% of the guide's range",
+      "4 repetitions\n86% of the guide's range",
       "Your elbow position was similar to the guide's, and your upper body did "
           'not lean noticeably to either side.',
       '55/100',
@@ -219,13 +220,13 @@ void main() {
     for (final String text in const <String>[
       '4 repetitions completed',
       '1 of 3 exercises fully completed. You stopped during forward reaches.',
-      'Completed · 3 repetitions',
-      '1 of 3 repetitions · Not measured',
       'Not started',
       'If it feels comfortable, try making each movement a little larger.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
+    expect(findFacts(['Completed', '3 repetitions']), findsOneWidget);
+    expect(findFacts(['1 of 3 repetitions', 'Not measured']), findsOneWidget);
     expect(
       find.textContaining('Your left and right sides moved about the same'),
       findsOneWidget,

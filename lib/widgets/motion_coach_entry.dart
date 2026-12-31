@@ -7,6 +7,7 @@ import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_exercise_page.dart';
 import '../services/practice_suggestion.dart' show CoachPractice;
 import 'practice_card.dart';
+import '../motion_coach/motion_exercise_facts.dart';
 
 /// Opens the Motion Coach home, where the device supports it. The control that
 /// calls it gives the haptic.
@@ -57,7 +58,7 @@ class MotionCoachCard extends StatelessWidget {
       title: 'Motion Coach',
       intro: next == null ? motionCoachIntro : null,
       next: next?.shortTitle,
-      facts: next?.facts ?? const [],
+      facts: next == null ? const [] : exerciseFacts(next),
       doneToday: practice.doneToday,
       progress: progress,
       isFilled: isFilled,

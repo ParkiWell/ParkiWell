@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/accessibility_scope.dart';
+import 'package:parkiwell/widgets/adaptive_layout.dart';
 
 /// The largest text size of a phone.
 const double largestText = 3.12;
@@ -116,3 +118,11 @@ Future<void> passTime(WidgetTester tester, Duration time) async {
     await tester.pump(const Duration(milliseconds: 16));
   }
 }
+
+/// Finds the line of a row that holds exactly these [facts].
+Finder findFacts(List<String> facts) => find.byWidgetPredicate(
+  (widget) =>
+      widget is FactsLine &&
+      listEquals([for (final (_, text) in widget.facts) text], facts),
+  description: 'facts "${facts.join('", "')}"',
+);
