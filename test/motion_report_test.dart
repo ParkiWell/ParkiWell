@@ -313,7 +313,9 @@ void main() {
       // The percentage is among the details, because a camera is not that exact.
       expect(find.text("$range% of the guide's"), findsNothing);
       expect(
-        find.text('The guide is a video demonstration of this exercise.'),
+        find.text(
+          'The guide was measured from a video demonstration of this exercise.',
+        ),
         findsOneWidget,
       );
       expect(
