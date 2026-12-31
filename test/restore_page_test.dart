@@ -286,7 +286,7 @@ void main() {
 
     expect(lines(const RestoreCount(added: 1)), ['1 new']);
     expect(lines(const RestoreCount(added: 0, alreadyHere: 9)), [
-      'None new',
+      '0 new',
       '9 already on this device',
     ]);
     expect(

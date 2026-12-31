@@ -759,6 +759,66 @@ void main() {
       );
     });
 
+    test('says how to be seen as this one does', () {
+      String limits(String exerciseId, String stored) {
+        final Map<String, Object?> json = _report(
+          _sessions['too small']!.$1,
+          _sessions['too small']!.$2,
+        ).toJson()
+          ..['exercise_id'] = exerciseId
+          ..['sections'] = <Object?>[
+            <String, Object?>{
+              'kind': 'limits',
+              'title': "What the camera couldn't measure",
+              'text': stored,
+              'evidence': <String, Object?>{},
+            },
+          ];
+        return SessionReport.fromJson(json).sections.single.text;
+      }
+
+      expect(
+        limits(
+          armRaise,
+          'Motion Coach lost track of you, which can happen when someone else '
+          "is in view. Make sure you're the only person the camera can see.",
+        ),
+        'Motion Coach lost track of you, which can happen when someone else '
+        'is in view. If someone is helping you, ask them to stand beside you. '
+        'Otherwise, try to be the only person the camera can see.',
+      );
+      expect(
+        limits(
+          armRaise,
+          'If you were doing arm raises, watch the demonstration again and '
+          'check that your whole body is in view before you start.',
+        ),
+        'If you were doing arm raises, make sure your whole body is in view '
+        'before you start. You can also watch the demonstration again.',
+      );
+      expect(
+        limits(armRaise, 'Treat these results as approximate.'),
+        'These results are approximate.',
+      );
+      // The phone is near the floor for the feet only.
+      const String chestHeight =
+          'Keep your hips, knees, and feet in view the whole time. It may help '
+          'to move the phone farther away, set it at about chest height, and '
+          'have light in front of you.';
+      expect(limits('seated_knee_extension', chestHeight), chestHeight);
+      for (final String id in <String>[
+        'seated_heel_raise',
+        'seated_toe_lift'
+      ]) {
+        expect(
+          limits(id, chestHeight),
+          'Keep your knees and both feet in view the whole time. It may help '
+          'to keep the phone low, near the floor, and to have light in front '
+          'of you.',
+        );
+      }
+    });
+
     test('keeps what was measured apart from what to try', () {
       ReportFocus read(String suggestion) => ReportFocus.fromJson(
             <String, Object?>{
@@ -792,6 +852,12 @@ void main() {
       expect(
         presentSummaryText(
           'If comfortable, try a slightly larger range of motion.',
+        ),
+        focusTexts['range'],
+      );
+      expect(
+        presentSummaryText(
+          'If it feels comfortable, try moving a little farther.',
         ),
         focusTexts['range'],
       );

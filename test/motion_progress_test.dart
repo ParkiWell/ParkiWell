@@ -234,7 +234,7 @@ void main() {
         expect(find.text(measure.text), findsOneWidget);
       }
     }
-    expect(find.textContaining("Videos aren't kept"), findsOneWidget);
+    expect(find.textContaining("Videos aren't saved"), findsOneWidget);
 
     await tester.tap(find.text('Delete this result'));
     await tester.pumpAndSettle();

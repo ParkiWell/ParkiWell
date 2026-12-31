@@ -214,8 +214,9 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       context,
       title: 'Export a CSV file?',
       message:
-          'The file lists the records of this summary for a spreadsheet app. '
-          "It isn't a backup, so ParkiWell can't restore your records from it.",
+          'The file has the records in this summary, ready to open in a '
+          "spreadsheet app. It isn't a backup, so ParkiWell can't restore your "
+          'records from it.',
       primary: const DialogChoice('Save CSV', true),
       others: const [DialogChoice('Share CSV', false)],
     );

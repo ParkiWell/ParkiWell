@@ -386,6 +386,51 @@ void main() {
       expect(find.text('Tremor severity'), findsOneWidget);
     });
 
+    testWidgets('the comparison and its caution have one size and fit a small '
+        'phone', (tester) async {
+      const comparison =
+          'Tremor had an average severity of 2.9 in the 4 hours after a dose '
+          'you recorded as taken and 1.8 at other times on days with a dose '
+          'you recorded as taken. On this scale, 1 is very mild and 5 is very '
+          'severe.';
+      const caution = "This comparison doesn't show what causes a symptom.";
+      const sample =
+          'Based on 12 entries on 9 days and 14 entries on 11 days, '
+          'November 24 to December 30, 2026.';
+      for (final textScale in [1.0, 3.12]) {
+        await pumpScreen(
+          tester,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: SymptomTrendCard(
+                key: UniqueKey(),
+                entries: symptomsOf([
+                  ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+                ]),
+                now: now,
+                comparison: comparison,
+                sample: sample,
+              ),
+            ),
+          ),
+          size: const Size(320, 568),
+          textScale: textScale,
+        );
+        expect(tester.takeException(), isNull);
+        double top(String text) => tester.getTopLeft(find.text(text)).dy;
+        double? sizeOf(String text) =>
+            tester.widget<Text>(find.text(text)).style?.fontSize;
+        expect(top(comparison), lessThan(top(caution)));
+        expect(top(caution), lessThan(top(sample)));
+        expect(sizeOf(caution), sizeOf(comparison));
+        for (final text in [comparison, caution, sample]) {
+          final box = tester.getRect(find.text(text));
+          expect(box.left, greaterThanOrEqualTo(0));
+          expect(box.right, lessThanOrEqualTo(320));
+        }
+      }
+    });
+
     testWidgets('an empty period leads to the latest entry', (tester) async {
       await pumpCard(tester, [
         ['09:00, 20 November 2026', 'Tremor', 'Mild'],

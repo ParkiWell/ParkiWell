@@ -80,8 +80,8 @@ void main() {
     expect(covered.$2, contains('light'));
     // Just below the picture, within the tolerance of the framing check.
     final (String text, String? help) = wordsFor(1.03);
-    expect(text, 'Move farther from the phone to show your hands');
-    expect(help, 'You can also move the phone farther away.');
+    expect(text, 'Move the phone farther away to show your hands');
+    expect(help, 'Place it about 8 feet (2.5 meters) away.');
   });
 
   test('someone who bends their elbows does not need their feet', () async {
@@ -125,7 +125,7 @@ void main() {
     }
     expect(
       framingMessage(controller, seatedElbowFlexionExercise).text,
-      'Move farther from the phone to show your hands',
+      'Move the phone farther away to show your hands',
     );
   });
 
@@ -137,7 +137,7 @@ void main() {
       wordsFor(0.4, people: 2).$2!,
       'Use a well-lit room, and keep the phone steady.',
       'You can also tilt the phone down slightly.',
-      'You can also move the phone farther away.',
+      'Place it about 8 feet (2.5 meters) away.',
     ];
     for (final Size size in const <Size>[
       Size(402, 874),

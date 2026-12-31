@@ -135,7 +135,7 @@ void main() {
     for (final String text in const <String>[
       '4 repetitions completed',
       'In this session, your range of motion was smaller than in your last 2 '
-          'sessions of arm raises.',
+          'sessions of arm raises. That can vary from day to day.',
       "56% of the guide's",
       "Your arm raises covered about half of the guide's range. You don't need "
           "to match the guide's full range.",
@@ -205,7 +205,7 @@ void main() {
       'Completed · 3 repetitions',
       '1 of 3 repetitions · Not measured',
       'Not started',
-      'If it feels comfortable, try moving a little farther.',
+      'If it feels comfortable, try making each movement a little larger.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }

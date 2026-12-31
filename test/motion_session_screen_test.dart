@@ -175,7 +175,7 @@ void main() {
       body.wait(25, wellFramed: false);
       await tester.pump();
       expect(
-        headline('Move farther from the phone to show your hips'),
+        headline('Move the phone farther away to show your hips'),
         findsOneWidget,
       );
       expect(find.byType(MotionCountdownNumber), findsNothing);
@@ -207,7 +207,7 @@ void main() {
       await tester.tap(find.text('Start'));
       await tester.pump();
       expect(find.text(SessionLines.startsWhenPlaced), findsOneWidget);
-      expect(find.text('Wait'), findsOneWidget);
+      expect(find.text('Not yet'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
       expect(driver.startCalls, 0, reason: 'nobody is in view yet');
 
@@ -225,13 +225,13 @@ void main() {
       expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
     });
 
-    testWidgets('Wait takes back a start', (tester) async {
+    testWidgets('Not yet takes back a start', (tester) async {
       await open(tester);
       body.settle();
       await tester.pump();
       await tester.tap(find.text('Start'));
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.text('Wait'));
+      await tester.tap(find.text('Not yet'));
       await tester.pump();
       expect(headline('Raise one hand to start'), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
@@ -289,7 +289,7 @@ void main() {
       body.settle();
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.text('Wait'));
+      await tester.tap(find.text('Not yet'));
       await tester.pump();
       for (int second = 0; second < 15; second += 1) {
         await tester.pump(const Duration(seconds: 1));
@@ -704,11 +704,10 @@ void main() {
       expect(find.text('Session paused'), findsOneWidget);
       expect(find.text('Saved on this device.'), findsOneWidget);
       expect(find.text('Recording is paused.'), findsOneWidget);
-      // What stays comes before what goes.
       expect(
         find.text(
-          'Your repetition is kept. After 2 minutes, the camera turns off and '
-          'this video is deleted.',
+          'After 2 minutes, the camera turns off and this video is deleted. '
+          'Your repetition still counts.',
         ),
         findsOneWidget,
       );
@@ -1057,7 +1056,9 @@ void main() {
       expect(driver.disposeCalls, 1);
       expect(find.text('The camera turned off.'), findsOneWidget);
       expect(
-        find.textContaining('Your video was deleted. Your repetition is kept.'),
+        find.textContaining(
+          'Your video was deleted. Your repetition still counts.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Saved on this device.'), findsOneWidget);
@@ -1087,7 +1088,7 @@ void main() {
         expect(find.byType(MotionCountdownNumber), findsOneWidget);
       }
       // Someone who takes the sign back gets the whole two minutes again.
-      await tester.tap(find.text('Wait'));
+      await tester.tap(find.text('Not yet'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 118));
       expect(driver.disposeCalls, 0);
@@ -1156,6 +1157,39 @@ void main() {
                 .left -
             tester.getRect(find.byTooltip('Pause session')).right;
         expect(gap, greaterThanOrEqualTo(24), reason: '$size');
+      }
+    });
+
+    testWidgets('the way to put off an automatic start fits every phone', (
+      tester,
+    ) async {
+      await loadAppFont();
+      final MotionCoachPreferences preferences = MotionCoachPreferences();
+      await preferences.setStartsAutomatically(true);
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.view.devicePixelRatio = 1;
+      for (final Size size in const <Size>[
+        Size(320, 568),
+        Size(402, 874),
+        Size(874, 402),
+      ]) {
+        for (final double scale in const <double>[1, 3.1]) {
+          final String reason = '$size at $scale';
+          tester.view.physicalSize = size;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pumpWidget(const SizedBox());
+          await open(tester, preferences: preferences);
+          body.settle();
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 2));
+          expect(
+            find.text('Not yet').hitTestable(),
+            findsOneWidget,
+            reason: reason,
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+        }
       }
     });
 
@@ -1460,7 +1494,7 @@ void main() {
         ..raise()
         ..wait(60, wellFramed: false);
       await tester.pump();
-      const String help = 'Move farther from the phone to show your hips';
+      const String help = 'Move the phone farther away to show your hips';
       expect(headline(help), findsOneWidget);
       expect(find.text('Counting is paused.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
@@ -1480,10 +1514,12 @@ void main() {
       await startByHand(tester, body);
       body.wait(2600);
       await tester.pump();
-      expect(headline('This exercise will end soon'), findsNothing);
+      const String notice =
+          "This exercise will end soon. Move again if you'd like to continue";
+      expect(headline(notice), findsNothing);
       body.wait(200);
       await tester.pump();
-      expect(headline('This exercise will end soon'), findsOneWidget);
+      expect(headline(notice), findsOneWidget);
       expect(speaker.spoken, isEmpty);
     });
 

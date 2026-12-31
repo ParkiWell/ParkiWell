@@ -102,7 +102,7 @@ class _ConsentSheetState extends State<_ConsentSheet> {
           // and all of the text has the same weight.
           const _Fact(
             icon: AppIcons.info,
-            title: 'Technical data for Google',
+            title: 'Technical data sent to Google',
             main:
                 'Google does not receive images, video, or body '
                 'positions. Its software, Google MediaPipe, '

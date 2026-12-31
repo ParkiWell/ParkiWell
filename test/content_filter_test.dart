@@ -98,7 +98,7 @@ void main() {
       final result = moderation.moderateContent('a b c ' * 400);
 
       expect(result.isApproved, isFalse);
-      expect(result.rejectionReason, contains('maximum length'));
+      expect(result.rejectionReason, contains('longer than the limit'));
     });
   });
 

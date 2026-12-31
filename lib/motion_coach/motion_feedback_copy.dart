@@ -51,7 +51,7 @@ String? reasonCodeLabel(String code) => switch (code) {
 
 /// What a live cue asked for, as a phrase that follows "try to".
 String? cueLabel(String code) => switch (code) {
-  'amplitude' => 'move a little farther',
+  'amplitude' => 'make the movement a little larger',
   'tempo' => 'keep a steady, comfortable pace',
   'slower_pace' => 'move at a slower pace',
   'smoothness' => 'keep the movement smooth',
@@ -149,10 +149,12 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
       ? 'your last session of $exercise'
       : 'your last ${change.sessions} sessions of $exercise';
   return switch (change.change) {
-    RangeChange.similar => 'Your range of motion was similar to $earlier.',
+    RangeChange.similar =>
+      'Your range of motion was about the same as in $earlier.',
     RangeChange.larger => 'Your range of motion was larger than in $earlier.',
     RangeChange.smaller =>
-      'In this session, your range of motion was smaller than in $earlier.',
+      'In this session, your range of motion was smaller than in $earlier. '
+          'That can vary from day to day.',
   };
 }
 
@@ -308,6 +310,9 @@ String? framingAdvice(
   MotionFramingStatus.showMoreBody =>
     'Part of your body was out of view. Move the phone farther away until the '
         'camera can see ${partsInView(exercise)}.',
+  MotionFramingStatus.showLowerBody
+      when exercise.bodyArea == MotionBodyArea.feet =>
+    'Your legs and feet were out of view. Tilt the phone down slightly.',
   MotionFramingStatus.showLowerBody =>
     'Your legs and feet were out of view. Move the phone farther away, or '
         'tilt it down slightly.',
@@ -315,8 +320,8 @@ String? framingAdvice(
     'You were far from the camera. Move the phone closer, and keep '
         '${partsInView(exercise)} in view.',
   MotionFramingStatus.multiplePeople =>
-    "Someone else appeared in the video. Make sure you're the only person in "
-        'view.',
+    'Someone else appeared in the video. If someone is helping you, ask them '
+        'to stand beside you. Otherwise, try to be the only person in view.',
   MotionFramingStatus.lookingForPerson =>
     "The camera couldn't see you clearly for much of the video. Try again with "
         'more light in front of you.',

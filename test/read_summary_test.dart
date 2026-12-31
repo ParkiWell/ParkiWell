@@ -201,8 +201,8 @@ void main() {
       (block) =>
           block is SummaryText &&
           block.text.contains(
-            'Days before ParkiWell had the schedule of a medication are not '
-            'counted.',
+            "Days before a medication's schedule was added to ParkiWell are "
+            'not counted.',
           ),
     );
     add(DateTime(2026, 12, 20));

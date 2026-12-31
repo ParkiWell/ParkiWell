@@ -47,7 +47,7 @@ void main() {
     expect(find.textContaining('open an earlier result'), findsOneWidget);
     expect(find.textContaining("Parkinson's disease"), findsOneWidget);
     for (final item in [
-      'The scores of the session',
+      'Your scores for the session',
       'The number of exercises and repetitions',
       'Your previous score for the same routine',
       'Your name, images, and video',

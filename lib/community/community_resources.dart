@@ -89,17 +89,26 @@ Future<void> _callHelpline(BuildContext context) async {
   );
 }
 
+/// The label of every button that calls [callCrisisLine].
+const String callCrisisLineLabel = 'Call 988';
+
+/// What to say when [callCrisisLine] returns false.
+const String noPhoneForCrisisLine =
+    "This device can't make calls. Dial 988 from a phone.";
+
+/// Opens the phone with the crisis line of the US. Returns whether this device
+/// can call.
+Future<bool> callCrisisLine() async {
+  final uri = Uri.parse('tel:988');
+  if (!await canLaunchUrl(uri)) return false;
+  await launchUrl(uri);
+  return true;
+}
+
 Future<void> _callCrisisLine(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
-  final uri = Uri.parse('tel:988');
-  if (await canLaunchUrl(uri)) {
-    await launchUrl(uri);
-    return;
-  }
-  showAppMessageOn(
-    messenger,
-    "This device can't make calls. Dial 988 from a phone.",
-  );
+  if (await callCrisisLine()) return;
+  showAppMessageOn(messenger, noPhoneForCrisisLine);
 }
 
 /// Help and links that need no account, urgent help first and apart from
@@ -123,7 +132,7 @@ class CommunityResources extends StatelessWidget {
           ],
           actions: [
             ModernButton(
-              text: 'Call 988',
+              text: callCrisisLineLabel,
               icon: AppIcons.call,
               isOutlined: true,
               onPressed: () => _callCrisisLine(context),

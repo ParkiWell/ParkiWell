@@ -192,13 +192,13 @@ class _Words {
         if (items.any((item) => item.isAsNeeded))
           '"As needed" means that the medication has no scheduled doses.',
         if (items.any((item) => item.isScheduleUnknown))
-          '"Unknown" means that ParkiWell does not know the schedule of the '
-              'medication for every day of this period.',
+          '"Unknown" means that ParkiWell does not have the medication\'s full '
+              'schedule for this period.',
         if (items.any(
           (item) =>
               item.isAddedLate && !item.isScheduleUnknown && !item.isAsNeeded,
         ))
-          'Days before ParkiWell had the schedule of a medication are not '
+          "Days before a medication's schedule was added to ParkiWell are not "
               'counted.',
       ].join(' '),
     );
@@ -279,8 +279,8 @@ class _Words {
   Iterable<SummaryBlock> _results(List<SummaryResult> items) sync* {
     yield const SummaryHeading('Motion Coach results');
     yield const SummaryText(
-      'The movement match score, from 0 to 100, describes how closely a '
-      'movement matched a reference movement. It is not a measure of health.',
+      'The match score, from 0 to 100, shows how closely the movements matched '
+      'the exercise guide. It is not a measure of health.',
     );
     if (!summary.listsEntries) {
       yield* _resultTotals(items);
@@ -317,8 +317,8 @@ class _Words {
   Iterable<SummaryBlock> _resultTotals(List<SummaryResult> items) sync* {
     if (items.any((item) => !item.isDateKnown)) {
       yield const SummaryText(
-        'A result from a video in the library counts on the day when the video '
-        'was added.',
+        'Results from a saved video are counted on the day the video was added '
+        'to ParkiWell.',
       );
     }
     final byTitle = <String, List<SummaryResult>>{};
@@ -481,9 +481,9 @@ class _Words {
     }
     yield const SummaryHeading('Dose records');
     yield const SummaryText(
-      'Each time shows when a dose was taken, as recorded in ParkiWell. An '
-      'empty cell means that ParkiWell has no record for that time and does not '
-      'know of a scheduled dose.',
+      'Each scheduled time is followed by the time when the dose was taken, as '
+      'recorded in ParkiWell. An empty cell means that ParkiWell has no dose '
+      'scheduled or recorded for that time.',
     );
     for (final month in months.keys.toList()..sort()) {
       if (!summary.period.isOneMonth) {

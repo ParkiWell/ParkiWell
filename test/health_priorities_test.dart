@@ -106,7 +106,7 @@ void main() {
       (
         of(speech),
         none,
-        'You no longer have a focus. Home and Practice have changed to match.',
+        'Your focus areas are cleared. Home and Practice have changed to match.',
       ),
       (
         of(movement),
@@ -179,7 +179,10 @@ void main() {
     expect(store.selected, isEmpty);
     expect(find.text('Clear my choices'), findsNothing);
     await choose(tester, 'Done');
-    expect(find.textContaining('You no longer have a focus.'), findsOneWidget);
+    expect(
+      find.textContaining('Your focus areas are cleared.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('several stored areas without a first one stay chosen', (

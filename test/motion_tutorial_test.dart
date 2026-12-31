@@ -144,7 +144,7 @@ void main() {
     await raiseHand(tester);
     expect(find.text('Step 2 of 4'), findsOneWidget);
     expect(find.byType(MotionCountdownNumber), findsOneWidget);
-    expect(find.text("That's the sign."), findsOneWidget);
+    expect(find.text("That's how you start."), findsOneWidget);
     await run(tester, 5000);
 
     expect(find.text('Step 3 of 4'), findsOneWidget);
@@ -230,7 +230,7 @@ void main() {
     await run(tester, 2600);
     expect(headline("That's one repetition"), findsOneWidget);
     await run(tester, 30000);
-    expect(headline('Tap Continue to go on'), findsOneWidget);
+    expect(headline('Tap Continue for the next step'), findsOneWidget);
     expect(find.text('Step 3 of 4'), findsOneWidget);
     await press(tester, 'Continue');
     await press(tester, 'Continue');
@@ -247,7 +247,7 @@ void main() {
     body.wait(60, wellFramed: false);
     await run(tester, 200);
     expect(
-      headline('Move farther from the phone to show your hips'),
+      headline('Move the phone farther away to show your hips'),
       findsOneWidget,
     );
     await getInPosition(tester);
@@ -256,7 +256,7 @@ void main() {
     body.wait(60, wellFramed: false);
     await run(tester, 200);
     expect(
-      headline('Move farther from the phone to show your hips'),
+      headline('Move the phone farther away to show your hips'),
       findsOneWidget,
     );
     body.settle();

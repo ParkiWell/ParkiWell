@@ -223,7 +223,7 @@ class _RemindersPageState extends State<RemindersPage> {
         status.exceedsLimit
             ? 'This device can schedule up to '
                   '${MedicationReminderService.maxScheduledReminders} '
-                  "medication reminders at a time. These ones couldn't be added:"
+                  "medication reminders at a time. These couldn't be added:"
             : "This device couldn't schedule "
                   '${missing.length == 1 ? 'this reminder' : 'these reminders'}:',
         for (final reminder in missing.take(_maximumListed))
@@ -293,7 +293,7 @@ class _RemindersPageState extends State<RemindersPage> {
                       onChanged: _toggle,
                     ),
                     ValueRow(
-                      title: 'Default time',
+                      title: 'Default reminder time',
                       value: timeOfDayText(context, _time),
                       subtitle: _defaultTimeNote(rows),
                       onTap: _pickTime,
