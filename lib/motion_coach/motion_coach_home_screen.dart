@@ -49,11 +49,13 @@ class MotionCoachHomeScreen extends StatefulWidget {
     super.key,
     this.library,
     this.history,
+    this.preferences,
     this.showsRoutines = false,
   });
 
   final MotionReferenceLibrary? library;
   final MotionSessionHistory? history;
+  final MotionCoachPreferences? preferences;
 
   /// Whether the page opens on the routines and not on the exercises.
   final bool showsRoutines;
@@ -67,7 +69,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
       widget.library ?? MotionReferenceLibrary.shared;
   late final MotionSessionHistory _history =
       widget.history ?? MotionSessionHistory.shared;
-  final MotionCoachPreferences _preferences = MotionCoachPreferences.shared;
+  late final MotionCoachPreferences _preferences =
+      widget.preferences ?? MotionCoachPreferences.shared;
 
   /// False until the page knows whether this is a first visit.
   bool _isReady = false;
@@ -373,8 +376,8 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
 String _postureName(MotionExercisePosture posture) =>
     posture == MotionExercisePosture.seated ? 'Seated' : 'Standing';
 
-/// The exercise to start with: its demonstration, what it takes, and one
-/// button.
+/// The exercise to start with: its picture, what it takes, and the ways to
+/// start it or to read about it first.
 class _SuggestedExercise extends StatelessWidget {
   const _SuggestedExercise({
     required this.exercise,
@@ -397,9 +400,8 @@ class _SuggestedExercise extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            button: true,
-            label: 'View details of ${exercise.shortTitle}',
+          // The button below opens the same page.
+          ExcludeSemantics(
             child: GestureDetector(
               onTap: onOpen,
               child: SizedBox(
@@ -485,7 +487,7 @@ class _Introduction extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpace.s2),
-        Text(
+        WholeWordText(
           "Motion Coach follows your movements through your phone's camera, "
           'counts repetitions, and offers feedback as you exercise.',
           style: text.bodyLarge,
