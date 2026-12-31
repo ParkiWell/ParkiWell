@@ -114,6 +114,83 @@ void main() {
     );
   });
 
+  /// [body] with one hand at [place]. [onRight] is the side of the picture.
+  _Pose handAt(_Pose body, {required bool onRight, required Offset place}) {
+    final bool isLeft = (body[15].dx > body[16].dx) == onRight;
+    return isLeft
+        ? body.withHands(left: place, right: body[16])
+        : body.withHands(left: body[15], right: place);
+  }
+
+  /// The person with a trunk of half a meter, which is 12 cm more.
+  final _Pose tall = still.withLongerTrunk(0.12);
+
+  group('a hand at the head is no sign when someone', () {
+    // The place of the wrist from the nose, in meters.
+    for (final (String what, Offset wrist) in const <(String, Offset)>[
+      ('scratches the top of it', Offset(0.17, -0.06)),
+      ('scratches the back of it', Offset(0.19, 0.02)),
+      ('smooths the hair', Offset(0.14, -0.10)),
+      ('touches a hearing aid', Offset(0.16, 0.08)),
+      ('supports it', Offset(0.09, 0.14)),
+      ('holds a phone', Offset(0.15, 0.10)),
+    ]) {
+      test(what, () {
+        for (final _Pose body in <_Pose>[still, tall]) {
+          for (final bool onRight in const <bool>[true, false]) {
+            final Offset place =
+                body[0] + Offset(onRight ? wrist.dx : -wrist.dx, wrist.dy);
+            final _Pose pose = handAt(body, onRight: onRight, place: place);
+            expect(
+              signs(_film(hold(body, 1).followedBy(hold(pose, 3)))),
+              0,
+              reason: 'on the right: $onRight',
+            );
+          }
+        }
+      });
+    }
+  });
+
+  group('someone who cannot lift the arm far', () {
+    for (final (String who, _Pose body) in <(String, _Pose)>[
+      ('gives the sign', still),
+      ('gives the sign with a long trunk', tall),
+    ]) {
+      test('$who with the forearm up beside the body', () {
+        for (final bool onRight in const <bool>[true, false]) {
+          final Offset shoulder = (body[11].dx > body[12].dx) == onRight
+              ? body[11]
+              : body[12];
+          final double top = math.min(body[11].dy, body[12].dy);
+          // The wrist is 5 cm above the shoulders, so the hand is beside the
+          // face.
+          final Offset place = Offset(
+            shoulder.dx + (onRight ? 0.07 : -0.07),
+            top - 0.05,
+          );
+          final _Pose pose = handAt(body, onRight: onRight, place: place);
+          expect(
+            signs(_film(hold(body, 1).followedBy(hold(pose, 3)))),
+            1,
+            reason: 'on the right: $onRight',
+          );
+        }
+      });
+    }
+  });
+
+  test('a hand straight above the head is a sign', () {
+    for (final _Pose body in <_Pose>[still, tall]) {
+      final _Pose pose = handAt(
+        body,
+        onRight: true,
+        place: body[0] + const Offset(0.05, -0.3),
+      );
+      expect(signs(_film(hold(body, 1).followedBy(hold(pose, 3)))), 1);
+    }
+  });
+
   test('an arm raise with a weaker side is no sign', () {
     // One arm goes to the top, and the other one gets halfway.
     final _Pose uneven = still.withHands(
@@ -238,6 +315,12 @@ class _Pose {
               ? right
               : point,
       ], visibility);
+
+  /// The same person with the hips and the legs [by] meters lower.
+  _Pose withLongerTrunk(double by) => _Pose(<Offset>[
+    for (final (int joint, Offset point) in points.indexed)
+      joint >= 23 ? point + Offset(0, by) : point,
+  ], visibility);
 
   _Pose get mirrored => _Pose(<Offset>[
     for (final Offset point in points) Offset(-point.dx, point.dy),
