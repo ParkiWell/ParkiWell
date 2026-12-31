@@ -34,9 +34,6 @@ void main() {
       () async {
         final exercise = motionExerciseById(exerciseId);
         final template = await library.templateFor(exerciseId);
-        final demo = await library.loadDemonstration(exerciseId);
-        expect(demo.frameCount, greaterThan(2));
-        expect(demo.pointsXy.length, demo.frameCount * 33 * 2);
         expect(
           template['required_landmarks'],
           exercise.engineSpec.requiredLandmarks,

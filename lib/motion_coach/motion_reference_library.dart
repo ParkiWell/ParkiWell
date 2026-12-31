@@ -1,11 +1,9 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:motion_engine/motion_engine.dart';
 
-import 'motion_clip_track.dart';
 import 'motion_exercise_catalog.dart';
 
 /// Asset-backed source of the engine's reference documents.
@@ -28,20 +26,10 @@ class MotionReferenceLibrary {
 
   static const String templateAssetPrefix = 'assets/motion/templates/';
   static const String routineAssetPrefix = 'assets/motion/routines/';
-  static const String demonstrationAssetPrefix =
-      'assets/motion/demonstrations/';
-
-  static const String guidePosesAsset =
-      'assets/motion/poses/guide-poses.v1.json';
-  static const String clipTrackAssetPrefix = 'assets/motion/tracks/';
 
   final AssetBundle? _bundle;
   final Map<String, Map<String, Object?>> _templates =
       <String, Map<String, Object?>>{};
-  final Map<String, MotionDemonstrationLoop> _demonstrations =
-      <String, MotionDemonstrationLoop>{};
-  Map<String, List<Offset>>? _guidePoses;
-  final Map<String, MotionClipTrack> _clipTracks = <String, MotionClipTrack>{};
   final Map<String, RoutineDefinition> _routines =
       <String, RoutineDefinition>{};
 
@@ -49,8 +37,8 @@ class MotionReferenceLibrary {
 
   bool get isLoaded => _templates.isNotEmpty;
 
-  /// Load every template referenced by the catalog. Routines and
-  /// demonstrations stay lazy because a session only ever needs one.
+  /// Load every template referenced by the catalog. Routines stay lazy because
+  /// a session only ever needs one.
   Future<void> loadTemplates() async {
     if (_templates.length == motionExerciseCatalog.length) return;
     for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
@@ -171,60 +159,6 @@ class MotionReferenceLibrary {
     return routine;
   }
 
-  Future<MotionDemonstrationLoop> loadDemonstration(String exerciseId) async {
-    final MotionDemonstrationLoop? cached = _demonstrations[exerciseId];
-    if (cached != null) return cached;
-    final String raw = await _assets.loadString(
-      '$demonstrationAssetPrefix$exerciseId.demonstration-loop.v1.json',
-    );
-    // Demonstration loops are the largest motion assets (roughly 70-140 KB
-    // of JSON); decoding them on the UI thread would land exactly when a
-    // session screen is opening. Templates stay on-thread; they are tiny.
-    final MotionDemonstrationLoop loop = await compute(
-      _decodeDemonstrationLoop,
-      raw,
-    );
-    _demonstrations[exerciseId] = loop;
-    return loop;
-  }
-
-  /// The poses from [loadGuidePoses], or null before it completes.
-  Map<String, List<Offset>>? get guidePoses => _guidePoses;
-
-  /// One telling pose of every exercise, keyed by exercise id.
-  Future<Map<String, List<Offset>>> loadGuidePoses() async {
-    final Map<String, List<Offset>>? cached = _guidePoses;
-    if (cached != null) return cached;
-    final Map<String, Object?> document = await _decode(guidePosesAsset);
-    final Map<String, Object?> poses =
-        document['poses']! as Map<String, Object?>;
-    return _guidePoses = poses.map((String id, Object? value) {
-      final List<int> flat = List<int>.from(value! as List<Object?>);
-      if (flat.length != 66) {
-        throw FormatException('guide pose of $id has an unexpected size');
-      }
-      return MapEntry<String, List<Offset>>(id, <Offset>[
-        for (int i = 0; i < 66; i += 2)
-          Offset(flat[i] / 1000, flat[i + 1] / 1000),
-      ]);
-    });
-  }
-
-  /// The tracked joints of the demonstration clip for [exercise], or null
-  /// when the exercise has no clip.
-  Future<MotionClipTrack?> loadClipTrack(
-    MotionExerciseDefinition exercise,
-  ) async {
-    if (exercise.demoVideoAsset == null) return null;
-    final String id = exercise.exerciseId;
-    final MotionClipTrack? cached = _clipTracks[id];
-    if (cached != null) return cached;
-    final MotionClipTrack track = MotionClipTrack.fromJson(
-      await _decode('$clipTrackAssetPrefix$id.clip-track.v1.json'),
-    );
-    return _clipTracks[id] = track;
-  }
-
   /// Reference range and tempo the live engine will actually use, derived
   /// from the same template the analysis reads. Exposed so the UI never
   /// invents its own copy of a threshold.
@@ -239,71 +173,4 @@ class MotionReferenceLibrary {
     }
     return document;
   }
-}
-
-/// Isolate entry point for [MotionReferenceLibrary.loadDemonstration].
-MotionDemonstrationLoop _decodeDemonstrationLoop(String raw) {
-  final Object? document = jsonDecode(raw);
-  if (document is! Map<String, Object?>) {
-    throw const FormatException('demonstration loop is not a JSON object');
-  }
-  return MotionDemonstrationLoop.fromJson(document);
-}
-
-/// Front-view stick-figure demonstration, decoded from the flat asset form.
-///
-/// Only x/y are stored: the guide is drawn as a 2D silhouette, so depth and
-/// per-landmark visibility (always 1.0 for the analytic reference body) would
-/// be dead weight in the bundle.
-class MotionDemonstrationLoop {
-  const MotionDemonstrationLoop({
-    required this.exerciseId,
-    required this.frameCount,
-    required this.frameIntervalMs,
-    required this.pointsXy,
-  });
-
-  factory MotionDemonstrationLoop.fromJson(Map<String, Object?> document) {
-    if (document['schema_version'] != 'demonstration-loop.v1') {
-      throw const FormatException('unsupported demonstration schema');
-    }
-    final int frameCount = (document['frame_count']! as num).toInt();
-    final int landmarkCount = (document['landmark_count']! as num).toInt();
-    final List<double> points = (document['points_xy']! as List<Object?>)
-        .map((Object? value) => (value! as num).toDouble())
-        .toList(growable: false);
-    if (landmarkCount != 33 || points.length != frameCount * 33 * 2) {
-      throw const FormatException('demonstration loop has inconsistent size');
-    }
-    return MotionDemonstrationLoop(
-      exerciseId: document['exercise_id']! as String,
-      frameCount: frameCount,
-      frameIntervalMs: (document['frame_interval_ms']! as num).toInt(),
-      pointsXy: points,
-    );
-  }
-
-  final String exerciseId;
-  final int frameCount;
-  final int frameIntervalMs;
-  final List<double> pointsXy;
-
-  Duration get duration => Duration(milliseconds: frameIntervalMs * frameCount);
-
-  /// The 33 landmark positions for [frameIndex], wrapped into the loop.
-  List<Offset> frame(int frameIndex) {
-    final int index = frameIndex % frameCount;
-    final int base = index * 66;
-    return List<Offset>.generate(
-      33,
-      (int landmark) => Offset(
-        pointsXy[base + landmark * 2],
-        pointsXy[base + landmark * 2 + 1],
-      ),
-      growable: false,
-    );
-  }
-
-  int frameIndexAt(Duration elapsed) =>
-      (elapsed.inMilliseconds ~/ frameIntervalMs) % frameCount;
 }

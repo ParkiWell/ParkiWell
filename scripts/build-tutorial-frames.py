@@ -27,7 +27,8 @@ from PIL import Image
 REPO = pathlib.Path(__file__).resolve().parent.parent
 EXERCISE = "seated_bilateral_lateral_arm_raise"
 VIDEO = REPO / f"assets/motion/videos/{EXERCISE}.demo.mp4"
-TRACK = REPO / f"assets/motion/tracks/{EXERCISE}.clip-track.v1.json"
+# From scripts/build-clip-tracks.py.
+TRACK = REPO / f"scripts/data/{EXERCISE}.clip-track.v1.json"
 OUTPUT = REPO / "assets/motion/tutorial"
 
 # The third raise of the clip, in seconds. The instructor faces the camera for

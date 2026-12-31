@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import 'motion_body_painter.dart';
 import 'motion_coach_layout.dart';
-import 'motion_demonstration_view.dart' show GuideFigureTones;
 import 'motion_exercise_catalog.dart';
 
 /// Color of the limb to change. It differs from the guide's blue in
@@ -38,7 +38,7 @@ class MotionPoseCompare extends StatelessWidget {
       guide: guide,
       exercise: exercise,
     );
-    final GuideFigureTones tones = GuideFigureTones.of(context);
+    final _Tones tones = _tonesOf(context);
     return Column(
       children: <Widget>[
         Expanded(
@@ -66,6 +66,18 @@ class MotionPoseCompare extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The colors of the figures.
+typedef _Tones = ({Color body, Color highlight, Color stool});
+
+_Tones _tonesOf(BuildContext context) {
+  final bool dark = context.isDarkMode;
+  return (
+    body: dark ? const Color(0xFF4C6AA6) : const Color(0xFFA9C4F8),
+    highlight: context.colors.primary,
+    stool: dark ? const Color(0xFF26385F) : const Color(0xFFD5E2FB),
+  );
 }
 
 /// A gap shorter than this share of the torso needs no arrow. The repetitions of
@@ -182,7 +194,7 @@ class _ComparePainter extends CustomPainter {
   final List<Offset> you;
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
-  final GuideFigureTones tones;
+  final _Tones tones;
 
   @override
   void paint(Canvas canvas, Size size) {

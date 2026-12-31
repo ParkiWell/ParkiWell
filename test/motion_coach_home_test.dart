@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/motion_coach/figure/motion_figure_player.dart';
-import 'package:parkiwell/motion_coach/motion_clip_track.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
@@ -67,49 +66,6 @@ void main() {
       preferences: preferences,
     );
   }
-
-  group('reference pictures', () {
-    test('every exercise has a guide pose for its report', () async {
-      final poses = await library.loadGuidePoses();
-      for (final exercise in motionExerciseCatalog) {
-        expect(poses[exercise.exerciseId], hasLength(33));
-      }
-    });
-
-    test('every clip has a track that keeps the person in the frame', () async {
-      var clips = 0;
-      for (final exercise in motionExerciseCatalog) {
-        final track = await library.loadClipTrack(exercise);
-        expect(track == null, exercise.demoVideoAsset == null);
-        if (track == null) continue;
-        clips++;
-        expect(track.exerciseId, exercise.exerciseId);
-        final joints = track.at(const Duration(seconds: 2));
-        for (final joint in const [11, 12, 23, 24]) {
-          expect(joints[joint]!.dx, inInclusiveRange(0.0, 1.0));
-          expect(joints[joint]!.dy, inInclusiveRange(0.0, 1.0));
-        }
-      }
-      expect(clips, 4);
-    });
-
-    test('a track blends between frames and stops at the last one', () {
-      final track = MotionClipTrack.fromJson(<String, Object?>{
-        'schema_version': 'clip-track.v1',
-        'exercise_id': 'x',
-        'width': 640,
-        'height': 480,
-        'frame_interval_ms': 100,
-        'joints': <int>[11],
-        'points': <int>[0, 0, 10000, 5000],
-      });
-      expect(
-        track.at(const Duration(milliseconds: 50))[11],
-        const Offset(0.5, 0.25),
-      );
-      expect(track.at(const Duration(minutes: 1))[11], const Offset(1, 0.5));
-    });
-  });
 
   testWidgets('a first visit says what Motion Coach does and names one '
       'exercise', (tester) async {

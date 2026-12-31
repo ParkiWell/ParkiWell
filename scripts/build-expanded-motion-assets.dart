@@ -209,21 +209,6 @@ void main() {
     final bool showAlternate =
         spec.laterality == ExerciseLaterality.alternating ||
         id == 'seated_upper_body_turn';
-    final demo = [...left, if (showAlternate) ...right];
-    jsonFile('assets/motion/demonstrations/$id.demonstration-loop.v1.json', {
-      'schema_version': 'demonstration-loop.v1',
-      'exercise_id': id,
-      'frame_interval_ms': intervalMs,
-      'frame_count': demo.length,
-      'landmark_count': 33,
-      'points_xy': [
-        for (final points in demo)
-          for (final p in points) ...[
-            rounded(0.5 + 0.61 * yaw(p, 0.62).x),
-            rounded(0.47 + 0.52 * (p.y + 0.30 * p.z)),
-          ],
-      ],
-    });
     replays[id] = {
       'cycles': [asFrames(left), if (showAlternate) asFrames(right)],
       if (id == 'seated_heel_raise' ||

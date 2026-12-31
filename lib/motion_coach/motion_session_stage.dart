@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:motion_engine/motion_engine.dart' show ReferenceMotion;
 
 import '../theme/app_icons.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
 import 'motion_routine_controller.dart';
 import 'motion_session_gauge.dart';
 import 'motion_session_message.dart' show MotionSpokenAloud;
@@ -54,17 +52,6 @@ class MotionCameraView extends StatelessWidget {
     ),
   );
 }
-
-/// Where the range and pace of the guide come from.
-String guideSource(
-  MotionReferenceLibrary library,
-  MotionExerciseDefinition exercise,
-) =>
-    ReferenceMotion.fromTemplate(
-      library.template(exercise.exerciseId),
-    ).isMeasured
-    ? "The guide's range and pace were measured from a video of an instructor."
-    : "The guide's range and pace are estimates.";
 
 /// A red dot while the session is recorded. A session that has no recording
 /// says so in words, because that is not what the person expects.

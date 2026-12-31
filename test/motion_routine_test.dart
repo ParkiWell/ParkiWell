@@ -97,19 +97,6 @@ void main() {
         }
       }
     });
-
-    test('decodes a demonstration loop of consistent size', () async {
-      final MotionDemonstrationLoop loop = await MotionReferenceLibrary()
-          .loadDemonstration('sit_to_stand');
-
-      expect(loop.exerciseId, 'sit_to_stand');
-      expect(loop.frameCount, greaterThan(0));
-      expect(loop.pointsXy, hasLength(loop.frameCount * 33 * 2));
-      expect(loop.frame(0), hasLength(33));
-      // Frame indices wrap, so an animation clock can run past the end.
-      expect(loop.frame(loop.frameCount), loop.frame(0));
-      expect(loop.frameIndexAt(loop.duration), 0);
-    });
   });
 
   group('MotionRoutineController', () {
