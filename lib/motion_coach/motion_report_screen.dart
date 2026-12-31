@@ -7,6 +7,7 @@ import '../Manage/confirm_delete.dart';
 import '../services/app_logger.dart';
 import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import 'motion_coach_session.dart' show MotionBodyPart;
 import 'motion_exercise_catalog.dart';
@@ -406,6 +407,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
 
   List<String> _notes(MotionReportReady state, {required bool framing}) =>
       <String>[
+        ?_foundLater(state),
         if (state.video == null)
           "There's no video for this session, so this report is based on "
               'measurements from the live session.'
@@ -426,6 +428,15 @@ class _MotionReportScreenState extends State<MotionReportScreen>
             ))
           ?framingAdvice(state.framingProblem, state.exercise),
       ];
+
+  /// Why the report has more repetitions than the person saw on the screen.
+  String? _foundLater(MotionReportReady state) {
+    final int live = widget.request.countedRepetitions;
+    final int more = state.result.comparison.countedRepetitions - live;
+    if (live == 0 || more <= 0) return null;
+    return 'The video shows ${counted(more, 'repetition')} that '
+        "${more == 1 ? "wasn't" : "weren't"} counted during your session.";
+  }
 }
 
 /// An earlier report, opened from the history.
