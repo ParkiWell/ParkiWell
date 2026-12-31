@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -10,6 +11,7 @@ import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/summary/health_summary.dart';
 import 'package:parkiwell/summary/health_summary_screen.dart';
+import 'package:parkiwell/summary/summary_document.dart';
 import 'package:parkiwell/summary/summary_pdf.dart';
 import 'package:parkiwell/summary/summary_preview_screen.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
@@ -159,56 +161,75 @@ void main() {
               part: (isOn(tester, part.label), detailOf(tester, part.label)),
         },
         {
+          SummaryPart.name: (false, 'Janet Rivera'),
           SummaryPart.symptoms: (true, '2 entries'),
           SummaryPart.notes: (
             false,
-            '1 note. Notes can contain personal details.',
+            '1 note. It may contain personal details.',
           ),
+          SummaryPart.schedules: (true, '1 medication'),
           SummaryPart.doses: (true, '2 recorded doses'),
-          SummaryPart.schedules: (
-            true,
-            '1 medication, with strength and schedule',
-          ),
           SummaryPart.practice: (true, '1 session'),
           SummaryPart.results: (false, 'None in this period'),
-          SummaryPart.name: (false, 'Janet Rivera'),
-          SummaryPart.entries: (true, 'Turn this off for totals only.'),
+          SummaryPart.entries: (
+            true,
+            'Lists each record with its date and time.',
+          ),
         },
       );
-      // The name comes first, so that nobody overlooks that it is off.
-      for (final part in SummaryPart.values.skip(1)) {
-        expect(
-          tester.getTopLeft(find.text('Your name')).dy,
-          lessThan(tester.getTopLeft(find.text(part.label)).dy),
-        );
-      }
     });
 
-    testWidgets('the medication list says what it has', (tester) async {
-      Future<void> expectDetail(String detail) async {
-        await tester.pumpWidget(const SizedBox());
-        await open(tester);
-        expect(detailOf(tester, 'Medication list'), detail);
+    testWidgets('stand in groups with a heading each', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      // The name comes first, so that nobody overlooks that it is off.
+      final order = [
+        for (final group in SummaryGroup.values) ...[
+          group.label,
+          for (final part in group.parts) part.label,
+        ],
+      ];
+      expect(order, [
+        'Personal information',
+        'Your name',
+        'Symptoms',
+        'Symptom entries',
+        'Notes',
+        'Medications',
+        'Medication list',
+        'Dose records',
+        'Practice',
+        'Practice sessions',
+        'Motion Coach results',
+        'Level of detail',
+        'Individual dates and times',
+      ]);
+      final places = [
+        for (final text in order) tester.getTopLeft(find.text(text)).dy,
+      ];
+      expect(places, [...places]..sort());
+      for (final group in SummaryGroup.values) {
+        expect(
+          tester.getSemantics(find.text(group.label)),
+          isSemantics(label: group.label, isHeader: true),
+        );
       }
+      handle.dispose();
+    });
 
-      singleton.schedule.add(['Rasagiline', 'with breakfast', 'Everyday', '']);
-      singleton.scheduleIDs.add('b');
-      await expectDetail('2 medications, with strength and schedule');
-      // The name can hold the strength as well.
-      singleton.schedule
-        ..clear()
-        ..add(['Sinemet 25/100', '1 tablet with food', 'Everyday', '08:00']);
-      singleton.scheduleIDs.removeLast();
-      await expectDetail('1 medication, with strength and schedule');
-      singleton.schedule.single.first = 'Sinemet';
-      await expectDetail('1 medication, with schedule');
-      // The list has both, although neither stands beside the name.
-      singleton.schedule.single[1] = '25-100 mg or 50-200 mg';
-      await expectDetail('1 medication, with strength and schedule');
-      singleton.schedule.clear();
-      singleton.scheduleIDs.clear();
-      await expectDetail('None in this period');
-      expect(isOn(tester, 'Medication list'), isFalse);
+    testWidgets('the level of detail says what it does now', (tester) async {
+      await open(tester);
+      const title = 'Individual dates and times';
+      await choose(tester, title);
+      expect(
+        detailOf(tester, title),
+        'Shows totals without individual dates and times.',
+      );
+      await choose(tester, title);
+      expect(
+        detailOf(tester, title),
+        'Lists each record with its date and time.',
+      );
     });
 
     for (final textScale in [1.0, 2.0, largestText]) {
@@ -241,29 +262,29 @@ void main() {
       await open(tester);
       Matcher row(String detail, {required bool isEnabled, String hint = ''}) =>
           isSemantics(
-            label: 'Symptom notes\n$detail',
+            label: 'Notes\n$detail',
             hint: hint,
             hasToggledState: true,
             isToggled: false,
             hasEnabledState: true,
             isEnabled: isEnabled,
           );
-      const detail = '1 note. Notes can contain personal details.';
-      SemanticsNode notes() => tester.getSemantics(find.text('Symptom notes'));
+      const detail = '1 note. It may contain personal details.';
+      SemanticsNode notes() => tester.getSemantics(find.text('Notes'));
       expect(notes(), row(detail, isEnabled: true));
 
-      await choose(tester, 'Symptoms');
+      await choose(tester, 'Symptom entries');
       expect(
         notes(),
         row(
           detail,
           isEnabled: false,
-          hint: 'Turn on Symptoms to include the notes.',
+          hint: 'Turn on Symptom entries to include the notes.',
         ),
       );
-      await choose(tester, 'Symptom notes');
-      await choose(tester, 'Symptoms');
-      expect(isOn(tester, 'Symptom notes'), isFalse);
+      await choose(tester, 'Notes');
+      await choose(tester, 'Symptom entries');
+      expect(isOn(tester, 'Notes'), isFalse);
       handle.dispose();
     });
 
@@ -274,7 +295,7 @@ void main() {
       singleton.recoverySessions.clear();
       await open(tester);
       for (final (part, detail) in [
-        ('Practice', 'None in this period'),
+        ('Practice sessions', 'None in this period'),
         ('Motion Coach results', 'None in this period'),
         ('Your name', 'No name saved'),
       ]) {
@@ -285,7 +306,7 @@ void main() {
       // The report does not mention it either.
       await openPreview(tester);
       await waitForPdf(tester);
-      expect(find.text('Medication doses'), findsOneWidget);
+      expect(find.text('Doses'), findsOneWidget);
       expect(find.text('Practice'), findsNothing);
     });
 
@@ -302,7 +323,7 @@ void main() {
         detailOf(tester, 'Motion Coach results'),
         "Couldn't load your results. Go back and try again.",
       );
-      expect(detailOf(tester, 'Practice'), '1 session');
+      expect(detailOf(tester, 'Practice sessions'), '1 session');
     });
 
     testWidgets('another period has its own dates and counts', (tester) async {
@@ -317,11 +338,11 @@ void main() {
         expect(find.text(period.label), findsOneWidget);
       }
       await choose(tester, 'Last 14 days');
-      expect(detailOf(tester, 'Symptoms'), '1 entry');
+      expect(detailOf(tester, 'Symptom entries'), '1 entry');
       await choose(tester, 'Last 14 days');
       await choose(tester, 'Last 3 months');
-      expect(detailOf(tester, 'Symptoms'), '3 entries');
-      expect(detailOf(tester, 'Medication doses'), '3 recorded doses');
+      expect(detailOf(tester, 'Symptom entries'), '3 entries');
+      expect(detailOf(tester, 'Dose records'), '3 recorded doses');
     });
 
     testWidgets('custom dates cannot be in the wrong order', (tester) async {
@@ -334,7 +355,7 @@ void main() {
       // They start with the days of the choice before.
       expect(field('First day').value, shortDateWithYear(daysAgo(29)));
       expect(field('Last day').value, shortDateWithYear(today));
-      expect(detailOf(tester, 'Symptoms'), '2 entries');
+      expect(detailOf(tester, 'Symptom entries'), '2 entries');
 
       await choose(tester, 'Last day');
       // The first day is the limit, and "yesterday" one of the recent ones.
@@ -346,7 +367,7 @@ void main() {
       await choose(tester, 'Yesterday');
       expect(field('First day').value, shortDateWithYear(daysAgo(1)));
       expect(field('Last day').value, shortDateWithYear(daysAgo(1)));
-      expect(detailOf(tester, 'Symptoms'), '1 entry');
+      expect(detailOf(tester, 'Symptom entries'), '1 entry');
 
       // An earlier day is offered as far as the records go.
       await choose(tester, 'First day');
@@ -372,11 +393,15 @@ void main() {
       await open(tester);
       expect(find.text('Preview summary'), findsOneWidget);
       // The same without a chosen part.
-      for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
+      for (final part in [
+        'Symptom entries',
+        'Dose records',
+        'Practice sessions',
+      ]) {
         await choose(tester, part);
       }
       expect(find.text('Preview summary'), findsNothing);
-      expect(find.text('Turn on at least one kind of record.'), findsOneWidget);
+      expect(find.text('Select at least one type of record.'), findsOneWidget);
     });
   });
 
@@ -462,7 +487,7 @@ void main() {
       await open(tester, size: const Size(402, 874));
       await openPreview(tester);
       await waitForPdf(tester);
-      const csv = 'Export for a spreadsheet (CSV)';
+      const csv = 'Export as a spreadsheet (CSV)';
       for (final action in ['Save PDF', 'Share', 'Print', csv]) {
         expect(find.text(action).hitTestable(), findsOneWidget, reason: action);
       }
@@ -579,14 +604,14 @@ void main() {
       await open(tester);
       await openPreview(tester);
       await waitForPdf(tester);
-      await choose(tester, 'Export for a spreadsheet (CSV)');
+      await choose(tester, 'Export as a spreadsheet (CSV)');
       expect(find.text('Export a CSV file?'), findsOneWidget);
       // The page behind the question says it once.
       expect(find.textContaining('encrypted'), findsOneWidget);
       await choose(tester, 'Cancel');
       expect(channels.calls, isEmpty);
 
-      await choose(tester, 'Export for a spreadsheet (CSV)');
+      await choose(tester, 'Export as a spreadsheet (CSV)');
       await tapAndWait(tester, 'Save CSV');
       await tester.pumpAndSettle();
       final (:method, :content, :arguments) = channels.calls.single;
@@ -614,22 +639,26 @@ void main() {
 
     testWidgets('the medication list alone has no csv file', (tester) async {
       await open(tester);
-      for (final part in ['Symptoms', 'Medication doses', 'Practice']) {
+      for (final part in [
+        'Symptom entries',
+        'Dose records',
+        'Practice sessions',
+      ]) {
         await choose(tester, part);
       }
       await openPreview(tester);
       await waitForPdf(tester);
       expect(find.text('Save PDF'), findsOneWidget);
-      expect(find.text('Export for a spreadsheet (CSV)'), findsNothing);
+      expect(find.text('Export as a spreadsheet (CSV)'), findsNothing);
     });
 
     testWidgets('totals have no csv file', (tester) async {
       await open(tester);
-      await choose(tester, 'Date and time of each record');
+      await choose(tester, 'Individual dates and times');
       await openPreview(tester);
       await waitForPdf(tester);
       expect(find.text('Save PDF'), findsOneWidget);
-      expect(find.text('Export for a spreadsheet (CSV)'), findsNothing);
+      expect(find.text('Export as a spreadsheet (CSV)'), findsNothing);
       expect(find.text('Symptom entries'), findsNothing);
     });
 
@@ -664,8 +693,8 @@ void main() {
       );
       expect(find.text('Share'), findsNothing);
       expect(find.text('Save PDF'), findsNothing);
-      expect(find.text('Export for a spreadsheet (CSV)'), findsOneWidget);
-      expect(find.text('ParkiWell health summary'), findsOneWidget);
+      expect(find.text('Export as a spreadsheet (CSV)'), findsOneWidget);
+      expect(find.text('Health summary'), findsOneWidget);
       await tester.runAsync(() => tester.tap(find.text('Try again')));
       await waitForPdf(tester);
       expect(find.text('The PDF has 1 page.'), findsOneWidget);
@@ -708,8 +737,8 @@ void main() {
       await waitUntil(tester, () => channels.calls.length == 1);
       expect(
         find.text(
-          'The PDF has 79 pages. Turn off the date and time of each record '
-          'for a shorter report.',
+          'The PDF has 79 pages. To make it shorter, turn off individual dates '
+          'and times.',
         ),
         findsOneWidget,
       );
@@ -726,7 +755,7 @@ void main() {
         'Save PDF',
         'Share',
         'Print',
-        'Export for a spreadsheet (CSV)',
+        'Export as a spreadsheet (CSV)',
       ]) {
         testWidgets('$action opens no dialog after '
             '${signsOut ? 'signing out' : 'leaving the page'}', (tester) async {
@@ -807,15 +836,125 @@ void main() {
       await open(tester);
       await openPreview(tester);
       await waitForPdf(tester);
+      // A row of a table says its titles, which a person sees above it once.
+      expect(
+        find.semantics.byLabel(
+          RegExp(r'^Stiffness\. Entries: 1\. Days: 1\. 1.severe$'),
+        ),
+        findsOne,
+      );
+      expect(
+        find.semantics.byLabel(RegExp(r'^Days with symptom entries\n2 of 30$')),
+        findsOne,
+      );
+      // An entry reads its symptom, its severity, and its time together.
+      expect(
+        find.semantics.byLabel(
+          RegExp(r'^Tremor\nMild\n\w{3}, \w{3} \d+, 9:05'),
+        ),
+        findsOne,
+      );
+      handle.dispose();
+    });
+  });
+
+  group('the parts of the preview', () {
+    setUpAll(loadAppFont);
+    final now = DateTime(2026, 12, 30, 14, 40);
+    final month = Samples(
+      now,
+      days: 60,
+      entriesPerDay: 1.5,
+    ).summary(SummaryPeriod.lastDays(30, now));
+
+    Future<void> show(
+      WidgetTester tester, {
+      required Size size,
+      double textScale = 1,
+    }) => pumpOnPhone(
+      tester,
+      SummaryPreviewScreen(
+        summary: month,
+        create: (summary, {required blocks, required paper, required fonts}) =>
+            Completer<SummaryPdf>().future,
+      ),
+      size: size,
+      textScale: textScale,
+    );
+
+    for (final (size, textScale) in [
+      (smallPhone, 1.0),
+      (smallPhone, 1.35),
+      (usualPhone, 1.0),
+      (usualPhone, 2.0),
+      (usualPhone, largestText),
+      (smallPhone, largestText),
+    ]) {
+      testWidgets('fit ${size.width.round()} points with text x$textScale', (
+        tester,
+      ) async {
+        // A tall view reaches the end of a long document in fewer steps.
+        await show(tester, size: Size(size.width, 2400), textScale: textScale);
+        final list = tester
+            .state<ScrollableState>(find.byType(Scrollable).last)
+            .position;
+        var views = 0;
+        while (true) {
+          expect(tester.takeException(), isNull);
+          expect(splitWords(tester), isEmpty);
+          for (final paint in tester.renderObjectList<RenderBox>(
+            find.byType(CustomPaint),
+          )) {
+            expect(paint.size.width, lessThanOrEqualTo(size.width));
+          }
+          views++;
+          if (list.pixels >= list.maxScrollExtent) break;
+          list.jumpTo(math.min(list.pixels + 1700, list.maxScrollExtent));
+          await tester.pump();
+        }
+        expect(views, greaterThan(3));
+        expect(find.text('Motion Coach results'), findsWidgets);
+      });
+    }
+
+    testWidgets('are tables, and entries with labels for large text', (
+      tester,
+    ) async {
+      await show(tester, size: const Size(402, 9000));
+      expect(find.text('Taken'), findsWidgets);
+      expect(find.textContaining('Taken: '), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, size: const Size(402, 22000), textScale: largestText);
+      expect(find.textContaining('Taken: '), findsWidgets);
+      expect(find.text('Medication'), findsNothing);
+    });
+
+    testWidgets('describe each chart to a screen reader', (tester) async {
+      final handle = tester.ensureSemantics();
+      await show(tester, size: const Size(402, 9000));
+      final plots = describeSummary(
+        month,
+      ).whereType<SummaryPlots>().expand((block) => block.plots);
+      expect(plots, isNotEmpty);
+      for (final plot in plots) {
+        expect(find.semantics.byLabel(plot.description), findsOne);
+      }
       expect(
         find.semantics.byLabel(
           RegExp(
-            r'^Stiffness\nEntries\n1\nDays recorded\n1\nRatings\n1.severe$',
+            r'^Dec 7 to 13\. Taken: \d+\. Skipped: \d+\. Not recorded: \d+$',
           ),
         ),
         findsOne,
       );
       handle.dispose();
+    });
+
+    testWidgets('leave out what only a table needs', (tester) async {
+      await show(tester, size: const Size(402, 20000));
+      expect(find.text('Dose records'), findsOneWidget);
+      expect(find.textContaining('An empty cell'), findsNothing);
+      expect(find.textContaining('Taken at '), findsWidgets);
     });
   });
 

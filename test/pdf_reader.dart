@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// One element of the structure of a PDF, as a screen reader meets it.
+/// One element of the structure of a PDF, as a screen reader meets it. The text of
+/// a figure is its description, and not the labels that are drawn in it.
 typedef PdfElement = ({String type, String text, int page});
 
 /// Reads the files that `summary_pdf.dart` writes. It knows only the forms that
@@ -138,9 +139,10 @@ class PdfReader {
       final number = RegExp(r'/K\[(\d+)\]').firstMatch(object);
       if (type == null || number == null) continue;
       final page = _ref('/Pg', object);
+      final description = RegExp(r'/Alt\(([^)]*)\)').firstMatch(object);
       elements.add((
         type: type[1]!,
-        text: _marked[(page, int.parse(number[1]!))]!,
+        text: description?[1] ?? _marked[(page, int.parse(number[1]!))]!,
         page: _pages.indexOf(page) + 1,
       ));
     }

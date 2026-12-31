@@ -8,6 +8,7 @@ library;
 // The objects of the file format are in the `src` folder of the package, so its
 // version is pinned.
 // ignore_for_file: implementation_imports
+import 'dart:isolate' show TransferableTypedData;
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -21,6 +22,13 @@ import 'package:pdf/widgets.dart' as pw;
 import 'foreign_text.dart';
 import 'pdf_tags.dart' show writeToPage;
 
+/// The data of the pictures that this isolate has taken over. It can be taken
+/// over once, and a document can be laid out more than once.
+final Expando<Uint8List> _taken = Expando();
+
+Uint8List _bytesOf(TransferableTypedData data) =>
+    _taken[data] ??= data.materialize().asUint8List();
+
 /// A [ForeignPicture] in a document. It is stored once and drawn as often as it
 /// is needed.
 class StoredPicture {
@@ -32,12 +40,12 @@ class StoredPicture {
         bits: 8,
         space: '/DeviceRGB',
         // One pixel is enough for one color, because the shape has its own size.
-        data:
-            picture.colors?.materialize().asUint8List() ??
-            Uint8List.fromList([
-              for (final shift in const [16, 8, 0])
-                picture.color >> shift & 0xFF,
-            ]),
+        data: switch (picture.colors) {
+          final colors? => _bytesOf(colors),
+          null => Uint8List.fromList([
+            for (final shift in const [16, 8, 0]) picture.color >> shift & 0xFF,
+          ]),
+        },
         isCompressed: picture.colors != null,
         more: {
           '/SMask': _store(
@@ -46,7 +54,7 @@ class StoredPicture {
             height: picture.pixelHeight,
             bits: 4,
             space: '/DeviceGray',
-            data: picture.shape.materialize().asUint8List(),
+            data: _bytesOf(picture.shape),
           ).ref(),
         },
       );

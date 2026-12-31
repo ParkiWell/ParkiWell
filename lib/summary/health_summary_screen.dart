@@ -191,37 +191,39 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
   /// Whether there is anything to include for [part].
   static bool _hasRecords(SummaryPart part, HealthSummary all) =>
       switch (part) {
+        SummaryPart.name => all.name != null,
         SummaryPart.symptoms => all.symptoms!.isNotEmpty,
         SummaryPart.notes => all.symptoms!.any((entry) => entry.note != null),
-        SummaryPart.doses => all.medications!.isNotEmpty,
         SummaryPart.schedules => all.schedules!.isNotEmpty,
+        SummaryPart.doses => all.medications!.isNotEmpty,
         SummaryPart.practice => all.sessions!.isNotEmpty,
         SummaryPart.results => all.results!.isNotEmpty,
-        SummaryPart.name => all.name != null,
         SummaryPart.entries => true,
       };
 
+  /// What the summary gets from [part], or what the choice means.
   String _describe(SummaryPart part, HealthSummary all) {
     String count(int value, String one, [String? many]) =>
         value == 0 ? 'None in this period' : counted(value, one, many);
     switch (part) {
+      case SummaryPart.name:
+        return all.name ?? 'No name saved';
       case SummaryPart.symptoms:
         return count(all.symptoms!.length, 'entry', 'entries');
       case SummaryPart.notes:
         final notes = all.symptoms!.where((entry) => entry.note != null).length;
-        return notes == 0
-            ? count(0, 'note')
-            : '${count(notes, 'note')}. Notes can contain personal details.';
+        return switch (notes) {
+          0 => count(0, 'note'),
+          1 => '1 note. It may contain personal details.',
+          _ => '${count(notes, 'note')}. They may contain personal details.',
+        };
+      case SummaryPart.schedules:
+        return count(all.schedules!.length, 'medication');
       case SummaryPart.doses:
         return count(
           all.medications!.fold(0, (sum, item) => sum + item.recordedCount),
           'recorded dose',
         );
-      case SummaryPart.schedules:
-        final lines = all.schedules!;
-        if (lines.isEmpty) return count(0, 'medication');
-        return '${count(lines.length, 'medication')}, with '
-            '${lines.any(hasStrength) ? 'strength and schedule' : 'schedule'}';
       case SummaryPart.practice:
         return count(all.sessions!.length, 'session');
       case SummaryPart.results:
@@ -230,10 +232,10 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
             : _hasFailed
             ? "Couldn't load your results. Go back and try again."
             : 'Loading';
-      case SummaryPart.name:
-        return all.name ?? 'No name saved';
       case SummaryPart.entries:
-        return 'Turn this off for totals only.';
+        return _parts.contains(part)
+            ? 'Lists each record with its date and time.'
+            : 'Shows totals without individual dates and times.';
     }
   }
 
@@ -247,7 +249,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     return MergeSemantics(
       child: Semantics(
         hint: hasRecords && needsSymptoms
-            ? 'Turn on Symptoms to include the notes.'
+            ? 'Turn on Symptom entries to include the notes.'
             : null,
         child: SwitchRow(
           title: part.label,
@@ -263,13 +265,35 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     );
   }
 
+  /// One group of choices. Its heading is smaller than the one of a page section,
+  /// because five of them share the page.
+  Widget _group(SummaryGroup group, HealthSummary all) => Padding(
+    padding: const EdgeInsets.only(top: AppSpace.s6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: WholeWordText(
+            group.label,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        GroupedSection(
+          children: [for (final part in group.parts) _partRow(part, all)],
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final all = _summarize(context);
     final intro = Text(
-      'Prepare a report of your health records to keep or share with your '
-      'doctor.',
+      'Create a summary of your records to share with your doctor or keep for '
+      'yourself.',
       style: textTheme.bodyLarge,
     );
     // With large text the first control has to be in the first view.
@@ -284,7 +308,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
           ? Semantics(
               liveRegion: true,
               child: Text(
-                'Turn on at least one kind of record.',
+                'Select at least one type of record.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyLarge,
               ),
@@ -298,10 +322,11 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
             FilterField(
               label: 'Time period',
               value: _choice.label,
+              detail: _choice == _PeriodChoice.custom ? null : _period.label,
               onTap: _choosePeriod,
             ),
-            const SizedBox(height: AppSpace.s3),
-            if (_choice == _PeriodChoice.custom)
+            if (_choice == _PeriodChoice.custom) ...[
+              const SizedBox(height: AppSpace.s3),
               FilterBar(
                 first: FilterField(
                   label: 'First day',
@@ -313,28 +338,20 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
                   value: shortDateWithYear(_period.to),
                   onTap: () => _chooseDay(isFirst: false),
                 ),
-              )
-            else
-              Text(_period.label, style: textTheme.bodyMedium),
+              ),
+            ],
             if (all.isEmpty) ...[
               const SizedBox(height: AppSpace.s6),
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'There are no records in this period. Choose another time '
-                  'period.',
+                  'There are no records in this period. Try a different one.',
                   style: textTheme.bodyLarge,
                 ),
               ),
             ],
             if (introLast) ...[const SizedBox(height: AppSpace.s6), intro],
-            const SizedBox(height: AppSpace.section),
-            GroupedSection(
-              header: 'Include',
-              children: [
-                for (final part in SummaryPart.values) _partRow(part, all),
-              ],
-            ),
+            for (final group in SummaryGroup.values) _group(group, all),
           ],
         ),
       ),

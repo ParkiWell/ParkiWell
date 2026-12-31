@@ -106,12 +106,11 @@ void main() {
         ),
       ],
       results: [
-        (
+        SummaryResult(
           at: DateTime(2026, 12, 30, 8, 30),
           isDateKnown: false,
           title: 'Arm raises',
           repetitions: 8,
-          score: null,
         ),
       ],
     );

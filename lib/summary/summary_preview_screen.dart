@@ -22,6 +22,7 @@ import 'health_summary.dart';
 import 'summary_csv.dart';
 import 'summary_document.dart';
 import 'summary_pdf.dart';
+import 'summary_preview_blocks.dart';
 
 /// Makes the file of a summary. See [createSummaryPdf].
 typedef SummaryPdfMaker =
@@ -65,9 +66,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     widget.summary,
     doseColumns: doseColumnsOn(_paper),
   );
-  late final List<WidgetBuilder> _lines = [
-    for (final block in _blocks) ..._linesOf(block),
-  ];
+  late final List<WidgetBuilder> _lines = previewLines(_blocks);
 
   /// Null while the file is being made, and after that failed.
   SummaryPdf? _pdf;
@@ -227,9 +226,8 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       context,
       title: 'Export a CSV file?',
       message:
-          'The file has the records in this summary, ready to open in a '
-          "spreadsheet app. It isn't a backup, so ParkiWell can't restore your "
-          'records from it.',
+          "You can open this file in a spreadsheet. It can't be used to restore "
+          'your ParkiWell records.',
       primary: const DialogChoice('Save CSV', true),
       others: const [DialogChoice('Share CSV', false)],
     );
@@ -332,7 +330,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       if (hasCsvRecords(widget.summary))
         _row(
           _Action.csv,
-          title: 'Export for a spreadsheet (CSV)',
+          title: 'Export as a spreadsheet (CSV)',
           subtitle: _describeCsv(),
           onTap: _exportCsv,
         ),
@@ -414,110 +412,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     return [
       'The PDF has ${counted(pages, 'page')}.',
       if (pages > _manyPages && widget.summary.listsEntries)
-        'Turn off the date and time of each record for a shorter report.',
+        'To make it shorter, turn off individual dates and times.',
     ].join(' ');
-  }
-
-  /// A table does not fit a phone, and even less with large text. Each row
-  /// becomes a small group that reads in the same order as in the file.
-  static Iterable<WidgetBuilder> _linesOf(SummaryBlock block) sync* {
-    switch (block) {
-      case SummaryHeading(:final text, :final level):
-        yield (context) => Padding(
-          padding: EdgeInsets.only(
-            top: level == 1 ? 0 : AppSpace.s6,
-            bottom: AppSpace.s2,
-          ),
-          child: Semantics(
-            header: true,
-            child: WholeWordText(
-              text,
-              style: level <= 2
-                  ? Theme.of(context).textTheme.titleLarge
-                  : Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-        );
-      case SummaryText(:final text, :final isStrong):
-        yield (context) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpace.s2),
-          child: WholeWordText(
-            text,
-            style: isStrong
-                ? Theme.of(context).textTheme.titleSmall
-                : Theme.of(context).textTheme.bodyLarge,
-          ),
-        );
-      case SummaryTable(:final columns, :final rows):
-        for (final row in rows) {
-          yield (context) => _RowGroup(columns: columns, row: row);
-        }
-    }
-  }
-}
-
-/// One row of a table, with the title of each column before its value.
-class _RowGroup extends StatelessWidget {
-  const _RowGroup({required this.columns, required this.row});
-
-  final List<SummaryColumn> columns;
-  final SummaryRow row;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final large = usesLargeText(context);
-    // The columns of the doses are named after a medication and its time, which
-    // is longer than the answer beside it.
-    final labelShare = columns.skip(1).any((column) => column.label.length > 20)
-        ? 3
-        : 2;
-    return MergeSemantics(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.colors.divider)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WholeWordText(row.cells.first.text, style: textTheme.titleSmall),
-            const SizedBox(height: AppSpace.s1),
-            for (final (index, cell) in row.cells.indexed)
-              if (index > 0 && cell.text.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: large
-                      ? WholeWordText(
-                          '${columns[index].label}: ${cell.text}',
-                          style: textTheme.bodyMedium,
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: labelShare,
-                              child: Text(
-                                columns[index].label,
-                                style: textTheme.bodyMedium?.copyWith(
-                                  color: context.colors.textTertiary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpace.s3),
-                            Expanded(
-                              flex: 5 - labelShare,
-                              child: Text(
-                                cell.text,
-                                style: textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-          ],
-        ),
-      ),
-    );
   }
 }

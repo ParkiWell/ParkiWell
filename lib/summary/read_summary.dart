@@ -3,7 +3,8 @@ library;
 
 import '../Recovery/recovery_data.dart' show HistoryEntry, RecoverySnapshot;
 import '../motion_coach/motion_exercise_catalog.dart' show exerciseName;
-import '../motion_coach/motion_session_record.dart';
+import '../motion_coach/motion_session_history.dart'
+    show MotionSessionRecord, measuringOf;
 import '../services/record_rows.dart';
 import '../services/saved_symptom.dart';
 import '../singleton.dart';
@@ -89,12 +90,14 @@ class SummaryRecords {
           if (period.contains(result.completedAt))
             for (final step in result.steps)
               if (step.completedRepetitions > 0)
-                (
+                SummaryResult(
                   at: result.completedAt,
                   isDateKnown: result.isDateKnown,
                   title: exerciseName(step.exerciseId),
                   repetitions: step.completedRepetitions,
                   score: step.overallScore?.round(),
+                  ranges: [for (final rep in step.repetitions) rep.romDeg],
+                  measuring: measuringOf(result.engineVersion),
                 ),
       ], (result) => result.at),
       mayBeIncomplete:

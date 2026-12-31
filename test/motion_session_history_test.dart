@@ -508,6 +508,22 @@ void main() {
       expect(ranges(), <int>[56, 63]);
       expect(ranges(most: 1), <int>[63]);
       expect(history.rangesFor('sit_to_stand'), isEmpty);
+
+      // Smaller repetitions count since this version, and the columns would
+      // show that as a decline.
+      final MotionSessionRecord now = _reported(
+        day: 6,
+        range: 50,
+        engineVersion: motionCoachEngineVersion,
+      );
+      await history.add(now);
+      expect(ranges(), <int>[35]);
+      expect(
+        history
+            .sessionsBefore(now, _exerciseId)
+            .map((session) => session.rangeDegrees),
+        everyElement(isNull),
+      );
     });
 
     test('merges cloud records by id with local winning collisions', () async {

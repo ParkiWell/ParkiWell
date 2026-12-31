@@ -140,7 +140,7 @@ void main() {
         for (final block in describeSummary(read()))
           if (block is SummaryText) block.text,
       ].join(' '),
-      contains('A day without an entry does not mean a day without symptoms.'),
+      contains('A day without a symptom entry may still have had symptoms.'),
     );
   });
 
@@ -232,8 +232,7 @@ void main() {
       (block) =>
           block is SummaryText &&
           block.text.contains(
-            "Days before a medication's schedule was added to ParkiWell are "
-            'not counted.',
+            'Days before a medication was added to ParkiWell are not counted.',
           ),
     );
     add(DateTime(2026, 12, 20));
@@ -249,7 +248,11 @@ void main() {
   });
 
   test('results have a line for each exercise that was done', () {
-    MotionSessionStep step(int repetitions, double? score) => MotionSessionStep(
+    MotionSessionStep step(
+      int repetitions,
+      double? score, {
+      List<double> ranges = const [],
+    }) => MotionSessionStep(
       exerciseId: 'sit_to_stand',
       assessed: score != null,
       completedRepetitions: repetitions,
@@ -259,18 +262,30 @@ void main() {
       tempoScore: null,
       smoothnessScore: null,
       symmetryScore: null,
+      repetitions: [
+        for (final (index, range) in ranges.indexed)
+          MotionSessionRep(
+            index: index,
+            side: 'both',
+            romDeg: range,
+            romPctOfReference: 90,
+            tempoSeconds: 3,
+            overallScore: 80,
+          ),
+      ],
     );
     MotionSessionRecord result(
       DateTime at,
       List<MotionSessionStep> steps, {
       bool isDateKnown = true,
+      String version = '0.6.0',
     }) => MotionSessionRecord(
       id: '$at',
       completedAt: at,
       isDateKnown: isDateKnown,
       routineId: 'routine',
       routineName: 'Routine',
-      engineVersion: '1',
+      engineVersion: version,
       overallScore: null,
       assessedSteps: 0,
       totalSteps: steps.length,
@@ -301,6 +316,29 @@ void main() {
         (21, exerciseName('sit_to_stand'), 3, null, false),
       ],
     );
+
+    // The camera measured two of the five repetitions, and only versions that
+    // measure and count alike can be compared.
+    final measured = read(
+      results: [
+        result(DateTime(2026, 12, 22), [
+          step(5, null, ranges: [80, 84.5]),
+        ], version: '0.5.0'),
+        result(DateTime(2026, 12, 21), [step(5, null)], version: '0.4.0'),
+        result(DateTime(2026, 12, 20), [step(5, null)], version: '0.2.0'),
+      ],
+    ).results!;
+    expect([for (final item in measured) item.repetitions], [5, 5, 5]);
+    expect(
+      [for (final item in measured) item.ranges],
+      [
+        isEmpty,
+        isEmpty,
+        [80, 84.5],
+      ],
+    );
+    expect(measured[1].measuring, measured[2].measuring);
+    expect(measured[0].measuring, isNot(measured[2].measuring));
   });
 
   test('the oldest record of any kind limits the first day', () {

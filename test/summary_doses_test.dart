@@ -165,7 +165,7 @@ void main() {
         if (block is SummaryText) block.text,
     ].join('\n');
     const sentence =
-        'The strength beside a name is the current one in ParkiWell.';
+        'The strength shown is the one currently entered in ParkiWell.';
     final events = [event('m0', 'Levodopa', DateTime(2026, 12, 22, 7))];
     expect(
       wordsOf(read([row('Levodopa', '100 mg', '07:00')], events)),
@@ -267,14 +267,14 @@ void main() {
         wordsOf(all),
         allOf(
           contains(
-            '"Unknown" means that ParkiWell does not have the medication\'s '
-            'full schedule for this period.',
+            '"Unknown" means that ParkiWell does not have the full schedule for '
+            'this period.',
           ),
           contains(
-            'An empty cell means that ParkiWell has no record for that time and '
-            'does not know of a scheduled dose.',
+            'An empty cell means that ParkiWell has neither a scheduled dose nor '
+            'a record for that time.',
           ),
-          isNot(contains("Days before a medication's schedule")),
+          isNot(contains('Days before a medication')),
         ),
       );
       final csv = buildSummaryCsv(all).split('\r\n');

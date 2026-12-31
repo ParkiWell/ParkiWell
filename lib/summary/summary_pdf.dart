@@ -12,7 +12,10 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'foreign_text.dart';
 import 'health_summary.dart';
+import 'pdf_charts.dart';
+import 'pdf_flow.dart';
 import 'pdf_picture.dart';
+import 'pdf_style.dart';
 import 'pdf_tags.dart';
 import 'pdf_text.dart';
 import 'pdf_writer.dart';
@@ -25,23 +28,19 @@ typedef SummaryFonts = ({ByteData regular, ByteData semiBold, ByteData bold});
 /// The finished file and how many pages it has.
 typedef SummaryPdf = ({Uint8List bytes, int pages});
 
-const PdfColor _ink = PdfColor.fromInt(0xFF0F172A);
-const PdfColor _soft = PdfColor.fromInt(0xFF475569);
-const PdfColor _blue = PdfColor.fromInt(0xFF1949B8);
-const PdfColor _headFill = PdfColor.fromInt(0xFFEBF1FF);
-const PdfColor _rule = PdfColor.fromInt(0xFFCBD5E1);
-
 const double _margin = 48;
-const double _topMargin = 44;
-const double _bottomMargin = 34;
-const double _footerHeight = 28;
-const double _bodySize = 11;
-const double _tableSize = 10;
-const double _denseSize = 9;
-const double _footerSize = 9;
+const double _topMargin = 42;
+const double _bottomMargin = 30;
+const double _footerHeight = 29;
 
 /// Room for the page number.
-const double _pageNumberWidth = 90;
+const double _pageNumberWidth = 80;
+
+/// Room for the labels of the facts at the start.
+const double _factLabelWidth = 64;
+
+/// Room between two plots beside each other.
+const double _plotGap = 20;
 
 /// Stands for a character that neither the font nor a picture has.
 const int _unknownSign = 0xA4;
@@ -63,7 +62,8 @@ PdfPageFormat paperOf(String? countryCode) =>
 double _widthOn(PdfPageFormat paper) => paper.width - 2 * _margin;
 
 /// How many dose times fit beside a date, each with room for "Not recorded".
-int doseColumnsOn(PdfPageFormat paper) => (_widthOn(paper) - 72) ~/ 62;
+double doseColumnsOn(PdfPageFormat paper) =>
+    (_widthOn(paper) - doseDateWidth) / 61;
 
 /// A document that is ready to be drawn. All of it can go to another isolate.
 class SummaryDrawing {
@@ -175,14 +175,23 @@ Set<ForeignKey> foreignTexts(SummaryDrawing drawing) {
 /// Every text that can hold words of the person, as it is drawn.
 Iterable<ForeignKey> _personalTexts(SummaryDrawing drawing) sync* {
   final width = _widthOn(drawing.paper);
-  if (drawing.name case final name?) yield _footerKey(name, width);
+  if (drawing.name case final name?) yield _footerKey(name);
   for (final block in drawing.blocks) {
     switch (block) {
-      case SummaryHeading():
+      case SummaryHeading() || SummaryFigures() || SummaryBars():
         break;
       case SummaryText():
         yield _textKey(block, width);
-      case SummaryTable():
+      case SummaryFacts(:final facts):
+        for (final fact in facts) {
+          yield _factKey(fact, width);
+        }
+      case SummaryPlots(:final plots):
+        for (final plot in plots) {
+          yield _titleKey(plot.title, _plotWidth(block, width));
+        }
+      case SummaryTable(:final title):
+        if (title != null) yield _titleKey(title, width);
         final layout = _TableLayout(block, width);
         for (final (index, column) in block.columns.indexed) {
           if (column.group case final group? when layout.startsGroup(index)) {
@@ -203,7 +212,7 @@ ForeignKey _key(
   required double width,
   required double size,
   bool isStrong = false,
-  PdfColor color = _ink,
+  PdfColor color = ink,
 }) => (
   text: text,
   width: width,
@@ -215,20 +224,47 @@ ForeignKey _key(
 ForeignKey _textKey(SummaryText block, double width) => _key(
   block.text,
   width: width,
-  size: _bodySize,
-  isStrong: block.isStrong,
-  color: block.isSoft ? _soft : _ink,
+  size: block.isNote ? noteSize : bodySize,
+  color: block.isNote ? softInk : ink,
 );
+
+ForeignKey _factKey(SummaryFact fact, double width) =>
+    _key(fact.value, width: width - _factLabelWidth, size: bodySize);
+
+/// The name of a symptom or an exercise above its plot or its table.
+ForeignKey _titleKey(String title, double width) =>
+    _key(title, width: width, size: tableSize, isStrong: true);
+
+/// The plots of a month stand beside each other. The days of a longer period need
+/// the whole width.
+int _plotsBeside(SummaryPlots block) =>
+    block.days <= 45 ? block.plots.length : 1;
+
+/// Room for the labels at the left of a plot.
+double _levelWidth(SummaryPlots block) =>
+    8 +
+    5 *
+        block.plots
+            .expand((plot) => plot.levels)
+            .fold(0, (most, label) => math.max(most, label.length))
+            .toDouble();
+
+double _plotWidth(SummaryPlots block, double width) {
+  final beside = _plotsBeside(block);
+  final labels = _levelWidth(block) * (block.haveSameLevels ? 1 : beside);
+  return (width - labels - (beside - 1) * _plotGap) / beside;
+}
 
 /// The name at the foot of each page. A long one is cut, because the line also
 /// holds the period and the page number.
-ForeignKey _footerKey(String name, double width) => _key(
+ForeignKey _footerKey(String name) => _key(
   name.runes.length <= 28
       ? name
       : '${String.fromCharCodes(name.runes.take(26)).trim()}...',
   width: 150,
-  size: _footerSize,
-  color: _soft,
+  size: footerSize,
+  isStrong: true,
+  color: softInk,
 );
 
 /// The widths of the columns of a table on a page.
@@ -246,7 +282,7 @@ class _TableLayout {
   final SummaryTable table;
   late final List<double> widths;
 
-  double get size => table.isDense ? _denseSize : _tableSize;
+  double get size => table.isDense ? denseSize : tableSize;
   bool get hasGroups => table.columns.any((column) => column.group != null);
 
   bool startsGroup(int column) {
@@ -291,7 +327,7 @@ class _TableLayout {
     width: _room(column, widths[column]),
     size: size,
     isStrong: cell.isStrong,
-    color: cell.isSoft ? _soft : _ink,
+    color: cell.isSoft ? quietInk : ink,
   );
 
   ForeignKey groupKey(int column, String group) => _key(
@@ -304,28 +340,52 @@ class _TableLayout {
 
 /// Draws the file. It is fast enough only beside the interface, so call
 /// [createSummaryPdf] in the app.
-Future<SummaryPdf> buildSummaryPdf(SummaryDrawing drawing) =>
-    _Page(drawing).build();
+///
+/// A short document moves its rows a little closer when that saves a page. It
+/// moves them closer still when the last page would hold only a few lines, which
+/// are easy to lose.
+Future<SummaryPdf> buildSummaryPdf(SummaryDrawing drawing) async {
+  var best = _Page(drawing);
+  var document = best.build();
+  for (final spacing in const [0.86, 0.72]) {
+    if (best.pages == 1 || best.pages > _mostPagesToTighten) break;
+    if (spacing < 0.8 && best.lastPageFill > 0.2) break;
+    final closer = _Page(drawing, spacing: spacing);
+    final tightened = closer.build();
+    if (closer.pages < best.pages) (best, document) = (closer, tightened);
+  }
+  return (bytes: writePdf(document), pages: best.pages);
+}
+
+/// A longer document takes longer to build, and one page less hardly shows.
+const int _mostPagesToTighten = 24;
 
 class _Page {
-  _Page(this.drawing)
+  _Page(this.drawing, {this.spacing = 1})
     : regular = NamedFont(drawing.fonts.regular, 'NunitoSans-Regular'),
       semiBold = NamedFont(drawing.fonts.semiBold, 'NunitoSans-SemiBold'),
       bold = NamedFont(drawing.fonts.bold, 'NunitoSans-Bold'),
       _known = TtfParser(drawing.fonts.regular).charToGlyphIndexMap;
 
   final SummaryDrawing drawing;
+
+  /// How much of the usual space there is between lines, rows, and parts.
+  final double spacing;
   final pw.Font regular;
   final pw.Font semiBold;
   final pw.Font bold;
   final Map<int, int> _known;
   final PdfTags tags = PdfTags();
+
+  /// The pictures belong to one document, and [build] makes it.
   final Map<ForeignPicture, StoredPicture> _images = Map.identity();
   int _headings = 0;
+  int pages = 0;
+  double lastPageFill = 0;
 
   double get _width => _widthOn(drawing.paper);
 
-  Future<SummaryPdf> build() async {
+  PdfDocument build() {
     final document = pw.Document(
       title: 'Health summary, ${drawing.period}',
       creator: 'ParkiWell',
@@ -333,7 +393,7 @@ class _Page {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       deflate: deflated,
     );
-    final pages = [
+    final parts = [
       pw.MultiPage(
         pageFormat: drawing.paper,
         margin: const pw.EdgeInsets.fromLTRB(
@@ -348,98 +408,139 @@ class _Page {
       ),
       tags.writer(language: 'en-US'),
     ];
-    pages.forEach(document.addPage);
-    for (final page in pages) {
-      page.postProcess(document);
+    parts.forEach(document.addPage);
+    for (final part in parts) {
+      part.postProcess(document);
     }
-    final bytes = writePdf(document.document);
-    return (bytes: bytes, pages: document.document.pdfPageList.pages.length);
+    pages = document.document.pdfPageList.pages.length;
+    return document.document;
   }
 
   pw.Widget _footer(pw.Context context) => Artifact(
     child: pw.Container(
       height: _footerHeight,
       alignment: pw.Alignment.bottomLeft,
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          if (drawing.name case final name?) ...[
-            _text(_footerKey(name, _width)),
-            pw.SizedBox(width: 3),
+      child: pw.Container(
+        padding: const pw.EdgeInsets.only(top: 6),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(top: pw.BorderSide(color: rule, width: 0.6)),
+        ),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            if (drawing.name case final name?) ...[
+              _text(_footerKey(name)),
+              pw.SizedBox(width: 14),
+            ],
+            pw.Expanded(
+              child: _text(
+                _key(
+                  'ParkiWell health summary, ${drawing.period}',
+                  width: _width,
+                  size: footerSize,
+                  color: softInk,
+                ),
+              ),
+            ),
+            pw.SizedBox(
+              width: _pageNumberWidth,
+              child: _text(
+                _key(
+                  'Page ${context.pageNumber} of ${context.pagesCount}',
+                  width: _pageNumberWidth,
+                  size: footerSize,
+                  color: softInk,
+                ),
+                isAtEnd: true,
+              ),
+            ),
           ],
-          pw.Expanded(
-            child: _text(
-              _key(
-                '${drawing.name == null ? '' : '\u00B7 '}ParkiWell health '
-                'summary \u00B7 ${drawing.period}',
-                width: _width,
-                size: _footerSize,
-                color: _soft,
-              ),
-            ),
-          ),
-          pw.SizedBox(
-            width: _pageNumberWidth,
-            child: _text(
-              _key(
-                'Page ${context.pageNumber} of ${context.pagesCount}',
-                width: _pageNumberWidth,
-                size: _footerSize,
-                color: _soft,
-              ),
-              isAtEnd: true,
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
 
   // Pages
 
-  /// Divides the blocks into pages.
-  ///
-  /// The package fills a page and goes on with the next one. A heading could
-  /// then stand alone at the bottom, or the last row of a table alone at the
-  /// top. So the heights are measured here, and each page break is placed before
-  /// the package needs one.
   List<pw.Widget> _body(pw.Context context) {
-    final flow = _Flow(
+    final flow = PdfFlow(
       context,
       width: _width,
       height: drawing.paper.height - _topMargin - _bottomMargin - _footerHeight,
     );
-    for (final block in drawing.blocks) {
-      switch (block) {
-        case SummaryHeading():
+    final blocks = drawing.blocks;
+    var next = 0;
+    while (next < blocks.length) {
+      // The notes that follow a table or a chart belong to it.
+      List<pw.Widget> takeNotes() {
+        final notes = <pw.Widget>[];
+        while (next < blocks.length) {
+          final block = blocks[next];
+          if (block is! SummaryText || !block.isNote) break;
+          notes.add(_paragraph(block, before: notes.isEmpty ? 5 : 1));
+          next++;
+        }
+        return notes;
+      }
+
+      switch (blocks[next++]) {
+        case final SummaryHeading block:
           _heading(flow, block);
-        case SummaryText():
-          flow.hold(_paragraph(block), isEnd: true);
-        case SummaryTable():
-          _table(flow, block);
+        case final SummaryText block:
+          flow.hold(_paragraph(block, after: 4));
+        case final SummaryFacts block:
+          final facts = _facts(block);
+          flow.addParts([facts], notes: takeNotes());
+        case final SummaryFigures block:
+          final figures = _figures(block);
+          flow.addParts([figures], notes: takeNotes());
+        case final SummaryPlots block:
+          final plots = _plots(block);
+          flow.addParts(plots, notes: takeNotes());
+        case final SummaryTable block:
+          if (block.title case final title?) {
+            flow.hold(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 4, bottom: 1),
+                child: _marked(tags.root.add('P'), _titleKey(title, _width)),
+              ),
+            );
+          }
+          final (:head, :rows) = _table(block);
+          flow.addTable(head, rows, notes: takeNotes());
+        case final SummaryBars block:
+          final (:head, :rows) = _bars(block);
+          flow.addTable(head, rows, notes: takeNotes(), isWhole: true);
       }
     }
-    return (flow..release()).widgets;
+    flow.release();
+    lastPageFill = flow.lastPageFill;
+    return flow.widgets;
   }
 
-  pw.Widget _paragraph(SummaryText block) => pw.Padding(
-    padding: const pw.EdgeInsets.only(bottom: 5),
+  pw.Widget _paragraph(
+    SummaryText block, {
+    double before = 0,
+    double after = 0,
+  }) => pw.Padding(
+    padding: pw.EdgeInsets.only(top: before, bottom: after),
     child: _marked(tags.root.add('P'), _textKey(block, _width)),
   );
 
   /// A heading, which is also a bookmark of the file.
-  void _heading(_Flow flow, SummaryHeading block) {
+  void _heading(PdfFlow flow, SummaryHeading block) {
+    final (size, font, before, after) = switch (block.level) {
+      1 => (titleSize, bold, 0.0, 6.0),
+      2 => (sectionSize, bold, 16.0, 4.0),
+      _ => (partSize, semiBold, 11.0, 2.0),
+    };
     final text = pw.Padding(
-      padding: pw.EdgeInsets.only(bottom: block.level == 3 ? 3 : 5),
+      padding: pw.EdgeInsets.only(bottom: after),
       child: LineText(
         block.text,
-        font: block.level == 3 ? semiBold : bold,
-        size: switch (block.level) {
-          1 => 20,
-          2 => 14,
-          _ => 11.5,
-        },
-        color: block.level == 2 ? _blue : _ink,
+        font: font,
+        size: size,
+        color: block.level == 2 ? accent : ink,
       ),
     );
     flow.hold(
@@ -455,19 +556,299 @@ class _Page {
       ),
       // A bookmark needs a page, and the heading has none yet.
       measured: text,
-      before: block.level == 2 ? 14 : 6,
+      before: before * spacing,
+    );
+  }
+
+  // Facts and figures
+
+  /// A small table without lines between its rows. Its labels are its headers.
+  pw.Widget _facts(SummaryFacts block) {
+    final table = tags.root.add('Table');
+    return pw.DecoratedBox(
+      decoration: const RowDecoration(hasRule: true, lineColor: rule),
+      child: pw.DecoratedBox(
+        decoration: const RowDecoration(hasTopRule: true, lineColor: accent),
+        child: pw.Padding(
+          padding: pw.EdgeInsets.symmetric(vertical: 6 * spacing),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              for (final fact in block.facts)
+                pw.Padding(
+                  padding: pw.EdgeInsets.symmetric(vertical: 1.2 * spacing),
+                  child: _fact(table.add('TR'), fact),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  pw.Widget _fact(StructNode row, SummaryFact fact) {
+    final label = row.header('Row');
+    final value = row.add('TD');
+    final key = _factKey(fact, _width);
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.SizedBox(
+          width: _factLabelWidth,
+          child: _marked(
+            label,
+            _key(
+              fact.label,
+              width: _factLabelWidth,
+              size: bodySize,
+              color: softInk,
+            ),
+          ),
+        ),
+        pw.SizedBox(width: key.width, child: _marked(value, key)),
+      ],
+    );
+  }
+
+  /// The key figures on a grid, so that those of all rows stand below each other.
+  pw.Widget _figures(SummaryFigures block) {
+    final table = tags.root.add('Table');
+    final width = _width / SummaryFigures.perRow;
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        for (final row in block.rows)
+          pw.DecoratedBox(
+            decoration: const RowDecoration(hasRule: true, lineColor: rule),
+            child: pw.Padding(
+              padding: pw.EdgeInsets.symmetric(vertical: 5 * spacing),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  for (final figure in row)
+                    pw.SizedBox(
+                      width: width,
+                      child: _figure(table.add('TR'), figure, width),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  pw.Widget _figure(StructNode row, SummaryFact figure, double width) {
+    final label = row.header('Row');
+    final value = row.add('TD');
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        _marked(
+          label,
+          _key(figure.label, width: width, size: noteSize, color: softInk),
+        ),
+        Marked(
+          tags,
+          value,
+          child: LineText(
+            figure.value,
+            font: bold,
+            size: figureSize,
+            color: ink,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Charts
+
+  /// The plots, each a picture with its description below its title. Plots with
+  /// the same levels share the labels at the left.
+  List<pw.Widget> _plots(SummaryPlots block) {
+    final width = _plotWidth(block, _width);
+    final beside = _plotsBeside(block);
+    pw.Widget column(double width, pw.Widget title, pw.Widget drawing) =>
+        pw.SizedBox(
+          width: width,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.SizedBox(height: 7 * spacing),
+              title,
+              drawing,
+            ],
+          ),
+        );
+    return [
+      for (var i = 0; i < block.plots.length; i += beside)
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            for (final (index, plot)
+                in block.plots.skip(i).take(beside).indexed) ...[
+              if (index > 0) pw.SizedBox(width: _plotGap),
+              if (index == 0 || !block.haveSameLevels)
+                pw.SizedBox(
+                  width: _levelWidth(block),
+                  child: pw.Align(
+                    alignment: pw.Alignment.bottomRight,
+                    child: Artifact(
+                      child: LevelLabels(plot.levels, font: regular),
+                    ),
+                  ),
+                ),
+              column(
+                width,
+                _marked(tags.root.add('P'), _titleKey(plot.title, width)),
+                Marked(
+                  tags,
+                  tags.root.add('Figure')..altText = plot.description,
+                  child: PlotShape(plot, block, font: regular),
+                ),
+              ),
+            ],
+          ],
+        ),
+    ];
+  }
+
+  static const double _barHeight = 8.5;
+
+  /// The widest that one dose or one session is drawn. A few sessions would fill
+  /// the page otherwise.
+  static const double _widestUnit = 20;
+
+  /// The bars with their numbers, as a table whose second column is a picture.
+  ({List<pw.Widget> Function() head, List<pw.Widget> rows}) _bars(
+    SummaryBars block,
+  ) {
+    // "Dec 31 to Jan 31, 2026" is the longest label.
+    final labelWidth = block.rowTitle == 'Month' ? 122.0 : 92.0;
+    final hasSigns = block.series.length > 1;
+    // Room for the title on one line, with its sign.
+    final widths = [
+      for (final item in block.series) item.label.length * 5.4 + 28,
+    ];
+    final barWidth =
+        _width - labelWidth - widths.fold(0.0, (sum, width) => sum + width);
+    final unit = math.min(_widestUnit, barWidth / block.most);
+    final table = tags.root.add('Table');
+    final titles = table.add('TR');
+    final rowTitle = titles.header('Column');
+    final columnTitles = [
+      for (final _ in block.series) titles.header('Column'),
+    ];
+
+    pw.Widget line(
+      pw.Widget label,
+      pw.Widget? bar,
+      List<pw.Widget> numbers, {
+      required RowDecoration decoration,
+      required double space,
+    }) => pw.DecoratedBox(
+      decoration: decoration,
+      child: pw.Padding(
+        padding: pw.EdgeInsets.symmetric(vertical: space),
+        child: pw.Row(
+          children: [
+            pw.SizedBox(
+              width: labelWidth,
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.only(left: 6),
+                child: label,
+              ),
+            ),
+            pw.SizedBox(width: barWidth, child: bar),
+            for (final (index, number) in numbers.indexed)
+              pw.SizedBox(
+                width: widths[index],
+                child: pw.Padding(
+                  padding: const pw.EdgeInsets.only(left: 4, right: 6),
+                  child: number,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    ForeignKey words(String text, {bool isStrong = false}) =>
+        _key(text, width: labelWidth, size: tableSize, isStrong: isStrong);
+
+    return (
+      head: () => [
+        line(
+          _marked(rowTitle, words(block.rowTitle, isStrong: true)),
+          null,
+          [
+            for (final (index, item) in block.series.indexed)
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.end,
+                children: [
+                  if (hasSigns) ...[
+                    Artifact(child: FillSign(item.fill)),
+                    pw.SizedBox(width: 4),
+                  ],
+                  _marked(
+                    columnTitles[index],
+                    words(item.label, isStrong: true),
+                  ),
+                ],
+              ),
+          ],
+          decoration: const RowDecoration(
+            color: headFill,
+            hasRule: true,
+            lineColor: strongRule,
+          ),
+          space: 4,
+        ),
+      ],
+      rows: [
+        for (final row in block.rows)
+          if (table.add('TR') case final node)
+            line(
+              _marked(node.header('Row'), words(row.label)),
+              Artifact(
+                child: BarShape(
+                  values: row.values,
+                  fills: [for (final item in block.series) item.fill],
+                  unit: unit,
+                  height: _barHeight,
+                ),
+              ),
+              [
+                for (final value in row.values)
+                  _marked(
+                    node.add('TD'),
+                    _key(
+                      '$value',
+                      width: labelWidth,
+                      size: tableSize,
+                      color: value == 0 ? quietInk : ink,
+                    ),
+                    isAtEnd: true,
+                  ),
+              ],
+              decoration: const RowDecoration(hasRule: true, lineColor: rule),
+              space: 3 * spacing,
+            ),
+      ],
     );
   }
 
   // Tables
 
-  void _table(_Flow flow, SummaryTable table) {
+  ({List<pw.Widget> Function() head, List<pw.Widget> rows}) _table(
+    SummaryTable table,
+  ) {
     final layout = _TableLayout(table, _width);
     final node = tags.root.add('Table');
-    final head = _headOf(node, layout);
-    flow.addTable(head, [
-      for (final row in table.rows) _row(node, layout, row),
-    ]);
+    return (
+      head: _headOf(node, layout),
+      rows: [for (final row in table.rows) _row(node, layout, row)],
+    );
   }
 
   /// Makes the rows with the column titles. Each page of a table needs its own,
@@ -486,15 +867,15 @@ class _Page {
     ];
     final titleRow = table.add('TR');
     final titles = [for (final _ in columns) titleRow.header('Column')];
-    final decoration = RowDecoration(
-      color: _headFill,
+    final ground = RowDecoration(
+      color: headFill,
       columnLines: layout.groupLines,
-      lineColor: _rule,
+      lineColor: rule,
     );
     return () => [
       if (layout.hasGroups)
         pw.DecoratedBox(
-          decoration: decoration,
+          decoration: ground,
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
@@ -511,13 +892,20 @@ class _Page {
                       layout.groupKey(index, column.group!),
                       top: 5,
                       bottom: 0,
+                      isAtEnd: false,
                     ),
                   ),
             ],
           ),
         ),
       pw.DecoratedBox(
-        decoration: decoration,
+        decoration: RowDecoration(
+          color: headFill,
+          hasRule: true,
+          columnLines: layout.groupLines,
+          lineColor: rule,
+          ruleColor: strongRule,
+        ),
         child: pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
@@ -544,11 +932,12 @@ class _Page {
 
   pw.Widget _row(StructNode table, _TableLayout layout, SummaryRow row) {
     final node = table.add('TR');
+    final rowSpace = (layout.table.isDense ? 3 : 3.6) * spacing;
     return pw.DecoratedBox(
       decoration: RowDecoration(
         hasRule: !row.isJoined,
         columnLines: layout.groupLines,
-        lineColor: _rule,
+        lineColor: rule,
       ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -561,8 +950,8 @@ class _Page {
                 index,
                 index == 0 ? node.header('Row') : node.add('TD'),
                 layout.cellKey(index, cell),
-                top: 4,
-                bottom: 4,
+                top: rowSpace,
+                bottom: rowSpace,
               ),
             ),
         ],
@@ -577,11 +966,16 @@ class _Page {
     ForeignKey key, {
     required double top,
     required double bottom,
+    bool? isAtEnd,
   }) {
     final (left, right) = layout.padding(column);
     return pw.Padding(
       padding: pw.EdgeInsets.fromLTRB(left, top, right, bottom),
-      child: _marked(node, key, isAtEnd: layout.table.columns[column].isNumber),
+      child: _marked(
+        node,
+        key,
+        isAtEnd: isAtEnd ?? layout.table.columns[column].isNumber,
+      ),
     );
   }
 
@@ -618,119 +1012,4 @@ class _Page {
     for (final rune in text.runes)
       if (rune == 0x0A || _known.containsKey(rune)) rune else _unknownSign,
   ]);
-}
-
-/// Places widgets on pages and decides where each page ends.
-class _Flow {
-  _Flow(this._context, {required double width, required double height})
-    : _constraints = pw.BoxConstraints(maxWidth: width),
-      // The package adds the heights in another order, so a page keeps a little
-      // room for the rounding.
-      _full = height - 0.5;
-
-  /// Rows that stay together at the start and at the end of a table.
-  static const int _rowsAtStart = 3;
-  static const int _rowsAtEnd = 2;
-  static const double _beforeTable = 3;
-  static const double _afterTable = 8;
-
-  final pw.Context _context;
-  final pw.BoxConstraints _constraints;
-  final double _full;
-  late double _left = _full;
-  final List<pw.Widget> widgets = [];
-
-  /// Headings and paragraphs that stay with what follows them.
-  final List<({pw.Widget widget, double before, double height})> _held = [];
-  bool _isEnd = false;
-
-  double _heightOf(pw.Widget widget) {
-    widget.layout(_context, _constraints);
-    return widget.box!.height;
-  }
-
-  void _add(pw.Widget widget, double height) {
-    // The package would add pages without end.
-    if (height > _full) throw StateError('A row does not fit on a page');
-    widgets.add(widget);
-    _left -= height;
-  }
-
-  void _addSpace(double height) => _add(pw.SizedBox(height: height), height);
-
-  void _newPage() {
-    widgets.add(pw.NewPage());
-    _left = _full;
-  }
-
-  /// Keeps [widget] until it is known what follows it. [before] is the space
-  /// above it, which it does not need at the top of a page. A heading after an
-  /// [isEnd] widget starts something new. [measured] is as high as [widget].
-  void hold(
-    pw.Widget widget, {
-    pw.Widget? measured,
-    double before = 0,
-    bool isEnd = false,
-  }) {
-    if (_isEnd && !isEnd) release();
-    _isEnd = isEnd;
-    _held.add((
-      widget: widget,
-      before: before,
-      height: _heightOf(measured ?? widget),
-    ));
-  }
-
-  /// Places what is held on the page that also has room for [following].
-  void release([double following = 0]) {
-    final needed = _held.fold(
-      following,
-      (sum, item) => sum + item.before + item.height,
-    );
-    if (needed > _left && _left < _full) _newPage();
-    for (final (:widget, :before, :height) in _held) {
-      if (before > 0 && _left < _full) _addSpace(before);
-      _add(widget, height);
-    }
-    _held.clear();
-    _isEnd = false;
-  }
-
-  /// Places a table. [head] makes the rows with the column titles, which every
-  /// page of the table begins with.
-  void addTable(List<pw.Widget> Function() head, List<pw.Widget> rows) {
-    final heights = rows.map(_heightOf).toList();
-    double heightOfRows(int from, int count) =>
-        heights.skip(from).take(count).fold(0, (sum, height) => sum + height);
-    void addHead() {
-      for (final row in head()) {
-        _add(row, _heightOf(row));
-      }
-    }
-
-    // A short table stays whole.
-    final atStart = rows.length <= _rowsAtStart + _rowsAtEnd
-        ? rows.length
-        : _rowsAtStart;
-    release(
-      _beforeTable +
-          head().fold(0.0, (sum, row) => sum + _heightOf(row)) +
-          heightOfRows(0, atStart),
-    );
-    _addSpace(_beforeTable);
-    addHead();
-    for (final (index, row) in rows.indexed) {
-      final needed = heightOfRows(
-        index,
-        index == rows.length - _rowsAtEnd ? _rowsAtEnd : 1,
-      );
-      if (needed > _left && index > 0) {
-        _newPage();
-        addHead();
-      }
-      _add(row, heights[index]);
-    }
-    // The space after a table is not worth a page of its own.
-    if (_left > _afterTable) _addSpace(_afterTable);
-  }
 }
