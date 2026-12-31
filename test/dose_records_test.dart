@@ -758,6 +758,27 @@ void main() {
       expect(openSlots(at(9, 5)), [at(8, 15)]);
     });
 
+    test('to more doses asks for none that has passed', () async {
+      // At 3 PM the dose of 8:00 AM moves to 9:00 AM, and three more are added.
+      final id = await add('08:00', at(7, 0, 20));
+      await change(id, '09:00,11:00,13:00,20:00', at(15));
+      expect(openSlots(at(15)), [at(8), at(20)]);
+      expect(openSlots(at(9, 0, 24)), hasLength(4));
+    });
+
+    test('from any time to set times asks for no time that passed', () async {
+      final id = await add('', at(7, 0, 20));
+      await change(id, '08:00,12:00,18:00', at(15));
+      expect(openSlots(at(15)), [at(18)]);
+
+      store.schedule.clear();
+      store.scheduleIDs.clear();
+      final other = await add('', at(7, 0, 20));
+      // One dose stays one dose.
+      await change(other, '08:00', at(15));
+      expect(openSlots(at(15)), [at(8)]);
+    });
+
     test('in the afternoon has no dose of this morning', () async {
       await add('08:00,12:00,14:30,18:00', at(15));
       expect(openSlots(at(15)), [at(14, 30), at(18)]);
@@ -1285,27 +1306,6 @@ void main() {
       },
     );
 
-    test('a record keeps its scheduled time after the plan changes', () async {
-      addMedication('Levodopa', '08:00');
-      await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
-      store.schedule.single[3] = '10:00';
-
-      final doses = dosesAt(at(9, 30));
-      expect([for (final dose in doses) dose.slot], [at(8), at(10)]);
-      await recorder.save(
-        [doses.first],
-        DoseMark.taken,
-        now: at(9, 30),
-        takenAt: at(8, 5),
-      );
-      expect(stored(), [('taken', at(8), at(8, 5))]);
-
-      store.schedule.single.removeLast();
-      expect(dosesAt(at(9, 30)).single.slot, at(8));
-    });
-
-    test('a record that was cleared elsewhere cannot be changed', () async {
-      addMedication('Levodopa', '08:00');
     test('a dose taken after its day stays on it with another time', () async {
       addMedication('Vitamin D');
       store.schedule[0] = MedicationRow.of(
@@ -1351,6 +1351,27 @@ void main() {
       expect(isOpen(), [false, true]);
     });
 
+    test('a record keeps its scheduled time after the plan changes', () async {
+      addMedication('Levodopa', '08:00');
+      await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
+      store.schedule.single[3] = '10:00';
+
+      final doses = dosesAt(at(9, 30));
+      expect([for (final dose in doses) dose.slot], [at(8), at(10)]);
+      await recorder.save(
+        [doses.first],
+        DoseMark.taken,
+        now: at(9, 30),
+        takenAt: at(8, 5),
+      );
+      expect(stored(), [('taken', at(8), at(8, 5))]);
+
+      store.schedule.single.removeLast();
+      expect(dosesAt(at(9, 30)).single.slot, at(8));
+    });
+
+    test('a record that was cleared elsewhere cannot be changed', () async {
+      addMedication('Levodopa', '08:00');
       await recorder.save(dosesAt(at(9)), DoseMark.taken, now: at(9));
       final recorded = dosesAt(at(9));
       await recorder.save(recorded, DoseMark.open, now: at(9));

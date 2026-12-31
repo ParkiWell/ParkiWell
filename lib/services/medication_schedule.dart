@@ -211,7 +211,7 @@ DateTime scheduleStart(
 /// recorded no dose on the day of [now].
 ///
 /// They apply to the whole day, so that a time that was moved leaves one open
-/// dose. A change that only adds doses to the day applies from an hour before
+/// dose. A change that gives the day more doses applies from an hour before
 /// [now], because nobody planned the earlier ones.
 DateTime unrecordedChangeStart(
   MedicationRow row,
@@ -221,14 +221,14 @@ DateTime unrecordedChangeStart(
 }) {
   final midnight = DateTime(now.year, now.month, now.day);
   final before = MedicationSchedule.read(row);
-  final planned = before.slotsOn(midnight);
-  final next = _Period(null, null, days, times).slotsOn(midnight).toSet();
-  final onlyAdds =
-      !before.hasAnytimeOn(midnight) &&
-      next.length > planned.length &&
-      next.containsAll(planned);
+  final after = MedicationSchedule._([_Period(null, null, days, times)], null);
+  int dosesOf(MedicationSchedule schedule) =>
+      schedule.slotsOn(midnight).length +
+      (schedule.hasAnytimeOn(midnight) ? 1 : 0);
   final hourAgo = now.subtract(scheduleLead);
-  return onlyAdds && hourAgo.isAfter(midnight) ? hourAgo : midnight;
+  return dosesOf(after) > dosesOf(before) && hourAgo.isAfter(midnight)
+      ? hourAgo
+      : midnight;
 }
 
 /// The account stores at most 10,000 characters for a medication and refuses a
