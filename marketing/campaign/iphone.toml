@@ -58,7 +58,7 @@ ribbon = [
 
 [[panel]]
 slug = "home"
-headline = ["Everyday support", "for Parkinson’s"]
+headline = ["Organize your", "Parkinson’s care"]
 support = ["Medications, symptoms, movement,", "and speech in one place."]
 at = [96, 150]
 
@@ -87,7 +87,7 @@ depth = 0.60
 [[panel]]
 slug = "report"
 headline = ["Review how", "you moved"]
-support = ["Compare your range of motion", "with the guide."]
+support = ["Compare your range of motion", "with the demonstration."]
 at = [96, 150]
 light_text = true
 
@@ -117,7 +117,7 @@ at = [96, 150]
 
 [[panel.card]]
 shot = "symptom-trend"
-crop = [62, 646, 1196, 1580]
+crop = [62, 646, 1196, 1606]
 at = [744, 1165]
 width = 960
 radius = 60
@@ -125,7 +125,7 @@ depth = 0.42
 
 [[panel.card]]
 shot = "symptom-form"
-crop = [64, 1112, 1192, 1010]
+crop = [62, 846, 1196, 972]
 at = [576, 2260]
 width = 960
 radius = 60
@@ -160,7 +160,7 @@ depth = 0.50
 
 [[panel.card]]
 shot = "summary"
-crop = [64, 1122, 1190, 964]
+crop = [30, 1282, 1260, 1010]
 at = [660, 2267]
 width = 1128
 radius = 60
@@ -168,15 +168,15 @@ depth = 0.85
 
 [[panel]]
 slug = "personalize"
-headline = ["Make ParkiWell", "your own"]
-support = ["Choose what Home shows first,", "and use larger text or dark mode."]
+headline = ["Choose what", "you see first"]
+support = ["Set the order of Home, and use", "larger text or dark mode."]
 at = [96, 150]
 light_text = true
 
 [[panel.card]]
 shot = "priorities"
-crop = [24, 380, 1272, 980]
-at = [660, 1122]
+crop = [24, 336, 1272, 1026]
+at = [660, 1143]
 width = 1128
 radius = 60
 depth = 0.60
