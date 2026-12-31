@@ -72,9 +72,6 @@ class MotionHeadline extends StatelessWidget {
   /// them is more useful.
   final bool announces;
 
-  /// Largest size of the letters.
-  static const double _largest = 60;
-
   @override
   Widget build(BuildContext context) {
     final MotionMessageTone tone = message.tone;
@@ -112,14 +109,17 @@ class MotionHeadline extends StatelessWidget {
             width: double.infinity,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: MotionFittedText(
-                text,
-                maximumSize: _largest,
-                lineHeight: 1.04,
-                style: Theme.of(context).textTheme.headlineMedium!.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w800,
-                ),
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints box) =>
+                    MotionFittedText(
+                      text,
+                      // Two lines of large letters are easier to read from far
+                      // away than one of smaller ones.
+                      maximumSize: (box.maxHeight / 2.1).clamp(24, 96),
+                      lineHeight: 1.04,
+                      style: Theme.of(context).textTheme.headlineMedium!
+                          .copyWith(color: ink, fontWeight: FontWeight.w800),
+                    ),
               ),
             ),
           ),

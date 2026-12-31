@@ -44,7 +44,8 @@ class _OutlinePainter extends CustomPainter {
     final double scale = height / 1000;
     canvas
       ..save()
-      ..translate(size.width / 2, (size.height - height) / 2)
+      // Toward the lower edge, where the notes at the top do not cover the head.
+      ..translate(size.width / 2, (size.height - height) * 0.75)
       ..scale(scale);
     final Paint line = Paint()
       ..style = PaintingStyle.stroke

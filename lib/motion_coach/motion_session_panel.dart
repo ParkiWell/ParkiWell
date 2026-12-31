@@ -271,12 +271,19 @@ class MotionBigNumber extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(unit, style: words),
+          // One line each, so that the number keeps its size.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(unit, style: words),
+          ),
           if (note case final String note)
-            Text(
-              note,
-              style: theme.titleSmall!.copyWith(
-                color: Colors.white.withValues(alpha: 0.9),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                note,
+                style: theme.titleSmall!.copyWith(
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
               ),
             ),
         ],
@@ -303,56 +310,67 @@ class MotionStatus extends StatelessWidget {
   final bool isDone;
   final List<Widget> actions;
 
+  /// Below this height, the sentence needs the room of the title.
+  static const double _low = 150;
+
   @override
-  Widget build(BuildContext context) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            if (isDone) ...<Widget>[
-              const Icon(AppIcons.checkCircle, size: 28, color: motionFollow),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.titleLarge!.copyWith(color: Colors.white),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (BuildContext context, BoxConstraints box) {
+      final TextTheme theme = Theme.of(context).textTheme;
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (isDone || body == null || box.maxHeight >= _low)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (isDone) ...<Widget>[
+                  const Icon(
+                    AppIcons.checkCircle,
+                    size: 28,
+                    color: motionFollow,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.titleLarge!.copyWith(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          if (body case final String body) ...<Widget>[
+            const SizedBox(height: 6),
+            Flexible(
+              flex: 2,
+              child: MotionFittedText(
+                body,
+                maximumSize: MediaQuery.textScalerOf(context).scale(19),
+                style: theme.titleMedium!.copyWith(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
-        ),
-        if (body case final String body) ...<Widget>[
-          const SizedBox(height: 6),
-          Flexible(
-            child: MotionFittedText(
-              body,
-              maximumSize: MediaQuery.textScalerOf(context).scale(19),
-              style: theme.titleMedium!.copyWith(
-                color: Colors.white.withValues(alpha: 0.92),
-                fontWeight: FontWeight.w600,
+          for (final Widget action in actions) ...<Widget>[
+            const SizedBox(height: 10),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: action,
               ),
             ),
-          ),
+          ],
         ],
-        for (final Widget action in actions) ...<Widget>[
-          const SizedBox(height: 10),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: action,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+      );
+    },
+  );
 }
 
 /// The capsule button of a session.

@@ -126,7 +126,7 @@ class MotionVoiceButton extends StatelessWidget {
           backgroundColor: motionRaised,
           foregroundColor: Colors.white,
           minimumSize: const Size(0, 60),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: const StadiumBorder(),
           textStyle: Theme.of(context).textTheme.titleMedium,
         ),
@@ -135,8 +135,12 @@ class MotionVoiceButton extends StatelessWidget {
           children: <Widget>[
             Icon(isOn ? AppIcons.sound : AppIcons.soundOff, size: 24),
             const SizedBox(width: 8),
-            const Text('Voice'),
-            const SizedBox(width: 12),
+            // Beside another button on a small phone, the picture of the speaker
+            // has to be enough.
+            if (MediaQuery.sizeOf(context).width >= 360) ...<Widget>[
+              const Text('Voice'),
+              const SizedBox(width: 10),
+            ],
             _SwitchPicture(isOn: isOn),
           ],
         ),

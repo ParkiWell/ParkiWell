@@ -152,6 +152,7 @@ class MotionRoutineController extends ChangeNotifier {
   int _lastTimestampMs = -1;
   int _lastSampleTimestampMs = 0;
   int _stepIndex = 0;
+  int _startedIndex = 0;
   int _completedReps = 0;
   int _repSerial = 0;
   int _promptSerial = 0;
@@ -246,6 +247,11 @@ class MotionRoutineController extends ChangeNotifier {
       _phase == MotionRoutinePhase.rest && _stepIndex + 1 < stepCount
       ? motionExerciseById(routine.steps[_stepIndex + 1].exerciseId)
       : null;
+
+  /// The exercise that the person was last in position for. After one that was
+  /// left out before its start, they are still where they were.
+  MotionExerciseDefinition get placedExercise =>
+      motionExerciseById(routine.steps[_startedIndex].exerciseId);
 
   int get completedRepetitions => _completedReps;
   int get targetRepetitions => currentStep.targetRepetitions;
@@ -515,7 +521,7 @@ class MotionRoutineController extends ChangeNotifier {
     _resetFraming();
     _lastTimestampMs = -1;
     _lastSampleTimestampMs = 0;
-    _stepIndex = 0;
+    _stepIndex = _startedIndex = 0;
     _completedReps = 0;
     _repSerial = 0;
     _promptSerial = 0;
@@ -597,7 +603,7 @@ class MotionRoutineController extends ChangeNotifier {
     for (final RoutineSessionEvent event in events) {
       switch (event) {
         case RoutineStepStarted(:final int stepIndex):
-          _stepIndex = stepIndex;
+          _stepIndex = _startedIndex = stepIndex;
           _completedReps = 0;
           _live = MotionLiveCue(currentExercise);
           _phase = MotionRoutinePhase.active;
@@ -612,8 +618,13 @@ class MotionRoutineController extends ChangeNotifier {
           if (cue != null) _take(cue);
         case RoutineCueIssued(:final cue):
           _take(cue);
-        case RoutineRestStarted():
+        case RoutineRestStarted(:final int completedStepIndex):
           _phase = MotionRoutinePhase.rest;
+          // A step that was left out before its start sends no event of its own.
+          if (completedStepIndex != _stepIndex) {
+            _stepIndex = completedStepIndex;
+            _completedReps = 0;
+          }
           fill.value = 0;
           _resetFraming();
         case RoutineStepCompleted():

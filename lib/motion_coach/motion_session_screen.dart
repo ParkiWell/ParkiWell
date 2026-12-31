@@ -1068,7 +1068,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
                 _controller.routine.steps[index + 1].exerciseId,
               )
             : null,
-        hasRepetitions: isUnderWay && _controller.completedRepetitions > 0,
+        repetitions: isUnderWay ? _controller.completedRepetitions : null,
       ),
     );
     if (!mounted || _stage == MotionSessionStage.finishing) return;

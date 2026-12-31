@@ -206,7 +206,7 @@ class MotionSessionView extends StatelessWidget {
     final bool moving = _stage == MotionSessionStage.moving;
     final bool showsCamera =
         driver != null && !finishing && _stage != MotionSessionStage.opening;
-    final bool isLost = facts.guidance != null || facts.isAway;
+    final bool isLost = facts.guidance != null;
     return MotionPictureFrame(
       aspectRatio: driver?.aspectRatio ?? 4 / 3,
       child: Stack(
@@ -261,14 +261,6 @@ class MotionSessionView extends StatelessWidget {
                   total: controller.stepCount,
                 ),
             ],
-            end:
-                _stage == MotionSessionStage.placing ||
-                    _stage == MotionSessionStage.ready
-                ? MotionVoiceButton(
-                    isOn: facts.isSpeechOn,
-                    onPressed: actions.toggleSpeech,
-                  )
-                : null,
           ),
         ],
       ),
@@ -276,14 +268,19 @@ class MotionSessionView extends StatelessWidget {
   }
 
   Widget _buildControls() {
-    final Widget? pause = controller.isStarted
+    // The pause page has the voice as well, so it leaves this corner once there
+    // is something to pause.
+    final Widget start = controller.isStarted
         ? MotionPauseButton(onPressed: actions.pause)
-        : null;
+        : MotionVoiceButton(
+            isOn: facts.isSpeechOn,
+            onPressed: actions.toggleSpeech,
+          );
     return switch (_stage) {
       MotionSessionStage.placing ||
       MotionSessionStage.ready ||
       MotionSessionStage.countdown => MotionPictureControls(
-        start: pause,
+        start: start,
         end: facts.secondsLeft != null || facts.startsWhenPlaced
             ? MotionCapsuleButton(
                 label: 'Wait',
@@ -293,7 +290,7 @@ class MotionSessionView extends StatelessWidget {
             : MotionCapsuleButton(label: _startLabel, onPressed: actions.start),
       ),
       MotionSessionStage.moving => MotionPictureControls(
-        start: pause,
+        start: start,
         end: MotionCapsuleButton(
           label: facts.isExercise ? 'Finish' : 'Skip',
           isPrimary: false,
@@ -390,7 +387,11 @@ class MotionSessionView extends StatelessWidget {
       title: facts.isAway ? 'Paused' : exercise.shortTitle,
       body: facts.startsWhenPlaced
           ? SessionLines.startsWhenPlaced
-          : framingHelp(controller) ?? exercise.setupHint,
+          : framingHelp(controller) ??
+                (facts.isAway
+                    ? '${countOf(controller.completedRepetitions, controller.targetRepetitions)}. '
+                          'Take all the time you need.'
+                    : exercise.setupHint),
       actions: <Widget>[?skip],
     );
   }

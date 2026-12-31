@@ -88,10 +88,9 @@ class MotionPausedPage extends StatelessWidget {
         ),
       ],
       children: <Widget>[
-        const MotionNotice(
-          title: 'Session paused',
-          body: 'Take a break for as long as you need.',
-        ),
+        const _Heading('Session paused', size: 42),
+        const SizedBox(height: 6),
+        Text('Take a break for as long as you need.', style: body),
         if (all > 0) ...<Widget>[
           const SizedBox(height: 28),
           Semantics(
@@ -112,8 +111,8 @@ class MotionPausedPage extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: theme.displayLarge!.copyWith(
                     color: Colors.white,
-                    fontSize: 112,
-                    height: 1.05,
+                    fontSize: 120,
+                    height: 0.96,
                     letterSpacing: -3,
                     fontWeight: FontWeight.w900,
                   ),
@@ -176,6 +175,31 @@ class MotionPausedPage extends StatelessWidget {
           'measurements only.',
     ].join(' ');
   }
+}
+
+/// The name of a page, large enough to read from a chair across the room.
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, {required this.size});
+
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    liveRegion: !MotionSpokenAloud.of(context),
+    child: Text(
+      text,
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+      style: Theme.of(context).textTheme.displaySmall!.copyWith(
+        color: Colors.white,
+        fontSize: size,
+        height: 1.1,
+        letterSpacing: -1,
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
 }
 
 /// What the camera does while nobody exercises.
@@ -274,7 +298,7 @@ class MotionRestPage extends StatelessWidget {
     final TextTheme theme = Theme.of(context).textTheme;
     final MotionExerciseDefinition next = controller.upcomingExercise!;
     final String? change = positionChange(
-      controller.currentExercise,
+      controller.placedExercise,
       next,
       followers: _followers,
     );
@@ -300,22 +324,7 @@ class MotionRestPage extends StatelessWidget {
         ),
       ],
       children: <Widget>[
-        Semantics(
-          header: true,
-          liveRegion: !MotionSpokenAloud.of(context),
-          child: Text(
-            'Rest',
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.3),
-            style: theme.displaySmall!.copyWith(
-              color: Colors.white,
-              fontSize: 60,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
+        const _Heading('Rest', size: 60),
         const SizedBox(height: 4),
         Text("Continue when you're ready.", style: body),
         const SizedBox(height: 18),
@@ -333,7 +342,13 @@ class MotionRestPage extends StatelessWidget {
         ],
         if (!usesLargeText(context)) ...<Widget>[
           SizedBox(
-            height: (page.shortestSide * 0.52).clamp(120, 320),
+            // The name under it has to be in view on a low page, too.
+            height: page.height < 620
+                ? 112
+                : (page.shortestSide * (change == null ? 0.52 : 0.36)).clamp(
+                    120.0,
+                    320.0,
+                  ),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: motionRaised,

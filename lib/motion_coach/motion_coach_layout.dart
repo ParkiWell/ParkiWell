@@ -200,7 +200,7 @@ class MotionFittedText extends StatelessWidget {
   final TextAlign? textAlign;
   final double lineHeight;
 
-  static const double _minimumSize = 18;
+  static const double _minimumSize = 16;
 
   @override
   Widget build(BuildContext context) {

@@ -231,7 +231,7 @@ class MotionStillPage extends StatelessWidget {
                     for (final Widget note in notes) ...<Widget>[
                       const SizedBox(width: 10),
                       ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 170),
+                        constraints: const BoxConstraints(maxWidth: 134),
                         child: note,
                       ),
                     ],
@@ -402,13 +402,13 @@ Future<MotionExit?> askHowToLeave(
 
 /// Asks before an exercise of a routine is left out. Returns true to skip it.
 ///
-/// [next] is the exercise after it, or null when it is the last one, and
-/// [hasRepetitions] is true when some of it was already done.
+/// [next] is the exercise after it, or null when it is the last one.
+/// [repetitions] is how many of it are done, or null before it has started.
 Future<bool> askToSkip(
   BuildContext context, {
   required MotionExerciseDefinition exercise,
   required MotionExerciseDefinition? next,
-  required bool hasRepetitions,
+  required int? repetitions,
 }) async =>
     await showMotionChoice<bool>(
       context,
@@ -417,12 +417,16 @@ Future<bool> askToSkip(
         next == null
             ? 'This is the last exercise, so skipping it ends the routine.'
             : "You'll move on to ${wordingFor(next.exerciseId).plural}.",
-        if (hasRepetitions)
+        if (repetitions != null && repetitions > 0)
           "The repetitions you've already done will still count.",
       ].join(' '),
-      choices: const <MotionChoice<bool>>[
-        MotionChoice<bool>('Continue exercise', false, isPrimary: true),
-        MotionChoice<bool>('Skip exercise', true),
+      choices: <MotionChoice<bool>>[
+        MotionChoice<bool>(
+          repetitions == null ? 'Go back' : 'Continue exercise',
+          false,
+          isPrimary: true,
+        ),
+        const MotionChoice<bool>('Skip exercise', true),
       ],
     ) ??
     false;
