@@ -414,6 +414,63 @@ void main() {
       expect(plan(now: at(21)).unlisted, isEmpty);
     });
 
+    test('a day without a scheduled dose is never called complete', () {
+      final asNeeded = ['Rescue', '', MedicationRow.asNeeded];
+      final friday = ['Vitamin D', '', 'Every Friday', '08:00'];
+      final extra = at(8, 10).add(const Duration(milliseconds: 1));
+      for (final (schedule, next) in [
+        ([asNeeded], null),
+        ([friday], at(8, 0, 25)),
+        ([asNeeded, friday], at(8, 0, 25)),
+      ]) {
+        final today = plan(
+          schedule: schedule,
+          events: [event('m0', extra, takenAt: extra)],
+        );
+        expect(today.doses, hasLength(1));
+        final slot = today.medicationSlotAt(at(9)) as NoDosesToday;
+        expect(slot.isPartial, isFalse);
+        expect(slot.next?.at, next);
+      }
+
+      // The one scheduled dose of the day decides, beside another one.
+      final whole = plan(
+        schedule: [
+          ['Vitamin D', '', 'Everyday'],
+          asNeeded,
+        ],
+        events: [
+          event('m0', extra, takenAt: extra),
+          event('m1', extra, takenAt: extra),
+        ],
+      ).medicationSlotAt(at(9));
+      expect((whole as DosesComplete).taken, 2);
+    });
+
+    test('an open dose of a medication that was stopped keeps the day '
+        'open', () {
+      List<String> stopped(DateTime endsAt) => MedicationRow.of(
+        name: 'Amantadine',
+        details: '',
+        days: 'Everyday',
+        times: '08:00',
+        endsAt: endsAt,
+      );
+      final events = [event('m0', at(8)), event('m0', at(13, 30))];
+      final late = plan(schedule: [levodopa, stopped(at(9))], events: events);
+      expect(late.unlisted, {'m1'});
+      expect(
+        (late.medicationSlotAt(at(14)) as DosesComplete).isPartial,
+        isTrue,
+      );
+      // It was stopped before the dose of today.
+      final early = plan(schedule: [levodopa, stopped(at(7))], events: events);
+      expect(
+        (early.medicationSlotAt(at(14)) as DosesComplete).isPartial,
+        isFalse,
+      );
+    });
+
     test('a session today asks for no other one of its kind', () {
       final today = plan(
         schedule: const [],

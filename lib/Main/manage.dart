@@ -337,7 +337,7 @@ class _ManageScreenState extends State<ManageScreen>
           key: _today,
           title: "Today's medications",
           // The card gives the counts once the day is complete.
-          description: doses.isEmpty || day.isComplete
+          description: doses.isEmpty || day.isRecorded
               ? null
               : '${day.takenCount + day.skippedCount} of '
                     '${counted(doses.length, 'dose')} recorded',

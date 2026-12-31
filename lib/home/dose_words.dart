@@ -107,8 +107,8 @@ String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
   return 'First dose: $day at ${clockTime(context, dose.at)}';
 }
 
-/// Stands where every listed dose has a record. [isPartial] is for a day on which
-/// a schedule began after some of its times, see `TodayPlan.unlisted`.
+/// Stands where every listed dose has a record. [isPartial] is for a day with a
+/// dose that the app does not list, see `TodayPlan.unlisted`.
 String completeDayLabel({required bool isPartial}) => isPartial
     ? 'Nothing more to record today'
     : "All of today's doses are recorded";

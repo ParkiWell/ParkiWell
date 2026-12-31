@@ -510,6 +510,22 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
   });
 
+  testWidgets('a dose as needed does not complete the day', (tester) async {
+    final now = DateTime.now();
+    store.schedule.add(['Rescue', '', MedicationRow.asNeeded]);
+    store.scheduleIDs.add('r');
+    addDose(
+      'r',
+      'Rescue',
+      DateTime(now.year, now.month, now.day, 0, 0, 0, 1),
+      'taken',
+    );
+    await pumpHealth(tester);
+    expect(find.text('No doses scheduled today'), findsOneWidget);
+    expect(find.textContaining('dose recorded'), findsNothing);
+    expect(find.textContaining('are recorded'), findsNothing);
+  });
+
   testWidgets('a day with times from before the medication is not complete', (
     tester,
   ) async {

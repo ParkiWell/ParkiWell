@@ -5,6 +5,7 @@ import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/today_timeline.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
@@ -83,6 +84,16 @@ void main() {
     await home.tapAndSave(tester, take());
     await waitUntil(tester, () => home.shows('Undo'));
     expect(home.statuses, ['taken']);
+  });
+
+  testWidgets('a dose as needed does not complete the day', (tester) async {
+    home.now = DateTime(2026, 12, 23, 10);
+    home.store.schedule.add(['Rescue', '', MedicationRow.asNeeded]);
+    home.store.scheduleIDs.add('r');
+    home.addDose('r', 'Rescue', DateTime(2026, 12, 23, 9, 10, 0, 1));
+    await home.pump(tester);
+    expect(home.inCard(find.text('No doses scheduled today')), findsOneWidget);
+    expect(find.text("All of today's doses are recorded"), findsNothing);
   });
 
   group('the message after an answer in the day', () {

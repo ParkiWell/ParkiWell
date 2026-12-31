@@ -347,9 +347,9 @@ class _Medication {
     required this.lastTaken,
   }) : next = doseMomentOf(today.doses, now);
 
-  /// Whether today is complete and its last dose was taken.
+  /// Whether every dose of today has a record and the last one was taken.
   bool get endedTaken =>
-      next == null && today.isComplete && today.doses.last.isTaken;
+      next == null && today.isRecorded && today.doses.last.isTaken;
 
   bool get isDue => next?.isWaiting ?? false;
 
@@ -374,10 +374,10 @@ class _Medication {
     }
     final following = later;
     return [
-      if (today.isComplete) doseStatus(context, today.doses.last, now),
+      if (today.isRecorded) doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
-          : following.isFirst && !today.isComplete
+          : following.isFirst && !today.isRecorded
           ? firstDoseLabel(context, following, now)
           : laterDoseLabel(context, following, now),
     ];

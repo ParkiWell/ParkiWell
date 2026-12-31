@@ -18,10 +18,14 @@ class MedicationDay {
   /// See [TodayPlan.unlisted].
   final Set<String> unlisted;
 
+  /// See [TodayPlan.anytime].
+  final Set<String> anytime;
+
   const MedicationDay(
     this.doses, {
     this.week = const [],
     this.unlisted = const {},
+    this.anytime = const {},
   });
 
   /// Reads the same plan that Home shows, so both agree on every dose.
@@ -40,6 +44,7 @@ class MedicationDay {
       [for (final item in plan.timelineAt(now)) ?item.dose],
       week: plan.doseWeek,
       unlisted: plan.unlisted,
+      anytime: plan.anytime,
     );
   }
 
@@ -52,8 +57,12 @@ class MedicationDay {
       if (dose.isOpen && dose.phaseAt(now) != DosePhase.later) dose,
   ];
 
-  bool get isComplete =>
+  /// Whether every listed dose has a record.
+  bool get isRecorded =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
+
+  /// Whether every scheduled dose has a record. See [hasScheduledDose].
+  bool get isComplete => isRecorded && hasScheduledDose(doses, anytime);
 
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();
