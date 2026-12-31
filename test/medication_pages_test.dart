@@ -550,7 +550,8 @@ void main() {
       await filter('Skipped');
       expect(find.text('1 skipped dose'), findsOneWidget);
       // The scheduled time tells which one was skipped.
-      expect(find.text('8:00\u00A0AM dose · Skipped'), findsOneWidget);
+      expect(find.text('Scheduled for 8:00\u00A0AM'), findsOneWidget);
+      expect(find.text('Skipped'), findsWidgets);
     });
 
     testWidgets('names the second dose of one local time after a flight', (

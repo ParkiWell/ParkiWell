@@ -12,6 +12,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show GroupedRow, GroupedSection;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/step_list.dart';
 import 'motion_analysis.dart' show motionCoachAvailable;
 import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart' show motionContentMaxWidth, motionStageBlue;
@@ -27,6 +28,7 @@ import 'motion_report_launcher.dart';
 import 'motion_score.dart' show sessionTimeLabel;
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
+import 'motion_exercise_facts.dart';
 
 /// One exercise: how it looks, how to do it, what it takes, and how to start.
 ///
@@ -223,72 +225,47 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_exercise.viewNote case final note?) ...[
-          Text(note, style: text.bodyMedium),
-          const SizedBox(height: AppSpace.s3),
-        ],
         Semantics(
           header: true,
           child: WholeWordText(_exercise.shortTitle, style: text.headlineLarge),
         ),
-        const SizedBox(height: AppSpace.s1),
-        // The list below names the chair.
-        MetadataLine([
-          _exercise.postureLabel,
-          _exercise.rowFacts.first,
-        ], style: text.bodyMedium),
-        const SizedBox(height: AppSpace.s4),
+        const SizedBox(height: AppSpace.s2),
+        FactsLine(
+          exerciseFacts(_exercise, showsView: true),
+          style: text.bodyLarge,
+        ),
         // Two buttons of this size at the bottom would cover half of a small
         // screen. This one stands before the text, which is several screens
         // long there.
         if (!_docksBoth) ...[
+          const SizedBox(height: AppSpace.s4),
           _withoutCamera(),
-          const SizedBox(height: AppSpace.s6),
         ],
-        MotionExerciseText(exercise: _exercise),
-        const SizedBox(height: AppSpace.s2),
-        Text(motionStopAdvice, style: text.bodyLarge),
+        const SizedBox(height: AppSpace.s6),
+        MotionExerciseSteps(exercise: _exercise),
         const SizedBox(height: AppSpace.s1),
         MotionListenButton(
           exercise: _exercise,
           isEnabled: !_busy,
           speaker: widget.speaker,
         ),
-        gap,
-        const SectionHeading(title: "What you'll need"),
-        const SizedBox(height: AppSpace.heading),
-        _BulletList([
-          '${_exercise.equipment.phrase[0].toUpperCase()}'
-              '${_exercise.equipment.phrase.substring(1)}',
-          if (_exercise.isMeasurable) 'A safe place to set up your phone',
+        const SizedBox(height: AppSpace.s6),
+        MotionSafetyNotes(exercise: _exercise),
+        const SizedBox(height: AppSpace.s6),
+        const MotionPartHeading('Set up'),
+        IconLines([
+          (AppIcons.seated, 'Have ${_exercise.equipment.phrase} ready.'),
+          if (_exercise.isMeasurable) ...[
+            (AppIcons.phone, phonePlace(_exercise)),
+            (AppIcons.inView, _exercise.framing!),
+            (AppIcons.info, _exercise.setupHint),
+          ] else
+            (
+              AppIcons.camera,
+              "Motion Coach can't follow this exercise with the camera, so it "
+                  "won't count repetitions.",
+            ),
         ]),
-        if (_exercise.posture == MotionExercisePosture.standing) ...[
-          const SizedBox(height: AppSpace.s3),
-          Text(
-            'Keep a hand near something stable, and ask someone to stay close '
-            'if you feel unsteady.',
-            style: text.bodyLarge,
-          ),
-        ],
-        gap,
-        SectionHeading(
-          title: _exercise.isMeasurable
-              ? 'With the camera'
-              : 'Without the camera',
-        ),
-        const SizedBox(height: AppSpace.heading),
-        if (_exercise.isMeasurable) ...[
-          Text(phonePlace(_exercise), style: text.bodyLarge),
-          const SizedBox(height: AppSpace.s2),
-          Text(_exercise.framing!, style: text.bodyLarge),
-          const SizedBox(height: AppSpace.s2),
-          Text(_exercise.setupHint, style: text.bodyLarge),
-        ] else
-          Text(
-            "Motion Coach can't follow this exercise with the camera, so it "
-            "won't count repetitions.",
-            style: text.bodyLarge,
-          ),
         gap,
         ListenableBuilder(
           listenable: _history,
@@ -336,7 +313,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _BulletList(_measures),
+        IconLines(_measures),
         const SizedBox(height: AppSpace.s3),
         Text(
           'Motion Coach processes the camera images on your device, then '
@@ -369,17 +346,20 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
   }
 
   /// What the engine measures in this exercise, in the order it matters.
-  List<String> get _measures => [
-    'Range of motion compared with the guide',
-    switch (_exercise.engineSpec.laterality) {
-      ExerciseLaterality.bilateralSync =>
-        'How similar your left and right sides are',
-      ExerciseLaterality.alternating =>
-        'Whether you switch sides with each repetition',
-      ExerciseLaterality.none =>
-        'Whether you return to the starting position each time',
-    },
-    'Pace and smoothness',
+  List<Fact> get _measures => [
+    (AppIcons.range, 'Range of motion compared with the guide'),
+    (
+      AppIcons.sides,
+      switch (_exercise.engineSpec.laterality) {
+        ExerciseLaterality.bilateralSync =>
+          'How similar your left and right sides are',
+        ExerciseLaterality.alternating =>
+          'Whether you switch sides with each repetition',
+        ExerciseLaterality.none =>
+          'Whether you return to the starting position each time',
+      },
+    ),
+    (AppIcons.pace, 'Pace and smoothness'),
   ];
 
   bool get _usesCamera => motionCoachAvailable && _exercise.isMeasurable;
@@ -442,44 +422,4 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       ),
     ),
   );
-}
-
-class _BulletList extends StatelessWidget {
-  const _BulletList(this.items);
-
-  final List<String> items;
-
-  static const double _dot = 9;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyLarge!;
-    final line =
-        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, item) in items.indexed) ...[
-          if (index > 0) const SizedBox(height: AppSpace.s3),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(top: (line - _dot) / 2),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.colors.movement,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const SizedBox.square(dimension: _dot),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(child: Text(item, style: style)),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
 }

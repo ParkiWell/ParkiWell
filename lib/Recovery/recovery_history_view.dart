@@ -288,13 +288,10 @@ class _HistoryRow extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     final record = result;
-    final facts = [
-      entry.kind.label,
-      ?historyTime(
-        entry.completedAt,
-        is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
-      ),
-    ];
+    final time = historyTime(
+      entry.completedAt,
+      is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
     final words = Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
       child: Row(
@@ -315,7 +312,10 @@ class _HistoryRow extends StatelessWidget {
               children: [
                 WholeWordText(entry.title, style: textTheme.titleSmall),
                 const SizedBox(height: AppSpace.hair),
-                MetadataLine(facts),
+                FactsLine([
+                  (null, entry.kind.label),
+                  if (time != null) (AppIcons.clock, time),
+                ]),
                 if (record != null) const _ResultLink(),
               ],
             ),
@@ -342,7 +342,8 @@ class _HistoryRow extends StatelessWidget {
                       button: true,
                       label: [
                         'View results for ${entry.title}',
-                        ...facts,
+                        entry.kind.label,
+                        ?time,
                       ].join(', '),
                       excludeSemantics: true,
                       onTap: () => _openResult(context, record),

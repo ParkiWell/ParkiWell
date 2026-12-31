@@ -17,18 +17,34 @@ class MedicationName extends StatelessWidget {
 
   const MedicationName(this.name, {super.key, this.style, this.trailing});
 
+  /// How much smaller large text may get to keep the name on one line. A name
+  /// such as "Carbidopa-Levodopa" otherwise takes two in every row of a list.
+  static const double _smallestShare = 0.8;
+
+  TextScaler _scalerFor(BuildContext context, double width) {
+    if (usesLargeText(context)) {
+      final wanted = MediaQuery.textScalerOf(context);
+      final oneLine = wholeWordScaler(
+        context,
+        // One word, so the whole name has to fit the line.
+        texts: [name.replaceAll(RegExp(r'[\s\-/]'), '\u00A0')],
+        style: style,
+        width: width,
+      );
+      if (oneLine.scale(10) >= wanted.scale(10) * _smallestShare) {
+        return oneLine;
+      }
+    }
+    return wholeWordScaler(context, texts: [name], style: style, width: width);
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final text = Text(
         name,
         style: style,
-        textScaler: wholeWordScaler(
-          context,
-          texts: [name],
-          style: style,
-          width: box.maxWidth,
-        ),
+        textScaler: _scalerFor(context, box.maxWidth),
       );
       return trailing == null
           ? text

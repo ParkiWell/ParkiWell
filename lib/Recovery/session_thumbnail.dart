@@ -15,11 +15,15 @@ class SessionThumbnail extends StatelessWidget {
   final PracticeKind kind;
   final double width;
 
+  /// How long the video is, shown on the picture.
+  final String? length;
+
   const SessionThumbnail({
     super.key,
     required this.videoId,
     required this.kind,
     required this.width,
+    this.length,
   });
 
   @override
@@ -66,7 +70,7 @@ class SessionThumbnail extends StatelessWidget {
                 },
                 errorBuilder: (_, _, _) => placeholder,
               ),
-              const Positioned(right: 6, bottom: 6, child: _PlayMark()),
+              Positioned(right: 6, bottom: 6, child: _PlayMark(length: length)),
             ],
           ),
         ),
@@ -75,19 +79,42 @@ class SessionThumbnail extends StatelessWidget {
   }
 }
 
-/// White on a dark disk, because the picture below it can have any color.
+/// White on a dark ground, because the picture below it can have any color.
 class _PlayMark extends StatelessWidget {
-  const _PlayMark();
+  final String? length;
+
+  const _PlayMark({this.length});
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-    decoration: BoxDecoration(color: Color(0xB3000000), shape: BoxShape.circle),
-    child: SizedBox.square(
-      dimension: 26,
-      child: Padding(
-        // The weight of the triangle is left of its middle.
-        padding: EdgeInsets.only(left: 2),
-        child: Icon(AppIcons.play, size: 13, color: Colors.white),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xB3000000),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: length == null ? 6 : 8),
+      child: SizedBox(
+        height: 26,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(AppIcons.play, size: 13, color: Colors.white),
+            if (length case final length?) ...[
+              const SizedBox(width: 5),
+              Text(
+                length,
+                // The picture keeps its size, so its label grows only a little.
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.15),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Colors.white,
+                  height: 1,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     ),
   );

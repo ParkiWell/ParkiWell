@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../Recovery/recovery_data.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/practice_card.dart';
@@ -46,7 +47,9 @@ class VideoCard extends StatelessWidget {
       ),
       title: '${kind.label} practice',
       next: session.title,
-      facts: [?session.lengthLabel],
+      facts: [
+        if (session.lengthLabel case final length?) (AppIcons.clock, length),
+      ],
       doneToday: doneToday,
       progress: progress,
       isFilled: isFilled,

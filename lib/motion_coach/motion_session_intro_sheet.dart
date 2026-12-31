@@ -63,10 +63,10 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          MetadataLine(<String>[
-            widget.description.durationLabel,
-            '${steps.length} exercises',
-            '$repetitions repetitions',
+          FactsLine(<Fact>[
+            (AppIcons.clock, widget.description.durationLabel),
+            (AppIcons.routine, '${steps.length} exercises'),
+            (AppIcons.repetitions, '$repetitions repetitions'),
           ]),
           const SizedBox(height: AppSpace.section),
           const SectionHeading(title: 'Before you start'),
@@ -214,7 +214,7 @@ class _ExerciseRow extends StatelessWidget {
             Text(note, style: Theme.of(context).textTheme.bodyMedium),
           ],
           const SizedBox(height: AppSpace.s3),
-          MotionExerciseText(exercise: exercise),
+          MotionExerciseSteps(exercise: exercise),
         ],
       ),
     );

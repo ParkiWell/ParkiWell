@@ -22,11 +22,8 @@ class MotionRoutineDescription {
   /// space, and a phone placed further back.
   final bool requiresStanding;
 
-  /// How long it takes and in which position, as short facts.
-  List<String> get facts => <String>[
-    durationLabel,
-    requiresStanding ? 'Includes standing' : 'Seated',
-  ];
+  /// The position that it takes.
+  String get postureLabel => requiresStanding ? 'Includes standing' : 'Seated';
 
   String get durationLabel => 'About $approximateMinutes minutes';
 }

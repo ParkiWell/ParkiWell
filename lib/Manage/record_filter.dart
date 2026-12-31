@@ -15,6 +15,9 @@ import '../widgets/sheet_frame.dart';
 class FilterField extends StatelessWidget {
   final String label;
   final String value;
+
+  /// A second line under [value], such as the strength of a medication.
+  final String? detail;
   final VoidCallback onTap;
 
   /// Whether [value] leaves records out.
@@ -25,6 +28,7 @@ class FilterField extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
+    this.detail,
     this.isActive = false,
   });
 
@@ -57,7 +61,7 @@ class FilterField extends StatelessWidget {
     );
     return Semantics(
       button: true,
-      label: '$label, $value',
+      label: [label, value, ?detail].join(', '),
       child: Material(
         color: isActive ? colors.primaryTint : colors.inputBackground,
         shape: shape,
@@ -89,6 +93,8 @@ class FilterField extends StatelessWidget {
                               color: isActive ? colors.onPrimaryTint : null,
                             ),
                           ),
+                          if (detail case final detail?)
+                            WholeWordText(detail, style: textTheme.bodyMedium),
                         ],
                       ),
                     ),

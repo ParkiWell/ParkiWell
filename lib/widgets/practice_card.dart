@@ -50,7 +50,7 @@ class PracticeCard extends StatefulWidget {
   final String? next;
 
   /// Short facts about [next].
-  final List<String> facts;
+  final List<Fact> facts;
 
   /// Name of what was practiced today. It takes the place of [facts].
   final String? doneToday;
@@ -137,7 +137,7 @@ class _PracticeCardState extends State<PracticeCard> {
                       if (widget.next case final next?) ...[
                         Text(_suggestion(next), style: textTheme.titleSmall),
                         if (doneToday == null && widget.facts.isNotEmpty)
-                          MetadataLine(widget.facts),
+                          FactsLine(widget.facts),
                       ],
                     ],
                   ),

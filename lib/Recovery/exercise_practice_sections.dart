@@ -98,9 +98,9 @@ class DemoNotice extends StatelessWidget {
             'Exercise demonstration',
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          MetadataLine([
-            segment.demoTimeRangeLabel,
-            counted(repetitions, 'repetition'),
+          FactsLine([
+            (AppIcons.clock, segment.demoTimeRangeLabel),
+            (AppIcons.repetitions, counted(repetitions, 'repetition')),
           ]),
           const SizedBox(height: AppSpace.s3),
           ModernButton(

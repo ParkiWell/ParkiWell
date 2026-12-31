@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import 'adaptive_layout.dart' show usesLargeText;
+import 'adaptive_layout.dart' show usesLargeText, wholeWordScaler;
 import 'app_page.dart' show scaledIconSize;
 
 /// Text size of a button label. At twice its size a label is larger than most
@@ -197,9 +197,15 @@ class _ModernButtonState extends State<ModernButton> {
     final size = style.fontSize!;
     // One percent of slack covers the rounding of glyph widths.
     final scale = wanted.scale(size) / size * (width / needed) * 0.99;
-    return scale < ModernButton._smallestOneLine
-        ? wanted
-        : TextScaler.linear(scale);
+    if (scale >= ModernButton._smallestOneLine) return TextScaler.linear(scale);
+    // A phone number is one long word. It still must not break in the middle.
+    return wholeWordScaler(
+      context,
+      texts: [widget.text],
+      style: style,
+      width: width,
+      scaler: wanted,
+    );
   }
 
   Widget _label(BuildContext context, Color color) => Row(

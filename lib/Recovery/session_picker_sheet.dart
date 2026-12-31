@@ -4,6 +4,7 @@ import '../motion_coach/motion_exercise_catalog.dart';
 import '../motion_coach/motion_routine_save.dart' show logManualExercise;
 import '../services/practice_week.dart' show motionVideoId;
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
@@ -12,6 +13,7 @@ import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/sheet_frame.dart';
 import 'recovery_data.dart';
 import 'recovery_library_screen.dart' show SessionGroup;
+import '../motion_coach/motion_exercise_facts.dart';
 
 /// The kinds of practice that a person can add to the history by hand.
 enum LogKind {
@@ -42,7 +44,9 @@ class PracticeToLog {
       PracticeToLog(
         title: session.title,
         videoId: session.videoId,
-        facts: [?session.lengthLabel],
+        facts: [
+          if (session.lengthLabel case final length?) (AppIcons.clock, length),
+        ],
         save: (at) async =>
             (await recordGuidedSession(singleton, session, at))?.id,
       );
@@ -51,7 +55,7 @@ class PracticeToLog {
       PracticeToLog(
         title: exercise.shortTitle,
         videoId: motionVideoId(manualExerciseId(exercise)),
-        facts: exercise.rowFacts,
+        facts: exerciseFacts(exercise, showsPosture: false),
         save: (at) => logManualExercise(exercise, completedAt: at),
       );
 
@@ -59,7 +63,7 @@ class PracticeToLog {
 
   /// The `video_id` of its records.
   final String videoId;
-  final List<String> facts;
+  final List<Fact> facts;
 
   /// Adds it, completed at the given time. Returns the id of the new record, or
   /// null when it was not saved.
@@ -79,7 +83,7 @@ Future<LogKind?> showLogKindSheet(BuildContext context) =>
               for (final kind in LogKind.values)
                 _PickerRow(
                   title: kind.label,
-                  facts: [?kind.detail],
+                  facts: [if (kind.detail case final detail?) (null, detail)],
                   onTap: () => Navigator.pop(context, kind),
                 ),
             ],
@@ -184,7 +188,7 @@ class _SessionPickerSheet extends StatelessWidget {
 
 class _PickerRow extends StatelessWidget {
   final String title;
-  final List<String> facts;
+  final List<Fact> facts;
   final VoidCallback onTap;
 
   const _PickerRow({
@@ -196,7 +200,7 @@ class _PickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: [title, ...facts].join(', '),
+    label: [title, for (final (_, text) in facts) text].join(', '),
     excludeSemantics: true,
     onTap: onTap,
     child: Material(
@@ -223,7 +227,7 @@ class _PickerRow extends StatelessWidget {
                       ),
                       if (facts.isNotEmpty) ...[
                         const SizedBox(height: AppSpace.hair),
-                        MetadataLine(facts),
+                        FactsLine(facts),
                       ],
                     ],
                   ),

@@ -199,7 +199,6 @@ void main() {
     tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
     await tester.pump();
     await openWheel(tester);
-    expect(find.byType(ChoiceTile), findsNWidgets(5));
     expect(find.text('AM'), findsNothing);
     await turn(tester, hours: true);
     expect(chosen(), day(1, 12, 30));

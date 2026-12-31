@@ -77,7 +77,7 @@ void main() {
     final row = find.text('Row 0-3');
     final start = (tester.getRect(title).top, tester.getRect(row).top);
     final rest = tabs(tester).top;
-    expect(rest, 20 + TabTitle.heightOf(tester.element(title)));
+    expect(rest, 20 + TabTitle.heightOf(tester.element(title)) + 8);
 
     for (final pixels in [7.0, 20.0, 41.0]) {
       position(tester).jumpTo(pixels);
@@ -90,7 +90,7 @@ void main() {
     for (final pixels in [48.0, 300.0]) {
       position(tester).jumpTo(pixels);
       await tester.pump();
-      expect(tabs(tester).top, 20);
+      expect(tabs(tester).top, 20 + 8);
     }
     position(tester).jumpTo(0);
     await tester.pump();
@@ -149,9 +149,10 @@ void main() {
     position(tester).jumpTo(400);
     await tester.pump();
     final bottom = tabs(tester).bottom;
-    // The status bar, and the line of the tabs, which is not part of a label.
+    // The status bar, and the space beside and below the tabs.
     await tester.tapAt(const Offset(200, 10));
     await tester.tapAt(Offset(8, bottom - 4));
+    await tester.tapAt(Offset(200, bottom + 4));
     await tester.pump();
     expect(tapped, isEmpty);
     await tester.tapAt(Offset(200, bottom + 12));
@@ -243,7 +244,7 @@ void main() {
     }
   });
 
-  testWidgets('the shown view is marked by weight, color, and a bar', (
+  testWidgets('the shown view is marked by weight, color, and a filled pill', (
     tester,
   ) async {
     for (final (dark, contrast, colors) in [
@@ -264,22 +265,20 @@ void main() {
       TextStyle? style(String label) =>
           tester.widget<Text>(find.text(label)).style;
       expect(style('Symptoms')?.fontWeight, FontWeight.w700);
-      expect(style('Symptoms')?.color, colors.textPrimary);
-      expect(style('Medications')?.fontWeight, FontWeight.w500);
-      final bar = find.descendant(
+      expect(style('Symptoms')?.color, colors.textOnPrimary);
+      expect(style('Medications')?.fontWeight, FontWeight.w600);
+      expect(style('Medications')?.color, colors.textPrimary);
+      final pill = find.descendant(
         of: find.byType(AnimatedPositioned),
         matching: find.byType(DecoratedBox),
       );
-      final look = tester.widget<DecoratedBox>(bar).decoration as BoxDecoration;
+      final look =
+          tester.widget<DecoratedBox>(pill).decoration as BoxDecoration;
       expect(look.color, colors.primary);
-      expect(tester.getSize(bar), const Size(201, 4));
+      expect(tester.getSize(pill), const Size(201 - 8, 48 - 8));
       expect(
-        tester.getCenter(bar).dx,
-        closeTo(tester.getCenter(find.text('Symptoms')).dx, 1),
-      );
-      expect(
-        tester.widget<Divider>(find.byType(Divider)).color,
-        colors.divider,
+        tester.getCenter(pill),
+        within(distance: 1, from: tester.getCenter(find.text('Symptoms'))),
       );
     }
   });

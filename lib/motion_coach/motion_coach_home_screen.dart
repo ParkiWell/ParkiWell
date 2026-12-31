@@ -38,6 +38,7 @@ import 'motion_report_launcher.dart';
 import 'motion_routine_catalog.dart';
 import 'motion_session_history.dart';
 import 'motion_session_launcher.dart';
+import 'motion_exercise_facts.dart';
 
 /// The front page of Motion Coach.
 ///
@@ -299,7 +300,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                         for (final routine in motionRoutineCatalog)
                           _HomeRow(
                             title: routine.title,
-                            facts: routine.facts,
+                            facts: routineFacts(routine),
                             onTap: available
                                 ? () => unawaited(
                                     _visit(
@@ -353,7 +354,10 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
                 _HomeRow(
                   title: 'Analyze a video',
                   facts: const [
-                    'Compare a video of yourself with the exercise guide',
+                    (
+                      null,
+                      'Compare a video of yourself with the exercise guide',
+                    ),
                   ],
                   onTap: available ? () => unawaited(_analyzeVideo()) : null,
                 ),
@@ -434,9 +438,10 @@ class _SuggestedExercise extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpace.s1),
-                MetadataLine(
-                  exercise.facts,
+                FactsLine(
+                  exerciseFacts(exercise),
                   style: text.bodyLarge?.copyWith(color: quiet),
+                  color: quiet,
                 ),
                 const SizedBox(height: AppSpace.s4),
                 ModernButton(
@@ -522,11 +527,15 @@ class _ProgressLine extends StatelessWidget {
           facts: [
             // The history drops the oldest session once it is full.
             if (count >= MotionSessionHistory.maximumEntries)
-              'Last $count sessions'
+              (null, 'Last $count sessions')
             else
-              counted(count, 'session'),
+              (null, counted(count, 'session')),
             if (last != null)
-              'Last session: ${shortDayLabel(last.toLocal(), DateTime.now())}',
+              (
+                null,
+                'Last session: '
+                    '${shortDayLabel(last.toLocal(), DateTime.now())}',
+              ),
           ],
           onTap: onTap,
         ),
@@ -546,13 +555,7 @@ class _ExerciseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return _HomeRow(
       title: exercise.shortTitle,
-      // Each fact stays on one line, unless large text needs the space to break.
-      facts: usesLargeText(context)
-          ? exercise.rowFacts
-          : [
-              for (final fact in exercise.rowFacts)
-                fact.replaceAll(' ', '\u00A0'),
-            ],
+      facts: exerciseFacts(exercise, showsPosture: false),
       note: exercise.cameraFeedback.label,
       picture: DecoratedBox(
         decoration: BoxDecoration(
@@ -581,7 +584,7 @@ class _HomeRow extends StatelessWidget {
   });
 
   final String title;
-  final List<String> facts;
+  final List<Fact> facts;
 
   /// A quiet line under the facts.
   final String? note;
@@ -625,7 +628,7 @@ class _HomeRow extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 2),
-                      MetadataLine(facts),
+                      FactsLine(facts),
                       if (note case final String note)
                         Text(
                           note,

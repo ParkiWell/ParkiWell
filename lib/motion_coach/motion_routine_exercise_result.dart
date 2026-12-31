@@ -4,7 +4,6 @@ import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
 import 'motion_coach_layout.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
@@ -58,29 +57,15 @@ class MotionRoutineExerciseResult extends StatelessWidget {
       children: <Widget>[
         Text(exerciseName(step.exerciseId), style: text.titleMedium),
         const SizedBox(height: 2),
-        Row(
-          children: <Widget>[
-            // Large text needs the width, and the words say the same.
-            if (isDone && !usesLargeText(context)) ...<Widget>[
-              Icon(
-                AppIcons.checkCircle,
-                size: scaledIconSize(context, 18),
-                color: context.colors.movement,
-              ),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: MetadataLine(<String>[
-                ?stepStatusLabel(status),
-                if (step.completedRepetitions > 0 ||
-                    status != MotionStepStatus.skipped &&
-                        status != MotionStepStatus.notStarted)
-                  repetitionsDone(step, status),
-                if (isUnmeasured) 'Not measured',
-              ]),
-            ),
-          ],
-        ),
+        FactsLine(<Fact>[
+          if (stepStatusLabel(status) case final String label)
+            (isDone ? AppIcons.checkCircle : AppIcons.circle, label),
+          if (step.completedRepetitions > 0 ||
+              status != MotionStepStatus.skipped &&
+                  status != MotionStepStatus.notStarted)
+            (AppIcons.repetitions, repetitionsDone(step, status)),
+          if (isUnmeasured) (AppIcons.info, 'Not measured'),
+        ], color: isDone ? context.colors.movement : null),
         // The camera is not to blame for an exercise that nobody did.
         if (!step.assessed &&
             status != MotionStepStatus.skipped &&

@@ -5,11 +5,11 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
-import '../widgets/status_card.dart';
 
 class _Resource {
   final String title;
@@ -27,9 +27,10 @@ const String _helplineNumber = '1-800-473-4636';
 // The hours, the languages, and the free call are from
 // https://www.parkinson.org/resources-support/helpline, checked on December 30,
 // 2026.
-const String _helplineHours =
-    'Monday to Friday, 9:00 AM to 7:00 PM Eastern Time';
-const String _helplineTerms = 'Toll-free, in English and Spanish';
+const String _helplineDays = 'Monday to Friday';
+const String _helplineHours = '9:00 AM to 7:00 PM Eastern Time';
+const String _helplineLanguages = 'English and Spanish';
+const String _helplineCost = 'Toll-free';
 
 const _Resource _specialist = _Resource(
   'Find a specialist',
@@ -111,8 +112,7 @@ Future<void> _callCrisisLine(BuildContext context) async {
   showAppMessageOn(messenger, noPhoneForCrisisLine);
 }
 
-/// Help and links that need no account, urgent help first and apart from
-/// the rest.
+/// Help and links that need no account, the phone numbers first.
 class CommunityResources extends StatelessWidget {
   const CommunityResources({super.key});
 
@@ -121,41 +121,10 @@ class CommunityResources extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StatusCard(
-          title: 'Urgent help',
-          tone: StatusTone.attention,
-          // The number matters more than the words about it.
-          leadsWithActions: true,
-          lines: const [
-            'In an emergency, call your local emergency number.',
-            'In a mental health crisis in the US, call or text 988.',
-          ],
-          actions: [
-            ModernButton(
-              text: callCrisisLineLabel,
-              icon: AppIcons.call,
-              isOutlined: true,
-              onPressed: () => _callCrisisLine(context),
-            ),
-          ],
-        ),
-        _ResourceGroup(
-          title: 'Helpline and specialists',
-          rows: [
-            CanvasRow(
-              title: "Call the Parkinson's Foundation Helpline",
-              subtitle: '$_helplineNumber\n$_helplineHours\n$_helplineTerms',
-              semanticLabel:
-                  "Call the Parkinson's Foundation Helpline, $_helplineNumber. "
-                  '$_helplineHours. $_helplineTerms.',
-              // The number needs the whole width at the largest text sizes.
-              trailing: rowsShowChevron(context)
-                  ? const _RowMark(AppIcons.call)
-                  : null,
-              onTap: () => _callHelpline(context),
-            ),
-            const _LinkRow(_specialist),
-          ],
+        const _PhoneSupport(),
+        const _ResourceGroup(
+          title: 'Specialists',
+          rows: [_LinkRow(_specialist)],
         ),
         _ResourceGroup(
           title: 'Daily living, exercise, and research',
@@ -170,6 +139,59 @@ class CommunityResources extends StatelessWidget {
           'Phone numbers are for the United States. Links open outside '
           'ParkiWell.',
           style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+/// The helpline with what to know before calling it, and the number for a crisis
+/// in one short row.
+class _PhoneSupport extends StatelessWidget {
+  const _PhoneSupport();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return GroupedSection(
+      header: 'Phone support',
+      footer: 'In an emergency, call your local emergency number.',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(AppSpace.card),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WholeWordText(
+                "Parkinson's Foundation Helpline",
+                style: textTheme.titleSmall,
+              ),
+              const SizedBox(height: AppSpace.s2),
+              const FactsLine([
+                (AppIcons.calendar, _helplineDays),
+                (AppIcons.clock, _helplineHours),
+                (AppIcons.language, _helplineLanguages),
+                (AppIcons.checkMark, _helplineCost),
+              ]),
+              const SizedBox(height: AppSpace.s3),
+              ModernButton(
+                text: _helplineNumber,
+                semanticLabel:
+                    "Call the Parkinson's Foundation Helpline, "
+                    '$_helplineNumber',
+                icon: AppIcons.call,
+                isOutlined: true,
+                prefersOneLine: true,
+                onPressed: () => _callHelpline(context),
+              ),
+            ],
+          ),
+        ),
+        GroupedRow(
+          title: '988 crisis line',
+          subtitle: 'Mental health crisis in the US. Call or text.',
+          trailing: const _RowMark(AppIcons.call),
+          onTap: () => _callCrisisLine(context),
         ),
       ],
     );

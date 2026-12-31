@@ -822,7 +822,8 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
     return _symptomGrid(shown, [
       if (shown.length < all.length)
         ChoiceTile(
-          label: 'More symptoms',
+          label: 'More',
+          semanticLabel: 'More symptoms',
           exclusive: null,
           onTap: () {
             HapticUtils.lightImpact();

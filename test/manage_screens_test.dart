@@ -572,7 +572,14 @@ void main() {
       addRecord('x', on(3, 0), takenAt: on(3, 0));
       addRecord('y', on(2, 0));
       await pumpScreen(tester, const MedicationDetailScreen(scheduleId: 'a'));
-      expect(find.textContaining('1 taken · 1 skipped · '), findsOneWidget);
+      expect(
+        find.textContaining('1 taken', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 skipped', findRichText: true),
+        findsOneWidget,
+      );
       final handle = tester.ensureSemantics();
       expect(find.bySemanticsLabel(RegExp(': 1 skipped')), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(': 1 not recorded')), findsWidgets);
@@ -607,7 +614,8 @@ void main() {
       final month = '${logMonthNames[day(1).month - 1]} ${day(1).year}';
       expect(find.text(month), findsOneWidget);
       expect(find.text('Amantadine'), findsOneWidget);
-      expect(find.text('12:00\u00A0AM dose · Skipped'), findsOneWidget);
+      expect(find.text('Scheduled for 12:00\u00A0AM'), findsWidgets);
+      expect(find.text('Skipped'), findsWidgets);
       expect(find.text('Not recorded'), findsWidgets);
 
       Future<void> filter(String field, String choice) async {

@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_snapshot_fixture.dart';
 import 'phone.dart';
+import 'real_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,31 +113,31 @@ void main() {
   testWidgets('a guest reads who has the records and can keep a copy', (
     tester,
   ) async {
+    await loadAppFont();
     singleton.schedule.add(['Levodopa', '', 'Everyday', '08:00']);
     addTearDown(singleton.schedule.clear);
     await pump(tester, profile(account(isGuest: true, signedIn: false)));
     expect(find.text('Stored only on this device'), findsOneWidget);
-    expect(
-      find.text("ParkiWell doesn't receive your health records."),
-      findsOneWidget,
-    );
-    // Profile has no main task, so neither button is filled.
-    final buttons = tester
-        .widgetList<ModernButton>(find.byType(ModernButton))
-        .toList();
-    expect(
-      [for (final button in buttons) button.text],
-      ['Export a backup file', 'Create an account'],
-    );
-    expect(buttons.every((button) => button.isOutlined), isTrue);
+    expect(find.text("Your records aren't backed up online."), findsOneWidget);
+    // Profile has no main task, so nothing there is filled.
+    expect(find.byType(ModernButton), findsNothing);
+    expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
+    // The settings below stay in the first view.
+    expect(
+      tester.getBottomLeft(find.text('Create an account')).dy -
+          tester.getTopLeft(find.text('Stored only on this device')).dy,
+      lessThan(130),
+    );
     for (final row in ['Account', 'Community privacy', 'Sign out']) {
       expect(find.text(row), findsNothing);
     }
 
-    await tester.tap(find.text('Export a backup file'));
+    await tester.ensureVisible(find.text('Backup and data'));
     await tester.pumpAndSettle();
-    expect(find.text('Export a backup file?'), findsOneWidget);
+    await tester.tap(find.text('Backup and data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export a backup file'), findsOneWidget);
   });
 
   testWidgets('a guest without records is offered no empty file', (

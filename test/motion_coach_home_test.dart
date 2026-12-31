@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_report_fixtures.dart';
 import 'motion_session_fakes.dart';
+import 'phone.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,7 +112,7 @@ void main() {
     await pump(tester, await introducedHome());
     expect(find.text('Suggested exercise'), findsOneWidget);
     expect(find.text('Start with the camera'), findsOneWidget);
-    expect(find.text('Seated · 3 to 5 repetitions · Chair'), findsOneWidget);
+    expect(find.text('3 to 5 repetitions'), findsWidgets);
     expect(find.text('Motion Coach results'), findsNothing);
     expect(find.text('Arm raises'), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -171,10 +172,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Motion Coach results'), findsOneWidget);
-    expect(find.text('1 session · Last session: Today'), findsOneWidget);
+    expect(find.text('1 session'), findsOneWidget);
+    expect(find.text('Last session: Today'), findsOneWidget);
     // The exercise that was just done is no longer the suggested one, and
     // nobody needs an introduction after a session.
-    expect(find.text('Seated · 4 to 8 repetitions · Chair'), findsOneWidget);
+    expect(find.text('4 to 8 repetitions'), findsWidgets);
     expect(find.text('Exercise with Motion Coach'), findsNothing);
     expect(find.byTooltip('Learn how it works'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
@@ -191,12 +193,8 @@ void main() {
     expect(top('Marching'), lessThan(top('Feet')));
     expect(top('Feet'), lessThan(top('Toe lifts')));
     expect(find.text('Leg curls'), findsNothing);
-    // One row says how much there is to do, what it takes, and what the
-    // camera can do.
-    expect(
-      find.text('3\u00A0to\u00A05\u00A0repetitions · Chair'),
-      findsNWidgets(3),
-    );
+    // One row says how much there is to do and what the camera can do.
+    expect(findFacts(['3 to 5 repetitions']), findsNWidgets(3));
     expect(
       find.text('Counts repetitions and gives feedback'),
       findsNWidgets(3),
@@ -226,23 +224,24 @@ void main() {
           library: library,
           history: MotionSessionHistory(),
         ),
-        size: const Size(402, 2000),
+        size: const Size(402, 2400),
       );
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
       final List<String> order = <String>[
-        'Shown from the side. Face your phone.',
         'Knee raises',
-        'Standing · 4 to 8 repetitions',
+        'Standing',
+        'Shown from the side. Face your phone.',
+        'Starting position',
         'Stand beside a stable chair and hold on to the back.',
-        'Lift one knee toward hip height. Lower your foot to the floor, then '
-            'lift the other knee.',
+        'How to do it',
+        'Lift one knee toward hip height.',
+        'Lower your foot to the floor, then lift the other knee.',
         'Each knee lift is one repetition.',
-        'Stop if you feel pain, dizziness, or shortness of breath.',
         'Listen to the instructions',
-        "What you'll need",
-        'A stable chair',
-        'A safe place to set up your phone',
-        'With the camera',
+        'Stay safe',
+        'Stop if you feel pain, dizziness, or shortness of breath.',
+        'Set up',
+        'Have a stable chair ready.',
         'Place your phone about 8 feet (2.5 meters) away.',
         'Keep your head, hips, and both knees in view.',
         'What Motion Coach measures and keeps',

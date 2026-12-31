@@ -137,6 +137,7 @@ class ChoiceTile extends StatelessWidget {
             texts: [text],
             style: style,
             width: width - start - end - ChoiceSurface.edge * 2,
+            scaler: _CellWidth.scalerOf(context),
           );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
@@ -177,13 +178,17 @@ class ChoiceTile extends StatelessWidget {
         child: ChoiceSurface(
           isSelected: selected,
           onTap: onTap,
+          // A short word in one line makes a pill.
+          radius: centered && icon == null
+              ? AppSpace.target / 2
+              : AppRadius.control,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight:
                   (icon != null
                       ? 96
                       : centered
-                      ? AppSpace.control
+                      ? AppSpace.target
                       : 72) -
                   ChoiceSurface.edge * 2,
             ),
@@ -289,13 +294,21 @@ class _Checked extends StatelessWidget {
 class _CellWidth extends InheritedWidget {
   final double width;
 
-  const _CellWidth({required this.width, required super.child});
+  /// The text size that all tiles share, so that a long word does not stand out
+  /// among short ones. Null where each tile finds its own.
+  final TextScaler? scaler;
+
+  const _CellWidth({required this.width, required super.child, this.scaler});
 
   static double? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_CellWidth>()?.width;
 
+  static TextScaler? scalerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CellWidth>()?.scaler;
+
   @override
-  bool updateShouldNotify(_CellWidth oldWidget) => oldWidget.width != width;
+  bool updateShouldNotify(_CellWidth oldWidget) =>
+      oldWidget.width != width || oldWidget.scaler != scaler;
 }
 
 /// Lays out [children] in equal columns and rows of equal height.
@@ -312,15 +325,42 @@ class ChoiceGrid extends StatelessWidget {
   /// and looks different from the choices.
   final bool widensLast;
 
+  /// The words of all [children], for a grid of plain actions. With large text
+  /// the grid then keeps two columns as long as these words stay at least
+  /// [_smallestGrowth] times their ordinary size. A list of one column would push
+  /// everything below it out of the first view.
+  final List<String>? pairedLabels;
+
   const ChoiceGrid({
     super.key,
     required this.columns,
     required this.minCellWidth,
     required this.children,
     this.widensLast = false,
+    this.pairedLabels,
   });
 
   static const double gap = 12;
+
+  static const double _smallestGrowth = 1.6;
+
+  /// The text size for two columns of [pairedLabels], or null when they need
+  /// the whole width.
+  TextScaler? _pairedScaler(BuildContext context, double width) {
+    final labels = pairedLabels;
+    if (labels == null) return null;
+    final style = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
+    final scaler = wholeWordScaler(
+      context,
+      texts: labels,
+      style: style,
+      width: (width - gap) / 2 - AppSpace.s2 * 2,
+    );
+    final size = style?.fontSize ?? 16;
+    return scaler.scale(size) >= size * _smallestGrowth ? scaler : null;
+  }
 
   /// How many of [columns] fit into [width] with the text size of the person.
   static int columnsIn(
@@ -340,12 +380,14 @@ class ChoiceGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final count = columnsIn(
+        var count = columnsIn(
           context,
           box.maxWidth,
           columns: columns,
           minCellWidth: minCellWidth,
         );
+        final paired = count > 1 ? null : _pairedScaler(context, box.maxWidth);
+        if (paired != null) count = 2;
         final width = (box.maxWidth - gap * (count - 1)) / count;
         final widens = widensLast && count > 1 && children.isNotEmpty;
         final cells = widens ? children.length - 1 : children.length;
@@ -386,7 +428,7 @@ class ChoiceGrid extends StatelessWidget {
             ],
           ],
         );
-        return _CellWidth(width: width, child: rows);
+        return _CellWidth(width: width, scaler: paired, child: rows);
       },
     );
   }

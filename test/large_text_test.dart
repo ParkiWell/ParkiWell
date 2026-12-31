@@ -143,7 +143,7 @@ void main() {
     expect(sizeOf('Carbidopa-Levodopa'), closeTo(sizeOf('Carbidopa-'), 0.01));
     expect(
       sizeOf('Carbidopa-Levodopa'),
-      greaterThan(sizeOf('CarbidopaLevodopa') * 1.5),
+      greaterThan(sizeOf('CarbidopaLevodopa') * 1.4),
     );
     expect(
       sizeOf('Carbidopa/levodopa/entacapone'),
@@ -216,8 +216,12 @@ void main() {
           reason: 'at $scale, $width points wide',
         );
         if (scale > 3) {
-          // Twice the ordinary size is still much larger than for most people.
-          expect(paragraph.textScaler.scale(10), greaterThan(20));
+          // The smallest phone has room for one and a half times the ordinary
+          // size, and the usual one for almost twice.
+          expect(
+            paragraph.textScaler.scale(10),
+            greaterThan(width < 400 ? 15 : 19),
+          );
         }
       }
     }

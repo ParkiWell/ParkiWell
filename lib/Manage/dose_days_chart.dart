@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../services/today_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
-import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 
-/// Days of doses, one mark for each dose, with the totals in words and a legend.
+/// Days of doses, one mark for each dose, under the totals of each kind. The marks
+/// of the totals explain the ones of the days.
 /// The page of a medication and the one with all of them share it, so a mark
 /// means the same on both.
 class DoseDaysChart extends StatelessWidget {
@@ -64,7 +64,13 @@ class DoseDaysChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MetadataLine(totals(days, now), style: textTheme.bodyLarge),
+        if (shown.isEmpty)
+          Text('No doses recorded', style: textTheme.bodyLarge)
+        else
+          _Totals([
+            for (final state in shown)
+              (state, all.where((item) => item == state).length),
+          ]),
         const SizedBox(height: AppSpace.s4),
         LayoutBuilder(
           builder: (context, box) {
@@ -97,45 +103,49 @@ class DoseDaysChart extends StatelessWidget {
                   );
           },
         ),
-        if (shown.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s4),
-          _Legend([
-            for (final state in shown)
-              (
-                DoseStateMark(state, size: scaledIconSize(context, 16)),
-                _label(state),
-              ),
-          ]),
-        ],
       ],
     );
   }
 }
 
-/// Names the marks of a dose chart. The charts describe their days to a
-/// screen reader in words, so the legend is only for sight.
-class _Legend extends StatelessWidget {
-  final List<(Widget mark, String label)> items;
+/// How many doses there are of each kind, beside the mark that the chart uses.
+class _Totals extends StatelessWidget {
+  final List<(DoseState, int)> counts;
 
-  const _Legend(this.items);
+  const _Totals(this.counts);
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary);
-    return ExcludeSemantics(
+    final textTheme = Theme.of(context).textTheme;
+    return MergeSemantics(
       child: Wrap(
-        spacing: AppSpace.s4,
-        runSpacing: AppSpace.s2,
+        spacing: AppSpace.card,
+        runSpacing: AppSpace.s1,
         children: [
-          for (final (mark, label) in items)
+          for (final (state, count) in counts)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                mark,
+                DoseStateMark(state, size: scaledIconSize(context, 16)),
                 const SizedBox(width: AppSpace.s2),
-                Flexible(child: Text(label, style: style)),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$count',
+                          style: textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' ${DoseDaysChart._label(state).toLowerCase()}',
+                        ),
+                      ],
+                    ),
+                    style: textTheme.bodyMedium,
+                  ),
+                ),
               ],
             ),
         ],

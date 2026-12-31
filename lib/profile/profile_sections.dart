@@ -8,9 +8,10 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/liquid_glass.dart' show surfaceDecoration;
 import '../widgets/modern_button.dart';
 import '../widgets/profile_avatar.dart';
-import '../widgets/status_card.dart';
 
 /// The person: their photo, their name, and the account they use. All of it
 /// opens the sheet that edits the profile.
@@ -52,11 +53,19 @@ class ProfileHeader extends StatelessWidget {
         ],
       ],
     );
-    final edit = Text(
-      name == null ? 'Add' : 'Edit',
-      textScaler: buttonTextScaler(context),
-      style: textTheme.labelLarge?.copyWith(color: context.colors.primary),
-    );
+    // A long name needs the width of the word at large text sizes.
+    final edit = large
+        ? Icon(
+            AppIcons.edit,
+            size: scaledIconSize(context, 24),
+            color: context.colors.primary,
+          )
+        : Text(
+            name == null ? 'Add' : 'Edit',
+            style: textTheme.labelLarge?.copyWith(
+              color: context.colors.primary,
+            ),
+          );
     return Semantics(
       container: true,
       button: true,
@@ -71,18 +80,12 @@ class ProfileHeader extends StatelessWidget {
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-          child: Flex(
-            // A long name needs the full width at large text sizes.
-            direction: large ? Axis.vertical : Axis.horizontal,
-            mainAxisSize: large ? MainAxisSize.min : MainAxisSize.max,
-            crossAxisAlignment: large
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
+          child: Row(
             children: [
               ProfileAvatar(image: image, name: name, size: 56),
-              const SizedBox(width: AppSpace.s4, height: AppSpace.s3),
-              if (large) identity else Expanded(child: identity),
-              const SizedBox(width: AppSpace.s3, height: AppSpace.s2),
+              const SizedBox(width: AppSpace.s4),
+              Expanded(child: identity),
+              const SizedBox(width: AppSpace.s3),
               edit,
             ],
           ),
@@ -92,7 +95,9 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
-/// Where the records of a guest are, and the two ways to keep a copy.
+/// Where the records of a guest are, and how to keep a copy. It stays small,
+/// because the settings below are what most visits to Profile are for. "Backup and
+/// data" there has the details.
 class GuestRecordsCard extends StatelessWidget {
   const GuestRecordsCard({
     super.key,
@@ -105,57 +110,123 @@ class GuestRecordsCard extends StatelessWidget {
   final bool accountsAvailable;
 
   @override
-  Widget build(BuildContext context) => StatusCard(
-    title: 'Stored only on this device',
-    icon: AppIcons.phone,
-    leadsWithActions: true,
-    lines: [
-      "ParkiWell doesn't receive your health records.",
-      if (hasRecords)
-        'Export a backup file to keep a copy'
-            '${accountsAvailable ? ', or create an account to back up your '
-                      'records online' : ''}.'
-      else if (accountsAvailable)
-        'Create an account to back up your records and join the community.',
-    ],
-    actions: [
-      if (hasRecords)
-        // The share sheet needs the button that it belongs to.
-        Builder(
-          builder: (context) => ModernButton(
-            text: 'Export a backup file',
-            isOutlined: true,
-            onPressed: () => saveBackupFile(context),
-          ),
-        ),
-      if (accountsAvailable) ..._account(context),
-    ],
-  );
-
-  /// One row where it fits, so that the settings below stay in view.
-  List<Widget> _account(BuildContext context) {
-    final create = ModernButton(
-      text: 'Create an account',
-      isOutlined: true,
-      onPressed: () => openSettingsPage<bool>(context, const AccountScreen()),
-    );
-    final signIn = TextActionButton(
-      text: 'Sign in',
-      onPressed: () => openSettingsPage<bool>(
-        context,
-        const AccountScreen(startInSignIn: true),
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final large = usesLargeText(context);
+    final actions = _actions(context);
+    // The button says the same, and large text needs the lines.
+    final line = large
+        ? null
+        : accountsAvailable
+        ? "Your records aren't backed up online."
+        : hasRecords
+        ? 'Export a backup file to keep a copy.'
+        : null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.s4,
+        AppSpace.s3,
+        AppSpace.s4,
+        AppSpace.s3,
       ),
-    );
-    return usesLargeText(context) || MediaQuery.sizeOf(context).width < 390
-        ? [create, signIn]
-        : [
-            Row(
+      decoration: surfaceDecoration(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Row(
               children: [
-                Expanded(flex: 3, child: create),
-                const SizedBox(width: AppSpace.s2),
-                Expanded(flex: 2, child: signIn),
+                Icon(
+                  AppIcons.phone,
+                  size: scaledIconSize(context, 24),
+                  color: context.colors.primary,
+                ),
+                const SizedBox(width: AppSpace.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WholeWordText(
+                        'Stored only on this device',
+                        style: textTheme.titleSmall,
+                      ),
+                      if (line != null)
+                        WholeWordText(line, style: textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ];
+          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s2),
+            if (large)
+              for (final (index, action) in actions.indexed) ...[
+                if (index > 0) const SizedBox(height: AppSpace.s2),
+                action,
+              ]
+            else
+              Row(
+                children: [
+                  for (final (index, action) in actions.indexed) ...[
+                    if (index > 0) const SizedBox(width: AppSpace.s2),
+                    Expanded(child: action),
+                  ],
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _actions(BuildContext context) => [
+    if (accountsAvailable) ...[
+      _SmallButton('Create an account', (context) {
+        openSettingsPage<bool>(context, const AccountScreen());
+      }),
+      _SmallButton('Sign in', (context) {
+        openSettingsPage<bool>(
+          context,
+          const AccountScreen(startInSignIn: true),
+        );
+      }, isQuiet: true),
+    ] else if (hasRecords)
+      const _SmallButton('Export a backup file', saveBackupFile),
+  ];
+}
+
+/// A button for something that is offered but not asked for.
+class _SmallButton extends StatelessWidget {
+  const _SmallButton(this.text, this.onPressed, {this.isQuiet = false});
+
+  final String text;
+
+  /// Gets the context of the button. A share sheet opens from there.
+  final void Function(BuildContext context) onPressed;
+  final bool isQuiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(64, AppSpace.target),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.s3,
+          vertical: AppSpace.s2,
+        ),
+        backgroundColor: isQuiet ? null : colors.primaryTint,
+        foregroundColor: isQuiet ? colors.primary : colors.onPrimaryTint,
+        shape: const StadiumBorder(),
+        textStyle: Theme.of(context).textTheme.titleSmall,
+      ),
+      onPressed: () => onPressed(context),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        textScaler: buttonTextScaler(context),
+      ),
+    );
   }
 }

@@ -173,15 +173,6 @@ class MotionExerciseDefinition {
   String get recordingRepetitionLabel =>
       '$minimumRecordingRepetitions to $maximumRecordingRepetitions';
 
-  /// The position, how much there is to do, and what it takes.
-  List<String> get facts => <String>[postureLabel, ...rowFacts];
-
-  /// The facts for a list that already says the position.
-  List<String> get rowFacts => <String>[
-    '$recordingRepetitionLabel repetitions',
-    equipment.label,
-  ];
-
   MotionCameraFeedback get cameraFeedback => !isMeasurable
       ? MotionCameraFeedback.none
       : hasMeasuredReference(exerciseId)

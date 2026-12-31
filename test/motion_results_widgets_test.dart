@@ -9,6 +9,7 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_report_fixtures.dart';
+import 'phone.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +52,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Completed · 3 repetitions'), findsOneWidget);
+    expect(findFacts(['Completed', '3 repetitions']), findsOneWidget);
     expect(
       find.text('Your left and right sides moved about the same amount.'),
       findsOneWidget,
@@ -77,7 +78,7 @@ void main() {
 
   testWidgets('says which repetitions could not be compared', (tester) async {
     await show(tester, _record(completed: 5));
-    expect(find.text('Completed · 5 repetitions'), findsOneWidget);
+    expect(findFacts(['Completed', '5 repetitions']), findsOneWidget);
     await openRow(tester, 'Arm raises');
     expect(find.textContaining(RegExp('^Rep ')), findsNWidgets(3));
     expect(
@@ -150,9 +151,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Skipped'), findsOneWidget);
-    expect(find.text('1 of 3 repetitions · Not measured'), findsOneWidget);
+    expect(findFacts(['1 of 3 repetitions', 'Not measured']), findsOneWidget);
     expect(
-      find.text('Time limit reached · 2 of 3 repetitions · Not measured'),
+      findFacts(['Time limit reached', '2 of 3 repetitions', 'Not measured']),
       findsOneWidget,
     );
     expect(find.text('Not started'), findsOneWidget);
@@ -246,7 +247,7 @@ void main() {
     expect(logged, hasLength(1));
     await show(tester, record, history: history);
     expect(
-      find.text('Completed · 3 repetitions · Not measured'),
+      findFacts(['Completed', '3 repetitions', 'Not measured']),
       findsOneWidget,
     );
     expect(find.textContaining('/100'), findsNothing);

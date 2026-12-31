@@ -337,7 +337,7 @@ class _Line extends StatelessWidget {
             color: quiet ? colors.textSecondary : null,
           ),
         ),
-        if (facts.isNotEmpty) MetadataLine(facts),
+        if (facts.isNotEmpty) FactsLine.lines(facts),
         // The button stands below the words, so a long medication name keeps
         // the width of the line.
         if (action != null) ...[const SizedBox(height: AppSpace.s2), action!],

@@ -443,7 +443,7 @@ class _DueCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.s1),
-            MetadataLine(item.describeNext(context)),
+            FactsLine.lines(item.describeNext(context)),
             const SizedBox(height: AppSpace.s4),
             // The check takes the place of the button, so no other button moves
             // under the finger.
