@@ -8,6 +8,7 @@ import 'package:parkiwell/services/backup_format.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/restore_plan.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -253,12 +254,13 @@ void main() {
 
     test('a later change on another device wins over the queue', () async {
       await loadWith(() async {
-        await singleton.updateLogEntryById(
-          'log-1',
-          '09:00, 1 July 2026',
-          'Tremor',
-          'Severe',
-        );
+        await singleton.saveLogs({
+          'log-1': SymptomRow.of(
+            time: '09:00, 1 July 2026',
+            symptom: 'Tremor',
+            severity: 'Severe',
+          ),
+        });
       });
       expect(singleton.log.single[2], 'Severe');
       // The row that the load reads has a newer time than the change.
@@ -591,7 +593,13 @@ void main() {
     addTearDown(() => SharedPreferencesStorePlatform.instance = working);
     final changes = Future.wait([
       singleton.deleteLogById(entry('A')),
-      singleton.updateLogEntryById(entry('B'), '09:00, 1 July 2026', 'B2', '3'),
+      singleton.saveLogs({
+        entry('B'): SymptomRow.of(
+          time: '09:00, 1 July 2026',
+          symptom: 'B2',
+          severity: '3',
+        ),
+      }),
       singleton.saveLog('09:00, 1 July 2026', 'D', 'Mild'),
       singleton.deleteScheduleEntryById(medication('A')),
       singleton.updateScheduleEntryById(medication('B'), 'B2', '', 'Everyday'),

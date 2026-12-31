@@ -87,10 +87,11 @@ class _TimeWheelState extends State<TimeWheel> {
         if (usesLargeText(context))
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.s3),
-            child: Text(
-              time,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.displaySmall,
+            child: Center(
+              child: WholeWordText(
+                time,
+                style: Theme.of(context).textTheme.displaySmall,
+              ),
             ),
           )
         else ...[

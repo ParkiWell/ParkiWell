@@ -45,6 +45,9 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
   /// an accidental second tap does not skip a step.
   static const Duration _advanceGuard = Duration(milliseconds: 350);
 
+  /// Room between a target and the edge of its spotlight.
+  static const double _spotlightPadding = 8;
+
   final TutorialService _service = TutorialService();
   final GlobalKey _overlayStackKey = GlobalKey();
 
@@ -148,7 +151,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
         if (!targetContext.mounted) continue;
         // A target already in clear view stays where it is, so the tour
         // leaves each screen scrolled as the user left it.
-        final before = _rectOf(key, step);
+        final before = _rectOf(key);
         if (before == null ||
             !_inClearView(before, targetContext) ||
             !_hasRoomForCard(before)) {
@@ -170,7 +173,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
         if (stale()) return;
       }
 
-      final rect = _rectOf(key, step);
+      final rect = _rectOf(key);
       if (rect != null) {
         resolve(rect);
         // The tab transition can still be moving the target. Measure once
@@ -239,7 +242,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     final step = _service.currentStep;
     final key = step?.targetKey;
     if (step == null || key == null) return;
-    final rect = _rectOf(key, step);
+    final rect = _rectOf(key);
     if (rect == null || _targetRect == null) return;
     final moved =
         (rect.left - _targetRect!.left).abs() > 0.5 ||
@@ -249,7 +252,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     if (moved) setState(() => _targetRect = rect);
   }
 
-  Rect? _rectOf(GlobalKey key, TutorialStep step) {
+  Rect? _rectOf(GlobalKey key) {
     final renderBox = key.currentContext?.findRenderObject() as RenderBox?;
     final overlayBox =
         _overlayStackKey.currentContext?.findRenderObject() as RenderBox?;
@@ -269,7 +272,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
       renderBox.getTransformTo(overlayBox),
       Offset.zero & renderBox.size,
     );
-    final padded = step.spotlightPadding.inflateRect(rect);
+    final padded = rect.inflate(_spotlightPadding);
     // Keeps the ring inside the screen for targets at an edge.
     final bounds = (Offset.zero & overlayBox.size).deflate(6);
     final clamped = padded.intersect(bounds);

@@ -8,7 +8,7 @@ import 'package:parkiwell/Recovery/recovery_data.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/home/medication_card.dart';
 import 'package:parkiwell/home/medication_rows.dart';
-import 'package:parkiwell/widgets/motion_coach_card.dart';
+import 'package:parkiwell/widgets/motion_coach_entry.dart';
 import 'package:parkiwell/home/quick_actions.dart';
 import 'package:parkiwell/home/symptom_section.dart';
 import 'package:parkiwell/home/today_timeline.dart';

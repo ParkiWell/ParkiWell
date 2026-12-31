@@ -46,10 +46,10 @@ enum TrendRange {
 }
 
 /// "1 entry", "3 entries".
-String entryCount(int count) => count == 1 ? '1 entry' : '$count entries';
+String entryCount(int count) => counted(count, 'entry', 'entries');
 
 /// "1 day", "3 days".
-String dayCount(int count) => count == 1 ? '1 day' : '$count days';
+String dayCount(int count) => counted(count, 'day');
 
 /// The number of calendar days that [times] fall on.
 int distinctDays(Iterable<DateTime> times) =>
