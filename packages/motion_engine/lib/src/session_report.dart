@@ -6,6 +6,7 @@
 library;
 
 import 'confidence.dart';
+import 'exercise_specs.dart';
 import 'exercise_wording.dart';
 import 'movement_pattern.dart';
 import 'reference_motion.dart';
@@ -39,18 +40,19 @@ final class ReportSection {
     required this.evidence,
   });
 
+  /// Reads a section of a report on [exerciseId].
   factory ReportSection.fromJson(
     Map<String, Object?> json, {
-    bool isOfFeet = false,
+    required String exerciseId,
   }) =>
       ReportSection(
         kind: ReportSectionKind.values.byName(json['kind']! as String),
         title: _inPresentWords(json['title']! as String),
         text: _inPresentWords(
-          isOfFeet
-              // Earlier versions gave the tip for the legs.
+          // A newer version can have stored an exercise that this one lacks.
+          exerciseRegistry.containsKey(exerciseId)
               ? (json['text']! as String)
-                  .replaceAll(cameraTipFor('legs'), cameraTipFor('feet'))
+                  .replaceAll(_anyCameraTip, cameraTipFor(exerciseId))
               : json['text']! as String,
         ),
         evidence: _evidenceFromJson(json['evidence']),
@@ -255,12 +257,13 @@ final class SessionReport {
       headline: _inPresentWords(json['headline']! as String),
       overview: ReportSection.fromJson(
         json['overview']! as Map<String, Object?>,
+        exerciseId: exerciseId,
       ),
       sections: <ReportSection>[
         for (final Map<String, Object?> section in list('sections'))
           ReportSection.fromJson(
             section,
-            isOfFeet: _feetExercises.contains(exerciseId),
+            exerciseId: exerciseId,
           ),
       ],
       focusPoints: list('focus_points').map(ReportFocus.fromJson).toList(),
@@ -384,12 +387,10 @@ Map<String, num> _evidenceFromJson(Object? json) =>
       (String key, Object? value) => MapEntry<String, num>(key, value! as num),
     );
 
-/// The exercises of the feet that a stored report can be about.
-const Set<String> _feetExercises = <String>{
-  'seated_heel_raise',
-  'seated_toe_lift',
-  'standing_heel_raise',
-};
+/// The camera tip of every version. Earlier ones named other parts of the body.
+final RegExp _anyCameraTip = RegExp(
+  r'Keep your [^.]+ in view the whole time\. It may help to [^.]+\.',
+);
 
 /// The words of earlier versions with the ones that replace them. The first
 /// match in a text wins, so a longer phrase stands before its parts.
