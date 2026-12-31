@@ -286,31 +286,3 @@ class MotionRoundButton extends StatelessWidget {
     ),
   );
 }
-
-/// One per-movement measurement in a results list.
-class MotionEvidenceChip extends StatelessWidget {
-  const MotionEvidenceChip({super.key, required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: colors.textPrimary,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    );
-  }
-}

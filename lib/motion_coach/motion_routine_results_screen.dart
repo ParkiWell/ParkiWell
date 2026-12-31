@@ -5,6 +5,7 @@ import 'package:motion_engine/motion_engine.dart'
     show comfortSentence, focusTexts, usualRangeShare;
 
 import '../services/cloud_backend_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
@@ -14,6 +15,7 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
+import '../widgets/step_list.dart';
 import 'motion_ai_summary_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_coach_preferences.dart';
@@ -143,7 +145,7 @@ class _MotionRoutineResultsScreenState
             .firstOrNull;
     final String? compared = _comparedWithEarlier;
     final List<(String, String)> more = <(String, String)>[
-      if (suggestions.skip(1).join(' ') case final String lines
+      if (suggestions.skip(1).join('\n') case final String lines
           when lines.isNotEmpty)
         ('Also for next time', lines),
       if (cues.isNotEmpty)
@@ -215,11 +217,11 @@ class _MotionRoutineResultsScreenState
               gap,
               const SectionHeading(title: 'How it went'),
               const SizedBox(height: AppSpace.heading),
-              if (compared != null) Text(compared, style: text.bodyLarge),
-              if (record.strengths.isNotEmpty) ...<Widget>[
-                if (compared != null) const SizedBox(height: AppSpace.s3),
-                Text(record.strengths.join(' '), style: text.bodyLarge),
-              ],
+              IconLines(<Fact>[
+                if (compared != null) (AppIcons.trend, compared),
+                for (final String line in record.strengths)
+                  (AppIcons.checkMark, line),
+              ]),
             ],
             if (next != null) ...<Widget>[
               gap,

@@ -529,6 +529,18 @@ class MotionSessionStep {
     for (final MotionSessionRep rep in repetitions) rep.romDeg,
   ]);
 
+  /// The typical range and the range of the demonstration, in whole degrees.
+  /// Null when nothing was measured.
+  ///
+  /// Every record stores both the angle and its share of the demonstration, so
+  /// the figures of an old report are as exact as those of a new one.
+  ({int you, int demonstration})? get rangeInDegrees {
+    final double? you = medianRomDeg;
+    final double? percent = medianRomPctOfReference;
+    if (you == null || percent == null || percent <= 0) return null;
+    return (you: you.round(), demonstration: (100 * you / percent).round());
+  }
+
   /// Median complete-movement duration in seconds; null with no reps.
   double? get medianTempoSeconds => medianOf(<double>[
     for (final MotionSessionRep rep in repetitions) rep.tempoSeconds,

@@ -166,6 +166,26 @@ void main() {
     expect(right / left, closeTo(52 / 80, 0.02));
   });
 
+  test('even sides have the range of the session', () {
+    final MovementComparison comparison = _compare(
+      armRaises(const <ArmRep>[
+        ArmRep(left: 50, right: 50),
+        ArmRep(left: 78, right: 78),
+        ArmRep(left: 76, right: 76),
+        ArmRep(left: 80, right: 80),
+      ]),
+      armRaise,
+    );
+    final (double left, double right) = comparison.sideRangesDeg!;
+    final List<double> ranges = <double>[
+      for (final RepetitionComparison rep in comparison.repetitions) rep.romDeg,
+    ]..sort();
+    final double session = (ranges[1] + ranges[2]) / 2;
+    // A mean would be about 6 degrees lower, and a report shows all three.
+    expect(left, closeTo(session, 1.5));
+    expect(right, closeTo(session, 1.5));
+  });
+
   test('a repetition with one arm has the range of that arm', () {
     for (final ArmRep rep in const <ArmRep>[
       ArmRep(right: 0),

@@ -29,12 +29,12 @@ abstract final class SessionLines {
   static const String startGently = "Start gently when you're ready.";
 
   /// Said before the suggestion that follows a movement without a number.
-  static const String tooSmall = "That one wasn't counted.";
+  static const String tooSmall = 'That one was too small to count.';
   static const String endsSoon = 'This exercise will end soon.';
 
   /// Said while a movement still gives more time.
   static const String endsUnlessMoving =
-      "This exercise will end soon. Move again if you'd like to continue.";
+      'This exercise will end soon. Move again to continue.';
   static const String ended = 'Your session has ended.';
   static const String routineDone = 'That was the last exercise.';
 }
@@ -42,7 +42,7 @@ abstract final class SessionLines {
 /// The lines that only the tutorial says.
 abstract final class TutorialLines {
   static const String sign = 'Raise one hand to start.';
-  static const String signSeen = "That's how you start.";
+  static const String signSeen = "Good. You're ready to start.";
   static const String goOn = 'Raise one hand or tap Continue.';
   static const String pause = 'Tap Pause whenever you need a break.';
   static const String done = "You're ready to exercise.";
@@ -72,8 +72,8 @@ String completedLine(int repetitions) =>
 
 /// Said when a rest begins, about the exercise after it.
 String restLine(MotionExerciseDefinition exercise) =>
-    'Rest for as long as you like. Next, '
-    '${wordingFor(exercise.exerciseId).plural}.';
+    'Take a break if you need to. '
+    '${sentence(wordingFor(exercise.exerciseId).plural)} are next.';
 
 /// "2 of 5 repetitions"
 String countOf(int done, int target) =>

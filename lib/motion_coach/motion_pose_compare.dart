@@ -41,7 +41,8 @@ class MotionPoseCompare extends StatelessWidget {
     final _Tones tones = _tonesOf(context);
     return Column(
       children: <Widget>[
-        Expanded(
+        SizedBox(
+          height: 184,
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.infinite,
@@ -54,13 +55,14 @@ class MotionPoseCompare extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: AppSpace.s2),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpace.s6,
+          runSpacing: AppSpace.s1,
           children: <Widget>[
             const _Key(label: 'You', color: motionAttention),
-            const SizedBox(width: 28),
-            _Key(label: 'Guide', color: tones.highlight),
+            _Key(label: 'Demonstration', color: tones.highlight),
           ],
         ),
       ],
@@ -173,12 +175,7 @@ class _Key extends StatelessWidget {
         child: const SizedBox.square(dimension: 14),
       ),
       const SizedBox(width: 8),
-      Text(
-        label,
-        // The key shares a drawing of a fixed height with the two bodies.
-        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
+      Text(label, style: Theme.of(context).textTheme.bodyLarge),
     ],
   );
 }

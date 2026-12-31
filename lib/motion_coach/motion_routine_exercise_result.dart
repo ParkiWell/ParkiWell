@@ -4,11 +4,12 @@ import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import 'motion_coach_layout.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
+import 'motion_report_figures.dart';
 import 'motion_report_measures.dart';
+import 'motion_report_page.dart' show estimatedReference;
 import 'motion_score.dart';
 import 'motion_session_history.dart';
 
@@ -64,6 +65,8 @@ class MotionRoutineExerciseResult extends StatelessWidget {
               status != MotionStepStatus.skipped &&
                   status != MotionStepStatus.notStarted)
             (AppIcons.repetitions, repetitionsDone(step, status)),
+          if (step.rangeInDegrees case (:final int you, demonstration: _))
+            (AppIcons.range, 'Range $you°'),
           if (isUnmeasured) (AppIcons.info, 'Not measured'),
         ], color: isDone ? context.colors.movement : null),
         // The camera is not to blame for an exercise that nobody did.
@@ -87,7 +90,10 @@ class MotionRoutineExerciseResult extends StatelessWidget {
           )
         : Padding(
             padding: const EdgeInsets.all(AppSpace.card),
-            child: MergeSemantics(child: header),
+            child: SizedBox(
+              width: double.infinity,
+              child: MergeSemantics(child: header),
+            ),
           );
   }
 }
@@ -99,53 +105,61 @@ class _Measurements extends StatelessWidget {
 
   final MotionSessionStep step;
 
-  /// Named as in the report on one exercise.
-  List<(String, String)> get _values => <(String, String)>[
-    if (step.medianRomPctOfReference case final double percent)
-      ('Range of motion', "${percent.round()}% of the guide's"),
-    if (step.medianTempoSeconds case final double seconds)
-      (
-        step.repetitions.length == 1 ? 'Repetition' : 'Typical repetition',
-        '${seconds.toStringAsFixed(1)} seconds',
-      ),
-    if (step.coverage case final double share)
-      (
-        'In clear view',
-        share >= 0.98 ? 'Throughout' : '${(100 * share).round()}% of the time',
-      ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     // The parts explain the score, so they need one.
     final double? score = step.overallScore;
+    final ({int demonstration, int you})? range = step.rangeInDegrees;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (step.repetitions.isNotEmpty) ...<Widget>[
-          for (final (String label, String value) in _values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.s2),
-              child: MeasuredValueRow(
-                label: Text(label, style: text.bodyLarge),
-                value: value,
-              ),
+        if (range != null) ...<Widget>[
+          Text('Range of motion', style: text.titleSmall),
+          const SizedBox(height: AppSpace.s2),
+          MeasureBars(<MeasureBar>[
+            MeasureBar(
+              label: 'You',
+              value: range.you.toDouble(),
+              text: '${range.you}°',
             ),
-          const SizedBox(height: AppSpace.s2),
-          Text(
-            'Your range of motion in each repetition, compared with the guide',
-            style: text.bodyMedium,
-          ),
-          const SizedBox(height: AppSpace.s2),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final MotionSessionRep rep in step.repetitions)
-                MotionEvidenceChip(label: _repetition(rep)),
-            ],
-          ),
+            MeasureBar(
+              label: 'Demonstration',
+              value: range.demonstration.toDouble(),
+              text: '${range.demonstration}°',
+              isReference: true,
+            ),
+          ]),
+          if (!hasMeasuredReference(step.exerciseId)) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(estimatedReference, style: text.bodyMedium),
+          ],
+          if (step.repetitions.length >= 3) ...<Widget>[
+            const SizedBox(height: AppSpace.s6),
+            Text('Each repetition', style: text.titleSmall),
+            const SizedBox(height: AppSpace.s2),
+            MeasureColumns(
+              reference: range.demonstration.toDouble(),
+              onSelect: null,
+              columns: <MeasureColumn>[
+                for (final MotionSessionRep rep in step.repetitions)
+                  _column(rep),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s2),
+            DashedLineKey(degrees: range.demonstration),
+          ],
+          if (_others.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.s6),
+            for (final (String label, String value) in _others)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.s2),
+                child: MeasuredValueRow(
+                  label: Text(label, style: text.bodyLarge),
+                  value: value,
+                ),
+              ),
+          ],
           if (step.completedRepetitions - step.repetitions.length
               case final int hidden && > 0) ...<Widget>[
             const SizedBox(height: AppSpace.s2),
@@ -178,25 +192,39 @@ class _Measurements extends StatelessWidget {
             value: step.symmetryScore,
           ),
         ],
-        if (!hasMeasuredReference(step.exerciseId))
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.s3),
-            child: Text(
-              'The guide for this exercise is an estimate.',
-              style: text.bodyMedium,
-            ),
-          ),
       ],
     );
   }
 
-  static String _repetition(MotionSessionRep rep) {
-    final String side = switch (rep.side) {
-      'left' => ', left',
-      'right' => ', right',
-      _ => '',
+  List<(String, String)> get _others => <(String, String)>[
+    if (step.medianTempoSeconds case final double seconds)
+      (
+        step.repetitions.length == 1 ? 'Repetition' : 'Typical repetition',
+        '${seconds.toStringAsFixed(1)} seconds',
+      ),
+    if (step.coverage case final double share)
+      (
+        'In clear view',
+        share >= 0.98 ? 'Throughout' : '${(100 * share).round()}% of the time',
+      ),
+  ];
+
+  static MeasureColumn _column(MotionSessionRep rep) {
+    final String? side = switch (rep.side) {
+      'left' => 'Left',
+      'right' => 'Right',
+      _ => null,
     };
-    return 'Rep ${rep.index}$side: ${rep.romPctOfReference.round()}%';
+    return MeasureColumn(
+      name: '${rep.index}',
+      detail: side,
+      value: rep.romDeg,
+      spoken: <String>[
+        'Repetition ${rep.index}',
+        if (side != null) '$side side',
+        '${rep.romDeg.round()} degrees',
+      ].join(', '),
+    );
   }
 }
 

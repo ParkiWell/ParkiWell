@@ -10,6 +10,7 @@ import 'accessibility_scope.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show kMaxContentWidth, scaledIconSize;
 import 'liquid_lens.dart';
+import 'modern_button.dart' show inlineActionPadding;
 
 /// The color of the page canvas [y] logical pixels below the top of a
 /// screen [height] tall.
@@ -649,9 +650,22 @@ class SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final heading = _heading(context);
-    return action == null
-        ? heading
-        : AdaptiveRow(stackedGap: 0, trailing: action!, child: heading);
+    if (action == null) return heading;
+    return AdaptiveRow(
+      stackedGap: 0,
+      // Below the title, the action starts where the title starts.
+      trailing: usesLargeText(context)
+          ? TextButtonTheme(
+              data: TextButtonThemeData(
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(inlineActionPadding),
+                ).merge(TextButtonTheme.of(context).style),
+              ),
+              child: action!,
+            )
+          : action!,
+      child: heading,
+    );
   }
 
   Widget _heading(BuildContext context) {

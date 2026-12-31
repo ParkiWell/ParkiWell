@@ -43,7 +43,8 @@ String? reasonCodeLabel(String code) => switch (code) {
     'Some repetitions may have been a different exercise, so these results '
         'are approximate.',
   'single_rep' =>
-    'Only 1 repetition was measured, so the comparison is limited.',
+    'Only 1 repetition was available for this comparison, so the results may '
+        'not reflect your usual movement.',
   'partial_side_feature_coverage' =>
     'Some repetitions were measured on one side only.',
   'no_frames' => "The camera didn't provide any usable images.",
@@ -64,7 +65,7 @@ String? cueLabel(String code) => switch (code) {
   'straighter_elbows' => 'keep your arms a little straighter',
   'straighter_knee' => 'keep the lifted leg a little straighter',
   'smaller_range' => 'make the movement a little smaller',
-  'different_movement' => 'follow the guide',
+  'different_movement' => 'follow the demonstration',
   'ready_to_start' => 'start when you are ready',
   _ => null,
 };
@@ -135,12 +136,11 @@ String uncomparedText({
   String? part,
 }) {
   final String view =
-      "but the camera couldn't see ${part ?? 'you'} well enough to compare";
+      "but the camera couldn't see ${part ?? 'you'} well enough to measure";
   return counted == 1
-      ? 'Your repetition counts, $view it with the guide.'
-      : 'All $counted repetitions count, $view '
-            '${hidden == counted ? 'them' : '$hidden of them'} '
-            'with the guide.';
+      ? 'Your repetition was counted, $view it.'
+      : 'All $counted repetitions were counted, $view '
+            '${hidden == counted ? 'them' : '$hidden of them'}.';
 }
 
 /// How the range of motion compares with the person's own earlier sessions.
@@ -152,10 +152,12 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
   return switch (change.change) {
     RangeChange.similar =>
       'Your range of motion was about the same as in $earlier.',
-    RangeChange.larger => 'Your range of motion was larger than in $earlier.',
+    RangeChange.larger =>
+      'Your range of motion was larger than in $earlier. This can vary from '
+          'day to day.',
     RangeChange.smaller =>
-      'In this session, your range of motion was smaller than in $earlier. '
-          'That can vary from day to day.',
+      'Your range of motion was smaller than in $earlier. This can vary from '
+          'day to day.',
   };
 }
 

@@ -9,6 +9,8 @@ import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_feedback_copy.dart';
 import 'package:parkiwell/motion_coach/motion_pose_compare.dart';
 import 'package:parkiwell/motion_coach/motion_report_compare.dart';
+import 'package:parkiwell/motion_coach/motion_report_page.dart';
+import 'package:parkiwell/motion_coach/motion_report_repetitions.dart';
 import 'package:parkiwell/motion_coach/motion_report_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -58,6 +60,12 @@ MotionSessionRecord _partlySeen(Map<int, String?> hidden) {
   }
   return MotionSessionRecord.fromJson(json);
 }
+
+/// The figure at the top of a report. Rows of earlier sessions have the same
+/// words in one style.
+Finder _count(String text) => find.byWidgetPredicate(
+  (Widget widget) => widget is Text && widget.textSpan?.toPlainText() == text,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -123,7 +131,9 @@ void main() {
       ) async {
         await show(tester, id, scale: scale);
         expect(tester.takeException(), isNull);
-        expect(find.textContaining('eference'), findsNothing);
+        for (final String word in const <String>['movement', 'video']) {
+          expect(find.textContaining('reference $word'), findsNothing);
+        }
         expect(find.textContaining('If comfortable, try'), findsNothing);
         // The video and the poses were never kept.
         expect(find.byType(MotionReportCompare), findsNothing);
@@ -134,19 +144,17 @@ void main() {
 
   testWidgets('an old report reads like a new one', (tester) async {
     await show(tester, 'arm-raises');
+    expect(_count('4 repetitions'), findsOneWidget);
     for (final String text in const <String>[
-      '4 repetitions completed',
-      'In this session, your range of motion was smaller than in your last 2 '
-          'sessions of arm raises. That can vary from day to day.',
-      "56% of the guide's",
-      "Your arm raises covered about half of the guide's range. You don't need "
-          "to match the guide's full range.",
-      '4.9 seconds',
-      '5.3 seconds',
-      "Your pace was similar to the guide's.",
-      "4 repetitions\n86% of the guide's range",
-      "Your elbow position was similar to the guide's, and your upper body did "
-          'not lean noticeably to either side.',
+      'Your range of motion was smaller than in your last 2 sessions of arm '
+          'raises. This can vary from day to day.',
+      'You raised your arms about half as far as in the demonstration, and '
+          'your pace was about the same.',
+      "You don't need to match the demonstration.",
+      '4.9',
+      '5.3',
+      'Your elbow position was similar to the demonstration, and your upper '
+          'body did not lean noticeably to either side.',
       '55/100',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
@@ -171,44 +179,48 @@ void main() {
     await tester.pageBack();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('4 repetitions completed'), findsOneWidget);
+    expect(_count('4 repetitions'), findsOneWidget);
   });
 
   testWidgets('one repetition is described as one', (tester) async {
     await show(tester, 'one-reach');
-    expect(find.text('1 repetition completed'), findsOneWidget);
+    expect(_count('1 repetition'), findsOneWidget);
     expect(
-      find.text(
-        "Your repetition covered a little more than the guide's range.",
+      find.textContaining(
+        'You reached forward a little farther than in the demonstration',
       ),
       findsOneWidget,
     );
     expect(find.textContaining('Every repetition'), findsNothing);
+    // This version measured 77 degrees in all, but 70 left and 66 right.
+    expect(find.text('77°'), findsOneWidget);
+    expect(find.text('70°'), findsNothing);
     // The suggestion is about the two times above it.
-    final double noticed = tester
-        .getTopLeft(find.text('What Motion Coach noticed'))
-        .dy;
-    final double next = tester
-        .getTopLeft(find.text('Try taking the same time for both.'))
-        .dy;
-    for (final String value in const <String>['1.0 seconds', '0.6 seconds']) {
-      expect(
-        tester.getTopLeft(find.text(value)).dy,
-        inExclusiveRange(noticed, next),
-      );
-    }
+    expect(
+      tester
+          .getTopLeft(
+            find.text(
+              'Reaching forward took about 1.0 seconds, and bringing your arms '
+              'back took about 0.6 seconds.',
+            ),
+          )
+          .dy,
+      lessThan(
+        tester.getTopLeft(find.text('Try taking the same time for both.')).dy,
+      ),
+    );
     expect(find.textContaining('at least 3 repetitions'), findsOneWidget);
     expect(find.textContaining('/100'), findsNothing);
   });
 
-  testWidgets('an estimated guide is called one', (tester) async {
+  testWidgets('an estimated demonstration is called one', (tester) async {
     await show(tester, 'marching');
+    expect(find.textContaining(estimatedReference), findsOneWidget);
     expect(
-      find.text('The guide for this exercise is an estimate.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text("This exercise uses an estimated guide, so there's no score."),
+      find.text(
+        "This exercise doesn't have a match score because the measurements in "
+        'its demonstration are estimates.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('nstructor'), findsNothing);
@@ -225,10 +237,13 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    expect(findFacts(['Completed', '3 repetitions']), findsOneWidget);
+    expect(
+      findFacts(['Completed', '3 repetitions', 'Range 80°']),
+      findsOneWidget,
+    );
     expect(findFacts(['1 of 3 repetitions', 'Not measured']), findsOneWidget);
     expect(
-      find.textContaining('Your left and right sides moved about the same'),
+      find.textContaining('Both sides moved through a similar range'),
       findsOneWidget,
     );
     expect(find.textContaining('are saved on this device'), findsNothing);
@@ -240,23 +255,36 @@ void main() {
         tester,
         _partlySeen(<int, String?>{3: 'your left hand'}),
       );
-      expect(find.text('4 repetitions completed'), findsOneWidget);
+      expect(_count('4 repetitions'), findsOneWidget);
       expect(
         find.text(
-          "All 4 repetitions count, but the camera couldn't see your left hand "
-          'well enough to compare 1 of them with the guide.',
+          "All 4 repetitions were counted, but the camera couldn't see your left "
+          'hand well enough to measure 1 of them.',
         ),
         findsOneWidget,
       );
       expect(find.textContaining('could compare'), findsNothing);
-      final Finder remark = find.text(
-        "Counted. The camera couldn't see your left hand clearly.",
+      // It keeps its place between the others and says why it has no column.
+      final Finder chart = find.byType(MotionReportRepetitions);
+      Finder inChart(String text) =>
+          find.descendant(of: chart, matching: find.text(text));
+      expect(
+        tester.getTopLeft(inChart('3')).dx,
+        inExclusiveRange(
+          tester.getTopLeft(inChart('2')).dx,
+          tester.getTopLeft(inChart('4')).dx,
+        ),
       );
-      expect(remark, findsOneWidget);
-      // It stands at its place between the others.
-      final double top = tester.getTopLeft(remark).dy;
-      expect(top, greaterThan(tester.getTopLeft(find.text('65%')).dy));
-      expect(top, lessThan(tester.getTopLeft(find.text('67%')).dy));
+      expect(
+        find.bySemanticsLabel('Repetition 3, not measured'),
+        findsOneWidget,
+      );
+      await tester.tap(inChart('3'));
+      await tester.pumpAndSettle();
+      expect(
+        inChart("Counted. The camera couldn't see your left hand clearly."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('leaves out every comparison when no other was seen', (
@@ -267,22 +295,23 @@ void main() {
         _partlySeen(<int, String?>{for (int i = 1; i <= 4; i += 1) i: null}),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('4 repetitions completed'), findsOneWidget);
+      expect(_count('4 repetitions'), findsOneWidget);
       expect(
         find.text(
-          "All 4 repetitions count, but the camera couldn't see you well "
-          'enough to compare them with the guide.',
+          "All 4 repetitions were counted, but the camera couldn't see you well "
+          'enough to measure them.',
         ),
         findsOneWidget,
       );
       for (final String absent in const <String>[
-        'What Motion Coach noticed',
         'For next time',
-        'More measurements',
+        'Range of motion',
+        'Each repetition',
+        'Pace',
+        'Other measurements',
       ]) {
         expect(find.text(absent), findsNothing);
       }
-      expect(find.textContaining('Each bar'), findsNothing);
     });
 
     test('is explained for one repetition and for several', () {
@@ -293,13 +322,13 @@ void main() {
       );
       expect(
         uncomparedText(hidden: 1, counted: 1, part: feet.part),
-        "Your repetition counts, but the camera couldn't see both feet well "
-        'enough to compare it with the guide.',
+        "Your repetition was counted, but the camera couldn't see both feet "
+        'well enough to measure it.',
       );
       expect(
         uncomparedText(hidden: 2, counted: 5),
-        "All 5 repetitions count, but the camera couldn't see you well enough "
-        'to compare 2 of them with the guide.',
+        "All 5 repetitions were counted, but the camera couldn't see you well "
+        'enough to measure 2 of them.',
       );
     });
   });

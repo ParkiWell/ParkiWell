@@ -207,7 +207,7 @@ void main() {
       await tester.tap(find.text('Start'));
       await tester.pump();
       expect(find.text(SessionLines.startsWhenPlaced), findsOneWidget);
-      expect(find.text('Not yet'), findsOneWidget);
+      expect(find.text('Wait'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
       expect(driver.startCalls, 0, reason: 'nobody is in view yet');
 
@@ -225,13 +225,13 @@ void main() {
       expect(find.bySemanticsLabel('0 of 5 repetitions'), findsOneWidget);
     });
 
-    testWidgets('Not yet takes back a start', (tester) async {
+    testWidgets('Wait takes back a start', (tester) async {
       await open(tester);
       body.settle();
       await tester.pump();
       await tester.tap(find.text('Start'));
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.text('Not yet'));
+      await tester.tap(find.text('Wait'));
       await tester.pump();
       expect(headline('Raise one hand to start'), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
@@ -289,7 +289,7 @@ void main() {
       body.settle();
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.text('Not yet'));
+      await tester.tap(find.text('Wait'));
       await tester.pump();
       for (int second = 0; second < 15; second += 1) {
         await tester.pump(const Duration(seconds: 1));
@@ -706,7 +706,7 @@ void main() {
       expect(find.text('Recording is paused.'), findsOneWidget);
       expect(
         find.text(
-          'After 2 minutes, the camera turns off and only the video is deleted. '
+          'After 2 minutes, the camera turns off and your video is deleted. '
           'Your repetition still counts.',
         ),
         findsOneWidget,
@@ -1169,7 +1169,7 @@ void main() {
         expect(find.byType(MotionCountdownNumber), findsOneWidget);
       }
       // Someone who takes the sign back gets the whole two minutes again.
-      await tester.tap(find.text('Not yet'));
+      await tester.tap(find.text('Wait'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 118));
       expect(driver.disposeCalls, 0);
@@ -1265,7 +1265,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(seconds: 2));
           expect(
-            find.text('Not yet').hitTestable(),
+            find.text('Wait').hitTestable(),
             findsOneWidget,
             reason: reason,
           );
@@ -1607,7 +1607,7 @@ void main() {
       body.wait(2600);
       await tester.pump();
       const String notice =
-          "This exercise will end soon. Move again if you'd like to continue";
+          'This exercise will end soon. Move again to continue';
       expect(headline(notice), findsNothing);
       body.wait(200);
       await tester.pump();

@@ -21,7 +21,9 @@ void openMotionCoach(BuildContext context, {bool showsRoutines = false}) {
 }
 
 /// What Motion Coach is, for someone who has not used it.
-const String motionCoachIntro = 'Guided exercises, with or without the camera.';
+const String motionCoachIntro =
+    'Uses your camera to count repetitions and give you feedback as you '
+    'exercise.';
 
 /// The way into Motion Coach from Home. It loads nothing itself.
 ///

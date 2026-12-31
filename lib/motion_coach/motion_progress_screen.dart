@@ -18,14 +18,14 @@ import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
 import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
+import 'motion_range_trend.dart';
 import 'motion_report_launcher.dart';
-import 'motion_report_trend.dart';
 import 'motion_score.dart';
 import 'motion_session_history.dart';
 import 'motion_report_actions.dart';
 
-/// Motion Coach results: how much the person practiced, each exercise, and
-/// every past session. The match score comes last, inside an exercise.
+/// Motion Coach results: how much the person practiced, each exercise with its
+/// range of motion over time, and every past session.
 ///
 /// The page also owns the control that deletes the stored results.
 class MotionProgressScreen extends StatefulWidget {
@@ -209,7 +209,8 @@ class _MotionProgressScreenState extends State<MotionProgressScreen> {
   }
 }
 
-/// One practiced exercise: how often and how much, and the scores after a tap.
+/// One practiced exercise: how often and how much, and its range of motion after
+/// a tap.
 class _ExerciseResults extends StatelessWidget {
   const _ExerciseResults({
     super.key,
@@ -248,11 +249,7 @@ class _ExerciseResults extends StatelessWidget {
             Text('Last practiced: ${sessionTimeLabel(context, last)}'),
             const SizedBox(height: AppSpace.s4),
           ],
-          MotionReportTrend(
-            sessions: history.resultsFor(id),
-            scoredCount: history.scoredCountFor(id),
-            hasMeasuredReference: hasMeasuredReference(id),
-          ),
+          MotionRangeTrend(exerciseId: id, history: history),
           if (exercise != null && exercise.isMeasurable) ...<Widget>[
             const SizedBox(height: AppSpace.s4),
             ModernButton(

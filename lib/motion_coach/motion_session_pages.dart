@@ -164,7 +164,7 @@ class MotionPausedPage extends StatelessWidget {
       _ => ' Your repetitions still count.',
     };
     if (camera == MotionPauseCamera.holdsRecording) {
-      return 'After 2 minutes, the camera turns off and only the video is '
+      return 'After 2 minutes, the camera turns off and your video is '
           'deleted.$kept';
     }
     if (!isExercise) return null;

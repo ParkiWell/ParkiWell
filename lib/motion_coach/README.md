@@ -117,7 +117,7 @@ Two product modes, per the engine repo's design docs:
 | `motion_session_voice.dart` | Order of spoken lines |
 | `motion_routine_save.dart` | Stores a session at each stop and at its end, once in each place that keeps it |
 | `motion_skeleton_overlay.dart` | The joints over the camera picture while the person gets into place |
-| `motion_pose_compare.dart` | The person's pose drawn over the guide's, with arrows, for reports |
+| `motion_pose_compare.dart` | The person's pose drawn over the demonstration's, with arrows, for reports |
 | `motion_session_intro_sheet.dart` | What a routine contains, before the camera opens |
 | `motion_routine_results_screen.dart` | Results of a routine, or of an exercise that could not be measured |
 | `motion_session_history.dart` | Encrypted session store that announces its changes, comparisons with earlier sessions, and backup reconciliation. Keeps the latest 1,000 sessions, compressed |

@@ -186,16 +186,19 @@ void main() {
   });
 
   group('measuredSessionSummary', () {
-    test('names the measure of an exercise that was closest to the guide', () {
-      expect(
-        measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
-        <String>[
-          'You completed 8 of 10 planned repetitions.',
-          'In sit-to-stands, your smoothness was closest to the guide '
-              '(91/100).',
-        ],
-      );
-    });
+    test(
+      'names the measure of an exercise that was closest to the demonstration',
+      () {
+        expect(
+          measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
+          <String>[
+            'You completed 8 of 10 planned repetitions.',
+            'In sit-to-stands, your smoothness came closest to the '
+                'demonstration (91/100).',
+          ],
+        );
+      },
+    );
 
     test('leaves out a tie and an exercise with one measure', () {
       expect(

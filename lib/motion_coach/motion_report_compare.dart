@@ -24,15 +24,23 @@ const Color reportTeal = Color(0xFF5CE1E6);
 const Color _panel = Color(0xFF111B31);
 const Color _quiet = Color(0xFFB8C4DA);
 
-/// The person's video and the guide side by side, with one timeline.
+/// The person's video and the demonstration side by side, with one timeline.
 ///
 /// Only the two pictures, the joints of the person, and the playhead repaint
 /// while the videos play. The clip of an instructor has no joints drawn on it,
 /// because nothing measures them while it plays.
 class MotionReportCompare extends StatelessWidget {
-  const MotionReportCompare({super.key, required this.playback});
+  const MotionReportCompare({
+    super.key,
+    required this.playback,
+    this.demonstrationDeg,
+  });
 
   final MotionReportPlayback playback;
+
+  /// The range of the demonstration, which turns the range of a repetition into
+  /// degrees. Without it the page names the share of the demonstrated range.
+  final int? demonstrationDeg;
 
   @override
   Widget build(BuildContext context) {
@@ -54,9 +62,16 @@ class MotionReportCompare extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _NowShowing(playback: playback),
-                  const SizedBox(height: 12),
-                  MotionReportTimeline(playback: playback),
+                  _NowShowing(
+                    playback: playback,
+                    demonstrationDeg: demonstrationDeg,
+                  ),
+                  // Its marks are a few pixels wide. With large text, the
+                  // buttons below do the same with less aim.
+                  if (!usesLargeText(context)) ...<Widget>[
+                    const SizedBox(height: 12),
+                    MotionReportTimeline(playback: playback),
+                  ],
                   const SizedBox(height: 18),
                   _Controls(playback: playback),
                   ValueListenableBuilder<MotionReportGuide?>(
@@ -82,6 +97,8 @@ class MotionReportCompare extends StatelessWidget {
   }
 }
 
+/// The person and the demonstration beside each other. With large text, one
+/// stands below the other, and both have the whole width.
 class _Pictures extends StatelessWidget {
   const _Pictures({required this.playback});
 
@@ -93,6 +110,38 @@ class _Pictures extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         const double gap = 8;
+        final Widget person = _Picture(
+          key: const ValueKey<String>('report-person'),
+          label: 'You',
+          description:
+              'Your recording, with the measured body positions marked',
+          child: _PersonPicture(playback: playback, moving: moving),
+        );
+        final Widget demonstration = ValueListenableBuilder<MotionReportGuide?>(
+          valueListenable: playback.guide,
+          builder: (_, MotionReportGuide? guide, _) => _Picture(
+            key: const ValueKey<String>('report-guide'),
+            label: 'Demonstration',
+            description:
+                'Demonstration of '
+                '${exercisePlural(playback.exercise.exerciseId)}'
+                '${guide?.clip == null ? '' : ', a video of an instructor'}',
+            child: guide == null
+                ? const SizedBox.expand()
+                : _GuidePicture(guide: guide, playback: playback),
+          ),
+        );
+        if (usesLargeText(context)) {
+          final double height = math.min(box.maxWidth * 0.82, 320);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(height: height, child: person),
+              const SizedBox(height: gap),
+              SizedBox(height: height, child: demonstration),
+            ],
+          );
+        }
         final double width = (box.maxWidth - gap) / 2;
         // Wide movements get squarer pictures, so both people stay large. The
         // clips are wider than they are tall and need less height.
@@ -105,32 +154,9 @@ class _Pictures extends StatelessWidget {
           height: height,
           child: Row(
             children: <Widget>[
-              Expanded(
-                child: _Picture(
-                  key: const ValueKey<String>('report-person'),
-                  label: 'You',
-                  description:
-                      'Your recording, with the measured body positions marked',
-                  child: _PersonPicture(playback: playback, moving: moving),
-                ),
-              ),
+              Expanded(child: person),
               const SizedBox(width: gap),
-              Expanded(
-                child: ValueListenableBuilder<MotionReportGuide?>(
-                  valueListenable: playback.guide,
-                  builder: (_, MotionReportGuide? guide, _) => _Picture(
-                    key: const ValueKey<String>('report-guide'),
-                    label: 'Guide',
-                    description:
-                        'Guide for '
-                        '${exercisePlural(playback.exercise.exerciseId)}'
-                        '${guide?.clip == null ? '' : ', a video of an instructor'}',
-                    child: guide == null
-                        ? const SizedBox.expand()
-                        : _GuidePicture(guide: guide, playback: playback),
-                  ),
-                ),
-              ),
+              Expanded(child: demonstration),
             ],
           ),
         );
@@ -327,9 +353,10 @@ class _JointsPainter extends CustomPainter {
 
 /// Names the repetition on screen, with its range and its time.
 class _NowShowing extends StatelessWidget {
-  const _NowShowing({required this.playback});
+  const _NowShowing({required this.playback, required this.demonstrationDeg});
 
   final MotionReportPlayback playback;
+  final int? demonstrationDeg;
 
   @override
   Widget build(BuildContext context) {
@@ -350,8 +377,10 @@ class _NowShowing extends StatelessWidget {
             Text(
               rep == null
                   ? 'Select one to watch it.'
-                  : "${(100 * rep.rangeRatio).round()}% of the guide's range, "
-                        '${rep.durationS.toStringAsFixed(1)} seconds',
+                  : '${switch (demonstrationDeg) {
+                      final int degrees => '${(degrees * rep.rangeRatio).round()}°',
+                      null => '${(100 * rep.rangeRatio).round()}% of the demonstrated range',
+                    }}, ${rep.durationS.toStringAsFixed(1)} seconds',
               style: text.bodyMedium?.copyWith(color: _quiet),
             ),
           ],

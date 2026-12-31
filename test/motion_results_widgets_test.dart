@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart' show strengthTexts;
+import 'package:parkiwell/motion_coach/motion_report_figures.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
@@ -52,9 +53,12 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(findFacts(['Completed', '3 repetitions']), findsOneWidget);
     expect(
-      find.text('Your left and right sides moved about the same amount.'),
+      findFacts(['Completed', '3 repetitions', 'Range 62°']),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Both sides moved through a similar range.'),
       findsOneWidget,
     );
     expect(find.textContaining('/100'), findsNothing);
@@ -62,10 +66,10 @@ void main() {
 
     // The evidence of one exercise.
     await openRow(tester, 'Arm raises');
-    expect(find.text('Rep 1: 96%'), findsOneWidget);
-    expect(find.text('Rep 3: 72%'), findsOneWidget);
+    expect(find.text('67°'), findsOneWidget);
+    expect(find.text('50°'), findsOneWidget);
+    expect(find.text('70°'), findsOneWidget);
     expect(find.text('78/100'), findsOneWidget);
-    expect(find.text("88% of the guide's"), findsOneWidget);
     expect(find.text('3.1 seconds'), findsOneWidget);
     expect(find.text('97% of the time'), findsOneWidget);
     await openRow(tester, 'Arm raises');
@@ -78,13 +82,19 @@ void main() {
 
   testWidgets('says which repetitions could not be compared', (tester) async {
     await show(tester, _record(completed: 5));
-    expect(findFacts(['Completed', '5 repetitions']), findsOneWidget);
+    expect(
+      findFacts(['Completed', '5 repetitions', 'Range 62°']),
+      findsOneWidget,
+    );
     await openRow(tester, 'Arm raises');
-    expect(find.textContaining(RegExp('^Rep ')), findsNWidgets(3));
+    expect(
+      tester.widget<MeasureColumns>(find.byType(MeasureColumns)).columns,
+      hasLength(3),
+    );
     expect(
       find.text(
-        "All 5 repetitions count, but the camera couldn't see you well enough "
-        'to compare 2 of them with the guide.',
+        "All 5 repetitions were counted, but the camera couldn't see you well "
+        'enough to measure 2 of them.',
       ),
       findsOneWidget,
     );

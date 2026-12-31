@@ -224,8 +224,9 @@ final class MovementComparison {
           for (final RepetitionComparison rep in repetitions) rep.score.overall,
         ]);
 
-  /// Mean range of each side in degrees, or null when the exercise has no
-  /// sides, only one side moved, or the sides could not be compared.
+  /// Typical range of each side in degrees, or null when the exercise has no
+  /// sides, only one side moved, or the sides could not be compared. It is the
+  /// median, like the typical range of the session, so the two agree.
   (double, double)? get sideRangesDeg {
     if (!sidesComparable) {
       return null;
@@ -244,7 +245,7 @@ final class MovementComparison {
           if (rep.side == 'right') right.add(rep.romDeg);
       }
     }
-    return left.isEmpty || right.isEmpty ? null : (_mean(left), _mean(right));
+    return left.isEmpty || right.isEmpty ? null : (median(left), median(right));
   }
 
   double? _median(double? Function(RepetitionComparison) pick) {

@@ -306,7 +306,7 @@ class MotionSessionView extends StatelessWidget {
             facts.secondsLeft != null ||
                 facts.startsWhenPlaced && !facts.isStuck
             ? MotionCapsuleButton(
-                label: 'Not yet',
+                label: 'Wait',
                 isPrimary: false,
                 onPressed: actions.wait,
               )
@@ -454,7 +454,7 @@ class MotionSessionView extends StatelessWidget {
       body: isFirst
           ? motionStopAdvice
           : facts.secondsLeft != null
-          ? 'Tap "Not yet" if you need more time.'
+          ? 'Tap "Wait" if you need more time.'
           : _progress == null && !controller.seesHands
           ? null
           : <String>[
