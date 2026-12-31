@@ -141,6 +141,8 @@ class MotionRoutineController extends ChangeNotifier {
   bool _awaitsHand = false;
   int _handSerial = 0;
   int? _handsSeenAtMs;
+  bool _startsAnyway = false;
+  int _personSeenAtMs = 0;
   MotionRoutinePhase _phase = MotionRoutinePhase.framing;
   bool _paused = false;
   bool _endedEarly = false;
@@ -205,11 +207,27 @@ class MotionRoutineController extends ChangeNotifier {
   bool get isAway =>
       !_paused &&
       _phase == MotionRoutinePhase.active &&
-      _framing.missingMs >= _awayMs;
+      (_startsAnyway
+              ? _lastSampleTimestampMs - _personSeenAtMs
+              : _framing.missingMs) >=
+          _awayMs;
 
   /// Starts to wait until the person [isSettled], also when they are already in
   /// place, so that they have time to read what comes next.
-  void awaitPlace() => _anchor = null;
+  void awaitPlace() {
+    _anchor = null;
+    _startsAnyway = false;
+  }
+
+  /// Whether the person exercises although the camera misses a part of them.
+  /// The coach then counts what it can see until the session waits again.
+  bool get startsAnyway => _startsAnyway;
+
+  /// Lets the exercise begin before [isFramingReady].
+  void startAnyway() {
+    _startsAnyway = true;
+    _personSeenAtMs = _lastSampleTimestampMs;
+  }
 
   /// Counts the raised hands since [awaitHand].
   int get handSerial => _handSerial;
@@ -315,6 +333,7 @@ class MotionRoutineController extends ChangeNotifier {
     if (_phase == MotionRoutinePhase.active) {
       _session?.currentCoach.interruptTracking();
     }
+    _startsAnyway = false;
     _live.interrupt();
     fill.value = 0;
     _resetFraming();
@@ -324,7 +343,9 @@ class MotionRoutineController extends ChangeNotifier {
   /// Goes on with the exercise once the person is in view. Only time from the
   /// first sample after this advances the engine.
   bool resume() {
-    if (_disposed || !_paused || !isFramingReady) return false;
+    if (_disposed || !_paused || !(isFramingReady || _startsAnyway)) {
+      return false;
+    }
     _goOn();
     notifyListeners();
     return true;
@@ -427,6 +448,9 @@ class MotionRoutineController extends ChangeNotifier {
     }
     skeleton.value = MotionSkeletonFrame.fromDetection(sample.detection);
     _updateFraming(sample);
+    if (sample.detection.hasCompletePose) {
+      _personSeenAtMs = _lastSampleTimestampMs;
+    }
     if (RaisedHandSign.canBeSeen(sample)) {
       _handsSeenAtMs = _lastSampleTimestampMs;
     }
@@ -454,7 +478,8 @@ class MotionRoutineController extends ChangeNotifier {
 
   void _measure(MotionPoseSample sample, int sessionTimestampMs) {
     final RoutineSession session = _session!;
-    if (_framing.missingMs > MotionFramingTracker.bridgedMs) {
+    if (_framing.missingMs > MotionFramingTracker.bridgedMs &&
+        !(_startsAnyway && sample.detection.hasCompletePose)) {
       session.currentCoach.addHiddenFrame();
       _holdClock(sessionTimestampMs - _lastTimestampMs);
     } else {
@@ -472,7 +497,9 @@ class MotionRoutineController extends ChangeNotifier {
     if (_phase != MotionRoutinePhase.active) return;
     final LiveMotionState motion = session.currentCoach.motion;
     fill.value = motion.fill;
-    if (framing.isReady) _live.follow(motion, _lastSampleTimestampMs);
+    if (framing.isReady || _startsAnyway) {
+      _live.follow(motion, _lastSampleTimestampMs);
+    }
   }
 
   /// Keeps session time where it was [passedMs] ago, so the time of the

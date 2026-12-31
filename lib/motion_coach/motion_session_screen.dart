@@ -356,7 +356,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       case MotionSessionStage.placing when !_asking && _controller.isSettled:
         _onSettled();
       case MotionSessionStage.ready || MotionSessionStage.countdown
-          when !_launching && !_controller.isFramingReady:
+          when !_launching && !_seesEnough:
         _leavePosition();
       case MotionSessionStage.ready when newHand:
         _tap(HapticUtils.mediumImpact);
@@ -420,11 +420,19 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     }
   }
 
+  /// Whether the camera sees what it needs, or the person starts without that.
+  bool get _seesEnough =>
+      _controller.isFramingReady || _controller.startsAnyway;
+
+  /// Whether the hints have not brought the person into view for a long time.
+  bool get _isStuck =>
+      _stage == MotionSessionStage.placing && _controller.needsPositioningHelp;
+
   /// The framing problem to talk about now, or null when there is none.
   MotionMessage? get _guidance {
     final bool needed = switch (_stage) {
       MotionSessionStage.placing => !_asking,
-      MotionSessionStage.moving => true,
+      MotionSessionStage.moving => !_controller.startsAnyway,
       _ => false,
     };
     if (!needed || _controller.isFramingReady) return null;
@@ -749,10 +757,11 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   }
 
   /// A tap on "Start". From the phone the person first has to go back to their
-  /// place.
+  /// place. Someone who cannot get into view completely starts without that.
   void _start() {
+    if (_isStuck) _controller.startAnyway();
     _startsWhenPlaced = true;
-    if (_stage == MotionSessionStage.ready) {
+    if (_stage == MotionSessionStage.ready || _isStuck) {
       _countDown();
     } else {
       _voice.sayNext(SessionLines.startsWhenPlaced);
@@ -801,7 +810,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// Starts the exercise, or goes on with it.
   Future<void> _go() async {
     _stopSeconds();
-    if (!_controller.isFramingReady) {
+    if (!_seesEnough) {
       setState(_leavePosition);
       return;
     }
@@ -1114,10 +1123,8 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
           startsWhenPlaced:
               _startsWhenPlaced && _stage == MotionSessionStage.placing,
           offersAutoStart: _offersAutoStart,
-          offersHelp:
-              _stage == MotionSessionStage.placing &&
-              _controller.needsPositioningHelp &&
-              !_camera.isRecording,
+          isStuck: _isStuck,
+          offersHelp: _isStuck && !_camera.isRecording,
           isSlowToOpen: _isSlowToOpen,
           isAway: _isAway,
           isSaved: _keeper.hasKept(_controller.repSerial),

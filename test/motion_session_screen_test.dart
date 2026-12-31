@@ -12,6 +12,7 @@ import 'package:parkiwell/motion_coach/motion_reference_library.dart';
 import 'package:parkiwell/motion_coach/motion_session_camera.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_session_message.dart';
+import 'package:parkiwell/motion_coach/motion_session_outline.dart';
 import 'package:parkiwell/motion_coach/motion_session_panel.dart';
 import 'package:parkiwell/motion_coach/motion_session_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_stage.dart';
@@ -313,6 +314,57 @@ void main() {
       expect(helped, <MotionExerciseDefinition>[seatedArmRaiseExercise]);
       expect(first.disposeCalls, 1, reason: 'the help needs the camera');
       expect(driver.isInitialized, isTrue);
+    });
+
+    testWidgets('someone who cannot get fully into view can start anyway', (
+      tester,
+    ) async {
+      MotionCapsuleButton button(String label) =>
+          tester.widget(find.widgetWithText(MotionCapsuleButton, label));
+      await open(tester);
+      body.wait(20, wellFramed: false);
+      await tester.pump();
+      expect(button('Start').isPrimary, isFalse, reason: 'it has to wait');
+      body.settle();
+      await tester.pump();
+      expect(button('Start').isPrimary, isTrue);
+
+      body.wait(540, wellFramed: false);
+      await tester.pump();
+      expect(button('Start anyway').isPrimary, isFalse);
+      await tester.tap(find.text('Start anyway'));
+      await tester.pump();
+      expect(headline('Get ready'), findsOneWidget);
+      expect(
+        find.text('Motion Coach counts only what the camera can see.'),
+        findsOneWidget,
+      );
+      body.wait(10, wellFramed: false);
+      await countDown(tester);
+      expect(driver.startCalls, 1);
+
+      // The exercise goes on, and the coach does not repeat what it misses.
+      final int said = speaker.spoken.length;
+      body.wait(300, wellFramed: false);
+      await tester.pump(const Duration(seconds: 5));
+      expect(headline('Raise your arms'), findsOneWidget);
+      expect(find.text('Counting is paused.'), findsOneWidget);
+      expect(speaker.spoken.skip(said), isNot(contains(startsWith('Move'))));
+      expect(find.byType(MotionBodyOutline), findsNothing);
+      body.raise();
+      await tester.pump();
+      expect(find.bySemanticsLabel('1 of 5 repetitions'), findsOneWidget);
+
+      // It still waits for someone who has left.
+      for (int index = 0; index < 100; index += 1) {
+        driver.emit(emptySample(body.timestampMs));
+        body.timestampMs += 100;
+      }
+      await tester.pump();
+      expect(headline('Come back into view'), findsOneWidget);
+      body.wait(60, wellFramed: false);
+      await tester.pump();
+      expect(find.text('Continue anyway'), findsNothing);
     });
 
     testWidgets('explains a camera that takes long to start', (tester) async {

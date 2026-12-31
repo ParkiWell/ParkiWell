@@ -54,6 +54,7 @@ class MotionSessionFacts {
     required this.startsByItself,
     required this.startsWhenPlaced,
     required this.offersAutoStart,
+    required this.isStuck,
     required this.offersHelp,
     required this.isSlowToOpen,
     required this.isAway,
@@ -85,6 +86,10 @@ class MotionSessionFacts {
   /// Whether the person tapped "Start" before they were in position.
   final bool startsWhenPlaced;
   final bool offersAutoStart;
+
+  /// Whether the person has not got into view for a long time, so the exercise
+  /// can start without that.
+  final bool isStuck;
   final bool offersHelp;
   final bool isSlowToOpen;
 
@@ -121,7 +126,8 @@ class MotionSessionActions {
 
   final VoidCallback close;
 
-  /// Starts the countdown now, or once the person is in position.
+  /// Starts the countdown now or once the person is in position. It starts now
+  /// as well when they are stuck.
   final VoidCallback start;
 
   /// Takes back a start that has not happened yet.
@@ -167,6 +173,11 @@ class MotionSessionView extends StatelessWidget {
   bool get _continues => controller.phase == MotionRoutinePhase.active;
   bool get _isRoutine => !facts.isExercise && controller.stepCount > 1;
 
+  /// Whether the camera misses something that the count needs.
+  bool get _isLost =>
+      facts.guidance != null ||
+      (controller.startsAnyway && !controller.isFramingReady);
+
   @override
   Widget build(BuildContext context) => MotionSpokenAloud(
     isOn: facts.isSpeechOn,
@@ -206,7 +217,6 @@ class MotionSessionView extends StatelessWidget {
     final bool moving = _stage == MotionSessionStage.moving;
     final bool showsCamera =
         driver != null && !finishing && _stage != MotionSessionStage.opening;
-    final bool isLost = facts.guidance != null;
     return MotionPictureFrame(
       aspectRatio: driver?.aspectRatio ?? 4 / 3,
       child: Stack(
@@ -234,7 +244,7 @@ class MotionSessionView extends StatelessWidget {
               ),
             ),
           if (showsCamera &&
-              isLost &&
+              facts.guidance != null &&
               (moving || _stage == MotionSessionStage.placing))
             Padding(
               padding: EdgeInsets.only(top: MotionRing.topInset(context)),
@@ -242,7 +252,7 @@ class MotionSessionView extends StatelessWidget {
             ),
           MotionRing(
             fill: moving ? controller.fill : null,
-            isLost: isLost && showsCamera,
+            isLost: _isLost && showsCamera,
           ),
           if (_stage == MotionSessionStage.countdown)
             if (facts.secondsLeft case final int seconds)
@@ -270,7 +280,10 @@ class MotionSessionView extends StatelessWidget {
   Widget _buildControls() {
     // The pause page has the voice as well, so it leaves this corner once there
     // is something to pause.
-    final Widget start = controller.isStarted
+    final Widget? start = facts.isStuck && !controller.isStarted
+        // The words of the other button need the room.
+        ? null
+        : controller.isStarted
         ? MotionPauseButton(onPressed: actions.pause)
         : MotionVoiceButton(
             isOn: facts.isSpeechOn,
@@ -281,13 +294,20 @@ class MotionSessionView extends StatelessWidget {
       MotionSessionStage.ready ||
       MotionSessionStage.countdown => MotionPictureControls(
         start: start,
-        end: facts.secondsLeft != null || facts.startsWhenPlaced
+        end:
+            facts.secondsLeft != null ||
+                facts.startsWhenPlaced && !facts.isStuck
             ? MotionCapsuleButton(
                 label: 'Wait',
                 isPrimary: false,
                 onPressed: actions.wait,
               )
-            : MotionCapsuleButton(label: _startLabel, onPressed: actions.start),
+            : MotionCapsuleButton(
+                label: facts.isStuck ? '$_startLabel anyway' : _startLabel,
+                // It cannot start the exercise yet, or not fully.
+                isPrimary: _stage == MotionSessionStage.ready,
+                onPressed: actions.start,
+              ),
       ),
       MotionSessionStage.moving => MotionPictureControls(
         start: start,
@@ -351,15 +371,14 @@ class MotionSessionView extends StatelessWidget {
     MotionSessionStage.ready => _buildReady(),
     MotionSessionStage.countdown => MotionStatus(
       title: exercise.shortTitle,
-      body: exercise.start,
+      body: controller.startsAnyway
+          ? 'Motion Coach counts only what the camera can see.'
+          : exercise.start,
     ),
     MotionSessionStage.finishing => MotionStatus(
       title: facts.isExercise ? 'Preparing your report' : 'Saving your results',
     ),
-    _ => MotionCount(
-      controller: controller,
-      isCounting: facts.guidance == null,
-    ),
+    _ => MotionCount(controller: controller, isCounting: !_isLost),
   };
 
   Widget _buildPlacing() {
@@ -559,13 +578,9 @@ class MotionCount extends StatelessWidget {
   final bool isCounting;
 
   @override
-  Widget build(BuildContext context) {
-    final int count = controller.completedRepetitions;
-    final int target = controller.targetRepetitions;
-    return MotionBigNumber(
-      value: count,
-      unit: countOf(count, target).substring('$count '.length),
-      note: isCounting ? null : 'Counting is paused.',
-    );
-  }
+  Widget build(BuildContext context) => MotionBigNumber(
+    value: controller.completedRepetitions,
+    target: controller.targetRepetitions,
+    note: isCounting ? null : 'Counting is paused.',
+  );
 }

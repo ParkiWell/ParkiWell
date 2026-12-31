@@ -4,7 +4,7 @@ import 'motion_coach_layout.dart';
 
 /// What kind of sentence the headline of a session is.
 enum MotionMessageTone {
-  /// What to do now. It has no band, because it is always there.
+  /// What to do now. Without a band, the letters are larger.
   instruction,
 
   /// Something to try, on a white band.
@@ -16,7 +16,7 @@ enum MotionMessageTone {
   /// Something to know, on a quiet band.
   notice,
 
-  /// The coach cannot see enough: a band with an amber border.
+  /// The coach cannot see enough. The frame of the picture says so as well.
   lost,
 }
 
@@ -77,28 +77,26 @@ class MotionHeadline extends StatelessWidget {
     final MotionMessageTone tone = message.tone;
     final (Color fill, Color ink) = switch (tone) {
       MotionMessageTone.instruction ||
-      MotionMessageTone.lost => (motionNight, Colors.white),
+      MotionMessageTone.lost => (Colors.transparent, Colors.white),
       MotionMessageTone.suggestion => (Colors.white, motionNight),
       MotionMessageTone.praise => (motionFollow, motionNight),
       MotionMessageTone.notice => (motionRaised, Colors.white),
     };
-    final bool isBare = tone == MotionMessageTone.instruction;
+    final bool isInstruction = tone == MotionMessageTone.instruction;
+    final bool isBare = isInstruction || tone == MotionMessageTone.lost;
     final String text = message.text.endsWith('.')
         ? message.text.substring(0, message.text.length - 1)
         : message.text;
     return Semantics(
       container: true,
-      liveRegion: announces && !isBare && !MotionSpokenAloud.of(context),
+      liveRegion: announces && !isInstruction && !MotionSpokenAloud.of(context),
       label: message.sentence,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          color: isBare ? null : fill,
+          color: fill,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
-            side: tone == MotionMessageTone.lost
-                ? const BorderSide(color: motionLost, width: 4)
-                : BorderSide.none,
           ),
         ),
         child: Padding(

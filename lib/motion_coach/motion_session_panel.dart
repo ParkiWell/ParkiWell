@@ -7,6 +7,7 @@ import '../theme/app_icons.dart';
 import '../widgets/adaptive_layout.dart';
 import 'motion_coach_layout.dart';
 import 'motion_session_message.dart';
+import 'motion_session_words.dart';
 
 /// The picture of a session and the words that belong to it.
 ///
@@ -121,6 +122,7 @@ class _Panel extends StatelessWidget {
                     children: <Widget>[
                       const SizedBox(width: 6),
                       Expanded(
+                        flex: 4,
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: status,
@@ -129,6 +131,7 @@ class _Panel extends StatelessWidget {
                       if (figure != null) ...<Widget>[
                         const SizedBox(width: 12),
                         Expanded(
+                          flex: 3,
                           child: ExcludeSemantics(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -209,19 +212,18 @@ class MotionPictureControls extends StatelessWidget {
   );
 }
 
-/// The count, readable from across the room, with what it counts in words.
+/// The count, readable from across the room: "2 of 5" as large as the space
+/// allows, and what it counts below.
 class MotionBigNumber extends StatelessWidget {
   const MotionBigNumber({
     super.key,
     required this.value,
-    required this.unit,
+    required this.target,
     this.note,
   });
 
   final int value;
-
-  /// Completes the number, as in "of 5 repetitions".
-  final String unit;
+  final int target;
 
   /// One more line for someone near the phone.
   final String? note;
@@ -230,15 +232,19 @@ class MotionBigNumber extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme theme = Theme.of(context).textTheme;
     final bool still = MediaQuery.disableAnimationsOf(context);
-    final TextStyle words = theme.headlineSmall!.copyWith(
+    final TextStyle digits = theme.displayLarge!.copyWith(
       color: Colors.white,
-      fontWeight: FontWeight.w700,
-      height: 1.15,
+      fontSize: 200,
+      // Digits fill about seven tenths of their line.
+      height: 0.76,
+      leadingDistribution: TextLeadingDistribution.even,
+      letterSpacing: -4,
+      fontWeight: FontWeight.w900,
     );
     return Semantics(
       liveRegion: !MotionSpokenAloud.of(context),
       container: true,
-      label: <String>['$value $unit', ?note].join('. '),
+      label: <String>[countOf(value, target), ?note].join('. '),
       excludeSemantics: true,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -246,44 +252,58 @@ class MotionBigNumber extends StatelessWidget {
         children: <Widget>[
           Flexible(
             child: FittedBox(
-              alignment: AlignmentDirectional.centerStart,
-              child: AnimatedSwitcher(
-                duration: Duration(milliseconds: still ? 0 : 260),
-                switchInCurve: Curves.easeOutBack,
-                transitionBuilder:
-                    (Widget child, Animation<double> animation) =>
-                        ScaleTransition(
-                          scale: Tween<double>(
-                            begin: 0.6,
-                            end: 1,
-                          ).animate(animation),
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        ),
-                child: Text(
-                  '$value',
-                  key: ValueKey<int>(value),
-                  textScaler: TextScaler.noScaling,
-                  style: theme.displayLarge!.copyWith(
-                    color: Colors.white,
-                    fontSize: 200,
-                    // Digits fill about seven tenths of their line.
-                    height: 0.76,
-                    leadingDistribution: TextLeadingDistribution.even,
-                    letterSpacing: -4,
-                    fontWeight: FontWeight.w900,
+              alignment: AlignmentDirectional.bottomStart,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  AnimatedSwitcher(
+                    duration: Duration(milliseconds: still ? 0 : 260),
+                    switchInCurve: Curves.easeOutBack,
+                    transitionBuilder:
+                        (Widget child, Animation<double> animation) =>
+                            ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.6,
+                                end: 1,
+                              ).animate(animation),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            ),
+                    child: Text(
+                      '$value',
+                      key: ValueKey<int>(value),
+                      textScaler: TextScaler.noScaling,
+                      style: digits,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'of $target',
+                    textScaler: TextScaler.noScaling,
+                    style: digits.copyWith(
+                      fontSize: 70,
+                      letterSpacing: -1,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           // One line each, so that the number keeps its size.
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(unit, style: words),
+            child: Text(
+              repetitionCount(target).substring('$target '.length),
+              style: theme.headlineLarge!.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
           ),
           if (note case final String note)
             FittedBox(

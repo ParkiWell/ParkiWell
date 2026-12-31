@@ -728,7 +728,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
     if (_step == _Step.movement) {
       return MotionBigNumber(
         value: _isDone ? 1 : 0,
-        unit: 'of 1 repetition',
+        target: 1,
         note: _isDone ? _goOnText : null,
       );
     }
