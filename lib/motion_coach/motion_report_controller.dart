@@ -325,6 +325,7 @@ class MotionReportController extends ChangeNotifier {
       exercise,
       report: report,
       repetitions: repetitions,
+      counted: result.comparison.countedRepetitions,
       reasonCodes: result.reasonCodes,
       coverage: result.coverage,
     );
@@ -377,12 +378,10 @@ class MotionReportController extends ChangeNotifier {
     required double coverage,
     SessionReport? report,
     List<MotionSessionRep> repetitions = const <MotionSessionRep>[],
+    int counted = 0,
   }) {
     // The recording can show a repetition that the live session missed.
-    final int completed = math.max(
-      request.countedRepetitions,
-      repetitions.length,
-    );
+    final int completed = math.max(request.countedRepetitions, counted);
     return MotionSessionRecord.fromMotionCheck(
       id: _id,
       exerciseId: exercise.exerciseId,

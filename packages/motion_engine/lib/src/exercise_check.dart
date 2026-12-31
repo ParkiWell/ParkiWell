@@ -12,12 +12,15 @@ import 'movement_form.dart';
 import 'movement_pattern.dart';
 import 'reference_patterns.dart';
 
-/// Rise of the shoulders in the picture that shows that a person stood up, as a
-/// share of the trunk length. The first applies when standing up is the
-/// exercise, and the second when it is not. Recorded rises reach 40% and more,
-/// and the other exercises stay below 15%.
-const double _leastRise = 0.15;
-const double _mostRise = 0.25;
+/// Rise of the hips in the picture from which a person has left the seat, as a
+/// share of the trunk length. In recordings, the first 40% of standing up
+/// raises them by 12 to 18%, and a movement of the arms or legs by up to 8%.
+const double _leftSeatRise = 0.10;
+
+/// Rise and fall of the shoulders that no other exercise causes. The person
+/// stood up or sat down in between.
+const double _stoodUpRise = 0.25;
+const double _satDownFall = 0.5;
 
 /// Compare the [samples] of one movement with the exercise of [spec].
 ///
@@ -31,8 +34,6 @@ PatternVerdict checkExercise(
   final List<double> levels = <double>[
     for (final MotionSample sample in samples) sample.angle(spec.primarySignal),
   ];
-  final int hidden =
-      samples.where((MotionSample sample) => !sample.isClear).length;
   final PatternVerdict verdict = _classify(
     MovementPattern.observe(
       <PoseFrame>[for (final MotionSample sample in samples) sample.frame],
@@ -45,14 +46,15 @@ PatternVerdict checkExercise(
     idleSide: _idleSide(spec, samples),
     // A hand or foot that was out of view leaves as little evidence as a small
     // movement.
-    rangeShare:
-        hidden > 0.3 * samples.length ? math.min(rangeShare, 0.25) : rangeShare,
+    rangeShare: isPoorlySeen(samples)
+        ? math.min(rangeShare, _leastEvidenceShare)
+        : rangeShare,
   );
-  final double? rise = _shoulderRise(samples, levels);
-  final bool contradicts = rise != null &&
-      (spec.exerciseId == 'sit_to_stand'
-          ? rise < _leastRise
-          : rise > _mostRise);
+  final ({double shoulders, double hips})? rise = _riseOf(samples, levels);
+  if (rise == null) return verdict;
+  final bool contradicts = spec.exerciseId == 'sit_to_stand'
+      ? rise.hips < _leftSeatRise
+      : rise.shoulders > _stoodUpRise || rise.shoulders < -_satDownFall;
   return contradicts ? verdict.asDifferent : verdict;
 }
 
@@ -81,11 +83,14 @@ double rangeOf(Iterable<double> values) {
   return high < low ? 0 : high - low;
 }
 
-/// How far the shoulders rose in the picture between rest and the top, as a
-/// share of the trunk length. Null when the picture positions are not known.
+/// How far the trunk rose in the picture between rest and the top, as shares of
+/// its length. Null when its position is not known.
 ///
 /// World landmarks are centered on the hips, so they cannot show this.
-double? _shoulderRise(List<MotionSample> samples, List<double> levels) {
+({double shoulders, double hips})? _riseOf(
+  List<MotionSample> samples,
+  List<double> levels,
+) {
   final double range = rangeOf(levels);
   if (range <= 0) return null;
   final double low =
@@ -101,11 +106,15 @@ double? _shoulderRise(List<MotionSample> samples, List<double> levels) {
   if (rest.isEmpty || top.isEmpty) return null;
   double mean(List<TrunkInPicture> trunks, double Function(TrunkInPicture) y) =>
       trunks.map(y).reduce((double a, double b) => a + b) / trunks.length;
-  final double shoulders = mean(rest, (TrunkInPicture t) => t.shoulderY);
-  final double length = mean(rest, (TrunkInPicture t) => t.hipY) - shoulders;
+  double shoulderY(TrunkInPicture trunk) => trunk.shoulderY;
+  double hipY(TrunkInPicture trunk) => trunk.hipY;
+  final double length = mean(rest, hipY) - mean(rest, shoulderY);
   return length <= 0
       ? null
-      : (shoulders - mean(top, (TrunkInPicture t) => t.shoulderY)) / length;
+      : (
+          shoulders: (mean(rest, shoulderY) - mean(top, shoulderY)) / length,
+          hips: (mean(rest, hipY) - mean(top, hipY)) / length,
+        );
 }
 
 /// Exercises led by the legs, and whether they start in standing.

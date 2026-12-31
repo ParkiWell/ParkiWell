@@ -23,9 +23,6 @@ import 'models.dart';
 import 'motion_sample.dart';
 import 'movement_pattern.dart';
 
-/// Visibility from which the position of a landmark is used.
-const double trustedVisibility = 0.5;
-
 /// Rest before a movement that belongs to its samples.
 const int restBeforeMs = 700;
 
@@ -110,11 +107,13 @@ final class RepetitionCounter {
       }
     }
     for (int limb = 0; limb < _limbs.length; limb += 1) {
-      if (signals[limb].calmest(_calmMs)
-          case (final double restDeg, final double rangeDeg)) {
+      final ({double? levelDeg, double rangeDeg})? calm =
+          signals[limb].calmest(_calmMs, spec.minimumExcursionDeg);
+      if (calm == null) continue;
+      if (calm.levelDeg case final double restDeg?) {
         _limbs[limb].setRest(restDeg);
-        _restlessDeg = math.max(_restlessDeg, _restlessFactor * rangeDeg);
       }
+      _restlessDeg = math.max(_restlessDeg, _restlessFactor * calm.rangeDeg);
     }
   }
 

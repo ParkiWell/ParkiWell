@@ -527,20 +527,21 @@ final class RoutineSession {
     final ExerciseSpec spec = _specs[_stepIndex];
     final Map<String, Object?> template = _templates[_stepIndex];
     final LiveExerciseCoach coach = _coaches[_stepIndex];
-    final List<LiveExerciseRepetition> repetitions = coach.completedRepetitions;
+    final int completed = coach.completedRepetitions.length;
+    final List<LiveExerciseRepetition> repetitions = coach.measuredRepetitions;
     final double coverage = coach.coverage;
     final double minimumCoverage = ((template['confidence_policy']!
             as Map<String, Object?>)['minimum_session_coverage']! as num)
         .toDouble();
-    final String status = repetitions.length >= step.targetRepetitions
+    final String status = completed >= step.targetRepetitions
         ? stepCompleted
         // Someone who skips an exercise after a few repetitions did part of it.
-        : ifShort == stepSkipped && repetitions.isNotEmpty
+        : ifShort == stepSkipped && completed > 0
             ? stepEndedEarly
             : ifShort;
 
     final List<String> reasonCodes = <String>[];
-    if (repetitions.isEmpty) {
+    if (completed == 0) {
       reasonCodes.add(reasonNoCompleteReps);
       if (coach.withheldRepetitions > 0) {
         reasonCodes.add(reasonDifferentMovement);
@@ -549,8 +550,8 @@ final class RoutineSession {
     if (coach.totalFrames > 0 && coverage < minimumCoverage) {
       reasonCodes.add(reasonLowCoverage);
     }
-    // The coach counts a repetition only when it could see all of it, so low
-    // coverage around the repetitions does not remove their measurements.
+    // Low coverage around the repetitions does not remove their measurements. One
+    // that was hidden itself counts without them.
     final bool assessed = repetitions.isNotEmpty;
 
     Map<String, Object?>? score;
@@ -579,7 +580,7 @@ final class RoutineSession {
       'exercise_id': spec.exerciseId,
       'template_version': template['template_version']! as int,
       'target_repetitions': step.targetRepetitions,
-      'completed_repetitions': repetitions.length,
+      'completed_repetitions': completed,
       'status': status,
       'assessed': assessed,
       'coverage': coverage,
@@ -649,7 +650,7 @@ final class RoutineSession {
         for (final Map<String, Object?> result in assessed)
           if (_isMeasured(_templates[result['step_index']! as int]))
             for (final LiveExerciseRepetition rep
-                in _coaches[result['step_index']! as int].completedRepetitions)
+                in _coaches[result['step_index']! as int].measuredRepetitions)
               rep.score.overall,
       ],
       isMeasured: true,
