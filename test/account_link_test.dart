@@ -314,7 +314,7 @@ void main() {
     await openVerifiedLink(tester);
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('One more step'), findsOneWidget);
-    await tester.tap(find.byTooltip('Go back').last);
+    await tester.tap(find.byTooltip('Back').last);
     await settle(tester);
     expect(find.byType(AccountScreen), findsNothing);
     expectGuest();
