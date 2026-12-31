@@ -492,6 +492,40 @@ void main() {
     });
   });
 
+  testWidgets('backup says to everybody who can read the records', (
+    tester,
+  ) async {
+    for (final snapshot in [
+      account(),
+      account(isGuest: true, signedIn: false),
+      account(signedIn: false),
+      account(saveFailed: true),
+      account(deletion: DeletionState.gone, mayLeaveAccount: true),
+    ]) {
+      for (final (size, textScale) in const [
+        (Size(402, 1400), 1.0),
+        (Size(320, 568), 3.12),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+          tester,
+          BackupPage(readAccount: () => snapshot),
+          size: size,
+          textScale: textScale,
+        );
+        expect(
+          find.text(
+            'Anyone who can unlock this device can open ParkiWell and see your '
+            'records.',
+            skipOffstage: false,
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   group('continuing without an account', () {
     const action = 'Continue without an account';
 

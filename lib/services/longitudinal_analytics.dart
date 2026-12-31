@@ -1,9 +1,6 @@
-/// Compares the severity of a symptom between two kinds of records.
+/// Compares the severity of a symptom after a recorded dose with other times.
 library;
 
-import 'dart:math' as math;
-
-import '../utils/log_timestamp.dart';
 import 'saved_symptom.dart';
 
 class MedicationAdherenceEvent {
@@ -16,16 +13,6 @@ class MedicationAdherenceEvent {
   final String medicationName;
   final DateTime scheduledAt;
   final DateTime? takenAt;
-}
-
-class TherapyObservation {
-  const TherapyObservation({
-    required this.completedAt,
-    required this.therapyType,
-  });
-
-  final DateTime completedAt;
-  final String therapyType;
 }
 
 /// The entries of one symptom on one side of a comparison.
@@ -42,10 +29,6 @@ class SeverityGroup {
 
   int get days => _days.length;
 
-  /// The first and last day with an entry, as numbers such as 20261228.
-  int get firstDay => _days.keys.reduce(math.min);
-  int get lastDay => _days.keys.reduce(math.max);
-
   int get entries => _days.values.fold(0, (sum, day) => sum + day.count);
 
   /// The mean of the daily means, so a day with many entries does not
@@ -54,19 +37,14 @@ class SeverityGroup {
       _days.values.fold(0.0, (sum, day) => sum + day.total / day.count) / days;
 }
 
-/// What the severity of one symptom is compared with.
-enum ComparisonKind { doses, practice }
-
-/// The severity of [symptom] near a recorded dose or practice session, and
-/// at other times. It describes records and says nothing about a cause.
+/// The severity of [symptom] near a recorded dose, and at other times. It
+/// describes records and says nothing about a cause.
 class SeverityComparison {
-  const SeverityComparison(this.kind, this.symptom, this.near, this.other);
+  const SeverityComparison(this.symptom, this.near, this.other);
 
-  final ComparisonKind kind;
   final String symptom;
 
-  /// Entries within a few hours after a recorded dose, or on a day with a
-  /// practice session.
+  /// Entries within a few hours after a recorded dose.
   final SeverityGroup near;
   final SeverityGroup other;
 }
@@ -110,11 +88,9 @@ class LongitudinalAnalytics {
   /// Compares one symptom at a time, because an average across different
   /// symptoms has no meaning. Notes without a symptom are left out for the same
   /// reason, and entries without a standard level because they have no number.
-  /// Doses come before practice sessions when both have enough records.
   LongitudinalAnalyticsResult analyze({
     required Iterable<SavedSymptom> symptoms,
     required Iterable<MedicationAdherenceEvent> medicationEvents,
-    required Iterable<TherapyObservation> therapySessions,
   }) {
     final rated = [
       for (final entry in symptoms)
@@ -125,16 +101,11 @@ class LongitudinalAnalytics {
     ]..sort((a, b) => a.at.compareTo(b.at));
     final taken = [for (final event in medicationEvents) ?event.takenAt]
       ..sort();
-    final practiced = [for (final item in therapySessions) item.completedAt]
-      ..sort();
 
-    if (rated.length < _minimumEntries ||
-        (taken.isEmpty && practiced.isEmpty)) {
+    if (rated.length < _minimumEntries || taken.isEmpty) {
       return const LongitudinalAnalyticsResult();
     }
-    final comparison =
-        _best(ComparisonKind.doses, _groupByDose(rated, taken)) ??
-        _best(ComparisonKind.practice, _groupByPractice(rated, practiced));
+    final comparison = _best(_groupByDose(rated, taken));
     return LongitudinalAnalyticsResult(
       comparison: comparison,
       summary: comparison == null
@@ -168,30 +139,9 @@ class LongitudinalAnalytics {
     return groups;
   }
 
-  /// Splits entries by whether their day has a practice session. Days before
-  /// the first session are left out, because practice was not recorded yet.
-  Map<String, _Groups> _groupByPractice(
-    List<_Rated> entries,
-    List<DateTime> practiced,
-  ) {
-    final groups = <String, _Groups>{};
-    if (practiced.isEmpty) return groups;
-    final days = practiced.map(_dayKey).toSet();
-    final first = _dayKey(practiced.first);
-    for (final entry in entries) {
-      final day = _dayKey(entry.at);
-      if (day < first) continue;
-      groups.add(entry, day, near: days.contains(day));
-    }
-    return groups;
-  }
-
   /// The symptom with the most days on its weaker side, or null when none
   /// has [minimumDays] on both.
-  static SeverityComparison? _best(
-    ComparisonKind kind,
-    Map<String, _Groups> groups,
-  ) {
+  static SeverityComparison? _best(Map<String, _Groups> groups) {
     SeverityComparison? best;
     var bestDays = minimumDays - 1;
     for (final MapEntry(key: symptom, value: (:near, :other))
@@ -199,7 +149,7 @@ class LongitudinalAnalytics {
       final days = near.days < other.days ? near.days : other.days;
       if (days <= bestDays) continue;
       bestDays = days;
-      best = SeverityComparison(kind, symptom, near, other);
+      best = SeverityComparison(symptom, near, other);
     }
     return best;
   }
@@ -211,39 +161,17 @@ class LongitudinalAnalytics {
     return local.year * 10000 + local.month * 100 + local.day;
   }
 
-  static String _dateOf(int day, {bool hasYear = true}) =>
-      '${logMonthNames[day ~/ 100 % 100 - 1]} ${day % 100}'
-      '${hasYear ? ', ${day ~/ 10000}' : ''}';
-
   String _describe(SeverityComparison comparison) {
-    final SeverityComparison(:kind, :symptom, :near, :other) = comparison;
-    final (first, second) = switch (kind) {
-      ComparisonKind.doses => (
-        'in the ${medicationWindow.inHours} hours after a dose you recorded as '
-            'taken',
-        'at other times on days with a dose you recorded as taken',
-      ),
-      ComparisonKind.practice => (
-        'on days with a practice session',
-        'on days without one',
-      ),
-    };
+    final SeverityComparison(:symptom, :near, :other) = comparison;
     String score(SeverityGroup group) => group.average.toStringAsFixed(1);
-    return '$symptom had an average severity of ${score(near)} $first and '
-        '${score(other)} $second. On this scale, 1 is very mild and 5 is very '
-        'severe.';
+    return '$symptom had an average severity of ${score(near)} in the '
+        '${medicationWindow.inHours} hours after a dose you recorded as taken '
+        'and ${score(other)} at other times on days with a dose you recorded '
+        'as taken. On this scale, 1 is very mild and 5 is very severe.';
   }
 
-  static String _sampleOf(SeverityComparison comparison) {
-    final SeverityComparison(:near, :other) = comparison;
-    String size(SeverityGroup group) =>
-        '${group.entries} entries on ${group.days} days';
-    final from = math.min(near.firstDay, other.firstDay);
-    final to = math.max(near.lastDay, other.lastDay);
-    final isOneYear = from ~/ 10000 == to ~/ 10000;
-    return 'Based on ${size(near)} and ${size(other)}, '
-        '${_dateOf(from, hasYear: !isOneYear)} to ${_dateOf(to)}.';
-  }
+  static String _sampleOf(SeverityComparison comparison) =>
+      'Based on ${comparison.near.entries + comparison.other.entries} entries.';
 }
 
 /// An entry that can be compared.

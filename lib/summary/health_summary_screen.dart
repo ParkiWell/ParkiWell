@@ -218,7 +218,10 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
           'recorded dose',
         );
       case SummaryPart.schedules:
-        return count(all.schedules!.length, 'medication');
+        final lines = all.schedules!;
+        if (lines.isEmpty) return count(0, 'medication');
+        return '${count(lines.length, 'medication')}, with '
+            '${lines.any(hasStrength) ? 'strength and schedule' : 'schedule'}';
       case SummaryPart.practice:
         return count(all.sessions!.length, 'session');
       case SummaryPart.results:

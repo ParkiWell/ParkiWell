@@ -5,6 +5,7 @@ import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/choice_pill.dart';
 import 'package:parkiwell/widgets/choice_row.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/when_field.dart';
 
 import 'phone.dart';
 import 'real_font.dart';
@@ -115,6 +116,38 @@ void main() {
         }
         expect(sizes.first, sizes.last, reason: '$name at $scale');
         expect(sizes.first.height, greaterThanOrEqualTo(56));
+      }
+    }
+  });
+
+  testWidgets('the check stays clear of the letters of a long day', (
+    tester,
+  ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    for (final size in [usualPhone, smallPhone]) {
+      for (final scale in [1.0, 1.3]) {
+        for (var ago = 1; ago < 9; ago++) {
+          await show(
+            tester,
+            DayField(
+              value: DateTime(today.year, today.month, today.day - ago),
+              onChanged: (_) {},
+            ),
+            size: size,
+            textScale: scale,
+          );
+          final check = find.byIcon(AppIcons.check);
+          final label = find.descendant(
+            of: find.ancestor(of: check, matching: find.byType(ChoiceTile)),
+            matching: find.byType(Text),
+          );
+          // The line has 4 pixels of room above its letters.
+          expect(
+            tester.getTopLeft(label).dy + 4,
+            greaterThanOrEqualTo(tester.getBottomLeft(check).dy),
+            reason: '$ago days ago at $scale on ${size.width}',
+          );
+        }
       }
     }
   });

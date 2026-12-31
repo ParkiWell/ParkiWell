@@ -104,7 +104,7 @@ void main() {
       expect(result.facts, [
         '3 symptom entries',
         'Symptoms recorded on 2 days',
-        'No entries in the 14 days before that',
+        'In the 14 days before that: no entries',
         'Most recorded symptom: Tremor, 2 entries',
       ]);
       // The chart leaves out the very mild stiffness.
@@ -112,7 +112,7 @@ void main() {
       expect(result.symptomFacts, [
         '2 entries on 1 day',
         'Severity: Moderate to severe',
-        'No entries in the 14 days before that',
+        'In the 14 days before that: no entries',
       ]);
       expect(result.buckets.map((bucket) => bucket.count).toSet(), {0, 2});
     });
@@ -145,11 +145,11 @@ void main() {
       expect(facts(['', '']).skip(1), ['Severity: Not rated']);
       expect(facts(['', 'Worse']).skip(1), [
         '1 entry in your own words',
-        '1 entry not rated',
+        '1 entry without a rating',
       ]);
       expect(facts(['', 'Mild']).skip(1), [
         'Severity: Mild',
-        '1 entry not rated',
+        '1 entry without a rating',
       ]);
     });
 
@@ -198,30 +198,25 @@ void main() {
       expect(result.isEmpty, isTrue);
       expect(result.facts, [
         'No symptom entries in this period',
-        'No entries in the 14 days before that',
+        'In the 14 days before that: no entries',
       ]);
     });
 
     test('the period before is as long as this one', () {
-      List<String> month(List<List<String>> log) =>
-          SymptomTrend.build(entries(log), TrendRange.month, now).facts;
       // The 30 days are November 24 to December 23.
-      expect(
-        month([
+      final result = SymptomTrend.build(
+        entries([
           ['09:00, 24 November 2026', 'Tremor', 'Mild'],
           ['09:00, 23 November 2026', 'Tremor', 'Mild'],
           ['09:00, 25 October 2026', 'Tremor', 'Mild'],
           ['09:00, 24 October 2026', 'Tremor', 'Mild'],
         ]),
-        contains('2 entries in the 30 days before that'),
+        TrendRange.month,
+        now,
       );
-      // Someone who has just begun has no earlier period to compare with.
-      expect(
-        month([
-          ['09:00, 20 December 2026', 'Tremor', 'Mild'],
-        ]).join(),
-        isNot(contains('before')),
-      );
+      expect(result.symptomFacts.last, 'In the 30 days before that: 2 entries');
+      // The same count twice would tell nothing.
+      expect(result.facts.join(), isNot(contains('before')));
       for (final range in TrendRange.values) {
         final start = range.startAt(now);
         final days = DateTime(2026, 12, 24).difference(start).inHours / 24;
@@ -240,6 +235,208 @@ void main() {
       expect(result.symptomFacts, isEmpty);
       expect(result.hasSeverity, isFalse);
       expect(result.isEmpty, isFalse);
+    });
+  });
+
+  group('the two periods', () {
+    /// The last 30 days are November 24 to December 23, and the 30 days before
+    /// them October 25 to November 23.
+    SymptomTrend month({
+      required List<String> ratings,
+      List<String> before = const [],
+      List<List<String>> others = const [],
+      String firstEntry = '09:00, 1 October 2026',
+    }) => SymptomTrend.build(
+      entries([
+        for (final (index, rating) in ratings.indexed)
+          ['09:00, ${1 + index} December 2026', 'Tremor', rating],
+        for (final (index, rating) in before.indexed)
+          ['09:00, ${1 + index} November 2026', 'Tremor', rating],
+        ...others,
+        [firstEntry, 'Tremor', 'Very Severe'],
+      ]),
+      TrendRange.month,
+      now,
+      symptom: 'Tremor',
+    );
+
+    test('each have their most frequent rating, and no judgment', () {
+      final facts = month(
+        ratings: ['Mild', 'Mild', 'Severe', 'Mild'],
+        before: ['Moderate', 'Mild', 'Moderate', 'Severe', 'Moderate', 'Mild'],
+      ).symptomFacts;
+      expect(facts, [
+        '4 entries across 4 days',
+        'Severity: Mild to severe',
+        'Most often rated mild',
+        'In the 30 days before that: 6 entries, most often moderate',
+      ]);
+      expect(
+        facts.join(' ').toLowerCase(),
+        isNot(matches('better|worse|improved|trend')),
+      );
+    });
+
+    test('with fewer than three ratings have only a number of entries', () {
+      expect(
+        month(
+          ratings: ['Mild', 'Severe'],
+          before: ['Moderate', 'Moderate'],
+        ).symptomFacts,
+        [
+          '2 entries across 2 days',
+          'Severity: Mild to severe',
+          'In the 30 days before that: 2 entries',
+        ],
+      );
+      // Entries without a level do not add up to three.
+      expect(
+        month(
+          ratings: ['Mild', 'Severe', '', 'Worse than usual', '4'],
+          before: ['Moderate', 'Moderate', '', 'Terrible', ''],
+        ).symptomFacts,
+        [
+          '5 entries across 5 days',
+          'Severity: Mild to severe',
+          '2 entries in your own words',
+          '1 entry without a rating',
+          'In the 30 days before that: 5 entries',
+        ],
+      );
+    });
+
+    test('count only the levels among other entries', () {
+      expect(
+        month(
+          ratings: ['Mild', 'Mild', 'Severe', '', '', '', 'Bad', 'Bad', 'Bad'],
+          before: ['Severe', 'Severe', 'Mild', '', '', '', ''],
+        ).symptomFacts,
+        containsAllInOrder([
+          'Most often rated mild',
+          'In the 30 days before that: 7 entries, most often severe',
+        ]),
+      );
+    });
+
+    test('name both ratings of a tie, the milder first, and no three', () {
+      expect(
+        month(
+          ratings: ['Severe', 'Mild', 'Severe', 'Mild', 'Moderate'],
+          before: ['Very Severe', 'Moderate', 'Very Severe', 'Moderate'],
+        ).symptomFacts,
+        containsAllInOrder([
+          'Most often rated mild and severe',
+          'In the 30 days before that: 4 entries, most often moderate and very '
+              'severe',
+        ]),
+      );
+      expect(
+        month(
+          ratings: ['Severe', 'Mild', 'Moderate'],
+          before: ['Severe', 'Mild', 'Moderate'],
+        ).symptomFacts,
+        [
+          '3 entries across 3 days',
+          'Severity: Mild to severe',
+          'In the 30 days before that: 3 entries',
+        ],
+      );
+    });
+
+    test('do not say one single level twice', () {
+      expect(
+        month(
+          ratings: ['Mild', 'Mild', 'Mild'],
+          before: ['Moderate', 'Moderate', 'Moderate'],
+        ).symptomFacts,
+        [
+          '3 entries across 3 days',
+          'Severity: Mild',
+          'In the 30 days before that: 3 entries, most often moderate',
+        ],
+      );
+    });
+
+    test('are about one symptom, beside the number of all entries', () {
+      final result = month(
+        ratings: ['Mild', 'Mild', 'Mild'],
+        before: ['Mild', 'Mild', 'Mild'],
+        others: [
+          for (final day in [1, 2, 3, 4])
+            ['12:00, $day November 2026', 'Pain', 'Very Severe'],
+        ],
+      );
+      expect(result.facts, contains('In the 30 days before that: 7 entries'));
+      expect(
+        result.symptomFacts.last,
+        'In the 30 days before that: 3 entries, most often mild',
+      );
+    });
+
+    test('give notes without a symptom no rating', () {
+      final result = SymptomTrend.build(
+        entries([
+          for (final day in [1, 2, 3])
+            ['09:00, $day December 2026', 'Fell on the stairs', 'Mild'],
+          ['10:00, 3 December 2026', 'Slept badly', 'Severe'],
+          for (final day in [1, 2, 3])
+            ['09:00, $day November 2026', 'Slept badly', 'Severe'],
+          ['09:00, 1 October 2026', 'Tremor', 'Mild'],
+        ]),
+        TrendRange.month,
+        now,
+      );
+      expect(result.symptom, otherNotes);
+      expect(result.symptomFacts, [
+        '4 entries across 3 days',
+        'Severity: Mild to severe',
+        'In the 30 days before that: 3 entries',
+      ]);
+    });
+
+    test('are compared only when the records cover both in full', () {
+      // The records of the first weeks begin in the middle of the period
+      // before, on its second day, or on its first one.
+      for (final (first, isCovered) in [
+        ('09:00, 10 November 2026', false),
+        ('00:00, 26 October 2026', false),
+        ('23:59, 25 October 2026', true),
+        ('09:00, 24 October 2026', true),
+      ]) {
+        final result = month(
+          ratings: ['Mild', 'Mild', 'Severe'],
+          before: ['Moderate', 'Moderate', 'Moderate'],
+          firstEntry: first,
+          others: [
+            ['12:00, 1 December 2026', 'Pain', 'Mild'],
+          ],
+        );
+        expect(
+          [...result.facts, ...result.symptomFacts].join(' '),
+          isCovered ? contains('days before that') : isNot(contains('before')),
+          reason: first,
+        );
+        expect(result.symptomFacts, contains('Most often rated mild'));
+      }
+    });
+
+    test('need records of any symptom, and a readable time', () {
+      List<String> facts(List<String> earlier) => SymptomTrend.build(
+        entries([
+          ['09:00, 20 December 2026', 'Tremor', 'Mild'],
+          earlier,
+        ]),
+        TrendRange.month,
+        now,
+      ).symptomFacts;
+      expect(
+        facts(['09:00, 1 October 2026', 'Pain', 'Mild']).last,
+        'In the 30 days before that: no entries',
+      );
+      expect(facts(['last year', 'Tremor', 'Mild']), [
+        '1 entry',
+        'Severity: Mild',
+      ]);
     });
   });
 

@@ -57,8 +57,9 @@ hide medication names on the lock screen.
 
 Log one or several symptoms at once, with a severity for each, your own words, or
 no rating, and an optional note. You can add your own symptoms. Trends show one
-symptom at a time, state how many entries they rest on, and compare them with
-the period before. The app does not draw medical conclusions from them.
+symptom at a time, with the number of entries and the most frequent rating, and
+the same two facts for the period before. The app does not draw medical
+conclusions from them.
 
 ### Motion Coach
 

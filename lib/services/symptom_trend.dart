@@ -38,7 +38,7 @@ enum TrendRange {
     return DateTime(start.year, start.month, start.day - days);
   }
 
-  /// The period before, as in "3 entries in the 30 days before that".
+  /// The period before, as in "In the 30 days before that: 3 entries".
   String get before => switch (this) {
     TrendRange.year => '12 months before that',
     _ => '$label before that',
@@ -173,6 +173,12 @@ class SymptomTrend {
         if (entry.countedAs == charted) entry,
     ];
     final previous = _previous(entries, range, now);
+    final previousOfSymptom = previous == null || ofSymptom.isEmpty
+        ? null
+        : [
+            for (final entry in previous)
+              if (entry.countedAs == charted) entry,
+          ];
     for (final entry in ofSymptom) {
       buckets
           .lastWhere((bucket) => !entry.at!.isBefore(bucket.start))
@@ -186,20 +192,28 @@ class SymptomTrend {
       buckets: buckets,
       facts: [
         ..._describe(shown),
-        ?_describePrevious(previous, range),
+        // With one symptom in both periods, its own facts have the same count.
+        if (previous != null &&
+            (symptoms.length != 1 ||
+                previousOfSymptom?.length != previous.length))
+          _describePrevious(range, previous),
         ?_mostRecorded(symptoms),
       ],
       symptomFacts: [
         ..._describeSymptom(ofSymptom),
-        if (ofSymptom.isNotEmpty && symptoms.length > 1)
-          ?_describePrevious(previous, range, symptom: charted),
+        if (previousOfSymptom != null)
+          _describePrevious(
+            range,
+            previousOfSymptom,
+            rating: _mostOften(previousOfSymptom),
+          ),
       ],
     );
   }
 
-  /// The entries of the period before. Null when the person had not logged
-  /// anything until then, because a count of zero would then say nothing about
-  /// the symptoms.
+  /// The entries of the period before. Null when the person began to log symptoms
+  /// after its first day. Such a period has few entries because it was not logged
+  /// in full, and next to this one it would read as a change of the symptoms.
   static List<SavedSymptom>? _previous(
     List<SavedSymptom> entries,
     TrendRange range,
@@ -207,29 +221,56 @@ class SymptomTrend {
   ) {
     final end = range.startAt(now);
     final start = range.previousStartAt(now);
-    final earlier = [
-      for (final entry in entries)
-        if (entry.at case final at? when at.isBefore(end)) entry,
-    ];
-    if (earlier.isEmpty) return null;
+    final secondDay = DateTime(start.year, start.month, start.day + 1);
+    if (!entries.any((entry) => entry.at?.isBefore(secondDay) ?? false)) {
+      return null;
+    }
     return [
-      for (final entry in earlier)
-        if (!entry.at!.isBefore(start)) entry,
+      for (final entry in entries)
+        if (entry.at case final at?
+            when !at.isBefore(start) && at.isBefore(end))
+          entry,
     ];
   }
 
-  /// "3 entries in the 30 days before that", of one [symptom] or of all.
-  static String? _describePrevious(
-    List<SavedSymptom>? previous,
-    TrendRange range, {
-    String? symptom,
-  }) {
-    if (previous == null) return null;
-    final count = symptom == null
-        ? previous.length
-        : previous.where((entry) => entry.countedAs == symptom).length;
-    return '${count == 0 ? 'No entries' : entryCount(count)} '
-        'in the ${range.before}';
+  /// "In the 30 days before that: 6 entries, most often moderate". [rating] is
+  /// what [_mostOften] says about the entries.
+  static String _describePrevious(
+    TrendRange range,
+    List<SavedSymptom> previous, {
+    String? rating,
+  }) => [
+    'In the ${range.before}: '
+        '${previous.isEmpty ? 'no entries' : entryCount(previous.length)}',
+    if (rating != null) 'most often $rating',
+  ].join(', ');
+
+  /// Rated entries that a period needs before the app names the most frequent
+  /// rating. One or two would only repeat single entries.
+  static const int _fewestRated = 3;
+
+  /// The most frequent level of [entries], which are all of one symptom. Two
+  /// levels with the same count are both named, as in "mild and moderate".
+  ///
+  /// Null with fewer than [_fewestRated] levels, when more than two share the
+  /// first place, and for notes, which are about different things.
+  static String? _mostOften(List<SavedSymptom> entries) {
+    if (entries.firstOrNull?.symptom == null) return null;
+    final counts = <SeverityLevel, int>{};
+    for (final entry in entries) {
+      if (entry.severity.level case final level?) {
+        counts[level] = (counts[level] ?? 0) + 1;
+      }
+    }
+    if (counts.values.fold(0, (sum, count) => sum + count) < _fewestRated) {
+      return null;
+    }
+    final most = counts.values.reduce(math.max);
+    final leading = [
+      for (final level in SeverityLevel.values)
+        if (counts[level] == most) level.phrase,
+    ];
+    return leading.length > 2 ? null : leading.join(' and ');
   }
 
   /// The shortest range that holds an entry, so the chart does not open on
@@ -358,7 +399,11 @@ class SymptomTrend {
       if (notRated == entries.length)
         'Severity: Not rated'
       else if (notRated > 0)
-        '${entryCount(notRated)} not rated',
+        '${entryCount(notRated)} without a rating',
+      // The line about the period before follows. With a single level, the
+      // severity above says the same.
+      if (rated.isNotEmpty && rated.first != rated.last)
+        if (_mostOften(entries) case final rating?) 'Most often rated $rating',
     ];
   }
 }
