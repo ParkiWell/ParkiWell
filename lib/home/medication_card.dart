@@ -650,9 +650,6 @@ class _RestingWords {
               : doseCounts(taken: taken, skipped: skipped),
           isDone: true,
         ),
-      NoDosesToday(:final next?) when next.isFirst => _RestingWords(
-        firstDoseLabel(context, next, now),
-      ),
       NoDosesToday(:final next, :final isPartial) => _RestingWords(
         isPartial
             ? completeDayLabel(isPartial: true)

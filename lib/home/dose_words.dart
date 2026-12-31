@@ -96,17 +96,6 @@ String laterDoseTime(BuildContext context, LaterDose dose, DateTime now) {
   return dose.hasTime ? '$day at ${clockTime(context, dose.at)}' : day;
 }
 
-/// "First dose: Friday at 8:00 AM", for a [LaterDose.isFirst].
-String firstDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
-  final day = switch (daysFrom(now, dose.at)) {
-    1 => 'tomorrow',
-    // A week ahead, the name of the day alone could also mean today.
-    7 => dayLabel(dose.at, now),
-    _ => weekdayNames[dose.at.weekday - 1],
-  };
-  return 'First dose: $day at ${clockTime(context, dose.at)}';
-}
-
 /// Stands where every listed dose has a record. [isPartial] is for a day with a
 /// dose that the app does not list, see `TodayPlan.unlisted`.
 String completeDayLabel({required bool isPartial}) => isPartial

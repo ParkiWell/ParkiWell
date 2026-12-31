@@ -133,16 +133,11 @@ class DoseHero extends StatelessWidget {
   Widget _buildResting(BuildContext context, DoseMoment? later) {
     final following = upNext;
     final isComplete = later == null && (day.isComplete || isRecordedElsewhere);
-    // The schedule shows a dose for today, so the card must not deny it.
-    final isFirst =
-        later == null && !isComplete && (following?.isFirst ?? false);
     return StatusCard(
       title: later != null
           ? 'Next dose today at ${clockTime(context, later.slot!)}'
           : isComplete
           ? completeDayLabel(isPartial: isPartial)
-          : isFirst
-          ? firstDoseLabel(context, following!, DateTime.now())
           : isPartial
           ? completeDayLabel(isPartial: true)
           : 'No doses scheduled today',
@@ -150,7 +145,7 @@ class DoseHero extends StatelessWidget {
         if (later != null && showName) doseNames(later.doses),
         if (isComplete && day.doses.isNotEmpty)
           doseCounts(taken: day.takenCount, skipped: day.skippedCount),
-        if (later == null && following != null && !isFirst)
+        if (later == null && following != null)
           laterDoseLabel(context, following, DateTime.now()),
       ],
       tone: isComplete ? StatusTone.done : StatusTone.neutral,

@@ -13,7 +13,7 @@ import 'package:flutter/foundation.dart' show mergeSort;
 
 import '../utils/words.dart';
 import 'care_focus.dart';
-import 'dose_changes.dart' show isSameMedicationName, readMoment;
+import 'dose_changes.dart' show readMoment;
 import 'dose_log.dart';
 import 'medication_schedule.dart';
 import 'practice_week.dart';
@@ -185,12 +185,7 @@ class LaterDose {
   /// False when none of the doses of that day has a set time.
   final bool hasTime;
 
-  /// True for the first dose of a new medication, whose times of today had
-  /// passed when it was added. Today is then a day of the schedule without a
-  /// dose.
-  final bool isFirst;
-
-  const LaterDose(this.at, {required this.hasTime, this.isFirst = false});
+  const LaterDose(this.at, {required this.hasTime});
 }
 
 /// The first dose that is planned for a day after [now], or null when the next
@@ -198,7 +193,6 @@ class LaterDose {
 LaterDose? laterDose({
   required List<List<String>> schedule,
   required List<String> scheduleIds,
-  required DoseLog doses,
   required DateTime now,
   String? scheduleId,
 }) => _DoseBook(
@@ -209,7 +203,7 @@ LaterDose? laterDose({
   to: now,
   now: now,
   only: scheduleId,
-).firstAfter(now, doses);
+).firstAfter(now);
 
 /// What the charts tell apart, in the order in which they stack it.
 enum DoseState { taken, skipped, notRecorded, scheduled }
@@ -472,7 +466,7 @@ class TodayPlan {
         now: now,
       ),
       doseWeek: book.chart(monday, 7, now),
-      nextLaterDose: book.firstAfter(today, doses),
+      nextLaterDose: book.firstAfter(today),
       isRecordedElsewhere: scheduleIds.any(
         (id) => doses.hasRecordElsewhere(id, today),
       ),
@@ -851,30 +845,15 @@ class _DoseBook {
     return [...withTime, ...untimed.where((dose) => dose.isOpen)];
   }
 
-  /// Whether [medication] is one that the person has recorded before.
-  static bool _isIn(DoseLog log, _Medication medication) => log.all.any(
-    (dose) =>
-        dose.scheduleId == medication.id ||
-        isSameMedicationName(dose.name, medication.name),
-  );
-
-  /// The first planned dose on one of the seven days after [now]. [history] has
-  /// every record.
-  LaterDose? firstAfter(DateTime now, DoseLog history) {
+  /// The first planned dose on one of the seven days after [now].
+  LaterDose? firstAfter(DateTime now) {
     for (var offset = 1; offset <= 7; offset++) {
       final day = _addDays(now, offset);
       final doses = dosesOn(day, includeUnplanned: false);
       if (doses.isEmpty) continue;
       // Doses with a time come first.
       final slot = doses.first.slot;
-      final medication = _medications[doses.first.scheduleId]!;
-      return LaterDose(
-        slot ?? day,
-        hasTime: slot != null,
-        isFirst:
-            medication.schedule.beganAfterTimesOn(now) &&
-            !_isIn(history, medication),
-      );
+      return LaterDose(slot ?? day, hasTime: slot != null);
     }
     return null;
   }

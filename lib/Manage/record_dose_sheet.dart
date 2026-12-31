@@ -326,7 +326,6 @@ class _RecordDoseState extends State<_RecordDose> {
     final later = laterDose(
       schedule: _store.schedule,
       scheduleIds: _store.scheduleIDs,
-      doses: _store.doses,
       scheduleId: _entry.id,
       now: _now,
     );

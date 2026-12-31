@@ -95,7 +95,6 @@ class _ScheduleScreenState extends State<ScheduleScreen>
           later: laterDose(
             schedule: singleton.schedule,
             scheduleIds: singleton.scheduleIDs,
-            doses: singleton.doses,
             scheduleId: entry.id,
             now: now,
           ),
@@ -385,8 +384,6 @@ class _Medication {
       if (today.isRecorded) doseStatus(context, today.doses.last, now),
       following == null
           ? 'No upcoming doses'
-          : following.isFirst && !today.isRecorded
-          ? firstDoseLabel(context, following, now)
           : laterDoseLabel(context, following, now),
     ];
   }

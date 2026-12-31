@@ -546,7 +546,7 @@ void main() {
     void add({String days = 'Everyday'}) =>
         addMedication('v', 'Vitamin D', days: days, startsAt: now);
 
-    testWidgets('names its first dose and denies none', (tester) async {
+    testWidgets('names its next dose and denies none', (tester) async {
       add();
       for (final page in [
         const MedicationDetailScreen(scheduleId: 'v'),
@@ -555,12 +555,11 @@ void main() {
       ]) {
         await pump(tester, page);
         expect(
-          find.text('First dose: tomorrow at 12:00\u00A0AM'),
+          find.text('Next dose tomorrow at 12:00\u00A0AM'),
           findsOneWidget,
           reason: '$page',
         );
         expect(find.textContaining('No doses scheduled'), findsNothing);
-        expect(find.textContaining('Next dose'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -587,14 +586,13 @@ void main() {
         const ScheduleScreen(),
       ]) {
         await pump(tester, page);
-        expect(find.textContaining('First dose'), findsNothing);
         expect(find.textContaining('Next dose tomorrow'), findsOneWidget);
         expect(find.textContaining('No doses scheduled'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
     });
 
-    testWidgets('names the weekday of its first dose', (tester) async {
+    testWidgets('names the weekday of its next dose', (tester) async {
       final next = DateTime(now.year, now.month, now.day + 2);
       add(
         days:
@@ -604,7 +602,7 @@ void main() {
       await pump(tester, const MedicationDetailScreen(scheduleId: 'v'));
       expect(
         find.text(
-          'First dose: ${weekdayNames[next.weekday - 1]} at 12:00\u00A0AM',
+          'Next dose on ${weekdayNames[next.weekday - 1]} at 12:00\u00A0AM',
         ),
         findsOneWidget,
       );

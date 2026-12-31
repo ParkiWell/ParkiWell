@@ -73,7 +73,6 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
     _upNext = laterDose(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      doses: singleton.doses,
       scheduleId: widget.scheduleId,
       now: now,
     );
