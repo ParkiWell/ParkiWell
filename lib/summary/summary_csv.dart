@@ -19,7 +19,7 @@ const List<String> csvColumns = [
   'Scheduled time',
   'Activity',
   'Repetitions',
-  'Movement match score',
+  'Match score',
   'Note',
 ];
 
@@ -111,7 +111,7 @@ String buildSummaryCsv(HealthSummary summary) {
           'Time': _time(item.at),
           'Name': _text(item.title),
           'Repetitions': '${item.repetitions}',
-          'Movement match score': item.score?.toString() ?? '',
+          'Match score': item.score?.toString() ?? '',
         },
       ),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -128,8 +128,8 @@ String buildSummaryCsv(HealthSummary summary) {
       'Name': _text(item.label),
       'Dose record': 'Unknown',
       'Note':
-          'ParkiWell does not know the schedule of this medication for every '
-          'day of the period. Doses without a record can be missing.',
+          "ParkiWell does not have this medication's full schedule for this "
+          'period. Some doses without a record may be missing from this file.',
     };
     line([for (final column in csvColumns) row[column] ?? '']);
   }

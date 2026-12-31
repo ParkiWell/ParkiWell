@@ -178,19 +178,19 @@ void main() {
         wordsOf(all),
         allOf(
           contains(
-            '"Unknown" means that ParkiWell does not know the schedule of the '
-            'medication for every day of this period.',
+            '"Unknown" means that ParkiWell does not have the medication\'s '
+            'full schedule for this period.',
           ),
-          contains('has no record for that time and does not know of'),
-          isNot(contains('Days before ParkiWell had')),
+          contains('has no dose scheduled or recorded for that time.'),
+          isNot(contains("Days before a medication's schedule")),
         ),
       );
       final csv = buildSummaryCsv(all).split('\r\n');
       expect(
         csv[1],
-        'Medication,,,Levodopa,,,Unknown,,,,,,ParkiWell does not know the '
-        'schedule of this medication for every day of the period. Doses '
-        'without a record can be missing.',
+        'Medication,,,Levodopa,,,Unknown,,,,,,ParkiWell does not have this '
+        "medication's full schedule for this period. Some doses without a "
+        'record may be missing from this file.',
       );
       expect(csv.where((line) => line.startsWith('Dose,')), hasLength(7));
     });
