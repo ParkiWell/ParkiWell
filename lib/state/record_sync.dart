@@ -439,6 +439,11 @@ class RecordSync {
   /// the person keeps their records.
   bool accountCopyIsComplete = false;
 
+  /// How many old Motion Coach results the last [loadUser] could not copy,
+  /// because this device keeps a limited number. It is 0 when anything else is
+  /// missing here too.
+  int resultsLeftOut = 0;
+
   bool _isSyncInProgress = false;
   bool get isSyncInProgress => _isSyncInProgress;
 
@@ -653,6 +658,7 @@ class RecordSync {
   Future<bool> _loadUser(_AccountLoad load) async {
     profileConfirmedAbsent = false;
     accountCopyIsComplete = false;
+    resultsLeftOut = 0;
     // A record can be saved and sent while the rows arrive, and is then
     // missing from rows that were read before it.
     Map<String, SyncMutation>? changes;
@@ -873,6 +879,7 @@ class RecordSync {
       await _addSymptomNames(customSymptoms);
       if (!isCurrent()) return false;
       accountCopyIsComplete = !historyMayBeTruncated && !localPersistenceFailed;
+      if (!localPersistenceFailed) resultsLeftOut = _motion.resultsLeftOut;
       if (_queue.engine.pendingCount == 0) {
         await _status.markSuccess('Synced successfully');
       } else {

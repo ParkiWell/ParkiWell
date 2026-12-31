@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_document.dart'
+    show withdrawHealthConsentLabel;
 import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/settings/coaching_page.dart';
@@ -78,6 +80,14 @@ void main() {
     await pump(tester, LegalUpdateScreen(onComplete: () {}));
     expect(find.text('Export my records'), findsOneWidget);
     expect(find.text('Sign out'), findsOneWidget);
+    await tester.tap(find.text(withdrawHealthConsentLabel));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Delete your account and keep your records?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Keep account'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
     expect(find.byType(ErasePage), findsOneWidget);

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
-import 'package:parkiwell/settings/account_snapshot.dart';
 import 'package:parkiwell/settings/left_behind_notice.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/state/record_sync.dart';
@@ -93,37 +92,5 @@ void main() {
     await prefs.setString(RecordSync.localCacheKey, sealed);
     expect(await EncryptedCacheStore().open(sealed), isNull);
     expect(await EncryptedCacheStore().isKeyMissing(), isFalse);
-  });
-
-  test('a guest learns before the move that records do not move', () {
-    final guest = describeBackup(
-      (
-        isGuest: true,
-        accountsAvailable: true,
-        signedIn: false,
-        storageAllowed: false,
-        name: null,
-        email: null,
-        online: true,
-        syncing: false,
-        lastBackup: null,
-        checkedAt: null,
-        waiting: 0,
-        refused: 0,
-        olderHistoryHidden: false,
-        saveFailed: false,
-        resultsNotBackedUp: false,
-        resultsKeptHere: 0,
-        unopened: false,
-        mayLeaveAccount: false,
-        deletion: DeletionState.none,
-      ),
-      DateTime(2026, 12, 30),
-      is24Hour: false,
-    );
-    expect(
-      guest.detail,
-      contains("Your records won't automatically transfer to a new phone."),
-    );
   });
 }

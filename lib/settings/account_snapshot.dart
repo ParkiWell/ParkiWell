@@ -190,10 +190,7 @@ BackupStatus describeBackup(
       BackupState.onThisDevice,
       'Only on this device',
       'Stored only on this device',
-      "ParkiWell doesn't receive your health records. You'll lose them if this "
-          "device is lost or reset, unless you have a backup.\nYour records won't automatically transfer to a new "
-          'phone. Before you switch, export a backup file'
-          '${account.accountsAvailable ? ' or create an account' : ''}.',
+      "ParkiWell doesn't receive your health records.",
     );
   }
 

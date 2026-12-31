@@ -11,11 +11,6 @@ import '../widgets/app_page.dart';
 import 'settings_widgets.dart';
 
 /// What happens to the camera data, for guests and members alike.
-const String _cameraFacts =
-    'Camera images, video, and body positions are processed on this device '
-    'and are never uploaded. Google MediaPipe, the software that estimates '
-    'body position, sends performance and usage data to Google.';
-
 /// How Motion Coach gives feedback, and what it shares.
 class CoachingPage extends StatefulWidget {
   const CoachingPage({super.key});
@@ -159,9 +154,23 @@ class _CoachingPageState extends State<CoachingPage> {
                 ),
                 const SizedBox(height: AppSpace.section),
               ],
-              const SettingsHeading('Camera and privacy'),
-              const SizedBox(height: AppSpace.heading),
-              const SettingsText(_cameraFacts),
+              const GroupedSection(
+                header: 'Camera and privacy',
+                children: [
+                  GroupedRow(
+                    title: 'Stays on this device',
+                    subtitle:
+                        'Camera images, video, and body positions. They are '
+                        'never uploaded.',
+                  ),
+                  GroupedRow(
+                    title: 'Sent to Google',
+                    subtitle:
+                        'Performance and usage data from Google MediaPipe, the '
+                        'software that estimates body position.',
+                  ),
+                ],
+              ),
               if (LegalAcceptance.shared.has(LegalConsent.motionCoach)) ...[
                 const SizedBox(height: AppSpace.section),
                 GroupedSection(

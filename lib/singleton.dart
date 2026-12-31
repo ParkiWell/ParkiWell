@@ -523,7 +523,9 @@ class Singleton extends ChangeNotifier {
       _lifecycle.isAccountDeletionUnconfirmed;
   bool get accountDeletionFailed => _lifecycle.accountDeletionFailed;
   bool get accountCopyFailed => _lifecycle.accountCopyFailed;
-  Future<bool> stopOnlineStorage() => _lifecycle.stopOnlineStorage();
+  int get resultsLeftOut => _lifecycle.resultsLeftOut;
+  Future<bool> stopOnlineStorage({bool losesOldResults = false}) =>
+      _lifecycle.stopOnlineStorage(losesOldResults: losesOldResults);
 
   /// See [AccountState.isAccountGone].
   bool get isAccountGone => _account.isAccountGone;

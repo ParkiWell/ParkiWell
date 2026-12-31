@@ -40,6 +40,9 @@ class MotionSessionHistory extends ChangeNotifier {
   /// The progress page says so before the first one is removed.
   static const int maximumEntries = 1000;
 
+  /// [maximumEntries] as people read it.
+  static const String maximumEntriesText = '1,000';
+
   /// Marks a compressed payload, which takes about a third of the space. A
   /// payload without it is the plain JSON that earlier versions stored.
   static const String _compressedPrefix = 'gz1:';
