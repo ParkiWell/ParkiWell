@@ -94,6 +94,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
           later: laterDose(
             schedule: singleton.schedule,
             scheduleIds: singleton.scheduleIDs,
+            doses: singleton.doses,
             scheduleId: entry.id,
             now: now,
           ),

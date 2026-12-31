@@ -128,6 +128,7 @@ class _ManageScreenState extends State<ManageScreen>
     _upNext = laterDose(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
+      doses: singleton.doses,
       now: now,
     );
 

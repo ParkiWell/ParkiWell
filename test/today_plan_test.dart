@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/dose_changes.dart' show readMoment;
+import 'package:parkiwell/services/medication_schedule.dart'
+    show restartedMedication;
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 
 import 'package:parkiwell/services/today_plan.dart';
@@ -302,6 +304,41 @@ void main() {
       expect(evening.nextLaterDose!.isFirst, isFalse);
     });
 
+    test('a medication that was used before has no first dose', () {
+      final now = at(15);
+      LaterDose next(MedicationRow row, [List<Map<String, dynamic>>? events]) =>
+          laterDose(
+            schedule: [row],
+            scheduleIds: const ['m0'],
+            doses: DoseLog.read(events ?? const []),
+            now: now,
+          )!;
+      final added = MedicationRow.of(
+        name: 'Levodopa',
+        details: '',
+        days: 'Everyday',
+        times: '08:00',
+        startsAt: at(14),
+      );
+      expect(next(added).isFirst, isTrue);
+      // It was deleted and added again, so the record has another id.
+      expect(next(added, [event('old', at(8, 0, 20))]).isFirst, isFalse);
+
+      final resumed = restartedMedication(
+        MedicationRow.of(
+          name: 'Levodopa',
+          details: '',
+          days: 'Everyday',
+          times: '08:00',
+          startsAt: DateTime(2025, 12),
+          endsAt: at(9, 0, 20),
+        ),
+        now,
+      );
+      expect(next(resumed).at, at(8, 0, 24));
+      expect(next(resumed).isFirst, isFalse);
+    });
+
     test('a day whose only dose is a record of yesterday is complete', () {
       final taken = at(23, 50, 22);
       final today = plan(
@@ -336,6 +373,7 @@ void main() {
           levodopa,
         ],
         scheduleIds: ['m0', 'm1'],
+        doses: DoseLog.empty,
         scheduleId: 'm0',
         now: at(9),
       )!;
