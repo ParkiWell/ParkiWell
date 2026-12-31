@@ -245,9 +245,12 @@ class _ManageScreenState extends State<ManageScreen>
                 )
               : const SizedBox.shrink(),
         ),
-      // The rows move up when the card goes.
+      // The rows move when the card goes and when the list unfolds.
       if (inUse > 0 || day.doses.isNotEmpty)
-        SettleTouches(trigger: showsCard, child: _buildToday(context)),
+        SettleTouches(
+          trigger: (showsCard, _showWholeDay),
+          child: _buildToday(context),
+        ),
       // Before the first medication, the card above is the only way on.
       if (_medications.isNotEmpty || _hasDoseRecords) ...[
         if (inUse > 0 || day.doses.isNotEmpty)
@@ -314,12 +317,24 @@ class _ManageScreenState extends State<ManageScreen>
   Widget _buildToday(BuildContext context) {
     final doses = day.doses;
     final folded = !_showWholeDay && doses.length > _dosesShown + 1;
+    final earlier = folded
+        ? math.min(_firstDose, doses.length - _dosesShown)
+        : 0;
     final visible = folded
-        ? doses
-              .skip(math.min(_firstDose, doses.length - _dosesShown))
-              .take(_dosesShown)
-              .toList()
+        ? doses.sublist(earlier, earlier + _dosesShown)
         : doses;
+    Widget unfoldRow(String title, IconData icon) => GroupedRow(
+      title: title,
+      trailing: Icon(
+        icon,
+        size: scaledIconSize(context, 18),
+        color: context.colors.textTertiary,
+      ),
+      onTap: () {
+        HapticUtils.selectionClick();
+        setState(() => _showWholeDay = true);
+      },
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -347,20 +362,18 @@ class _ManageScreenState extends State<ManageScreen>
           doses: visible,
           onCard: dosesOnCard,
           isSettling: recorder.isSettling,
-          footers: [
-            if (folded)
-              GroupedRow(
-                title: 'View all ${doses.length} doses',
-                trailing: Icon(
-                  AppIcons.down,
-                  size: scaledIconSize(context, 18),
-                  color: context.colors.textTertiary,
-                ),
-                onTap: () {
-                  HapticUtils.selectionClick();
-                  setState(() => _showWholeDay = true);
-                },
+          // The heading counts every dose of the day, so the hidden ones are
+          // named where they belong.
+          headers: [
+            if (earlier > 0)
+              unfoldRow(
+                'View ${counted(earlier, 'earlier dose')}',
+                AppIcons.up,
               ),
+          ],
+          footers: [
+            if (earlier + visible.length < doses.length)
+              unfoldRow('View all ${doses.length} doses', AppIcons.down),
             GroupedRow(title: 'Record a dose', onTap: _recordAnyDose),
           ],
           onTaken: (dose) => _markTaken([dose]),

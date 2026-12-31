@@ -31,7 +31,8 @@ class DoseList extends StatelessWidget {
   /// and its button keeps its room, so nothing moves under the finger.
   final bool isSettling;
 
-  /// Rows under the last dose, on the same surface.
+  /// Rows above the first dose and under the last one, on the same surface.
+  final List<Widget> headers;
   final List<Widget> footers;
   final ValueChanged<PlannedDose> onTaken;
   final ValueChanged<PlannedDose> onOpen;
@@ -44,12 +45,14 @@ class DoseList extends StatelessWidget {
     this.onCard = const {},
     this.showName = true,
     this.isSettling = false,
+    this.headers = const [],
     this.footers = const [],
   });
 
   @override
   Widget build(BuildContext context) => GroupedSection(
     children: [
+      ...headers,
       for (final (index, dose) in doses.indexed)
         _DoseRow(
           key: ValueKey('${dose.scheduleId}-${dose.slot}-$index'),

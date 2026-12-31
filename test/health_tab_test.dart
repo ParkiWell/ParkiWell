@@ -460,6 +460,39 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('hidden doses of the morning are named above the list', (
+    tester,
+  ) async {
+    addMedication(
+      'a',
+      'Levodopa',
+      times: '00:00,00:01,00:02,00:03,00:04,00:05,00:06',
+    );
+    final now = DateTime.now();
+    for (var i = 0; i < 3; i++) {
+      final slot = DateTime(now.year, now.month, now.day, 0, i);
+      addDose('a', 'Levodopa', slot, 'taken');
+    }
+    await pumpHealth(tester, size: const Size(402, 2600));
+    expect(find.text('3 of 7 doses recorded'), findsOneWidget);
+    final marks = find.byType(DosePhaseMark);
+    final hidden = 7 - marks.evaluate().length;
+    expect(hidden, greaterThan(0));
+
+    // The row stands where the hidden doses belong.
+    final row = find.text('View $hidden earlier doses');
+    expect(
+      tester.getTopLeft(row).dy,
+      lessThan(tester.getTopLeft(marks.first).dy),
+    );
+    expect(find.text('View all 7 doses'), findsNothing);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(row, findsNothing);
+    expect(marks, findsNWidgets(7));
+  });
+
   testWidgets('thousands of records build only what is on screen', (
     tester,
   ) async {
