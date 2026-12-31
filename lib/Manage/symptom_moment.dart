@@ -8,6 +8,7 @@ import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/canvas_rows.dart' show RowChevron;
 import '../widgets/liquid_glass.dart' show surfaceDecoration;
+import '../widgets/page_scroll.dart' show bringClearOfMessage;
 import '../widgets/sheet_frame.dart';
 import 'editLog.dart';
 import 'severity_picker.dart';
@@ -79,11 +80,14 @@ class SymptomMomentCard extends StatelessWidget {
                 entry: entry,
                 when: when,
                 showsNote: shared == null,
-                onTap: () {
+                onTap: () async {
                   HapticUtils.lightImpact();
                   final navigator = Navigator.of(context);
                   beforeOpen?.call();
-                  _openEntry(navigator, entry);
+                  final isChanged = await _openEntry(navigator, entry);
+                  if ((isChanged ?? false) && context.mounted) {
+                    bringClearOfMessage(() => context);
+                  }
                 },
               ),
             ],
@@ -189,9 +193,10 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
-void _openEntry(NavigatorState navigator, SavedSymptom entry) => navigator.push(
-  MaterialPageRoute<bool>(builder: (_) => EditLogScreen(entryId: entry.id)),
-);
+Future<bool?> _openEntry(NavigatorState navigator, SavedSymptom entry) =>
+    navigator.push(
+      MaterialPageRoute<bool>(builder: (_) => EditLogScreen(entryId: entry.id)),
+    );
 
 /// Opens the entry of [moment], or a list of its entries when there are several.
 void openSymptomMoment(BuildContext context, SymptomMoment moment) {

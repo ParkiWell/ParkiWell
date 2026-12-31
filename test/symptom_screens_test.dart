@@ -15,6 +15,7 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/settle_touches.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'phone.dart' show tapAndSettle;
 import 'symptoms.dart';
 
 void main() {
@@ -400,5 +401,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 symptom entry'), findsOneWidget);
     });
+  });
+
+  testWidgets('a changed entry stands clear of the message about it', (
+    tester,
+  ) async {
+    for (var i = 0; i < 9; i++) {
+      addSymptom('s$i', '0${9 - i}:00, 22 December 2026', 'Tremor', 'Mild');
+    }
+    await pumpScreen(tester, const LogScreen(), size: const Size(402, 874));
+    final entry = find.text('6:00\u00A0AM');
+    final row = find.descendant(
+      of: find.ancestor(of: entry, matching: find.byType(SymptomMomentCard)),
+      matching: find.text('Tremor'),
+    );
+    expect(tester.getCenter(row).dy, inInclusiveRange(560, 740));
+    await tapAndSettle(tester, row);
+    await tester.tap(find.bySemanticsLabel('Tremor, mild'));
+    await tester.pumpAndSettle();
+    await tester.pump(kTouchSettle);
+    await tester.tap(find.text('Severe'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Save changes'));
+    expect(find.text('Changes saved'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(
+      tester.getRect(row).bottom,
+      lessThan(tester.getRect(find.text('Changes saved')).top),
+    );
   });
 }
