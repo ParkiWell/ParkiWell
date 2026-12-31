@@ -1577,6 +1577,25 @@ void main() {
       expect(reports.all.single.count!.completedRepetitions, lessThan(5));
     });
 
+    testWidgets('announces the end again when a rest had announced it', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      int announced() => speaker.spoken
+          .where((String line) => line == SessionLines.endsSoon)
+          .length;
+      // A long rest nearly ends the exercise, and then the person moves on.
+      while (announced() == 0) {
+        body.wait(10);
+        await tester.pump();
+      }
+      await moveSlowly(tester, const <int>[65, 65, 40], restS: 6);
+      expect(announced(), 2);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('ignores a camera frame that arrives after closing', (
       tester,
     ) async {
