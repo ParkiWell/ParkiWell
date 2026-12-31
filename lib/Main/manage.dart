@@ -284,6 +284,7 @@ class _ManageScreenState extends State<ManageScreen>
           days: day.week,
           now: DateTime.now(),
           onOpenDay: (day) => _openPage(DoseHistoryScreen(day: day)),
+          onOpenDays: () => _openPage(const DoseHistoryScreen()),
         ),
       ],
     ];

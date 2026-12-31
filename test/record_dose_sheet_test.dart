@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/Manage/dose_days_chart.dart';
 import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
 import 'package:parkiwell/Manage/record_dose_sheet.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
+import 'package:parkiwell/services/today_plan.dart' show DoseDay;
 import 'package:parkiwell/singleton.dart';
+import 'package:parkiwell/theme/app_theme.dart' show AppSpace;
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
 import 'package:parkiwell/widgets/time_wheel.dart';
@@ -385,6 +388,58 @@ void main() {
       400,
     );
   });
+
+  for (final (width, opensDay) in [
+    (320.0, false),
+    (360.0, false),
+    (402.0, true),
+  ]) {
+    testWidgets('the week chart fits a finger at $width', (tester) async {
+      final handle = tester.ensureSemantics();
+      final opened = <DateTime?>[];
+      final monday = DateTime(2026, 12, 21);
+      final days = [
+        for (var i = 0; i < 7; i++)
+          DateTime(monday.year, monday.month, monday.day + i),
+      ];
+      await pumpOnPhone(
+        tester,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
+            child: DoseDaysChart(
+              days: [
+                for (final day in days) DoseDay(day: day, doses: const []),
+              ],
+              now: DateTime(2026, 12, 23, 10),
+              onOpenDay: opened.add,
+              onOpenDays: () => opened.add(null),
+            ),
+          ),
+        ),
+        size: Size(width, 800),
+      );
+      final targets = find.byWidgetPredicate(
+        (widget) => widget is InkWell && widget.onTap != null,
+      );
+      expect(targets, findsNWidgets(opensDay ? 3 : 1));
+      for (final target in targets.evaluate()) {
+        expect(target.size!.width, greaterThanOrEqualTo(48));
+        expect(target.size!.height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(find.text('Tue'));
+      expect(opened, [opensDay ? days[1] : null]);
+
+      // A screen reader finds each day and opens the ones that have begun.
+      opened.clear();
+      for (final label in ['Monday', 'Tuesday', 'Today']) {
+        tester.semantics.tap(find.semantics.byLabel('$label: no doses.'));
+      }
+      expect(opened, days.take(3));
+      expect(find.semantics.byLabel('Sunday: no doses.'), findsOne);
+      handle.dispose();
+    });
+  }
 
   testWidgets('a screen reader hears the strength right after the name', (
     tester,

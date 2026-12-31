@@ -350,6 +350,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen>
               days: _week,
               now: DateTime.now(),
               onOpenDay: _openHistory,
+              onOpenDays: _openHistory,
             ),
           ],
           if (_earlier.isNotEmpty) ...[
