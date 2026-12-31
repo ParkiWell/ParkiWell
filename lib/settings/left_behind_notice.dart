@@ -47,7 +47,8 @@ class LeftBehindNotice extends StatelessWidget {
                   'there and restore it here.',
             ],
             actions: [
-              ModernButton.tinted(
+              ModernButton(
+                isOutlined: true,
                 text: 'Restore from a backup file',
                 onPressed: () =>
                     openSettingsPage<void>(context, const RestorePage()),

@@ -59,7 +59,8 @@ class HomeNoticeCard extends StatelessWidget {
       isLive: true,
       lines: const [BlockedRemindersNotice.text],
       actions: [
-        const ModernButton.tinted(
+        const ModernButton(
+          isOutlined: true,
           text: 'Open device settings',
           onPressed: BlockedRemindersNotice.openDeviceSettings,
         ),
@@ -79,7 +80,8 @@ class HomeNoticeCard extends StatelessWidget {
             'Practice.',
       ],
       actions: [
-        ModernButton.tinted(
+        ModernButton(
+          isOutlined: true,
           text: 'Choose priorities',
           onPressed: () => unawaited(openHealthPriorities(context)),
         ),

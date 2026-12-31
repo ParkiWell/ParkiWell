@@ -307,8 +307,8 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('First line')).dy,
-        greaterThanOrEqualTo(large.bottom + kTopFadeExtent),
-        reason: 'content starts below the title and the fade',
+        greaterThanOrEqualTo(large.bottom + kTopBarGap),
+        reason: 'content starts below the title',
       );
     });
   });
@@ -368,11 +368,12 @@ void main() {
     ) async {
       Widget view() => Scaffold(
         body: FloatingTabsView(
+          title: 'Community',
           labels: const ['Feed', 'Resources'],
           index: 0,
           onChanged: (_) {},
           semanticLabel: 'View',
-          child: const CustomScrollView(
+          child: const PageScroll.slivers(
             slivers: [
               FloatingTabsInset(),
               SliverToBoxAdapter(child: Text('First post')),
@@ -384,7 +385,7 @@ void main() {
         await pump(tester, view(), textScale: scale);
         expect(
           tester.getTopLeft(find.text('First post')).dy,
-          greaterThan(tester.getRect(find.byType(SegmentedTabs)).bottom + 16),
+          tester.getRect(find.byType(SegmentedTabs)).bottom + 16,
           reason: 'at ${scale}x',
         );
       }

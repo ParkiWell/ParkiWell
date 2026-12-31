@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
@@ -130,6 +132,56 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('3 to 5 repetitions\nSeated'), findsOneWidget);
+  });
+
+  testWidgets('keyboard focus draws a ring around the button', (tester) async {
+    for (final (theme, colors, isOutlined) in [
+      (AppTheme.lightTheme(), AppTheme.lightColors, false),
+      (AppTheme.darkTheme(), AppTheme.darkColors, false),
+      (AppTheme.darkTheme(), AppTheme.darkColors, true),
+    ]) {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: ModernButton(
+                    text: 'Save',
+                    isOutlined: isOutlined,
+                    onPressed: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final box = key.currentContext!.findRenderObject()!;
+      final button = tester.getRect(find.byType(ModernButton));
+      final origin = tester.getRect(find.byKey(key)).topLeft;
+      final pixels = await tester.runAsync(() async {
+        final image = await (box as RenderRepaintBoundary).toImage();
+        final bytes = await image.toByteData();
+        final width = image.width;
+        image.dispose();
+        return (Offset at) => Color(
+          0xFF000000 |
+              bytes!.getUint32((at.dy.floor() * width + at.dx.floor()) * 4) >>
+                  8,
+        );
+      });
+      final top = button.topCenter - origin;
+      expect(pixels!(top - const Offset(0, 5)), colors.textPrimary);
+      // The gap shows the page, so the ring never touches the fill.
+      expect(pixels(top - const Offset(0, 2)), isNot(colors.textPrimary));
+    }
   });
 
   testWidgets('a dialog keeps the answer that loses data last', (tester) async {

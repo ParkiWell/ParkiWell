@@ -10,6 +10,7 @@ import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_row.dart';
 import '../widgets/choice_tile.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
@@ -165,7 +166,7 @@ class PriorityChoices extends StatelessWidget {
           const SectionHeading(title: 'Show first on Home'),
           const SizedBox(height: AppSpace.heading),
         ],
-        ChoiceTile(
+        ChoiceRow(
           label: 'No preference',
           detail: motionCoachAvailable
               ? 'Starts with Motion Coach'
@@ -175,7 +176,7 @@ class PriorityChoices extends StatelessWidget {
         ),
         for (final focus in CareFocus.values) ...[
           const SizedBox(height: AppSpace.s3),
-          ChoiceTile(
+          ChoiceRow(
             label: careFocusWords(focus).label,
             detail: careFocusWords(focus).contents,
             selected: focus == first,

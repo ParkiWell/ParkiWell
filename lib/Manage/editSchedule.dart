@@ -18,6 +18,7 @@ import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/choice_row.dart';
 import '../widgets/choice_tile.dart';
 import '../widgets/date_time_controls.dart';
 import '../widgets/labeled_field.dart';
@@ -678,11 +679,14 @@ class _EditScheduleScreenState extends State<EditScheduleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedTabs(
-          labels: const ['Every day', 'Specific days'],
-          index: _choosesDays ? 1 : 0,
-          onChanged: (index) => _chooseDays(index == 1),
-        ),
+        for (final choosesDays in [false, true]) ...[
+          if (choosesDays) const SizedBox(height: AppSpace.s2),
+          ChoiceRow(
+            label: choosesDays ? 'Specific days' : 'Every day',
+            selected: _choosesDays == choosesDays,
+            onTap: () => _chooseDays(choosesDays),
+          ),
+        ],
         SmoothSize(
           duration: const Duration(milliseconds: 240),
           child: !_choosesDays
