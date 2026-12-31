@@ -80,64 +80,45 @@ void main() {
 
   group('the way out of a sheet', () {
     final now = DateTime(2026, 12, 30, 12);
-    // Each sheet with the name of its own way out, or null for "Close".
-    final sheets = <(String?, void Function(BuildContext))>[
-      (
-        null,
-        (context) => showDoseSheet(context, [
-          PlannedDose(
-            scheduleId: 'a',
-            name: 'Carbidopa/levodopa/entacapone',
-            slot: now,
-          ),
-        ], now: now),
-      ),
-      (null, showCustomSymptomSheet),
-      (null, showLogKindSheet),
-      (
-        null,
-        (context) => showSessionPickerSheet(
-          context,
-          singleton: Singleton(),
-          kind: LogKind.values.first,
+    final sheets = <void Function(BuildContext)>[
+      (context) => showDoseSheet(context, [
+        PlannedDose(
+          scheduleId: 'a',
+          name: 'Carbidopa/levodopa/entacapone',
+          slot: now,
         ),
+      ], now: now),
+      showCustomSymptomSheet,
+      showLogKindSheet,
+      (context) => showSessionPickerSheet(
+        context,
+        singleton: Singleton(),
+        kind: LogKind.values.first,
       ),
-      (
-        null,
-        (context) => showGoalEditorSheet(
-          context,
-          speechGoal: 0,
-          movementGoal: 3,
-          onSave: (_, _) async => true,
-        ),
+      (context) => showGoalEditorSheet(
+        context,
+        speechGoal: 0,
+        movementGoal: 3,
+        onSave: (_, _) async => true,
       ),
-      (
-        null,
-        (context) => showDayChooser(
-          context: context,
-          title: 'Completion date',
-          selected: DateTime(2026, 12, 30),
-          first: DateTime(2026),
-          last: DateTime(2026, 12, 30),
-        ),
+      (context) => showDayChooser(
+        context: context,
+        title: 'Completion date',
+        selected: DateTime(2026, 12, 30),
+        first: DateTime(2026),
+        last: DateTime(2026, 12, 30),
       ),
-      (null, showLegalDocuments),
-      (
-        null,
-        (context) => showVideoSourceSheet(context, seatedArmRaiseExercise),
-      ),
-      ('Cancel', showEditProfileSheet),
-      (
-        'Cancel',
-        (context) => showParkiWellTimePicker(
-          context: context,
-          initialTime: const TimeOfDay(hour: 8, minute: 0),
-          title: 'Time',
-        ),
+      showLegalDocuments,
+      (context) => showVideoSourceSheet(context, seatedArmRaiseExercise),
+      showEditProfileSheet,
+      (context) => showParkiWellTimePicker(
+        context: context,
+        initialTime: const TimeOfDay(hour: 8, minute: 0),
+        title: 'Time',
       ),
     ];
 
-    for (final (index, (own, open)) in sheets.indexed) {
+    for (final (index, open) in sheets.indexed) {
       testWidgets('is one button in view, sheet $index', (tester) async {
         for (final (size, scale) in const [
           (smallPhone, 1.0),
@@ -148,24 +129,19 @@ void main() {
           await tester.tap(find.text('Open'));
           await tester.pumpAndSettle();
           final close = find.byTooltip('Close');
-          if (own != null) {
-            expect(close, findsNothing);
-            expect(find.text(own), findsOneWidget);
-          } else {
-            expect(find.text('Cancel'), findsNothing);
-            expect(find.text('Back'), findsNothing);
-            final button = tester.getRect(close.hitTestable());
-            expect(button.shortestSide, greaterThanOrEqualTo(48));
-            final title = find.descendant(
-              of: find.byType(SheetTitle),
-              matching: find.byType(RichText),
-            );
-            expect(tester.getRect(title.first).overlaps(button), isFalse);
-            expect(splitWords(tester), isEmpty, reason: 'at $scale');
-            await tester.tap(close);
-            await tester.pumpAndSettle();
-            expect(find.byType(BottomSheet), findsNothing);
-          }
+          expect(find.text('Cancel'), findsNothing);
+          expect(find.text('Back'), findsNothing);
+          final button = tester.getRect(close.hitTestable());
+          expect(button.shortestSide, greaterThanOrEqualTo(48));
+          final title = find.descendant(
+            of: find.byType(SheetTitle),
+            matching: find.byType(RichText),
+          );
+          expect(tester.getRect(title.first).overlaps(button), isFalse);
+          expect(splitWords(tester), isEmpty, reason: 'at $scale');
+          await tester.tap(close);
+          await tester.pumpAndSettle();
+          expect(find.byType(BottomSheet), findsNothing);
           await tester.pumpWidget(const SizedBox());
         }
       });
@@ -174,7 +150,7 @@ void main() {
     testWidgets('is "Back" while the sheet of a dose asks for the time', (
       tester,
     ) async {
-      await pumpOnPhone(tester, opener(sheets.first.$2));
+      await pumpOnPhone(tester, opener(sheets.first));
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Taken at another time'));

@@ -154,8 +154,6 @@ class _TimeSheetState extends State<_TimeSheet> {
   @override
   Widget build(BuildContext context) {
     final large = usesLargeText(context);
-    // Pinned on a small phone, it would hide the last pair of buttons.
-    final cancelScrolls = large || MediaQuery.sizeOf(context).height < 600;
     final time = timeOfDayText(context, _time);
     NudgeButton nudge(String label, String short, int minutes) => NudgeButton(
       label: label,
@@ -166,19 +164,9 @@ class _TimeSheetState extends State<_TimeSheet> {
 
     return SheetFrame(
       title: widget.title,
-      showsClose: false,
-      action: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton(
-            onPressed: _isFuture ? null : () => Navigator.pop(context, _time),
-            child: Text('Set time', textScaler: buttonTextScaler(context)),
-          ),
-          if (!cancelScrolls) ...[
-            const SizedBox(height: AppSpace.s2),
-            const _CancelButton(),
-          ],
-        ],
+      action: FilledButton(
+        onPressed: _isFuture ? null : () => Navigator.pop(context, _time),
+        child: Text('Set time', textScaler: buttonTextScaler(context)),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -213,10 +201,6 @@ class _TimeSheetState extends State<_TimeSheet> {
                   'This time is in the future. Select an earlier time.',
                 ),
               ),
-            if (cancelScrolls) ...[
-              const SizedBox(height: AppSpace.s2),
-              const _CancelButton(),
-            ],
           ],
         ),
       ),
@@ -248,14 +232,6 @@ class _TimeSheetState extends State<_TimeSheet> {
       ),
     ),
   );
-}
-
-class _CancelButton extends StatelessWidget {
-  const _CancelButton();
-
-  @override
-  Widget build(BuildContext context) =>
-      TextActionButton(text: 'Cancel', onPressed: () => Navigator.pop(context));
 }
 
 /// A button that moves a date or a time by one step.
