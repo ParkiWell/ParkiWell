@@ -44,6 +44,7 @@ typedef MotionReportOpener =
       required MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample>? liveSamples,
+      List<RecordingBreak> breaks,
       MotionSessionRecord? count,
       MotionReferenceLibrary? library,
       MotionSessionHistory? history,
@@ -180,7 +181,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
   /// Whether the positioning help is open, which has a camera of its own.
   bool _isHelping = false;
 
-  /// Whether the exercise or the routine reached its end with a repetition.
+  /// Whether the session ended with the last repetition of its goal.
   bool _isCompleted = false;
 
   MotionSessionStage get _stage => _currentStage;
@@ -367,11 +368,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     if (newRep) _tap(HapticUtils.selectionClick);
     if (_controller.phase == MotionRoutinePhase.complete) {
       if (_stage == MotionSessionStage.finishing) return;
-      unawaited(
-        _isExercise
-            ? _finishExercise(lastWasCounted: newRep)
-            : _finishRoutine(lastWasCounted: newRep),
-      );
+      unawaited(_isExercise ? _finishExercise() : _finishRoutine());
       return;
     }
     switch (_stage) {
@@ -916,11 +913,11 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
 
   // The end of a session.
 
-  void _enterFinishing({required bool lastWasCounted}) {
+  void _enterFinishing() {
     _isCompleted =
-        lastWasCounted &&
         !_controller.endedEarly &&
-        _controller.phase == MotionRoutinePhase.complete;
+        _controller.phase == MotionRoutinePhase.complete &&
+        _controller.completedRepetitions >= _controller.targetRepetitions;
     setState(() => _stage = MotionSessionStage.finishing);
     _pauseTimer?.cancel();
     _forgetStart();
@@ -946,10 +943,10 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     }
   }
 
-  Future<void> _finishExercise({bool lastWasCounted = false}) async {
+  Future<void> _finishExercise() async {
     if (_stage == MotionSessionStage.finishing) return;
     final bool completed = _controller.phase == MotionRoutinePhase.complete;
-    _enterFinishing(lastWasCounted: lastWasCounted);
+    _enterFinishing();
     // The practice is saved first. The camera can take seconds to close, and
     // the device can close the app during that time.
     final Future<({MotionSessionRecord record, bool saved})> saving = _keeper
@@ -969,6 +966,7 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
       source: MotionVideoSource.inAppFrontCamera,
       replaceRoute: true,
       liveSamples: _controller.takeSamples(),
+      breaks: _controller.breaks,
       count: count,
       library: widget.library,
       history: widget.history,
@@ -977,9 +975,9 @@ class _MotionSessionScreenState extends State<MotionSessionScreen>
     await closed;
   }
 
-  Future<void> _finishRoutine({bool lastWasCounted = false}) async {
+  Future<void> _finishRoutine() async {
     if (_stage == MotionSessionStage.finishing) return;
-    _enterFinishing(lastWasCounted: lastWasCounted);
+    _enterFinishing();
     final Map<String, Object?>? evaluation = _controller.evaluation;
     // The results are saved first. They do not depend on the camera.
     final Future<void> cameraOff = _camera.turnOff();

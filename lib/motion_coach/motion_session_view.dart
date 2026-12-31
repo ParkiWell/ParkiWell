@@ -104,8 +104,8 @@ class MotionSessionFacts {
   final bool lostVideo;
   final bool pausedTooLong;
 
-  /// Whether the last repetition ended the session, and not a time limit or
-  /// the person.
+  /// Whether the session ended with the last repetition of its goal, and not
+  /// with a time limit or because the person ended it.
   final bool isCompleted;
   final MotionProblem? problem;
   final bool isSpeechOn;

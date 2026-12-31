@@ -51,7 +51,7 @@ final MotionVideoAnalyzer _analyzer = MotionVideoAnalyzer();
 Future<String?> _pickVideo(ImageSource source) async =>
     (await ImagePicker().pickVideo(
       source: source,
-      maxDuration: MotionVideoAnalyzer.maximumDuration,
+      maxDuration: MotionVideoSource.other.longest,
     ))?.path;
 
 Stream<MotionVideoAnalysisEvent> _readVideo(

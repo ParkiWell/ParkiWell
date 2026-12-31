@@ -96,6 +96,68 @@ void main() {
     });
   });
 
+  group('a stop of the session', () {
+    MovementComparison compare(
+      List<PoseFrame> frames, [
+      List<RecordingBreak> breaks = const <RecordingBreak>[],
+    ]) =>
+        compareToReference(
+          frames: frames,
+          template: templateFor(armRaise),
+          breaks: breaks,
+        );
+    final List<PoseFrame> whole = raises(3);
+    final List<RepetitionComparison> all = compare(whole).repetitions;
+
+    test('ends the movement under way, although no frame is missing', () {
+      // The recording is held at the top of the second repetition and goes on
+      // when the person is back at rest.
+      final int topMs = all[1].peakMs;
+      final int restMs = all[1].endMs + 400;
+      final List<PoseFrame> held = <PoseFrame>[
+        for (final PoseFrame frame in whole)
+          if (frame.timestampMs <= topMs)
+            frame
+          else if (frame.timestampMs > restMs)
+            PoseFrame(
+              timestampMs: frame.timestampMs - restMs + topMs,
+              landmarks: frame.landmarks,
+            ),
+      ];
+      expect(compare(held).countedRepetitions, 3);
+      expect(
+        compare(held, <RecordingBreak>[(afterMs: topMs, untilMs: topMs + 40)])
+            .countedRepetitions,
+        2,
+      );
+    });
+
+    test('between two repetitions takes nothing away', () {
+      final int restMs = all[1].endMs + 600;
+      expect(
+        compare(whole, <RecordingBreak>[
+          (afterMs: restMs, untilMs: restMs + 40),
+        ]).countedRepetitions,
+        3,
+      );
+    });
+
+    test('at the end does not count a movement that was nearly back', () {
+      final int stopMs = all.last.endMs - 100;
+      final List<PoseFrame> cut = <PoseFrame>[
+        for (final PoseFrame frame in whole)
+          if (frame.timestampMs <= stopMs) frame,
+      ];
+      expect(compare(cut).countedRepetitions, 3);
+      expect(
+        compare(cut, <RecordingBreak>[
+          (afterMs: stopMs, untilMs: stopMs + 60000),
+        ]).countedRepetitions,
+        2,
+      );
+    });
+  });
+
   test('a long absence between repetitions gives an approximate result', () {
     final SessionReport report = reportOn(
       armRaises(

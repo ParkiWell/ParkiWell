@@ -265,14 +265,25 @@ const double _minimumCoverage = 0.8;
 /// Time after a repetition that its phases need to show the full return.
 const int _windowMarginMs = 300;
 
+/// A stretch of a recording in which the session stopped, such as a pause.
+///
+/// Both times are on the clock of the frames. The first one belongs to the last
+/// frame before the stop, and the second one to the first frame after it.
+typedef RecordingBreak = ({int afterMs, int untilMs});
+
 /// Measure [frames] against the raw `exercise-template.v1` document
 /// [template].
 ///
 /// The function is synchronous, needs no assets or network, and works for
 /// every registered exercise. Frame timestamps must be strictly increasing.
+///
+/// A movement that was under way at one of [breaks] does not count, because the
+/// live session dropped it there as well. A recording that was held shows no gap
+/// at that place, so the frames alone cannot tell.
 MovementComparison compareToReference({
   required List<PoseFrame> frames,
   required Map<String, Object?> template,
+  List<RecordingBreak> breaks = const <RecordingBreak>[],
 }) {
   final ReferenceMotion reference = ReferenceMotion.fromTemplate(template);
   final ExerciseSpec spec = specFor(reference);
@@ -282,8 +293,18 @@ MovementComparison compareToReference({
       RepetitionCounter(spec, referenceRomDeg: reference.romDeg);
   final List<MotionSample> samples = <MotionSample>[];
   for (final PoseFrame frame in frames) {
+    if (breaks.any((RecordingBreak stop) =>
+        stop.afterMs < frame.timestampMs &&
+        frame.timestampMs <= stop.untilMs)) {
+      counter.interrupt();
+    }
     counter.add(frame);
     samples.add(counter.latest!);
+  }
+  if (frames.isNotEmpty &&
+      breaks.any(
+          (RecordingBreak stop) => stop.untilMs > frames.last.timestampMs)) {
+    counter.interrupt();
   }
   counter.finish();
   final TrackingQuality tracking = TrackingQuality.of(samples);

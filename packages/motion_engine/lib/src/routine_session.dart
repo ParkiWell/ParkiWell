@@ -266,7 +266,7 @@ final class RoutineSession {
 
   final RoutineDefinition routine;
 
-  /// How long a step goes on for someone who keeps moving after its time is
+  /// How long a step can go on for someone who keeps moving after its time is
   /// over, in seconds. Null ends every step at its own limit.
   final double? longestStepS;
   final String _engineVersion;
@@ -298,13 +298,19 @@ final class RoutineSession {
     return math.max(0.0, (restUntil - timestampMs) / 1000);
   }
 
-  /// Whether the step ends within 15 seconds unless the person moves again.
-  /// Someone who is moving is never rushed by an announcement.
-  bool isEndingAt(int timestampMs) =>
-      _phase == RoutineSessionPhase.active &&
-      timestampMs - _lastMovedMs >= _quietMs &&
-      timestampMs - _stepStartedMs! >=
-          1000 * currentStep.maximumDurationS - _noticeMs;
+  /// Whether the step ends within 15 seconds. Someone who is moving is not
+  /// rushed by an announcement until the step cannot go on any longer.
+  bool isEndingAt(int timestampMs) {
+    if (_phase != RoutineSessionPhase.active) return false;
+    final int elapsedMs = timestampMs - _stepStartedMs!;
+    return elapsedMs >= 1000 * _longestS - _noticeMs ||
+        timestampMs - _lastMovedMs >= _quietMs &&
+            elapsedMs >= 1000 * currentStep.maximumDurationS - _noticeMs;
+  }
+
+  /// When the current step ends at the latest, in seconds.
+  double get _longestS =>
+      math.max(longestStepS ?? 0, currentStep.maximumDurationS);
 
   /// Begin the first step at [timestampMs]. [waiting] holds the frames just
   /// before it, in which the person was in place and still.
@@ -382,7 +388,7 @@ final class RoutineSession {
     if (currentCoach.isMoving) return false;
     final double elapsedS = (timestampMs - _stepStartedMs!) / 1000;
     if (elapsedS < currentStep.maximumDurationS) return false;
-    return elapsedS >= (longestStepS ?? 0) ||
+    return elapsedS >= _longestS ||
         timestampMs - _lastMovedMs >= _quietMs + _noticeMs;
   }
 

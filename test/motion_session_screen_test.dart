@@ -1507,6 +1507,73 @@ void main() {
       expect(reports.all, hasLength(1));
     });
 
+    /// One movement for each of [lengths], in seconds, with a rest of
+    /// [restS] after it, until the session ends. Returns how long it took.
+    Future<int> moveSlowly(
+      WidgetTester tester,
+      List<int> lengths, {
+      required int restS,
+    }) async {
+      final int fromMs = body.timestampMs;
+      bool isOver() => find.text('Preparing your report').evaluate().isNotEmpty;
+      for (final int length in lengths) {
+        for (final double phase in repPhase.take(9)) {
+          for (int ms = 0; ms < length * 1000 / 9; ms += 60) {
+            body.hold(10 + 60 * phase, 60);
+          }
+        }
+        await tester.pump();
+        for (int ms = 0; ms < restS * 1000 && !isOver(); ms += 600) {
+          body.wait(10);
+          await tester.pump();
+        }
+      }
+      expect(isOver(), isTrue);
+      return (body.timestampMs - fromMs) ~/ 1000;
+    }
+
+    testWidgets('a slow person can do every repetition', (tester) async {
+      await open(tester);
+      await startByHand(tester, body);
+      final int seconds = await moveSlowly(
+        tester,
+        List<int>.filled(5, 34),
+        restS: 6,
+      );
+      expect(seconds, greaterThan(185));
+      expect(headline('Exercise completed'), findsOneWidget);
+      expect(speaker.spoken, isNot(contains(SessionLines.endsSoon)));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+      expect(reports.all.single.count!.completedRepetitions, 5);
+    });
+
+    testWidgets('five minutes are the most, and the end is announced', (
+      tester,
+    ) async {
+      await open(tester);
+      await startByHand(tester, body);
+      // A movement of more than a minute does not count, and the last one ends
+      // after the time is over.
+      final int seconds = await moveSlowly(tester, const <int>[
+        30,
+        65,
+        65,
+        65,
+        40,
+      ], restS: 12);
+      expect(seconds, inInclusiveRange(300, 325));
+      expect(
+        speaker.spoken.where((String line) => line == SessionLines.endsSoon),
+        hasLength(1),
+      );
+      expect(speaker.spoken.last, SessionLines.ended);
+      expect(headline('Session ended'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+      expect(reports.all.single.count!.completedRepetitions, lessThan(5));
+    });
+
     testWidgets('ignores a camera frame that arrives after closing', (
       tester,
     ) async {

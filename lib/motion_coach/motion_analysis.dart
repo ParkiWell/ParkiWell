@@ -30,16 +30,19 @@ class MotionCoachAnalyzer {
   /// [template] is the exercise's raw `exercise-template.v1` document, as
   /// loaded by `MotionReferenceLibrary.templateFor`. Passing the JSON keeps
   /// the request isolate-sendable. [usualRomDeg] is the range that the
-  /// person usually reaches, for [buildSessionReport].
+  /// person usually reaches, for [buildSessionReport]. See
+  /// [compareToReference] for [breaks].
   Future<MotionAnalysisResult> analyze({
     required List<PoseFrame> frames,
     required Map<String, Object?> template,
     double? usualRomDeg,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
   }) => Isolate.run(
     () => analyzeMotion(
       frames: frames,
       template: template,
       usualRomDeg: usualRomDeg,
+      breaks: breaks,
     ),
   );
 }
@@ -49,8 +52,9 @@ MotionAnalysisResult analyzeMotion({
   required List<PoseFrame> frames,
   required Map<String, Object?> template,
   double? usualRomDeg,
+  List<RecordingBreak> breaks = const <RecordingBreak>[],
 }) => MotionAnalysisResult.fromComparison(
-  compareToReference(frames: frames, template: template),
+  compareToReference(frames: frames, template: template, breaks: breaks),
   usualRomDeg: usualRomDeg,
 );
 

@@ -171,9 +171,8 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     _sinceStill
       ..reset()
       ..start();
-    final Duration read = player.duration < MotionVideoAnalyzer.maximumDuration
-        ? player.duration
-        : MotionVideoAnalyzer.maximumDuration;
+    final Duration longest = widget.request.source.longest;
+    final Duration read = player.duration < longest ? player.duration : longest;
     try {
       await player.seek(read * _controller.progress.value);
     } on Object {
@@ -419,7 +418,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
               'person who was most visible for the longest time.',
         if (state.video?.trimmed ?? false)
           'Motion Coach analyzed only the first '
-              '${MotionVideoAnalyzer.maximumDuration.inMinutes} minutes of the '
+              '${widget.request.source.longest.inMinutes} minutes of the '
               'video.',
         // Advice about the camera helps only when it saw too little.
         if (framing &&
@@ -433,7 +432,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   String? _foundLater(MotionReportReady state) {
     final int live = widget.request.countedRepetitions;
     final int more = state.result.comparison.countedRepetitions - live;
-    if (live == 0 || more <= 0) return null;
+    if (state.video == null || live == 0 || more <= 0) return null;
     return 'The video shows ${counted(more, 'repetition')} that '
         "${more == 1 ? "wasn't" : "weren't"} counted during your session.";
   }
