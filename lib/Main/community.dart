@@ -92,7 +92,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       child: FloatingTabsView(
         title: 'Community',
         labels: communityTabs,
-        semanticLabel: 'Community view',
         index: _view,
         onChanged: (view) => setState(() => _view = view),
         child: switch (_view) {

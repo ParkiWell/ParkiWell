@@ -407,7 +407,6 @@ void main() {
           labels: const ['Posts', 'Resources'],
           index: 0,
           onChanged: (_) {},
-          semanticLabel: 'View',
           child: const PageScroll.slivers(
             slivers: [
               FloatingTabsInset(),

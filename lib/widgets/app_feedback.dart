@@ -99,9 +99,14 @@ void showAppMessageOn(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: records == null || canUndo == null
-            ? content
-            : _WhileUndoable(records, canUndo, child: content),
+        // At the largest text, the whole message would cover the page that it
+        // is about.
+        content: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2,
+          child: records == null || canUndo == null
+              ? content
+              : _WhileUndoable(records, canUndo, child: content),
+        ),
         duration: Duration(seconds: seconds),
         persist: false,
         action: onUndo == null || stacksUndo

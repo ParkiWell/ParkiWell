@@ -149,7 +149,6 @@ void main() {
           labels: const ['Plan', 'History'],
           index: 0,
           onChanged: (_) {},
-          semanticLabel: 'View',
           child: PageScroll.slivers(
             key: const ValueKey(0),
             slivers: [
@@ -188,7 +187,6 @@ void main() {
             labels: const ['Plan', 'History'],
             index: index,
             onChanged: (next) => setState(() => index = next),
-            semanticLabel: 'View',
             child: Center(
               key: ValueKey(index),
               child: TextButton(

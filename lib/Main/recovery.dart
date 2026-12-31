@@ -216,7 +216,6 @@ class _RecoveryScreenState extends State<RecoveryScreen>
       child: FloatingTabsView(
         title: 'Practice',
         labels: const ['Plan', 'History'],
-        semanticLabel: 'Practice view',
         index: _views.indexOf(_view),
         onChanged: (index) => _showView(_views[index]),
         child: _view == TabView.practicePlan

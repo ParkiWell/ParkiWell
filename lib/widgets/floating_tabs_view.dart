@@ -43,8 +43,6 @@ class FloatingTabsView extends StatefulWidget {
   final int index;
   final ValueChanged<int> onChanged;
 
-  /// Names the section tabs for a screen reader.
-  final String semanticLabel;
   final Widget child;
 
   const FloatingTabsView({
@@ -53,7 +51,6 @@ class FloatingTabsView extends StatefulWidget {
     required this.labels,
     required this.index,
     required this.onChanged,
-    required this.semanticLabel,
     required this.child,
   });
 
@@ -125,7 +122,6 @@ class _FloatingTabsViewState extends State<FloatingTabsView> {
           child: Semantics(
             container: true,
             sortKey: const OrdinalSortKey(1),
-            label: widget.semanticLabel,
             child: SegmentedTabs(
               labels: widget.labels,
               index: widget.index,

@@ -177,7 +177,6 @@ class _ManageScreenState extends State<ManageScreen>
       child: FloatingTabsView(
         title: 'Health',
         labels: const ['Medications', 'Symptoms'],
-        semanticLabel: 'Health view',
         index: _views.indexOf(view),
         onChanged: (index) => _showView(_views[index]),
         child: KeyedSubtree(
