@@ -26,6 +26,13 @@ class _Resource {
 
 const String _helplineNumber = '1-800-473-4636';
 
+// The hours, the languages, and the free call are from
+// https://www.parkinson.org/resources-support/helpline, checked on December 30,
+// 2026.
+const String _helplineHours =
+    'Monday to Friday, 9:00 AM to 7:00 PM Eastern Time';
+const String _helplineTerms = 'Toll-free, in English and Spanish';
+
 const _Resource _specialist = _Resource(
   'Find a specialist',
   "Parkinson's Foundation",
@@ -110,6 +117,8 @@ class CommunityResources extends StatelessWidget {
         StatusCard(
           title: 'Urgent help',
           tone: StatusTone.attention,
+          // The number matters more than the words about it.
+          leadsWithActions: true,
           lines: const [
             'In an emergency, call your local emergency number.',
             'In a mental health crisis in the US, call or text 988.',
@@ -128,11 +137,16 @@ class CommunityResources extends StatelessWidget {
           rows: [
             CanvasRow(
               title: "Call the Parkinson's Foundation Helpline",
-              subtitle: usesLargeText(context)
-                  ? withSoftBreaks(_helplineNumber)
-                  : _helplineNumber,
+              subtitle: [
+                usesLargeText(context)
+                    ? withSoftBreaks(_helplineNumber)
+                    : _helplineNumber,
+                _helplineHours,
+                _helplineTerms,
+              ].join('\n'),
               semanticLabel:
-                  "Call the Parkinson's Foundation Helpline, $_helplineNumber",
+                  "Call the Parkinson's Foundation Helpline, $_helplineNumber. "
+                  '$_helplineHours. $_helplineTerms.',
               trailing: const _RowMark(AppIcons.call),
               onTap: () => _callHelpline(context),
             ),
