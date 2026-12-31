@@ -1597,6 +1597,12 @@ void main() {
         at(22, 40, 22),
       );
       expect(takenMoment(at(0, 0, 22), late), at(0, 30, 22));
+      // The nearer day counts, also many hours after the dose.
+      expect(takenMoment(at(0, 0, 22), late, slot: at(17, 0, 22)), at(0, 30));
+      expect(
+        takenMoment(at(0, 0, 22), late, slot: at(8, 0, 22)),
+        at(0, 30, 22),
+      );
     });
   });
 }

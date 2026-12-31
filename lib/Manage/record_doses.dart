@@ -15,6 +15,7 @@ Future<bool> recordDoses(
   List<PlannedDose> doses,
   DoseMark mark, {
   DateTime? takenAt,
+  DateTime Function() readClock = DateTime.now,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final report = await saveDoses(
@@ -22,7 +23,7 @@ Future<bool> recordDoses(
     recorder,
     doses,
     mark,
-    now: DateTime.now(),
+    now: readClock(),
     takenAt: takenAt,
   );
   if (report == null || !messenger.mounted) return false;

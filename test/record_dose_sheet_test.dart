@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Manage/dose_history_screen.dart';
 import 'package:parkiwell/Manage/medication_detail_screen.dart';
+import 'package:parkiwell/Manage/record_dose_sheet.dart';
 import 'package:parkiwell/home/dose_recorder.dart';
 import 'package:parkiwell/services/record_rows.dart' show MedicationRow;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/utils/date_words.dart';
 import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/time_wheel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone.dart';
@@ -145,6 +147,152 @@ void main() {
     },
   );
 
+  group('at 10 AM on a Wednesday', () {
+    late DateTime clock;
+
+    DateTime at(int day, int hour, [int minute = 0]) =>
+        DateTime(2026, 12, day, hour, minute);
+
+    setUp(() => clock = at(23, 10));
+
+    /// Opens the sheet at [clock] and marks the dose as [mark].
+    Future<void> openAt(
+      WidgetTester tester, {
+      DateTime? day,
+      String mark = 'Taken',
+    }) async {
+      final recorder = DoseRecorder(settle: Duration.zero);
+      addTearDown(recorder.dispose);
+      await pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => recordAnyDose(
+                context,
+                recorder,
+                day: day,
+                readClock: () => clock,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tapAndSettle(tester, find.text('Open'));
+      await tester.tap(choice(mark));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> setTime(WidgetTester tester, TimeOfDay time) async {
+      await tester.tap(choice('Another time'));
+      await tester.pumpAndSettle();
+      tester.widget<TimeWheel>(find.byType(TimeWheel)).onChanged(time);
+      await tester.pumpAndSettle();
+    }
+
+    const noneNow = "There's no dose to mark as skipped right now.";
+
+    for (final (name, earlier) in [
+      ('nothing is recorded', false),
+      ('an earlier one is recorded', true),
+    ]) {
+      testWidgets('a dose of the evening is named when $name', (tester) async {
+        addMedication(
+          'a',
+          'Levodopa',
+          times: earlier ? '08:00,20:00' : '20:00',
+        );
+        if (earlier) addRecord('a', 'Levodopa', at(23, 8));
+        await openAt(tester, mark: 'Skipped');
+        expect(
+          find.text('$noneNow The next one is scheduled for 8:00\u00A0PM.'),
+          findsOneWidget,
+        );
+        await save(tester, 'Mark as skipped');
+        expect(store.medicationEvents, hasLength(earlier ? 1 : 0));
+      });
+    }
+
+    for (final (times, next) in [
+      ('08:00', 'on Friday at 8:00\u00A0AM'),
+      ('', 'on Friday'),
+    ]) {
+      testWidgets('a dose of another day is named, times "$times"', (
+        tester,
+      ) async {
+        addMedication('a', 'Vitamin D', days: 'Every Friday', times: times);
+        await openAt(tester, mark: 'Skipped');
+        expect(
+          find.text('No dose is scheduled today. The next one is $next.'),
+          findsOneWidget,
+        );
+        await tester.tap(choice('Yesterday'));
+        await tester.pumpAndSettle();
+        expect(find.text('No dose was scheduled on this day.'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a dose at any time today can be skipped once', (tester) async {
+      addMedication('a', 'Vitamin D', times: '');
+      await openAt(tester, mark: 'Skipped');
+      expect(isChosen(tester, 'Any time today'), isTrue);
+      await save(tester, 'Mark as skipped');
+      expect(store.medicationEvents.single['status'], 'skipped');
+
+      await openAt(tester, mark: 'Skipped');
+      expect(
+        find.text('Every scheduled dose of this day has a record.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a record as needed is no scheduled dose', (tester) async {
+      addMedication('a', 'Rescue', days: MedicationRow.asNeeded, times: '');
+      addRecord('a', 'Rescue', at(23, 9).add(const Duration(milliseconds: 1)));
+      await openAt(tester, mark: 'Skipped');
+      expect(find.text('No dose is scheduled today.'), findsOneWidget);
+    });
+
+    testWidgets('a time after midnight is on the day after the dose', (
+      tester,
+    ) async {
+      addMedication('a', 'Levodopa', times: '20:00');
+      await openAt(tester, day: at(20, 0));
+      await setTime(tester, const TimeOfDay(hour: 0, minute: 30));
+      expect(find.text('Monday, December 21 at 12:30\u00A0AM'), findsOneWidget);
+      await save(tester, 'Mark as taken');
+      final event = store.medicationEvents.single;
+      expect(moment(event, 'scheduled_at'), at(20, 20));
+      expect(moment(event, 'taken_at'), at(21, 0, 30));
+    });
+
+    testWidgets('a time that is still to come names its day', (tester) async {
+      clock = at(23, 21);
+      addMedication('a', 'Levodopa', times: '20:00');
+      await openAt(tester);
+      await setTime(tester, const TimeOfDay(hour: 0, minute: 30));
+      expect(
+        find.text(
+          'Thursday, December 24 at 12:30\u00A0AM is in the future. Choose an '
+          'earlier time.',
+        ),
+        findsOneWidget,
+      );
+      await save(tester, 'Mark as taken');
+      expect(store.medicationEvents, isEmpty);
+    });
+
+    testWidgets('"Now" is the time of saving', (tester) async {
+      addMedication('a', 'Vitamin D', times: '');
+      await openAt(tester);
+      expect(isChosen(tester, 'Now'), isTrue);
+      clock = at(23, 10, 25);
+      await save(tester, 'Mark as taken');
+      expect(moment(store.medicationEvents.single, 'taken_at'), at(23, 10, 25));
+    });
+  });
+
   testWidgets('one more dose near a recorded one is asked about', (
     tester,
   ) async {
@@ -184,7 +332,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(choice('Skipped'));
     await tester.pumpAndSettle();
-    expect(find.text('No dose was scheduled on this day.'), findsOneWidget);
+    expect(find.text('No dose is scheduled today.'), findsOneWidget);
   });
 
   testWidgets('a medication as needed is recorded in one tap', (tester) async {

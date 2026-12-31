@@ -27,6 +27,7 @@ class WhenField extends StatefulWidget {
     this.showsDay = true,
     this.first,
     this.last,
+    this.readClock = DateTime.now,
   });
 
   /// The likely time in words, such as "Now" or "8:00 AM".
@@ -47,6 +48,7 @@ class WhenField extends StatefulWidget {
   /// See [DayField].
   final DateTime? first;
   final DateTime? last;
+  final DateTime Function() readClock;
 
   @override
   State<WhenField> createState() => _WhenFieldState();
@@ -97,6 +99,7 @@ class _WhenFieldState extends State<WhenField> {
                 showsDay: widget.showsDay,
                 first: widget.first,
                 last: widget.last,
+                readClock: widget.readClock,
                 onChanged: widget.onChanged,
               ),
             ),
@@ -116,6 +119,7 @@ class MomentPicker extends StatelessWidget {
     this.showsDay = true,
     this.first,
     this.last,
+    this.readClock = DateTime.now,
   });
 
   final DateTime value;
@@ -127,15 +131,18 @@ class MomentPicker extends StatelessWidget {
   /// See [DayField].
   final DateTime? first;
   final DateTime? last;
+  final DateTime Function() readClock;
 
   /// Whether a record can have the time [at].
-  static bool isValid(DateTime at) => !at.isAfter(DateTime.now());
+  static bool isValid(DateTime at, {DateTime? now}) =>
+      !at.isAfter(now ?? DateTime.now());
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final isValid = MomentPicker.isValid(value);
-    final now = DateTime.now();
+    final now = readClock();
+    final isValid = MomentPicker.isValid(value, now: now);
+    final moment = '${dayLabel(value, now)} at ${clockTime(context, value)}';
     return DecoratedBox(
       decoration: surfaceDecoration(context),
       child: Padding(
@@ -148,6 +155,7 @@ class MomentPicker extends StatelessWidget {
                 value: value,
                 first: first,
                 last: last,
+                readClock: readClock,
                 onChanged: (day) => onChanged(
                   DateTime(
                     day.year,
@@ -163,12 +171,14 @@ class MomentPicker extends StatelessWidget {
             isValid
                 ? Semantics(
                     liveRegion: true,
-                    child: Text(
-                      '${dayLabel(value, now)} at ${clockTime(context, value)}',
-                      style: textTheme.titleSmall,
-                    ),
+                    child: Text(moment, style: textTheme.titleSmall),
                   )
-                : const SaveErrorLine(futureTimeError),
+                : SaveErrorLine(
+                    showsDay
+                        ? futureTimeError
+                        // Nothing else here says which day the time is on.
+                        : '$moment is in the future. Choose an earlier time.',
+                  ),
             const SizedBox(height: AppSpace.s2),
             TimeWheel(
               value: TimeOfDay.fromDateTime(value),
@@ -198,10 +208,12 @@ class DayField extends StatelessWidget {
     required this.onChanged,
     this.first,
     this.last,
+    this.readClock = DateTime.now,
   });
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
+  final DateTime Function() readClock;
 
   /// The first and the last day to choose from. A few days have a tile each.
   /// Without a [last] it is today.
@@ -212,7 +224,7 @@ class DayField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = readClock();
     final end = last == null || last!.isAfter(now) ? now : last!;
     final start = first ?? DateTime(2000);
     DateTime before(int days) => DateTime(end.year, end.month, end.day - days);

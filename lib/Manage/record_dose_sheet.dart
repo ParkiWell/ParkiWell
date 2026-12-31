@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../home/dose_recorder.dart' show DoseMark, DoseRecorder;
 import '../home/dose_sheet.dart' show DoseAnswer, addsSeparateRecord;
 import '../home/dose_words.dart';
+import '../services/medication_schedule.dart' show MedicationSchedule;
+import '../services/record_rows.dart' show MedicationRow;
 import '../services/today_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -29,6 +31,7 @@ Future<bool> recordAnyDose(
   DoseRecorder recorder, {
   String? scheduleId,
   DateTime? day,
+  @visibleForTesting DateTime Function() readClock = DateTime.now,
 }) async {
   if (recorder.isSettling) return false;
   final medications = MedicationEntry.readAll(Singleton());
@@ -43,7 +46,7 @@ Future<bool> recordAnyDose(
       ],
       scheduleId: scheduleId,
       day: day,
-      now: DateTime.now(),
+      readClock: readClock,
     ),
   );
   if (answer == null || !context.mounted) return false;
@@ -53,6 +56,7 @@ Future<bool> recordAnyDose(
     answer.doses,
     answer.mark,
     takenAt: answer.takenAt,
+    readClock: readClock,
   );
 }
 
@@ -64,6 +68,12 @@ typedef DosesOfDay = ({
 
   /// The ones that have a record.
   List<PlannedDose> recorded,
+
+  /// The next one of the day, when it is too early to record it here.
+  PlannedDose? next,
+
+  /// Whether the schedule has a dose for the day.
+  bool isPlanned,
 });
 
 DosesOfDay readDosesOfDay(
@@ -80,17 +90,24 @@ DosesOfDay readDosesOfDay(
     day: day,
     now: now,
   );
+  final timed = dosesToRecord(
+    schedule: store.schedule,
+    scheduleIds: store.scheduleIDs,
+    doses: store.doses,
+    scheduleId: scheduleId,
+    day: day,
+    now: now,
+  );
+  bool isEarly(PlannedDose dose) =>
+      dose.slot!.isAfter(now.add(PlannedDose.leadTime));
+  final index = store.scheduleIDs.indexOf(scheduleId);
+  final schedule = MedicationSchedule.read(
+    MedicationRow(store.schedule[index]),
+  );
   return (
     open: [
-      for (final dose in dosesToRecord(
-        schedule: store.schedule,
-        scheduleIds: store.scheduleIDs,
-        doses: store.doses,
-        scheduleId: scheduleId,
-        day: day,
-        now: now,
-      ))
-        if (!dose.slot!.isAfter(now.add(PlannedDose.leadTime))) dose,
+      for (final dose in timed)
+        if (!isEarly(dose)) dose,
       for (final dose in all)
         if (dose.isOpen && dose.slot == null) dose,
     ],
@@ -98,18 +115,28 @@ DosesOfDay readDosesOfDay(
       for (final dose in all)
         if (!dose.isOpen) dose,
     ],
+    next: timed.where(isEarly).firstOrNull,
+    isPlanned:
+        all.any((dose) => dose.slot != null) ||
+        schedule.slotsToRecordOn(day).isNotEmpty ||
+        schedule.hasAnytimeOn(day),
   );
 }
 
-/// The moment that [time] stands for in the record of a dose of [slot]. A dose of
-/// the evening that was taken after midnight was taken on the next day.
+/// The moment that [time] stands for in the record of a dose of [slot].
+///
+/// A dose of the evening can be taken after midnight, so [time] is on [day] or on
+/// the day after it, whichever is nearer to [slot]. With the same distance the
+/// later one counts, because more doses are taken late than early.
 DateTime takenMoment(DateTime day, TimeOfDay time, {DateTime? slot}) {
   DateTime on(int offset) =>
       DateTime(day.year, day.month, day.day + offset, time.hour, time.minute);
   final sameDay = on(0);
   if (slot == null || !sameDay.isBefore(slot)) return sameDay;
   final nextDay = on(1);
-  return nextDay.difference(slot) <= TodayPlan.carryOver ? nextDay : sameDay;
+  return nextDay.difference(slot) <= slot.difference(sameDay)
+      ? nextDay
+      : sameDay;
 }
 
 class _RecordDose extends StatefulWidget {
@@ -117,14 +144,14 @@ class _RecordDose extends StatefulWidget {
     required this.medications,
     required this.scheduleId,
     required this.day,
-    required this.now,
+    required this.readClock,
   });
 
   /// The active ones first.
   final List<MedicationEntry> medications;
   final String? scheduleId;
   final DateTime? day;
-  final DateTime now;
+  final DateTime Function() readClock;
 
   @override
   State<_RecordDose> createState() => _RecordDoseState();
@@ -134,6 +161,9 @@ class _RecordDoseState extends State<_RecordDose> {
   final Singleton _store = Singleton();
   final Map<String, DosesOfDay> _read = {};
   final GlobalKey _reasonKey = GlobalKey();
+
+  /// When the sheet opened. The choices stay the ones of that moment.
+  late final DateTime _now = widget.readClock();
 
   late MedicationEntry _entry;
   late DateTime _day;
@@ -146,17 +176,17 @@ class _RecordDoseState extends State<_RecordDose> {
   DateTime? _time;
 
   bool get _isTaken => _mark == DoseMark.taken;
-  bool get _isToday => DateUtils.isSameDay(_day, widget.now);
+  bool get _isToday => DateUtils.isSameDay(_day, _now);
 
   DosesOfDay _dosesOf(MedicationEntry entry, DateTime day) => _read.putIfAbsent(
     '${entry.id} ${DateUtils.dateOnly(day)}',
-    () => readDosesOfDay(_store, entry.id, day, now: widget.now),
+    () => readDosesOfDay(_store, entry.id, day, now: _now),
   );
 
   @override
   void initState() {
     super.initState();
-    final now = widget.now;
+    final now = _now;
     final days = [
       widget.day ?? now,
       if (widget.day == null) DateTime(now.year, now.month, now.day - 1),
@@ -199,24 +229,22 @@ class _RecordDoseState extends State<_RecordDose> {
   void _suggestDose() {
     final open = _dosesOf(_entry, _day).open;
     _dose =
-        open
-            .where((dose) => !(dose.slot?.isAfter(widget.now) ?? false))
-            .lastOrNull ??
+        open.where((dose) => !(dose.slot?.isAfter(_now) ?? false)).lastOrNull ??
         open.firstOrNull;
     _resetTime();
   }
 
-  /// The likely time of the record. Null when nobody can guess it: an
-  /// unscheduled dose of an earlier day.
-  DateTime? get _suggestedTime {
+  /// The scheduled time of the dose, once it has passed. It is then the likely
+  /// time of the record.
+  DateTime? get _pastSlot {
     final slot = _dose?.slot;
-    if (slot != null && !slot.isAfter(widget.now)) return slot;
-    return _isToday ? widget.now : null;
+    return slot == null || slot.isAfter(_now) ? null : slot;
   }
 
-  void _resetTime() => _time = _suggestedTime != null
+  /// Nobody can guess the time of an unscheduled dose of an earlier day.
+  void _resetTime() => _time = _pastSlot != null || _isToday
       ? null
-      : takenMoment(_day, TimeOfDay.fromDateTime(roundedTime(widget.now)));
+      : takenMoment(_day, TimeOfDay.fromDateTime(roundedTime(_now)));
 
   void _change(VoidCallback change) {
     HapticUtils.selectionClick();
@@ -251,8 +279,14 @@ class _RecordDoseState extends State<_RecordDose> {
   }
 
   void _save() {
-    final takenAt = _isTaken ? _time ?? _suggestedTime! : null;
-    if (takenAt == null ? _dose == null : !MomentPicker.isValid(takenAt)) {
+    // "Now" has no time here. The sheet can be open for a while, and the record
+    // gets the time at which it is saved.
+    final takenAt = _isTaken ? _time ?? _pastSlot : null;
+    final canSave = _isTaken
+        ? takenAt == null ||
+              MomentPicker.isValid(takenAt, now: widget.readClock())
+        : _dose != null;
+    if (!canSave) {
       // The sheet already says what stands in the way.
       HapticUtils.error();
       bringIntoView(() => _reasonKey.currentContext);
@@ -277,10 +311,35 @@ class _RecordDoseState extends State<_RecordDose> {
     );
   }
 
+  /// Why there is no dose to mark as skipped, and when the next one is.
+  String _nothingToSkip(BuildContext context) {
+    final doses = _dosesOf(_entry, _day);
+    if (doses.next?.slot case final slot?) {
+      return "There's no dose to mark as skipped right now. The next one is "
+          'scheduled for ${clockTime(context, slot)}.';
+    }
+    if (doses.isPlanned) {
+      return 'Every scheduled dose of this day has a record.';
+    }
+    if (!_isToday) return 'No dose was scheduled on this day.';
+    final later = laterDose(
+      schedule: _store.schedule,
+      scheduleIds: _store.scheduleIDs,
+      doses: _store.doses,
+      scheduleId: _entry.id,
+      now: _now,
+    );
+    return [
+      'No dose is scheduled today.',
+      if (later != null)
+        'The next one is ${laterDoseTime(context, later, _now)}.',
+    ].join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final (:open, :recorded) = _dosesOf(_entry, _day);
+    final (:open, :recorded, next: _, isPlanned: _) = _dosesOf(_entry, _day);
     const gap = SizedBox(height: AppSpace.s4);
     final save = ModernButton(
       text: _isTaken ? 'Mark as taken' : 'Mark as skipped',
@@ -338,6 +397,7 @@ class _RecordDoseState extends State<_RecordDose> {
               isGroup: true,
               child: DayField(
                 value: _day,
+                readClock: widget.readClock,
                 onChanged: (day) => setState(() {
                   _day = DateUtils.dateOnly(day);
                   _suggestDose();
@@ -346,7 +406,7 @@ class _RecordDoseState extends State<_RecordDose> {
             ),
             if (recorded.isNotEmpty) ...[
               const SizedBox(height: AppSpace.s4),
-              _Recorded(recorded, now: widget.now),
+              _Recorded(recorded, now: _now),
             ],
             if (open.isNotEmpty) ...[
               gap,
@@ -357,9 +417,7 @@ class _RecordDoseState extends State<_RecordDose> {
                 key: _reasonKey,
                 liveRegion: true,
                 child: Text(
-                  recorded.isEmpty
-                      ? 'No dose was scheduled on this day.'
-                      : 'Every scheduled dose of this day has a record.',
+                  _nothingToSkip(context),
                   style: textTheme.bodyLarge,
                 ),
               ),
@@ -397,7 +455,7 @@ class _RecordDoseState extends State<_RecordDose> {
                 label: switch (dose) {
                   null => unscheduledDose,
                   PlannedDose(:final slot?) => clockTime(context, slot),
-                  _ => scheduledLabel(context, null, widget.now, day: _day),
+                  _ => scheduledLabel(context, null, _now, day: _day),
                 },
                 selected: dose?.key == _dose?.key,
                 onTap: () => _change(() {
@@ -410,7 +468,7 @@ class _RecordDoseState extends State<_RecordDose> {
       );
 
   Widget _buildTime(BuildContext context) {
-    final suggested = _suggestedTime;
+    final planned = _pastSlot;
     final slot = _dose?.slot;
     void set(DateTime? time) => setState(() {
       _time = time == null
@@ -421,16 +479,19 @@ class _RecordDoseState extends State<_RecordDose> {
       key: _reasonKey,
       label: 'Time taken',
       isGroup: true,
-      child: suggested == null
-          ? MomentPicker(value: _time!, showsDay: false, onChanged: set)
-          : WhenField(
-              suggestion: suggested == slot
-                  ? clockTime(context, suggested)
-                  : 'Now',
-              value: _time,
-              startAt: () =>
-                  suggested == slot ? suggested : roundedTime(widget.now),
+      child: planned == null && !_isToday
+          ? MomentPicker(
+              value: _time!,
               showsDay: false,
+              readClock: widget.readClock,
+              onChanged: set,
+            )
+          : WhenField(
+              suggestion: planned == null ? 'Now' : clockTime(context, planned),
+              value: _time,
+              startAt: () => planned ?? roundedTime(widget.readClock()),
+              showsDay: false,
+              readClock: widget.readClock,
               onChanged: set,
             ),
     );

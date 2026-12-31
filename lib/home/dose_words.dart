@@ -82,16 +82,18 @@ String receiptTitle(BuildContext context, DoseReceipt receipt) {
 }
 
 /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
-String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) {
-  final when = switch (daysFrom(now, dose.at)) {
+String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) =>
+    'Next dose ${laterDoseTime(context, dose, now)}';
+
+/// "tomorrow at 8:00 AM", or "on Friday" for a dose without a set time.
+String laterDoseTime(BuildContext context, LaterDose dose, DateTime now) {
+  final day = switch (daysFrom(now, dose.at)) {
     1 => 'tomorrow',
     // A week ahead, the name of the day alone could also mean today.
     7 => 'on ${dayLabel(dose.at, now)}',
     _ => 'on ${weekdayNames[dose.at.weekday - 1]}',
   };
-  return dose.hasTime
-      ? 'Next dose $when at ${clockTime(context, dose.at)}'
-      : 'Next dose $when';
+  return dose.hasTime ? '$day at ${clockTime(context, dose.at)}' : day;
 }
 
 /// "First dose: Friday at 8:00 AM", for a [LaterDose.isFirst].
