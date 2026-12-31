@@ -8,7 +8,9 @@ import '../utils/haptic_utils.dart';
 import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
+import '../widgets/choice_row.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
@@ -96,7 +98,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
           ),
           child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledField(
                   label: 'Search posts',
@@ -137,17 +139,20 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                   },
                 ),
                 const SizedBox(height: AppSpace.s6),
-                ChoiceGroup<FeedSort>(
-                  title: 'Sort by',
-                  options: [
-                    for (final sort in FeedSort.values) (sort, sort.label),
-                  ],
-                  selected: feed.sort,
-                  onSelected: (sort) {
-                    HapticUtils.selectionClick();
-                    feed.sortBy(sort);
-                  },
-                ),
+                const SectionHeading(title: 'Sort by'),
+                const SizedBox(height: AppSpace.heading),
+                for (final sort in FeedSort.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.s2),
+                    child: ChoiceRow(
+                      label: sort.label,
+                      selected: feed.sort == sort,
+                      onTap: () {
+                        HapticUtils.selectionClick();
+                        feed.sortBy(sort);
+                      },
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,

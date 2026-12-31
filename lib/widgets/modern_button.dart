@@ -10,17 +10,17 @@ import 'app_page.dart' show scaledIconSize;
 TextScaler buttonTextScaler(BuildContext context) =>
     MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2);
 
-/// The app's primary button: a full capsule, 56 pixels high.
+/// The button of the app, 56 pixels high or more.
 ///
-/// The filled form is for the one main action on a screen. The tinted form is
-/// one step below it, for the action of a card. The outlined form is for the
-/// action beside either.
+/// The filled form is for the main action, and a view has at most one of it,
+/// with the dock included. The outlined form is for other actions of the same
+/// importance. [TextActionButton] is the rank below, for a way to another page or
+/// around the action.
 class ModernButton extends StatefulWidget {
   final String text;
   final VoidCallback onPressed;
   final bool isLoading;
   final bool isOutlined;
-  final bool isTinted;
   final IconData? icon;
 
   /// A mark after the label, such as a chevron for an action that opens a page.
@@ -28,6 +28,8 @@ class ModernButton extends StatefulWidget {
 
   /// Read in place of [text], when it needs the thing that it acts on.
   final String? semanticLabel;
+
+  /// The fill and the label on silk, where the button is white.
   final Color? backgroundColor;
   final Color? textColor;
   final double? width;
@@ -54,23 +56,7 @@ class ModernButton extends StatefulWidget {
     this.width,
     this.padding,
     this.prefersOneLine = false,
-  }) : isTinted = false;
-
-  const ModernButton.tinted({
-    super.key,
-    required this.text,
-    required this.onPressed,
-    this.icon,
-    this.trailingIcon,
-    this.semanticLabel,
-    this.padding,
-  }) : isTinted = true,
-       isLoading = false,
-       isOutlined = false,
-       width = null,
-       prefersOneLine = false,
-       backgroundColor = null,
-       textColor = null;
+  });
 
   @override
   State<ModernButton> createState() => _ModernButtonState();
@@ -83,15 +69,17 @@ class _ModernButtonState extends State<ModernButton> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fill = widget.isTinted
-        ? colors.primaryTint
-        : widget.backgroundColor ?? context.filledButtonColor;
+    final fill = widget.backgroundColor ?? context.filledButtonColor;
     final label = widget.isOutlined
         ? colors.textPrimary
-        : widget.isTinted
-        ? colors.onPrimaryTint
         : widget.textColor ?? colors.textOnPrimary;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final padding =
+        widget.padding ??
+        EdgeInsets.symmetric(
+          horizontal: usesLargeText(context) ? AppSpace.s4 : 24,
+          vertical: 15,
+        );
 
     void activate() {
       if (widget.isLoading) return;
@@ -131,54 +119,55 @@ class _ModernButtonState extends State<ModernButton> {
             scale: _isPressed && !reduceMotion ? AppMotion.pressScale : 1,
             duration: AppMotion.press,
             curve: AppMotion.curve,
-            child: AnimatedContainer(
-              duration: AppMotion.press,
-              width: widget.width,
-              constraints: const BoxConstraints(minHeight: AppSpace.control),
-              padding:
-                  widget.padding ??
-                  EdgeInsets.symmetric(
-                    horizontal: usesLargeText(context) ? AppSpace.s4 : 24,
-                    vertical: 15,
-                  ),
-              decoration: ShapeDecoration(
-                color: widget.isOutlined
-                    ? (_isPressed ? colors.surfaceVariant : colors.surface)
-                    : (_isPressed
-                          ? fill.blend(colors.textPrimary, 0.12)
-                          : fill),
-                shape: StadiumBorder(
-                  side: _isFocused
-                      // Ink stands out from the fill and from the page.
-                      ? BorderSide(
-                          color: colors.textPrimary,
-                          width: AppEdge.focus,
-                        )
-                      : widget.isOutlined
-                      ? BorderSide(color: colors.border, width: AppEdge.control)
-                      : widget.isTinted && MediaQuery.highContrastOf(context)
-                      ? BorderSide(color: colors.border, width: AppEdge.strong)
-                      : BorderSide.none,
-                ),
-              ),
-              // The label keeps its place while the action runs, so the
-              // button and the content around it do not change size.
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Visibility.maintain(
-                    visible: !widget.isLoading,
-                    child: _label(context, label),
-                  ),
-                  if (widget.isLoading)
-                    SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        valueColor: AlwaysStoppedAnimation(label),
-                      ),
+            child: CustomPaint(
+              foregroundPainter: _isFocused
+                  ? _FocusRing(widget.backgroundColor ?? colors.textPrimary)
+                  : null,
+              child: AnimatedContainer(
+                duration: AppMotion.press,
+                width: widget.width,
+                constraints: const BoxConstraints(minHeight: AppSpace.control),
+                // The edge counts as padding, so both forms have one size.
+                padding: widget.isOutlined
+                    ? padding - const EdgeInsets.all(AppEdge.control)
+                    : padding,
+                decoration: ShapeDecoration(
+                  color: widget.isOutlined
+                      ? (_isPressed ? colors.surfaceVariant : colors.surface)
+                      : (_isPressed
+                            ? fill.blend(colors.textPrimary, 0.12)
+                            : fill),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(AppRadius.control),
                     ),
-                ],
+                    side: widget.isOutlined
+                        ? BorderSide(
+                            color: colors.border,
+                            width: AppEdge.control,
+                          )
+                        : BorderSide.none,
+                  ),
+                ),
+                // The label keeps its place while the action runs, so the
+                // button and the content around it do not change size.
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Visibility.maintain(
+                      visible: !widget.isLoading,
+                      child: _label(context, label),
+                    ),
+                    if (widget.isLoading)
+                      SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          valueColor: AlwaysStoppedAnimation(label),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -246,6 +235,31 @@ class _ModernButtonState extends State<ModernButton> {
   );
 }
 
+/// The ring of keyboard focus. It stands outside the button, where it contrasts
+/// with the page whatever the fill of the button.
+class _FocusRing extends CustomPainter {
+  const _FocusRing(this.color);
+
+  final Color color;
+
+  static const double _gap = 3;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(AppRadius.control),
+    ).inflate(_gap + AppEdge.focus / 2),
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = AppEdge.focus,
+  );
+
+  @override
+  bool shouldRepaint(_FocusRing old) => old.color != color;
+}
+
 /// A secondary action shown as text, such as a link to more detail. It has the
 /// height and the text growth of [ModernButton], so the two match when they
 /// stack.
@@ -255,6 +269,7 @@ class TextActionButton extends StatelessWidget {
     required this.text,
     required this.onPressed,
     this.icon,
+    this.semanticLabel,
     this.isDestructive = false,
     this.color,
   });
@@ -262,6 +277,9 @@ class TextActionButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// Read in place of [text], when it needs the thing that it acts on.
+  final String? semanticLabel;
   final bool isDestructive;
 
   /// Replaces the link color, on a dark or a colored surface.
@@ -285,6 +303,7 @@ class TextActionButton extends StatelessWidget {
           : Icon(icon, size: scaledIconSize(context, 20)),
       label: Text(
         text,
+        semanticsLabel: semanticLabel,
         textAlign: TextAlign.center,
         textScaler: buttonTextScaler(context),
       ),

@@ -286,7 +286,8 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
           : 'https://www.youtube.com/watch?v=$videoId',
       onLog: _recordSession,
       next: !kIsWeb && motionCoachAvailable && exercise != null
-          ? ModernButton.tinted(
+          ? ModernButton(
+              isOutlined: true,
               text: 'Practice ${exercise.shortTitle.toLowerCase()}',
               semanticLabel:
                   'Practice ${exercise.shortTitle.toLowerCase()} with Motion '

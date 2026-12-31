@@ -185,10 +185,7 @@ String rangeChangeText(RangeComparison change, {required String exercise}) {
 /// What the camera has to see for [exercise], such as "head to hips, with both
 /// hands".
 String partsInView(MotionExerciseDefinition exercise) {
-  final Set<MotionBodyPart> parts = <MotionBodyPart>{
-    for (final int index in framingLandmarksFor(exercise.engineSpec))
-      MotionBodyPart.ofLandmark(index),
-  };
+  final Set<MotionBodyPart> parts = _neededParts(exercise);
   final String lowest = parts.contains(MotionBodyPart.feet)
       ? 'feet'
       : parts.contains(MotionBodyPart.knees)
@@ -197,6 +194,48 @@ String partsInView(MotionExerciseDefinition exercise) {
   return parts.contains(MotionBodyPart.hands)
       ? 'head to $lowest, with both hands'
       : 'head to $lowest';
+}
+
+Set<MotionBodyPart> _neededParts(MotionExerciseDefinition exercise) =>
+    <MotionBodyPart>{
+      for (final int index in framingLandmarksFor(exercise.engineSpec))
+        MotionBodyPart.ofLandmark(index),
+    };
+
+/// What to prepare for a routine of [exercises]: what it takes, and what the
+/// camera has to see in all of them.
+String routineSetup(Iterable<MotionExerciseDefinition> exercises) {
+  final bool includesStanding = exercises.any(
+    (MotionExerciseDefinition exercise) =>
+        exercise.posture == MotionExercisePosture.standing,
+  );
+  final bool movesArms = exercises.any(
+    (MotionExerciseDefinition exercise) =>
+        exercise.bodyArea == MotionBodyArea.arms,
+  );
+  // A chair is the more specific need where both would do.
+  final String equipment = exercises
+      .map((MotionExerciseDefinition exercise) => exercise.equipment)
+      .reduce(
+        (MotionEquipment a, MotionEquipment b) =>
+            a == MotionEquipment.support ? b : a,
+      )
+      .phrase;
+  final Set<MotionBodyPart> parts = exercises.expand(_neededParts).toSet();
+  final String lowest = parts.contains(MotionBodyPart.feet)
+      ? 'both feet'
+      : parts.contains(MotionBodyPart.knees)
+      ? 'both knees'
+      : 'hips';
+  final String view = parts.contains(MotionBodyPart.hands)
+      ? 'head, both hands, and $lowest'
+      : 'head and $lowest';
+  return includesStanding
+      ? 'This routine includes standing. Use $equipment with space around it, '
+            'and keep a hand near it when you stand. Keep your $view in view.'
+      : 'You stay seated for this routine. Use $equipment'
+            '${movesArms ? ' with room for your arms' : ''}. Keep your $view '
+            'in view.';
 }
 
 /// How to fix the most common framing problem of a video, or null when the

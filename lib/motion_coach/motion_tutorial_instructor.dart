@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'motion_body_painter.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_view.dart' show motionClipCredit;
+import 'motion_instructor_clip.dart' show motionClipCredit;
 
 /// The instructor of the arm raise video, read by how high the arms are.
 ///

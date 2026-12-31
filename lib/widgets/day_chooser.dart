@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'choice_tile.dart';
+import 'choice_row.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_words.dart';
 import '../utils/haptic_utils.dart';
@@ -116,7 +116,7 @@ class _DaySheetState extends State<_DaySheet> {
           children: [
             for (final (index, day) in days.indexed) ...[
               if (index > 0) const SizedBox(height: AppSpace.s2),
-              ChoiceTile(
+              ChoiceRow(
                 label: dayLabel(day, now),
                 selected: day == widget.selected,
                 onTap: () {

@@ -229,7 +229,10 @@ class _ProfileScreenState extends State<ProfileScreen> with UpdatesWhileShown {
     return Material(
       type: MaterialType.transparency,
       child: SettingsScroll(
+        isTab: true,
         children: [
+          const TabTitle('Profile'),
+          const SizedBox(height: AppSpace.s2),
           ProfileHeader(
             image: _shown.image,
             name: account.name,

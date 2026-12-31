@@ -6,7 +6,7 @@ import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
-import '../widgets/choice_tile.dart';
+import '../widgets/choice_row.dart';
 import '../widgets/modern_button.dart' show TextActionButton;
 import '../widgets/sheet_frame.dart';
 
@@ -218,7 +218,7 @@ Future<FilterOption<T>?> showFilterSheet<T>(
       separatorBuilder: (_, _) => const SizedBox(height: AppSpace.s2),
       itemBuilder: (context, index) {
         final option = options[index];
-        return ChoiceTile(
+        return ChoiceRow(
           label: option.label,
           detail: option.detail,
           selected: option.value == selected,

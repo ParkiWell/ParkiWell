@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../motion_coach/guide_pose_picture.dart';
+import '../motion_coach/figure/motion_figure.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import 'practice_card.dart';
 
@@ -53,7 +53,10 @@ class MotionCoachCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = this.next;
     return PracticeCard(
-      picture: GuidePosePicture(exercise: next ?? seatedArmRaiseExercise),
+      picture: MotionFigure.still(
+        exercise: next ?? seatedArmRaiseExercise,
+        onStage: false,
+      ),
       title: 'Motion Coach',
       intro: next == null ? 'Exercise with feedback from your camera.' : null,
       next: next?.shortTitle,

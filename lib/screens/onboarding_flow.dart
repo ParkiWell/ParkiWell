@@ -456,7 +456,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           SetupStage.account => AccountScreen(
             startInSignIn: _accountSignIn,
             displayName: _name,
-            paintCanvas: false,
             onBack: _back,
             onComplete: _onAccountReady,
           ),
