@@ -66,9 +66,9 @@ class ReportFindings {
     if (_all['range_percent'] case final num percent)
       MotionMeasure(
         'Range of motion',
-        values: <MeasuredValue>[
-          (label: null, value: "${percent.round()}% of the guide's"),
-        ],
+        // Words lead, because a camera does not measure to a percent. The exact
+        // value is among the other measurements.
+        values: <MeasuredValue>[if (_wording == null) _exactRange(percent)],
         text: <String>[
           if (_wording != null)
             rangeSentence(
@@ -157,6 +157,11 @@ class ReportFindings {
 
   /// Everything else that was measured.
   late final List<MotionMeasure> others = <MotionMeasure>[
+    if (_all['range_percent'] case final num percent when _wording != null)
+      MotionMeasure(
+        'Range of motion',
+        values: <MeasuredValue>[_exactRange(percent)],
+      ),
     for (final ReportFocus focus in report.otherSuggestions)
       if (focus.code != 'return_pace')
         _measure(
@@ -190,6 +195,9 @@ class ReportFindings {
           !noticed.any((MotionMeasure m) => m.title == section.title))
         _measure(section.title, section.text, section.evidence),
   ].where((MotionMeasure measure) => !measure.isEmpty).toList();
+
+  static MeasuredValue _exactRange(num percent) =>
+      (label: null, value: "${percent.round()}% of the guide's");
 
   MotionMeasure _measure(
     String title,

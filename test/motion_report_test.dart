@@ -310,7 +310,12 @@ void main() {
       final int range = report.focusPoints.first.evidence['range_percent']!
           .round();
       expect(range, lessThan(90));
-      expect(find.text("$range% of the guide's"), findsOneWidget);
+      // The percentage is among the details, because a camera is not that exact.
+      expect(find.text("$range% of the guide's"), findsNothing);
+      expect(
+        find.text('The guide is a video demonstration of this exercise.'),
+        findsOneWidget,
+      );
       expect(
         find.text(rangeSentence(_armRaise, percent: range, repetitions: 4)),
         findsOneWidget,
@@ -1158,9 +1163,9 @@ void main() {
           history.entries.single.report!.repetitions;
       expect(compared.first.index, 2);
       // The words under the picture and the button name the same repetition.
-      final Finder picture = find.textContaining('at the peak of the movement');
+      final Finder picture = find.textContaining('at its farthest point');
       final int number = int.parse(
-        tester.widget<Text>(picture).data!.split(' ')[1],
+        tester.widget<Text>(picture).data!.split(' ')[3],
       );
       await tester.tap(find.text('Watch repetition $number'));
       await settle(tester);

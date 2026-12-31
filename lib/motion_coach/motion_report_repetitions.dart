@@ -93,7 +93,9 @@ class MotionReportRepetitions extends StatelessWidget {
             Expanded(
               child: Text(
                 'Each bar shows how far you moved from your starting position '
-                "in one repetition. The dashed line shows the guide's range.",
+                "in one repetition. The dashed line shows the guide's range.\n\n"
+                'The frame around the camera picture fills up at your own '
+                'comfortable range, so it can be full when a bar is short.',
                 style: text.bodyMedium,
               ),
             ),

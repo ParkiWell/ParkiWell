@@ -152,7 +152,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
         ),
         const SizedBox(height: AppSpace.s2),
         Text(
-          'Repetition ${rep.index} at the peak of the movement. The arrows '
+          'This is repetition ${rep.index} at its farthest point. The arrows '
           "point to the guide's position.",
           style: Theme.of(context).textTheme.bodyMedium,
         ),
@@ -199,14 +199,16 @@ class _MotionReportPageState extends State<MotionReportPage> {
                   if (change != null && _findings.main.isNotEmpty)
                     const SizedBox(height: AppSpace.s6),
                   MotionMeasures(_findings.main),
-                  if (report.provenance != ReferenceProvenance.measuredFootage)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpace.s4),
-                      child: Text(
-                        'The guide for this exercise is an estimate.',
-                        style: text.bodyMedium,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s4),
+                    child: Text(
+                      report.provenance == ReferenceProvenance.measuredFootage
+                          ? 'The guide is a video demonstration of this '
+                                'exercise.'
+                          : 'The guide for this exercise is an estimate.',
+                      style: text.bodyMedium,
                     ),
+                  ),
                 ],
               ),
             if (noticed.isNotEmpty)
