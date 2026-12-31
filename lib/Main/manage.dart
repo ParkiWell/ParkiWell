@@ -167,7 +167,7 @@ class _ManageScreenState extends State<ManageScreen>
               const FloatingTabsInset(),
               SliverPadding(
                 padding: pagePadding(context).copyWith(top: 0),
-                sliver: SliverToBoxAdapter(
+                sliver: WholePageSliver(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: view == TabView.symptoms
