@@ -68,6 +68,12 @@ void main() {
       ),
     );
     expect(find.text("Your earlier records can't be opened here"), findsOne);
+    expect(
+      find.text(
+        "They're encrypted, and only your previous device can open them.",
+      ),
+      findsOne,
+    );
     expect(find.text('Restore from a backup file'), findsOne);
 
     await tester.tap(find.text('Dismiss'));

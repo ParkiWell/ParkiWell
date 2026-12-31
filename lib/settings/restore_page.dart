@@ -282,7 +282,7 @@ String countedRecords(RecordKind kind, int count) => switch (kind) {
     if (count.leftOut > 0) '${count.leftOut} turned off below',
   ];
   return (
-    added: count.added == 0 ? 'None new' : '${count.added} new',
+    added: '${count.added} new',
     others: [
       if (count.alreadyHere > 0) '${count.alreadyHere} already on this device',
       if (leftOut.isNotEmpty) 'Left out: ${leftOut.join(', ')}',
@@ -494,10 +494,9 @@ class _Contents extends StatelessWidget {
                 preview.isComparedWithAccount
                     ? 'The added records will also be backed up to your '
                           'account.'
-                    : "Your account couldn't be checked. If it has a newer "
-                          'version of a record, or if you deleted the record '
-                          'there, the next backup applies that change to this '
-                          'device.',
+                    : "ParkiWell couldn't check your account. If a record was "
+                          'changed or deleted there, the next backup will make '
+                          'the same change on this device.',
             ],
           ),
         ],

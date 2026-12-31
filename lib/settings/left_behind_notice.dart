@@ -36,14 +36,14 @@ class LeftBehindNotice extends StatelessWidget {
             lines: [
               switch (leftBehind) {
                 LeftBehind.records =>
-                  "They're encrypted with a key that exists only on your "
-                      'earlier device.',
+                  "They're encrypted, and only your previous device can open "
+                      'them.',
                 LeftBehind.changes =>
                   'Your records will return when you sign in to your account. '
-                      "Changes that weren't backed up are encrypted with a key "
-                      'that exists only on your earlier device.',
+                      "Changes that weren't backed up are encrypted, and only "
+                      'your previous device can open them.',
               },
-              'If you still have your earlier device, export a backup file '
+              'If you still have your previous device, export a backup file '
                   'there and restore it here.',
             ],
             actions: [

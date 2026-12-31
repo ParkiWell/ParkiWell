@@ -75,6 +75,10 @@ Future<void> confirmSignOut(
 
   final hasCustomSymptoms = CustomSymptomStore.shared.names.isNotEmpty;
   final lost = [
+    if (isGone)
+      'All records on this device'
+    else if (unsaved > 0)
+      "${counted(unsaved, 'change')} that ${one ? "isn't" : "aren't"} backed up",
     if (hasUnsavedResults)
       "Motion Coach results that aren't in your account, because their backup "
           'is off'
@@ -89,6 +93,7 @@ Future<void> confirmSignOut(
     if (hasCustomSymptoms) "Custom symptoms you haven't used in an entry",
   ];
   final restorable = [
+    if (isGone) 'records',
     if (losesResults) 'Motion Coach results',
     'weekly goals',
     if (hasCustomSymptoms) 'custom symptoms',
@@ -185,11 +190,11 @@ Future<void> confirmLeaveAccount(BuildContext context) async {
     message:
         'Your records will stay on this device, and nothing more will be '
         'backed up online.\n\n'
-        "This doesn't delete an account that still exists. Its online records "
-        'and community posts will stay there, and you can delete them after '
-        'you sign in again.\n\n'
-        'If you sign in to an account later, the records on this device will '
-        'be added to it.',
+        "If your account still exists, this won't delete it. Its online "
+        'records and community posts will stay there until you sign in again '
+        'and delete them.\n\n'
+        'If you sign in later, the records on this device will be added to '
+        'that account.',
     primary: const DialogChoice('Continue without an account', true),
   );
   if (confirmed == true) await leaveAccount(messenger);
