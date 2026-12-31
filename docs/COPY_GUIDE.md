@@ -213,7 +213,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 
 | Term | Meaning | Not |
 |---|---|---|
-| log (a symptom, a session) | What a person does to add something to a history | record, complete |
+| log (a symptom, an activity) | What a person does to add something to a history | record, complete |
 | record (a dose), recorded dose | An answer about a dose: taken or skipped | log |
 | symptom entry | One symptom at one time | record, symptom record |
 | dose, scheduled dose, unscheduled dose | One occurrence of a medication | additional dose, extra dose |
@@ -223,7 +223,7 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | Stop tracking, Resume tracking | End and restart a schedule in the app | Stop, start again |
 | Inactive medications | Medications that are not tracked | Stopped medications |
 | Remove dose record | Take back an answer | Clear |
-| your focus, focus areas | The choice of setup and of the row in Profile | health priorities, first choice |
+| your focus | The choice of setup and of the row in Profile. The legal texts say "focus areas" | health priorities, first choice, focus areas |
 | exercise | One guided movement | movement, activity |
 | repetition, "rep" in tight places | One full movement and back | count, movement |
 | routine | Several exercises with rests | plan |
