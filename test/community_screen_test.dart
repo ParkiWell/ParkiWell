@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/community.dart';
+import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/community/community_feed_controller.dart';
 import 'package:parkiwell/community/community_feed_view.dart';
 import 'package:parkiwell/community/community_models.dart';
@@ -14,6 +15,7 @@ import 'package:parkiwell/services/content_filter.dart';
 import 'package:parkiwell/settings/community_privacy_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_feedback.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -910,6 +912,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(support(), findsNothing);
       expect(find.text('Post published'), findsOneWidget);
+    });
+
+    testWidgets('outlasts other messages, and the newest one follows', (
+      tester,
+    ) async {
+      await pumpCommunity(tester);
+      await post(tester);
+      final messenger = tester.state<ScaffoldMessengerState>(
+        find.byType(ScaffoldMessenger).first,
+      );
+      showAppMessageOn(messenger, 'Report sent');
+      showAppMessageOn(messenger, 'Levodopa marked as taken', onUndo: () {});
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(support().hitTestable(), findsOneWidget);
+      expect(find.text('Levodopa marked as taken'), findsNothing);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(support(), findsNothing);
+      expect(find.text('Report sent'), findsNothing);
+      expect(find.text('Levodopa marked as taken'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+
+      // An ordinary message still makes room for the next one.
+      showAppMessageOn(messenger, 'Report sent');
+      await tester.pumpAndSettle();
+      showAppMessageOn(messenger, 'Comment deleted');
+      await tester.pumpAndSettle();
+      expect(find.text('Report sent'), findsNothing);
+      expect(find.text('Comment deleted'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('stays when the symptom form opens', (tester) async {
+      await pumpCommunity(tester);
+      await post(tester);
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(builder: (_) => const EditLogScreen()),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EditLogScreen), findsOneWidget);
+      expect(support().hitTestable(), findsOneWidget);
     });
 
     testWidgets('is there once when a post is sent again', (tester) async {

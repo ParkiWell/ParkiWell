@@ -1604,5 +1604,30 @@ void main() {
         at(0, 30, 22),
       );
     });
+
+    test('of midnight can be taken on the evening before', () {
+      final midnight = at(0, 0, 22);
+      DateTime taken(int hour, int minute) => takenMoment(
+        midnight,
+        TimeOfDay(hour: hour, minute: minute),
+        slot: midnight,
+      );
+      expect(taken(23, 50), at(23, 50, 21));
+      expect(taken(0, 0), midnight);
+      expect(taken(0, 40), at(0, 40, 22));
+      expect(taken(9, 0), at(9, 0, 22));
+      expect(taken(13, 0), at(13, 0, 22));
+    });
+
+    test('of the morning stays on its day when it was taken at night', () {
+      expect(
+        takenMoment(
+          at(0, 0, 22),
+          const TimeOfDay(hour: 21, minute: 0),
+          slot: at(8, 0, 22),
+        ),
+        at(21, 0, 22),
+      );
+    });
   });
 }

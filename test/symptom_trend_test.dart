@@ -218,6 +218,7 @@ void main() {
       // The same count twice would tell nothing.
       expect(result.facts.join(), isNot(contains('before')));
       for (final range in TrendRange.values) {
+        if (range == TrendRange.year) continue;
         final start = range.startAt(now);
         final days = DateTime(2026, 12, 24).difference(start).inHours / 24;
         expect(
@@ -225,6 +226,32 @@ void main() {
           closeTo(days, 0.1),
         );
       }
+    });
+
+    test('twelve whole months stand before the last twelve', () {
+      // On the first of a month, the last 12 months have only 335 days.
+      for (final now in [DateTime(2026, 12, 1, 12), DateTime(2026, 12, 31)]) {
+        expect(TrendRange.year.startAt(now), DateTime(2026));
+        expect(TrendRange.year.previousStartAt(now), DateTime(2025));
+        final result = SymptomTrend.build(
+          entries([
+            ['09:00, 20 November 2026', 'Tremor', 'Mild'],
+            for (final day in [5, 6, 7])
+              ['09:00, $day January 2025', 'Tremor', 'Severe'],
+            ['09:00, 31 December 2024', 'Tremor', 'Mild'],
+          ]),
+          TrendRange.year,
+          now,
+        );
+        expect(
+          result.symptomFacts.last,
+          'In the 12 months before that: 3 entries, most often severe',
+        );
+      }
+      expect(
+        TrendRange.year.previousStartAt(DateTime(2027, 3, 31)),
+        DateTime(2025, 4),
+      );
     });
 
     test('a symptom that was asked for stays when it has no entries', () {
@@ -313,7 +340,8 @@ void main() {
         ).symptomFacts,
         containsAllInOrder([
           'Most often rated mild',
-          'In the 30 days before that: 7 entries, most often severe',
+          // Nothing else says that most of these have no rating.
+          'In the 30 days before that: 7 entries, 3 rated, most often severe',
         ]),
       );
     });

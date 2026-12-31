@@ -10,7 +10,11 @@ import '../utils/words.dart';
 
 /// Every dose of one day, in time order.
 class MedicationDay {
+  /// Shortly after midnight, they include the late ones of the evening before.
   final List<PlannedDose> doses;
+
+  /// Midnight of the day. Null when all [doses] are of one day.
+  final DateTime? date;
 
   /// Monday to Sunday of this week, with all medications.
   final List<DoseDay> week;
@@ -23,6 +27,7 @@ class MedicationDay {
 
   const MedicationDay(
     this.doses, {
+    this.date,
     this.week = const [],
     this.unlisted = const {},
     this.anytime = const {},
@@ -42,14 +47,22 @@ class MedicationDay {
     );
     return MedicationDay(
       [for (final item in plan.timelineAt(now)) ?item.dose],
+      date: plan.day,
       week: plan.doseWeek,
       unlisted: plan.unlisted,
       anytime: plan.anytime,
     );
   }
 
-  int get takenCount => doses.where((dose) => dose.isTaken).length;
-  int get skippedCount => doses.where((dose) => dose.isSkipped).length;
+  /// The [doses] without the ones of the evening before.
+  Iterable<PlannedDose> get _own =>
+      date == null ? doses : doses.where((dose) => dose.day == date);
+
+  int get takenCount => _own.where((dose) => dose.isTaken).length;
+  int get skippedCount => _own.where((dose) => dose.isSkipped).length;
+
+  /// How many of the listed [doses] have a record.
+  int get recordedCount => doses.where((dose) => !dose.isOpen).length;
 
   /// The doses that need a record at [now].
   List<PlannedDose> waitingAt(DateTime now) => [
@@ -61,8 +74,9 @@ class MedicationDay {
   bool get isRecorded =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
 
-  /// Whether every scheduled dose has a record. See [hasScheduledDose].
-  bool get isComplete => isRecorded && hasScheduledDose(doses, anytime);
+  /// Whether the day has a scheduled dose and every listed one has a record. See
+  /// [hasScheduledDose].
+  bool get isComplete => isRecorded && hasScheduledDose(_own, anytime);
 
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();

@@ -143,7 +143,7 @@ class DoseHero extends StatelessWidget {
           : 'No doses scheduled today',
       lines: [
         if (later != null && showName) doseNames(later.doses),
-        if (isComplete && day.doses.isNotEmpty)
+        if (isComplete && day.takenCount + day.skippedCount > 0)
           doseCounts(taken: day.takenCount, skipped: day.skippedCount),
         if (later == null && following != null)
           laterDoseLabel(context, following, DateTime.now()),

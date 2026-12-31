@@ -140,6 +140,9 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
 
   /// Runs the [work] of [action], which returns what to say after it. Says
   /// [failure] when it fails. Another tap before the end does nothing.
+  ///
+  /// The file can take a while. The [work] opens no dialog after the person has
+  /// left this page, who may have signed out.
   Future<void> _run(
     _Action action,
     Future<String?> Function() work, {
@@ -190,7 +193,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
   Future<void> _sharePdf(BuildContext button) => _run(_Action.share, () async {
     final origin = _placeOf(button);
     final pdf = await _making;
-    if (pdf == null) return null;
+    if (pdf == null || !mounted) return null;
     await _pdfFile(pdf).share(subject: summaryFilePrefix, origin: origin);
     // A closed share sheet does not tell whether anything was sent.
     return null;
@@ -200,7 +203,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     _Action.save,
     () async {
       final pdf = await _making;
-      if (pdf == null) return null;
+      if (pdf == null || !mounted) return null;
       return await _pdfFile(pdf).save() ? 'Summary saved.' : null;
     },
     failure:
@@ -212,7 +215,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
     () async {
       final origin = _placeOf(row);
       final pdf = await _making;
-      if (pdf == null) return null;
+      if (pdf == null || !mounted) return null;
       await _pdfFile(pdf).print(pages: pdf.pages, origin: origin);
       return null;
     },
@@ -236,6 +239,7 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       _Action.csv,
       () async {
         final text = await compute(buildSummaryCsv, widget.summary);
+        if (!mounted) return null;
         final file = ExportedFile(
           name: _fileName('csv'),
           mimeType: 'text/csv',

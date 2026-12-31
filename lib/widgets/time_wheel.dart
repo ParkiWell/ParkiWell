@@ -24,6 +24,9 @@ DateTime roundedTime(DateTime time) => DateTime(
 /// Sets a time of day: a wheel in steps of five minutes, two buttons for AM and
 /// PM, and under them buttons for a hand that cannot turn a wheel with precision.
 ///
+/// The hours of the wheel go around the whole day, so AM becomes PM between 11 and
+/// 12, and PM becomes AM, as in the time picker of an iPhone.
+///
 /// With large text the wheel makes way for the time in large type, because it
 /// would catch the drags that scroll the page.
 class TimeWheel extends StatefulWidget {
@@ -45,11 +48,16 @@ class _TimeWheelState extends State<TimeWheel> {
   late TimeOfDay _start = widget.value;
   int _wheels = 0;
 
+  /// Hours between the row of the wheel and its time. AM and PM change the time
+  /// by half a day and leave the wheel where it is.
+  int _shift = 0;
+
   @override
   void didUpdateWidget(TimeWheel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value == _shown) return;
     _shown = _start = widget.value;
+    _shift = 0;
     _wheels += 1;
   }
 
@@ -58,12 +66,11 @@ class _TimeWheelState extends State<TimeWheel> {
     widget.onChanged(time);
   }
 
-  /// The hour of the wheel stays the same, so the wheel does not move.
   void _setHalf(DayPeriod half) {
     if (widget.value.period == half) return;
     HapticUtils.selectionClick();
-    final hour = widget.value.hour % 12 + (half == DayPeriod.pm ? 12 : 0);
-    _turnTo(widget.value.replacing(hour: hour));
+    _shift = (_shift + 12) % 24;
+    _turnTo(widget.value.replacing(hour: (widget.value.hour + 12) % 24));
   }
 
   /// Moves by an hour, or to the next full step of minutes.
@@ -156,10 +163,17 @@ class _TimeWheelState extends State<TimeWheel> {
   Widget _wheel(BuildContext context) {
     final words = CupertinoLocalizations.of(context);
     final is24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
-    final hours = is24Hour ? 24 : 12;
     // A saved time between two steps stays as it is until it is changed.
     final step = _start.minute % kMinuteStep == 0 ? kMinuteStep : 1;
     String two(int number) => number.toString().padLeft(2, '0');
+    (String, String?) hourRow(int hour) {
+      final shown = is24Hour ? hour : (hour + 11) % 12 + 1;
+      return (
+        is24Hour ? two(shown) : '$shown',
+        words.datePickerHourSemanticsLabel(shown),
+      );
+    }
+
     return SizedBox(
       // Three rows on the smallest phone, where the button below has to stay
       // near.
@@ -183,26 +197,13 @@ class _TimeWheelState extends State<TimeWheel> {
             children: [
               Expanded(
                 child: _WheelColumn(
-                  start: _start.hour % hours,
+                  start: _start.hour,
                   isFirst: true,
-                  onSelected: (hour) => _turnTo(
-                    _shown.replacing(
-                      hour: is24Hour
-                          ? hour
-                          : hour + (_shown.period == DayPeriod.pm ? 12 : 0),
-                    ),
-                  ),
+                  onSelected: (index) =>
+                      _turnTo(_shown.replacing(hour: (index + _shift) % 24)),
                   rows: [
-                    for (var hour = 0; hour < hours; hour++)
-                      if (is24Hour)
-                        (two(hour), words.datePickerHourSemanticsLabel(hour))
-                      else
-                        (
-                          '${hour == 0 ? 12 : hour}',
-                          words.datePickerHourSemanticsLabel(
-                            hour == 0 ? 12 : hour,
-                          ),
-                        ),
+                    for (var index = 0; index < 24; index++)
+                      hourRow((index + _shift) % 24),
                   ],
                 ),
               ),

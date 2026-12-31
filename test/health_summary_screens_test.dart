@@ -202,6 +202,9 @@ void main() {
       await expectDetail('1 medication, with strength and schedule');
       singleton.schedule.single.first = 'Sinemet';
       await expectDetail('1 medication, with schedule');
+      // The list has both, although neither stands beside the name.
+      singleton.schedule.single[1] = '25-100 mg or 50-200 mg';
+      await expectDetail('1 medication, with strength and schedule');
       singleton.schedule.clear();
       singleton.scheduleIDs.clear();
       await expectDetail('None in this period');
@@ -717,6 +720,72 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle(const Duration(seconds: 13));
     });
+
+    for (final signsOut in [false, true]) {
+      for (final action in [
+        'Save PDF',
+        'Share',
+        'Print',
+        'Export for a spreadsheet (CSV)',
+      ]) {
+        testWidgets('$action opens no dialog after '
+            '${signsOut ? 'signing out' : 'leaving the page'}', (tester) async {
+          final made = Completer<SummaryPdf>();
+          await pumpOnPhone(
+            tester,
+            const Scaffold(),
+            size: const Size(402, 2000),
+          );
+          final navigator = tester.state<NavigatorState>(
+            find.byType(Navigator).first,
+          );
+          unawaited(
+            navigator.push(
+              MaterialPageRoute<void>(
+                builder: (_) => SummaryPreviewScreen(
+                  summary: sample(),
+                  create:
+                      (
+                        summary, {
+                        required blocks,
+                        required paper,
+                        required fonts,
+                      }) => made.future,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(action));
+          await tester.pump(const Duration(milliseconds: 300));
+          if (find.text('Save CSV').evaluate().isNotEmpty) {
+            await tester.pump(const Duration(milliseconds: 300));
+            await tester.tap(find.text('Save CSV'));
+            await tester.pump();
+          }
+          if (signsOut) {
+            singleton.name = '[Name]';
+            // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+            singleton.notifyListeners();
+          } else {
+            navigator.popUntil((route) => route.isFirst);
+          }
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byType(SummaryPreviewScreen), findsNothing);
+
+          made.complete((bytes: Uint8List.fromList([1]), pages: 1));
+          for (var i = 0; i < 20; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump();
+          }
+          expect(channels.calls, isEmpty);
+          expect(channels.filesLeft, isEmpty);
+        });
+      }
+    }
 
     testWidgets('it closes when the records of the person are gone', (
       tester,

@@ -261,34 +261,85 @@ class MedicationDoses {
   bool get isAsNeeded => doses.every((dose) => dose.plan == DosePlan.asNeeded);
 }
 
-/// "25-100 mg", "ER 50-200 mg", "25 mg/100 mg", or "10 mg/24 h". Also "25/100"
-/// alone, which is a common way to write a medication with two ingredients. "1/2"
-/// alone is a part of a tablet.
-final RegExp _strength = () {
+const String _release = 'ER|CR|XR|SR|IR|LA|XL';
+
+/// "25-100 mg", "ER 50-200 mg", "25 mg/100 mg", or "10 mg/24 h".
+final RegExp _amount = () {
   const unit = 'mg|mcg|[\u00B5\u03BC]g|g|IU|units?|%';
   return RegExp(
-    r'(?:(?:ER|CR|XR|SR|IR|LA|XL)\s+)?'
-    '(?:'
+    '(?:(?:$_release)\\s+)?'
     '\\d[\\d.,/-]*\\s?(?:$unit)'
-    '(?:\\s?[/+-]\\s?(?:\\d[\\d.,]*\\s?)?(?:$unit|ml|hours?|hr|h|day))*'
-    r'|\d{2,}(?:\.\d+)?(?:[/-]\d{2,}(?:\.\d+)?)+'
-    // "50 mg or 100 mg" is no single strength.
-    r')(?![a-z\d])(?!\s(?:to|or|and)\s\d)',
+    '(?:\\s?[/+-]\\s?(?:\\d[\\d.,]*\\s?)?(?:$unit|ml|hours?|hr|h|day))*',
     caseSensitive: false,
   );
 }();
 
+/// The "ER" of "50-200 mg ER".
+final RegExp _releaseAfter = RegExp('\\s(?:$_release)\\b');
+
+/// "25/100", a common way to write a medication with two ingredients. Other
+/// numbers without a unit can be anything, such as minutes or tablets.
+final RegExp _pair = RegExp(r'[1-9]\d{1,2}(?:\.\d+)?(?:[/-][1-9]\d{1,2})+');
+final RegExp _end = RegExp(r'\s*(?:[,;(\n]|$)');
+
+/// What follows an amount that is only a part of what the person means, such as
+/// "/kg" or " or 50-200".
+final RegExp _goesOn = RegExp(
+  r'[a-z\d]|\s*[/+]|\s*-\s*\d|\s(?:to|or|and)\s\d',
+  caseSensitive: false,
+);
+
+/// Whether the first two numbers of [text] can be a range, as in "5-10 mg". The
+/// amounts of two ingredients are further apart, as in "25-100 mg".
+bool _isRange(String text) {
+  final numbers = [
+    for (final number in RegExp(r'\d[\d.,]*').allMatches(text))
+      double.tryParse(
+            number[0]!
+                .replaceAll(RegExp(r',(?=\d{3})'), '')
+                .replaceAll(',', '.'),
+          ) ??
+          double.nan,
+  ];
+  if (numbers.length < 2) return false;
+  final [first, second, ...] = numbers;
+  // A number that cannot be read is a range as well.
+  return !(first >= second * 4 || second >= first * 4);
+}
+
 /// The strength at the start of [details], as the person typed it. Null when they
-/// start with something else. A strength further on can be part of an
-/// instruction, such as "no more than 4000 mg a day".
-String? strengthOf(String details) =>
-    _strength.matchAsPrefix(details.trimLeft())?.group(0);
+/// start with something else, and in every case of doubt, because a doctor reads
+/// the strength beside the name. One further on can be part of an instruction,
+/// such as "no more than 4000 mg a day".
+String? strengthOf(String details) {
+  final text = details.trimLeft();
+  final amount = _amount.matchAsPrefix(text);
+  if (amount == null) {
+    final pair = _pair.matchAsPrefix(text);
+    return pair == null ||
+            _end.matchAsPrefix(text, pair.end) == null ||
+            _isRange(pair[0]!)
+        ? null
+        : pair[0];
+  }
+  final end = _releaseAfter.matchAsPrefix(text, amount.end)?.end ?? amount.end;
+  final isDoubtful =
+      _goesOn.matchAsPrefix(text, end) != null ||
+      // The dose of another time of the day, for example.
+      _amount.hasMatch(text.substring(end)) ||
+      // "25 mg/50 mg" has two ingredients all the same.
+      (!amount[0]!.contains('/') && _isRange(amount[0]!));
+  return isDoubtful ? null : text.substring(0, end);
+}
 
 typedef ScheduleLine = ({String name, String details, List<String> schedules});
 
-/// Whether the name or the details of [line] have a strength.
+/// Whether the name or the details of [line] tell a strength, also one that
+/// [strengthOf] leaves out.
 bool hasStrength(ScheduleLine line) =>
-    _strength.hasMatch(line.name) || strengthOf(line.details) != null;
+    _amount.hasMatch('${line.name}\n${line.details}') ||
+    _pair.hasMatch(line.name) ||
+    strengthOf(line.details) != null;
 
 typedef SummarySession = ({DateTime at, String title, String kind});
 
