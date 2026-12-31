@@ -49,7 +49,10 @@ void main() {
 
   _PoseReplay load(String exerciseId, String source) {
     final variants = exercises[exerciseId]! as Map<String, Object?>;
-    return _PoseReplay(variants[source]! as Map<String, Object?>);
+    return _PoseReplay(
+      variants[source]! as Map<String, Object?>,
+      standsUp: exerciseId == 'sit_to_stand',
+    );
   }
 
   for (final MapEntry<String, int> exercise in _originalExercises.entries) {
@@ -336,9 +339,6 @@ void _verifyEvidence(MotionSessionStep step, int expectedRepetitions) {
   }
 }
 
-/// Captures contain world landmarks and source visibility. The archived pose
-/// format has no image channel, so project those landmarks into a portrait
-/// viewport to exercise the app's framing and confidence path as well.
 Map<String, Object?> _fixture(String name) =>
     jsonDecode(
           utf8.decode(
@@ -347,6 +347,12 @@ Map<String, Object?> _fixture(String name) =>
         )
         as Map<String, Object?>;
 
+/// Frames of the camera from recorded world landmarks.
+///
+/// The recordings hold no positions in the picture, so this projects the world
+/// landmarks into a portrait picture. World landmarks are centered on the hips.
+/// In a picture, the feet of a person who stands up stay in their place, and
+/// the shoulders of everyone else do.
 class _PoseReplay {
   /// Four repetitions of one of the later exercises, whose fixture has one
   /// repetition for each side.
@@ -376,8 +382,12 @@ class _PoseReplay {
     });
   }
 
-  _PoseReplay(Map<String, Object?> json)
-    : frames = (json['frames']! as List<Object?>).cast<List<Object?>>() {
+  _PoseReplay(Map<String, Object?> json, {bool standsUp = false})
+    : frames = (json['frames']! as List<Object?>).cast<List<Object?>>(),
+      _fixed = <int>[
+        for (final String side in <String>['left', 'right'])
+          landmarkIndex['${side}_${standsUp ? 'ankle' : 'shoulder'}']!,
+      ] {
     double left = double.infinity;
     double right = double.negativeInfinity;
     double top = double.infinity;
@@ -388,7 +398,7 @@ class _PoseReplay {
       for (int offset = 0; offset < points.length; offset += 4) {
         if (points[offset + 3] < 600) continue;
         final double x = points[offset] / 10000;
-        final double y = points[offset + 1] / 10000;
+        final double y = points[offset + 1] / 10000 - _fixedY(points);
         left = math.min(left, x);
         right = math.max(right, x);
         top = math.min(top, y);
@@ -401,11 +411,17 @@ class _PoseReplay {
   }
 
   final List<List<Object?>> frames;
+
+  /// The landmarks whose height in the picture does not change.
+  final List<int> _fixed;
   late final double _centerX;
   late final double _centerY;
   late final double _scaleY;
 
   int timestampAt(int index) => frames[index][0]! as int;
+
+  double _fixedY(List<int> points) =>
+      (points[4 * _fixed[0] + 1] + points[4 * _fixed[1] + 1]) / 20000;
 
   MotionPoseSample sample(
     int index, {
@@ -433,7 +449,7 @@ class _PoseReplay {
         normalized.add(
           _point(
             clipped ? 1.15 : 0.5 + (x - _centerX) * _scaleY * 4 / 3,
-            0.5 + (y - _centerY) * _scaleY,
+            0.5 + (y - _fixedY(points) - _centerY) * _scaleY,
             0,
             confidence,
           ),
