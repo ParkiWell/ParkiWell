@@ -106,6 +106,9 @@ final class LiveExerciseCoach {
     usualRomDeg: config.usualRomDeg,
   );
   final List<LiveExerciseRepetition> _completed = <LiveExerciseRepetition>[];
+
+  /// Range of the main angle in every measured repetition.
+  final List<double> _excursionsDeg = <double>[];
   int? _lastTimestampMs;
   int _totalFrames = 0;
   int _clearFrames = 0;
@@ -223,19 +226,20 @@ final class LiveExerciseCoach {
       isMovingOn: _counter.isMoving,
     );
     _completed.add(repetition);
-    if (repetition.isMeasured) _learnComfortableRange();
+    if (repetition.isMeasured) _learnComfortableRange(movement.excursionDeg);
     return LiveExerciseDecision(repetition: repetition, cue: cue);
   }
 
   /// The first two repetitions set the comfortable range. It grows when the
   /// person goes farther several times, and a tired repetition does not lower
   /// it.
-  void _learnComfortableRange() {
-    final List<double> ranges = <double>[
-      for (final LiveExerciseRepetition repetition in _completed)
-        if (repetition.isMeasured) repetition.romDeg,
-    ];
-    final List<double> latest = ranges.sublist(math.max(0, ranges.length - 3));
+  ///
+  /// The ring follows the main angle, so the range is taken from it too. With
+  /// one arm, it covers half of what that arm did.
+  void _learnComfortableRange(double excursionDeg) {
+    _excursionsDeg.add(excursionDeg);
+    final List<double> latest =
+        _excursionsDeg.sublist(math.max(0, _excursionsDeg.length - 3));
     _comfortableDeg = latest.length < 3
         ? median(latest)
         : math.max(_comfortableDeg, median(latest));

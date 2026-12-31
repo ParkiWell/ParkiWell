@@ -166,6 +166,76 @@ void main() {
     expect(right / left, closeTo(52 / 80, 0.02));
   });
 
+  test('a repetition with one arm has the range of that arm', () {
+    for (final ArmRep rep in const <ArmRep>[
+      ArmRep(right: 0),
+      ArmRep(left: 3),
+    ]) {
+      final MovementComparison comparison = _compare(
+        armRaises(List<ArmRep>.filled(3, rep)),
+        armRaise,
+      );
+      expect(comparison.repetitions, hasLength(3));
+      expect(comparison.rangeRatio, closeTo(1, 0.05));
+      expect(comparison.reachesReferenceTop, isTrue);
+    }
+  });
+
+  test('footage counts when one arm rests', () {
+    // The arm keeps the direction from the shoulder that it has at rest.
+    List<PoseFrame> resting(List<PoseFrame> frames, String side) {
+      final int shoulder = landmarkIndex['${side}_shoulder']!;
+      final Set<int> arm = <int>{
+        for (final String part in const <String>['elbow', 'wrist'])
+          landmarkIndex['${side}_$part']!,
+      };
+      Vector3 at(PoseFrame frame, int point) =>
+          frame.landmarks![point].position!;
+      final int wrist = landmarkIndex['${side}_wrist']!;
+      final PoseFrame rest = frames
+          .where((PoseFrame frame) => frame.landmarks != null)
+          .reduce((PoseFrame a, PoseFrame b) =>
+              (at(a, wrist) - at(a, shoulder)).y >
+                      (at(b, wrist) - at(b, shoulder)).y
+                  ? a
+                  : b);
+      return <PoseFrame>[
+        for (final PoseFrame frame in frames)
+          frame.landmarks == null
+              ? frame
+              : PoseFrame(
+                  timestampMs: frame.timestampMs,
+                  landmarks: <PoseLandmark>[
+                    for (final (int point, PoseLandmark mark)
+                        in frame.landmarks!.indexed)
+                      arm.contains(point)
+                          ? PoseLandmark(
+                              position: at(frame, shoulder) +
+                                  (at(rest, point) - at(rest, shoulder)),
+                              visibility: mark.visibility,
+                            )
+                          : mark,
+                  ],
+                ),
+      ];
+    }
+
+    const Map<String, int> repetitions = <String, int>{
+      armRaise: 4,
+      forwardReach: 4,
+      elbowBend: 7,
+    };
+    for (final MapEntry<String, int> entry in repetitions.entries) {
+      for (final String side in const <String>['left', 'right']) {
+        final MovementComparison comparison =
+            _compare(resting(footage(entry.key), side), entry.key);
+        expect(comparison.countedRepetitions, greaterThanOrEqualTo(entry.value),
+            reason: '${entry.key}, $side arm at rest');
+        expect(comparison.rangeRatio, greaterThan(0.85));
+      }
+    }
+  });
+
   test('sides are not compared when the person is turned away', () {
     final MovementComparison comparison =
         _compare(footage('sit_to_stand'), 'sit_to_stand');

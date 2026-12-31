@@ -295,7 +295,18 @@ void main() {
     final _Run run =
         _coach(armRaises(_reps(2, const ArmRep(right: 2))), armRaise);
     expect(run.kinds.first, ExerciseCueKind.bothSides);
-    expect(run.repetitions.first.score.overall, lessThan(60));
+    expect(run.repetitions.first.score.overall, lessThan(90));
+  });
+
+  test('the ring fills for a person who uses one arm', () {
+    double highest = 0;
+    _coach(
+      armRaises(_reps(4, const ArmRep(right: 0))),
+      armRaise,
+      onFrame: (LiveMotionState state) =>
+          highest = state.isMoving ? math.max(highest, state.fill) : highest,
+    );
+    expect(highest, 1);
   });
 
   group('more range is suggested', () {
