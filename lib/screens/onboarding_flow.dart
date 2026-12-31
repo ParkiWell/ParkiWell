@@ -339,7 +339,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 opacity: _leaving ? 0 : 1,
                 duration: const Duration(milliseconds: 240),
                 child: Padding(
-                  padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+                  // The account page moves above the keyboard by itself.
+                  padding: EdgeInsets.only(
+                    bottom: _stage == SetupStage.account
+                        ? 0
+                        : media.viewInsets.bottom,
+                  ),
                   child: _buildStageSwitcher(),
                 ),
               ),
@@ -402,16 +407,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           opacity: shown ? 1 : 0,
           duration: _still ? Duration.zero : const Duration(milliseconds: 360),
           child: LayoutBuilder(
-            builder: (context, box) => Logo3D(
-              size: box.maxWidth,
-              grow: _markDraws,
-              pulse: (
-                _stage,
-                _name,
-                _priorities.first,
-                _priorities.chosen.length,
-                _speechGoal,
-                _movementGoal,
+            // The logo is on most stages, and a screen reader names it once.
+            builder: (context, box) => ExcludeSemantics(
+              excluding: _stage != SetupStage.welcome,
+              child: Logo3D(
+                size: box.maxWidth,
+                grow: _markDraws,
+                pulse: (
+                  _stage,
+                  _name,
+                  _priorities.first,
+                  _priorities.chosen.length,
+                  _speechGoal,
+                  _movementGoal,
+                ),
               ),
             ),
           ),
