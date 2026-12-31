@@ -79,6 +79,19 @@ void main() {
       find.byWidgetPredicate((w) => w is ChoiceTile && w.label == symptom);
   List<String> rowOf(int index) => store.log[index].sublist(1);
 
+  testWidgets('the form says that a rating follows the choice', (tester) async {
+    final help = find.text('Choose one or more. You can rate each one next.');
+    await open(tester, const EditLogScreen());
+    expect(help, findsOneWidget);
+    final top = tester.getTopLeft(find.text('Tremor')).dy;
+
+    // The symptoms stay in place under a second tap.
+    await tester.tap(find.text('Tremor'));
+    await tester.pumpAndSettle();
+    expect(help, findsOneWidget);
+    expect(tester.getTopLeft(find.text('Tremor').first).dy, top);
+  });
+
   testWidgets('a shortcut needs a severity and one more tap', (tester) async {
     await open(tester, const EditLogScreen(initialSymptom: 'Tremor'));
     expect(
