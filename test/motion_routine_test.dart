@@ -1071,7 +1071,7 @@ void main() {
       await tester.pump();
       expect(drivers.single.disposeCalls, 1);
       expect(find.text('The camera turned off'), findsOneWidget);
-      await tester.tap(find.text('Open the camera'));
+      await tester.tap(find.text('Turn on the camera'));
       await tester.pump();
       await tester.pump();
       body.driver = drivers.last;

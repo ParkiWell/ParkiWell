@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#F7F8F5",
     "theme_color": "#173B48",
-    "description": "ParkiWell helps people manage Parkinson's care with tracking, schedules, recovery guidance, and community support.",
+    "description": "Medication and symptom tracking, real-time exercise feedback, and guided speech practice for people living with Parkinson's.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
