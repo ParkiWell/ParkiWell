@@ -83,7 +83,8 @@ term.
 | There are no records in this period. Try a different one. | No records found for these dates. Select a different date range. |
 | Use the standard order | Reset to default order |
 | This exercise is measured only when both sides move together. | Motion Coach can only measure this exercise when both sides move together. |
-| A day without a symptom entry may still have had symptoms. | Days without symptom entries do not necessarily indicate an absence of symptoms. |
+| A day without a symptom entry may still have had symptoms. | A day without a symptom entry does not necessarily mean there were no symptoms. |
+| Counted with your left arm. | This repetition was counted based on your left arm's movement. |
 
 Check the meaning first. "No repetitions detected" sounds more familiar than "No
 repetitions counted", but the camera may have seen repetitions that were too
@@ -337,6 +338,8 @@ medication or exercise name.
 
 - "1 repetition", "2 repetitions", "No doses recorded", "1 change hasn't been
   backed up".
+- Read each sentence together with the ones around it. "It was the same in every
+  repetition" needs a noun that "it" can refer to.
 - Say each fact once. A heading, its card, and the details under it must not
   repeat the same observation.
 - When there is not enough data, say so beside the result that it affects: "Only 2

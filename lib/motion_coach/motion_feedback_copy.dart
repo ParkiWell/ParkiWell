@@ -122,7 +122,7 @@ String leftOutReason(Map<String, num> evidence, {required int count}) {
       : has('recording_edge')
       ? 'The camera started or stopped during $rest.'
       : has('one_side_only')
-      ? 'Most of the movement in $rest was on one side.'
+      ? '$first ${one ? 'was' : 'were'} performed mostly on one side.'
       : has('too_quick')
       ? '$first ${one ? 'was' : 'were'} too fast to measure.'
       : has('too_slow')

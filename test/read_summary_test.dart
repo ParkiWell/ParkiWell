@@ -141,8 +141,8 @@ void main() {
           if (block is SummaryText) block.text,
       ].join(' '),
       contains(
-        'Days without symptom entries do not necessarily indicate an absence '
-        'of symptoms.',
+        'A day without a symptom entry does not necessarily mean there were no '
+        'symptoms.',
       ),
     );
   });

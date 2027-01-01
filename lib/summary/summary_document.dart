@@ -149,10 +149,10 @@ class _Words {
     yield SummaryFigures(rows);
     final gaps = [
       if (symptomDays != null && symptomDays < summary.period.days)
-        'Days without symptom entries do not necessarily indicate an absence '
-            'of symptoms.',
+        'A day without a symptom entry does not necessarily mean there were no '
+            'symptoms.',
       if ((unrecorded ?? 0) > 0)
-        'Doses without a record may still have been taken.',
+        'A dose without a record may still have been taken.',
     ];
     if (gaps.isNotEmpty) {
       yield SummaryText.note(gaps.join(' '));
@@ -241,9 +241,9 @@ class _Words {
     if (undated > 0) {
       yield SummaryText.note(
         undated == 1
-            ? '1 entry without a readable date is not included.'
-            : '${_number(undated)} entries without a readable date are not '
-                  'included.',
+            ? '1 entry was excluded because its date could not be read.'
+            : '${_number(undated)} entries were excluded because their dates '
+                  'could not be read.',
       );
     }
     if (countsByMonth(summary.period)) {
@@ -262,9 +262,9 @@ class _Words {
     yield SummaryText.note(
       [
         isRated
-            ? 'Each mark is one entry. Days without a mark have no entry for '
+            ? 'Each mark represents one entry. Days without a mark have no entry for '
                   'that symptom.'
-            : 'Each mark is one rated entry. Days without a mark have no '
+            : 'Each mark represents one rated entry. Days without a mark have no '
                   'rated entry for that symptom.',
         if (found.isPartial)
           'Charts show the $mostPlots most frequently logged symptoms.',
@@ -362,7 +362,7 @@ class _Words {
     for (final (applies, note) in [
       (
         true,
-        '"Not recorded" means that ParkiWell has no entry for a scheduled '
+        '"Not recorded" means that ParkiWell has no record for a scheduled '
             'dose. It does not mean that the dose was missed.',
       ),
       (
@@ -395,7 +395,7 @@ class _Words {
             ) ??
             false,
         'Medications without a recorded dose in this period are not '
-            'included.',
+            'included in these totals.',
       ),
     ]) {
       if (applies) yield SummaryText.note(note);
@@ -502,20 +502,20 @@ class _Words {
     yield const SummaryHeading('Range of motion by session', level: 3);
     yield SummaryText.note(
       [
-        'Each mark is one session. Sessions with fewer than 3 measured '
+        'Each mark represents one session. Sessions with fewer than 3 measured '
             'repetitions are not shown. Measurements can vary with the camera '
             'position and from day to day, so a difference does not necessarily '
             'reflect a change in ability.',
         if (found.isPartial)
-          'Charts show the $mostPlots most frequently measured exercises.',
+          'Charts show the $mostPlots exercises with the most recorded '
+              'results.',
       ].join(' '),
     );
     yield found.plots;
   }
 
   static const SummaryText _savedVideos = SummaryText.note(
-    'Results from saved videos are counted on the day the video was added to '
-    'ParkiWell.',
+    'Video analysis results are dated when the video was added to ParkiWell.',
   );
 
   /// The median of [ranges], such as "45°".
@@ -809,10 +809,7 @@ class _Words {
       );
     }
     if (items.any((item) => !item.isDateKnown)) {
-      yield const SummaryText.note(
-        'For a saved video, the date and time show when it was added to '
-        'ParkiWell.',
-      );
+      yield _savedVideos;
     }
   }
 
