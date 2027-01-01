@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/home.dart';
 import 'package:parkiwell/Main/recovery.dart';
 import 'package:parkiwell/motion_coach/motion_coach_home_screen.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_page.dart';
 import 'package:parkiwell/motion_coach/motion_routine_results_screen.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix;
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +25,11 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     singleton.recoverySessions.clear();
+    // Home has its cards once there is a record.
+    singleton.log.add(['08:10, 23 December 2026', 'Tremor', 'Mild']);
+    singleton.logIDs.add('l1');
+    addTearDown(singleton.log.clear);
+    addTearDown(singleton.logIDs.clear);
   });
 
   Future<void> showApp(
@@ -44,13 +52,14 @@ void main() {
     ),
   );
 
-  for (final (name, screen) in [
-    ('Home', const HomeScreen()),
-    ('Practice', const RecoveryScreen()),
+  for (final (name, screen, opens) in [
+    ('Home', const HomeScreen(), MotionCoachHomeScreen),
+    // The card on Practice names an exercise from the first visit on.
+    ('Practice', const RecoveryScreen(), MotionExercisePage),
   ]) {
     testWidgets('$name opens Motion Coach directly', (tester) async {
       await showApp(tester, screen);
-      // Motion Coach follows the day's primary content, so it can sit
+      // On Home, Motion Coach follows the day's primary content, so it can sit
       // below the fold.
       await tester.scrollUntilVisible(
         find.text('Motion Coach'),
@@ -58,11 +67,14 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      // The section tabs of Practice cover the start of the page.
+      await tester.ensureVisible(find.text('Motion Coach'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Motion Coach'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(MotionCoachHomeScreen), findsOneWidget);
+      expect(find.byType(opens), findsOneWidget);
     });
   }
 
@@ -95,9 +107,7 @@ void main() {
         textScale: 2,
         mode: ThemeMode.dark,
       );
-      // The suggested session comes first, then the ways to browse with Motion
-      // Coach, then the goals.
-      for (final text in ['Motion Coach', 'Log a completed session']) {
+      for (final text in ['Motion Coach', 'Log an activity']) {
         await tester.scrollUntilVisible(
           find.text(text),
           160,
@@ -143,14 +153,14 @@ void main() {
       {
         'id': record.id,
         'type': Singleton.recoveryTypePhysical,
-        'video_id': '${Singleton.motionSessionIdPrefix}seated_foundation',
+        'video_id': '${motionSessionIdPrefix}seated_foundation',
         'title': 'Motion coach: Seated foundation',
         'completed_at': completedAt.toIso8601String(),
       },
       {
         'id': 'unlinked-motion-row',
         'type': Singleton.recoveryTypePhysical,
-        'video_id': '${Singleton.motionSessionIdPrefix}full_body',
+        'video_id': '${motionSessionIdPrefix}full_body',
         'title': 'Motion coach: Whole-body movement',
         'completed_at': completedAt.toIso8601String(),
       },
@@ -160,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final resultAction = find.bySemanticsLabel(
-      'View results for Seated foundation',
+      RegExp('^View results for Seated foundation, Motion Coach routine'),
     );
     await tester.scrollUntilVisible(
       find.text('Whole-body movement'),
@@ -170,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(resultAction, findsOneWidget);
     expect(
-      find.bySemanticsLabel('View results for Whole-body movement'),
+      find.bySemanticsLabel(RegExp('^View results for Whole-body')),
       findsNothing,
     );
 

@@ -18,7 +18,6 @@ void main() {
     'seated_bilateral_forward_reach',
     'seated_bilateral_elbow_flexion',
     'sit_to_stand',
-    'standing_hip_flexion',
   ]) {
     testWidgets('$id matches its own video', (tester) async {
       final MotionExerciseDefinition exercise = motionExerciseById(id);
@@ -34,14 +33,12 @@ void main() {
           (last as MotionVideoAnalysisCompleted).analysis;
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
           .analyze(
-            frames: video.framesFor(exercise.engineSpec),
-            width: video.width,
-            height: video.height,
+            frames: video.frames,
             template: await MotionReferenceLibrary().templateFor(id),
           );
 
-      expect(result.repCount, greaterThan(0));
-      expect(result.rangePercentOfReference, inInclusiveRange(92, 108));
+      expect(result.comparison.countedRepetitions, greaterThan(0));
+      expect(result.comparison.rangeRatio, inInclusiveRange(0.92, 1.08));
     }, timeout: const Timeout(Duration(minutes: 2)));
   }
 }

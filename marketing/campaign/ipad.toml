@@ -1,0 +1,119 @@
+# The iPad version of the campaign. It keeps the order, the copy, the silk, and
+# the glass of iphone.toml, and gives only the places and sizes.
+
+extends = "iphone.toml"
+
+[canvas]
+device = "tablet"
+panel_width = 2064
+panel_height = 2752
+
+[type]
+headline_size = 172
+support_size = 70
+support_gap = 46
+note_size = 42
+
+[[panel]]
+slug = "home"
+at = [150, 170]
+
+[[panel.device]]
+shot = "home"
+at = [1080, 1750]
+width = 1400
+yaw = -12
+depth = 0.60
+
+[[panel]]
+slug = "motion-coach"
+at = [150, 1990]
+note_at = [150, 2630]
+
+[[panel.device]]
+shot = "motion-live"
+at = [1000, 980]
+width = 1300
+depth = 0.60
+
+[[panel]]
+slug = "report"
+at = [150, 170]
+
+[[panel.device]]
+shot = "motion-report"
+at = [950, 2020]
+width = 1980
+depth = 0.60
+
+[[panel]]
+slug = "medications"
+at = [150, 170]
+
+[[panel.device]]
+shot = "medications"
+at = [1040, 2000]
+width = 1640
+yaw = 8
+depth = 0.60
+
+[[panel]]
+slug = "symptoms"
+at = [150, 170]
+card = []
+
+[[panel.device]]
+shot = "symptom-trend"
+at = [1190, 1560]
+width = 1340
+yaw = 0
+depth = 0.50
+
+[[panel.device]]
+shot = "symptom-form"
+at = [680, 2060]
+width = 900
+yaw = 0
+depth = 1.00
+
+[[panel]]
+slug = "practice"
+at = [150, 2200]
+
+[[panel.device]]
+shot = "practice"
+at = [1130, 1070]
+width = 1400
+yaw = -10
+depth = 0.60
+
+[[panel]]
+slug = "summary"
+at = [150, 170]
+card = []
+
+[[panel.device]]
+shot = "summary-text"
+at = [1100, 1740]
+width = 1400
+yaw = 12
+depth = 0.55
+
+[[panel]]
+slug = "personalize"
+at = [150, 170]
+card = []
+
+[[panel.device]]
+shot = "priorities"
+at = [720, 1560]
+width = 1120
+yaw = 10
+depth = 0.45
+
+[[panel.device]]
+shot = "home-symptoms-dark"
+at = [1330, 1900]
+width = 1160
+yaw = -10
+depth = 0.95

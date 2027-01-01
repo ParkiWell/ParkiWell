@@ -12,11 +12,20 @@ import 'motion_pose_bridge.dart';
 enum MotionVideoSource {
   /// Recorded by the motion coach with the front camera. The iOS camera
   /// plugin writes mirrored pixels to the file and Android does not.
-  inAppFrontCamera,
+  ///
+  /// The time limit of the exercise also limits the recording. A person who is
+  /// out of view stops that clock while the recording goes on, so the file can
+  /// be longer than the exercise.
+  inAppFrontCamera(longest: Duration(minutes: 10)),
 
   /// Any other video. Files carry no reliable sign of mirrored pixels, so
   /// these are read as unmirrored.
-  other,
+  other(longest: Duration(minutes: 3));
+
+  const MotionVideoSource({required this.longest});
+
+  /// How much of a video is analyzed.
+  final Duration longest;
 }
 
 enum MotionVideoFailure {
@@ -24,8 +33,8 @@ enum MotionVideoFailure {
   noVideoTrack('This file has no video. Choose another file.'),
   tooShort('This video is too short. Choose one that is at least 3 seconds.'),
   noPersonFound(
-    'No person was found in the video. Choose one that shows your whole body '
-    'in good light.',
+    "Motion Coach couldn't detect anyone in this video. Choose one that shows "
+    'your whole body in good light.',
   ),
   cancelled('The video analysis was canceled.'),
   modelFailed('The video analysis did not finish. Try again.');
@@ -112,19 +121,10 @@ class MotionVideoAnalysis {
       : samples.where((s) => s.detection.hasCompletePose).length /
             samples.length;
 
-  /// Engine frames for [spec], with the framing rules the live check uses.
-  List<PoseFrame> framesFor(ExerciseSpec spec) {
-    final List<int> landmarks = framingLandmarksFor(spec);
-    return <PoseFrame>[
-      for (final MotionPoseSample sample in samples)
-        poseFrameFromDetection(
-          sample.detection,
-          inFrame:
-              assessFraming(sample.detection, additionalLandmarks: landmarks) ==
-              MotionFramingStatus.ready,
-        ),
-    ];
-  }
+  List<PoseFrame> get frames => <PoseFrame>[
+    for (final MotionPoseSample sample in samples)
+      poseFrameFromDetection(sample.detection),
+  ];
 
   /// The most common framing status for [spec] among unusable frames, or
   /// null when at least [requiredCoverage] of the frames are usable.
@@ -132,11 +132,10 @@ class MotionVideoAnalysis {
     ExerciseSpec spec, {
     double requiredCoverage = 0.8,
   }) {
-    final List<int> landmarks = framingLandmarksFor(spec);
     final Map<MotionFramingStatus, int> counts = <MotionFramingStatus, int>{};
     for (final MotionPoseSample sample in samples) {
       counts.update(
-        assessFraming(sample.detection, additionalLandmarks: landmarks),
+        assessFraming(sample.detection, spec).status,
         (int count) => count + 1,
         ifAbsent: () => 1,
       );
@@ -145,8 +144,24 @@ class MotionVideoAnalysis {
     if (counts.isEmpty || ready >= samples.length * requiredCoverage) {
       return null;
     }
-    return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    return _mostCommon(counts);
   }
+
+  /// The part of the body that [spec] needs and that was out of view or unclear
+  /// most often, or null when none was.
+  MotionBodyPart? hiddenPartFor(ExerciseSpec spec) {
+    final Map<MotionBodyPart, int> counts = <MotionBodyPart, int>{};
+    for (final MotionPoseSample sample in samples) {
+      final MotionBodyPart? hidden = assessFraming(sample.detection, spec).part;
+      if (hidden != null) {
+        counts.update(hidden, (int count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    return counts.isEmpty ? null : _mostCommon(counts);
+  }
+
+  static T _mostCommon<T extends Object>(Map<T, int> counts) =>
+      counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
 }
 
 /// Runs a video file through the pose model on this device.
@@ -156,8 +171,6 @@ class MotionVideoAnalyzer {
     Future<String> Function() modelPath = ensureMotionPoseModelFile,
   }) : _channel = channel,
        _modelPath = modelPath;
-
-  static const Duration maximumDuration = Duration(minutes: 3);
 
   /// Lowest analysed rate for sources that can supply it. The native side
   /// keeps every Nth source frame so that frame spacing stays even, which
@@ -187,6 +200,7 @@ class MotionVideoAnalyzer {
       modelPath: _modelPath,
       path: path,
       id: 'video-${_nextId++}',
+      longest: source.longest,
       mirroredPixels:
           source == MotionVideoSource.inAppFrontCamera &&
           defaultTargetPlatform == TargetPlatform.iOS,
@@ -208,6 +222,7 @@ class _VideoRun {
     required this.modelPath,
     required this.path,
     required this.id,
+    required this.longest,
     required this.mirroredPixels,
   }) {
     _controller = StreamController<MotionVideoAnalysisEvent>(
@@ -220,6 +235,7 @@ class _VideoRun {
   final Future<String> Function() modelPath;
   final String path;
   final String id;
+  final Duration longest;
   final bool mirroredPixels;
   late final StreamController<MotionVideoAnalysisEvent> _controller;
   bool _started = false;
@@ -323,7 +339,7 @@ class _VideoRun {
         'path': path,
         'modelPath': model,
         'targetFps': MotionVideoAnalyzer.targetFps,
-        'maxDurationMs': MotionVideoAnalyzer.maximumDuration.inMilliseconds,
+        'maxDurationMs': longest.inMilliseconds,
         'people': people,
       }),
     );

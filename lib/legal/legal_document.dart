@@ -1,8 +1,16 @@
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
-/// The address for privacy requests, reports, and questions. The documents in
-/// `legal/` name the same one.
-const String legalContactEmail = 'jcscen@gmail.com';
+/// The address for privacy requests, reports, and questions.
+///
+/// The documents in `legal/`, the password reset email in
+/// `supabase/email_templates/`, and the website repeat this address. Update
+/// them together, and never publish a personal address.
+const String legalContactEmail = 'support@parkiwell.com';
+
+/// The control in Profile, under "Backup and data", that withdraws the consent to
+/// store health data in an account. The consent form and the Privacy Policy tell
+/// people to choose it by this name.
+const String withdrawHealthConsentLabel = 'Delete account and keep records';
 
 /// The legal documents of ParkiWell.
 ///

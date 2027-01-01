@@ -1,72 +1,85 @@
 import 'package:flutter/material.dart';
 
+import '../services/dose_changes.dart' show isSameMedicationName;
 import '../services/medication_reminder_service.dart';
 import '../services/record_rows.dart';
 import '../services/today_plan.dart';
 import '../singleton.dart';
-import 'day_words.dart';
-
-/// The doses to act on or to expect next. They share one planned time, or
-/// it is a single group without a set time.
-@immutable
-class DoseMoment {
-  final DosePhase phase;
-  final List<PlannedDose> doses;
-
-  const DoseMoment(this.phase, this.doses);
-
-  DateTime? get slot => doses.first.slot;
-}
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 
 /// Every dose of one day, in time order.
 class MedicationDay {
+  /// Shortly after midnight, they include the late ones of the evening before.
   final List<PlannedDose> doses;
 
-  const MedicationDay(this.doses);
+  /// Midnight of the day. Null when all [doses] are of one day.
+  final DateTime? date;
+
+  /// Monday to Sunday of this week, with all medications.
+  final List<DoseDay> week;
+
+  /// See [TodayPlan.unlisted].
+  final Set<String> unlisted;
+
+  /// See [TodayPlan.anytime].
+  final Set<String> anytime;
+
+  const MedicationDay(
+    this.doses, {
+    this.date,
+    this.week = const [],
+    this.unlisted = const {},
+    this.anytime = const {},
+  });
 
   /// Reads the same plan that Home shows, so both agree on every dose.
   factory MedicationDay.of(Singleton singleton, DateTime now) {
     final plan = TodayPlan.build(
       schedule: singleton.schedule,
       scheduleIds: singleton.scheduleIDs,
-      medicationEvents: singleton.medicationEvents,
-      log: const [],
+      doses: singleton.doses,
+      symptoms: const [],
       recoverySessions: const [],
       movementGoal: 0,
       speechGoal: 0,
       now: now,
     );
-    return MedicationDay([for (final item in plan.timelineAt(now)) ?item.dose]);
+    return MedicationDay(
+      [for (final item in plan.timelineAt(now)) ?item.dose],
+      date: plan.day,
+      week: plan.doseWeek,
+      unlisted: plan.unlisted,
+      anytime: plan.anytime,
+    );
   }
 
-  int get takenCount => doses.where((dose) => dose.isTaken).length;
-  int get skippedCount => doses.where((dose) => dose.isSkipped).length;
+  /// The [doses] without the ones of the evening before.
+  Iterable<PlannedDose> get _own =>
+      date == null ? doses : doses.where((dose) => dose.day == date);
 
-  bool get isComplete =>
+  int get takenCount => _own.where((dose) => dose.isTaken).length;
+  int get skippedCount => _own.where((dose) => dose.isSkipped).length;
+
+  /// How many of the listed [doses] have a record.
+  int get recordedCount => doses.where((dose) => !dose.isOpen).length;
+
+  /// The doses that need a record at [now].
+  List<PlannedDose> waitingAt(DateTime now) => [
+    for (final dose in doses)
+      if (dose.isOpen && dose.phaseAt(now) != DosePhase.later) dose,
+  ];
+
+  /// Whether every listed dose has a record.
+  bool get isRecorded =>
       doses.isNotEmpty && doses.every((dose) => !dose.isOpen);
+
+  /// Whether the day has a scheduled dose and every listed one has a record. See
+  /// [hasScheduledDose].
+  bool get isComplete => isRecorded && hasScheduledDose(_own, anytime);
 
   List<PlannedDose> forSchedule(String scheduleId) =>
       doses.where((dose) => dose.scheduleId == scheduleId).toList();
-
-  /// Null when nothing is left. The dose that Home leads with comes first,
-  /// then doses with no set time, then the next planned one.
-  DoseMoment? nextMoment(DateTime now) {
-    final open = doses.where((dose) => dose.isOpen).toList();
-    final timed = open.where((dose) => dose.slot != null).toList()
-      ..sort((a, b) => a.slot!.compareTo(b.slot!));
-    final anyTime = open.where((dose) => dose.slot == null).toList();
-
-    final first = timed.isEmpty ? null : TodayPlan.leadingDose(timed, now);
-    final phase = first?.phaseAt(now);
-    if (anyTime.isNotEmpty && (phase == null || phase == DosePhase.later)) {
-      return DoseMoment(DosePhase.anytime, anyTime);
-    }
-    if (first == null || phase == null) return null;
-    return DoseMoment(phase, [
-      for (final dose in timed)
-        if (dose.slot == first.slot) dose,
-    ]);
-  }
 
   /// When the phase of a dose or the day itself next changes without a new
   /// record.
@@ -93,14 +106,24 @@ extension DoseOutcome on PlannedDose {
   bool get isSkipped => !(record?.taken ?? true);
 }
 
+/// When the last dose of a medication was taken, or null without any.
+DateTime? lastTaken(Singleton singleton, String scheduleId) {
+  DateTime? last;
+  for (final record in singleton.doses.of(scheduleId)) {
+    final at = record.takenAt;
+    if (at != null && (last?.isBefore(at) ?? true)) last = at;
+  }
+  return last;
+}
+
 /// Recorded doses of one medication, newest first.
-List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) => [
-  for (final item in readDoseRecords(
-    singleton.medicationEvents,
-    scheduleId: scheduleId,
-  ))
-    item.record,
-]..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+List<DoseRecord> doseHistory(Singleton singleton, String scheduleId) =>
+    [...singleton.doses.of(scheduleId)]..sort((a, b) {
+      final order = b.scheduledAt.compareTo(a.scheduledAt);
+      return order != 0
+          ? order
+          : b.scheduledMoment.compareTo(a.scheduledMoment);
+    });
 
 /// One saved medication, read for the screens from its [MedicationRow].
 class MedicationEntry {
@@ -111,6 +134,12 @@ class MedicationEntry {
   final Set<int> weekdays;
   final List<TimeOfDay> times;
 
+  /// See [MedicationRow.isAsNeeded].
+  final bool isAsNeeded;
+
+  /// When the person stopped the medication. Null while it is in use.
+  final DateTime? endsAt;
+
   MedicationEntry(String id, List<String> row) : this._(id, MedicationRow(row));
 
   MedicationEntry._(this.id, MedicationRow row)
@@ -119,7 +148,11 @@ class MedicationEntry {
       daysText = row.days.trim(),
       weekdays = MedicationReminderService.weekdaysFromScheduleText(row.days),
       times = MedicationReminderService.doseTimesFromText(row.times)
-        ..sort(compareTimes);
+        ..sort(compareTimes),
+      isAsNeeded = row.isAsNeeded,
+      endsAt = row.endsAt;
+
+  bool get isStopped => endsAt != null;
 
   /// The saved medication with [id], or null after it was deleted.
   static MedicationEntry? find(Singleton singleton, String id) {
@@ -136,66 +169,62 @@ class MedicationEntry {
     )
       MedicationEntry(singleton.scheduleIDs[i], singleton.schedule[i]),
   ];
-
-  bool isDueOn(DateTime day) => weekdays.contains(day.weekday);
-
-  /// The first planned dose after [from] on a later day. The time of day is
-  /// midnight when the medication has no dose times.
-  DateTime? _nextDayWithDose(DateTime from) {
-    for (var offset = 1; offset <= 7; offset++) {
-      final day = DateTime(from.year, from.month, from.day + offset);
-      if (!isDueOn(day)) continue;
-      return times.isEmpty ? day : _at(day, times.first);
-    }
-    return null;
-  }
-
-  static DateTime _at(DateTime day, TimeOfDay time) =>
-      DateTime(day.year, day.month, day.day, time.hour, time.minute);
 }
 
-/// The first planned dose on a later day.
-@immutable
-class NextDose {
-  final DateTime at;
+/// "Every day at 8:00 AM" for a saved medication.
+String describeSchedule(BuildContext context, MedicationEntry entry) =>
+    describeDaysAndTimes(
+      context,
+      weekdays: entry.weekdays,
+      times: entry.times,
+      daysText: entry.daysText,
+    );
 
-  /// False when the medication has days but no dose times.
-  final bool hasTime;
+/// "Tracking stopped today", or "Tracking stopped on March 4".
+String stoppedLabel(DateTime at, DateTime now) => switch (daysFrom(at, now)) {
+  0 => 'Tracking stopped today',
+  1 => 'Tracking stopped yesterday',
+  _ => 'Tracking stopped on ${calendarDay(at, now)}',
+};
 
-  const NextDose(this.at, {required this.hasTime});
-
-  static NextDose? after(Iterable<MedicationEntry> entries, DateTime now) {
-    NextDose? first;
-    for (final entry in entries) {
-      final at = entry._nextDayWithDose(now);
-      if (at == null || (first != null && !at.isBefore(first.at))) continue;
-      first = NextDose(at, hasTime: entry.times.isNotEmpty);
+/// The names that more than one medication in use has, each once.
+List<String> repeatedNames(Iterable<MedicationEntry> entries) {
+  final seen = <String>[];
+  final repeated = <String>[];
+  for (final entry in entries) {
+    if (entry.isStopped) continue;
+    bool isSame(String other) => isSameMedicationName(other, entry.name);
+    final first = seen.where(isSame).firstOrNull;
+    if (first == null) {
+      seen.add(entry.name);
+    } else if (!repeated.contains(first)) {
+      repeated.add(first);
     }
-    return first;
   }
-
-  /// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
-  String describe(BuildContext context) {
-    final now = DateTime.now();
-    final days = DateTime.utc(
-      at.year,
-      at.month,
-      at.day,
-    ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-    final when = switch (days) {
-      1 => 'tomorrow',
-      // A week ahead, the name of the day alone could also mean today.
-      7 => 'on ${dayLabel(at, now)}',
-      _ => 'on ${weekdayNames[at.weekday - 1]}',
-    };
-    return hasTime
-        ? 'Next dose $when at ${clockTime(context, at)}'
-        : 'Next dose $when';
-  }
+  return repeated;
 }
 
 int compareTimes(TimeOfDay a, TimeOfDay b) =>
     (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute);
+
+/// Where the control for one more time opens, so that few steps lead to the time
+/// that the person wants.
+///
+/// Most schedules start in the morning, and their doses are some hours apart. It
+/// is never one of the times in [chosen].
+TimeOfDay suggestedDoseTime(Set<TimeOfDay> chosen) {
+  const morning = TimeOfDay(hour: 7, minute: 0);
+  if (chosen.every((time) => time.hour >= 12)) return morning;
+  final last = chosen.reduce((a, b) => compareTimes(a, b) > 0 ? a : b);
+  const latest = TimeOfDay(hour: 22, minute: 0);
+  final later = TimeOfDay(hour: last.hour + 4, minute: last.minute);
+  final next = compareTimes(later, latest) > 0 ? latest : later;
+  return [
+    for (var hour = next.hour; hour >= 0; hour--) next.replacing(hour: hour),
+    for (var hour = next.hour + 1; hour < 24; hour++)
+      next.replacing(hour: hour),
+  ].firstWhere((time) => !chosen.contains(time), orElse: () => next);
+}
 
 /// The saved form of a set of ISO weekdays: "Everyday", or the names in
 /// week order. The reminder service and the charts read this text.
@@ -216,24 +245,32 @@ String storedTimes(Iterable<TimeOfDay> times) {
       .join(',');
 }
 
-/// A schedule in words: "Every day at 8:00 AM and 6:00 PM".
+/// The days of a schedule in words: "Every day", "Weekdays", or "Monday and
+/// Friday".
 ///
-/// [daysText] is shown as it was written when no weekday can be read from
-/// it, because an earlier version accepted free text.
+/// [daysText] is shown as it was written when no weekday can be read from it,
+/// such as "As needed" or the free text of an earlier version.
+String describeDays(Set<int> weekdays, {String daysText = ''}) =>
+    switch (weekdays.toList()..sort()) {
+      [] => daysText.isEmpty ? 'No days selected' : daysText,
+      [1, 2, 3, 4, 5, 6, 7] => 'Every day',
+      [1, 2, 3, 4, 5] => 'Weekdays',
+      [6, 7] => 'Weekends',
+      final some => joinWords([for (final day in some) weekdayNames[day - 1]]),
+    };
+
+/// A schedule in words: "Every day at 8:00 AM and 6:00 PM", or "Every day, at any
+/// time". See [describeDays].
 String describeDaysAndTimes(
   BuildContext context, {
   required Set<int> weekdays,
   required Iterable<TimeOfDay> times,
   String daysText = '',
 }) {
-  final days = switch (weekdays.toList()..sort()) {
-    [] => daysText.isEmpty ? 'No days selected' : daysText,
-    [1, 2, 3, 4, 5, 6, 7] => 'Every day',
-    [1, 2, 3, 4, 5] => 'Weekdays',
-    [6, 7] => 'Weekends',
-    final some => joinWords([for (final day in some) weekdayNames[day - 1]]),
-  };
-  if (times.isEmpty) return days;
-  final clock = joinWords([for (final time in times) time.format(context)]);
+  final days = describeDays(weekdays, daysText: daysText);
+  if (times.isEmpty) return weekdays.isEmpty ? days : '$days, at any time';
+  final clock = joinWords([
+    for (final time in times) timeOfDayText(context, time),
+  ]);
   return '$days at $clock';
 }

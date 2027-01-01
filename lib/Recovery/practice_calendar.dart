@@ -1,33 +1,43 @@
 import 'package:flutter/material.dart';
 
+import '../services/practice_week.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart';
+import '../widgets/app_page.dart' show GroupedRow;
 import '../widgets/liquid_glass.dart';
 import '../widgets/weekly_goal.dart' show sessionCount;
-import 'recovery_data.dart';
+import 'recovery_data.dart' show exerciseCountRule;
 
 /// The last four weeks as a calendar with every practice day filled in.
 ///
 /// Each row is one week from Monday to Sunday. A filled day has at least one
-/// session, and today has a ring. The heading gives the totals in words.
+/// session that counts, and today has a ring. The heading gives the totals in
+/// words. The sessions are those of the weekly goals.
 class PracticeCalendar extends StatelessWidget {
-  static const int weeks = 4;
-
-  final Map<DateTime, int> sessionsByDay;
+  /// The weeks shown, oldest first. The last one is the week of [today].
+  final List<PracticeWeek> weeks;
   final DateTime today;
+
+  /// Opens the Motion Coach results, which are the last row of the card. Null
+  /// leaves the row out.
+  final VoidCallback? onOpenResults;
 
   const PracticeCalendar({
     super.key,
-    required this.sessionsByDay,
+    required this.weeks,
     required this.today,
+    this.onOpenResults,
   });
 
-  /// The days shown, oldest first. Calendar arithmetic keeps each one at
-  /// midnight across a clock change.
-  static List<DateTime> daysEndingOn(DateTime today) {
-    final monday = today.day - (today.weekday - DateTime.monday);
+  /// The days of [weeks] weeks up to the one of [today], oldest first. Calendar
+  /// arithmetic keeps each one at midnight across a clock change.
+  static List<DateTime> daysEndingOn(DateTime today, int weeks) {
+    final monday = PracticeWeek.startOf(today);
     return [
       for (var i = 0; i < weeks * 7; i++)
-        DateTime(today.year, today.month, monday - (weeks - 1) * 7 + i),
+        DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7 + i),
     ];
   }
 
@@ -35,18 +45,23 @@ class PracticeCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    final days = daysEndingOn(today);
-    final practiced = days.where(sessionsByDay.containsKey).toList();
+    final days = daysEndingOn(today, weeks.length);
+    final practiced = {
+      for (final week in weeks)
+        for (final at in week.movement.followedBy(week.speech))
+          DateUtils.dateOnly(at),
+    }.toList()..sort();
     final count = practiced.length;
     final headline = count == 0
         ? 'No practice days'
-        : '$count practice ${count == 1 ? 'day' : 'days'}';
-    final sessions = practiced.fold(0, (sum, day) => sum + sessionsByDay[day]!);
+        : counted(count, 'practice day');
+    final sessions = weeks.fold(0, (sum, week) => sum + week.done);
     final period = count == 0
-        ? 'No sessions in the last $weeks weeks'
-        : '${sessionCount(sessions)} in the last $weeks weeks';
+        ? 'No sessions in the last ${weeks.length} weeks'
+        : '${sessionCount(sessions)} in the last ${weeks.length} weeks';
+    final isCombined = weeks.any((week) => week.combinesExercises);
 
-    return GlassSurface(
+    final calendar = Padding(
       padding: const EdgeInsets.all(AppSpace.card),
       child: Semantics(
         container: true,
@@ -55,8 +70,9 @@ class PracticeCalendar extends StatelessWidget {
           '$headline. $period',
           if (practiced.isNotEmpty)
             practiced.reversed
-                .map((day) => '${monthNames[day.month - 1]} ${day.day}')
+                .map((day) => '${logMonthNames[day.month - 1]} ${day.day}')
                 .join(', '),
+          if (isCombined) exerciseCountRule,
         ].join('. '),
         excludeSemantics: true,
         child: Column(
@@ -64,7 +80,7 @@ class PracticeCalendar extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(headline, style: textTheme.titleLarge),
+              child: WholeWordText(headline, style: textTheme.titleLarge),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -90,30 +106,45 @@ class PracticeCalendar extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            for (var week = 0; week < weeks; week++)
+            for (var week = 0; week < weeks.length; week++)
               Row(
                 children: [
                   for (final day in days.skip(week * 7).take(7))
                     Expanded(
                       child: _DayMark(
                         day: day,
-                        practiced: sessionsByDay.containsKey(day),
+                        practiced: practiced.contains(day),
                         isToday: day == today,
                         isFuture: day.isAfter(today),
                       ),
                     ),
                 ],
               ),
-            const SizedBox(height: AppSpace.s3),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                'Filled circles are practice days.',
-                style: textTheme.bodySmall,
+            if (isCombined)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, AppSpace.s3, 4, 0),
+                child: Text(exerciseCountRule, style: textTheme.bodySmall),
               ),
-            ),
           ],
         ),
+      ),
+    );
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          calendar,
+          if (onOpenResults != null) ...[
+            Divider(
+              height: 1,
+              indent: AppSpace.card,
+              endIndent: AppSpace.card,
+              color: colors.divider,
+            ),
+            GroupedRow(title: 'Motion Coach results', onTap: onOpenResults),
+          ],
+        ],
       ),
     );
   }

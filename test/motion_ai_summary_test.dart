@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart'
+    show reasonLowCoverage, reasonNoCompleteReps;
 import 'package:parkiwell/motion_coach/motion_ai_summary_card.dart';
+import 'package:parkiwell/motion_coach/motion_analysis.dart'
+    show motionCoachEngineVersion;
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
@@ -19,15 +23,16 @@ void main() {
 
   Future<void> pump(
     WidgetTester tester,
-    Future<MotionSummaryReply> Function(String) fetch,
-  ) => tester.pumpWidget(
+    Future<MotionSummaryReply> Function(String) fetch, {
+    MotionSessionRecord? record,
+  }) => tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.lightTheme(),
       home: Scaffold(
         body: SingleChildScrollView(
           child: MotionAiSummaryCard(
             sessionId: 'session',
-            record: _record(<MotionSessionStep>[_step()]),
+            record: record ?? _record(<MotionSessionStep>[_step()]),
             fetch: fetch,
           ),
         ),
@@ -51,7 +56,7 @@ void main() {
       }),
       (text: 'Your movement match score was 80.', isFinal: true),
     );
-    // The function that is deployed today sends no version.
+    // An earlier function sent no version.
     expect(
       await reply({'summary': 'You completed 80 repetitions.', 'cached': true}),
       (text: null, isFinal: true),
@@ -98,11 +103,50 @@ void main() {
     expect(requests, 1);
     expect(find.text('Session summary'), findsOneWidget);
     expect(find.text('AI summary'), findsNothing);
-    expect(find.textContaining('was not written by AI'), findsOneWidget);
+    expect(
+      find.textContaining("There's no AI summary for this session"),
+      findsOneWidget,
+    );
     expect(
       find.text('You completed 8 of 10 planned repetitions.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('writes its own summary where the server could contradict it', (
+    WidgetTester tester,
+  ) async {
+    int requests = 0;
+    MotionSessionRecord started(MotionStepStatus last) =>
+        _record(<MotionSessionStep>[
+          _step(status: MotionStepStatus.endedEarly),
+          _step(completed: 0, assessed: false, score: null, status: last),
+        ], endedEarly: true);
+    for (final (MotionSessionRecord record, int asked)
+        in <(MotionSessionRecord, int)>[
+          (started(MotionStepStatus.skipped), 0),
+          (started(MotionStepStatus.notStarted), 0),
+          (_record(<MotionSessionStep>[_step()], engineVersion: '0.3.0'), 0),
+          // Every exercise was done, at least in part.
+          (started(MotionStepStatus.timeLimit), 1),
+        ]) {
+      requests = 0;
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, (_) async {
+        requests += 1;
+        return (text: '1 of 2 exercises could be measured.', isFinal: true);
+      }, record: record);
+      await tester.pumpAndSettle();
+      expect(requests, asked);
+      expect(
+        find.text('Session summary'),
+        asked == 0 ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.textContaining('exercises could be measured'),
+        asked == 0 ? findsNothing : findsOneWidget,
+      );
+    }
   });
 
   testWidgets('asks again while the session is still being synced', (
@@ -142,16 +186,19 @@ void main() {
   });
 
   group('measuredSessionSummary', () {
-    test('names the closest and least close measure of an exercise', () {
-      expect(
-        measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
-        <String>[
-          'You completed 8 of 10 planned repetitions.',
-          'Sit to stand: The closest match to the reference movement was '
-              'smoothness (91/100). The least close was pace (72/100).',
-        ],
-      );
-    });
+    test(
+      'names the measure of an exercise that was closest to the demonstration',
+      () {
+        expect(
+          measuredSessionSummary(_record(<MotionSessionStep>[_step()])),
+          <String>[
+            'You completed 8 of 10 planned repetitions.',
+            'In sit-to-stands, your smoothness came closest to the '
+                'demonstration (91/100).',
+          ],
+        );
+      },
+    );
 
     test('leaves out a tie and an exercise with one measure', () {
       expect(
@@ -161,23 +208,59 @@ void main() {
             _step(completed: 0, target: 0, range: null, smoothness: null),
           ]),
         ),
-        <String>['You completed 1 of 1 planned repetition.'],
+        <String>['You completed 1 repetition.'],
       );
     });
 
-    test('gives no counts of an exercise that was not measured', () {
-      final List<MotionSessionStep> steps = <MotionSessionStep>[
-        _step(smoothness: 84),
-        _step(completed: 0, assessed: false),
-      ];
-      expect(measuredSessionSummary(_record(steps)), <String>[
-        'You completed 8 of 10 planned repetitions.',
-        "The camera couldn't measure this exercise: Sit to stand.",
-      ]);
+    test('names an exercise that was out of view, and no other', () {
+      List<String> summary(MotionStepStatus status, List<String> reasons) =>
+          measuredSessionSummary(
+            _record(<MotionSessionStep>[
+              _step(smoothness: 84),
+              _step(
+                completed: 0,
+                assessed: false,
+                score: null,
+                status: status,
+                reasons: reasons,
+              ),
+            ]),
+          );
+      const String count = 'You completed 8 of 20 planned repetitions.';
       expect(
-        measuredSessionSummary(_record(steps, endedEarly: true)),
-        <String>['You completed 8 of 10 planned repetitions.'],
-        reason: 'The person stopped during that exercise.',
+        summary(MotionStepStatus.endedEarly, <String>[reasonLowCoverage]),
+        <String>[
+          count,
+          "The camera couldn't see you well enough to measure sit-to-stands.",
+        ],
+      );
+      expect(
+        summary(MotionStepStatus.endedEarly, <String>[reasonNoCompleteReps]),
+        <String>[count],
+      );
+      for (final MotionStepStatus status in <MotionStepStatus>[
+        MotionStepStatus.skipped,
+        MotionStepStatus.notStarted,
+      ]) {
+        expect(summary(status, <String>[reasonLowCoverage]), <String>[count]);
+      }
+    });
+
+    test('gives no measures of an exercise without a match score', () {
+      expect(
+        measuredSessionSummary(
+          _record(<MotionSessionStep>[_step(completed: 2, score: null)]),
+        ),
+        <String>['You completed 2 of 10 planned repetitions.'],
+      );
+    });
+
+    test('names no plan that an earlier version did not store', () {
+      expect(
+        measuredSessionSummary(
+          _record(<MotionSessionStep>[_step(score: null)], endedEarly: true),
+        ),
+        <String>['You completed 8 repetitions.'],
       );
     });
 
@@ -202,12 +285,17 @@ MotionSessionStep _step({
   bool assessed = true,
   double? range = 84,
   double? smoothness = 91,
+  double? score = 80,
+  MotionStepStatus? status,
+  List<String> reasons = const <String>[],
 }) => MotionSessionStep(
+  status: status,
+  reasonCodes: reasons,
   exerciseId: 'sit_to_stand',
   assessed: assessed,
   completedRepetitions: completed,
   targetRepetitions: target,
-  overallScore: 80,
+  overallScore: score,
   rangeScore: range,
   tempoScore: 72,
   smoothnessScore: smoothness,
@@ -217,13 +305,14 @@ MotionSessionStep _step({
 MotionSessionRecord _record(
   List<MotionSessionStep> steps, {
   bool endedEarly = false,
+  String engineVersion = motionCoachEngineVersion,
 }) => MotionSessionRecord(
   endedEarly: endedEarly,
   id: 'session',
   completedAt: DateTime(2026, 12, 29, 10),
   routineId: 'routine',
   routineName: 'Routine',
-  engineVersion: '1',
+  engineVersion: engineVersion,
   overallScore: 80,
   assessedSteps: steps.length,
   totalSteps: steps.length,

@@ -90,14 +90,21 @@ class SyncMutation {
     }
 
     final rawPayload = json['payload'];
+    final payload = rawPayload is Map
+        ? Map<String, dynamic>.from(rawPayload)
+        : <String, dynamic>{};
+    if (entityType == SyncEntityType.recoverySession) {
+      // Earlier versions queued the local time without a zone, and the server
+      // reads such a time as UTC.
+      final at = DateTime.tryParse(payload['completed_at']?.toString() ?? '');
+      if (at != null) payload['completed_at'] = at.toUtc().toIso8601String();
+    }
     return SyncMutation(
       mutationId: mutationId,
       entityType: entityType,
       entityId: entityId,
       operation: operation,
-      payload: rawPayload is Map
-          ? Map<String, dynamic>.from(rawPayload)
-          : <String, dynamic>{},
+      payload: payload,
       clientUpdatedAt: clientUpdatedAt.toUtc(),
       sequence: (json['sequence'] as num?)?.toInt() ?? 0,
     );
@@ -188,6 +195,8 @@ class OfflineSyncEngine {
   int _nextSequence = 1;
   bool _initialized = false;
   bool _isReplaying = false;
+
+  /// Ends with the last write, also when that failed. Its caller has the error.
   Future<void> _persistTail = Future<void>.value();
 
   /// Completes when the last [exclusively] ends. Null when none runs.
@@ -383,11 +392,7 @@ class OfflineSyncEngine {
     final current = _exclusive = done.future;
     try {
       await previous;
-      try {
-        await _persistTail;
-      } catch (_) {
-        // The caller of that write has the error.
-      }
+      await _persistTail;
       _checkOwner(removals);
       final result = await operation((mutations, {commit}) async {
         _checkOwner(removals);
@@ -437,6 +442,8 @@ class OfflineSyncEngine {
     await exclusively((_) => _changeAll(deadLetteredMutations.clear));
   }
 
+  /// Sends the queue, with the changes that are made in the meantime. Returns
+  /// how many the server accepted. A call during a pass returns 0 at once.
   Future<int> replay(
     MutationBatchExecutor executor, {
     int batchSize = 500,
@@ -450,11 +457,18 @@ class OfflineSyncEngine {
     final done = Completer<void>();
     _replay = done.future;
     var acknowledgedCount = 0;
+    final removals = _removals;
+    final sent = <String>{};
     try {
-      final snapshot = pendingMutations;
-      for (var offset = 0; offset < snapshot.length; offset += batchSize) {
-        final end = (offset + batchSize).clamp(0, snapshot.length);
-        final batch = snapshot.sublist(offset, end);
+      // Nothing else sends a change that is made during the pass, so the pass
+      // goes on until each change had its turn.
+      while (removals == _removals) {
+        final batch = [
+          for (final mutation in pendingMutations)
+            if (!sent.contains(mutation.mutationId)) mutation,
+        ].take(batchSize).toList();
+        if (batch.isEmpty) break;
+        sent.addAll([for (final mutation in batch) mutation.mutationId]);
         Set<String> acknowledged;
         try {
           acknowledged = await executor(batch);
@@ -519,13 +533,13 @@ class OfflineSyncEngine {
   }
 
   /// Replaces each waiting and each refused change with what [change] returns
-  /// for it. It must run inside [exclusively], like [_changeAll].
+  /// for it, and drops it for null. It must run inside [exclusively], like [_changeAll].
   Future<void> replaceAll(
-    SyncMutation Function(SyncMutation mutation) change, {
+    SyncMutation? Function(SyncMutation mutation) change, {
     Future<void> Function()? commit,
   }) => _changeAll(() {
-    final waiting = pendingMutations.map(change).toList();
-    final refused = deadLetteredMutations.map(change).toList();
+    final waiting = pendingMutations.map(change).nonNulls.toList();
+    final refused = deadLetteredMutations.map(change).nonNulls.toList();
     _pendingByEntity.clear();
     deadLetteredMutations
       ..clear()
@@ -659,21 +673,28 @@ class OfflineSyncEngine {
     await _schedulePersist(encoded);
   }
 
+  int _writes = 0;
+
+  /// True while a change is being stored on this device.
+  bool get isWriting => _writes > 0;
+
   Future<void> _schedulePersist(String? encodedJournal) {
     final previous = _persistTail;
+    _writes += 1;
     final completion = () async {
       try {
         await previous;
-      } catch (_) {
-        // A later snapshot must still be allowed to repair a failed write.
-      }
-      if (encodedJournal == null) {
-        await _store.clear();
-      } else {
-        await _store.write(encodedJournal);
+        if (encodedJournal == null) {
+          await _store.clear();
+        } else {
+          await _store.write(encodedJournal);
+        }
+      } finally {
+        _writes -= 1;
       }
     }();
-    _persistTail = completion;
+    // The next snapshot can repair a failed write.
+    _persistTail = completion.then<void>((_) {}, onError: (Object _) {});
     return completion;
   }
 }

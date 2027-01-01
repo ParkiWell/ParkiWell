@@ -27,7 +27,9 @@ class AppIcons {
   static const back = CupertinoIcons.chevron_back;
   static const forward = CupertinoIcons.chevron_forward;
   static const down = CupertinoIcons.chevron_down;
+  static const up = CupertinoIcons.chevron_up;
   static const close = CupertinoIcons.xmark;
+  static const hideKeyboard = CupertinoIcons.keyboard_chevron_compact_down;
   static const add = CupertinoIcons.plus;
   static const remove = CupertinoIcons.minus;
   static const check = CupertinoIcons.checkmark;
@@ -54,6 +56,22 @@ class AppIcons {
   static const movement = Icons.accessibility_new_rounded;
   static const speech = CupertinoIcons.waveform;
   static const motionCoach = CupertinoIcons.camera_viewfinder;
+  static const routine = CupertinoIcons.list_bullet;
+  static const topic = CupertinoIcons.tag;
+  static const seated = Icons.chair_alt_outlined;
+  static const standing = Icons.accessibility_new_rounded;
+  static const support = Icons.back_hand_outlined;
+  static const raiseHand = CupertinoIcons.hand_raised;
+  static const weights = Icons.fitness_center_rounded;
+  static const comfort = CupertinoIcons.smiley;
+  static const inView = CupertinoIcons.viewfinder;
+  static const range = CupertinoIcons.arrow_up_down;
+  static const sides = CupertinoIcons.arrow_right_arrow_left;
+  static const pace = CupertinoIcons.speedometer;
+  static const language = CupertinoIcons.globe;
+  static const checkMark = CupertinoIcons.checkmark_circle;
+  static const repetitions = Icons.repeat_rounded;
+  static const walk = Icons.directions_walk_rounded;
   static const trend = CupertinoIcons.chart_bar_alt_fill;
   static const calendar = CupertinoIcons.calendar;
   static const clock = CupertinoIcons.clock;
@@ -62,8 +80,10 @@ class AppIcons {
   // Media.
   static const camera = CupertinoIcons.camera;
   static const video = CupertinoIcons.videocam;
+  static const videoOff = Icons.videocam_off_outlined;
   static const photoLibrary = CupertinoIcons.photo_on_rectangle;
   static const sound = CupertinoIcons.speaker_2;
+  static const soundOff = CupertinoIcons.speaker_slash;
 
   // Account and status.
   static const lock = CupertinoIcons.lock;
@@ -76,6 +96,7 @@ class AppIcons {
   static const document = CupertinoIcons.doc_text;
   static const privacy = CupertinoIcons.hand_raised;
   static const info = CupertinoIcons.info_circle;
+  static const help = CupertinoIcons.question_circle;
   static const warning = CupertinoIcons.exclamationmark_circle;
   static const tour = CupertinoIcons.map;
   static const signOut = CupertinoIcons.square_arrow_right;

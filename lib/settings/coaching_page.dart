@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../legal/legal_acceptance.dart';
-import '../motion_coach/motion_tutorial_launcher.dart';
 import '../motion_coach/motion_coach_preferences.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
@@ -12,11 +11,6 @@ import '../widgets/app_page.dart';
 import 'settings_widgets.dart';
 
 /// What happens to the camera data, for guests and members alike.
-const String _cameraFacts =
-    'Camera images, video, and body positions are processed on this device '
-    'and are never uploaded. Google MediaPipe, the software that estimates '
-    'body position, sends performance and usage data to Google.';
-
 /// How Motion Coach gives feedback, and what it shares.
 class CoachingPage extends StatefulWidget {
   const CoachingPage({super.key});
@@ -42,15 +36,30 @@ class _CoachingPageState extends State<CoachingPage> {
         context,
         title: 'Send results to Anthropic?',
         message:
-            'Anthropic is an AI company. It writes a short summary when you '
-            'finish a routine or open an earlier result.\n\n'
-            'For each summary, ParkiWell sends the scores, the number of '
-            'exercises and repetitions, up to 10 earlier scores for the same '
-            'routine, and the fact that ParkiWell is an app for people with '
-            "Parkinson's disease. Your name, images, and video are not "
-            'sent.\n\n'
-            'AI can make mistakes, and the summary is not medical advice. You '
-            'can turn this off here at any time.',
+            'ParkiWell uses an AI service from a company called Anthropic to '
+            'write a short summary when you finish a routine or open an '
+            'earlier result.',
+        details: const [
+          DialogList('Sent for each summary:', [
+            'Your match scores, with the previous one for the same routine',
+            'Your scores for range of motion, pace, smoothness, and left and '
+                'right sides in each exercise',
+            'The number of exercises, how many were measured, and your '
+                'planned and completed repetitions',
+            "The fact that ParkiWell is an app for people with Parkinson's "
+                'disease',
+          ]),
+          DialogList('Not sent:', [
+            'Your name, email address, images, and video',
+          ]),
+          Text(
+            'Each summary is stored with its result in your account. Anthropic '
+            'can keep the data that it receives for a limited time.\n\n'
+            'You can turn this off here at any time. That does not delete '
+            'earlier summaries. AI can make mistakes, and a summary is not '
+            'medical advice.',
+          ),
+        ],
         primary: const DialogChoice('Allow', true),
         cancelLabel: "Don't allow",
       );
@@ -86,8 +95,8 @@ class _CoachingPageState extends State<CoachingPage> {
               GroupedSection(
                 header: 'Coaching and feedback',
                 footer:
-                    'Instructions and feedback always appear on screen as '
-                    'well.',
+                    "You'll always see instructions and feedback on screen, "
+                    'too.',
                 children: [
                   SwitchRow(
                     title: 'Spoken feedback',
@@ -104,33 +113,37 @@ class _CoachingPageState extends State<CoachingPage> {
               ),
               const SizedBox(height: AppSpace.section),
               GroupedSection(
+                header: 'Starting an exercise',
                 children: [
-                  ValueRow(
-                    title: 'Motion Coach tutorial',
+                  SwitchRow(
+                    title: 'Start automatically',
                     subtitle:
-                        'Learn how to follow the guide and read your feedback.',
-                    onTap: () => unawaited(openMotionTutorial(context)),
+                        "Exercises start 10 seconds after you're in position. "
+                        'When this is off, raise one hand or tap Start to '
+                        'begin.',
+                    value: p.startsAutomatically,
+                    onChanged: loaded ? p.setStartsAutomatically : null,
                   ),
                 ],
               ),
               const SizedBox(height: AppSpace.section),
               // Backup and the summary need an account, so a guest has
-              // nothing to decide here and reads only what happens to the
-              // camera data.
-              if (guest) ...[
-                const SettingsHeading('Camera and privacy'),
-                const SizedBox(height: AppSpace.heading),
-                const SettingsText(_cameraFacts),
-              ] else
+              // nothing to decide here.
+              if (!guest) ...[
                 GroupedSection(
-                  header: 'Results and privacy',
-                  footer: _cameraFacts,
+                  header: 'Results',
+                  footer:
+                      'Even when result backup is off, the name and time of '
+                      'each exercise are backed up with your practice history. '
+                      "Turning it off doesn't delete results already in your "
+                      'account.',
                   children: [
                     SwitchRow(
-                      title: 'Back up exercise results',
+                      title: 'Back up Motion Coach results',
                       subtitle:
-                          'Save scores, repetition counts, joint angles, '
-                          'timing, and feedback to your account.',
+                          'Stores your scores, repetition counts, joint '
+                          'angles, timing, feedback, and other details of each '
+                          'exercise in your account.',
                       value: p.syncResultsEnabled,
                       onChanged: loaded ? p.setSyncResultsEnabled : null,
                     ),
@@ -139,7 +152,7 @@ class _CoachingPageState extends State<CoachingPage> {
                       subtitle:
                           'Get a short summary written by AI after a routine.'
                           '${p.syncResultsEnabled ? '' : ' To use this, turn '
-                                    'on Back up exercise results.'}',
+                                    'on Back up Motion Coach results.'}',
                       value: p.syncResultsEnabled && p.aiSummaryEnabled,
                       onChanged: loaded && p.syncResultsEnabled
                           ? _setAiSummary
@@ -147,6 +160,25 @@ class _CoachingPageState extends State<CoachingPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpace.section),
+              ],
+              const GroupedSection(
+                header: 'Camera and privacy',
+                children: [
+                  GroupedRow(
+                    title: 'Stays on this device',
+                    subtitle:
+                        'Camera images, video, and body positions. They are '
+                        'never uploaded.',
+                  ),
+                  GroupedRow(
+                    title: 'Sent to Google',
+                    subtitle:
+                        'Performance, usage, and device data from Google '
+                        'MediaPipe, the software that estimates body position.',
+                  ),
+                ],
+              ),
               if (LegalAcceptance.shared.has(LegalConsent.motionCoach)) ...[
                 const SizedBox(height: AppSpace.section),
                 GroupedSection(
@@ -155,8 +187,8 @@ class _CoachingPageState extends State<CoachingPage> {
                     ValueRow(
                       title: 'Withdraw Motion Coach consent',
                       subtitle:
-                          'Motion Coach stops using the camera until you '
-                          'agree again.',
+                          "Motion Coach won't use the camera until you agree "
+                          'again.',
                       onTap: _withdrawConsent,
                     ),
                   ],

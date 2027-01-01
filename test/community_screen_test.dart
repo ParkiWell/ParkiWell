@@ -1,15 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/community.dart';
+import 'package:parkiwell/Manage/editLog.dart';
 import 'package:parkiwell/community/community_feed_controller.dart';
 import 'package:parkiwell/community/community_feed_view.dart';
 import 'package:parkiwell/community/community_models.dart';
+import 'package:parkiwell/community/community_widgets.dart';
+import 'package:parkiwell/legal/legal_document_screen.dart';
 import 'package:parkiwell/screens/account_screen.dart';
+import 'package:parkiwell/services/content_filter.dart';
+import 'package:parkiwell/settings/community_privacy_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_feedback.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'real_font.dart';
+import 'semantics_roles.dart';
+import 'whole_words.dart';
+import 'phone.dart';
 
 /// The community members of [Singleton] without a backend.
 class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
@@ -138,11 +151,28 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   Future<Set<String>> blockedUserIds() async => blocked;
 
   @override
-  Future<void> blockCommunityUser(String userId) async => blocked.add(userId);
+  Set<String> get knownBlockedIds => blocked;
 
   @override
-  Future<void> unblockCommunityUser(String userId) async =>
-      blocked.remove(userId);
+  String name = 'Rosa';
+
+  @override
+  Future<bool> getCommunityUseRealName() async => false;
+
+  @override
+  final Map<String, String> blockedMemberNames = {};
+
+  @override
+  Future<void> blockCommunityUser(String userId, {String? name}) async {
+    blocked.add(userId);
+    if (name != null) blockedMemberNames[userId] = name;
+  }
+
+  @override
+  Future<void> unblockCommunityUser(String userId) async {
+    blocked.remove(userId);
+    notifyListeners();
+  }
 
   @override
   Future<bool> likeCommunityPost(String postId) => _save('like');
@@ -204,6 +234,23 @@ class _FakeSingleton extends Fake with ChangeNotifier implements Singleton {
   }
 }
 
+/// Stands for the phone app, and records what it was asked to call.
+class _FakePhone {
+  _FakePhone(WidgetTester tester) {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'canLaunch') return canCall;
+      calls.add((call.arguments as Map<Object?, Object?>)['url']! as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  bool canCall = true;
+  final List<String> calls = [];
+}
+
 void main() {
   late _FakeSingleton singleton;
 
@@ -258,6 +305,7 @@ void main() {
 
     testWidgets('a guest can create an account or sign in', (tester) async {
       await pumpCommunity(tester);
+      await tapVisible(tester, find.text('Posts'));
       await tapVisible(tester, find.text('Create an account'));
       expect(
         tester.widget<AccountScreen>(find.byType(AccountScreen)).startInSignIn,
@@ -273,15 +321,36 @@ void main() {
       );
     });
 
+    testWidgets('a guest reads what an account gives and stores', (
+      tester,
+    ) async {
+      await pumpCommunity(tester);
+      await tapVisible(tester, find.text('Posts'));
+      expect(find.text('Join the community'), findsOneWidget);
+      // An account cannot be had without this, so it is said before the sign-up.
+      expect(
+        find.textContaining('also stores your health records online'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      singleton.isGuest = false;
+      await pumpCommunity(tester);
+      // Someone whose session ended finds the way back where the feed was.
+      expect(find.text('Join the community'), findsOneWidget);
+      expect(find.textContaining('health records'), findsNothing);
+    });
+
     testWidgets('a guest sees every resource and loads no posts', (
       tester,
     ) async {
       await pumpCommunity(tester);
 
       for (final title in [
-        'Urgent help',
-        'Call 988',
-        "Call the Parkinson's Foundation Helpline",
+        '988 crisis line',
+        "Parkinson's Foundation Helpline",
+        '1-800-473-4636',
+        'In an emergency, call your local emergency number.',
         'Find a specialist',
         'Events calendar',
         'Daily living guides',
@@ -294,18 +363,38 @@ void main() {
       expect(singleton.calls, isEmpty);
     });
 
+    testWidgets('the helpline says when it answers and what a call costs', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpCommunity(tester);
+      for (final fact in [
+        'Monday to Friday',
+        '9:00 AM to 7:00 PM Eastern Time',
+        'English and Spanish',
+        'Toll-free',
+      ]) {
+        expect(find.text(fact), findsOneWidget);
+      }
+      expect(
+        find.semantics.byLabel(
+          "Call the Parkinson's Foundation Helpline, 1-800-473-4636",
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
     testWidgets('a build with no accounts says so and offers none', (
       tester,
     ) async {
       singleton.isCloudConfigured = false;
       await pumpCommunity(tester);
 
-      expect(find.textContaining('not available in this version'), findsOne);
+      expect(find.text("Parkinson's Foundation Helpline"), findsOneWidget);
+      await tapVisible(tester, find.text('Posts'));
+      expect(find.text("Community posts aren't available"), findsOneWidget);
       expect(find.text('Create an account'), findsNothing);
-      expect(
-        find.text("Call the Parkinson's Foundation Helpline"),
-        findsOneWidget,
-      );
     });
 
     testWidgets('signing in opens the feed', (tester) async {
@@ -356,16 +445,142 @@ void main() {
     expect(find.text('Words of theirs'), findsOneWidget);
   });
 
-  testWidgets('a blocked member can be unblocked later', (tester) async {
+  testWidgets('a blocked member can be unblocked in community privacy', (
+    tester,
+  ) async {
     singleton.blocked.add('other');
+    await pumpCommunity(tester);
+    expect(find.text('Words of theirs'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Search and filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 member'), findsOneWidget);
+    await tapVisible(tester, find.text('Blocked members'));
+    expect(find.byType(CommunityPrivacyPage), findsOneWidget);
+    expect(find.text('Member other'), findsOneWidget);
+    await tapVisible(tester, find.text('Unblock'));
+    expect(singleton.blocked, isEmpty);
+    expect(find.text('Member other unblocked'), findsOneWidget);
+    expect(find.text('No blocked members'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Blocked members'), findsNothing);
+    await tapVisible(tester, find.text('Show 2 posts'));
+    expect(find.text('Words of theirs'), findsOneWidget);
+  });
+
+  testWidgets('the dialogs say where to block and where to unblock', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.byTooltip('Post options').last);
+    await tapVisible(tester, find.text('Report post'));
+    expect(
+      find.textContaining('You can also block this member'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text('Cancel'));
+
+    await tapVisible(tester, find.byTooltip('Post options').last);
+    await tapVisible(tester, find.text('Block member'));
+    expect(
+      find.textContaining('in Profile, under Community privacy'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('each filter that is set can be taken away', (tester) async {
     await pumpCommunity(tester);
     await tester.tap(find.bySemanticsLabel('Search and filter'));
     await tester.pumpAndSettle();
-    expect(find.text('Member other'), findsOneWidget);
-    await tapVisible(tester, find.text('Unblock'));
+    await tapVisible(tester, find.text('Questions').last);
+    await tapVisible(tester, find.text('Show 1 post'));
+    expect(find.text('Words of mine'), findsNothing);
+    // One filter needs no second way to take it away.
+    expect(find.text('Clear filters'), findsNothing);
 
-    expect(singleton.blocked, isEmpty);
-    expect(find.text('Blocked members'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Remove filter: Questions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Words of mine'), findsOneWidget);
+    expect(find.byType(FilterPill), findsNothing);
+  });
+
+  testWidgets('two filters go together', (tester) async {
+    await pumpCommunity(tester);
+    await tester.tap(find.bySemanticsLabel('Search and filter'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Questions').last);
+    await tapVisible(tester, find.text(FeedSort.mostLiked.label));
+    await tapVisible(tester, find.text('Show 1 post'));
+    expect(find.byType(FilterPill), findsNWidgets(2));
+
+    await tapVisible(tester, find.text('Clear filters'));
+    expect(find.byType(FilterPill), findsNothing);
+    expect(find.text('Words of mine'), findsOneWidget);
+  });
+
+  testWidgets('the refresh indicator stays clear of the actions', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tester.pumpAndSettle();
+    double edge() => tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .edgeOffset;
+    final button = find.widgetWithText(ModernButton, 'Write a post');
+    expect(edge(), greaterThanOrEqualTo(tester.getBottomLeft(button).dy));
+
+    final before = edge();
+    await tester.tap(find.bySemanticsLabel('Search and filter'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Questions').last);
+    await tapVisible(tester, find.text('Show 1 post'));
+    expect(edge(), greaterThan(before));
+  });
+
+  testWidgets('a draft shows in the feed until it is published', (
+    tester,
+  ) async {
+    singleton
+      ..drafts['post'] = 'Has anyone tried'
+      ..drafts['comment:theirs'] = 'I have'
+      ..drafts['edit:mine'] = 'Better words';
+    await pumpCommunity(tester);
+
+    expect(find.text('Write a post'), findsNothing);
+    expect(find.text('Draft: Has anyone tried'), findsOneWidget);
+    expect(find.text('Comment, Draft'), findsOneWidget);
+    await tapVisible(tester, find.text('Continue editing'));
+    expect(find.text('Better words'), findsOneWidget);
+    await tapVisible(tester, find.text('Go back to the published version'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Continue editing'), findsNothing);
+
+    await tapVisible(tester, find.text('Continue your draft'));
+    await tapVisible(tester, find.text('Publish post'));
+    expect(find.text('Write a post'), findsOneWidget);
+    expect(find.textContaining('Draft:'), findsNothing);
+
+    await tapVisible(tester, find.text('Comment, Draft'));
+    await tester.enterText(find.byType(TextField), '');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Comment, Draft'), findsNothing);
+  });
+
+  testWidgets('the composer opens the rules and not the start of the Terms', (
+    tester,
+  ) async {
+    await pumpCommunity(tester);
+    await tapVisible(tester, find.text('Write a post'));
+    await tapVisible(tester, find.text('Community rules'));
+    final document = tester.widget<LegalDocumentScreen>(
+      find.byType(LegalDocumentScreen),
+    );
+    expect(document.type, LegalDocumentType.termsOfService);
+    expect(document.section, 'Community rules');
   });
 
   testWidgets('deleting an own post asks first', (tester) async {
@@ -375,7 +590,7 @@ void main() {
     await tapVisible(tester, find.text('Delete post'));
     expect(singleton.calls, ['load']);
 
-    await tapVisible(tester, find.widgetWithText(FilledButton, 'Delete post'));
+    await tapVisible(tester, find.widgetWithText(TextButton, 'Delete post'));
     expect(singleton.calls.last, 'delete mine');
     expect(find.text('Words of mine'), findsNothing);
   });
@@ -448,13 +663,14 @@ void main() {
   ) async {
     await pumpCommunity(tester);
     await tapVisible(tester, find.text('Comment').first);
-    expect(find.text('Comment as Member-123456'), findsOneWidget);
+    expect(find.text('Commenting as Member-123456'), findsOneWidget);
+    expect(find.text('Write a comment'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Half a thought');
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
 
-    await tapVisible(tester, find.text('Comment').first);
+    await tapVisible(tester, find.text('Comment, Draft'));
     expect(find.text('Half a thought'), findsOneWidget);
     await tester.tap(find.text('Post comment'));
     await tester.pumpAndSettle();
@@ -523,9 +739,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Almost done');
     await tapVisible(tester, find.text('Questions'));
     await leave('Save draft');
-    expect(find.text('Write a post'), findsOneWidget);
 
-    await tapVisible(tester, find.text('Write a post'));
+    await tapVisible(tester, find.text('Continue your draft'));
     expect(find.text('Almost done'), findsOneWidget);
     await tester.tap(find.text('Publish post'));
     await tester.pumpAndSettle();
@@ -536,6 +751,38 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Never mind');
     await tester.pump();
     await leave('Delete draft');
+    expect(singleton.drafts, isEmpty);
+  });
+
+  testWidgets('an edit that the system interrupted is offered again', (
+    tester,
+  ) async {
+    Future<void> openEdit() async {
+      await tapVisible(tester, find.byTooltip('Post options').first);
+      await tapVisible(tester, find.text('Edit post'));
+    }
+
+    String text() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    await pumpCommunity(tester);
+    await openEdit();
+    expect(find.text('Go back to the published version'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Better words');
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // The system ends the app here, so nothing asks about the draft.
+    await tester.pumpWidget(const SizedBox());
+
+    await pumpCommunity(tester);
+    await openEdit();
+    expect(text(), 'Better words');
+    expect(find.textContaining('your unpublished changes'), findsOneWidget);
+    await tapVisible(tester, find.text('Go back to the published version'));
+    expect(text(), 'Words of mine');
+    expect(find.text('Go back to the published version'), findsNothing);
     expect(singleton.drafts, isEmpty);
   });
 
@@ -609,6 +856,168 @@ void main() {
 
     expect(singleton.calls.last, 'comment I am struggling');
     expect(find.text('You are not alone.').hitTestable(), findsOneWidget);
+
+    final phone = _FakePhone(tester)..canCall = false;
+    await tapVisible(tester, find.text('Call the 988 crisis line'));
+    expect(phone.calls, isEmpty);
+    expect(
+      find.text("This device can't make calls. Dial 988 from a phone."),
+      findsOneWidget,
+    );
+    phone.canCall = true;
+    await tapVisible(tester, find.text('Call the 988 crisis line'));
+    expect(phone.calls, ['tel:988']);
+    expect(find.textContaining("can't make calls"), findsNothing);
+
+    // The next comment leaves the way to help where it is.
+    await tester.enterText(find.byType(TextField), 'Thank you');
+    await tester.pump();
+    await tapVisible(tester, find.text('Post comment'));
+    expect(singleton.calls.last, 'comment Thank you');
+    expect(find.text('You are not alone.'), findsOneWidget);
+  });
+
+  group('crisis support after a post', () {
+    Future<void> post(WidgetTester tester) async {
+      await tester.tap(find.text('Write a post'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'I am struggling');
+      await tester.pump();
+      singleton.support = ContentModerationService.crisisMessage;
+      await tester.ensureVisible(find.text('Publish post'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish post'));
+      await tester.pumpAndSettle();
+      expect(singleton.calls.last, 'post General: I am struggling');
+    }
+
+    Finder support() => find.textContaining("You're not alone.");
+
+    testWidgets('stays until it is closed and calls 988', (tester) async {
+      final phone = _FakePhone(tester);
+      await pumpCommunity(tester);
+      await post(tester);
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pumpAndSettle();
+      expect(support().hitTestable(), findsOneWidget);
+
+      await tester.tap(find.text('Call the 988 crisis line').hitTestable());
+      await tester.pumpAndSettle();
+      expect(phone.calls, ['tel:988']);
+      expect(support(), findsOneWidget);
+
+      phone.canCall = false;
+      await tester.tap(find.text('Call the 988 crisis line').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Dial 988 from a phone.'), findsOneWidget);
+      expect(support(), findsOneWidget);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(support(), findsNothing);
+      expect(find.text('Post published'), findsOneWidget);
+    });
+
+    testWidgets('outlasts other messages, and the newest one follows', (
+      tester,
+    ) async {
+      await pumpCommunity(tester);
+      await post(tester);
+      final messenger = tester.state<ScaffoldMessengerState>(
+        find.byType(ScaffoldMessenger).first,
+      );
+      showAppMessageOn(messenger, 'Report sent');
+      showAppMessageOn(messenger, 'Levodopa marked as taken', onUndo: () {});
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(support().hitTestable(), findsOneWidget);
+      expect(find.text('Levodopa marked as taken'), findsNothing);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(support(), findsNothing);
+      expect(find.text('Report sent'), findsNothing);
+      expect(find.text('Levodopa marked as taken'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+
+      // An ordinary message still makes room for the next one.
+      showAppMessageOn(messenger, 'Report sent');
+      await tester.pumpAndSettle();
+      showAppMessageOn(messenger, 'Comment deleted');
+      await tester.pumpAndSettle();
+      expect(find.text('Report sent'), findsNothing);
+      expect(find.text('Comment deleted'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 13));
+    });
+
+    testWidgets('stays when the symptom form opens', (tester) async {
+      await pumpCommunity(tester);
+      await post(tester);
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(builder: (_) => const EditLogScreen()),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EditLogScreen), findsOneWidget);
+      expect(support().hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('is there once when a post is sent again', (tester) async {
+      await pumpCommunity(tester);
+      singleton
+        ..succeeds = false
+        ..error = 'Try again.';
+      await post(tester);
+      singleton.support = ContentModerationService.crisisMessage;
+      await tester.tap(find.text('Publish post'));
+      await tester.pumpAndSettle();
+      expect(support(), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(support(), findsNothing);
+    });
+
+    testWidgets('fits a small phone with the largest text', (tester) async {
+      await loadAppFont();
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      for (final textScale in [1.0, 3.12]) {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpWidget(const SizedBox());
+        await pumpCommunity(tester);
+        await post(tester);
+        final screen = Offset.zero & const Size(320, 568);
+        for (final label in ['Call the 988 crisis line', 'Close']) {
+          final button = find.text(label).hitTestable();
+          expect(button, findsOneWidget, reason: '$label at $textScale');
+          final box = tester.getRect(button);
+          expect(screen.intersect(box), box, reason: '$label at $textScale');
+        }
+        // The first words are in view, and the others scroll.
+        expect(tester.getTopLeft(support()).dy, greaterThan(0));
+        await tester.dragFrom(
+          tester.getTopLeft(support()) + const Offset(20, 20),
+          const Offset(0, -3000),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(support()).dy,
+          lessThanOrEqualTo(
+            tester
+                .getTopLeft(find.text('Call the 988 crisis line').hitTestable())
+                .dy,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
   });
 
   testWidgets('a failed load tells offline from other failures', (
@@ -633,7 +1042,7 @@ void main() {
       ..communityPosts[0]['likes'] = 1
       ..communityPosts[1]['likes'] = 0;
     await pumpCommunity(tester);
-    expect(find.text('Just now · Exercise tips'), findsOneWidget);
+    expect(findFacts(['Just now', 'Exercise tips']), findsOneWidget);
     expect(find.text('1 like'), findsOneWidget);
     expect(find.text('Like'), findsOneWidget);
   });
@@ -796,6 +1205,69 @@ void main() {
         ..notifyListeners();
       expect(feed.visiblePosts, isEmpty);
       expect(feed.isMember, isFalse);
+    });
+  });
+
+  testWidgets('a screen reader meets the two views before the posts', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpCommunity(tester);
+    for (final (view, first) in [
+      ('Resources', 'Phone support'),
+      ('Posts', 'Write a post'),
+    ]) {
+      await tester.tap(find.text(view));
+      await tester.pumpAndSettle();
+      final order = readingOrder(tester);
+      expect(order.indexOf(first), greaterThan(order.indexOf('Resources')));
+      expect(order.indexOf('Posts'), inInclusiveRange(0, 2));
+    }
+    handle.dispose();
+  });
+
+  testWidgets('the feed, its sheets, and the composer read well', (
+    tester,
+  ) async {
+    singleton.comments.addAll([
+      {'id': 'c1', 'user_id': 'me', 'content': 'My comment'},
+      {'id': 'c2', 'user_id': 'other', 'content': 'Their comment'},
+    ]);
+    // Tall enough for the posts to be built at the largest text.
+    await tester.binding.setSurfaceSize(const Size(402, 4000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final scale in [1.0, 3.12]) {
+      final handle = tester.ensureSemantics();
+      await pumpCommunity(tester, textScale: scale);
+      expect(badlyRead(tester), isEmpty, reason: 'the feed');
+      for (final (opener, leave) in [
+        (find.bySemanticsLabel('Search and filter'), find.byTooltip('Close')),
+        (find.text('Comment').first, find.byTooltip('Close')),
+        (find.text('Write a post'), find.byTooltip('Back')),
+      ]) {
+        await tapVisible(tester, opener);
+        expect(leave.hitTestable(), findsOneWidget);
+        expect(badlyRead(tester), isEmpty, reason: '$opener at $scale');
+        await tapVisible(tester, leave);
+      }
+      handle.dispose();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  group('with the real font', () {
+    setUpAll(loadAppFont);
+
+    testWidgets('no word of the feed breaks at the largest text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 3000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpCommunity(tester, textScale: 3.12);
+      expect(find.text('Comment'), findsWidgets);
+      expect(splitWords(tester), isEmpty);
     });
   });
 

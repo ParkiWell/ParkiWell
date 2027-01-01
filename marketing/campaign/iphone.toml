@@ -1,0 +1,188 @@
+# The design of the App Store campaign, for the iPhone. ipad.toml extends it.
+#
+# Positions are pixels. Inside a panel they count from its top-left corner. In
+# [scene] they count from the top-left corner of the whole panorama. A "depth"
+# is the distance in front of the silk, in thousands of pixels.
+
+[canvas]
+device = "phone"
+panel_width = 1320
+panel_height = 2868
+
+[type]
+headline_font = "NunitoSans-ExtraBold.ttf"
+headline_size = 130
+headline_leading = 1.05
+headline_tracking = -0.024
+support_font = "NunitoSans-SemiBold.ttf"
+support_size = 64
+support_leading = 1.28
+support_gap = 36
+note_font = "NunitoSans-SemiBold.ttf"
+note_size = 40
+ink = "#0F172A"
+ink_support = "#334155"
+paper = "#FFFFFF"
+paper_support = "#D8E6FF"
+
+[scene]
+# The upper edge of the silk. The cloth hangs below this line, and it covers
+# the whole height where the line is above the picture.
+hem = [
+  [-900, 2720], [-200, 2660], [420, 2460], [880, 1880], [1190, 1010], [1440, 180],
+  [1760, -760], [2720, -1400], [3660, -760], [4030, 300], [4330, 1250], [4700, 1960],
+  [5300, 2230], [6000, 2130], [6650, 1780], [7250, 1660], [7760, 1960], [8240, 2300],
+  [8540, 1900], [8760, 900], [8940, -100], [9300, -760], [10300, -900], [11400, -900],
+]
+# The color of the silk by its distance inside the hem.
+dye = [
+  [-620, "#EBF2FF"], [-340, "#DFEAFF"], [-120, "#C3DDFF"], [60, "#8FC6FF"],
+  [200, "#4F8FFB"], [360, "#2763E6"], [540, "#1B4BC0"], [720, "#0E2C7C"],
+  [900, "#0A1A48"], [1100, "#070D1C"],
+]
+# The glass ribbon: x, y, depth, width, turn in degrees.
+ribbon_thickness = 26
+ribbon = [
+  [-900, 1500, 0.30, 210, 35], [-150, 1760, 0.30, 210, 30], [110, 2400, 0.30, 215, 10],
+  [500, 2780, 0.30, 225, -12], [1050, 2610, 0.30, 220, -35], [1400, 2040, 0.30, 210, -50],
+  [1900, 1450, 0.30, 205, -35], [2450, 1040, 0.30, 210, 15], [2900, 1060, 0.30, 205, 45],
+  [3500, 1350, 0.25, 200, 30], [4000, 1980, 0.30, 210, 10], [4400, 2300, 0.30, 210, -20],
+  [4900, 1500, 0.30, 205, -58], [5300, 900, 0.20, 210, -40], [5700, 1200, 0.20, 205, 45],
+  [6200, 1930, 0.30, 205, 40], [6620, 2200, 0.30, 210, 12], [7150, 2190, 0.30, 215, -15],
+  [7680, 1960, 0.30, 210, -40], [8080, 1380, 0.30, 200, -35], [8500, 1010, 0.30, 200, 0],
+  [9000, 1130, 0.30, 200, 35], [9400, 1800, 0.30, 210, 40], [9900, 2300, 0.30, 210, 5],
+  [10400, 1700, 0.30, 210, -35], [11400, 700, 0.30, 210, -35],
+]
+
+# --- Panels, from left to right. The number and the slug make the file name.
+
+[[panel]]
+slug = "home"
+headline = ["Organize your", "Parkinson’s care"]
+support = ["Medications, symptoms, movement,", "and speech in one place."]
+at = [96, 150]
+
+[[panel.device]]
+shot = "home"
+at = [725, 1700]
+width = 950
+yaw = -12
+depth = 0.60
+
+[[panel]]
+slug = "motion-coach"
+headline = ["Exercise with", "real-time feedback"]
+support = ["Motion Coach counts repetitions", "and shows how far you move."]
+note = "Video: National Institute on Aging, NIH"
+note_at = [96, 2716]
+at = [96, 2200]
+light_text = true
+
+[[panel.device]]
+shot = "motion-live"
+at = [660, 1120]
+width = 950
+depth = 0.60
+
+[[panel]]
+slug = "report"
+headline = ["Review how", "you moved"]
+support = ["Compare your range of motion", "with the demonstration."]
+at = [96, 150]
+light_text = true
+
+[[panel.device]]
+shot = "motion-report"
+at = [660, 1852]
+width = 1128
+depth = 0.60
+
+[[panel]]
+slug = "medications"
+headline = ["Keep track of", "medications"]
+support = ["Set reminders and record each dose."]
+at = [96, 150]
+
+[[panel.device]]
+shot = "medications"
+at = [660, 2028]
+width = 1100
+yaw = 8
+depth = 0.60
+
+[[panel]]
+slug = "symptoms"
+headline = ["See your", "symptom history"]
+at = [96, 150]
+
+[[panel.card]]
+shot = "symptom-trend"
+crop = [62, 646, 1196, 1606]
+at = [744, 1165]
+width = 960
+radius = 60
+depth = 0.42
+
+[[panel.card]]
+shot = "symptom-form"
+crop = [62, 846, 1196, 972]
+at = [576, 2260]
+width = 960
+radius = 60
+depth = 0.60
+
+[[panel]]
+slug = "practice"
+headline = ["Practice movement", "and speech"]
+support = ["Exercises, routines, and guided videos."]
+at = [96, 2350]
+light_text = true
+
+[[panel.device]]
+shot = "practice"
+at = [740, 1140]
+width = 940
+yaw = -10
+depth = 0.60
+
+[[panel]]
+slug = "summary"
+headline = ["Prepare for your", "next appointment"]
+support = ["Choose what to include,", "then share your summary."]
+at = [96, 150]
+
+[[panel.device]]
+shot = "summary-text"
+at = [760, 1650]
+width = 900
+yaw = 12
+depth = 0.50
+
+[[panel.card]]
+shot = "summary"
+crop = [30, 1282, 1260, 1010]
+at = [660, 2267]
+width = 1128
+radius = 60
+depth = 0.85
+
+[[panel]]
+slug = "personalize"
+headline = ["Choose what", "you see first"]
+support = ["Set the order of Home, and use", "larger text or dark mode."]
+at = [96, 150]
+light_text = true
+
+[[panel.card]]
+shot = "priorities"
+crop = [24, 336, 1272, 1026]
+at = [660, 1143]
+width = 1128
+radius = 60
+depth = 0.60
+
+[[panel.device]]
+shot = "home-symptoms-dark"
+at = [660, 2672]
+width = 1000
+depth = 0.60

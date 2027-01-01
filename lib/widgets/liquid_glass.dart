@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import 'accessibility_scope.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show kMaxContentWidth, scaledIconSize;
 import 'liquid_lens.dart';
+import 'modern_button.dart' show inlineActionPadding;
 
 /// The color of the page canvas [y] logical pixels below the top of a
 /// screen [height] tall.
@@ -20,15 +22,12 @@ Color canvasColorAt(BuildContext context, double y, double height) {
   final colors = context.colors;
   if (MediaQuery.highContrastOf(context)) return colors.background;
   final t = height <= 0 ? 1.0 : (y / (height * _canvasBlend)).clamp(0.0, 1.0);
-  return Color.lerp(_canvasTop(context), colors.background, t)!;
+  return Color.lerp(colors.canvasTop, colors.background, t)!;
 }
 
 /// Fraction of the screen height over which the canvas settles into the
 /// background color.
 const double _canvasBlend = 0.45;
-
-Color _canvasTop(BuildContext context) =>
-    context.isDarkMode ? const Color(0xFF0D1830) : const Color(0xFFE6EFFF);
 
 /// The page canvas: the background color with a clear blue sky at the top.
 ///
@@ -57,7 +56,7 @@ class AmbientCanvas extends StatelessWidget {
               : LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [_canvasTop(context), colors.background],
+                  colors: [colors.canvasTop, colors.background],
                   stops: const [0, _canvasBlend],
                 ),
         ),
@@ -99,22 +98,32 @@ class EdgeFade extends StatelessWidget {
           right: 0,
           top: 0,
           height: top,
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _CanvasCoverPainter(
-                topLength: topLength,
-                colorAt: (y) => canvasColorAt(
-                  context,
-                  y,
-                  MediaQuery.sizeOf(context).height,
-                ),
-                top: _canvasTop(context),
-                bottom: context.colors.background,
-              ),
-            ),
-          ),
+          child: IgnorePointer(child: CanvasCover(fade: topLength)),
         ),
       ],
+    );
+  }
+}
+
+/// The canvas painted again behind [child], over the content that scrolls under
+/// it. The last [fade] pixels blend into that content.
+class CanvasCover extends StatelessWidget {
+  final double fade;
+  final Widget? child;
+
+  const CanvasCover({super.key, this.fade = 0, this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    return CustomPaint(
+      painter: _CanvasCoverPainter(
+        topLength: fade,
+        colorAt: (y) => canvasColorAt(context, y, height),
+        top: context.colors.canvasTop,
+        bottom: context.colors.background,
+      ),
+      child: child,
     );
   }
 }
@@ -168,7 +177,8 @@ class _CanvasCoverPainter extends CustomPainter {
 /// tint, rim, and shadow with no backdrop pass, for controls that sit on
 /// the still canvas.
 ///
-/// Increase Contrast replaces the material with an opaque surface.
+/// Increase Contrast and Reduce Transparency replace the material with an opaque
+/// surface.
 class Glass extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
@@ -197,12 +207,12 @@ class Glass extends StatelessWidget {
     final content = Padding(padding: padding, child: child);
 
     final Widget body;
-    if (MediaQuery.highContrastOf(context)) {
+    if (usesSolidSurfaces(context)) {
       body = DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: borderRadius,
-          border: Border.all(color: colors.border, width: 1.5),
+          border: Border.all(color: colors.border, width: AppEdge.strong),
         ),
         child: content,
       );
@@ -362,81 +372,94 @@ class _GlassRimPainter extends CustomPainter {
       oldDelegate.edge != edge;
 }
 
-/// A solid surface that carries text: the content counterpart of [Glass].
+/// A solid card that carries text: the content counterpart of [Glass].
 ///
-/// Set [blur] to true for a glass surface on a fixed element. The default
-/// is solid because body text needs a stable background.
-class GlassSurface extends StatelessWidget {
+/// Without [onTap] the card informs, and lies flat on the page. With it the card
+/// acts, so it is raised, and it must show a button or a chevron.
+class SurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final BorderRadius borderRadius;
-  final bool blur;
-  final Color? tint;
   final VoidCallback? onTap;
 
-  const GlassSurface({
+  const SurfaceCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(24),
-    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.card)),
-    this.blur = false,
-    this.tint,
     this.onTap,
   });
 
+  static const BorderRadius _corners = BorderRadius.all(
+    Radius.circular(AppRadius.card),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final content = Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: borderRadius,
-        child: Padding(padding: padding, child: child),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: onTap == null
+        ? surfaceDecoration(context)
+        : raisedDecoration(context),
+    child: ClipRRect(
+      borderRadius: _corners,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: _corners,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
-    );
-
-    if (blur) {
-      return Glass(borderRadius: borderRadius, live: true, child: content);
-    }
-
-    return DecoratedBox(
-      decoration: surfaceDecoration(
-        context,
-        color: tint,
-        borderRadius: borderRadius,
-      ),
-      child: ClipRRect(borderRadius: borderRadius, child: content),
-    );
-  }
+    ),
+  );
 }
 
-/// The shadow under a solid surface. One value keeps depth even across the
-/// app. Dark mode has none, because a shadow does not show there: the lighter
-/// tone and the edge of the surface separate it from the canvas.
-List<BoxShadow> surfaceShadow(BuildContext context) => context.isDarkMode
-    ? const []
-    : [
-        BoxShadow(
-          color: context.colors.shadow.withValues(alpha: 0.045),
-          blurRadius: 16,
-          offset: const Offset(0, 4),
-        ),
-      ];
-
-/// The look of a solid surface: its tone, its edge, and [surfaceShadow].
+/// The look of a surface that informs, such as a list or a chart: a tone and a
+/// thin edge, with no shadow.
+///
+/// The edge groups content and is too faint to mark a control. Increase Contrast
+/// makes it strong.
 BoxDecoration surfaceDecoration(
   BuildContext context, {
-  Color? color,
   Color? edge,
+  double edgeWidth = 1,
   BorderRadius borderRadius = const BorderRadius.all(
     Radius.circular(AppRadius.card),
   ),
 }) => BoxDecoration(
-  color: color ?? context.colors.surface,
+  color: context.colors.surface,
   borderRadius: borderRadius,
-  border: Border.all(color: edge ?? context.colors.hairline),
+  border: Border.all(color: edge ?? surfaceEdge(context), width: edgeWidth),
+);
+
+/// The look of a card that acts, as a whole or through its button. It stands off
+/// the page by a shadow, and in dark mode by a lighter tone.
+BoxDecoration raisedDecoration(
+  BuildContext context, {
+  BorderRadius borderRadius = const BorderRadius.all(
+    Radius.circular(AppRadius.card),
+  ),
+}) => BoxDecoration(
+  color: context.colors.surfaceRaised,
+  borderRadius: borderRadius,
+  border: Border.all(color: surfaceEdge(context)),
   boxShadow: surfaceShadow(context),
 );
+
+/// The edge of a surface. White on a pale page needs a gray one, and a dark
+/// surface needs a light one.
+Color surfaceEdge(BuildContext context) =>
+    context.isDarkMode ? context.colors.hairline : context.colors.divider;
+
+/// The shadow of a raised card. Dark mode and Increase Contrast have none: a
+/// lighter tone or a strong edge separates the card there.
+List<BoxShadow> surfaceShadow(BuildContext context) =>
+    context.isDarkMode || MediaQuery.highContrastOf(context)
+    ? const []
+    : [
+        BoxShadow(
+          color: context.colors.shadow.withValues(alpha: 0.07),
+          blurRadius: 16,
+          offset: const Offset(0, 4),
+        ),
+      ];
 
 /// A round glass button for the top bar: back, close, settings.
 ///
@@ -512,45 +535,93 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// The primary action of a screen, floating above the home indicator.
+/// The solid ground of a pinned button, with a fade above it.
 ///
-/// Content passes behind the button and fades into the canvas under it, so
-/// the button is the only shape at the bottom of the screen.
-class GlassDock extends StatelessWidget {
+/// Content fades out before it reaches the button and does not show again under
+/// it.
+class DockGround extends StatelessWidget {
   final Widget child;
 
-  const GlassDock({super.key, required this.child});
+  /// The color behind the content. Defaults to the canvas.
+  final Color? color;
+
+  const DockGround({super.key, required this.child, this.color});
+
+  /// Height of the fade, which is painted above the bounds of this widget.
+  static const double fadeExtent = 24;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _DockGroundPainter(color ?? context.colors.background),
+    child: child,
+  );
+}
+
+class _DockGroundPainter extends CustomPainter {
+  final Color color;
+
+  const _DockGroundPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    // One pixel of overlap hides the seam at a fractional position.
+    final above = Rect.fromLTRB(0, -DockGround.fadeExtent, size.width, 1);
+    canvas.drawRect(
+      above,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0), color],
+        ).createShader(above),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DockGroundPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// The primary action of a screen, pinned above the home indicator on a solid
+/// ground.
+///
+/// [AppPage] builds one for its `dock`. A page or a sheet with its own layout
+/// puts one below its scroll view, whose content ends with 24 pixels or more of
+/// padding for the fade.
+class ActionDock extends StatelessWidget {
+  final Widget child;
+
+  /// The color behind the content. Defaults to the canvas.
+  final Color? ground;
+
+  /// The button lines up with a content column of this width.
+  final double maxWidth;
+
+  const ActionDock({
+    super.key,
+    required this.child,
+    this.ground,
+    this.maxWidth = kMaxContentWidth,
+  });
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final canvas = context.colors.background;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            canvas.withValues(alpha: 0),
-            canvas.withValues(alpha: 0.92),
-            canvas,
-          ],
-          stops: const [0, 0.42, 1],
-        ),
-      ),
+    return DockGround(
+      color: ground,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           AppSpace.gutter,
-          22,
+          AppSpace.s2,
           AppSpace.gutter,
           bottomInset > 0 ? bottomInset : 14,
         ),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            // The button lines up with the content column on an iPad.
-            constraints: const BoxConstraints(
-              maxWidth: kMaxContentWidth - AppSpace.gutter * 2,
+            constraints: BoxConstraints(
+              maxWidth: maxWidth - AppSpace.gutter * 2,
             ),
             child: SizedBox(width: double.infinity, child: child),
           ),
@@ -565,10 +636,39 @@ class SectionHeading extends StatelessWidget {
   final String title;
   final String? description;
 
-  const SectionHeading({super.key, required this.title, this.description});
+  /// A short action for the whole section, such as "View all". It stands beside
+  /// the title, and below it with large text.
+  final Widget? action;
+
+  const SectionHeading({
+    super.key,
+    required this.title,
+    this.description,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final heading = _heading(context);
+    if (action == null) return heading;
+    return AdaptiveRow(
+      stackedGap: 0,
+      // Below the title, the action starts where the title starts.
+      trailing: usesLargeText(context)
+          ? TextButtonTheme(
+              data: TextButtonThemeData(
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(inlineActionPadding),
+                ).merge(TextButtonTheme.of(context).style),
+              ),
+              child: action!,
+            )
+          : action!,
+      child: heading,
+    );
+  }
+
+  Widget _heading(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
       width: double.infinity,
@@ -582,7 +682,7 @@ class SectionHeading extends StatelessWidget {
           ),
           if (description != null) ...[
             const SizedBox(height: AppSpace.s1),
-            Text(
+            WholeWordText(
               description!,
               style: textTheme.bodyMedium?.copyWith(
                 color: context.colors.textSecondary,

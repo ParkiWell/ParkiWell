@@ -23,12 +23,16 @@ import 'tutorial_tooltip.dart';
 class TutorialOverlay extends StatefulWidget {
   final Widget child;
   final List<TutorialStep> steps;
+
+  /// Runs when the tour is over.
+  final VoidCallback? onEnd;
   final bool enabled;
 
   const TutorialOverlay({
     super.key,
     required this.child,
     required this.steps,
+    this.onEnd,
     this.enabled = true,
   });
 
@@ -40,6 +44,9 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
   /// A tap on Next within this time of the card appearing is ignored, so
   /// an accidental second tap does not skip a step.
   static const Duration _advanceGuard = Duration(milliseconds: 350);
+
+  /// Room between a target and the edge of its spotlight.
+  static const double _spotlightPadding = 8;
 
   final TutorialService _service = TutorialService();
   final GlobalKey _overlayStackKey = GlobalKey();
@@ -61,7 +68,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
   void initState() {
     super.initState();
     _service.addListener(_onTutorialChanged);
-    _startIfNeeded();
+    _startIfRequested();
   }
 
   @override
@@ -69,7 +76,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.enabled != widget.enabled ||
         oldWidget.steps != widget.steps) {
-      _startIfNeeded();
+      _startIfRequested();
     }
   }
 
@@ -80,15 +87,12 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     super.dispose();
   }
 
-  Future<void> _startIfNeeded() async {
-    if (!_ownsTour || _service.isActive) return;
-
-    final shouldShow = await _service.shouldShowTutorial();
-    if (!mounted || !shouldShow || _service.isActive) return;
+  void _startIfRequested() {
+    if (!_ownsTour || !_service.isRequested || _service.isActive) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _service.isActive) return;
-      _service.start(widget.steps);
+      if (!mounted || !_service.isRequested || _service.isActive) return;
+      _service.start(widget.steps, onEnd: widget.onEnd);
     });
     // A post-frame callback does not request a frame by itself.
     WidgetsBinding.instance.scheduleFrame();
@@ -96,10 +100,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
   void _onTutorialChanged() {
     if (!mounted || !_ownsTour) return;
-    if (_service.restartRequested && !_service.isActive) {
-      _service.consumeRestartRequest();
-      _startIfNeeded();
-    }
+    _startIfRequested();
     final index = _service.currentStepIndex;
     if (index != _lastStepIndex) {
       _lastStepIndex = index;
@@ -150,7 +151,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
         if (!targetContext.mounted) continue;
         // A target already in clear view stays where it is, so the tour
         // leaves each screen scrolled as the user left it.
-        final before = _rectOf(key, step);
+        final before = _rectOf(key);
         if (before == null ||
             !_inClearView(before, targetContext) ||
             !_hasRoomForCard(before)) {
@@ -172,7 +173,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
         if (stale()) return;
       }
 
-      final rect = _rectOf(key, step);
+      final rect = _rectOf(key);
       if (rect != null) {
         resolve(rect);
         // The tab transition can still be moving the target. Measure once
@@ -186,7 +187,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
     if (stale()) return;
     if (step.optional) {
-      await _service.next();
+      _service.next();
       return;
     }
     resolve(null);
@@ -241,7 +242,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     final step = _service.currentStep;
     final key = step?.targetKey;
     if (step == null || key == null) return;
-    final rect = _rectOf(key, step);
+    final rect = _rectOf(key);
     if (rect == null || _targetRect == null) return;
     final moved =
         (rect.left - _targetRect!.left).abs() > 0.5 ||
@@ -251,7 +252,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     if (moved) setState(() => _targetRect = rect);
   }
 
-  Rect? _rectOf(GlobalKey key, TutorialStep step) {
+  Rect? _rectOf(GlobalKey key) {
     final renderBox = key.currentContext?.findRenderObject() as RenderBox?;
     final overlayBox =
         _overlayStackKey.currentContext?.findRenderObject() as RenderBox?;
@@ -271,7 +272,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
       renderBox.getTransformTo(overlayBox),
       Offset.zero & renderBox.size,
     );
-    final padded = step.spotlightPadding.inflateRect(rect);
+    final padded = rect.inflate(_spotlightPadding);
     // Keeps the ring inside the screen for targets at an edge.
     final bounds = (Offset.zero & overlayBox.size).deflate(6);
     final clamped = padded.intersect(bounds);
@@ -281,7 +282,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
 
   void _next() {
     if (_guardActive) return;
-    unawaited(_service.next());
+    _service.next();
   }
 
   @override
@@ -383,7 +384,7 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
                         currentStep: index + 1,
                         totalSteps: _service.totalSteps,
                         onNext: _next,
-                        onSkip: () => unawaited(_service.skip()),
+                        onSkip: _service.complete,
                         onBack: _service.canGoBack ? _service.previous : null,
                       ),
                     ),

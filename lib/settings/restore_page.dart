@@ -8,16 +8,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../Main/profile.dart' show describeGoals;
+import '../Manage/medication_day.dart' show describeDaysAndTimes, stoppedLabel;
 import '../services/backup_format.dart';
+import '../services/medication_reminder_service.dart';
+import '../services/record_rows.dart';
 import '../services/restore_plan.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../utils/log_timestamp.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
-import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 /// Opens the system file picker. Returns null when the person cancels.
@@ -153,7 +158,7 @@ class _RestorePageState extends State<RestorePage> {
       // The result must stay in view of the person who started it.
       canPop: !_isBusy || preview == null,
       child: AppPage(
-        title: 'Restore from backup',
+        title: 'Restore from a backup file',
         dock: result != null
             ? ModernButton(
                 text: 'Done',
@@ -186,7 +191,13 @@ class _RestorePageState extends State<RestorePage> {
             if (result != null)
               _Result(result)
             else if (preview != null) ...[
-              _Contents(preview),
+              _Contents(
+                preview,
+                onChoose: _isBusy
+                    ? null
+                    : (leftOut) =>
+                          setState(() => _preview = preview.choose(leftOut)),
+              ),
               if (preview.plan.changesAnything) ...[
                 const SizedBox(height: AppSpace.s3),
                 TextActionButton(
@@ -196,9 +207,8 @@ class _RestorePageState extends State<RestorePage> {
               ],
             ] else ...[
               const SettingsText(
-                'Choose a backup file that you exported from ParkiWell. You '
-                'can review what it contains before any records are added to '
-                'this device.',
+                "Choose a backup file that you exported from ParkiWell. You'll "
+                'see what it contains before anything is added to this device.',
               ),
               const SizedBox(height: AppSpace.s3),
               TextActionButton(
@@ -243,6 +253,15 @@ Future<void> deletePickedCopy(String path) async {
   }
 }
 
+/// The name of [kind] for a row with a count beside it.
+String recordKindName(RecordKind kind) => switch (kind) {
+  RecordKind.symptoms => 'Symptom entries',
+  RecordKind.medications => 'Medications',
+  RecordKind.doses => 'Dose records',
+  RecordKind.practice => 'Practice sessions',
+  RecordKind.motion => 'Motion Coach results',
+};
+
 /// "3 symptom entries", in the words of the app.
 String countedRecords(RecordKind kind, int count) => switch (kind) {
   RecordKind.symptoms => counted(count, 'symptom entry', 'symptom entries'),
@@ -252,47 +271,26 @@ String countedRecords(RecordKind kind, int count) => switch (kind) {
   RecordKind.motion => counted(count, 'Motion Coach result'),
 };
 
-/// What a restore does with the records of one kind.
-String describeRestore(RestoreCount count) {
-  final total = count.inFile;
-  String part(int number, String one, String many) =>
-      number == 1 ? '1 $one' : '$number $many';
-  if (count.added == total) {
-    return total == 1 ? 'It will be added.' : 'All will be added.';
-  }
-  if (count.alreadyHere == total) {
-    return total == 1
-        ? 'It is already on this device.'
-        : 'All are already on this device.';
-  }
-  return [
-    count.added == 0 ? 'None will be added.' : '${count.added} will be added.',
-    if (count.alreadyHere > 0)
-      part(
-        count.alreadyHere,
-        'is already on this device.',
-        'are already on this device.',
-      ),
-    if (count.unreadable > 0)
-      "${count.unreadable} can't be read and will be left out.",
-    if (count.deleted > 0)
-      part(
-        count.deleted,
-        'was deleted from your account and will be left out.',
-        'were deleted from your account and will be left out.',
-      ),
+/// What a restore does with the records of one kind: how many are new, and lines
+/// about the others in the file.
+({String added, List<String> others}) describeRestore(RestoreCount count) {
+  final leftOut = [
+    if (count.unreadable > 0) "${count.unreadable} can't be read",
+    if (count.deleted > 0) '${count.deleted} deleted from your account',
     if (count.tooMany > 0)
-      part(
-        count.tooMany,
-        'older result will be left out, because this device has no room '
-            'for more.',
-        'older results will be left out, because this device has no room '
-            'for more.',
-      ),
-  ].join(' ');
+      "${counted(count.tooMany, 'older result')} won't fit on this device",
+    if (count.leftOut > 0) '${count.leftOut} turned off below',
+  ];
+  return (
+    added: '${count.added} new',
+    others: [
+      if (count.alreadyHere > 0) '${count.alreadyHere} already on this device',
+      if (leftOut.isNotEmpty) 'Left out: ${leftOut.join(', ')}',
+    ],
+  );
 }
 
-/// "March 4, 2024 – December 3", or null without a date.
+/// "March 4, 2024 to December 3", or null without a date.
 String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
   DateTime? first, last;
   for (final record in records) {
@@ -311,14 +309,66 @@ String? _period(RecordKind kind, List<Map<String, dynamic>> records) {
   final isOneYear = first.year == last.year;
   final from = calendarDay(first, isOneYear ? DateTime.now() : last);
   final to = calendarDay(last, isOneYear ? DateTime.now() : first);
-  return from == to ? from : '$from – $to';
+  return from == to ? from : '$from to $to';
 }
 
 /// What the chosen file has, and what restoring it does.
 class _Contents extends StatelessWidget {
-  const _Contents(this.preview);
+  static const String _goals = 'Weekly goals';
+
+  const _Contents(this.preview, {required this.onChoose});
 
   final RestorePreview preview;
+
+  /// Receives the ids of the medications to leave out. Null while the restore
+  /// runs.
+  final ValueChanged<Set<String>>? onChoose;
+
+  Widget _records(RecordKind kind) {
+    final restore = describeRestore(preview.plan.counts[kind]!);
+    final about = [
+      ?_period(kind, preview.plan.file.of(kind)),
+      ...restore.others,
+    ];
+    return GroupedRow(
+      title: recordKindName(kind),
+      subtitle: about.isEmpty ? null : about.join('\n'),
+      value: restore.added,
+    );
+  }
+
+  Widget _medication(BuildContext context, Map<String, dynamic> record) {
+    final plan = preview.plan;
+    final id = record['id'] as String;
+    final leftOut = plan.leftOut;
+    final row = MedicationRow.fromRecord(record);
+    final onChoose = this.onChoose;
+    return SwitchRow(
+      title: row.name,
+      subtitle: [
+        if (row.details.trim().isNotEmpty) row.details,
+        if (row.endsAt case final endsAt?)
+          stoppedLabel(endsAt, DateTime.now())
+        else
+          describeDaysAndTimes(
+            context,
+            weekdays: MedicationReminderService.weekdaysFromScheduleText(
+              row.days,
+            ),
+            times: MedicationReminderService.doseTimesFromText(row.times),
+            daysText: row.days,
+          ),
+        if (plan.namesHere.contains(id))
+          'You already have a medication with this name.',
+      ].join('\n'),
+      value: !leftOut.contains(id),
+      onChanged: onChoose == null
+          ? null
+          : (isAdded) => onChoose(
+              isAdded ? ({...leftOut}..remove(id)) : {...leftOut, id},
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -326,30 +376,40 @@ class _Contents extends StatelessWidget {
     final file = plan.file;
     final now = DateTime.now();
     final isGuest = Singleton().isGuest;
-    final addsMedications = plan.added[RecordKind.medications]!.isNotEmpty;
+    final addsMedications = plan.added[RecordKind.medications]!.any(
+      (record) => !MedicationRow.fromRecord(record).isStopped,
+    );
     final exportedAt = file.exportedAt;
-    final goals = plan.usesGoals
-        ? 'Weekly goals: ${file.weeklyPhysicalGoal} movement and '
-              '${file.weeklySpeechGoal} speech'
-        : null;
-    final profile = [
-      if (plan.name case final name?) 'Name: $name',
-      if (plan.age case final age?) 'Age: $age',
-      if (plan.email case final email?) 'Email address: $email',
-      ?goals,
+    final profile = {
+      'Name': ?plan.name,
+      'Age': ?plan.age?.toString(),
+      'Email address': ?plan.email,
+    };
+    final preferences = {
+      if (file case BackupContents(
+        weeklyPhysicalGoal: final movement?,
+        weeklySpeechGoal: final speech?,
+      ) when plan.usesGoals)
+        _goals: describeGoals(movement: movement, speech: speech),
       if (plan.customSymptoms.isNotEmpty)
-        'Custom symptoms: ${plan.customSymptoms.join(', ')}',
-    ];
+        'Custom symptoms': plan.customSymptoms.join(', '),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!plan.changesAnything) ...[
-          const StatusCard(
+        if (!plan.changesAnything && plan.newMedications.isEmpty) ...[
+          StatusCard(
             title: 'Nothing to restore',
             tone: StatusTone.done,
             isLive: true,
-            lines: ['This device already has everything in the file.'],
+            lines: [
+              plan.counts.values.every(
+                    (count) => count.alreadyHere == count.inFile,
+                  )
+                  ? 'All records in this backup are already on your device.'
+                  : 'This backup has nothing new to add.',
+            ],
           ),
           const SizedBox(height: AppSpace.s6),
         ],
@@ -368,18 +428,27 @@ class _Contents extends StatelessWidget {
         ],
         Semantics(
           liveRegion: true,
-          child: SettingsText(
-            [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.s2,
+            children: [
               if (exportedAt != null)
-                'This backup was exported ${relativeMoment(exportedAt, now)}'
-                    '${file.name == null ? '' : ' by ${file.name}'}.',
+                SettingsText(
+                  'Exported ${relativeMoment(exportedAt, now, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context))}'
+                  '${file.name == null ? '' : ' by ${file.name}'}.',
+                ),
               if (!file.isComplete)
-                'Some records were not available at that time and are missing '
-                    'from the file.',
+                const SettingsText(
+                  "Some records weren't available at that time and are missing "
+                  'from the file.',
+                ),
               if (plan.changesAnything)
-                'Its records will be added to the ones on this device. '
-                    'Nothing is replaced or deleted.',
-            ].join(' '),
+                SettingsText(
+                  'Restoring this backup adds its records without replacing '
+                  'the ones already on your device.'
+                  '${preferences.containsKey(_goals) ? ' Your weekly goals will be replaced with the goals in the backup.' : ''}',
+                ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpace.section),
@@ -387,43 +456,49 @@ class _Contents extends StatelessWidget {
           header: 'Backup contents',
           children: [
             for (final kind in RecordKind.values)
-              if (plan.counts[kind]!.inFile > 0)
-                GroupedRow(
-                  title: countedRecords(kind, plan.counts[kind]!.inFile),
-                  subtitle: [
-                    ?_period(kind, file.of(kind)),
-                    if (kind == RecordKind.medications && addsMedications)
-                      listed([
-                        for (final record in plan.added[kind]!)
-                          record['name'] as String,
-                      ]),
-                    describeRestore(plan.counts[kind]!),
-                  ].join('\n'),
-                ),
-            for (final line in profile) GroupedRow(title: line),
+              if (plan.counts[kind]!.inFile > 0) _records(kind),
+            for (final MapEntry(key: title, :value) in profile.entries)
+              GroupedRow(title: title, value: value),
+            for (final MapEntry(key: title, value: text) in preferences.entries)
+              GroupedRow(title: title, subtitle: text),
           ],
         ),
+        if (plan.newMedications.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Medications to add',
+            footer: plan.leftOut.isEmpty
+                ? null
+                : 'If you leave out a medication, its dose records will still '
+                      'be added to your history.',
+            children: [
+              for (final record in plan.newMedications)
+                _medication(context, record),
+            ],
+          ),
+        ],
         if (plan.changesAnything) ...[
           const SizedBox(height: AppSpace.section),
           StatusCard(
             title: 'Before you restore',
             lines: [
               if (addsMedications)
-                'Added medications appear on Home with their scheduled doses, '
-                    'and in your reminders if those are on. Delete the ones '
-                    'you no longer take.',
+                'Added medications will appear on Home with their scheduled '
+                    'doses, and in your reminders if those are on. Turn off '
+                    'any that are out of date.',
               if (plan.addedRecords > 0)
-                'Records you deleted after the export will be added again. '
-                    'You can delete added records one at a time, but not all '
-                    'at once.',
-              'Your app settings do not change.',
+                "If you've deleted records since this file was exported, "
+                    "they'll be added again"
+                    '${plan.counts[RecordKind.motion]!.deleted > 0 ? ', except Motion Coach results you deleted from your account' : ''}. '
+                    "You'd need to delete them again one at a time.",
+              "Your app settings won't change.",
               if (!isGuest)
                 preview.isComparedWithAccount
                     ? 'The added records will also be backed up to your '
                           'account.'
-                    : "Your account couldn't be checked. If it has a newer "
-                          'version of a record, or if you deleted the record '
-                          'there, the account decides at the next backup.',
+                    : "ParkiWell couldn't check your account. If a record was "
+                          'changed or deleted there, the next backup will make '
+                          'the same change on this device.',
             ],
           ),
         ],
@@ -446,30 +521,37 @@ class _Result extends StatelessWidget {
           countedRecords(kind, plan.counts[kind]!.added),
     ];
     final tooMany = plan.counts[RecordKind.motion]!.tooMany;
+    final leftOut = plan.counts[RecordKind.medications]!.leftOut;
     final unreadable = plan.counts.values.fold(
       0,
       (total, count) => total + count.unreadable,
     );
     return StatusCard(
-      title: 'Records restored',
+      title: added.isEmpty ? 'Restore complete' : 'Records restored',
       tone: StatusTone.done,
       isLive: true,
       lines: [
-        added.isEmpty
-            ? 'Your profile was updated from the file.'
-            : '${sentence(listed(added))} '
-                  '${plan.addedRecords == 1 ? 'was' : 'were'} added to this '
-                  'device.',
+        if (added.isEmpty)
+          'The other details from the file were restored.'
+        else if (added.length > 2) ...[
+          'Added to this device:',
+          ...added,
+        ] else
+          '${sentence(joinWords(added))} '
+              '${plan.addedRecords == 1 ? 'was' : 'were'} added to this device.',
+        if (leftOut > 0)
+          '${counted(leftOut, 'medication')} '
+              '${leftOut == 1 ? 'was' : 'were'} left out.',
         if (tooMany > 0)
           '${counted(tooMany, 'older Motion Coach result')} '
-              '${tooMany == 1 ? 'was' : 'were'} left out, because this device '
-              'has no room for more.',
+              '${tooMany == 1 ? 'was' : 'were'} left out because '
+              "${tooMany == 1 ? 'it' : 'they'} won't fit on this device.",
         if (unreadable > 0)
           "${counted(unreadable, 'record')} couldn't be read and "
               '${unreadable == 1 ? 'was' : 'were'} left out.',
         if (plan.added[RecordKind.medications]!.isNotEmpty)
-          'Check your medication schedule, and delete the medications you no '
-              'longer take.',
+          'Check the medications that were added, and stop tracking any that '
+              'are out of date.',
       ],
     );
   }

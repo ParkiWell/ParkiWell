@@ -1,79 +1,75 @@
 import 'dart:async';
 
 import 'package:app_settings/app_settings.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:motion_engine/motion_engine.dart' show LiveExerciseCue;
 
 import '../theme/app_icons.dart';
+import '../utils/words.dart';
+import 'figure/figure_timing.dart';
+import 'figure/motion_figure.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_exercise_instructions.dart' show motionStopAdvice;
 import 'motion_routine_controller.dart';
 import 'motion_session_camera.dart';
-import 'motion_session_cue.dart';
 import 'motion_session_framing.dart';
 import 'motion_session_gauge.dart';
+import 'motion_session_message.dart';
 import 'motion_session_notices.dart';
 import 'motion_session_outline.dart';
-import 'motion_pose_compare.dart';
+import 'motion_session_pages.dart';
 import 'motion_session_panel.dart';
-import 'motion_session_panels.dart';
 import 'motion_session_stage.dart';
+import 'motion_session_words.dart';
 
 /// Which part of a session is on screen.
 enum MotionSessionStage {
   opening,
 
-  /// The person gets into view. A countdown starts the session once they
-  /// have settled.
+  /// The person gets into view.
   placing,
+
+  /// The person is in position. A raised hand or a tap starts the countdown.
+  ready,
+  countdown,
   moving,
+
+  /// Between two exercises of a routine, for as long as the person wants.
+  resting,
   finishing,
 
-  /// Completed repetitions are kept. The camera is off, or it stays on to
-  /// keep a held recording.
+  /// The camera is off, or it stays on for a while to keep a held recording.
   paused,
   error,
 }
 
-/// Draws a session: a picture with the ring around it, and the panel under
-/// it. It holds no state, and it is rebuilt only when the words or the count
-/// change. The joints and the ring repaint themselves.
-class MotionSessionView extends StatelessWidget {
-  const MotionSessionView({
-    super.key,
+/// What a session tells its view, apart from the state of its controller.
+@immutable
+class MotionSessionFacts {
+  const MotionSessionFacts({
     required this.stage,
-    required this.controller,
-    required this.exercise,
-    required this.library,
     required this.isExercise,
     required this.driver,
     required this.isRecording,
-    required this.clock,
-    required this.countdown,
-    required this.isLaunching,
     required this.guidance,
+    required this.secondsLeft,
+    required this.startsByItself,
+    required this.startsWhenPlaced,
+    required this.offersAutoStart,
+    required this.isStuck,
+    required this.offersHelp,
+    required this.isSlowToOpen,
+    required this.isAway,
+    required this.isSaved,
+    required this.lostVideo,
+    required this.pausedTooLong,
+    required this.isCompleted,
     required this.problem,
-    required this.guideIsLarge,
-    required this.onGuide,
-    required this.onClose,
-    required this.onStart,
-    required this.onPause,
-    required this.onContinue,
-    required this.onSkip,
-    required this.onSkipRest,
-    required this.onFinish,
+    required this.isSpeechOn,
   });
 
   final MotionSessionStage stage;
-  final MotionRoutineController controller;
-
-  /// The exercise under way, or the next one during a rest.
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
 
   /// True for a single recorded exercise, false for a routine.
   final bool isExercise;
@@ -82,49 +78,153 @@ class MotionSessionView extends StatelessWidget {
   final MotionCaptureDriver? driver;
   final bool isRecording;
 
-  /// Moves the ring by time while the person is not moving it.
-  final ValueListenable<MotionGauge> clock;
-  final int? countdown;
-  final bool isLaunching;
+  /// Set while the camera cannot see enough of the person.
   final MotionMessage? guidance;
-  final MotionProblem? problem;
-  final bool guideIsLarge;
-  final VoidCallback onGuide;
-  final VoidCallback onClose;
-  final VoidCallback onStart;
-  final VoidCallback onPause;
-  final VoidCallback onContinue;
-  final VoidCallback onSkip;
-  final VoidCallback onSkipRest;
-  final VoidCallback onFinish;
 
-  bool get _isResting => controller.phase == MotionRoutinePhase.rest;
+  /// Seconds before the exercise starts, or null while nothing counts down.
+  final int? secondsLeft;
+
+  /// Whether [secondsLeft] runs before the countdown, by the setting.
+  final bool startsByItself;
+
+  /// Whether the person tapped "Start" before they were in position.
+  final bool startsWhenPlaced;
+  final bool offersAutoStart;
+
+  /// Whether the person has not got into view for a long time, so the exercise
+  /// can start without that.
+  final bool isStuck;
+  final bool offersHelp;
+  final bool isSlowToOpen;
+
+  /// Whether the session paused by itself because nobody was in view.
+  final bool isAway;
+
+  /// Whether every repetition so far is stored.
+  final bool isSaved;
+
+  /// Whether a recording was deleted because the camera turned off.
+  final bool lostVideo;
+  final bool pausedTooLong;
+
+  /// Whether the session ended with the last repetition of its goal, and not
+  /// with a time limit or because the person ended it.
+  final bool isCompleted;
+  final MotionProblem? problem;
+  final bool isSpeechOn;
+}
+
+/// What a person can do in a session.
+@immutable
+class MotionSessionActions {
+  const MotionSessionActions({
+    required this.close,
+    required this.start,
+    required this.wait,
+    required this.startAutomatically,
+    required this.help,
+    required this.pause,
+    required this.resume,
+    required this.ready,
+    required this.skip,
+    required this.finish,
+    required this.end,
+    required this.toggleSpeech,
+  });
+
+  final VoidCallback close;
+
+  /// Starts the countdown now or once the person is in position. It starts now
+  /// as well when they are stuck.
+  final VoidCallback start;
+
+  /// Takes back a start that has not happened yet.
+  final VoidCallback wait;
+  final VoidCallback startAutomatically;
+  final VoidCallback help;
+  final VoidCallback pause;
+  final VoidCallback resume;
+
+  /// Ends a rest.
+  final VoidCallback ready;
+  final VoidCallback skip;
+
+  /// Asks whether to end an exercise that is under way.
+  final VoidCallback finish;
+
+  /// Ends the session with what was counted so far.
+  final VoidCallback end;
+  final VoidCallback toggleSpeech;
+}
+
+/// Draws a session. It holds no state, and it is rebuilt only when the words or
+/// the count change. The joints and the ring repaint themselves.
+class MotionSessionView extends StatelessWidget {
+  const MotionSessionView({
+    super.key,
+    required this.controller,
+    required this.exercise,
+    required this.facts,
+    required this.actions,
+  });
+
+  final MotionRoutineController controller;
+
+  /// The exercise under way, or the next one before it has started.
+  final MotionExerciseDefinition exercise;
+  final MotionSessionFacts facts;
+  final MotionSessionActions actions;
+
+  MotionSessionStage get _stage => facts.stage;
+
+  /// Whether this exercise was under way before.
+  bool get _continues => controller.phase == MotionRoutinePhase.active;
+  bool get _isRoutine => !facts.isExercise && controller.stepCount > 1;
+
+  /// Whether the camera misses something that the count needs.
+  bool get _isLost =>
+      facts.guidance != null ||
+      (controller.startsAnyway && !controller.isFramingReady);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: motionNight,
-    body: switch (stage) {
-      MotionSessionStage.paused || MotionSessionStage.error => _buildNotice(),
-      _ => Column(
-        children: <Widget>[
-          Expanded(child: _buildPicture(context)),
-          _buildPanel(),
-        ],
-      ),
-    },
+  Widget build(BuildContext context) => MotionSpokenAloud(
+    isOn: facts.isSpeechOn,
+    child: Scaffold(
+      backgroundColor: motionNight,
+      body: switch (_stage) {
+        MotionSessionStage.error => _buildProblem(facts.problem!),
+        MotionSessionStage.paused =>
+          controller.isStarted ? _buildPause() : _buildCameraOff(),
+        MotionSessionStage.resting => MotionRestPage(
+          controller: controller,
+          isCameraOn: facts.driver != null,
+          isSpeechOn: facts.isSpeechOn,
+          onSpeech: actions.toggleSpeech,
+          onClose: actions.close,
+          onReady: actions.ready,
+          onSkip: actions.skip,
+        ),
+        _ => MotionLiveLayout(
+          picture: _buildPicture(context),
+          headline: MotionHeadline(
+            _message,
+            announces: _stage != MotionSessionStage.countdown,
+          ),
+          status: _buildStatus(),
+          figure: _buildFigure(),
+        ),
+      },
+    ),
   );
 
+  // The picture.
+
   Widget _buildPicture(BuildContext context) {
-    final MotionCaptureDriver? driver = stage == MotionSessionStage.opening
-        ? null
-        : this.driver;
-    final bool finishing = stage == MotionSessionStage.finishing;
-    final bool moving = stage == MotionSessionStage.moving && !_isResting;
-    final bool resting =
-        stage == MotionSessionStage.moving &&
-        _isResting &&
-        !controller.waitingForNextFraming;
-    final bool showsCamera = driver != null && !resting && !finishing;
+    final MotionCaptureDriver? driver = facts.driver;
+    final bool finishing = _stage == MotionSessionStage.finishing;
+    final bool moving = _stage == MotionSessionStage.moving;
+    final bool showsCamera =
+        driver != null && !finishing && _stage != MotionSessionStage.opening;
     return MotionPictureFrame(
       aspectRatio: driver?.aspectRatio ?? 4 / 3,
       child: Stack(
@@ -137,215 +237,376 @@ class MotionSessionView extends StatelessWidget {
               driver: driver,
               controller: controller,
               exercise: exercise,
+              showsJoints: _stage == MotionSessionStage.placing,
             )
           else
-            MotionGuideStage(
-              exercise: exercise,
-              library: library,
-              isNext: resting,
-            ),
-          // The tracked joints take over from the outline once every needed
-          // part of the body is in view.
-          if (showsCamera &&
-              !moving &&
-              !guideIsLarge &&
-              !controller.isFramingReady)
             Padding(
-              padding: EdgeInsets.only(top: MotionGaugeRing.topInset(context)),
-              child: MotionBodyOutline(posture: exercise.posture),
+              padding: EdgeInsets.fromLTRB(
+                36,
+                MotionRing.topInset(context) + 60,
+                36,
+                MotionRing.inset + 22,
+              ),
+              child: ExcludeSemantics(
+                child: MotionFigure.still(exercise: exercise),
+              ),
             ),
-          MotionGaugeRing(
-            gauge: moving ? controller.gauge : clock,
-            // The correction card covers the label that explains the bead.
-            showGuide: moving && !_showsCorrection,
-            showGoal: moving,
+          if (showsCamera &&
+              facts.guidance != null &&
+              (moving || _stage == MotionSessionStage.placing))
+            Padding(
+              padding: EdgeInsets.only(top: MotionRing.topInset(context)),
+              child: MotionBodyOutline(exercise: exercise),
+            ),
+          MotionRing(
+            fill: moving ? controller.fill : null,
+            isLost: _isLost && showsCamera,
           ),
-          if (moving && !guideIsLarge) _buildCorrection(context),
-          if (countdown case final int count)
-            MotionCountdownNumber(value: count),
+          if (_stage == MotionSessionStage.countdown)
+            if (facts.secondsLeft case final int seconds)
+              MotionCountdownNumber(value: seconds),
+          _buildControls(),
           MotionSessionTopBar(
-            onClose: finishing ? null : onClose,
-            note: _buildNote(),
-            guide: showsCamera
-                ? MotionGuideTile(
-                    exercise: exercise,
-                    library: library,
-                    isLarge: guideIsLarge,
-                    onTap: onGuide,
-                  )
-                : null,
-            guideIsLarge: guideIsLarge,
+            onClose: finishing ? null : actions.close,
+            notes: <Widget>[
+              if (facts.isExercise && moving)
+                MotionRecordingNote(isRecording: facts.isRecording),
+              if (_isRoutine && !finishing)
+                MotionRoutineProgress(
+                  current: controller.upcomingExercise == null
+                      ? controller.stepIndex + 1
+                      : controller.stepIndex + 2,
+                  total: controller.stepCount,
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  bool get _showsCorrection {
-    final LiveExerciseCue? cue = guidance == null ? controller.cue : null;
-    return cue != null && cue.isCorrective && poseShowsCue(cue.kind);
-  }
-
-  /// The last repetition next to the guide, while its correction is on
-  /// screen. It hides while the person moves, so they can see themselves.
-  Widget _buildCorrection(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        MotionGaugeRing.inset + 16,
-        MotionGaugeRing.topInset(context) + 40,
-        MotionGaugeRing.inset + 16,
-        MotionGaugeRing.inset + 16,
+  Widget _buildControls() {
+    // The pause page has the voice as well, so it leaves this corner once there
+    // is something to pause.
+    final Widget? start = facts.isStuck && !controller.isStarted
+        // The words of the other button need the room.
+        ? null
+        : controller.isStarted
+        ? MotionPauseButton(onPressed: actions.pause)
+        : MotionVoiceButton(
+            isOn: facts.isSpeechOn,
+            onPressed: actions.toggleSpeech,
+          );
+    return switch (_stage) {
+      MotionSessionStage.placing ||
+      MotionSessionStage.ready ||
+      MotionSessionStage.countdown => MotionPictureControls(
+        start: start,
+        end:
+            facts.secondsLeft != null ||
+                facts.startsWhenPlaced && !facts.isStuck
+            ? MotionCapsuleButton(
+                label: 'Wait',
+                isPrimary: false,
+                onPressed: actions.wait,
+              )
+            : MotionCapsuleButton(
+                label: facts.isStuck ? '$_startLabel anyway' : _startLabel,
+                // It cannot start the exercise yet, or not fully.
+                isPrimary: _stage == MotionSessionStage.ready,
+                onPressed: actions.start,
+              ),
       ),
-      child: ValueListenableBuilder<MotionGauge>(
-        valueListenable: controller.gauge,
-        builder: (BuildContext context, MotionGauge gauge, _) =>
-            MotionCorrectionCard(
-              you: _showsCorrection && gauge.progress < 0.25
-                  ? controller.lastRepPose
-                  : null,
-              guide: library.guidePoses?[exercise.exerciseId],
-              exercise: exercise,
-            ),
+      MotionSessionStage.moving => MotionPictureControls(
+        start: start,
+        end: MotionCapsuleButton(
+          label: facts.isExercise ? 'Finish' : 'Skip',
+          isPrimary: false,
+          onPressed: facts.isExercise ? actions.finish : actions.skip,
+        ),
       ),
-    );
+      _ => const SizedBox.shrink(),
+    };
   }
 
-  Widget? _buildNote() {
-    if (isExercise) {
-      return stage == MotionSessionStage.moving
-          ? MotionRecordingNote(isRecording: isRecording)
-          : null;
+  String get _startLabel => _continues ? 'Continue' : 'Start';
+
+  /// The repetitions from before a break in this exercise, such as "2 of 5
+  /// repetitions". Until an exercise has started, the controller holds the count
+  /// of the one before it.
+  String? get _progress => _continues && controller.completedRepetitions > 0
+      ? countOf(controller.completedRepetitions, controller.targetRepetitions)
+      : null;
+
+  // The words.
+
+  MotionMessage get _message {
+    if (facts.guidance case final MotionMessage guidance) return guidance;
+    switch (_stage) {
+      case MotionSessionStage.opening:
+        return const MotionMessage('Starting the camera');
+      case MotionSessionStage.placing:
+        return const MotionMessage('Stay where you are');
+      case MotionSessionStage.ready:
+        return MotionMessage(
+          facts.startsByItself && facts.secondsLeft != null
+              ? 'Starting in ${facts.secondsLeft} seconds'
+              : controller.seesHands
+              ? 'Raise one hand to ${_continues ? 'continue' : 'start'}'
+              : "Tap $_startLabel when you're ready",
+        );
+      case MotionSessionStage.countdown:
+        return const MotionMessage('Get ready');
+      case MotionSessionStage.finishing:
+        return MotionMessage(
+          !facts.isCompleted
+              ? 'Session ended'
+              : facts.isExercise
+              ? 'Exercise completed'
+              : 'Routine completed',
+        );
+      case MotionSessionStage.moving:
+        return liveMessage(controller);
+      case MotionSessionStage.resting ||
+          MotionSessionStage.paused ||
+          MotionSessionStage.error:
+        return const MotionMessage('');
     }
-    if (controller.stepCount < 2 || stage == MotionSessionStage.finishing) {
-      return null;
-    }
-    return MotionRoutineProgress(
-      current: controller.stepIndex + (_isResting ? 2 : 1),
-      total: controller.stepCount,
-    );
   }
 
-  Widget _buildPanel() => switch (stage) {
-    MotionSessionStage.opening => MotionSessionPanel(
-      headline: const MotionPlainHeadline(text: 'Starting the camera'),
-      status: MotionExerciseName(exercise: exercise),
+  Widget _buildStatus() => switch (_stage) {
+    MotionSessionStage.opening => MotionStatus(
+      title: exercise.shortTitle,
+      body: facts.isSlowToOpen
+          ? "This can take a few seconds. Nothing starts until you're ready. "
+                '$motionStopAdvice'
+          : motionStopAdvice,
     ),
-    MotionSessionStage.finishing => MotionFinishingPanel(
-      completed:
-          controller.phase == MotionRoutinePhase.complete &&
-          !controller.endedEarly,
-      count: controller.repSerial,
-      next: isExercise ? 'Preparing your report' : 'Saving your results',
+    MotionSessionStage.placing => _buildPlacing(),
+    MotionSessionStage.ready => _buildReady(),
+    MotionSessionStage.countdown => MotionStatus(
+      title: exercise.shortTitle,
+      body: controller.startsAnyway
+          ? 'Motion Coach counts only what the camera can see.'
+          : exercise.start,
     ),
-    MotionSessionStage.placing => MotionPlacingPanel(
-      exercise: exercise,
-      problem: guidance,
-      help: framingHelp(controller),
-      isCountingDown: countdown != null || isLaunching,
-      isResuming: controller.isStarted,
-      onStart: controller.isFramingReady && !isLaunching ? onStart : null,
+    MotionSessionStage.finishing => MotionStatus(
+      title: facts.isExercise ? 'Preparing your report' : 'Saving your results',
     ),
-    _ when _isResting => MotionRestPanel(
-      controller: controller,
-      exercise: exercise,
-      problem: guidance,
-      help: framingHelp(controller),
-      onPause: onPause,
-      onSkipRest: onSkipRest,
-    ),
-    _ => MotionMovingPanel(
-      controller: controller,
-      lost: guidance,
-      onPause: onPause,
-      onFinish: isExercise ? onFinish : null,
-      onSkip: onSkip,
-    ),
+    _ => MotionCount(controller: controller, isCounting: !_isLost),
   };
 
-  Widget _buildNotice() {
-    final MotionProblem? problem = stage == MotionSessionStage.error
-        ? this.problem
-        : null;
-    return MotionNoticePage(
-      onClose: onClose,
-      picture: problem != null
-          ? const Icon(AppIcons.camera, size: 96, color: motionFollow)
-          : MotionReferenceView(
-              exercise: exercise,
-              library: library,
-              preferFigure: true,
-              playing: false,
-            ),
-      title:
-          problem?.title ??
-          (controller.isStarted ? 'Session paused' : 'The camera is off'),
-      body: problem == null
-          ? _pausedText
-          : <String>[problem.body, ?_kept].join('\n\n'),
-      actions: <Widget>[
-        ..._remedies(problem),
-        if (controller.canFinishEarly)
-          MotionCapsuleButton(
-            label: isExercise
-                ? 'End session and view results'
-                : 'End session and save results',
+  Widget _buildPlacing() {
+    final Widget? skip =
+        facts.isExercise || controller.phase == MotionRoutinePhase.active
+        ? null
+        : MotionCapsuleButton(
+            label: 'Skip exercise',
             isPrimary: false,
-            onPressed: onFinish,
+            onPressed: actions.skip,
+          );
+    if (facts.offersHelp) {
+      return MotionStatus(
+        title: exercise.shortTitle,
+        actions: <Widget>[
+          MotionCapsuleButton(
+            label: 'Positioning help',
+            onPressed: actions.help,
           ),
-      ],
+          ?skip,
+        ],
+      );
+    }
+    return MotionStatus(
+      title: facts.isAway ? 'Paused' : _progress ?? exercise.shortTitle,
+      body: facts.startsWhenPlaced
+          ? SessionLines.startsWhenPlaced
+          : framingHelp(controller) ??
+                (facts.isAway
+                    ? '${countOf(controller.completedRepetitions, controller.targetRepetitions)}. '
+                          'Take all the time you need.'
+                    : exercise.setupHint),
+      actions: <Widget>[?skip],
     );
   }
 
-  /// The ways on from a pause or from [problem], the best one first.
-  List<Widget> _remedies(MotionProblem? problem) {
+  Widget _buildReady() {
+    if (facts.offersAutoStart) {
+      return MotionStatus(
+        title: 'Start without raising a hand?',
+        body: "Motion Coach can start 10 seconds after you're in position.",
+        actions: <Widget>[
+          MotionCapsuleButton(
+            label: 'Start automatically',
+            isPrimary: false,
+            onPressed: actions.startAutomatically,
+          ),
+        ],
+      );
+    }
+    // The advice comes before the first movement of a session, whichever way
+    // led here. The button beside it says by itself what it does.
+    final bool isFirst = !_continues && controller.repSerial == 0;
+    return MotionStatus(
+      title: SessionLines.inPosition,
+      isDone: true,
+      needsBody: isFirst,
+      body: isFirst
+          ? motionStopAdvice
+          : facts.secondsLeft != null
+          ? 'Tap "Wait" if you need more time.'
+          : _progress == null && !controller.seesHands
+          ? null
+          : <String>[
+              if (_progress case final String done) '$done.',
+              if (controller.seesHands) 'You can also tap $_startLabel.',
+            ].join(' '),
+    );
+  }
+
+  Widget? _buildFigure() => switch (_stage) {
+    MotionSessionStage.ready
+        when facts.secondsLeft == null && controller.seesHands =>
+      MotionFigure.handSign(exercise: exercise),
+    // Nobody has to move yet, so the figure waits in the starting position.
+    MotionSessionStage.placing || MotionSessionStage.ready =>
+      MotionFigure.still(exercise: exercise, at: FigureMoment.start),
+    MotionSessionStage.countdown => MotionPhaseFigure(
+      exercise: exercise,
+      phase: FigurePhase.comingBack,
+    ),
+    MotionSessionStage.moving => MotionPhaseFigure(
+      exercise: exercise,
+      phase: facts.guidance == null ? controller.live.half : null,
+      otherSide: controller.live.isOtherSide,
+    ),
+    _ => null,
+  };
+
+  // The pages without a picture.
+
+  Widget _buildPause() => MotionPausedPage(
+    controller: controller,
+    isExercise: facts.isExercise,
+    camera: facts.driver != null && facts.isRecording
+        ? MotionPauseCamera.holdsRecording
+        : facts.pausedTooLong
+        ? MotionPauseCamera.turnedOff
+        : MotionPauseCamera.off,
+    lostVideo: facts.lostVideo,
+    isSaved: facts.isSaved,
+    isSpeechOn: facts.isSpeechOn,
+    onSpeech: actions.toggleSpeech,
+    onClose: actions.close,
+    onResume: actions.resume,
+    onEnd: actions.end,
+    onLeave: actions.close,
+  );
+
+  Widget _buildCameraOff() => MotionNoticePage(
+    onClose: actions.close,
+    picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
+    title: facts.pausedTooLong ? 'The camera turned off' : 'The camera is off',
+    body: facts.pausedTooLong
+        ? "Nobody was in view for 2 minutes. Open the camera when you're ready."
+        : "Open the camera when you're ready.",
+    actions: <Widget>[
+      MotionCapsuleButton(label: 'Open the camera', onPressed: actions.resume),
+    ],
+  );
+
+  Widget _buildProblem(MotionProblem problem) => MotionNoticePage(
+    onClose: actions.close,
+    picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
+    title: problem.title,
+    body: <String>[
+      problem.body,
+      if (controller.repSerial case final int count when count > 0)
+        facts.isSaved
+            ? 'Your ${counted(count, 'repetition')} '
+                  '${count == 1 ? 'is' : 'are'} saved on this device.'
+            : "Keep ParkiWell open so you don't lose your "
+                  '${counted(count, 'repetition')}.',
+    ].join('\n\n'),
+    actions: <Widget>[
+      ..._remedies(problem),
+      if (controller.canFinishEarly)
+        MotionCapsuleButton(
+          label: facts.isExercise
+              ? 'End session and view results'
+              : 'End session and save results',
+          isPrimary: false,
+          onPressed: actions.end,
+        ),
+    ],
+  );
+
+  /// The ways on from [problem], the best one first.
+  List<Widget> _remedies(MotionProblem problem) {
     Widget settings({required bool isPrimary}) => MotionCapsuleButton(
-      label: 'Open settings',
+      label: 'Open device settings',
       isPrimary: isPrimary,
       onPressed: () => unawaited(AppSettings.openAppSettings()),
     );
-    Widget reopen(String label, {bool isPrimary = true}) => MotionCapsuleButton(
-      label: label,
+    Widget again({bool isPrimary = true}) => MotionCapsuleButton(
+      label: 'Try again',
       isPrimary: isPrimary,
-      onPressed: onContinue,
+      onPressed: actions.resume,
     );
-    return switch (problem?.remedy) {
-      null => <Widget>[
-        reopen(controller.isStarted ? 'Resume session' : 'Open the camera'),
-      ],
-      MotionRemedy.tryAgain => <Widget>[reopen('Try again')],
+    return switch (problem.remedy) {
+      MotionRemedy.tryAgain => <Widget>[again()],
       MotionRemedy.tryAgainOrSettings => <Widget>[
-        reopen('Try again'),
+        again(),
         settings(isPrimary: false),
       ],
       MotionRemedy.settings => <Widget>[
         settings(isPrimary: true),
-        reopen('Try again', isPrimary: false),
+        again(isPrimary: false),
       ],
       MotionRemedy.none => <Widget>[
-        MotionCapsuleButton(label: 'Go back', onPressed: onClose),
+        MotionCapsuleButton(label: 'Go back', onPressed: actions.close),
       ],
     };
   }
+}
 
-  /// The repetitions that a pause or a problem does not lose, or null.
-  String? get _kept => switch (controller.repSerial) {
-    0 => null,
-    1 => '1 completed repetition is saved for this session.',
-    final int count =>
-      '$count completed repetitions are saved for this session.',
-  };
-
-  /// What the pause keeps and what the camera does meanwhile.
-  String get _pausedText {
-    if (!controller.isStarted) {
-      return "Open the camera when you're ready to get into position.";
-    }
-    final String kept = _kept == null ? '' : '$_kept ';
-    if (!isExercise) return '${kept}The camera is off until you resume.';
-    if (driver != null && isRecording) {
-      return '${kept}Recording is paused until you resume.';
-    }
-    return '${kept}The camera is off, and there is no video of this session. '
-        'Your report will use the movement measurements only.';
+/// The headline of an exercise that is under way.
+MotionMessage liveMessage(MotionRoutineController controller) {
+  final live = controller.live;
+  if (live.isSuggestion) {
+    return MotionMessage(
+      live.text,
+      tone: live.isPraise
+          ? MotionMessageTone.praise
+          : MotionMessageTone.suggestion,
+    );
   }
+  if (controller.isNearTimeLimit) {
+    return MotionMessage(
+      controller.isAtLongestEnd
+          ? SessionLines.endsSoon
+          : SessionLines.endsUnlessMoving,
+      tone: MotionMessageTone.notice,
+    );
+  }
+  return MotionMessage(live.text);
+}
+
+/// "2 of 5 repetitions", with the number as large as the panel allows.
+class MotionCount extends StatelessWidget {
+  const MotionCount({
+    super.key,
+    required this.controller,
+    required this.isCounting,
+  });
+
+  final MotionRoutineController controller;
+  final bool isCounting;
+
+  @override
+  Widget build(BuildContext context) => MotionBigNumber(
+    value: controller.completedRepetitions,
+    target: controller.targetRepetitions,
+    note: isCounting ? null : 'Counting is paused.',
+  );
 }

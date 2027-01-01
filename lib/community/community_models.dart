@@ -1,3 +1,5 @@
+import '../utils/words.dart';
+
 /// The topics a post can have, in the order they are offered. The server
 /// stores these values. [topicLabel] gives the words to show.
 const List<String> postTopics = [
@@ -109,8 +111,7 @@ class PostComment {
 /// How long ago [time] was, in words. Older than a week shows the date.
 String formatPostTime(DateTime time, {DateTime? now}) {
   final age = (now ?? DateTime.now()).difference(time);
-  String ago(int count, String unit) =>
-      '$count $unit${count == 1 ? '' : 's'} ago';
+  String ago(int count, String unit) => '${counted(count, unit)} ago';
   if (age.inMinutes < 1) return 'Just now';
   if (age.inMinutes < 60) return ago(age.inMinutes, 'minute');
   if (age.inHours < 24) return ago(age.inHours, 'hour');

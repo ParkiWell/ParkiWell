@@ -1,26 +1,8 @@
-/// Compares the severity of a symptom between two kinds of records.
+/// Compares the severity of a symptom after a recorded dose with other times.
 library;
 
-import 'dart:math' as math;
-
-import '../utils/log_timestamp.dart';
-import 'custom_symptoms.dart';
-
-class SymptomObservation {
-  const SymptomObservation({
-    required this.occurredAt,
-    required this.severity,
-    required this.symptom,
-  });
-
-  final DateTime occurredAt;
-
-  /// 1 to 5. Any other value means that the severity is unknown.
-  final double severity;
-
-  /// The saved text, such as "Tremor: left hand".
-  final String symptom;
-}
+import 'custom_symptoms.dart' show symptomInSentence;
+import 'saved_symptom.dart';
 
 class MedicationAdherenceEvent {
   const MedicationAdherenceEvent({
@@ -34,21 +16,11 @@ class MedicationAdherenceEvent {
   final DateTime? takenAt;
 }
 
-class TherapyObservation {
-  const TherapyObservation({
-    required this.completedAt,
-    required this.therapyType,
-  });
-
-  final DateTime completedAt;
-  final String therapyType;
-}
-
 /// The entries of one symptom on one side of a comparison.
 class SeverityGroup {
   final Map<int, ({double total, int count})> _days = {};
 
-  void _add(int day, double severity) {
+  void _add(int day, int severity) {
     final known = _days[day];
     _days[day] = (
       total: (known?.total ?? 0) + severity,
@@ -58,10 +30,6 @@ class SeverityGroup {
 
   int get days => _days.length;
 
-  /// The first and last day with an entry, as numbers such as 20261228.
-  int get firstDay => _days.keys.reduce(math.min);
-  int get lastDay => _days.keys.reduce(math.max);
-
   int get entries => _days.values.fold(0, (sum, day) => sum + day.count);
 
   /// The mean of the daily means, so a day with many entries does not
@@ -70,25 +38,58 @@ class SeverityGroup {
       _days.values.fold(0.0, (sum, day) => sum + day.total / day.count) / days;
 }
 
-/// What the severity of one symptom is compared with.
-enum ComparisonKind { doses, practice }
-
-/// The severity of [symptom] near a recorded dose or practice session, and
-/// at other times. It describes records and says nothing about a cause.
+/// The severity of [symptom] near a recorded dose, and at other times. It
+/// describes records and says nothing about a cause.
 class SeverityComparison {
-  const SeverityComparison(this.kind, this.symptom, this.near, this.other);
+  const SeverityComparison(this.symptom, this.near, this.other);
 
-  final ComparisonKind kind;
   final String symptom;
 
-  /// Entries within a few hours after a recorded dose, or on a day with a
-  /// practice session.
+  /// Entries within a few hours after a recorded dose.
   final SeverityGroup near;
   final SeverityGroup other;
 }
 
+/// What a page shows of a [SeverityComparison]: the average severity within
+/// [hours] after a dose and at other times, the same in [words], and how many
+/// entries it is based on.
+typedef DoseComparison = ({
+  String symptom,
+  double near,
+  double other,
+  int hours,
+  String words,
+  String sample,
+});
+
 class LongitudinalAnalyticsResult {
-  const LongitudinalAnalyticsResult({this.comparison, this.summary});
+  const LongitudinalAnalyticsResult({
+    this.comparison,
+    this.summary,
+    this.sample,
+    this.hours = 4,
+  });
+
+  /// How long after a dose an entry counts as following it.
+  final int hours;
+
+  /// The comparison in the form that a page shows, or null when there is none.
+  DoseComparison? get shown => switch ((comparison, summary, sample)) {
+    (
+      final SeverityComparison comparison,
+      final String summary,
+      final String sample,
+    ) =>
+      (
+        symptom: comparison.symptom,
+        near: comparison.near.average,
+        other: comparison.other.average,
+        hours: hours,
+        words: summary,
+        sample: sample,
+      ),
+    _ => null,
+  };
 
   /// Null when no symptom has enough comparable days.
   final SeverityComparison? comparison;
@@ -96,6 +97,9 @@ class LongitudinalAnalyticsResult {
   /// The comparison in words, or a statement that there are too few records.
   /// Null when the person has nothing to compare.
   final String? summary;
+
+  /// How many entries [summary] compares. Null without a comparison.
+  final String? sample;
 
   /// True when [summary] states a comparison.
   bool get hasMeaningfulData => comparison != null;
@@ -117,35 +121,33 @@ class LongitudinalAnalytics {
   static const int _minimumEntries = 3;
 
   /// Compares one symptom at a time, because an average across different
-  /// symptoms has no meaning. Doses come before practice sessions when both
-  /// have enough records.
+  /// symptoms has no meaning. Notes without a symptom are left out for the same
+  /// reason, and entries without a standard level because they have no number.
   LongitudinalAnalyticsResult analyze({
-    required Iterable<SymptomObservation> symptoms,
+    required Iterable<SavedSymptom> symptoms,
     required Iterable<MedicationAdherenceEvent> medicationEvents,
-    required Iterable<TherapyObservation> therapySessions,
   }) {
     final rated = [
       for (final entry in symptoms)
-        if (entry.severity >= 1 && entry.severity <= 5) entry,
-    ]..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+        if (entry.at case final at?)
+          if (entry.symptom case final symptom?)
+            if (entry.severity.level case final level?)
+              (at: at, symptom: symptom, severity: level.rank),
+    ]..sort((a, b) => a.at.compareTo(b.at));
     final taken = [for (final event in medicationEvents) ?event.takenAt]
       ..sort();
-    final practiced = [for (final item in therapySessions) item.completedAt]
-      ..sort();
 
-    if (rated.length < _minimumEntries ||
-        (taken.isEmpty && practiced.isEmpty)) {
+    if (rated.length < _minimumEntries || taken.isEmpty) {
       return const LongitudinalAnalyticsResult();
     }
-    final comparison =
-        _best(ComparisonKind.doses, _groupByDose(rated, taken)) ??
-        _best(ComparisonKind.practice, _groupByPractice(rated, practiced));
+    final comparison = _best(_groupByDose(rated, taken));
     return LongitudinalAnalyticsResult(
       comparison: comparison,
       summary: comparison == null
-          ? "There aren't enough comparable records to show a meaningful "
-                'pattern yet.'
+          ? "There aren't enough entries yet to show a pattern."
           : _describe(comparison),
+      sample: comparison == null ? null : _sampleOf(comparison),
+      hours: medicationWindow.inHours,
     );
   }
 
@@ -154,51 +156,28 @@ class LongitudinalAnalytics {
   /// The others count only on a day with a recorded dose. On a day without
   /// one the app does not know whether a dose was taken.
   Map<String, _Groups> _groupByDose(
-    List<SymptomObservation> entries,
+    List<_Rated> entries,
     List<DateTime> taken,
   ) {
     final daysWithDose = taken.map(_dayKey).toSet();
     final groups = <String, _Groups>{};
     var last = -1;
     for (final entry in entries) {
-      while (last + 1 < taken.length &&
-          !taken[last + 1].isAfter(entry.occurredAt)) {
+      while (last + 1 < taken.length && !taken[last + 1].isAfter(entry.at)) {
         last += 1;
       }
-      final day = _dayKey(entry.occurredAt);
+      final day = _dayKey(entry.at);
       final follows =
-          last >= 0 &&
-          entry.occurredAt.difference(taken[last]) <= medicationWindow;
+          last >= 0 && entry.at.difference(taken[last]) <= medicationWindow;
       if (!follows && !daysWithDose.contains(day)) continue;
       groups.add(entry, day, near: follows);
     }
     return groups;
   }
 
-  /// Splits entries by whether their day has a practice session. Days before
-  /// the first session are left out, because practice was not recorded yet.
-  Map<String, _Groups> _groupByPractice(
-    List<SymptomObservation> entries,
-    List<DateTime> practiced,
-  ) {
-    final groups = <String, _Groups>{};
-    if (practiced.isEmpty) return groups;
-    final days = practiced.map(_dayKey).toSet();
-    final first = _dayKey(practiced.first);
-    for (final entry in entries) {
-      final day = _dayKey(entry.occurredAt);
-      if (day < first) continue;
-      groups.add(entry, day, near: days.contains(day));
-    }
-    return groups;
-  }
-
   /// The symptom with the most days on its weaker side, or null when none
   /// has [minimumDays] on both.
-  static SeverityComparison? _best(
-    ComparisonKind kind,
-    Map<String, _Groups> groups,
-  ) {
+  static SeverityComparison? _best(Map<String, _Groups> groups) {
     SeverityComparison? best;
     var bestDays = minimumDays - 1;
     for (final MapEntry(key: symptom, value: (:near, :other))
@@ -206,7 +185,7 @@ class LongitudinalAnalytics {
       final days = near.days < other.days ? near.days : other.days;
       if (days <= bestDays) continue;
       bestDays = days;
-      best = SeverityComparison(kind, symptom, near, other);
+      best = SeverityComparison(symptom, near, other);
     }
     return best;
   }
@@ -218,40 +197,29 @@ class LongitudinalAnalytics {
     return local.year * 10000 + local.month * 100 + local.day;
   }
 
-  static String _dateOf(int day) =>
-      '${logMonthNames[day ~/ 100 % 100 - 1]} ${day % 100}, ${day ~/ 10000}';
-
   String _describe(SeverityComparison comparison) {
-    final SeverityComparison(:kind, :symptom, :near, :other) = comparison;
-    final (first, second) = switch (kind) {
-      ComparisonKind.doses => (
-        'within ${medicationWindow.inHours} hours after a recorded dose',
-        'at other times on days with a recorded dose',
-      ),
-      ComparisonKind.practice => (
-        'on days with a recorded practice session',
-        'on days without one',
-      ),
-    };
+    final SeverityComparison(:symptom, :near, :other) = comparison;
     String score(SeverityGroup group) => group.average.toStringAsFixed(1);
-    String size(SeverityGroup group) =>
-        '${group.entries} entries on ${group.days} days';
-    final from = math.min(near.firstDay, other.firstDay);
-    final to = math.max(near.lastDay, other.lastDay);
-    return '$symptom entries had an average severity of ${score(near)} out of '
-        '5 $first, and ${score(other)} $second. This compares ${size(near)} '
-        'with ${size(other)}, recorded from ${_dateOf(from)} to '
-        '${_dateOf(to)}.';
+    return 'On days when you recorded a dose as taken, the average severity of '
+        '${symptomInSentence(symptom)} was ${score(near)} in the '
+        '${medicationWindow.inHours} hours after a dose and ${score(other)} '
+        'at other times. The scale runs from 1 (very mild) to 5 (very severe).';
   }
+
+  static String _sampleOf(SeverityComparison comparison) =>
+      'All dates, based on '
+      '${comparison.near.entries + comparison.other.entries} entries';
 }
+
+/// An entry that can be compared.
+typedef _Rated = ({DateTime at, String symptom, int severity});
 
 typedef _Groups = ({SeverityGroup near, SeverityGroup other});
 
 extension on Map<String, _Groups> {
-  void add(SymptomObservation entry, int day, {required bool near}) {
-    final name = splitSymptom(entry.symptom).symptom ?? entry.symptom.trim();
+  void add(_Rated entry, int day, {required bool near}) {
     final groups = putIfAbsent(
-      name,
+      entry.symptom,
       () => (near: SeverityGroup(), other: SeverityGroup()),
     );
     (near ? groups.near : groups.other)._add(day, entry.severity);

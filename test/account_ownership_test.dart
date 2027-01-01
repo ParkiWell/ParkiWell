@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
+import 'package:parkiwell/motion_coach/motion_exercise_catalog.dart';
+import 'package:parkiwell/motion_coach/motion_routine_save.dart';
 import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/services/auth_failure.dart';
 import 'package:parkiwell/services/backup_format.dart';
@@ -14,6 +17,8 @@ import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
 import 'package:parkiwell/settings/account_snapshot.dart';
+import 'package:parkiwell/settings/erase_page.dart';
+import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -23,6 +28,7 @@ import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_fixture.dart';
+import 'stores.dart';
 
 /// Which account the records on this device belong to, and what happens to
 /// them when it is deleted, when its session ends, and when someone else signs
@@ -80,7 +86,7 @@ void main() {
   }
 
   BackupStatus status() =>
-      describeBackup(readAccountSnapshot(), DateTime.now());
+      describeBackup(readAccountSnapshot(), DateTime.now(), is24Hour: false);
 
   setUp(() async {
     server.reset();
@@ -437,7 +443,7 @@ void main() {
       await singleton.saveLog('10:00, 2 July 2026', 'Sleep', 'Mild');
       expect(await singleton.syncNow(includeCommunity: false), isFalse);
       expect(server.hasProfile, isFalse, reason: 'No new row was made.');
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
 
       expect(await singleton.continueWithoutAccount(), isTrue);
       expect(singleton.isGuest, isTrue);
@@ -447,19 +453,85 @@ void main() {
       expect(server.rows['logs'], hasLength(4));
     });
 
+    test(
+      'elsewhere can be erased from this device without a session',
+      () async {
+        for (final hasSession in [true, false]) {
+          server.hasProfile = true;
+          expect(await signIn(), isTrue);
+          await saveLogs(2);
+          deleteElsewhere();
+          expect(await singleton.loadUser(), isFalse);
+          expect(singleton.isAccountGone, isTrue);
+          if (!hasSession) await CloudBackendService().endSessionOnDevice();
+
+          final deletions = server.deletions;
+          expect(await singleton.deleteAccount(), isTrue);
+          expect(singleton.log, isEmpty);
+          expect(singleton.isAccountGone, isFalse);
+          expect(
+            server.deletions,
+            deletions,
+            reason: 'Nothing is left online.',
+          );
+        }
+      },
+    );
+
+    testWidgets('elsewhere and made again there keeps its records when this '
+        'device is erased', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(402, 3000);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        expect(await signIn(), isTrue);
+        await saveLogs(2);
+        deleteElsewhere();
+        expect(await singleton.loadUser(), isFalse);
+        expect(singleton.isAccountGone, isTrue);
+      });
+      await tester.pumpWidget(
+        MaterialApp(home: ErasePage(isGuest: true, restart: () async {})),
+      );
+      final inAccount = find.textContaining("online records won't be erased");
+      expect(inAccount, findsOneWidget);
+
+      await tester.runAsync(() async {
+        server.hasProfile = true;
+        await singleton.loadUser();
+        expect(singleton.isAccountGone, isFalse);
+      });
+      expect(server.rows['logs'], hasLength(2));
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      expect(inAccount, findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Erase all data'));
+        await settle();
+      });
+      await tester.pumpAndSettle();
+
+      expect(server.deletions, 0);
+      expect(server.rows['logs'], hasLength(2));
+      expect(singleton.log, isEmpty);
+      expect(singleton.hasProfile, isFalse);
+      expect(singleton.hasFullAccount, isFalse);
+    });
+
     test('elsewhere is not forgotten by a load that fails', () async {
       expect(await signIn(), isTrue);
       await saveLogs(2);
       deleteElsewhere();
       expect(await singleton.loadUser(), isFalse);
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
 
       server.failing.add('users');
       await singleton.loadUser();
       await singleton.previewRestore(
         parseBackup(await singleton.exportBackupJson()),
       );
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
       expect(prefs.getString('parkiwell_account_gone_v1'), adaId);
       await singleton.signOut();
       expect(prefs.containsKey('parkiwell_account_gone_v1'), isFalse);
@@ -483,7 +555,7 @@ void main() {
       deleteElsewhere();
       expect(await singleton.updateUser(userName: 'Ada B'), isFalse);
       expect(server.hasProfile, isFalse);
-      expect(status().title, 'Your account no longer exists');
+      expect(status().title, 'Your account is no longer available');
       await singleton.loadUser();
       expect(singleton.log, hasLength(2));
     });
@@ -828,6 +900,81 @@ void main() {
       );
       await settle();
     }
+
+    group('of a session with a pause', () {
+      MotionRecordBuilder counted(int repetitions) =>
+          ({required String id, required DateTime completedAt}) =>
+              countOfExercise(
+                seatedArmRaiseExercise,
+                repetitions: repetitions,
+                endedEarly: true,
+                id: id,
+                completedAt: completedAt,
+              );
+      int sent() => MotionSessionRecord.fromJson(
+        server.rows['motion_sessions']!.single['record']
+            as Map<String, dynamic>,
+      ).completedRepetitions;
+
+      test('reach the account at the end, once', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(server.rows['motion_sessions'], isNull);
+        final id = history.entries.single.id;
+        expect(server.rows['recovery_sessions']!.single['id'], id);
+
+        await keeper.finish(counted(5));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(singleton.pendingMutationCount, 0);
+        expect(server.rows['motion_sessions']!.single['id'], id);
+        expect(sent(), 5);
+        expect(server.rows['recovery_sessions'], hasLength(1));
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries.single.completedRepetitions, 5);
+        expect(singleton.recoverySessions, hasLength(1));
+      });
+
+      test('reach it with a load when the end never comes', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        expect(await singleton.loadUser(), isTrue);
+        await singleton.syncPendingMutations();
+        expect(sent(), 2);
+
+        // The end replaces what a load during the pause has sent.
+        await keeper.finish(counted(4));
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(sent(), 4);
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries.single.completedRepetitions, 4);
+      });
+
+      test('do not come back once it was discarded', () async {
+        expect(await signIn(), isTrue);
+        final keeper = MotionSessionKeeper(history: history);
+        await keeper.keep(counted(2));
+        await settle();
+        expect(await singleton.loadUser(), isTrue);
+        await singleton.syncPendingMutations();
+        expect(server.rows['motion_sessions'], hasLength(1));
+
+        await keeper.discard();
+        await settle();
+        await singleton.syncPendingMutations();
+        expect(await singleton.loadUser(), isTrue);
+        expect(history.entries, isEmpty);
+        expect(singleton.recoverySessions, isEmpty);
+        expect(server.rows['motion_sessions'] ?? const [], isEmpty);
+        expect(server.rows['recovery_sessions'] ?? const [], isEmpty);
+      });
+    });
 
     test('without a session reach the account later', () async {
       expect(await signIn(), isTrue);

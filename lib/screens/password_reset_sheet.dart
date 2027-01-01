@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../services/auth_message.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/leave_guard.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 
@@ -22,13 +24,13 @@ enum _EmailLink {
     title: 'Reset your password',
     action: 'Send reset link',
     condition: 'has an account',
-    result: 'you will receive a link to reset your password',
+    result: "you'll receive a link to reset your password",
   ),
   verification(
-    title: 'Verify your email address',
+    title: 'Confirm your email address',
     action: 'Send a new link',
-    condition: 'still needs to be verified',
-    result: 'you will receive a new link',
+    condition: 'still needs to be confirmed',
+    result: "you'll receive a new link",
   );
 
   const _EmailLink({
@@ -80,11 +82,8 @@ Future<String?> _showEmailLinkSheet(
   _EmailLink link, {
   required String initialEmail,
   required Future<AuthMessage?> Function(String email) send,
-}) => showModalBottomSheet<String>(
+}) => showAppSheet<String>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 560),
   builder: (_) =>
       _EmailLinkSheet(link: link, initialEmail: initialEmail, send: send),
 );
@@ -147,7 +146,15 @@ class _EmailLinkSheetState extends State<_EmailLinkSheet> {
   @override
   Widget build(BuildContext context) {
     final sentTo = _sentTo;
-    return sentTo == null ? _buildForm(context) : _buildSent(context, sentTo);
+    if (sentTo != null) return _buildSent(context, sentTo);
+    return LeaveGuard(
+      changes: _controller,
+      isChanged: () => _controller.text.trim() != widget.initialEmail,
+      title: 'Close without sending?',
+      message: "The link hasn't been sent.",
+      discardLabel: 'Close',
+      child: _buildForm(context),
+    );
   }
 
   Widget _buildForm(BuildContext context) {

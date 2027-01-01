@@ -64,7 +64,12 @@ class AccountState {
   String name = "[Name]";
   String email = "[Email]";
   int age = 0;
-  String image = "images/711128.png";
+  static const String defaultImage = 'images/711128.png';
+  String image = defaultImage;
+
+  /// Whether [image] is a photo that the person selected. The account never has
+  /// it, so nothing that comes from the account may take its place.
+  bool get hasDevicePhoto => image.isNotEmpty && !image.startsWith('images/');
   int postNum = 0;
   bool firstTime = true;
 
@@ -275,7 +280,7 @@ class AccountState {
     removals += 1;
     name = '[Name]';
     email = '[Email]';
-    image = 'images/711128.png';
+    image = defaultImage;
     postNum = 0;
     firstTime = true;
     age = 0;
@@ -383,7 +388,7 @@ class AccountState {
 
   String effectiveProfileImage(String? candidate) {
     final trimmed = candidate?.trim() ?? '';
-    return trimmed.isEmpty ? 'images/711128.png' : trimmed;
+    return trimmed.isEmpty ? defaultImage : trimmed;
   }
 
   /// Only bundled asset references may be published to shared tables.
@@ -391,7 +396,7 @@ class AccountState {
   /// on other devices, and go stale when the OS purges the picker cache.
   String cloudSafeProfileImage(String? candidate) {
     final value = effectiveProfileImage(candidate);
-    return value.startsWith('images/') ? value : 'images/711128.png';
+    return value.startsWith('images/') ? value : defaultImage;
   }
 
   String? ensuredUserRecordUid;

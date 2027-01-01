@@ -1,28 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:motion_engine/motion_engine.dart' show ReferenceMotion;
 
 import '../theme/app_icons.dart';
+import '../utils/words.dart';
 import 'motion_capture_driver.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
 import 'motion_routine_controller.dart';
 import 'motion_session_gauge.dart';
+import 'motion_session_message.dart' show MotionSpokenAloud;
 import 'motion_skeleton_overlay.dart';
 
-/// The live camera with the tracked joints over it.
+/// The live camera. The tracked joints are over it while someone gets into
+/// position, and not during an exercise, where they would hide the person.
 class MotionCameraView extends StatelessWidget {
   const MotionCameraView({
     super.key,
     required this.driver,
     required this.controller,
     required this.exercise,
+    required this.showsJoints,
   });
 
   final MotionCaptureDriver driver;
   final MotionRoutineController controller;
   final MotionExerciseDefinition exercise;
+  final bool showsJoints;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -38,249 +40,144 @@ class MotionCameraView extends StatelessWidget {
           RepaintBoundary(
             child: ExcludeSemantics(child: driver.buildPreview()),
           ),
-          RepaintBoundary(
-            child: MotionSkeletonOverlay(
-              frame: controller.skeleton,
-              mirrored: true,
-              emphasized: exercise.activeLandmarks,
+          if (showsJoints)
+            RepaintBoundary(
+              child: MotionSkeletonOverlay(
+                frame: controller.skeleton,
+                mirrored: true,
+                emphasized: exercise.activeLandmarks,
+              ),
             ),
-          ),
         ],
       ),
     ),
   );
 }
 
-/// The guide in place of the camera: while it opens, and during a rest.
-class MotionGuideStage extends StatelessWidget {
-  const MotionGuideStage({
-    super.key,
-    required this.exercise,
-    required this.library,
-    required this.isNext,
-  });
-
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-
-  /// Introduces the exercise as the next one, with how to set up for it.
-  final bool isNext;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      36,
-      MotionGaugeRing.topInset(context) + (isNext ? 92 : 26),
-      36,
-      MotionGaugeRing.inset + 22,
-    ),
-    child: LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints box) {
-        // A short, wide window has room for the name alone.
-        if (isNext && box.maxHeight <= 220) return _name(context);
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Expanded(
-              child: ExcludeSemantics(
-                child: MotionReferenceView(
-                  key: ValueKey<String>(exercise.exerciseId),
-                  exercise: exercise,
-                  library: library,
-                  preferFigure: true,
-                ),
-              ),
-            ),
-            if (isNext)
-              ..._introduction(context, withHint: box.maxHeight > 300),
-          ],
-        );
-      },
-    ),
-  );
-
-  Widget _name(BuildContext context) => Semantics(
-    header: true,
-    child: Center(
-      child: MotionFittedText(
-        'Next: ${exercise.shortTitle}',
-        maximumSize: motionHeadlineSize(context),
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.headlineLarge!.copyWith(color: Colors.white),
-      ),
-    ),
-  );
-
-  /// The setup hint is left out where it would not fit. It is spoken at the
-  /// start of the rest either way.
-  List<Widget> _introduction(BuildContext context, {required bool withHint}) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    // The words share a picture of a fixed height with the figure.
-    final TextScaler scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 1.3);
-    return <Widget>[
-      const SizedBox(height: 10),
-      Semantics(
-        header: true,
-        child: Text(
-          'Next: ${exercise.shortTitle}',
-          textAlign: TextAlign.center,
-          textScaler: scaler,
-          style: theme.headlineLarge!.copyWith(color: Colors.white),
-        ),
-      ),
-      if (withHint) ...<Widget>[
-        const SizedBox(height: 6),
-        Text(
-          exercise.setupHint,
-          textAlign: TextAlign.center,
-          textScaler: scaler,
-          style: theme.bodyLarge!.copyWith(
-            color: Colors.white.withValues(alpha: 0.88),
-          ),
-        ),
-      ],
-    ];
-  }
-}
-
-/// The guide as a small moving picture in the corner. A tap makes it fill
-/// the picture, with the instructions, and another tap puts it back.
-class MotionGuideTile extends StatelessWidget {
-  const MotionGuideTile({
-    super.key,
-    required this.exercise,
-    required this.library,
-    required this.isLarge,
-    required this.onTap,
-  });
-
-  final MotionExerciseDefinition exercise;
-  final MotionReferenceLibrary library;
-  final bool isLarge;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme theme = Theme.of(context).textTheme;
-    // The words lie over the camera picture, inside the frame of the ring.
-    final TextScaler scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: 1.35);
-    return Semantics(
-      button: true,
-      label: isLarge ? 'Make the guide smaller' : 'Make the guide larger',
-      onTap: onTap,
-      child: Material(
-        color: motionNight.withValues(alpha: isLarge ? 0.96 : 0.9),
-        borderRadius: BorderRadius.circular(isLarge ? 32 : 22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          excludeFromSemantics: true,
-          child: Padding(
-            padding: EdgeInsets.all(isLarge ? 20 : 8),
-            child: Column(
-              children: <Widget>[
-                Expanded(
-                  child: ExcludeSemantics(
-                    child: MotionReferenceView(
-                      key: ValueKey<String>(exercise.exerciseId),
-                      exercise: exercise,
-                      library: library,
-                      preferFigure: true,
-                    ),
-                  ),
-                ),
-                if (!isLarge)
-                  // The tile keeps one size, so its label does too.
-                  ExcludeSemantics(
-                    child: Text(
-                      'Guide',
-                      textScaler: TextScaler.noScaling,
-                      style: theme.labelMedium!.copyWith(color: Colors.white),
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: <Widget>[
-                          const SizedBox(height: 12),
-                          Text(
-                            exercise.instructions,
-                            textAlign: TextAlign.center,
-                            textScaler: scaler,
-                            style: theme.titleLarge!.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            guideSource(library, exercise),
-                            textAlign: TextAlign.center,
-                            textScaler: scaler,
-                            style: theme.bodyMedium!.copyWith(
-                              color: Colors.white.withValues(alpha: 0.86),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Where the range and pace of the guide come from.
-String guideSource(
-  MotionReferenceLibrary library,
-  MotionExerciseDefinition exercise,
-) =>
-    ReferenceMotion.fromTemplate(
-      library.template(exercise.exerciseId),
-    ).isMeasured
-    ? "The guide's range and pace were measured from a video of an instructor."
-    : "The guide's range and pace come from a movement model, which is less "
-          'precise than measurements of an instructor.';
-
-/// Says whether the session is being recorded, in one quiet line.
+/// A red dot while the session is recorded. A session that has no recording
+/// says so in words, because that is not what the person expects.
 class MotionRecordingNote extends StatelessWidget {
   const MotionRecordingNote({super.key, required this.isRecording});
 
   final bool isRecording;
 
   @override
-  Widget build(BuildContext context) => _TopNote(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isRecording ? const Color(0xFFFF6B6B) : null,
-            border: isRecording
-                ? null
-                : Border.all(color: Colors.white, width: 2),
+  Widget build(BuildContext context) => isRecording
+      ? Semantics(
+          label: 'Recording on this device',
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: motionNight.withValues(alpha: 0.86),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(10),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFFF6B6B),
+                ),
+                child: SizedBox.square(dimension: 18),
+              ),
+            ),
           ),
-          child: const SizedBox.square(dimension: 11),
+        )
+      : const _TopNote(child: Text('Not recording'));
+}
+
+/// Turns the coach's voice on or off without leaving the session.
+///
+/// The switch shows the present state. A word such as "Off" on a button could
+/// be the state or what a tap does.
+class MotionVoiceButton extends StatelessWidget {
+  const MotionVoiceButton({
+    super.key,
+    required this.isOn,
+    required this.onPressed,
+  });
+
+  final bool isOn;
+  final VoidCallback onPressed;
+
+  /// The picture is as wide as an upright page, and about as wide as the height
+  /// of a wide one.
+  static bool _isRoomy(Size page) =>
+      page.width < page.height ? page.width >= 360 : page.height >= 480;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.4,
+    child: Semantics(
+      container: true,
+      toggled: isOn,
+      label: 'Voice',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: motionRaised,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 60),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: const StadiumBorder(),
+          textStyle: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(width: 9),
-        Flexible(
-          child: Text(
-            isRecording ? 'Recording' : 'Not recording',
-            semanticsLabel: isRecording ? 'Recording on this device' : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(isOn ? AppIcons.sound : AppIcons.soundOff, size: 24),
+            const SizedBox(width: 8),
+            // Beside another button in a narrow picture, the picture of the
+            // speaker has to be enough.
+            if (_isRoomy(MediaQuery.sizeOf(context))) ...<Widget>[
+              const Text('Voice'),
+              const SizedBox(width: 10),
+            ],
+            _SwitchPicture(isOn: isOn),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A switch that belongs to the button around it. The knob is on the right with
+/// a check mark when it is on, so the state does not depend on the color.
+class _SwitchPicture extends StatelessWidget {
+  const _SwitchPicture({required this.isOn});
+
+  final bool isOn;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 48,
+    height: 28,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(
+        color: isOn ? motionFollow : motionNight,
+        shape: StadiumBorder(
+          side: BorderSide(color: isOn ? motionFollow : Colors.white, width: 2),
+        ),
+      ),
+      child: Align(
+        alignment: isOn ? Alignment.centerRight : Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isOn ? motionNight : Colors.white,
+            ),
+            child: SizedBox.square(
+              dimension: 20,
+              child: isOn
+                  ? const Icon(AppIcons.check, size: 14, color: motionFollow)
+                  : null,
+            ),
           ),
         ),
-      ],
+      ),
     ),
   );
 }
@@ -361,7 +258,7 @@ class _TopNote extends StatelessWidget {
   );
 }
 
-/// The end of a session: everything counted, inside a closed ring.
+/// The end of a session: everything counted.
 class MotionTotal extends StatelessWidget {
   const MotionTotal({super.key, required this.count});
 
@@ -372,7 +269,7 @@ class MotionTotal extends StatelessWidget {
     final TextTheme theme = Theme.of(context).textTheme;
     return Center(
       child: Semantics(
-        label: count == 1 ? '1 repetition' : '$count repetitions',
+        label: counted(count, 'repetition'),
         excludeSemantics: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -402,7 +299,7 @@ class MotionTotal extends StatelessWidget {
   }
 }
 
-/// The seconds before a session starts by itself, over the picture.
+/// The last seconds before an exercise starts, over the picture.
 class MotionCountdownNumber extends StatelessWidget {
   const MotionCountdownNumber({super.key, required this.value});
 
@@ -411,7 +308,7 @@ class MotionCountdownNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Semantics(
-      liveRegion: true,
+      liveRegion: !MotionSpokenAloud.of(context),
       label: 'Starting in $value',
       excludeSemantics: true,
       child: DecoratedBox(
@@ -454,81 +351,43 @@ class MotionCloseButton extends StatelessWidget {
   );
 }
 
-/// The row over the top of the picture: close, one note, and the guide.
+/// Over the top of the picture: close, with a few small notes beside it, and
+/// one control in the other corner.
 class MotionSessionTopBar extends StatelessWidget {
   const MotionSessionTopBar({
     super.key,
     required this.onClose,
-    required this.note,
-    required this.guide,
-    required this.guideIsLarge,
+    required this.notes,
   });
 
   final VoidCallback? onClose;
-  final Widget? note;
-  final Widget? guide;
-  final bool guideIsLarge;
-
-  static const double _tileRatio = 0.78;
+  final List<Widget> notes;
 
   @override
-  Widget build(BuildContext context) {
-    final bool still = MediaQuery.disableAnimationsOf(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        MotionGaugeRing.inset + 18,
-        MotionGaugeRing.topInset(context) + 26,
-        MotionGaugeRing.inset + 18,
-        MotionGaugeRing.inset + 18,
-      ),
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints box) {
-          final double height = (box.maxHeight * 0.26).clamp(96.0, 190.0);
-          final Size tile = guideIsLarge
-              ? box.biggest
-              : Size(height * _tileRatio, height);
-          return Stack(
-            children: <Widget>[
-              Positioned(
-                left: 0,
-                top: 0,
-                right: guide == null ? 0 : height * _tileRatio + 12,
-                // With no guide beside it, the note has room next to the
-                // button and leaves the picture free.
-                child: Flex(
-                  direction: guide == null ? Axis.horizontal : Axis.vertical,
-                  crossAxisAlignment: guide == null
-                      ? CrossAxisAlignment.center
-                      : CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    MotionCloseButton(onPressed: onClose),
-                    if (note != null) ...<Widget>[
-                      const SizedBox.square(dimension: 10),
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 240),
-                          child: note,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      MotionRing.inset + 14,
+      MotionRing.topInset(context) + 24,
+      MotionRing.inset + 14,
+      0,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        MotionCloseButton(onPressed: onClose),
+        for (final Widget note in notes) ...<Widget>[
+          const SizedBox(width: 10),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: MotionRoundButton.size,
+                maxWidth: 170,
               ),
-              if (guide != null)
-                AnimatedPositioned(
-                  duration: Duration(milliseconds: still ? 0 : 260),
-                  curve: Curves.easeOutCubic,
-                  right: 0,
-                  top: 0,
-                  width: tile.width,
-                  height: tile.height,
-                  child: guide!,
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+              child: Align(widthFactor: 1, heightFactor: 1, child: note),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 }

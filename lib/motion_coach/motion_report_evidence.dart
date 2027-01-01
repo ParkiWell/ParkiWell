@@ -1,9 +1,15 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset;
 
 import 'package:motion_engine/motion_engine.dart';
 
+import 'motion_exercise_catalog.dart';
+import 'motion_front_poses.dart';
+import 'motion_pose_compare.dart';
+
 /// Index of the repetition that shows [focus] most clearly, or null when no
-/// single repetition does.
+/// single repetition does. For the range it is the most typical one, because the
+/// report states the typical range.
 int? repetitionShowing(ReportFocus focus, MovementComparison comparison) {
   final List<RepetitionComparison> reps = comparison.repetitions;
   if (reps.isEmpty) return null;
@@ -32,8 +38,9 @@ int? repetitionShowing(ReportFocus focus, MovementComparison comparison) {
   }
 
   return switch (focus.code) {
-    'range' => most((rep) => -rep.rangeRatio),
-    'smaller' => most((rep) => rep.rangeRatio),
+    'range' || 'smaller' => most(
+      (rep) => -(rep.rangeRatio - comparison.rangeRatio!).abs(),
+    ),
     'pace' => most((rep) => -rep.tempoRatio),
     'sequence' => reps.length - 1,
     'sides' => _smallerSide(comparison, most),
@@ -71,3 +78,15 @@ bool poseShowsFocus(ReportFocus focus) => const <String>{
   'bent_elbow',
   'bent_knee',
 }.contains(focus.code);
+
+/// The guide to draw behind [you] at the peak of [exercise], or null when a
+/// picture from the front shows no difference between the two.
+List<Offset>? guideToShow(
+  MotionExerciseDefinition exercise,
+  List<Offset> you,
+) => switch (frontPoseOf(exercise.exerciseId)) {
+  final List<Offset> guide
+      when posesDiffer(you: you, guide: guide, exercise: exercise) =>
+    guide,
+  _ => null,
+};

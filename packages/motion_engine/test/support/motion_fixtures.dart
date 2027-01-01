@@ -44,7 +44,22 @@ final Map<String, Object?> _expanded =
         as Map<String, Object?>;
 
 /// Landmarks extracted from the National Institute on Aging footage.
+///
+/// The recordings hold no positions in the picture. Those of a person who sits
+/// can be added with [seated].
 List<PoseFrame> footage(String exerciseId) => _replay(exerciseId, 'nia');
+
+/// The same frames with a trunk that stays in its place in the picture.
+List<PoseFrame> seated(List<PoseFrame> frames) => <PoseFrame>[
+      for (final PoseFrame frame in frames)
+        PoseFrame(
+          timestampMs: frame.timestampMs,
+          landmarks: frame.landmarks,
+          trunkInPicture: frame.landmarks == null
+              ? null
+              : const TrunkInPicture(shoulderY: 0.35, hipY: 0.65),
+        ),
+    ];
 
 /// Landmarks of an analytic body performing [exerciseId].
 List<PoseFrame> analytic(String exerciseId, {int repetitions = 4}) {
@@ -130,10 +145,12 @@ final class ArmRep {
 
 /// A seated person facing the camera who performs [repetitions].
 ///
-/// [visibleAt] hides the whole pose when it returns false. [wobble] adds a
-/// sinusoid of that many degrees at [wobbleHz] to both arms.
+/// The arms rest at [restDeg]. [visibleAt] hides the whole pose when it
+/// returns false. [wobble] adds a sinusoid of that many degrees at [wobbleHz]
+/// to both arms.
 List<PoseFrame> armRaises(
   List<ArmRep> repetitions, {
+  double restDeg = 12,
   double restSeconds = 1.2,
   double framesPerSecond = 30,
   double wobble = 0,
@@ -152,8 +169,8 @@ List<PoseFrame> armRaises(
         timestampMs: timestampMs,
         landmarks: visibleAt?.call(timestampMs) ?? true
             ? seatedPose(
-                leftArm: 12 + rep.left * fraction + shake,
-                rightArm: 12 + rep.right * fraction + shake,
+                leftArm: restDeg + rep.left * fraction + shake,
+                rightArm: restDeg + rep.right * fraction + shake,
                 elbowBend: rep.elbowBend,
                 sideLean: rep.sideLean * fraction,
               )
@@ -232,61 +249,36 @@ List<PoseLandmark> seatedPose({
   ];
 }
 
-PoseStream streamOf(List<PoseFrame> frames) => PoseStream(
-      schemaVersion: 'pose-stream.v1',
-      engineVersion: 'test',
-      poseModel: const PoseModelContract(
-        runtime: 'mediapipe_tasks',
-        model: 'pose_landmarker',
-        version: '0.10',
-        coordinateSpace: 'mediapipe_world_3d',
-      ),
-      camera: const CameraContract(
-        orientation: 'portrait_up',
-        mirrored: false,
-        width: 480,
-        height: 640,
-      ),
-      frames: frames,
-    );
-
-/// Run the offline analysis exactly as the app does.
-Map<String, Object?> analyzeFrames(List<PoseFrame> frames, String exerciseId) =>
-    analyzePoseStream(
-      streamOf(frames),
-      ExerciseTemplate.fromJson(templateFor(exerciseId)),
-      engineVersion: 'test',
-    );
-
-/// Patterns of every repetition the offline segmentation accepts.
+/// Patterns of every repetition that counts in [frames].
 List<MovementPattern> observedPatterns(
   List<PoseFrame> frames,
   String exerciseId,
 ) {
   final ExerciseSpec spec = exerciseSpecById(exerciseId);
-  final List<int> timestamps = <int>[
-    for (final PoseFrame frame in frames) frame.timestampMs,
-  ];
-  final List<double> primary = lowpassTimestamped(
-    computeFeatures(streamOf(frames), spec)[spec.primarySignal]!,
-    timestamps,
+  final RepetitionCounter counter = RepetitionCounter(
+    spec,
+    referenceRomDeg:
+        ReferenceMotion.fromTemplate(templateFor(exerciseId)).romDeg,
   );
-  final ReferenceMotion reference =
-      ReferenceMotion.fromTemplate(templateFor(exerciseId));
+  final List<MotionSample> samples = <MotionSample>[];
+  for (final PoseFrame frame in frames) {
+    counter.add(frame);
+    samples.add(counter.latest!);
+  }
   final List<MovementPattern> patterns = <MovementPattern>[];
-  for (final RepBoundary rep in segmentReps(
-    primary,
-    timestamps,
-    SegmentationConfig(
-      referenceRomDeg: reference.romDeg,
-      referenceTempoS: reference.tempoS,
-    ),
-  )) {
-    final int start = math.max(0, rep.startIndex - 6);
-    final int end = math.min(frames.length, rep.endIndex + 5);
+  for (final DetectedMovement movement in counter.movements) {
+    if (movement.outcome != MovementOutcome.counted) continue;
+    final List<MotionSample> own = <MotionSample>[
+      for (final MotionSample sample in samples)
+        if (sample.frame.timestampMs >= movement.startMs - 200 &&
+            sample.frame.timestampMs <= movement.endMs + 150)
+          sample,
+    ];
     final MovementPattern? pattern = MovementPattern.observe(
-      frames.sublist(start, end),
-      primary.sublist(start, end),
+      <PoseFrame>[for (final MotionSample sample in own) sample.frame],
+      <double>[
+        for (final MotionSample sample in own) sample.angle(spec.primarySignal),
+      ],
     );
     if (pattern != null) patterns.add(pattern);
   }

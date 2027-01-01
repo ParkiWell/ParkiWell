@@ -31,6 +31,13 @@ same Dart engine that the app calls. These reference poses are analytic and
 carry draft review status. The tests include opposite ankle and leg directions
 and a whole-body turn that should earn no repetitions for an upper-body turn.
 
+## Stored results
+
+`stored-motion-results.v1.json` holds four exercise reports and one routine
+result as engine version 0.5.0 stored them. `motion_stored_results_test.dart`
+opens them to check that later versions still show earlier results correctly.
+Keep the file unchanged when the wording of new reports changes.
+
 ## Native mobile replay
 
 Run these commands from the app root with a debug ParkiWell app installed on

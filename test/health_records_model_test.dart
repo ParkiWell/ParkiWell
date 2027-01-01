@@ -1,17 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:parkiwell/Manage/day_words.dart';
 import 'package:parkiwell/Manage/medication_day.dart';
-import 'package:parkiwell/Manage/saved_symptom.dart';
 import 'package:parkiwell/home/dose_words.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/services/today_plan.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:parkiwell/utils/date_words.dart';
+import 'package:parkiwell/utils/words.dart';
+
+import 'symptoms.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('symptoms', () {
+    testWidgets('times follow the clock setting of the device', (tester) async {
+      for (final is24Hour in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(alwaysUse24HourFormat: is24Hour),
+              child: Builder(
+                builder: (context) {
+                  for (final hour in [0, 7, 12, 19]) {
+                    final time = DateTime(2026, 3, 9, hour, 5);
+                    // The format of the framework, on one line.
+                    expect(
+                      clockTime(context, time),
+                      TimeOfDay.fromDateTime(
+                        time,
+                      ).format(context).replaceFirst(' ', '\u00A0'),
+                    );
+                  }
+                  return Text(clockTime(context, DateTime(2026, 3, 9, 19, 29)));
+                },
+              ),
+            ),
+          ),
+        );
+        expect(find.text(is24Hour ? '19:29' : '7:29\u00A0PM'), findsOneWidget);
+      }
+    });
+
     test('a chosen symptom and a note survive the trip through one text', () {
       expect(composeSymptom('Tremor', ''), 'Tremor');
       expect(composeSymptom('Tremor', ' left hand '), 'Tremor: left hand');
@@ -28,12 +59,78 @@ void main() {
 
     test('the five stored severities keep their exact spelling', () {
       expect(
-        [for (final item in Severity.values) item.stored],
+        [for (final item in SeverityLevel.values) item.stored],
         ['Very Mild', 'Mild', 'Moderate', 'Severe', 'Very Severe'],
       );
-      expect(Severity.parse('very severe'), Severity.verySevere);
-      expect(Severity.parse('3'), Severity.moderate);
-      expect(Severity.parse('unbearable'), isNull);
+    });
+
+    test('a stored severity is a level, own words, or not rated', () {
+      Severity read(String text) => Severity.read(text);
+      expect(read(' very severe').level, SeverityLevel.verySevere);
+      expect(read('VERY MILD'), read('Very Mild'));
+      expect((read('mild').label, read('mild').phrase), ('Mild', 'mild'));
+
+      final own = read(' Worse than usual ');
+      expect(own, isA<OwnWords>());
+      expect((own.level, own.stored), (null, 'Worse than usual'));
+      expect(own.label, '“Worse than usual”');
+      expect(own.phrase, '“Worse than usual”');
+
+      for (final empty in ['', '  ']) {
+        final none = read(empty);
+        expect(none, isA<NotRated>());
+        expect((none.level, none.stored), (null, ''));
+        expect((none.label, none.phrase), ('Not rated', 'not rated'));
+      }
+    });
+
+    test('a number alone is no level', () {
+      // Nobody knows whether "4" was 4 of 5 or 4 of 10.
+      for (final number in ['1', '4', '9', '2.5']) {
+        expect(Severity.read(number), isA<OwnWords>(), reason: number);
+        expect(Severity.isOnlyNumber(number), isTrue, reason: number);
+      }
+      expect(Severity.isOnlyNumber('About 6 of 10'), isFalse);
+      expect(Severity.isOnlyNumber(''), isFalse);
+    });
+
+    test('an entry without a symptom is counted with the other notes', () {
+      SavedSymptom entry(String text) => SavedSymptom.read('a', ['', text, '']);
+      final note = entry('Fell on the stairs');
+      expect((note.symptom, note.title), (null, 'Fell on the stairs'));
+      expect((note.countedAs, note.note), (otherNotes, null));
+      final tremor = entry('Tremor: left hand');
+      expect((tremor.countedAs, tremor.title), ('Tremor', 'Tremor'));
+      expect(tremor.note, 'left hand');
+    });
+
+    test('entries with one time belong together, in the order of the form', () {
+      final groups = groupByTime(
+        symptomsOf([
+          ['09:15, 30 December 2026', 'Tiredness', 'Mild'],
+          ['09:15, 30 December 2026', 'Fell on the stairs', ''],
+          ['09:15, 30 December 2026', 'Tremor', ''],
+          ['09:14, 30 December 2026', 'Tremor', 'Mild'],
+          ['some time', 'Pain', 'Mild'],
+          ['some time', 'Mood', 'Mild'],
+        ]),
+      );
+      expect(
+        [
+          for (final group in groups)
+            (
+              group.at?.minute,
+              [for (final entry in group.entries) entry.title],
+            ),
+        ].toString(),
+        [
+          (15, ['Tremor', 'Tiredness', 'Fell on the stairs']),
+          (14, ['Tremor']),
+          // Two unreadable times say nothing about each other.
+          (null, ['Pain']),
+          (null, ['Mood']),
+        ].toString(),
+      );
     });
 
     test('entries group by day', () {
@@ -125,26 +222,29 @@ void main() {
         dose('c', 13),
         dose('d', 20),
       ]);
-      final due = day.nextMoment(DateTime(2026, 3, 9, 13))!;
+      final due = doseMomentOf(day.doses, DateTime(2026, 3, 9, 13))!;
       expect(due.phase, DosePhase.due);
       expect([for (final item in due.doses) item.scheduleId], ['b', 'c']);
-      expect(day.nextMoment(DateTime(2026, 3, 9, 9))!.phase, DosePhase.later);
+      expect(
+        doseMomentOf(day.doses, DateTime(2026, 3, 9, 9))!.phase,
+        DosePhase.later,
+      );
     });
 
     test('the dose due now leads, and an earlier open one follows', () {
       final day = dayOf([dose('a', 8), dose('b', 13)]);
       final now = DateTime(2026, 3, 9, 13);
-      expect(day.nextMoment(now)!.doses.single.scheduleId, 'b');
+      expect(doseMomentOf(day.doses, now)!.doses.single.scheduleId, 'b');
 
       final after = dayOf([dose('a', 8), dose('b', 13, taken: true)]);
-      final next = after.nextMoment(now)!;
+      final next = doseMomentOf(after.doses, now)!;
       expect(next.doses.single.scheduleId, 'a');
       expect(next.phase, DosePhase.overdue);
     });
 
     test('a dose without a set time comes before a wait', () {
       final day = dayOf([dose('a', 20), dose('b', null)]);
-      final next = day.nextMoment(DateTime(2026, 3, 9, 9))!;
+      final next = doseMomentOf(day.doses, DateTime(2026, 3, 9, 9))!;
       expect(next.phase, DosePhase.anytime);
       expect(next.doses.single.scheduleId, 'b');
     });
@@ -154,7 +254,7 @@ void main() {
         dose('a', 8, taken: true),
         dose('b', 9, taken: false),
       ]);
-      expect(day.nextMoment(DateTime(2026, 3, 9, 13)), isNull);
+      expect(doseMomentOf(day.doses, DateTime(2026, 3, 9, 13)), isNull);
       expect(day.isComplete, isTrue);
       expect(day.takenCount, 1);
     });

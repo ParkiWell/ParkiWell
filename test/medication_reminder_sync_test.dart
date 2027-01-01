@@ -4,12 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/settings/reminder_state.dart';
 import 'package:parkiwell/settings/reminders_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+String _text(String what, {bool hasSeveral = false}) =>
+    '$what. Open ParkiWell to record your ${hasSeveral ? 'doses' : 'dose'} or '
+    "check whether ${hasSeveral ? "they're" : "it's"} already recorded.";
 
 /// Stands in for the notification service of the device.
 class _Device {
@@ -266,7 +271,7 @@ void main() {
 
     String? timeOf(String name) =>
         device.pending.values.singleWhere(
-              (item) => item['body'] == 'Scheduled: $name',
+              (item) => item['body'] == _text('$name is on your schedule'),
             )['scheduledDateTime']
             as String?;
 
@@ -320,7 +325,20 @@ void main() {
         ['Ropinirole', '', 'Everyday', '07:00'],
       ]),
     ]);
-    expect(device.texts, ['Scheduled: Ropinirole']);
+    expect(device.texts, [_text('Ropinirole is on your schedule')]);
+  });
+
+  test('says when the device blocks notifications', () async {
+    final status = await service.syncFromSchedule([levodopa]);
+    expect(status!.isBlocked, isFalse);
+
+    device.allowed = false;
+    await service.refresh([levodopa]);
+    expect(service.status.value!.isBlocked, isTrue);
+
+    device.allowed = true;
+    await service.refresh([levodopa]);
+    expect(service.status.value!.isBlocked, isFalse);
   });
 
   group('medication names', () {
@@ -331,10 +349,14 @@ void main() {
 
     test('are left out when the person hides them', () async {
       await service.syncFromSchedule(two);
-      expect(device.texts, ['Scheduled: Levodopa, Ropinirole']);
+      expect(device.texts, [
+        _text('On your schedule: Levodopa, Ropinirole', hasSeveral: true),
+      ]);
       await service.setHidesNames(true);
       await service.syncFromSchedule(two);
-      expect(device.texts, ['Scheduled medication']);
+      expect(device.texts, [
+        _text('You have medications on your schedule', hasSeveral: true),
+      ]);
     });
 
     test('are hidden on iOS until the person chooses', () async {
@@ -366,10 +388,19 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('confirms when every reminder is set', (tester) async {
+    ReminderState state() => ReminderState.of(
+      enabled: true,
+      status: MedicationReminderService().status.value,
+    );
+
+    testWidgets('names the next one when every reminder is set', (
+      tester,
+    ) async {
       Singleton().schedule = [levodopa];
       await pump(tester);
-      expect(find.text('All reminders are set'), findsOneWidget);
+      expect(find.text('Next reminder'), findsOneWidget);
+      expect(find.textContaining("couldn't be set"), findsNothing);
+      expect(state(), ReminderState.on);
     });
 
     testWidgets('names a missing reminder and tries again', (tester) async {
@@ -378,17 +409,18 @@ void main() {
       await pump(tester);
       expect(find.text("1 reminder couldn't be set"), findsOneWidget);
       expect(
-        find.textContaining('Levodopa, every day at 8:00 PM'),
+        find.textContaining('Levodopa, every day at 8:00\u00A0PM'),
         findsOneWidget,
       );
-      expect(describeReminders(enabled: true, allowed: true), 'Incomplete');
+      expect(state(), ReminderState.incomplete);
 
       device.refused = {};
       await tester.ensureVisible(find.text('Try again'));
       await settle(tester);
       await tester.tap(find.text('Try again'));
       await settle(tester);
-      expect(find.text('All reminders are set'), findsOneWidget);
+      expect(find.textContaining("couldn't be set"), findsNothing);
+      expect(state(), ReminderState.on);
     });
 
     testWidgets('hides the names in the reminders', (tester) async {
@@ -398,7 +430,10 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Hide medication names'));
       await settle(tester);
-      expect(device.texts, everyElement('Scheduled medication'));
+      expect(
+        device.texts,
+        everyElement(_text('You have a medication on your schedule')),
+      );
     });
   });
 }

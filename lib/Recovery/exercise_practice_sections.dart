@@ -4,9 +4,12 @@ import 'package:video_player/video_player.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
+import '../widgets/step_list.dart';
 
 /// Offers Motion Coach for the exercise of this session.
 class MotionCoachSection extends StatelessWidget {
@@ -38,9 +41,9 @@ class MotionCoachSection extends StatelessWidget {
           const SectionHeading(
             title: 'Practice with Motion Coach',
             description:
-                'Get camera-based feedback on one exercise from this session. '
-                'The recording stays on your device and is deleted when you '
-                'close the report.',
+                'Try one exercise from this session with camera feedback. The '
+                'recording stays on your device and is deleted when you close '
+                'your report.',
           ),
           const SizedBox(height: AppSpace.s3),
           Text(
@@ -53,13 +56,13 @@ class MotionCoachSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.s4),
           ModernButton(
-            text: 'Start with Motion Coach',
+            text: 'Start with the camera',
             icon: AppIcons.motionCoach,
             isOutlined: true,
             isLoading: isOpening,
             onPressed: onTry,
           ),
-          const SizedBox(height: AppSpace.s1),
+          const SizedBox(height: AppSpace.s2),
           TextActionButton(
             text: isShowingDemo
                 ? 'Replay the $seconds-second demonstration'
@@ -96,9 +99,9 @@ class DemoNotice extends StatelessWidget {
             'Exercise demonstration',
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          MetadataLine([
-            segment.demoTimeRangeLabel,
-            repetitions == 1 ? '1 repetition' : '$repetitions repetitions',
+          FactsLine([
+            (AppIcons.clock, segment.demoTimeRangeLabel),
+            (AppIcons.repetitions, counted(repetitions, 'repetition')),
           ]),
           const SizedBox(height: AppSpace.s3),
           ModernButton(
@@ -144,9 +147,9 @@ class PracticeRecordingSection extends StatelessWidget {
         const SectionHeading(
           title: 'Record yourself (optional)',
           description:
-              'Record your own movements to review alongside the session. A '
-              'recording can be up to 3 minutes long. It stays on your device '
-              'and is deleted when you leave this page.',
+              'You can record up to 3 minutes and watch your movements '
+              'alongside the video. The recording stays on your device and is '
+              'deleted when you leave this screen.',
         ),
         const SizedBox(height: AppSpace.s4),
         if (recording != null && recording.value.isInitialized) ...[
@@ -184,7 +187,7 @@ class PracticeRecordingSection extends StatelessWidget {
           onPressed: onRecord,
         ),
         if (hasRecording) ...[
-          const SizedBox(height: AppSpace.s1),
+          const SizedBox(height: AppSpace.s2),
           TextActionButton(
             text: 'What to look for',
             onPressed: () => showRecordingReview(context),
@@ -202,35 +205,19 @@ class PracticeRecordingSection extends StatelessWidget {
 }
 
 /// Lists questions for a self-check of the recording.
-Future<void> showRecordingReview(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (dialogContext) {
-    final textTheme = Theme.of(dialogContext).textTheme;
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('What to look for'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final text in const [
-            'Is your pace steady and comfortable?',
-            'Do you move within a comfortable range?',
-            'If anything feels unsafe, stop and contact your care team.',
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.tight),
-              child: Text(text, style: textTheme.bodyLarge),
-            ),
-          const Text("ParkiWell doesn't analyze or score this recording."),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Close'),
-        ),
+Future<void> showRecordingReview(BuildContext context) =>
+    showChoiceDialog<void>(
+      context,
+      title: 'What to look for',
+      message: 'Watch your recording and ask yourself:',
+      details: const [
+        IconLines([
+          (AppIcons.pace, 'Is your pace steady and comfortable?'),
+          (AppIcons.range, 'Are you staying within a comfortable range?'),
+        ]),
+        Text('If anything feels unsafe, stop and contact your care team.'),
+        Text("ParkiWell doesn't analyze or score this recording."),
       ],
+      primary: const DialogChoice('Close', null),
+      cancelLabel: null,
     );
-  },
-);

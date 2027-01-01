@@ -5,6 +5,7 @@
 /// | Kind | Rule |
 /// |---|---|
 /// | Symptom entries, medications, dose records, practice sessions, Motion Coach results | Added when this device does not have them. A record that is here stays as it is. |
+/// | A medication with the name of one that is here | Left out until the person chooses it. It can be an earlier schedule, or another form of the same drug. |
 /// | Custom symptoms | Added to the choices on this device while they have room. A name without room only serves to read older entries. |
 /// | Name, age, and email address | Used only where a guest has none. An account keeps its own. |
 /// | Weekly goals | Used only while this device has the default goals or none. |
@@ -32,6 +33,7 @@ class RestoreCount {
     this.unreadable = 0,
     this.tooMany = 0,
     this.deleted = 0,
+    this.leftOut = 0,
   });
 
   final int added;
@@ -46,7 +48,11 @@ class RestoreCount {
   /// Motion Coach results that the person deleted from the account.
   final int deleted;
 
-  int get inFile => added + alreadyHere + unreadable + tooMany + deleted;
+  /// Medications that the person does not want to add.
+  final int leftOut;
+
+  int get inFile =>
+      added + alreadyHere + unreadable + tooMany + deleted + leftOut;
 }
 
 typedef WeeklyGoals = ({int speech, int physical});
@@ -110,9 +116,57 @@ class RestorePlan {
     required this.usesGoals,
     required this.customSymptoms,
     required this.formerSymptoms,
+    required this.newMedications,
+    required this.namesHere,
   });
 
   final BackupContents file;
+
+  /// Every medication of the file that this device does not have. The ones that
+  /// the person chose are in [added].
+  final List<Map<String, dynamic>> newMedications;
+
+  /// The ids in [newMedications] whose name a medication on this device has.
+  final Set<String> namesHere;
+
+  /// The ids in [newMedications] that stay out. Their dose records are still
+  /// added, as those of a deleted medication.
+  Set<String> get leftOut => {
+    for (final record in newMedications)
+      if (!added[RecordKind.medications]!.contains(record))
+        record['id'] as String,
+  };
+
+  /// This plan without the medications in [leftOut], and with all others.
+  RestorePlan choose(Set<String> leftOut) {
+    final chosen = [
+      for (final record in newMedications)
+        if (!leftOut.contains(record['id'])) record,
+    ];
+    final count = counts[RecordKind.medications]!;
+    return RestorePlan(
+      file: file,
+      isFromOtherAccount: isFromOtherAccount,
+      added: {...added, RecordKind.medications: chosen},
+      counts: {
+        ...counts,
+        RecordKind.medications: RestoreCount(
+          added: chosen.length,
+          alreadyHere: count.alreadyHere,
+          unreadable: count.unreadable,
+          leftOut: newMedications.length - chosen.length,
+        ),
+      },
+      name: name,
+      age: age,
+      email: email,
+      usesGoals: usesGoals,
+      customSymptoms: customSymptoms,
+      formerSymptoms: formerSymptoms,
+      newMedications: newMedications,
+      namesHere: namesHere,
+    );
+  }
 
   /// True when the file comes from an account other than the one in use. For a
   /// guest that is every account of which no record is here.
@@ -156,6 +210,14 @@ class RestorePreview {
     this.accountId,
     this.isMotionDeleted = DeviceRecords._never,
   });
+
+  /// The same comparison with another choice of medications.
+  RestorePreview choose(Set<String> leftOut) => RestorePreview(
+    plan: plan.choose(leftOut),
+    isComparedWithAccount: isComparedWithAccount,
+    accountId: accountId,
+    isMotionDeleted: isMotionDeleted,
+  );
 
   final RestorePlan plan;
 
@@ -203,8 +265,22 @@ String idInAccount(String id, {required String? from, required String to}) {
       : '$first$marks';
 }
 
+/// What makes two medications the same: everything that the person entered, and
+/// whether they stopped it. A second copy would double its doses and reminders.
+/// The name alone decides nothing, because people take one drug in two forms.
+String medicationContent(Map<String, dynamic> record) =>
+    '${_content(record, const ['name', 'details', 'days', 'times'])}'
+    '\u0000${record['ends_at'] != null}';
+
 /// Compares [file] with [device]. Neither is changed.
-RestorePlan planRestore(BackupContents file, DeviceRecords device) {
+///
+/// A medication with the name of one that is here is left out, unless
+/// [leftOut] says which ones are.
+RestorePlan planRestore(
+  BackupContents file,
+  DeviceRecords device, {
+  Set<String>? leftOut,
+}) {
   final known = {
     for (final kind in RecordKind.values)
       kind: {for (final record in device.records[kind]!) record['id']},
@@ -253,23 +329,21 @@ RestorePlan planRestore(BackupContents file, DeviceRecords device) {
     (record) => symptoms.contains(_content(record, symptomFields)),
   );
 
-  // A second copy of a medication would double its doses and reminders. The
-  // dose records of the file then belong to the copy that is here.
-  const medicationFields = ['name', 'details', 'days', 'times'];
+  // The dose records of a medication that is here belong to the copy here.
   final medicationIds = {
     for (final record in device.records[RecordKind.medications]!)
-      _content(record, medicationFields): record['id'],
+      medicationContent(record): record['id'],
   };
   add(
     RecordKind.medications,
-    (record) => medicationIds.containsKey(_content(record, medicationFields)),
+    (record) => medicationIds.containsKey(medicationContent(record)),
   );
   final scheduleIds = {
     for (final record in file.of(RecordKind.medications))
       if (!known[RecordKind.medications]!.contains(
         ownId(record['id'] as String),
       ))
-        record['id']: ?medicationIds[_content(record, medicationFields)],
+        record['id']: ?medicationIds[medicationContent(record)],
   };
 
   // Two records of one scheduled dose count once, so the one here is enough.
@@ -334,11 +408,25 @@ RestorePlan planRestore(BackupContents file, DeviceRecords device) {
     0,
     CustomSymptomStore.maximumCount - device.customSymptoms.length,
   );
+  String medicationName(Map<String, dynamic> record) =>
+      '${record['name']}'.trim().toLowerCase();
+  final medicationNames = {
+    for (final record in device.records[RecordKind.medications]!)
+      medicationName(record),
+  };
+  final newMedications = added[RecordKind.medications]!;
+  final namesHere = {
+    for (final record in newMedications)
+      if (medicationNames.contains(medicationName(record)))
+        record['id'] as String,
+  };
   return RestorePlan(
     file: file,
     isFromOtherAccount: isFromOtherAccount,
     added: added,
     counts: counts,
+    newMedications: newMedications,
+    namesHere: namesHere,
     name: device.isGuest && !device.hasName ? file.name : null,
     age: device.isGuest && !device.hasAge && file.age > 0 ? file.age : null,
     // The address of an account means nothing without that account.
@@ -354,7 +442,7 @@ RestorePlan planRestore(BackupContents file, DeviceRecords device) {
             file.weeklyPhysicalGoal != device.weeklyGoals.physical),
     customSymptoms: [...newNames.take(room)],
     formerSymptoms: [...newNames.skip(room), ...file.removedCustomSymptoms],
-  );
+  ).choose(leftOut ?? namesHere);
 }
 
 String _content(Map<String, dynamic> record, List<String> fields) => [

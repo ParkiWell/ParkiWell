@@ -8,10 +8,14 @@ import 'package:parkiwell/routes.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/app_page.dart';
-import 'package:parkiwell/home/next_step_hero.dart';
+import 'package:parkiwell/home/first_steps.dart';
 import 'package:parkiwell/widgets/liquid_tab_bar.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'phone.dart';
+import 'real_font.dart';
+import 'semantics_roles.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +34,7 @@ void main() {
   setUp(() {
     singleton.firstTime = false;
     singleton.name = 'Janet Rivera';
-    singleton.page = 0;
+    singleton.page = AppTab.home;
   });
 
   Future<void> pumpShell(
@@ -97,15 +101,38 @@ void main() {
   ) async {
     await pumpShell(tester, size: const Size(1032, 1376));
 
-    final hero = tester.getRect(find.byType(NextStepHero));
-    final settings = tester.getRect(find.byTooltip('Settings'));
+    final hero = tester.getRect(find.byType(FirstSteps));
+    final title = tester.getRect(
+      find.descendant(of: find.byType(TabTitle), matching: find.byType(Text)),
+    );
     // The content column is 720 wide and centred, so it spans 156 to 876.
     expect(hero.center.dx, closeTo(516, 1));
-    expect(settings.right, lessThanOrEqualTo(876));
-    // The title bar keeps its own height and does not push the body down.
+    expect(title.left, closeTo(156 + 20, 1));
     expect(hero.top, lessThan(900));
     expect(find.text('Log a symptom').hitTestable(), findsOneWidget);
   });
+
+  for (final (size, top, bottom) in const [
+    (Size(402, 874), 62.0, 34.0),
+    (Size(375, 667), 20.0, 0.0),
+  ]) {
+    testWidgets('a guest sees both numbers to call at once, '
+        '${size.width.round()} points wide', (tester) async {
+      await loadAppFont();
+      singleton.page = AppTab.community;
+      await pumpOnPhone(tester, const Navbar(), size: size);
+      tester.view
+        ..padding = FakeViewPadding(top: top, bottom: bottom)
+        ..viewPadding = FakeViewPadding(top: top, bottom: bottom);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final bar = tester.getRect(find.byType(LiquidTabBar));
+      final call = tester.getRect(find.text('988 crisis line'));
+      final helpline = tester.getRect(find.text('1-800-473-4636'));
+      expect(call.bottom, lessThan(bar.top));
+      expect(helpline.bottom, lessThan(call.top));
+    });
+  }
 
   testWidgets('the dock spans the content column on a phone and an iPad', (
     tester,
@@ -165,7 +192,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpShell(tester, size: const Size(402, 874));
 
-    for (final label in [...tabs, 'Settings']) {
+    for (final label in tabs) {
       final node = tester.getSemantics(find.bySemanticsLabel(label).first);
       expect(
         node.getSemanticsData().hasAction(SemanticsAction.tap),
@@ -175,6 +202,50 @@ void main() {
     }
     handle.dispose();
   });
+
+  testWidgets(
+    'a screen reader meets the title, then the views, then the page',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      // A view that has just appeared ignores touches for a moment.
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+      }
+
+      for (final size in [const Size(320, 568), const Size(834, 1194)]) {
+        await pumpShell(tester, size: size);
+        for (final (tab, views, inPage) in [
+          (
+            'Health',
+            ['Medications', 'Symptoms'],
+            ['Add a medication', 'Log Tremor'],
+          ),
+          (
+            'Practice',
+            ['Plan', 'History'],
+            ['This week', 'No completed sessions yet'],
+          ),
+        ]) {
+          singleton.setPage(tab == 'Health' ? AppTab.health : AppTab.practice);
+          await settle();
+          for (final (index, view) in views.indexed) {
+            await tester.tap(find.text(view).first);
+            await settle();
+            final order = readingOrder(tester);
+            final places = [
+              for (final label in [tab, ...views, inPage[index]])
+                order.indexOf(label),
+            ];
+            expect(places, isNot(contains(-1)), reason: '$view in $order');
+            expect(places, [...places]..sort(), reason: '$view at $size');
+          }
+        }
+      }
+      handle.dispose();
+    },
+  );
 
   testWidgets('glass is present at the default contrast setting', (
     tester,
@@ -194,9 +265,11 @@ void main() {
       final handle = tester.ensureSemantics();
       await pumpShell(tester, size: size, textScale: scale);
       for (final (index, tab) in tabs.indexed) {
-        singleton.setPage(index);
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.pump(const Duration(milliseconds: 400));
+        singleton.setPage(AppTab.values[index]);
+        // A view that has just appeared ignores touches for a moment.
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 400));
+        }
         final layer = find.byWidgetPredicate(
           (widget) => widget is TickerMode && widget.enabled,
         );
@@ -214,7 +287,6 @@ void main() {
         for (final text
             in find
                 .descendant(of: scrollable, matching: find.byType(RichText))
-                .hitTestable()
                 .evaluate()) {
           final box = text.renderObject! as RenderBox;
           lowest = math.max(
@@ -229,6 +301,43 @@ void main() {
     });
   }
 
+  testWidgets('a link opens a tab with the view that it names', (tester) async {
+    await pumpShell(tester, size: const Size(402, 874));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    // The tab is built by the link.
+    singleton.openView(TabView.practiceHistory);
+    await settle();
+    expect(find.text('No completed sessions yet'), findsOneWidget);
+
+    // The tab is hidden and shows its other view.
+    singleton.openView(TabView.practicePlan);
+    await settle();
+    expect(find.text('No completed sessions yet'), findsNothing);
+    singleton.setPage(AppTab.home);
+    await settle();
+    singleton.openView(TabView.practiceHistory);
+    await settle();
+    expect(
+      find.text('No completed sessions yet').hitTestable(),
+      findsOneWidget,
+    );
+
+    // Without a view, the tab keeps what it showed.
+    singleton.setPage(AppTab.home);
+    await settle();
+    singleton.setPage(AppTab.practice);
+    await settle();
+    expect(
+      find.text('No completed sessions yet').hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a focused field rests above the keyboard and the dock', (
     tester,
   ) async {
@@ -242,18 +351,15 @@ void main() {
         home: AppPage(
           title: 'Add a medication',
           dock: ModernButton(text: 'Save', onPressed: () {}),
-          body: Builder(
-            builder: (context) => SingleChildScrollView(
-              padding: pagePadding(context),
-              child: Column(
-                children: [
-                  for (var i = 0; i < 8; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: TextField(key: ValueKey(i)),
-                    ),
-                ],
-              ),
+          body: PageScroll(
+            child: Column(
+              children: [
+                for (var i = 0; i < 8; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: TextField(key: ValueKey(i)),
+                  ),
+              ],
             ),
           ),
         ),
@@ -268,7 +374,7 @@ void main() {
     final button = tester.getRect(find.byType(ModernButton));
     expect(button.bottom, lessThanOrEqualTo(667 - 291));
     expect(field.bottom, lessThanOrEqualTo(button.top));
-    expect(field.top, greaterThanOrEqualTo(kAppTopBarHeight + kTopFadeExtent));
+    expect(field.top, greaterThanOrEqualTo(kAppTopBarHeight + kTopBarGap));
   });
 
   testWidgets('the storage warning leaves room for the page', (tester) async {
@@ -279,7 +385,7 @@ void main() {
     final warning = tester.getRect(
       find
           .ancestor(
-            of: find.textContaining("can't save data"),
+            of: find.textContaining("can't save anything"),
             matching: find.byType(SingleChildScrollView),
           )
           .first,

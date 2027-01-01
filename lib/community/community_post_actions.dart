@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/app_feedback.dart';
 import 'community_feed_controller.dart';
@@ -13,13 +14,12 @@ Future<bool> _confirm(
   required String title,
   required String message,
   required String confirmLabel,
-  bool destructive = false,
 }) async =>
     await showChoiceDialog<bool>(
       context,
       title: title,
       message: message,
-      primary: DialogChoice(confirmLabel, true, isDestructive: destructive),
+      primary: DialogChoice(confirmLabel, true),
     ) ??
     false;
 
@@ -36,13 +36,11 @@ Future<void> openPostComposer(
       builder: (_) => PostComposerScreen(feed: feed, editing: editing),
     ),
   );
-  // The support message of a post in crisis language is already showing, and
-  // this confirmation must not take its place.
+  feed.noteDrafts();
   if (saved == true) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(editing == null ? 'Post published' : 'Post updated'),
-      ),
+    showAppMessageOn(
+      messenger,
+      editing == null ? 'Post published' : 'Post updated',
     );
   }
 }
@@ -79,8 +77,8 @@ Future<void> reportPost(
     context,
     title: 'Report this post?',
     message:
-        'Your report is recorded for review. A post reported by three members '
-        'is hidden automatically.',
+        'Your report will be sent to us for review. You can also block this '
+        'member to hide their posts and comments.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -98,8 +96,8 @@ Future<void> reportComment(
     context,
     title: 'Report this comment?',
     message:
-        'Your report is recorded for review. A comment reported by three '
-        'members is hidden automatically.',
+        'Your report will be sent to us for review. You can also block this '
+        'member to hide their posts and comments.',
     confirmLabel: 'Send report',
   );
   if (!confirmed) return;
@@ -119,8 +117,8 @@ Future<bool> blockMember(
     context,
     title: 'Block $name?',
     message:
-        'You will no longer see posts or comments from this member. You can '
-        'unblock them later in Search and filter.',
+        "You won't see posts or comments from this member anymore. You can "
+        'unblock them in Profile, under Community privacy.',
     confirmLabel: 'Block member',
   );
   if (!confirmed) return false;
@@ -137,14 +135,14 @@ Future<bool> deleteComment(
   PostComment comment,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final confirmed = await _confirm(
+  final confirmed = await confirmDelete(
     context,
     title: 'Delete this comment?',
     message:
-        'The comment will be permanently deleted for everyone. This cannot be '
+        "The comment will be permanently deleted for everyone. This can't be "
         'undone.',
-    confirmLabel: 'Delete comment',
-    destructive: true,
+    keepLabel: 'Keep comment',
+    deleteLabel: 'Delete comment',
   );
   if (!confirmed) return false;
   final error = await feed.deleteComment(post, comment);
@@ -159,14 +157,14 @@ Future<void> deletePost(
   CommunityPost post,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final confirmed = await _confirm(
+  final confirmed = await confirmDelete(
     context,
     title: 'Delete this post?',
     message:
-        'The post will be permanently deleted for everyone. This cannot be '
+        "The post will be permanently deleted for everyone. This can't be "
         'undone.',
-    confirmLabel: 'Delete post',
-    destructive: true,
+    keepLabel: 'Keep post',
+    deleteLabel: 'Delete post',
   );
   if (!confirmed) return;
   final error = await feed.delete(post);

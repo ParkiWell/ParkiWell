@@ -2,16 +2,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/day_words.dart' show shortDayLabel;
+import '../services/dose_changes.dart' show keepsItsDay;
+import '../services/medication_schedule.dart' show MedicationSchedule;
+import '../services/record_rows.dart' show MedicationRow;
 import '../services/today_plan.dart';
+import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/settle_touches.dart';
+import '../widgets/sheet_frame.dart';
+import '../widgets/time_wheel.dart' show roundedTime;
+import '../widgets/when_field.dart' show MomentPicker;
 import 'dose_recorder.dart';
-import 'dose_time_fields.dart';
 import 'dose_words.dart';
-import 'home_clock.dart';
 
 /// What the person chose in the dose sheet.
 class DoseAnswer {
@@ -35,39 +42,15 @@ Future<DoseAnswer?> showDoseSheet(
   VoidCallback? onOpenMedications,
 }) {
   HapticUtils.lightImpact();
-  return showDoseModal(
-    context,
-    (context) => _DoseSheet(
+  return showAppSheet<DoseAnswer>(
+    context: context,
+    builder: (_) => _DoseSheet(
       doses: doses,
       now: now,
       onOpenMedications: onOpenMedications,
     ),
   );
 }
-
-/// The frame of every sheet that records a dose.
-Future<DoseAnswer?> showDoseModal(
-  BuildContext context,
-  WidgetBuilder builder,
-) => showModalBottomSheet<DoseAnswer>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  clipBehavior: Clip.antiAlias,
-  builder: (context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.gutter,
-        AppSpace.s1,
-        AppSpace.gutter,
-        AppSpace.card,
-      ),
-      child: builder(context),
-    ),
-  ),
-);
 
 /// Stands above the button when an answer does not belong to a scheduled dose.
 const String addsSeparateRecord =
@@ -110,15 +93,24 @@ class _DoseSheetState extends State<_DoseSheet> {
   PlannedDose get _dose => widget.doses.first;
   bool get _isGroup => widget.doses.length > 1;
 
-  /// Whether "just now" can still be meant for this dose.
+  /// Whether "just now" can still be meant for this dose. Only one with a set
+  /// time can reach into the next day.
   bool get _isRecent {
-    final at = _dose.at;
-    return at == null ||
-        DateUtils.isSameDay(at, widget.now) ||
-        widget.now.difference(at) <= TodayPlan.carryOver;
+    final day = _dose.day;
+    final slot = _dose.slot;
+    return day == null ||
+        DateUtils.isSameDay(day, widget.now) ||
+        (slot != null && widget.now.difference(slot) <= TodayPlan.carryOver);
   }
 
   void _answer(DoseMark mark, {DateTime? takenAt}) {
+    // Without a set time, a dose that was taken on another day is not the one of
+    // this day, which stays open.
+    final isOfAnotherDay =
+        takenAt != null &&
+        _dose.isOpen &&
+        _dose.slot == null &&
+        !DateUtils.isSameDay(takenAt, _dose.day);
     // The order of the group is the order on screen.
     final doses = [
       for (final dose in widget.doses)
@@ -127,7 +119,7 @@ class _DoseSheetState extends State<_DoseSheet> {
     Navigator.pop(
       context,
       DoseAnswer(
-        !_addsAnother
+        !_addsAnother && !isOfAnotherDay
             ? doses
             : [
                 PlannedDose(
@@ -143,9 +135,15 @@ class _DoseSheetState extends State<_DoseSheet> {
   }
 
   void _chooseTime({bool another = false}) {
-    final slot = _dose.slot;
     final now = widget.now;
-    final known = another ? now : _dose.record?.takenAt ?? slot ?? now;
+    final day = _dose.day ?? now;
+    // Without a known time, the form starts at the present time on the day of the
+    // dose.
+    final known =
+        (another ? null : _dose.record?.takenAt ?? _dose.slot) ??
+        roundedTime(
+          DateTime(day.year, day.month, day.day, now.hour, now.minute),
+        );
     setState(() {
       _addsAnother = another;
       _time = known.isAfter(now) ? now : known;
@@ -153,6 +151,11 @@ class _DoseSheetState extends State<_DoseSheet> {
   }
 
   void _saveTime(DateTime time) {
+    if (!MomentPicker.isValid(time)) {
+      // The line above the wheel says why.
+      HapticUtils.error();
+      return;
+    }
     if (!_addsAnother && _dose.record?.takenAt == time) {
       Navigator.pop(context);
       return;
@@ -166,12 +169,21 @@ class _DoseSheetState extends State<_DoseSheet> {
     final now = widget.now;
     return [
       if (slot != null || record == null)
-        scheduledLabel(context, slot, now)
+        doseTiming(context, slot, now, day: _dose.day)
       else if (!DateUtils.isSameDay(record.scheduledAt, now))
         shortDayLabel(record.scheduledAt, now),
-      if (_dose.phaseAt(now) case != DosePhase.due && != DosePhase.later)
-        doseStatus(context, _dose, now),
+      if (_dose.phaseAt(now) != DosePhase.due) doseStatus(context, _dose, now),
     ];
+  }
+
+  /// Names a dose that is still to come. Someone who took the dose of noon late
+  /// could otherwise record it as the one of tonight.
+  String _aheadOfTime(BuildContext context) {
+    final time = clockTime(context, _dose.slot!);
+    final away = countdownText(_dose.slot!, widget.now);
+    return _isGroup
+        ? "These are your $time doses. They're coming up $away."
+        : "This is your $time dose. It's coming up $away.";
   }
 
   @override
@@ -179,86 +191,109 @@ class _DoseSheetState extends State<_DoseSheet> {
     final textTheme = Theme.of(context).textTheme;
     final time = _time;
     final openMedications = widget.onOpenMedications;
+    final large = usesLargeText(context);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            _isGroup ? '${widget.doses.length} medications' : _dose.name,
-            style: textTheme.headlineSmall,
+    // The form for the time takes the place of the answers.
+    return SettleTouches(
+      trigger: time == null,
+      child: SheetFrame(
+        title: _isGroup ? '${widget.doses.length} medications' : _dose.name,
+        // The strength tells two medications with one name apart.
+        detail: _isGroup || _dose.details.isEmpty ? null : _dose.details,
+        // The form for the time has a "Back" button.
+        showsClose: time == null || _selected.isEmpty,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_dose.phaseAt(widget.now) == DosePhase.later)
+                Text(_aheadOfTime(context), style: textTheme.bodyLarge)
+              else
+                FactsLine.lines(_facts(context), style: textTheme.bodyLarge),
+              if (_isGroup) ...[
+                const SizedBox(height: AppSpace.s3),
+                for (final dose in widget.doses)
+                  _DoseCheck(
+                    dose: dose,
+                    isSelected: _selected.contains(dose),
+                    onChanged: (selected) => setState(
+                      () => selected
+                          ? _selected.add(dose)
+                          : _selected.remove(dose),
+                    ),
+                  ),
+              ],
+              SizedBox(height: large ? AppSpace.s3 : AppSpace.s6),
+              if (_selected.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s3),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Select at least one medication.',
+                      style: textTheme.bodyLarge,
+                    ),
+                  ),
+                )
+              else if (time != null)
+                ..._timeForm(context, time)
+              else
+                ..._answers(context),
+              if (time == null && openMedications != null)
+                TextActionButton(
+                  text: 'View all medications',
+                  onPressed: () {
+                    Navigator.pop(context);
+                    openMedications();
+                  },
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpace.s2),
-        MetadataLine(_facts(context), style: textTheme.bodyLarge),
-        if (!_isGroup && _dose.details.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s1),
-          Text(_dose.details, style: textTheme.bodyMedium),
-        ],
-        if (_isGroup) ...[
-          const SizedBox(height: AppSpace.s3),
-          for (final dose in widget.doses)
-            _DoseCheck(
-              dose: dose,
-              isSelected: _selected.contains(dose),
-              onChanged: (selected) => setState(
-                () => selected ? _selected.add(dose) : _selected.remove(dose),
-              ),
-            ),
-        ],
-        const SizedBox(height: AppSpace.s6),
-        if (_selected.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.s3),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                'Select at least one medication.',
-                style: textTheme.bodyLarge,
-              ),
-            ),
-          )
-        else if (time != null)
-          ..._timeForm(context, time)
-        else if (_dose.canChange)
-          ..._answers(context),
-        if (time == null && openMedications != null)
-          TextActionButton(
-            text: 'View all medications',
-            onPressed: () {
-              Navigator.pop(context);
-              openMedications();
-            },
-          ),
-      ],
+      ),
     );
   }
 
   List<Widget> _timeForm(BuildContext context, DateTime time) {
     final slot = _addsAnother ? null : _dose.slot;
     final record = _addsAnother ? null : _dose.record;
+    final taken = record?.takenAt;
+    // Without a set time, an open dose of an earlier day and a skipped one belong
+    // to their day.
+    final only =
+        !_addsAnother &&
+            slot == null &&
+            (_dose.isOpen ? !_isRecent : taken == null)
+        ? _dose.day
+        : null;
+    // One that was taken after its day, such as shortly after midnight, stays
+    // between the two.
+    final isAfterItsDay =
+        slot == null &&
+        taken != null &&
+        keepsItsDay(scheduled: record!.scheduledAt, taken: taken);
     return [
       if (_addsAnother) ...[
         Text(addsSeparateRecord, style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: AppSpace.s4),
       ],
-      DoseTimeFields(
+      MomentPicker(
         value: time,
+        showsDay: only == null,
         // A scheduled dose belongs to its own day or the one beside it.
         first: slot == null
-            ? DateTime(2000)
+            ? only ?? (isAfterItsDay ? _dose.day! : DateTime(2000))
             : DateTime(slot.year, slot.month, slot.day - 1),
         last: slot == null
-            ? null
+            ? only ?? (isAfterItsDay ? taken : null)
             : DateTime(slot.year, slot.month, slot.day + 1),
         onChanged: (value) => setState(() => _time = value),
       ),
-      const SizedBox(height: AppSpace.s6),
+      const SizedBox(height: AppSpace.s4),
       ModernButton(
         text: record?.taken ?? false
-            ? 'Save time taken'
+            ? 'Save time'
             : markAsTakenLabel(
                 _addsAnother ? 1 : _selected.length,
                 widget.doses.length,
@@ -276,39 +311,59 @@ class _DoseSheetState extends State<_DoseSheet> {
     ];
   }
 
+  /// What is left after the record is gone. Only a dose of the schedule is still
+  /// in the lists then.
+  String get _afterRemoval {
+    final store = Singleton();
+    final index = store.scheduleIDs.indexOf(_dose.scheduleId);
+    final at = _dose.record!.scheduledAt;
+    final staysInList =
+        index >= 0 &&
+        !_dose.isUnscheduled &&
+        MedicationSchedule.read(
+          MedicationRow(store.schedule[index]),
+        ).planned(at, _dose.slot);
+    if (!staysInList) return 'This will remove the dose from your history.';
+    return 'This will mark the scheduled dose as unrecorded.';
+  }
+
   List<Widget> _answers(BuildContext context) {
     final record = _dose.record;
     final slot = _dose.slot;
-    final late = _dose.phaseAt(widget.now) == DosePhase.overdue;
+    final phase = _dose.phaseAt(widget.now);
+    final late = phase == DosePhase.overdue;
 
     final options = <(String, VoidCallback)>[
       if (record == null) ...[
         if (_isRecent)
           (
             late
-                ? 'Taken just now'
+                ? 'Mark as taken now'
                 : markAsTakenLabel(_selected.length, widget.doses.length),
             () => _answer(DoseMark.taken),
-          ),
+          )
+        else if (slot == null)
+          (markAsTakenLabel(1, 1), _chooseTime),
         if (late)
           (
-            'Taken at ${clockTime(context, slot!)}',
+            'Mark as taken at ${clockTime(context, slot!)}',
             () => _answer(DoseMark.taken, takenAt: slot),
           ),
-        ('Taken at another time', _chooseTime),
+        if (_isRecent || slot != null) ('Record a different time', _chooseTime),
         ('Mark as skipped', () => _answer(DoseMark.skipped)),
       ] else ...[
         if (record.taken) ...[
           ('Edit time taken', _chooseTime),
-          ('Change to skipped', () => _answer(DoseMark.skipped)),
+          ('Mark as skipped', () => _answer(DoseMark.skipped)),
         ] else if (_isRecent) ...[
-          ('Change to taken just now', () => _answer(DoseMark.taken)),
-          ('Taken at another time', _chooseTime),
+          ('Mark as taken now', () => _answer(DoseMark.taken)),
+          ('Record a different time', _chooseTime),
         ] else
-          ('Change to taken', _chooseTime),
-        if (slot == null && record.taken)
+          ('Mark as taken', _chooseTime),
+        // No other dose can be added to a deleted medication.
+        if (slot == null && record.taken && !_dose.isDeleted)
           ('Record another dose', () => _chooseTime(another: true)),
-        ('Clear dose record', () => _answer(DoseMark.open)),
+        ('Remove dose record', () => _answer(DoseMark.open)),
       ],
     ];
     return [
@@ -317,9 +372,17 @@ class _DoseSheetState extends State<_DoseSheet> {
           padding: const EdgeInsets.only(bottom: AppSpace.s3),
           child: ModernButton(
             text: text,
-            isOutlined: index > 0,
+            prefersOneLine: true,
+            // No answer is the likely one before the time of the dose.
+            isOutlined: index > 0 || phase == DosePhase.later,
             onPressed: onPressed,
           ),
+        ),
+      if (record != null)
+        Text(
+          _afterRemoval,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
     ];
   }
@@ -366,7 +429,7 @@ class _DoseCheck extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(dose.name, style: textTheme.titleSmall),
+                    WholeWordText(dose.name, style: textTheme.titleSmall),
                     if (dose.details.isNotEmpty)
                       Text(dose.details, style: textTheme.bodyMedium),
                   ],

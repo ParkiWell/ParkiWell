@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show comfortSentence;
 
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -8,7 +10,7 @@ import '../widgets/reveal.dart';
 import '../widgets/status_card.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
+import 'motion_feedback_copy.dart';
 import 'motion_report_actions.dart';
 import 'motion_report_framing.dart';
 import 'motion_report_page.dart';
@@ -25,17 +27,21 @@ class MotionReportProblem extends StatelessWidget {
     required this.title,
     required this.explanation,
     required this.primary,
+    this.countedRepetitions = 0,
     this.advice = const <String>[],
     this.notes = const <String>[],
     this.secondary,
     this.onShare,
     this.showFraming = true,
-    this.library,
   });
 
   final MotionExerciseDefinition exercise;
   final String title;
   final String explanation;
+
+  /// The repetitions that are in the practice history although the video gave
+  /// no report. Zero when nothing was saved.
+  final int countedRepetitions;
 
   /// What to change next time, most useful first.
   final List<String> advice;
@@ -48,11 +54,11 @@ class MotionReportProblem extends StatelessWidget {
 
   /// Whether the way the video was filmed can be the cause.
   final bool showFraming;
-  final MotionReferenceLibrary? library;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final String view = partsInView(exercise);
     return AppPage(
       title: exercise.shortTitle,
       body: MotionScreenScroll(
@@ -64,7 +70,12 @@ class MotionReportProblem extends StatelessWidget {
                 title: title,
                 lines: <String>[
                   explanation,
-                  'No result was saved.',
+                  if (countedRepetitions == 0)
+                    'No result was saved.'
+                  else
+                    'Your session with '
+                        '${counted(countedRepetitions, 'repetition')} is saved '
+                        'in your practice history.',
                   if (onShare != null) motionVideoDeletion,
                 ],
                 tone: StatusTone.attention,
@@ -101,14 +112,19 @@ class MotionReportProblem extends StatelessWidget {
               const SizedBox(height: AppSpace.heading),
               MotionReportFraming(
                 exercise: exercise,
-                library: library,
-                lines: const <String>[
-                  'Keep your whole body in view.',
-                  'Face the camera, with light in front of you.',
-                  'Place the phone on a stable surface.',
+                lines: <String>[
+                  if (!<String>[
+                    explanation,
+                    ...advice,
+                  ].any((String line) => line.contains(view)))
+                    'Keep $view in view.',
+                  phonePlace(exercise),
+                  'Use a stable surface, and have light in front of you.',
                 ],
               ),
             ],
+            const SizedBox(height: AppSpace.section),
+            Text(comfortSentence, style: text.bodySmall),
           ],
         ),
       ),
