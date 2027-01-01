@@ -483,7 +483,7 @@ final class _ReportBuilder {
 
   String _headline() {
     if (comparison.match == ExerciseMatch.unsure) {
-      return 'Some repetitions may have been a different exercise.';
+      return 'Some repetitions may not have matched the selected exercise.';
     }
     final String subject =
         _subject(comparison.reference.exerciseId, reps.length);
@@ -1025,14 +1025,14 @@ final class _ReportBuilder {
   String _confidenceReason() {
     final List<ReasonCode> reasons = comparison.reasons;
     if (reasons.contains(ReasonCode.uncertainExercise)) {
-      return "Some repetitions didn't look clearly like ${wording.plural}.";
+      return 'Some repetitions may not have been ${wording.plural}.';
     }
     if (reasons.contains(ReasonCode.poseDiscontinuity)) {
       return 'Motion Coach lost track of you for part of the session, so those '
           "moments aren't included.";
     }
     if (reasons.contains(ReasonCode.incompleteSessionTracking)) {
-      return "Motion Coach couldn't follow all of your movements.";
+      return "Motion Coach couldn't track all of your movements.";
     }
     if (reasons.contains(ReasonCode.singleRep) ||
         reasons.contains(ReasonCode.insufficientRepsForSequence)) {

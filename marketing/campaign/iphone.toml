@@ -169,7 +169,7 @@ depth = 0.85
 [[panel]]
 slug = "personalize"
 headline = ["Choose what", "you see first"]
-support = ["Set the order of Home, and use", "larger text or dark mode."]
+support = ["Customize your Home screen, and", "use larger text or dark mode."]
 at = [96, 150]
 light_text = true
 

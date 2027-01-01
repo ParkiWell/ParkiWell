@@ -190,7 +190,7 @@ class _FeedHeader extends StatelessWidget {
         : feed.hasMore &&
               (feed.sort == FeedSort.mostLiked ||
                   feed.sort == FeedSort.mostDiscussed)
-        ? 'This order includes only the posts shown so far.'
+        ? 'Sorting applies only to the posts loaded so far.'
         : null;
 
     return Column(

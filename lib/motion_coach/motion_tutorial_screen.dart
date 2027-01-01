@@ -637,7 +637,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
       onClose: () => unawaited(_close()),
       picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
       title: problem?.title ?? 'The camera is off',
-      body: problem?.body ?? "Open the camera when you're ready.",
+      body: problem?.body ?? "Turn on the camera when you're ready.",
       actions: <Widget>[
         if (problem?.offersSettings ?? false)
           MotionCapsuleButton(
@@ -646,7 +646,7 @@ class _MotionTutorialScreenState extends State<MotionTutorialScreen>
           )
         else if (problem?.remedy != MotionRemedy.none)
           MotionCapsuleButton(
-            label: problem == null ? 'Open the camera' : 'Try again',
+            label: problem == null ? 'Turn on the camera' : 'Try again',
             onPressed: () => unawaited(_openCamera()),
           ),
         if (!_onlyPosition)

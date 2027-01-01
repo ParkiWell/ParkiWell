@@ -951,7 +951,11 @@ void main() {
       (
         'the symptom form',
         const EditLogScreen(initialSymptom: 'Tremor'),
-        ['Which symptoms did you experience?', 'How severe was it?', 'When'],
+        [
+          'Which symptoms did you experience?',
+          'How severe was it?',
+          'Date and time',
+        ],
       ),
     ]) {
       await pump(tester, page);

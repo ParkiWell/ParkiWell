@@ -154,13 +154,13 @@ void main() {
       expect(
         notes(all),
         contains(
-          'A day without a symptom entry may still have had symptoms, and a '
-          'dose without a record may still have been taken.',
+          'Days without symptom entries do not necessarily indicate an absence '
+          'of symptoms. Doses without a record may still have been taken.',
         ),
       );
       expect(
         notes(summary(medications: medications)),
-        contains('A dose without a record may still have been taken.'),
+        contains('Doses without a record may still have been taken.'),
       );
     });
 
@@ -539,8 +539,8 @@ void main() {
       expect(
         notes(summary(results: results)),
         contains(
-          'The range of motion leaves out 1 result, because an earlier version '
-          'of Motion Coach measured it differently.',
+          'One session was excluded from the range-of-motion results because it '
+          'used an earlier measurement method.',
         ),
       );
       // Two sessions say nothing about a course.
@@ -573,8 +573,7 @@ void main() {
     ScheduleLine line(String name) =>
         (name: name, details: '', schedules: ['Every day']);
     const note =
-        'A medication without a recorded dose in this period is not listed or '
-        'counted here.';
+        'Medications without a recorded dose in this period are not included.';
     final medications = [
       MedicationDoses('Levodopa', details: '')
         ..doses.add(dose(3, DoseState.taken)),

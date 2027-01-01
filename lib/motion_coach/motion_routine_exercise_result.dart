@@ -174,7 +174,7 @@ class _Measurements extends StatelessWidget {
               values: <MeasuredValue>[
                 (label: null, value: '${score.round()}/100'),
               ],
-              text: 'It combines these parts, each scored out of 100.',
+              text: 'It combines these measurements, each scored out of 100.',
             ),
           ),
           const SizedBox(height: AppSpace.s3),
@@ -198,8 +198,10 @@ class _Measurements extends StatelessWidget {
       ),
     if (step.coverage case final double share)
       (
-        'In clear view',
-        share >= 0.98 ? 'Throughout' : '${(100 * share).round()}% of the time',
+        'Visible to the camera',
+        share >= 0.98
+            ? 'The whole time'
+            : '${(100 * share).round()}% of the time',
       ),
   ];
 

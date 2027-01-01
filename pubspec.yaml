@@ -1,5 +1,5 @@
 name: parkiwell
-description: ParkiWell - Your personal companion for managing Parkinson's disease. Track symptoms, manage medications, and access guided speech therapy and physical exercises.
+description: Medication and symptom tracking, real-time exercise feedback, and guided speech practice for people living with Parkinson's.
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

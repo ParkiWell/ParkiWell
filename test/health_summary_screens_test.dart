@@ -353,24 +353,24 @@ void main() {
           .widgetList<FilterField>(find.byType(FilterField))
           .firstWhere((field) => field.label == label);
       // They start with the days of the choice before.
-      expect(field('First day').value, shortDateWithYear(daysAgo(29)));
-      expect(field('Last day').value, shortDateWithYear(today));
+      expect(field('Start date').value, shortDateWithYear(daysAgo(29)));
+      expect(field('End date').value, shortDateWithYear(today));
       expect(detailOf(tester, 'Symptom entries'), '2 entries');
 
-      await choose(tester, 'Last day');
+      await choose(tester, 'End date');
       // The first day is the limit, and "yesterday" one of the recent ones.
       await choose(tester, 'Yesterday');
-      expect(field('Last day').value, shortDateWithYear(daysAgo(1)));
+      expect(field('End date').value, shortDateWithYear(daysAgo(1)));
 
-      await choose(tester, 'First day');
+      await choose(tester, 'Start date');
       expect(find.text('Today'), findsNothing);
       await choose(tester, 'Yesterday');
-      expect(field('First day').value, shortDateWithYear(daysAgo(1)));
-      expect(field('Last day').value, shortDateWithYear(daysAgo(1)));
+      expect(field('Start date').value, shortDateWithYear(daysAgo(1)));
+      expect(field('End date').value, shortDateWithYear(daysAgo(1)));
       expect(detailOf(tester, 'Symptom entries'), '1 entry');
 
       // An earlier day is offered as far as the records go.
-      await choose(tester, 'First day');
+      await choose(tester, 'Start date');
       await choose(tester, 'Choose another date');
       final calendar = tester.widget<CalendarDatePicker>(
         find.byType(CalendarDatePicker),
@@ -384,7 +384,7 @@ void main() {
       await open(tester);
       expect(find.text('Preview summary'), findsNothing);
       expect(
-        find.textContaining('There are no records in this period.'),
+        find.textContaining('No records found for these dates.'),
         findsOneWidget,
       );
       addSymptom(DateTime.now(), 'Tremor', 'Mild');
@@ -631,7 +631,7 @@ void main() {
       await waitForPdf(tester);
       expect(
         find.text(
-          'The same records, without your name and the medication list.',
+          'Includes the same records, without your name and the medication list.',
         ),
         findsOneWidget,
       );
@@ -992,7 +992,7 @@ void main() {
         await tester.ensureVisible(find.text('Custom dates'));
         await tester.pumpAndSettle();
         await choose(tester, 'Custom dates');
-        expect(find.text('First day'), findsOneWidget);
+        expect(find.text('Start date'), findsOneWidget);
         expect(tester.takeException(), isNull);
         expect(splitWords(tester), isEmpty);
         await openPreview(tester);

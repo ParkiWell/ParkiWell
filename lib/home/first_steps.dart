@@ -141,8 +141,8 @@ enum _Step {
   String get intro => switch (this) {
     medications => 'Add your medications and the times you take them.',
     symptoms =>
-      'Record your symptoms and how severe they are, then look back at how '
-          'they change.',
+      'Log your symptoms and their severity, then review how they change '
+          'over time.',
     movement =>
       motionCoachAvailable
           ? 'Motion Coach uses your camera to count repetitions and give you '
