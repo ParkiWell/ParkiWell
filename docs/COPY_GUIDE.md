@@ -69,6 +69,26 @@ to them, not how the page or the data is arranged.
 | Tremor was logged together with Stiffness and Slowness. | You recorded tremor, stiffness, and slowness in the same entry. |
 | Your arm raises covered about half of the guide's range. | You raised your arms about half as far as in the demonstration. |
 
+### Use the terms people already know
+
+A literal description of what a control does is often longer and harder to follow
+than its usual name. Use the established word where one exists, above all in
+labels, settings, and errors. In documents for developers, use the technical
+term.
+
+| Instead of | Write |
+|---|---|
+| You can also add symptoms of your own. | You can also add custom symptoms. |
+| Choose the first and last day. | Select a start and end date. |
+| There are no records in this period. Try a different one. | No records found for these dates. Select a different date range. |
+| Use the standard order | Reset to default order |
+| This exercise is measured only when both sides move together. | Motion Coach can only measure this exercise when both sides move together. |
+| A day without a symptom entry may still have had symptoms. | Days without symptom entries do not necessarily indicate an absence of symptoms. |
+
+Check the meaning first. "No repetitions detected" sounds more familiar than "No
+repetitions counted", but the camera may have seen repetitions that were too
+small or too fast to count.
+
 ### Use the words of the thing itself
 
 Name the movement, the symptom, or the record instead of a general term. A report
@@ -245,6 +265,8 @@ as "76/100" with `ScoreText`, which a screen reader reads as "76 out of 100".
 | Stored only on this device | Records without a backup | Saved only on this device |
 | educational video | A video without exercises | talk |
 | other physical activity | A walk or a class that someone adds | other movement |
+| track (a movement) | What Motion Coach does with the camera. The consent text says "follow" | follow, watch |
+| default order | The order of Home before someone changes it | standard order |
 | works with Motion Coach | Label of a session | Motion Coach available, compatible |
 | Health, Practice | The second and third tab | Manage, Recovery |
 | Mark as taken, Mark as skipped | Record a dose now | Take, Taken (as a button) |

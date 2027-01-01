@@ -187,11 +187,17 @@ class ReportFindings {
     final num? hold = read('hold_s');
     final List<MeasuredValue> values = <MeasuredValue>[
       if (withPhases && out != null)
-        (label: _wording?.outwardLabel ?? 'Going out', value: _seconds(out)),
+        (
+          label: _wording?.outwardLabel ?? 'Outward movement',
+          value: _seconds(out),
+        ),
       if (withPhases && back != null)
-        (label: _wording?.backLabel ?? 'Coming back', value: _seconds(back)),
+        (
+          label: _wording?.backLabel ?? 'Return movement',
+          value: _seconds(back),
+        ),
       if (withPhases && hold != null)
-        (label: 'Hold at the peak', value: _seconds(hold)),
+        (label: 'Holding the position', value: _seconds(hold)),
       if (!onlyPhases) ...<MeasuredValue>[
         if ((read('first_percent'), read('last_percent'), read('group_size'))
             case (

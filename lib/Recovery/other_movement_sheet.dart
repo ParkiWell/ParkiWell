@@ -221,7 +221,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
             ),
             const SizedBox(height: AppSpace.s6),
             LabeledField(
-              label: 'How long? (optional)',
+              label: 'Duration (optional)',
               isGroup: true,
               child: ChoiceGrid(
                 columns: 3,
@@ -240,7 +240,7 @@ class _OtherMovementSheetState extends State<_OtherMovementSheet> {
             const SizedBox(height: AppSpace.s6),
             LabeledField(
               key: _whenKey,
-              label: 'When',
+              label: 'Date and time',
               isGroup: true,
               child: WhenField(
                 suggestion: WhenField.now,

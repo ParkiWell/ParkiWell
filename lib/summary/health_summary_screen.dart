@@ -144,8 +144,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
             choice,
             choice.label,
             detail:
-                choice.periodAt(_now)?.label ??
-                'Choose the first and last day.',
+                choice.periodAt(_now)?.label ?? 'Select a start and end date.',
           ),
       ],
     );
@@ -161,7 +160,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
     final oldest = _records.firstDay;
     final chosen = await showDayChooser(
       context: context,
-      title: isFirst ? 'First day' : 'Last day',
+      title: isFirst ? 'Start date' : 'End date',
       selected: isFirst ? from : to,
       first: !isFirst
           ? from
@@ -329,12 +328,12 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
               const SizedBox(height: AppSpace.s3),
               FilterBar(
                 first: FilterField(
-                  label: 'First day',
+                  label: 'Start date',
                   value: shortDateWithYear(_period.from),
                   onTap: () => _chooseDay(isFirst: true),
                 ),
                 second: FilterField(
-                  label: 'Last day',
+                  label: 'End date',
                   value: shortDateWithYear(_period.to),
                   onTap: () => _chooseDay(isFirst: false),
                 ),
@@ -345,7 +344,8 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen>
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'There are no records in this period. Try a different one.',
+                  'No records found for these dates. Select a different date '
+                  'range.',
                   style: textTheme.bodyLarge,
                 ),
               ),

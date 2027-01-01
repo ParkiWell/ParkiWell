@@ -10,7 +10,7 @@ All measurement and coaching runs on the phone with no network:
 
 - MediaPipe's bundled pose model tracks 33 body landmarks per camera frame.
 - The vendored `motion_engine` package counts, times, and scores every
-  tracked repetition. It issues movement-specific prompts as you practise
+  tracked repetition. It issues movement-specific prompts during the exercise
   and produces the post-session evaluation document.
 - Prompts cover movement size, pace, smoothness, matching range on both sides,
   switching sides, and returning to the starting position during a detected
@@ -29,7 +29,7 @@ trend deltas, and cue-frequency insights all come from it.
 Derived results only (scores, repetition counts, allowlisted sentences)
 sync to the person's account through the app's offline mutation journal.
 Camera frames, video, and pose landmarks are never uploaded. Controlled by
-the "Back up results to my account" toggle.
+the "Back up Motion Coach results" setting.
 
 ## Tier 3 — cloud AI summary (opt-in, off by default)
 
@@ -79,7 +79,7 @@ and set `ANTHROPIC_API_KEY` in Supabase Edge secrets.
 An on-device language model was evaluated and deliberately deferred:
 
 - Usable on-device LLMs add roughly 0.5 GB to the install and need recent
-  flagship hardware; this app targets older phones held by older hands.
+  flagship hardware. ParkiWell also has to run well on older phones.
 - Platform-provided models (Apple Foundation Models on iOS 26+, Gemini
   Nano on a small set of Android devices) cover too little of the install
   base to be the only path, so the secure cloud route would still need to

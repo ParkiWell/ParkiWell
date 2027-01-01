@@ -682,8 +682,8 @@ void main() {
     expect(
       some,
       contains(
-        '2 older notes with emoji or in another script are left out, because '
-        'the file would be too large.',
+        '2 older notes with emoji or in another script were excluded to limit '
+        'the size of the file.',
       ),
     );
     expect(some.where((text) => text == 'Note left out'), hasLength(2));
@@ -692,8 +692,8 @@ void main() {
     expect(
       textsOf(noted([long, long, long, long])),
       contains(
-        '1 older note with emoji or in another script is left out, because the '
-        'file would be too large.',
+        '1 older note with emoji or in another script was excluded to limit '
+        'the size of the file.',
       ),
     );
   });

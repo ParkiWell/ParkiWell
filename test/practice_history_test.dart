@@ -503,8 +503,8 @@ void main() {
         );
         await tapText(tester, 'Open');
         expect(
-          tester.getSemantics(find.text('When')),
-          isSemantics(label: 'When', isHeader: true),
+          tester.getSemantics(find.text('Date and time')),
+          isSemantics(label: 'Date and time', isHeader: true),
         );
         await tapText(tester, 'Earlier');
         for (final label in ['Yesterday', '5 minutes earlier']) {
