@@ -6,9 +6,8 @@ Thank you for your interest in contributing to ParkiWell.
 
 ### Prerequisites
 
-- Flutter SDK 3.24.0 or higher
-- Dart SDK 3.0.0 or higher
-- Android Studio or Xcode
+- Flutter 3.44.0, as pinned in `.fvmrc`. It includes Dart
+- Android Studio with JDK 17, or Xcode with CocoaPods
 - Git
 
 ### Getting Started
@@ -17,11 +16,11 @@ Thank you for your interest in contributing to ParkiWell.
 2. Clone your fork:
    ```bash
    git clone https://github.com/YOUR_USERNAME/ParkiWell.git
-   cd parkiwell
+   cd ParkiWell
    ```
 3. Add the upstream remote:
    ```bash
-   git remote add upstream https://github.com/Jc-965/ParkiWell.git
+   git remote add upstream https://github.com/ParkiWell/ParkiWell.git
    ```
 4. Install dependencies:
    ```bash
@@ -48,8 +47,8 @@ Thank you for your interest in contributing to ParkiWell.
 4. Enable the auth providers you need (email, Google, Apple) and add
    `com.parkiwell.app://login-callback/` to the allowed redirect URLs
 
-Full backend guide: `docs/BACKEND_SETUP.md`. Release/CI secrets (Android
-keystore, Apple signing) are listed in `docs/SETUP.md`.
+Full backend guide: `docs/BACKEND_SETUP.md`. The signing secrets for releases are
+listed in `docs/BRANCHING_AND_CI.md`.
 
 ## Branch Strategy
 
@@ -92,14 +91,21 @@ git checkout -b feat/your-feature-name
 
 ```
 lib/
+├── community/       # Posts, comments, resources, and urgent help
 ├── config/          # Environment/backend configuration
+├── home/            # Home and its order
+├── legal/           # Terms, privacy, and consent
 ├── Main/            # Main tab screens
 ├── Manage/          # Symptom + medication flows
-├── Recovery/        # Recovery exercise flows
+├── motion_coach/    # Exercises with the camera, and their reports
+├── profile/         # Profile and account
+├── Recovery/        # Practice videos and sessions
 ├── screens/         # Intro/splash and shared entry screens
 ├── services/        # Cloud backend, offline queue, encryption, reminders
+├── settings/        # Settings, backup, and restore
 ├── singleton.dart   # Singleton: the state of the app, as screens use it
 ├── state/           # The parts behind Singleton
+├── summary/         # The health summary as PDF and CSV
 ├── theme/           # Theme and color system
 ├── utils/           # Utility functions
 └── widgets/         # Reusable UI components
